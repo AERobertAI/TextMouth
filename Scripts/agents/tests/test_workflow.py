@@ -489,6 +489,13 @@ class SetupActionTests(unittest.TestCase):
         self.assertRegex(self.code, r"XCODEGEN_SHA256: [0-9a-f]{64}")
         self.assertIn("shasum -a 256 --check", self.code)
 
+    def test_the_simulator_runtime_the_ui_tests_want_is_the_selected_xcodes_ios(self):
+        # Xcode 27.2 builds with the iOS 27.2 SDK, and run-ios-ui-tests.py boots that runtime; a new Xcode needs both changed.
+        xcode = re.search(r'XCODE_VERSION: "([0-9.]+)"', self.code).group(1)
+        script = (test_command.AGENTS / "run-ios-ui-tests.py").read_text(encoding="utf-8")
+        wanted = re.search(r'^RUNTIME_VERSION = "([0-9.]+)"', script, re.M).group(1)
+        self.assertEqual(wanted, xcode)
+
     def test_it_uses_no_other_action_and_no_secret(self):
         self.assertEqual(re.findall(r"uses:\s*(\S+)", self.code), [])
         self.assertNotIn("secrets", self.code)

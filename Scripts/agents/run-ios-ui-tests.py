@@ -59,11 +59,13 @@ ROOT = AGENTS.parents[1]
 SCHEME = "TextMouthiOS"
 # The two test bundles, the scheme's (the unit tests first, as the scheme lists them).
 BUNDLES = (ios_ui_tests.UNIT_BUNDLE, ios_ui_tests.UI_BUNDLE)
-# The simulator: an iPhone 17, as on the development Mac, on the iOS runtime the job downloaded (the one of the SDK
-# Xcode 26.0.1 builds with). A different iOS version is used only when the wanted one is not there, and the summary says so.
+# The simulator: an iPhone 17, as on the development Mac, on the iOS runtime of the SDK Xcode 27.2 builds with. The
+# xcode-27 runner image has iOS 27.0 and 27.2 runtimes installed, each with an iPhone 17 (images/macos/xcode-27-arm64-Readme.md
+# of actions/runner-images), and the platform download of the workflow adds the wanted one if it is missing. A different iOS
+# version is used only when the wanted one is not there, and the summary says so.
 DEVICE_NAME = "iPhone 17"
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
-RUNTIME_VERSION = "26.0"
+RUNTIME_VERSION = "27.2"
 # The environment variable that lets a test make sound or type, and the name xcodebuild takes it by.
 SOUND_VARIABLE = "TEXTMOUTH_UI_SOUND"
 RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
