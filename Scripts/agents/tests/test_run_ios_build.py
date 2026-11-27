@@ -85,6 +85,13 @@ class ParsingTests(unittest.TestCase):
         self.assertTrue(ios.platform_missing("error: iOS 26.0 is not installed. To use with Xcode, first download and install the platform"))
         self.assertFalse(ios.platform_missing(LOG_FAILED))
 
+    def test_a_missing_platform_is_recognised_whatever_the_xcodes_ios_version(self):
+        # Each Xcode names its own SDK: 26.0.1 said "iOS 26.0 is not installed", 27.2 says 27.2.
+        for version in ("26.0", "27.2", "28"):
+            with self.subTest(version=version):
+                self.assertTrue(ios.platform_missing(f"error: iOS {version} is not installed. Please download and install the platform"))
+        self.assertFalse(ios.platform_missing("note: Xcode is not installed on a volume"))
+
 
 class SummaryTests(unittest.TestCase):
     """The summary says passed or failed, with the counts and the reason a build could not run."""
