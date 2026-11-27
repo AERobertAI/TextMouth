@@ -1,5 +1,5 @@
 # Tests on GitHub Actions
-<!-- id: tests-github-actions; keys: CI, hosted runner, macos-26, workflow, remote train; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
+<!-- id: tests-github-actions; keys: CI, hosted runner, xcode-27, workflow, remote train; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -42,12 +42,12 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    Each uploads its log and summary as `shard-results-N`.
 
 ### The iPhone job
-<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 26.0.1, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
+<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
 
 4. **The iPhone app** (macOS, beside the shards).
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
    It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
-   The runner image's Xcode 26.0.1 lists the iOS SDKs but says "iOS 26.0 is not installed", so the job first downloads the platform (`xcodebuild -downloadPlatform iOS`, about 3 minutes).
+   The `xcode-27` runner image lists the iOS 27.0 and 27.2 simulator runtimes as installed, so the job's platform download (`xcodebuild -downloadPlatform iOS`) should find nothing to fetch; it stays as a safety net, and `run-ios-build.py` reads "iOS <version> is not installed" for any version.
    It uploads `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
    Before the build a stamp of the toolchain empties a restored module cache made on another runner image.
@@ -58,7 +58,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
 
    - **The iPhone tests.**
-     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with one `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS 26.0.1 runtime that the job downloaded.
+     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with one `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS 27.2 runtime that the image installs.
      The platform download leaves an iPhone 17 ready, and the script makes one if it is missing.
      It does so when the request asks for them (`ios_ui_tests.py` decides):
      - every full suite,
@@ -194,7 +194,7 @@ The runner is a virtual machine: macOS 26.7.2 on arm64 (this Mac runs 26.3.1), n
 ## Time
 <!-- id: time; keys: duration, how long, speed, performance, cache, bootstatus, simctl, minutes; src: TextMouthiOSUITests/TextMouthUITestCase.swift, .github/workflows/tests.yml, Scripts/agents/class-times.json, Scripts/agents/run-ios-ui-tests.py -->
 
-Measured on the `macos-26` runner (Xcode 26.0.1).
+Measured on the `macos-26` runner under Xcode 26.0.1, before the move to the `xcode-27` image; a new run has not measured them there yet.
 The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); the numbers here are the ones that matter.
 
 - **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
