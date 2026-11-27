@@ -143,7 +143,7 @@ class JobsTests(unittest.TestCase):
 
     def test_only_the_test_and_iphone_jobs_use_a_macos_runner_and_the_others_are_cheap_linux_jobs(self):
         for name in ("test", "ios"):
-            self.assertIn("runs-on: macos-26", self.job(name))
+            self.assertIn("runs-on: xcode-27", self.job(name), "the runner-images Xcode 27 image (macos-26 has Xcode 26 only)")
         for name in ("plan", "collect"):
             self.assertRegex(self.job(name), r"runs-on: ubuntu-24\.04\n")
         for name in ("plan", "test", "ios", "collect"):
@@ -154,6 +154,16 @@ class JobsTests(unittest.TestCase):
             self.assertIn("uses: ./.github/actions/setup-xcode", self.job(name))
         self.assertNotIn("xcodegen.zip", self.code, "the toolchain is pinned in the local action alone")
         self.assertNotIn("XCODE_VERSION", self.code)
+
+    def test_the_caches_name_the_xcode_the_action_selected_and_no_version_is_written_in_a_workflow(self):
+        # One place pins the version (the local action); the keys read it from the step's output, so a new Xcode
+        # needs no second edit and an old cache of another Xcode is never restored.
+        self.assertNotRegex(self.code, r"-xcode-\d")
+        for name in ("test", "ios"):
+            job = self.job(name)
+            self.assertIn("id: xcode\n        uses: ./.github/actions/setup-xcode", job)
+            for key in re.findall(r"key: (build-.+)", job):
+                self.assertIn("xcode-${{ steps.xcode.outputs.xcode-version }}-", key)
 
     def test_the_tests_run_through_the_shared_runner_and_the_project_is_generated_first(self):
         self.assertLess(self.code.index("make generate"), self.code.index("run-on-runner.py"))
@@ -355,7 +365,7 @@ class JobsTests(unittest.TestCase):
         for key in keys:
             self.assertTrue(key.endswith("-${{ steps.day.outputs.day }}-${{ github.sha }}"), key)
         fallback = job[job.index("restore-keys:"):].splitlines()[1].strip()
-        self.assertEqual(fallback, "build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-")
+        self.assertEqual(fallback, "build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-")
         for key in keys:
             self.assertTrue(key.split("key: ")[1].startswith(fallback), "the prefix must match the keys it falls back to")
 
@@ -448,6 +458,13 @@ class GateTests(unittest.TestCase):
         for weaker in ("runner-skips.conf", "KF8HostileFileTests", "-onlyUsePackageVersionsFromResolvedFile"):
             self.assertIn(weaker, check, f"the ways the suite is weaker than make check's must be said: {weaker}")
 
+    def test_the_gate_runs_on_the_xcode_27_image_and_its_swiftpm_cache_names_the_selected_xcode(self):
+        self.assertIn("runs-on: xcode-27", self.code)
+        self.assertNotIn("macos-26", self.code)
+        self.assertIn("id: xcode\n        uses: ./.github/actions/setup-xcode", self.code)
+        self.assertIn("-xcode-${{ steps.xcode.outputs.xcode-version }}-", self.code)
+        self.assertNotRegex(self.code, r"-xcode-\d")
+
     def test_the_gate_workflow_repeats_neither_the_toolchain_nor_the_suites_jobs(self):
         self.assertNotIn("xcodegen.zip", self.code)
         self.assertNotIn("run-on-runner.py", self.code)
@@ -466,7 +483,9 @@ class SetupActionTests(unittest.TestCase):
         cls.code = code_of(SETUP_ACTION)
 
     def test_it_pins_xcode_and_checks_the_xcodegen_download_against_its_digest(self):
-        self.assertRegex(self.code, r'XCODE_VERSION: "26\.')
+        self.assertRegex(self.code, r'XCODE_VERSION: "27\.')
+        self.assertIn("xcode-version:", self.code, "the version is the action's output, for the cache keys")
+        self.assertIn('echo "version=${XCODE_VERSION}" >> "$GITHUB_OUTPUT"', self.code)
         self.assertRegex(self.code, r"XCODEGEN_SHA256: [0-9a-f]{64}")
         self.assertIn("shasum -a 256 --check", self.code)
 
