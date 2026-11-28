@@ -420,6 +420,24 @@ struct IWorkCellFormatter {
         self.locale = locale
     }
 
+    /// The most number formatters kept at once. A real table has a handful
+    /// of formats; a crafted one can name a different currency in every
+    /// cell, and a formatter is a costly thing to keep a million of.
+    static let formatterLimit = 64
+
+    /// How many number formatters are kept now.
+    var formatterCount: Int { numberFormatters.count }
+
+    /// `code` when it has the form of a currency's code (ISO 4217: three
+    /// letters of the Latin alphabet), else nil. The code comes from the
+    /// file, and anything else in its place would be written out before
+    /// the number as if it were the currency's sign.
+    static func currencyCode(_ code: String?) -> String? {
+        guard let code, code.utf8.count == 3,
+              code.utf8.allSatisfy({ (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) else { return nil }
+        return code
+    }
+
     /// `value` in `format` (`TSK.FormatStructArchive`): `format_type` (1)
     /// 258 is a percentage and 257 a currency with its `currency_code`
     /// (3); `decimal_places` (2) is a count, or 253 for as many as the
@@ -429,7 +447,7 @@ struct IWorkCellFormatter {
     mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
         let places = format?.integer(2).flatMap { $0 <= 30 ? Int($0) : nil }
-        let currency = type == 257 ? format?.string(3).flatMap { $0.isEmpty ? nil : $0 } : nil
+        let currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
         let isPercent = type == 258
         // One formatter for each kind, count of places, and currency.
         let key = "\(isPercent)|\(places.map(String.init) ?? "")|\(currency ?? "")"
@@ -460,6 +478,9 @@ struct IWorkCellFormatter {
                 formatter.minimumFractionDigits = places
                 formatter.maximumFractionDigits = places
             }
+            // Past the limit the formatters kept are let go, and those
+            // still in use are made again as they are asked for.
+            if numberFormatters.count >= Self.formatterLimit { numberFormatters.removeAll() }
             numberFormatters[key] = formatter
         }
         return formatter.string(from: value as NSDecimalNumber) ?? "\(value)"

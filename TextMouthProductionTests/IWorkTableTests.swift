@@ -124,6 +124,34 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertNil(IWorkCellRecord.decimal([1, 2, 3][...]))
     }
 
+    /// A currency format whose code is no currency's (not three letters)
+    /// writes its number plainly, and a table that names a different
+    /// currency in each of a thousand cells keeps no more formatters than
+    /// the limit.
+    func testCurrencyCodesFromAFileAreCheckedAndFormattersAreFew() throws {
+        var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
+        /// A currency format (257) of two decimal places with `code`.
+        func currency(_ code: String) -> IWorkMessage {
+            IWorkMessage(IWorkFixture.message([.int(1, 257), .int(2, 2), .string(3, code)])[...])
+        }
+        XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("Pieces of eight: ")), "5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("E1")), "5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("€€€")), "5.00")
+        XCTAssertEqual(IWorkCellFormatter.currencyCode("gbp"), "gbp")
+        XCTAssertNil(IWorkCellFormatter.currencyCode(nil))
+
+        // A thousand codes of three letters, each different.
+        let letters = Array("ABCDEFGHIJ")
+        for number in 0..<1_000 {
+            let code = String([letters[number / 100], letters[number / 10 % 10], letters[number % 10]])
+            XCTAssertFalse(formatter.number(5, format: currency(code)).isEmpty)
+            XCTAssertLessThanOrEqual(formatter.formatterCount, IWorkCellFormatter.formatterLimit)
+        }
+        // A formatter let go is made again: the first format still reads as it did.
+        XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
+    }
+
     /// A date is a long date, with the time when it has one; a date far
     /// out of range, and a duration that is no number, read as nothing.
     func testDatesAndDurations() throws {
