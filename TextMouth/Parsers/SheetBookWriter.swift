@@ -1,0 +1,252 @@
+import Foundation
+
+// MARK: - Wording
+
+/// The words a spreadsheet's book and its refusals say.
+enum SheetBookWording {
+    /// The sentence that ends a sheet cut at the row limit, read aloud as
+    /// the sheet's last paragraph: the listener hears that the sheet goes on,
+    /// rather than taking the last row read for the last row there is.
+    static func rowLimitNotice(rows: Int) -> String {
+        // Translators: A sentence TextMouth adds to the text of a book made from a spreadsheet, read aloud after the last row it read of a very long sheet. %lld is how many rows were read, such as 10,000.
+        InterfaceText.line("sheetBookWording.rowLimitNotice", "TextMouth read only the first \(number: rows) rows of this sheet.")
+    }
+
+    /// The first sentence of the refusal of a workbook that cannot be read.
+    static var unreadable: String {
+        // Translators: First sentence of why a spreadsheet (an Excel or OpenDocument workbook) could not be imported. The next sentence says it may be damaged, or another kind of file.
+        InterfaceText.line("sheetBookWording.unreadable", "This file could not be read as a spreadsheet.")
+    }
+}
+
+// MARK: - The Refusal
+
+/// A spreadsheet TextMouth cannot read: not a workbook at all, or one whose
+/// parts are damaged. Its sentence never names the file, which the import's
+/// failure does (`ImportFailure`).
+struct SheetReadError: LocalizedError, LogDescribing, Equatable {
+    var errorDescription: String? {
+        SentenceWording.joined([SheetBookWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
+    }
+
+    /// The failure in English for the debug log (FR34).
+    var logDescription: String {
+        "This file could not be read as a spreadsheet. It may be damaged, or another kind of file." // l10n: no (debug log)
+    }
+}
+
+// MARK: - From Sheets to a Book
+
+/// Writes the sheets of a workbook as a book's Markdown, the one way every
+/// spreadsheet reader does (FMT35, FMT36, FMT15, and the user's answer to
+/// question 15 of the research of October 17, 2026):
+/// - each sheet is a heading of level 1, its name; a sheet with no words is
+///   left out, heading and all, and a file with no sheets of its own
+///   (delimited text) has no heading;
+/// - each row is one paragraph, its cells joined by ", ", the header row
+///   first as the sheet has it;
+/// - an empty cell between two others keeps its place ("Pens, , 12"), the
+///   empty cells that end a row are dropped, and a row with no words writes
+///   nothing, so the empty rows and columns that end a sheet are dropped
+///   too;
+/// - a cell in a hidden column, and a cell a merged range covers, are not
+///   read: a merged range's words are read once, where its first cell is;
+/// - a cell's line breaks and runs of spaces are one space, since a row is
+///   one line;
+/// - a sheet of more rows than `SheetLimits.rowsPerSheet` ends there with a
+///   sentence that says so (`SheetBookWording.rowLimitNotice`).
+///
+/// Every word is written as a Markdown literal (`MarkdownLiteral`), so a
+/// cell's `*`, `#`, or `|` is a character and never markup, and the rows
+/// are paragraphs, not a Markdown table, whose cells the reading text joins
+/// by a space alone.
+///
+/// A reader calls `beginSheet`, then `addRow` for each row in the sheet's
+/// order while `wantsMoreRows`, then `endSheet`, for each sheet it reads
+/// (skipping hidden sheets and hidden rows itself), and `finish` for the
+/// Markdown. The rows are never held: each is written as it comes.
+final class SheetBookWriter {
+    /// What stands between two cells of a row.
+    static let cellSeparator = ", "
+
+    /// The limits rows, cells, and sheets are held to.
+    private let limits: SheetLimits
+    /// The most bytes of Markdown written, the limit of any document's text.
+    private let byteLimit: Int64
+    /// Whether each cell after the header row is read with its column's
+    /// name before it ("Title: The Salt Ledger, Year: 2021"), which the
+    /// user asked for as a setting (question 15). No setting turns it on
+    /// yet; false reads a row as its cells alone.
+    private let namesColumns: Bool
+
+    /// The Markdown so far.
+    private var markdown = ""
+    /// How many sheets were begun.
+    private var sheetCount = 0
+    /// The open sheet's name, written as its heading with its first row;
+    /// nil once written, or for a sheet without a heading.
+    private var pendingHeading: String?
+    /// Whether a sheet is open.
+    private var isInSheet = false
+    /// The open sheet's hidden columns, counted from 0.
+    private var hiddenColumns = IndexSet()
+    /// The open sheet's merged ranges.
+    private var merges = SheetMergedRanges()
+    /// How many rows of the open sheet were written.
+    private var rowsWritten = 0
+    /// Whether the open sheet had a row past the limit.
+    private var isCut = false
+    /// The open sheet's header row, when columns are named.
+    private var header: [String]?
+
+    /// A writer held to `limits` and to `byteLimit` bytes of Markdown (the
+    /// limits in force, unless a test gives others).
+    init(
+        limits: SheetLimits = .current,
+        byteLimit: Int64 = DocumentByteLimit.current,
+        namesColumns: Bool = false
+    ) {
+        self.limits = limits
+        self.byteLimit = byteLimit
+        self.namesColumns = namesColumns
+    }
+
+    // MARK: Sheets
+
+    /// Whether another sheet may be begun: false past `SheetLimits.sheets`,
+    /// when a reader stops reading the workbook.
+    var wantsMoreSheets: Bool { sheetCount < limits.sheets }
+
+    /// Begins a sheet named `name`, which becomes its heading; nil for a
+    /// file that is one unnamed table. `hiddenColumns` (counted from 0) and
+    /// the cells `merges` covers are left out of every row.
+    func beginSheet(named name: String?, hiddenColumns: IndexSet = IndexSet(), merges: SheetMergedRanges = SheetMergedRanges()) {
+        endSheet()
+        sheetCount += 1
+        isInSheet = true
+        pendingHeading = name.map(Self.singleLine).flatMap { $0.isEmpty ? nil : $0 }
+        self.hiddenColumns = hiddenColumns
+        self.merges = merges
+        rowsWritten = 0
+        isCut = false
+        header = nil
+    }
+
+    /// Whether the open sheet takes more rows: false once a row came past
+    /// the limit, when a reader may stop reading the sheet (the notice is
+    /// written by `endSheet`). A reader that cannot stop may go on calling
+    /// `addRow`, which then writes nothing.
+    var wantsMoreRows: Bool { isInSheet && !isCut }
+
+    /// Ends the open sheet, with the notice of a sheet that was cut.
+    func endSheet() {
+        guard isInSheet else { return }
+        isInSheet = false
+        if isCut {
+            appendParagraph(MarkdownLiteral.escaped(SheetBookWording.rowLimitNotice(rows: rowsWritten)))
+        }
+    }
+
+    /// The book's Markdown: every sheet written so far.
+    /// - Throws: `DocumentTooLargeError` when the text passed the byte limit.
+    func finish() throws -> String {
+        endSheet()
+        try checkSize()
+        return markdown
+    }
+
+    // MARK: Rows
+
+    /// Adds the row at `index` (counted from 0, for the merged ranges) of
+    /// the open sheet, whose cells are `cells`: each a column, counted from
+    /// 0, and its text. The cells may come in any order and skip columns;
+    /// a column given twice keeps its last text.
+    /// - Throws: `DocumentTooLargeError` when the text passes the byte
+    ///   limit, and `ImportCancelled` when the import was cancelled.
+    func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
+        guard wantsMoreRows else { return }
+        var row: [String] = []
+        for cell in cells where cell.column >= 0 && cell.column < limits.columnsPerRow {
+            guard !cell.text.isEmpty, !hiddenColumns.contains(cell.column),
+                  !merges.covers(row: index, column: cell.column) else { continue }
+            if cell.column >= row.count {
+                row.append(contentsOf: repeatElement("", count: cell.column - row.count + 1))
+            }
+            row[cell.column] = cell.text
+        }
+        // Hidden columns are taken out after the cells are placed, so the
+        // columns that are read stay in their order.
+        if !hiddenColumns.isEmpty {
+            row = row.enumerated().filter { !hiddenColumns.contains($0.offset) }.map(\.element)
+        }
+        try write(row)
+    }
+
+    /// Adds a row of the open sheet whose cells, from its first column on,
+    /// are `texts`: for a reader whose sheets have no hidden columns and no
+    /// merged ranges of their own to leave out (delimited text).
+    /// - Throws: As `addRow(index:cells:)`.
+    func addRow(_ texts: [String]) throws {
+        guard wantsMoreRows else { return }
+        try write(Array(texts.prefix(limits.columnsPerRow)))
+    }
+
+    /// Writes one row's paragraph, or nothing for a row with no words.
+    private func write(_ texts: [String]) throws {
+        try ImportCancellation.throwIfCancelled()
+        var cells = texts.map { Self.singleLine(String($0.prefix(limits.charactersPerCell))) }
+        while cells.last?.isEmpty == true { cells.removeLast() }
+        guard !cells.isEmpty else { return }
+        guard rowsWritten < limits.rowsPerSheet else {
+            isCut = true
+            return
+        }
+        if let heading = pendingHeading {
+            appendParagraph("# " + MarkdownLiteral.escaped(heading))
+            pendingHeading = nil
+        }
+        let line: String
+        if namesColumns, let header {
+            // Each cell after its column's name; an empty cell says nothing.
+            line = cells.enumerated().compactMap { column, text -> String? in
+                guard !text.isEmpty else { return nil }
+                let name = column < header.count ? header[column] : ""
+                return name.isEmpty ? text : name + ": " + text
+            }.joined(separator: Self.cellSeparator)
+        } else {
+            if namesColumns { header = cells }
+            line = cells.joined(separator: Self.cellSeparator)
+        }
+        appendParagraph(MarkdownLiteral.escaped(line))
+        rowsWritten += 1
+        try checkSize()
+    }
+
+    /// Adds `paragraph`, already Markdown, after a blank line.
+    private func appendParagraph(_ paragraph: String) {
+        if !markdown.isEmpty { markdown += "\n\n" }
+        markdown += paragraph
+    }
+
+    /// Refuses a book whose text passed the byte limit.
+    private func checkSize() throws {
+        guard Int64(markdown.utf8.count) <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
+    }
+
+    /// `text` as one line: every run of white space, line breaks, and
+    /// control characters is one space, and none begins or ends it.
+    static func singleLine(_ text: String) -> String {
+        var line = ""
+        var needsSpace = false
+        for scalar in text.unicodeScalars {
+            if scalar.properties.isWhitespace || scalar.properties.generalCategory == .control {
+                needsSpace = !line.isEmpty
+            } else {
+                if needsSpace { line.unicodeScalars.append(" ") }
+                needsSpace = false
+                line.unicodeScalars.append(scalar)
+            }
+        }
+        return line
+    }
+}

@@ -1,0 +1,199 @@
+import Foundation
+
+// MARK: - The Sheet Model
+
+// What every spreadsheet reader shares (FMT35, FMT36, FMT15): Excel
+// workbooks, OpenDocument spreadsheets, delimited text, and the Excel
+// 97-2003 reader that fills the same model. A reader turns its file's cells
+// into `SheetCell` values, has `SheetCellFormatter` write each as a person
+// would read it, and hands the rows to `SheetBookWriter`, which writes the
+// book. No reader holds a sheet whole: a row is written as soon as it is
+// read.
+
+/// One cell of a sheet, as its file stores it.
+enum SheetCell: Equatable, Sendable {
+    /// A cell that holds nothing.
+    case empty
+    /// Words: a string, a shared string, or a formula's cached string.
+    case text(String)
+    /// A number with the number format that shows it, in Excel's own
+    /// notation (`SheetNumberFormats`): a count, a price, a percentage, or a
+    /// date or time kept as a serial number.
+    case number(Double, formatCode: String)
+    /// True or false.
+    case boolean(Bool)
+    /// An error value as the sheet shows it, such as `#DIV/0!`.
+    case error(String)
+}
+
+/// The day a workbook counts its dates from.
+enum SheetEpoch: Equatable, Sendable {
+    /// Serial 1 is January 1, 1900, and serial 60 is a February 29, 1900
+    /// that never was (Lotus 1-2-3's leap-year mistake, which Excel keeps):
+    /// every Excel workbook unless it says otherwise.
+    case year1900
+    /// Serial 0 is January 1, 1904: workbooks from the first Excel for the
+    /// Mac, and any that set `date1904`.
+    case year1904
+}
+
+// MARK: - Limits
+
+/// The most a sheet reader reads. A spreadsheet is untrusted, and a small
+/// file can claim a million rows (OpenDocument's repeat counts, FMT36).
+struct SheetLimits: Equatable, Sendable {
+    /// The most rows of one sheet that are written. A sheet with more is cut
+    /// there, with a sentence that says so (`SheetBookWording.rowLimitNotice`).
+    var rowsPerSheet = 10_000
+    /// The most cells of one row that are written; the cells after them are
+    /// dropped. Excel's own limit is 16,384 columns.
+    var columnsPerRow = 1_000
+    /// The most sheets of one workbook that are written.
+    var sheets = 1_000
+    /// The most characters of one cell that are written. Excel's own limit
+    /// is 32,767.
+    var charactersPerCell = 32_767
+    /// The most merged ranges of one sheet that are kept.
+    var mergedRanges = 50_000
+
+    /// The limits every reader uses.
+    static let standard = SheetLimits()
+
+    /// The limits in force: `standard`, unless a test binds smaller ones
+    /// with `SheetLimits.$current.withValue(_:operation:)`, as
+    /// `DocumentByteLimit.$current` is bound.
+    @TaskLocal static var current = standard
+}
+
+// MARK: - Merged Cells
+
+/// The merged ranges of one sheet. A merged range shows one value, kept in
+/// its first cell (the top one of the leftmost column); a file may repeat
+/// the value in the cells the range covers, and a listener must hear it
+/// once. Rows and columns count from 0.
+struct SheetMergedRanges: Equatable, Sendable {
+    /// One range, ends included.
+    private struct Range: Equatable, Sendable {
+        let firstRow: Int
+        let firstColumn: Int
+        let lastRow: Int
+        let lastColumn: Int
+    }
+
+    /// The ranges, sorted by first row once a cell has been asked about.
+    private var ranges: [Range] = []
+    /// Whether `ranges` is sorted.
+    private var isSorted = true
+    /// The row the window below was made for.
+    private var windowRow = -1
+    /// How many of `ranges` begin at or above `windowRow`.
+    private var windowEnd = 0
+    /// The ranges that reach `windowRow`.
+    private var window: [Range] = []
+
+    /// Whether no range was added.
+    var isEmpty: Bool { ranges.isEmpty }
+
+    /// How many ranges were added.
+    var count: Int { ranges.count }
+
+    /// Adds the range from (`firstRow`, `firstColumn`) to (`lastRow`,
+    /// `lastColumn`), ends included, in any order of its corners. A range of
+    /// one cell merges nothing and is not kept, and neither is a range past
+    /// `SheetLimits.current.mergedRanges`.
+    mutating func add(firstRow: Int, firstColumn: Int, lastRow: Int, lastColumn: Int) {
+        let range = Range(
+            firstRow: min(firstRow, lastRow), firstColumn: min(firstColumn, lastColumn),
+            lastRow: max(firstRow, lastRow), lastColumn: max(firstColumn, lastColumn)
+        )
+        guard range.firstRow >= 0, range.firstColumn >= 0,
+              range.firstRow != range.lastRow || range.firstColumn != range.lastColumn,
+              ranges.count < SheetLimits.current.mergedRanges else { return }
+        ranges.append(range)
+        isSorted = false
+        windowRow = -1
+    }
+
+    /// Whether the cell at (`row`, `column`) is covered by a merged range
+    /// without being its first cell: such a cell is read as empty.
+    ///
+    /// Rows are asked about in rising order by every reader, so the ranges
+    /// that reach a row are found by moving a window down the sorted list:
+    /// the time a sheet takes grows with its cells and its ranges, not with
+    /// their product. A row asked about out of order starts the window again.
+    mutating func covers(row: Int, column: Int) -> Bool {
+        guard !ranges.isEmpty else { return false }
+        moveWindow(to: row)
+        return window.contains { range in
+            column >= range.firstColumn && column <= range.lastColumn
+                && (row != range.firstRow || column != range.firstColumn)
+        }
+    }
+
+    /// Makes `window` the ranges that reach `row`.
+    private mutating func moveWindow(to row: Int) {
+        guard row != windowRow else { return }
+        if !isSorted {
+            ranges.sort { $0.firstRow < $1.firstRow }
+            isSorted = true
+        }
+        if row < windowRow || windowRow < 0 {
+            // Out of order, or the first ask: start from the top.
+            windowEnd = 0
+            window = []
+        }
+        windowRow = row
+        window.removeAll { $0.lastRow < row }
+        while windowEnd < ranges.count, ranges[windowEnd].firstRow <= row {
+            if ranges[windowEnd].lastRow >= row { window.append(ranges[windowEnd]) }
+            windowEnd += 1
+        }
+    }
+}
+
+// MARK: - Cell References
+
+/// Reads the cell references of Excel's A1 notation: `B7`, `$AA$10`, and
+/// the ranges `A1:C3`.
+enum SheetCellReference {
+    /// The row and column of the reference `text`, counted from 0, or nil
+    /// when it is no reference: letters for the column, then digits for the
+    /// row, with a `$` allowed before each.
+    static func position(of text: Substring) -> (row: Int, column: Int)? {
+        var column = 0
+        var row = 0
+        var letters = 0
+        var digits = 0
+        for unit in text.utf8 {
+            switch unit {
+            case UInt8(ascii: "$"):
+                continue
+            case UInt8(ascii: "A")...UInt8(ascii: "Z") where digits == 0,
+                 UInt8(ascii: "a")...UInt8(ascii: "z") where digits == 0:
+                // Base 26 with no zero: A is 1, Z is 26, AA is 27.
+                column = column * 26 + Int((unit | 0x20) - UInt8(ascii: "a")) + 1
+                letters += 1
+            case UInt8(ascii: "0")...UInt8(ascii: "9") where letters > 0:
+                row = row * 10 + Int(unit - UInt8(ascii: "0"))
+                digits += 1
+            default:
+                return nil
+            }
+            // XFD is Excel's last column and 1,048,576 its last row: a
+            // reference far past them is no reference, and never overflows.
+            guard letters <= 4, digits <= 8 else { return nil }
+        }
+        guard letters > 0, digits > 0, row > 0 else { return nil }
+        return (row - 1, column - 1)
+    }
+
+    /// The corners of the range `text` (`A1:C3`), counted from 0; a single
+    /// reference is a range of one cell. Nil when it is no range.
+    static func range(of text: String) -> (first: (row: Int, column: Int), last: (row: Int, column: Int))? {
+        let ends = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard ends.count <= 2, let start = ends.first, let first = position(of: start) else { return nil }
+        guard ends.count == 2 else { return (first, first) }
+        guard let last = position(of: ends[1]) else { return nil }
+        return (first, last)
+    }
+}
