@@ -197,14 +197,19 @@ private struct PhoneAudioEditorStatusLines: View {
 
 // MARK: - The Buttons
 
-/// A group of the editor's buttons under its heading, in as many columns as
-/// the width allows. It compares by its values alone, so it is redrawn only
-/// when a title, a hint, or what can act changes.
+/// A group of the editor's buttons under its heading: two to a row, and one
+/// at the accessibility text sizes, every row made at once, so each button
+/// is VoiceOver's from the start (`PhoneAudioEditorButtonGroup.rows(of:)`).
+/// It compares by its values alone, so it is redrawn only when a title, a
+/// hint, or what can act changes.
 private struct PhoneAudioEditorButtonGroupView: View, Equatable {
     /// The group's heading and buttons.
     let group: PhoneAudioEditorButtonGroup
     /// Runs a button's command.
     let perform: (ShortcutAction) -> Void
+
+    /// At accessibility text sizes a row holds one button.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -212,24 +217,33 @@ private struct PhoneAudioEditorButtonGroupView: View, Equatable {
                 .font(.headline)
                 .phonePrimaryText()
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
-                ForEach(group.buttons) { button in
-                    Button {
-                        perform(button.action)
-                    } label: {
-                        // Full contrast while it can act, and the system's
-                        // gray while dimmed (`PhoneTextColor`); never cut.
-                        Text(button.title)
-                            .phonePrimaryText()
-                            .phoneWholeWords()
-                            .frame(maxWidth: .infinity, minHeight: 32)
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+                ForEach(group.rows(of: typeSize.isAccessibilitySize ? 1 : 2), id: \.first?.id) { row in
+                    GridRow {
+                        ForEach(row) { button in
+                            commandButton(button)
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(!button.isEnabled)
-                    .accessibilityHint(button.hint)
                 }
             }
         }
+    }
+
+    /// One command's button: its title at full contrast while it can act,
+    /// and in the system's gray while dimmed (`PhoneTextColor`), never cut,
+    /// with what it does as its hint.
+    private func commandButton(_ button: PhoneAudioEditorButton) -> some View {
+        Button {
+            perform(button.action)
+        } label: {
+            Text(button.title)
+                .phonePrimaryText()
+                .phoneWholeWords()
+                .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.bordered)
+        .disabled(!button.isEnabled)
+        .accessibilityHint(button.hint)
     }
 
     /// Groups compare by their values alone; the closure acts on the model

@@ -241,6 +241,23 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(play.hint, AudioEditorWording.explanation(of: .editorPlayPause))
     }
 
+    /// A group's buttons are laid out in rows made at once, in order, the
+    /// last row holding what is left, and one to a row at the large sizes.
+    func testAGroupsButtonsAreInRowsInOrder() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let groups = PhoneAudioEditorButtons.groups(for: harness.model)
+        let edit = try XCTUnwrap(groups.first { $0.heading == AudioEditorWording.editHeading })
+        let file = try XCTUnwrap(groups.last)
+
+        XCTAssertEqual(edit.rows(of: 2).map(\.count), [2, 2, 2, 2, 2])
+        XCTAssertEqual(edit.rows(of: 2).flatMap { $0 }, edit.buttons)
+        XCTAssertEqual(file.rows(of: 3).map(\.count), [3, 1])
+        XCTAssertEqual(file.rows(of: 1).map(\.count), [1, 1, 1, 1])
+        XCTAssertEqual(file.rows(of: 0).flatMap { $0 }, file.buttons, "no columns is one column, never a trap")
+        let empty = PhoneAudioEditorButtonGroup(heading: "", buttons: [])
+        XCTAssertTrue(empty.rows(of: 2).isEmpty)
+    }
+
     /// The screen's buttons change only when a title or what can act does:
     /// never as the cursor moves, so the list under VoiceOver's focus is not
     /// redrawn while the audio plays; a selection made lets Cut act.

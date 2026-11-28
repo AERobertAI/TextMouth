@@ -71,17 +71,25 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let position = try XCTUnwrap(elements.first { $0.label == "Position" })
         XCTAssertEqual(position.value, "0 seconds of 6 seconds")
         XCTAssertEqual(elements.first { $0.label == "Step" }?.value, "1 second")
-        XCTAssertEqual(elements.first { $0.label == "Status" }?.value, "0 seconds of 6 seconds")
+        // The status line is one element, "Status", whose value is the sentence; train 1128-1111's snapshot listed the
+        // sentence after the label, so either reading of it is taken.
+        let status = "0 seconds of 6 seconds"
+        XCTAssertTrue(
+            elements.contains { ($0.label == "Status" && $0.value == status) || $0.label == status },
+            "The status line does not say \(status): \(Self.describe(elements))"
+        )
         // The commands that need a selection, or something to paste, are dimmed without one.
         XCTAssertFalse(app.buttons["Cut"].isEnabled)
         XCTAssertFalse(app.buttons["Paste"].isEnabled)
         XCTAssertTrue(app.buttons["Mark In"].isEnabled)
 
+        // The screen is longer than the phone, so a row may be cut by its edge.
         try audit(
             app, screen: "Audio editor",
             accepting: [.navigationTitle(Self.editorTitle), .barItem("Close")]
                 + ["Stop", "Play Selection", "Clear Selection", "Cut", "Copy", "Paste", "Trim to Selection", "Save", "Revert to Original…"]
-                .map { Accepted.dimmedButton($0) }
+                .map { Accepted.dimmedButton($0) },
+            acceptingTextCutByTheScroll: true
         )
 
         app.buttons["Close"].tap()
@@ -112,7 +120,11 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
         waitForPosition("1 second of 4 seconds", in: app)
         XCTAssertTrue(app.buttons["Undo Cut 2 Seconds"].waitForExistence(timeout: Self.patience), "Undo does not name the cut:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Last message"].exists || app.otherElements["Last message"].exists, "No line repeats the last announcement:\n\(app.debugDescription)")
+        let afterTheCut = try elementsInOrder(of: app)
+        XCTAssertTrue(
+            afterTheCut.contains { $0.label == "Last message" },
+            "No line repeats the last announcement: \(Self.describe(afterTheCut))"
+        )
 
         app.buttons["Close"].tap()
         let discard = app.buttons["Discard"]

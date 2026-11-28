@@ -286,6 +286,18 @@ struct PhoneAudioEditorButtonGroup: Identifiable, Equatable, Sendable {
 
     /// Groups are told apart by their headings.
     var id: String { heading }
+
+    /// The group's buttons in rows of `columns`, in order, the last row
+    /// holding what is left: how the screen lays them out, every row made
+    /// at once. A lazy grid makes only the rows on screen, and a button not
+    /// yet made is in no rotor and no test's reading of the screen (train
+    /// 1128-1111 found the first group's buttons alone).
+    func rows(of columns: Int) -> [[PhoneAudioEditorButton]] {
+        let width = max(1, columns)
+        return stride(from: 0, to: buttons.count, by: width).map { start in
+            Array(buttons[start..<min(start + width, buttons.count)])
+        }
+    }
 }
 
 /// The editor's buttons as values, and the object that keeps them current
