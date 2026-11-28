@@ -204,16 +204,19 @@ struct SheetNumberFormat: Equatable, Sendable {
     /// with a condition is for the numbers that pass it, and the last
     /// numeric section for the rest. The fourth section is for text and
     /// never shows a number.
-    /// - Returns: The section, and whether it is one written for negative
-    ///   numbers alone, whose picture then shows the number without its
-    ///   sign.
+    /// - Returns: The section, and whether it shows a negative number by
+    ///   marks of its own (the section for negative numbers, or one chosen
+    ///   by its condition for a number below zero, such as `[<0]-0.0`),
+    ///   whose picture then shows the number without its sign.
     func section(for number: Double) -> (section: Section, isForNegatives: Bool) {
         let numeric = Array(sections.prefix(3))
         guard let first = numeric.first else { return (Section(kind: .general), false) }
         if numeric.contains(where: { $0.condition != nil }) {
             let chosen = numeric.first { $0.condition?.holds(for: number) == true }
                 ?? numeric.last { $0.condition == nil } ?? first
-            return (chosen, false)
+            // A section chosen for a negative number may write a minus
+            // sign of its own, which must not be heard twice ("--5").
+            return (chosen, number < 0)
         }
         if number < 0, numeric.count >= 2 { return (numeric[1], true) }
         if number == 0, numeric.count >= 3 { return (numeric[2], false) }

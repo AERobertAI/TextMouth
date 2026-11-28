@@ -351,6 +351,18 @@ final class SheetCellFormatterTests: XCTestCase {
         }
     }
 
+    /// A negative number shown by a section with a condition has one minus
+    /// sign, whether the section writes its own, brackets, or none.
+    func testANegativeNumberInAConditionalSectionHasOneMinusSign() {
+        let formatter = SheetCellFormatter(locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(formatter.text(of: -5, formatCode: "[<0]-0.0;0.0"), "-5.0")
+        XCTAssertEqual(formatter.text(of: -5, formatCode: "[>=0]0.0;[<0](0.0)"), "-5.0")
+        XCTAssertEqual(formatter.text(of: -5, formatCode: "[>100]0.00;0.0"), "-5.0")
+        XCTAssertEqual(formatter.text(of: 5, formatCode: "[<0]-0.0;0.0"), "5.0")
+        // A condition's picture keeps its marks for a number above zero.
+        XCTAssertEqual(formatter.text(of: 5_551_234, formatCode: "[<=9999999]###-####;(###) ###-####"), "555-1234")
+    }
+
     /// Ranges laid over one another cover what any one of them covers: a
     /// cell that is one range's first cell and inside another is covered.
     func testOverlappingMergedRangesCoverWhatAnyOfThemCovers() {
