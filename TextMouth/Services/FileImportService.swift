@@ -330,7 +330,9 @@ struct ImportedFileMetadata {
     static func readsFile(of format: BookFormat) -> Bool {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic: return true
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture: return false
+        // A Pages, Keynote, or Numbers document names no title or author
+        // that this reader reads.
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .iworkPages, .iworkKeynote, .iworkNumbers: return false
         }
     }
 
@@ -1144,6 +1146,13 @@ enum FileImportService {
         return try ImportRun.perform(importing: sourceURL.lastPathComponent, observer: observer) { run in
             guard let format = BookFormat.detect(from: sourceURL) else {
                 throw unsupportedSourceError(for: sourceURL)
+            }
+            // A Pages, Keynote, or Numbers document kept as a package is a
+            // folder, which this import neither copies nor checks as one
+            // file: it is refused before anything is read, with how to get
+            // the book out of its app.
+            if let kind = IWorkKind(format), isFolder(sourceURL) {
+                throw IWorkUnreadableError(kind: kind)
             }
 
             try run.begin(.readingSource)
@@ -2364,7 +2373,11 @@ enum FileImportService {
                 // record: each is the book, never what is inside it (an
                 // RTFD's TXT.rtf and attachments; a package's book file,
                 // text cache, and tracks).
-                if BookFormat.detect(from: url) == .rtfd || isTMBPackageFolder(url) {
+                // A Pages, Keynote, or Numbers package is one document too:
+                // its import says why a folder of one is not read, where
+                // walking into it would only list its object files.
+                let format = BookFormat.detect(from: url)
+                if format == .rtfd || format?.isIWork == true || isTMBPackageFolder(url) {
                     entries.skipDescendants()
                     found.books.append(url)
                     continue
@@ -3248,6 +3261,16 @@ enum FileImportService {
         types.append(contentsOf: [
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
+        ].compactMap { UTType($0) })
+        // Pages documents, Keynote presentations, and Numbers spreadsheets,
+        // read by TextMouth's own reader (`IWorkDocumentReader`). macOS
+        // declares two types for each: the single file every current
+        // document is, and the package an old or very large one is, which
+        // can be chosen and is then refused with advice.
+        types.append(contentsOf: [
+            "com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages",
+            "com.apple.iwork.keynote.sffkey", "com.apple.iwork.keynote.key",
+            "com.apple.iwork.numbers.sffnumbers", "com.apple.iwork.numbers.numbers",
         ].compactMap { UTType($0) })
         // XML files: Word 2003 XML (WordML) documents and DTBook files,
         // which the import tells apart by their root element

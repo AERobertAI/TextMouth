@@ -83377,6 +83377,42 @@
         }
       }
     },
+    "bookFormat.displayName.iworkKeynote" : {
+      "comment" : "Name of the book format of a presentation made with Apple's Keynote app (Keynote is the app's name), shown in a book's information, the format column, and the duplicate finder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keynote Presentation"
+          }
+        }
+      }
+    },
+    "bookFormat.displayName.iworkNumbers" : {
+      "comment" : "Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numbers Spreadsheet"
+          }
+        }
+      }
+    },
+    "bookFormat.displayName.iworkPages" : {
+      "comment" : "Name of the book format of a document made with Apple's Pages app (Pages is the app's name), shown in a book's information, the format column, and the duplicate finder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages Document"
+          }
+        }
+      }
+    },
     "bookFormat.displayName.kfx" : {
       "comment" : "Name of the book format of a Kindle book in the KFX format (KFX is a format name), shown in a book's information, the format column, and the duplicate finder.",
       "extractionState" : "manual",
@@ -319221,6 +319257,90 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "產生書籍文字的網頁，附有連結到各標題的目錄。"
+          }
+        }
+      }
+    },
+    "iWork.falseValue" : {
+      "comment" : "What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "false"
+          }
+        }
+      }
+    },
+    "iWork.notes" : {
+      "comment" : "The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for \"Notes\" short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes: %@"
+          }
+        }
+      }
+    },
+    "iWork.picture" : {
+      "comment" : "The description its author gave a picture in a Keynote, Numbers, or Pages document, read aloud in the picture's place. %@ is the description.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture: %@"
+          }
+        }
+      }
+    },
+    "iWork.slide" : {
+      "comment" : "The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide %lld"
+          }
+        }
+      }
+    },
+    "iWork.tableContinues" : {
+      "comment" : "Read aloud after the last row TextMouth reads of a very long table in a Numbers, Keynote, or Pages document: the table has more rows, which are not read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The table continues; this reading stops here."
+          }
+        }
+      }
+    },
+    "iWork.trueValue" : {
+      "comment" : "What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "true"
+          }
+        }
+      }
+    },
+    "iWork.unreadable" : {
+      "comment" : "Why a Pages, Keynote, or Numbers file was refused at import: TextMouth could not read its text. Advice on exporting it from its app follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth could not read the text of this document."
           }
         }
       }

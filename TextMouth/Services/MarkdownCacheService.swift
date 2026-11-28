@@ -733,6 +733,12 @@ enum MarkdownCacheService {
             // read, so an import warns and keeps the original.
             let pictures = try PageImageReader.extract(from: url, format: format, includesPages: includesPages)
             return ExtractedCache(markdown: pictures.markdown, report: pictures.report)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // Apple's three apps' documents, read from their own objects, or
+            // from the PDF an old one carries, whose report names any page
+            // that could not be read.
+            let document = try IWorkDocumentReader.extract(from: url, format: format, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .audio:
             // Audio books don't get text caching
             markdown = ""

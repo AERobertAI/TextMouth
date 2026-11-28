@@ -16,7 +16,7 @@ extension TextutilInputFormat {
         case .odt: self = .odt
         case .wordml: self = .wordml
         case .epub, .txt, .markdown, .html, .webarchive, .ssml, .docx, .braille, .daisy, .pdf, .audio, .mobi, .kfx,
-             .picture, .comic: return nil
+             .picture, .comic, .iworkPages, .iworkKeynote, .iworkNumbers: return nil
         }
     }
 }

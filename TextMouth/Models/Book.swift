@@ -72,6 +72,14 @@ enum BookFormat: String, Codable, CaseIterable {
     // A comic book archive (FMT34): a ZIP of pictures named .cbz, read as a
     // book of pages by the same reader. The same holds for older builds.
     case comic
+    // A Pages document, a Keynote presentation, and a Numbers spreadsheet,
+    // read by TextMouth's own reader (`IWorkDocumentReader`) on the Mac and
+    // on iOS. Added after V03 (see above): TextMouth 0.2.1 to 0.6.2 opens a
+    // library that holds one without it, and one before 0.2.1 refuses the
+    // library.
+    case iworkPages
+    case iworkKeynote
+    case iworkNumbers
 
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
@@ -113,6 +121,12 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return InterfaceText.line("bookFormat.displayName.picture", "Picture")
         // Translators: Name of the book format of a comic book archive (.cbz), a ZIP of pictures (CBZ is a format name), shown in a book's information, the format column, and the duplicate finder.
         case .comic: return InterfaceText.line("bookFormat.displayName.comic", "Comic Book Archive (CBZ)")
+        // Translators: Name of the book format of a document made with Apple's Pages app (Pages is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkPages: return InterfaceText.line("bookFormat.displayName.iworkPages", "Pages Document")
+        // Translators: Name of the book format of a presentation made with Apple's Keynote app (Keynote is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkKeynote: return InterfaceText.line("bookFormat.displayName.iworkKeynote", "Keynote Presentation")
+        // Translators: Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkNumbers: return InterfaceText.line("bookFormat.displayName.iworkNumbers", "Numbers Spreadsheet")
         }
     }
 
@@ -135,6 +149,9 @@ enum BookFormat: String, Codable, CaseIterable {
         case .kfx: return "Kindle Book (KFX)"
         case .picture: return "Picture"
         case .comic: return "Comic Book Archive (CBZ)"
+        case .iworkPages: return "Pages Document"
+        case .iworkKeynote: return "Keynote Presentation"
+        case .iworkNumbers: return "Numbers Spreadsheet"
         // The names that read the same in every language.
         case .epub, .html, .ssml, .daisy, .pdf: return displayName
         }
@@ -212,8 +229,17 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff"]
         // A real RAR comic (.cbr) is not read: its advice is FMT02's.
         case .comic: return ["cbz"]
+        // Apple's three apps' documents (`IWorkDocumentReader`). The bytes
+        // decide which app wrote one, whatever its name says.
+        case .iworkPages: return ["pages"]
+        case .iworkKeynote: return ["key"]
+        case .iworkNumbers: return ["numbers"]
         }
     }
+
+    /// Whether a book of this format is a Pages, Keynote, or Numbers
+    /// document, read by `IWorkDocumentReader`.
+    var isIWork: Bool { IWorkKind(self) != nil }
 
     /// Whether a file of this format found among other files, in a ZIP
     /// archive of books or in a DAISY book's archive, is a book of its own

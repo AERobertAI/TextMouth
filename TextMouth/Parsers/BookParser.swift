@@ -88,6 +88,10 @@ enum BookParser {
             // A picture of a page, or a comic book archive, read by text
             // recognition as the Markdown cache reads it (FMT34).
             return try PageImageReader.parse(url: url, format: format)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // A Pages, Keynote, or Numbers document, read by TextMouth's own
+            // reader as the Markdown cache reads it.
+            return try IWorkDocumentReader.parse(url: url, format: format)
         case .audio:
             // Audio parsing is async, so wait for it through the shared bridge.
             return try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
