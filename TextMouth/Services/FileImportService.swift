@@ -3281,6 +3281,13 @@ enum FileImportService {
             "org.oasis-open.opendocument.presentation-template",
         ].compactMap { UTType($0) })
         types.append(UTType(importedAs: "com.textmouth.fodp", conformingTo: .xml))
+        // PowerPoint 97-2003 presentations, shows, and templates, read by
+        // TextMouth's own reader of their compound files (FMT57).
+        types.append(contentsOf: [
+            "com.microsoft.powerpoint.ppt",
+            "com.microsoft.powerpoint.pps",
+            "com.microsoft.powerpoint.pot",
+        ].compactMap { UTType($0) })
         // Spreadsheets (FMT35, FMT36): Excel workbooks, templates, and
         // their macro-enabled forms, and OpenDocument spreadsheets and
         // templates, by the system's types; the flat .fods, for which macOS

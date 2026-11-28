@@ -575,6 +575,26 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>PowerPoint 97-2003 Presentation (PPT)</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ppt</string>
+				<string>pps</string>
+				<string>pot</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>com.microsoft.powerpoint.pps</string>
+				<string>com.microsoft.powerpoint.pot</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Spreadsheet (Excel or OpenDocument)</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>

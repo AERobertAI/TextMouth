@@ -12,10 +12,10 @@ import Foundation
 ///   presentation (`ODPDeckReader`: .odp);
 /// - a file that is not an archive is read as a flat OpenDocument
 ///   presentation (.fodp), one XML document;
-/// - a compound file (the container of PowerPoint 97-2003 and of a
-///   presentation saved with a password) is refused: by the password's own
-///   sentence when it holds an encrypted package, as unreadable otherwise.
-///   The reader of PowerPoint 97-2003 files joins here when it is written.
+/// - a compound file is refused by the password's own sentence when it
+///   holds an encrypted package (a presentation saved with a password), and
+///   is otherwise read as a PowerPoint 97-2003 presentation
+///   (`LegacyPowerPointSlides`: .ppt, .pps, .pot).
 ///
 /// A presentation saved with a password and unlocked for now
 /// (`UnlockedSources`) is read from its plain package in memory.
@@ -40,6 +40,8 @@ enum SlideDeckReader {
             throw SlideDeckError.unreadable
         case .flatDocument(let data):
             return try ODPDeckReader.deck(ofFlatDocument: data, budget: budget)
+        case .compoundFile(let data):
+            return try LegacyPowerPointSlides.deck(in: data, budget: budget)
         }
     }
 
@@ -56,6 +58,8 @@ enum SlideDeckReader {
             return PPTXDeckReader.names(in: package) ?? ODPDeckReader.names(in: package)
         case .flatDocument(let data):
             return ODPDeckReader.names(ofFlatDocument: data)
+        case .compoundFile(let data):
+            return LegacyOfficeNames.names(in: data)
         }
     }
 
@@ -67,6 +71,9 @@ enum SlideDeckReader {
         case package(ODTDocumentReader.Package)
         /// One XML document, read whole.
         case flatDocument(Data)
+        /// A compound file that holds no encrypted package, read whole: a
+        /// PowerPoint 97-2003 presentation, if it is a presentation at all.
+        case compoundFile(Data)
     }
 
     /// The first bytes of a ZIP archive, whichever record it begins with.
@@ -74,9 +81,10 @@ enum SlideDeckReader {
 
     /// The container of the deck at `url`, by its first bytes.
     /// - Throws: `PasswordProtectedDocument` for a package locked by a
-    ///   password, `SlideDeckError.unreadable` for a compound file or an
-    ///   archive that cannot be opened, and, for a file that is no archive,
-    ///   what `DocumentByteLimit.contents(of:)` throws.
+    ///   password, `SlideDeckError.unreadable` for an archive that cannot be
+    ///   opened, and, for a file that is no archive, what
+    ///   `DocumentByteLimit.contents(of:)` throws (a compound file is held
+    ///   to `LegacyPowerPointSlides.byteLimit`).
     private static func container(at url: URL) throws -> Container {
         // A deck unlocked for now is a compound file on disk and a plain
         // package in memory: the package is what is read.
@@ -92,12 +100,12 @@ enum SlideDeckReader {
             return .package(try package(at: url))
         }
         if leading.elementsEqual(CompoundFile.signature) {
-            // A password's package is small enough to look into; a deck of
-            // PowerPoint 97-2003 can be far larger and is not read at all.
-            if let data = try? DocumentByteLimit.contents(of: url), OfficeCryptoDecryptor.isEncryptedPackage(data) {
-                throw PasswordProtectedDocument()
-            }
-            throw SlideDeckError.unreadable
+            // A presentation saved with a password, or one of PowerPoint
+            // 97-2003, whose pictures are in the same file as its words: it
+            // is read whole, within a limit of its own.
+            let data = try LegacyPowerPointSlides.contents(of: url)
+            if OfficeCryptoDecryptor.isEncryptedPackage(data) { throw PasswordProtectedDocument() }
+            return .compoundFile(data)
         }
         return .flatDocument(try DocumentByteLimit.contents(of: url))
     }
