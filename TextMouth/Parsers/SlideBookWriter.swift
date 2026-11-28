@@ -22,7 +22,8 @@ import Foundation
 ///   words joined by ", " (an empty cell is passed over, and a row with no
 ///   words is left out), as a spreadsheet's rows are read;
 /// - a picture is read by its description alone, as a paragraph: a picture
-///   without one says nothing;
+///   without one says nothing, and the note Office adds to a description it
+///   wrote itself ("Description automatically generated") is left out;
 /// - the speaker's notes follow the slide's own text, after the line
 ///   "Speaker notes:", so that the next heading skips them.
 enum SlideBookWriter {
@@ -88,7 +89,7 @@ enum SlideBookWriter {
                 return .paragraph(RTFParagraph(inlines: [words(cells.joined(separator: cellSeparator))]))
             }
         case .picture(let description):
-            let text = tidied(description)
+            let text = withoutMachineNote(tidied(description))
             return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [words(text)]))]
         }
     }
@@ -101,6 +102,20 @@ enum SlideBookWriter {
     /// `text` as plain words of the book: no emphasis and no size.
     private static func words(_ text: String) -> RTFInline {
         .text(text, bold: false, italic: false, size: 0)
+    }
+
+    /// What begins the note Office adds, in English, to the alternative text
+    /// it writes for a picture by itself: "A dog on a beach Description
+    /// automatically generated", at times "… with medium confidence".
+    private static let machineNote = "Description automatically generated" // l10n: no (text Office writes into a file, matched to leave it out)
+
+    /// `description`, tidied, without Office's own note that a machine wrote
+    /// it, and whatever follows the note: the listener hears the picture's
+    /// description, and not the same sentence after every picture of a deck.
+    /// A description that is only the note says nothing.
+    static func withoutMachineNote(_ description: String) -> String {
+        guard let note = description.range(of: machineNote, options: .caseInsensitive) else { return description }
+        return tidied(String(description[..<note.lowerBound]))
     }
 
     /// `text` with every run of white space (line breaks, tabs, and the
