@@ -51,7 +51,7 @@ enum ODSReader {
 
     /// Reads the sheets of `content`, the part at `file`, into `writer`.
     private static func write(content: Data, file: String, into writer: SheetBookWriter) throws {
-        try ODSContentReader(data: content, file: file, writer: writer).readSheets()
+        try ODSContentReader(data: content, file: file, writer: writer).read()
     }
 
     /// The title and author the package's `meta.xml` names, each nil when it
@@ -66,7 +66,7 @@ enum ODSReader {
     /// The title and author a flat spreadsheet's own `office:meta` names.
     static func metadata(ofFlat data: Data) -> (title: String?, author: String?) {
         let reader = ODSContentReader(data: data, file: "the document", writer: nil) // l10n: no (a parser's damage reason)
-        try? reader.readSheets()
+        try? reader.read()
         return (reader.names.title.isEmpty ? nil : reader.names.title, reader.names.author.isEmpty ? nil : reader.names.author)
     }
 }
@@ -74,8 +74,8 @@ enum ODSReader {
 // MARK: - The Sheets
 
 /// Reads the tables of a spreadsheet's content into the writer, a row at a
-/// time. With no writer it reads a flat document's title and author alone,
-/// and ends where the body begins.
+/// time: `read()` throws what the writer throws. With no writer it reads a
+/// flat document's title and author alone, and ends where the body begins.
 final class ODSContentReader: ODTXMLReader {
     /// Takes the rows; nil when only the names are read.
     private let writer: SheetBookWriter?
@@ -135,19 +135,10 @@ final class ODSContentReader: ODTXMLReader {
     /// The paragraph being read; nil outside a paragraph.
     private var paragraph: String?
 
-    /// The end of a read that needs no more, which is no failure.
-    private struct Finished: Error {}
-
     /// Prepares to read `data`, the content at `file`, into `writer`.
     init(data: Data, file: String, writer: SheetBookWriter?) {
         self.writer = writer
         super.init(data: data, file: file, unreadable: SheetReadError())
-    }
-
-    /// Reads the sheets into the writer.
-    /// - Throws: As `OfficeXMLReader.read()`, and what the writer throws.
-    func readSheets() throws {
-        do { try read() } catch is Finished {}
     }
 
     // MARK: Elements
@@ -170,7 +161,7 @@ final class ODSContentReader: ODTXMLReader {
             }
         case "office:body":
             // The names come before the body: a read for them ends here.
-            if writer == nil { fail(Finished()) }
+            if writer == nil { finishEarly() }
         case "style:style":
             tableStyle = attributes["style:family"] == "table" ? attributes["style:name"] : nil
         case "style:table-properties":

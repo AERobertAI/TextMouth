@@ -3,9 +3,10 @@ import Foundation
 // MARK: - TextMouth's Reader of Excel Workbooks
 
 /// Reads an Excel workbook (FMT35): `.xlsx`, the template `.xltx`, and the
-/// macro-enabled `.xlsm`, which are one Office Open XML package under three
-/// content types. Only the XML parts named here are ever opened, so a macro
-/// project (`xl/vbaProject.bin`) is never read and no macro can run.
+/// macro-enabled `.xlsm` and `.xltm`, which are one Office Open XML package
+/// under four content types. Only the XML parts named here are ever opened,
+/// so a macro project (`xl/vbaProject.bin`) is never read and no macro can
+/// run.
 ///
 /// What a listener hears is what `SheetBookWriter` writes of:
 /// - the sheets in the workbook's own order (`workbook.xml`, each found
@@ -29,11 +30,13 @@ import Foundation
 /// The package is untrusted: every part is held to the byte limit and to the
 /// size the archive records for it (`ODTDocumentReader.Package`), no part
 /// may declare a document type (`OfficeXMLReader`), and a relationship that
-/// points outside the package is not followed (`OfficePartPaths`). A workbook whose
-/// `workbook.xml` or a visible sheet cannot be read is refused with
-/// `SheetReadError`; damaged shared strings or styles refuse it too, since
-/// without them its words or its dates would be read wrong. Damaged
-/// properties lose the title and author alone.
+/// points outside the package is not followed (`OfficePartPaths`). A
+/// workbook whose `workbook.xml` or a visible sheet cannot be read is
+/// refused with `SheetReadError`; damaged shared strings or styles refuse it
+/// too, since without them its words or its dates would be read wrong.
+/// Damaged properties lose the title and author alone. A sheet whose part
+/// passes the byte limit refuses the workbook as too large, even where the
+/// row limit would have cut it sooner.
 ///
 /// The specification is ECMA-376 (5th edition), part 1, chapter 18, in both
 /// its transitional and its strict namespaces. The reader is written from
@@ -96,11 +99,11 @@ enum XLSXReader {
             guard let path = relationships.path(ofID: sheet.relationshipID, type: RelationshipType.worksheet),
                   let data = try package.part(path) else { continue }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
-            try layout.readLayout()
+            try layout.read()
             writer.beginSheet(named: sheet.name, hiddenColumns: layout.hiddenColumns, merges: layout.merges)
             try XLSXSheetReader(
                 data: data, file: path, strings: strings.strings, styles: styles, formatter: formatter, writer: writer
-            ).readRows()
+            ).read()
             writer.endSheet()
         }
     }
@@ -388,15 +391,6 @@ final class XLSXSheetLayoutReader: XLSXPartReader {
     /// the part holds no merged range, and the pass ends at the rows.
     private lazy var hasMerges = data.range(of: Data("mergeCell".utf8), options: .backwards) != nil
 
-    /// The end of the pass, which is no failure.
-    private struct Finished: Error {}
-
-    /// Reads the layout.
-    /// - Throws: As `OfficeXMLReader.read()`.
-    func readLayout() throws {
-        do { try read() } catch is Finished {}
-    }
-
     override func startElement(_ name: String, attributes: [String: String]) {
         switch Self.local(name) {
         case "col":
@@ -410,7 +404,7 @@ final class XLSXSheetLayoutReader: XLSXPartReader {
         case "sheetData":
             // The columns come before the rows: without merged ranges
             // nothing after the rows is needed.
-            if hasMerges { skipSubtree() } else { fail(Finished()) }
+            if hasMerges { skipSubtree() } else { finishEarly() }
         case "mergeCell":
             if let range = attributes["ref"].flatMap(SheetCellReference.range(of:)) {
                 merges.add(
@@ -427,8 +421,9 @@ final class XLSXSheetLayoutReader: XLSXPartReader {
 // MARK: - A Sheet's Rows
 
 /// Reads the rows of a sheet's part (`sheetData`) and hands each to the
-/// writer as its `row` element ends, so the sheet is never held. The read
-/// ends when the writer takes no more rows.
+/// writer as its `row` element ends, so the sheet is never held. `read()`
+/// ends early when the writer takes no more rows, and throws what the
+/// writer throws.
 final class XLSXSheetReader: XLSXPartReader {
     /// The shared strings, by index.
     private let strings: [String]
@@ -459,9 +454,6 @@ final class XLSXSheetReader: XLSXPartReader {
     /// inside a `t` of an inline string.
     private var isInValue = false
 
-    /// The end of the read at the writer's row limit, which is no failure.
-    private struct Finished: Error {}
-
     /// Prepares to read the rows of `data`, the sheet's part at `file`.
     init(
         data: Data, file: String, strings: [String], styles: XLSXStylesReader,
@@ -472,12 +464,6 @@ final class XLSXSheetReader: XLSXPartReader {
         self.formatter = formatter
         self.writer = writer
         super.init(data: data, file: file)
-    }
-
-    /// Reads the rows into the writer.
-    /// - Throws: As `OfficeXMLReader.read()`, and what the writer throws.
-    func readRows() throws {
-        do { try read() } catch is Finished {}
     }
 
     override func startElement(_ name: String, attributes: [String: String]) {
@@ -523,7 +509,8 @@ final class XLSXSheetReader: XLSXPartReader {
             } catch {
                 return fail(error)
             }
-            if !writer.wantsMoreRows { fail(Finished()) }
+            // At the row limit the rest of the sheet is not read.
+            if !writer.wantsMoreRows { finishEarly() }
         default:
             break
         }

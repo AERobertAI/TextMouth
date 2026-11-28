@@ -122,7 +122,8 @@ struct OfficeNameScope {
 /// - skipping an element's whole subtree (`skipSubtree()`), as hidden text
 ///   and the parts that are not text are skipped;
 /// - a way for a subclass to end the read with an error of its own
-///   (`fail(_:)`), since a delegate method cannot throw.
+///   (`fail(_:)`), since a delegate method cannot throw, and to end it early
+///   with none (`finishEarly()`), when it has all it needs of the part.
 ///
 /// A part that is damaged ends the read with the error its reader was made
 /// with (`unreadable`): for the formats textutil read once, it is
@@ -193,10 +194,12 @@ class OfficeXMLReader: PackageSAXParser {
             try parseDocument()
         } catch {
             // A stop the subclass asked for, then the parser's own report of
-            // it, which only says that it was stopped.
+            // it, which only says that it was stopped. An early finish is no
+            // failure at all.
+            if failure is FinishedEarly { return }
             throw failure ?? error
         }
-        if let failure { throw failure }
+        if let failure, !(failure is FinishedEarly) { throw failure }
     }
 
     /// Ends the read with `ImportCancelled` if the import running on this
@@ -212,6 +215,17 @@ class OfficeXMLReader: PackageSAXParser {
         guard failure == nil else { return }
         failure = error
         running?.abortParsing()
+    }
+
+    /// What `failure` holds after `finishEarly()`.
+    private struct FinishedEarly: Error {}
+
+    /// Ends the read here with no failure: the subclass has all it needs of
+    /// the part (a sheet cut at its row limit, a title that comes before the
+    /// text), and `read()` returns as if the part had ended there. What
+    /// follows in the part is neither parsed nor checked for damage.
+    final func finishEarly() {
+        fail(FinishedEarly())
     }
 
     /// Skips the element being started and everything inside it: the
