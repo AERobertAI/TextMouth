@@ -45,13 +45,15 @@ final class MagicTapWindow: UIWindow {
     }
 
     /// Plays or pauses, saying nothing: the book starting or stopping is the
-    /// feedback.
+    /// feedback. While the New Recording screen shows, the tap is its Record,
+    /// Pause, or Resume instead (FR53): no book plays into a recording.
     ///
     /// - Returns: Apple's documentation has it mean "the magic tap action
     ///   succeeds"; false when no book has ever been opened, so that the
     ///   system's own fallback runs.
     override func accessibilityPerformMagicTap() -> Bool {
-        session?.togglePlayPauseFromAnywhere() ?? false
+        if RecordingWindowController.shared.performMagicTap() { return true }
+        return session?.togglePlayPauseFromAnywhere() ?? false
     }
 
     /// A shake ended: within a minute after the open book's sleep timer ended,
