@@ -1,0 +1,112 @@
+import Foundation
+
+// MARK: - Slides to a Book
+
+/// Makes a book of a slide deck (FMT33, FMT36): the one place that decides
+/// what a listener hears of a deck, whichever reader filled the model
+/// (`SlideDeck`). It writes the HTML document `OwnDocumentReaders`
+/// describes, through the writer the other own readers use
+/// (`RTFHTMLWriter`), so a deck is escaped, listed, and paged exactly as a
+/// document is.
+///
+/// What a listener hears:
+/// - each slide that is shown is a heading of level 1: its title, or
+///   "Slide 12" when it has none. A hidden slide is left out, as the show
+///   leaves it out;
+/// - each slide is a page, labelled with its number in the deck (hidden
+///   slides counted), so Go to Page 12 is "slide 12" as the lecturer says
+///   it, and the page announcements say where in the deck the reading is;
+/// - the slide's text follows in the order its reader gave: paragraphs as
+///   paragraphs, list items as list items at their level;
+/// - a table is read a row at a time, each row a paragraph of its cells'
+///   words joined by ", " (an empty cell is passed over, and a row with no
+///   words is left out), as a spreadsheet's rows are read;
+/// - a picture is read by its description alone, as a paragraph: a picture
+///   without one says nothing;
+/// - the speaker's notes follow the slide's own text, after the line
+///   "Speaker notes:", so that the next heading skips them.
+enum SlideBookWriter {
+
+    /// The HTML document of `deck`.
+    /// - Parameter includesPages: whether each slide begins a page. No page
+    ///   is written for a deck with more slides than a book may have pages
+    ///   (`TextutilPageBreaks.maximumPages`).
+    static func html(of deck: SlideDeck, includesPages: Bool) -> String {
+        let shown = deck.slides.filter { !$0.isHidden }
+        var document = RTFDocument()
+        document.title = tidied(deck.title)
+        document.author = tidied(deck.author)
+        // One page to a slide: the count the writer holds to its limit.
+        document.pageBreaks = shown.count
+        for (index, slide) in shown.enumerated() {
+            // The first slide's page begins the body (`firstPageNumber`);
+            // each later slide's begins its heading.
+            document.blocks += blocks(of: slide, beginsWithPageBreak: index > 0)
+        }
+        return RTFHTMLWriter.html(
+            of: document, includesPages: includesPages, firstPageNumber: shown.first?.number ?? 1
+        )
+    }
+
+    // MARK: One Slide
+
+    /// The heading and the text of `slide`, with its notes after them.
+    private static func blocks(of slide: Slide, beginsWithPageBreak: Bool) -> [RTFBlock] {
+        let title = tidied(slide.title)
+        var heading = RTFParagraph()
+        if beginsWithPageBreak { heading.inlines.append(.pageBreak(slide.number)) }
+        heading.inlines.append(words(title.isEmpty ? SlideWording.slide(number: slide.number) : title))
+
+        var result: [RTFBlock] = [.heading(heading, level: 1)]
+        result += slide.blocks.flatMap(blocks(of:))
+        let notes = slide.notes.flatMap(blocks(of:))
+        if !notes.isEmpty {
+            result.append(.paragraph(RTFParagraph(inlines: [words(SlideWording.speakerNotes)])))
+            result += notes
+        }
+        return result
+    }
+
+    /// What is written for one thing a slide holds; nothing for one without
+    /// words.
+    private static func blocks(of block: SlideBlock) -> [RTFBlock] {
+        switch block {
+        case .paragraph(let paragraph):
+            let text = tidied(paragraph.text)
+            guard !text.isEmpty else { return [] }
+            let written = RTFParagraph(inlines: [words(text)])
+            switch paragraph.list {
+            case .none: return [.paragraph(written)]
+            case .bulleted: return [.listItem(written, level: max(paragraph.level, 0), numbered: false)]
+            case .numbered: return [.listItem(written, level: max(paragraph.level, 0), numbered: true)]
+            }
+        case .table(let rows):
+            // A row at a time, its cells apart: "Port, Depth, Berths".
+            return rows.compactMap { row -> RTFBlock? in
+                let cells = row.map(tidied).filter { !$0.isEmpty }
+                guard !cells.isEmpty else { return nil }
+                return .paragraph(RTFParagraph(inlines: [words(cells.joined(separator: cellSeparator))]))
+            }
+        case .picture(let description):
+            let text = tidied(description)
+            return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [words(text)]))]
+        }
+    }
+
+    // MARK: Words
+
+    /// What parts the cells of a table's row, as a spreadsheet's are parted.
+    static let cellSeparator = ", "
+
+    /// `text` as plain words of the book: no emphasis and no size.
+    private static func words(_ text: String) -> RTFInline {
+        .text(text, bold: false, italic: false, size: 0)
+    }
+
+    /// `text` with every run of white space (line breaks, tabs, and the
+    /// vertical tab PowerPoint keeps for a line break within a title) made
+    /// one space, and none at its ends.
+    static func tidied(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
