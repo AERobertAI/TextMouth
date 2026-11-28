@@ -298,6 +298,44 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(try blocks(ofSlideHolding: table), [.table(rows: [["Two lines", "Wide"], ["", "Last"]])])
     }
 
+    /// A chart is read by its own title, from its own part, unless its
+    /// author gave it alternative text; the titles of its axes are not read.
+    func testAChartIsReadByItsTitle() throws {
+        /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
+        func chartFrame(_ id: String, attributes: String = "") -> String {
+            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart\"\(attributes)/><p:cNvGraphicFramePr/><p:nvPr/>"
+                + "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                + "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"\(id)\"/>"
+                + "</a:graphicData></a:graphic></p:graphicFrame>"
+        }
+        /// A title element holding `text` in two runs of one paragraph.
+        func title(_ text: String) -> String {
+            "<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>\(text)</a:t></a:r><a:r><a:t> by quay</a:t></a:r></a:p></c:rich></c:tx></c:title>"
+        }
+        let chart = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" \
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>\(title("Berth depths"))\
+            <c:plotArea><c:valAx>\(title("Metres"))</c:valAx><c:barChart><c:ser><c:tx><c:strRef><c:strCache>\
+            <c:pt idx="0"><c:v>Depth</c:v></c:pt></c:strCache></c:strRef></c:tx></c:ser></c:barChart></c:plotArea>\
+            </c:chart></c:chartSpace>
+            """
+        let relationships = pptxRelationshipsXML([
+            (id: "rId1", kind: "chart", target: "../charts/chart1.xml"), (id: "rId2", kind: "chart", target: "../charts/missing.xml"),
+        ])
+        let shapes = pptxTitle("Depths") + chartFrame("rId1") + chartFrame("rId1", attributes: " descr=\"The author's own words\"")
+            + chartFrame("rId2") + chartFrame("rId9")
+        let read = try XCTUnwrap(deck(
+            slides: [pptxSlideXML(shapes)],
+            overrides: ["ppt/charts/chart1.xml": chart, "ppt/slides/_rels/slide1.xml.rels": relationships]
+        ))
+        XCTAssertEqual(read.slides, [
+            Slide(number: 1, title: "Depths", blocks: [
+                .picture(description: "Berth depths by quay"), .picture(description: "The author's own words"),
+            ]),
+        ])
+    }
+
     // MARK: - Notes
 
     /// The notes are the notes slide's body placeholder alone, and a slide

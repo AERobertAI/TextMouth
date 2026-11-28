@@ -30,8 +30,8 @@ import Foundation
 /// no part, and markup is read with the guards of `OfficeXMLReader`. A deck
 /// whose presentation part or a slide is damaged is refused
 /// (`SlideDeckError.unreadable`), so no listener takes a deck read in part
-/// for the whole; damaged notes, a damaged diagram, and damaged properties
-/// lose only themselves, and are logged.
+/// for the whole; damaged notes, a damaged diagram or chart, and damaged
+/// properties lose only themselves, and are logged.
 enum PPTXDeckReader {
     /// The parts found by a fixed path.
     private enum Part {
@@ -62,14 +62,14 @@ enum PPTXDeckReader {
     ///   `SlideDeckError.tooManySlides`, `DocumentTooLargeError` past the
     ///   budget, and `ImportCancelled` when the import is cancelled.
     static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
-        let presentationPath = try presentationPath(in: package, budget: budget)
-        guard let presentationData = try package.part(presentationPath) else { return nil }
+        let mainPath = try presentationPath(in: package, budget: budget)
+        guard let presentationData = try package.part(mainPath) else { return nil }
         try budget.spend(part: presentationData)
-        let presentation = PPTXPresentationReader(data: presentationData, file: presentationPath)
+        let presentation = PPTXPresentationReader(data: presentationData, file: mainPath)
         try presentation.read()
         // A Word document or a workbook under a deck's name is no deck.
         guard presentation.isPresentation else { throw SlideDeckError.unreadable }
-        let relationships = try self.relationships(ofPartAt: presentationPath, in: package, budget: budget)
+        let relationships = try self.relationships(ofPartAt: mainPath, in: package, budget: budget)
 
         var deck = SlideDeck()
         for (index, relationshipID) in presentation.slideRelationshipIDs.enumerated() {
@@ -96,8 +96,8 @@ enum PPTXDeckReader {
         return root.firstPart(ofKind: RelationshipKind.officeDocument) ?? Part.presentation
     }
 
-    /// The slide at `path`, numbered `number`, with its diagrams' words and
-    /// its notes.
+    /// The slide at `path`, numbered `number`, with its diagrams' words,
+    /// its charts' titles, and its notes.
     private static func slide(
         number: Int, at path: String, data: Data, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
     ) throws -> Slide {
@@ -110,17 +110,23 @@ enum PPTXDeckReader {
 
         // A hidden slide is not read aloud, so its other parts are not opened.
         guard !slide.isHidden else { return slide }
-        var diagramsRead = 0
+        var linkedPartsRead = 0
         for item in reader.items {
+            // A diagram's words and a chart's title are in parts of their own.
+            let linked: (relationshipID: String, mode: PPTXSlideReader.Mode)
             switch item {
             case .block(let block):
                 slide.blocks.append(block)
+                continue
             case .diagram(let relationshipID):
-                guard diagramsRead < SlideDeckLimits.maximumDiagramsPerSlide,
-                      let diagramPath = relationships.part(for: relationshipID) else { continue }
-                diagramsRead += 1
-                slide.blocks += try optionalBlocks(at: diagramPath, mode: .diagram, in: package, budget: budget)
+                linked = (relationshipID, .diagram)
+            case .chart(let relationshipID):
+                linked = (relationshipID, .chart)
             }
+            guard linkedPartsRead < SlideDeckLimits.maximumLinkedPartsPerSlide,
+                  let linkedPath = relationships.part(for: linked.relationshipID) else { continue }
+            linkedPartsRead += 1
+            slide.blocks += try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget)
         }
         if let notesPath = relationships.firstPart(ofKind: RelationshipKind.notesSlide) {
             slide.notes = try optionalBlocks(at: notesPath, mode: .notes, in: package, budget: budget)
@@ -129,7 +135,7 @@ enum PPTXDeckReader {
     }
 
     /// The blocks of a part the slide can be read without, read in `mode`
-    /// (its notes, or a diagram's words): none when the part is missing or
+    /// (its notes, a diagram's words, or a chart's title): none when the part is missing or
     /// damaged, which is logged.
     /// - Throws: only what ends the whole reading: `DocumentTooLargeError`
     ///   past the deck's budget, and `ImportCancelled`.
@@ -253,6 +259,8 @@ class PPTXXMLReader: OfficeXMLReader {
         "http://purl.oclc.org/ooxml/officeDocument/relationships": "r",
         "http://schemas.openxmlformats.org/drawingml/2006/diagram": "dgm",
         "http://purl.oclc.org/ooxml/drawingml/diagram": "dgm",
+        "http://schemas.openxmlformats.org/drawingml/2006/chart": "c",
+        "http://purl.oclc.org/ooxml/drawingml/chart": "c",
         "http://schemas.openxmlformats.org/officeDocument/2006/math": "m",
         "http://purl.oclc.org/ooxml/officeDocument/math": "m",
         "http://schemas.openxmlformats.org/markup-compatibility/2006": "mc",
@@ -315,8 +323,9 @@ final class PPTXPresentationReader: PPTXXMLReader {
 
 // MARK: - A Slide's Part
 
-/// Reads one slide's part, the notes slide of one, or the data of one of
-/// its diagrams, into the things a slide holds, in reading order.
+/// Reads one slide's part, the notes slide of one, the data of one of its
+/// diagrams, or one of its charts, into the things a slide holds, in
+/// reading order.
 ///
 /// **Reading order.** The title is read first, as the slide's heading,
 /// wherever its placeholder stands. Everything else is read in the order of
@@ -339,6 +348,9 @@ final class PPTXPresentationReader: PPTXXMLReader {
 /// - a table (`a:tbl`) by its rows and cells, a merged cell once;
 /// - a diagram (SmartArt) by the relationship of its data part, which the
 ///   deck reader opens: the words of its points, as bulleted items;
+/// - a chart that has no alternative text by the relationship of its own
+///   part, which the deck reader opens: the chart's title, read as a
+///   picture's description is (its axes, series, and figures are not read);
 /// - a picture, chart, connector, group, or wordless shape by its
 ///   alternative text (`descr`), unless it is marked decorative;
 /// - of the alternatives Office writes for newer features
@@ -357,6 +369,8 @@ final class PPTXSlideReader: PPTXXMLReader {
         case notes
         /// A diagram's data: its points' paragraphs, as bulleted items.
         case diagram
+        /// A chart: its own title, as a description.
+        case chart
     }
 
     /// One thing read, in order.
@@ -365,6 +379,8 @@ final class PPTXSlideReader: PPTXXMLReader {
         case block(SlideBlock)
         /// A diagram whose words are in the part its relationship names.
         case diagram(relationshipID: String)
+        /// A chart whose title is in the part its relationship names.
+        case chart(relationshipID: String)
     }
 
     /// Whether the slide is hidden from the show.
@@ -392,7 +408,8 @@ final class PPTXSlideReader: PPTXXMLReader {
     }
 
     /// A shape that is open: a text shape, a picture, a frame (of a table
-    /// or diagram), a group, a connector, or, in a diagram, a point.
+    /// or diagram), a group, a connector, or, in a diagram, a point, and
+    /// in a chart, its title.
     private struct Shape {
         /// The element that opened it.
         let element: String
@@ -424,6 +441,9 @@ final class PPTXSlideReader: PPTXXMLReader {
     private static let titlePlaceholders: Set<String> = ["title", "ctrTitle"]
     /// The placeholders whose paragraphs have bullets unless told otherwise.
     private static let bulletedPlaceholders: Set<String> = ["body", "obj"]
+    /// How deep a chart's own title is: `c:chartSpace`, `c:chart`, `c:title`.
+    /// The titles of its axes lie deeper and are not read.
+    private static let chartTitleDepth = 3
     /// The points of a diagram that are its layout's, not its author's.
     private static let layoutPointTypes: Set<String> = ["pres", "parTrans", "sibTrans"]
     /// The deepest level a paragraph may have (the format's own limit).
@@ -460,8 +480,12 @@ final class PPTXSlideReader: PPTXXMLReader {
         case "mc:Fallback":
             // The choice beside it was read; the fallback would say it again.
             skipSubtree()
-        case _ where Self.shapeElements.contains(name) && mode != .diagram:
+        case _ where Self.shapeElements.contains(name) && (mode == .slide || mode == .notes):
             shapes.append(Shape(element: name))
+        case "c:title" where mode == .chart && depth == Self.chartTitleDepth:
+            shapes.append(Shape(element: name))
+        case "c:chart" where mode == .slide && shapes.last?.element == "p:graphicFrame":
+            if let id = attributes["r:id"] { shapes[shapes.count - 1].items.append(.chart(relationshipID: id)) }
         case "dgm:pt" where mode == .diagram:
             guard !Self.layoutPointTypes.contains(attributes["type"] ?? "") else {
                 skipSubtree()
@@ -589,6 +613,10 @@ final class PPTXSlideReader: PPTXXMLReader {
         switch mode {
         case .diagram:
             return paragraphs(of: shape, bulletedByDefault: true)
+        case .chart:
+            // The title's lines are one description.
+            let title = shape.paragraphs.map(\.text).joined(separator: " ")
+            return title.isEmpty ? [] : [.block(.picture(description: title))]
         case .notes:
             // The notes are the body placeholder's text; a group only holds shapes.
             if shape.element == "p:grpSp" { return shape.items }
@@ -605,8 +633,13 @@ final class PPTXSlideReader: PPTXXMLReader {
         let picture: [Item] = description.contains { !$0.isWhitespace } ? [.block(.picture(description: description))] : []
         guard shape.element == "p:sp" else {
             // A picture, frame, group, or connector: its description, then
-            // the table, diagram, or shapes it holds.
-            return picture + shape.items
+            // the table, diagram, or shapes it holds. A chart its author
+            // described is read by that description, not by its title too.
+            let held = picture.isEmpty ? shape.items : shape.items.filter { item in
+                if case .chart = item { return false }
+                return true
+            }
+            return picture + held
         }
         if let placeholder = shape.placeholder {
             guard !Self.furniturePlaceholders.contains(placeholder) else { return [] }

@@ -77,9 +77,9 @@ enum SlideDeckLimits {
     static let maximumSlides = 10_000
 
     /// The most parts, besides its notes, that one slide's reading opens:
-    /// the diagrams (SmartArt) whose words are kept outside the slide's own
-    /// part.
-    static let maximumDiagramsPerSlide = 32
+    /// the diagrams (SmartArt) and charts whose words are kept outside the
+    /// slide's own part.
+    static let maximumLinkedPartsPerSlide = 32
 }
 
 /// Counts the bytes of text a deck's reading has gathered, and the bytes of
