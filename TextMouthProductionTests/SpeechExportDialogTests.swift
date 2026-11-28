@@ -1524,8 +1524,8 @@ private final class CardEvents {
 // MARK: - The System's Task, Recorded
 
 /// A continued task that records what the session tells it, in place of the system's: its title and subtitle as it began,
-/// each update, and how it ended. Never a real task.
-private final class RecordedTask: PhoneExportTaskHandle {
+/// each update, and how it ended. Never a real task. The audio editor's tests on the iPhone's hub use it too.
+final class RecordedTask: PhoneExportTaskHandle {
     /// What was told, under one lock: the export tells from its own threads.
     private let record = OSAllocatedUnfairLock(initialState: (updates: [PhoneExportTaskMirror.Update](), finishes: [Bool]()))
 
@@ -1544,7 +1544,7 @@ private final class RecordedTask: PhoneExportTaskHandle {
 }
 
 /// The session's way to start a task, as the tests make it: it records what it was asked and gives one `RecordedTask`.
-private final class RecordedTasks: Sendable {
+final class RecordedTasks: Sendable {
     /// The task the session was given.
     let task = RecordedTask()
     /// What the session asked for and was given to call at an expiry, under one lock.

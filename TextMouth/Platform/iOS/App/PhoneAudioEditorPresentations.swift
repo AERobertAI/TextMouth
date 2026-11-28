@@ -102,6 +102,9 @@ enum PhoneAudioEditorWiring {
         hub.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         hub.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
         hub.beginHold = { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) }
+        // A save or an export goes on with the phone locked, shown on the
+        // Lock Screen, as a book's export does.
+        hub.tasking = .platform
         // The editor's sentences go through the cue, whose count-in waits
         // for VoiceOver to finish the last of them before its tone.
         hub.announce = { cue.say($0) }

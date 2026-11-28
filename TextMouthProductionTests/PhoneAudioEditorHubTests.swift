@@ -336,6 +336,70 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.paused(at: 2.5))
     }
 
+    // MARK: - A Save in the Background
+
+    /// A save asks the system for one continued processing task as it
+    /// begins, titled as its progress sheet and subtitled with the book, moves
+    /// its bar forward only, and ends it with the save; an edit, which shows
+    /// no progress, asks for none.
+    func testASaveRunsInTheSystemsTask() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        let tasks = RecordedTasks()
+        world.hub.tasking = tasks.tasking
+        world.hub.present(model)
+
+        model.select(AudioTimeRange(start: 1, end: 3))
+        await model.cut()
+        XCTAssertTrue(tasks.begun.isEmpty, "an edit asked for a task")
+
+        let saved = await model.save()
+        XCTAssertTrue(saved)
+
+        XCTAssertEqual(tasks.begun.map(\.title), [AudioEditorWording.savingTitle])
+        XCTAssertEqual(tasks.begun.map(\.subtitle), ["Harbour Survey"])
+        let units = tasks.task.updates.map(\.completedUnits)
+        XCTAssertFalse(units.isEmpty, "the task was never told how far the save was")
+        XCTAssertEqual(units, units.sorted(), "the task's bar went back")
+        XCTAssertEqual(tasks.task.finishes, [true])
+
+        // The editor closing ends nothing twice.
+        world.hub.close()
+        XCTAssertEqual(tasks.task.finishes, [true])
+    }
+
+    /// A task the system ends early, by its expiry or Cancel on the Lock
+    /// Screen, is let go once and not asked for again for that save, which
+    /// goes on; the next save asks anew.
+    func testATaskTheSystemEndsIsLetGoOnce() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        let tasks = RecordedTasks()
+        world.hub.tasking = tasks.tasking
+        world.hub.present(model)
+
+        // A save under way, as its progress says, moved on by hand.
+        model.progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: "", fraction: 0.2)
+        XCTAssertEqual(tasks.begun.count, 1)
+        tasks.expire()
+        let letGo = await eventually { tasks.task.finishes == [false] }
+        XCTAssertTrue(letGo, "the expired task was not ended: \(tasks.task.finishes)")
+        let toldBefore = tasks.task.updates.count
+
+        model.progress?.fraction = 0.6
+        model.progress = nil
+        XCTAssertEqual(tasks.begun.count, 1, "a task the system ended was asked for again")
+        XCTAssertEqual(tasks.task.updates.count, toldBefore, "a task that had ended was told more")
+        XCTAssertEqual(tasks.task.finishes, [false])
+
+        model.progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: "", fraction: 0)
+        XCTAssertEqual(tasks.begun.map(\.title), [AudioEditorWording.savingTitle, AudioEditorWording.exportingTitle])
+        model.progress = nil
+        XCTAssertEqual(tasks.task.finishes, [false, true])
+    }
+
     // MARK: - Punch In (Phase E3)
 
     /// Punch In from the screen holds the audio session for recording from

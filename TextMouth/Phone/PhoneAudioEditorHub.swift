@@ -177,6 +177,11 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// Makes what an editor's punch-ins record with: the app's, unless a
     /// test gives one that needs no microphone.
     var makeRecorder: @MainActor () -> AudioEditorRecorder = { .system() }
+    /// How a save or an export starts the system's continued processing
+    /// task, which keeps the app running with the phone locked and shows
+    /// the work on the Lock Screen: the book export's own way
+    /// (`PhoneExportTasking`), the system's on the iPhone and none in tests.
+    var tasking: PhoneExportTasking = .none
     /// Holds the audio session for recording, from just before a punch-in
     /// reads the microphones until its take has ended: the audio session's
     /// (phase E3). On iOS only the record-and-play category lists a
@@ -213,6 +218,15 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private(set) var holdsRecording = false
     /// Ends the hold kept while the editor works.
     private var endHold: (@MainActor () -> Void)?
+    /// Follows the open editor's save or export, for the system's task.
+    private var progressing: AnyCancellable?
+    /// The system's task of the save or export under way, if it took one.
+    private var task: (any PhoneExportTaskHandle)?
+    /// Whether the save or export under way has asked for its task: once
+    /// for each, so a task the system ended is not asked for again.
+    private var askedForTask = false
+    /// Keeps the task's bar from going back.
+    private var taskBar = PhoneExportTaskMirror.NeverBackwards()
 
     /// A hub with nothing open. The app has one (`shared`); a test makes its
     /// own.
@@ -337,7 +351,52 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.releaseRecordingHold() }
             }
+        // A save or an export shows in the system's task, begun as Save or
+        // Export… is pressed and ended with the work.
+        progressing = model.$progress
+            .sink { [weak self, weak model] progress in
+                MainActor.assumeIsolated { self?.progressChanged(to: progress, book: model?.bookTitle ?? "") }
+            }
         Task { await model.loadPreview() }
+    }
+
+    // MARK: - A Save or an Export in the Background
+
+    /// The open editor's save or export began, moved on, or ended (nil). As
+    /// it begins, the system is asked for a continued processing task,
+    /// titled as the progress sheet is ("Saving") and subtitled with
+    /// `book`'s title; each step moves its bar; its end ends the task. With
+    /// no task, the work goes on under the plain hold (`workingChanged`).
+    private func progressChanged(to progress: AudioEditorProgress?, book: String) {
+        guard let progress else {
+            // Ended as done: what a save could not do, the editor has said.
+            task?.finish(success: true)
+            task = nil
+            askedForTask = false
+            return
+        }
+        let isBeginning = !askedForTask
+        if isBeginning {
+            taskBar = PhoneExportTaskMirror.NeverBackwards()
+        }
+        let update = taskBar.next(PhoneExportTaskMirror.update(title: progress.title, progressText: book, fraction: progress.fraction))
+        if isBeginning {
+            askedForTask = true
+            // The system's expiry, or Cancel on the Lock Screen: a save
+            // can't stop half way, so only the task ends, and the save goes
+            // on while the app runs and ends when it next does.
+            task = tasking.begin(update.title, update.subtitle) { [weak self] in
+                Task { @MainActor in self?.taskExpired() }
+            }
+        }
+        task?.update(update)
+    }
+
+    /// The system ended the task before the work was done: the task is let
+    /// go, and none is asked for again for this save or export.
+    private func taskExpired() {
+        task?.finish(success: false)
+        task = nil
     }
 
     // MARK: - Commands
@@ -422,6 +481,10 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         guard let model = screen?.model else { return }
         working = nil
         punching = nil
+        progressing = nil
+        task?.finish(success: false)
+        task = nil
+        askedForTask = false
         endHold?()
         endHold = nil
         isAskingAboutUnsavedEdits = false
