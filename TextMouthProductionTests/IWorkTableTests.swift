@@ -126,8 +126,9 @@ final class IWorkTableTests: XCTestCase {
 
     /// A currency format whose code is no currency's (not three letters)
     /// writes its number plainly, and a table that names a different
-    /// currency in each of a thousand cells keeps no more formatters than
-    /// the limit.
+    /// currency in each of a thousand cells has a formatter made for the
+    /// first of them only, up to the limit on currencies; the numbers in
+    /// the rest are written plainly.
     func testCurrencyCodesFromAFileAreCheckedAndFormattersAreFew() throws {
         var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
         /// A currency format (257) of two decimal places with `code`.
@@ -143,12 +144,15 @@ final class IWorkTableTests: XCTestCase {
 
         // A thousand codes of three letters, each different.
         let letters = Array("ABCDEFGHIJ")
+        var plain = 0
         for number in 0..<1_000 {
             let code = String([letters[number / 100], letters[number / 10 % 10], letters[number % 10]])
-            XCTAssertFalse(formatter.number(5, format: currency(code)).isEmpty)
-            XCTAssertLessThanOrEqual(formatter.formatterCount, IWorkCellFormatter.formatterLimit)
+            if formatter.number(5, format: currency(code)) == "5.00" { plain += 1 }
         }
-        // A formatter let go is made again: the first format still reads as it did.
+        // EUR was the first currency; 31 more had a formatter each, and one formatter writes the plain numbers.
+        XCTAssertEqual(formatter.formatterCount, IWorkCellFormatter.currencyLimit + 1)
+        XCTAssertEqual(plain, 1_000 - (IWorkCellFormatter.currencyLimit - 1))
+        // A currency met before the limit still reads as it did.
         XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
     }
 

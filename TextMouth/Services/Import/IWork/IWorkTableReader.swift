@@ -418,6 +418,8 @@ struct IWorkCellFormatter {
     let locale: Locale
     /// The formatters made so far, by what each is for.
     private var numberFormatters: [String: NumberFormatter] = [:]
+    /// The currency codes met so far, at most `currencyLimit` of them.
+    private var currencies: Set<String> = []
     private var dateFormatters: [Bool: DateFormatter] = [:]
     private var durationFormatter: DateComponentsFormatter?
 
@@ -426,10 +428,13 @@ struct IWorkCellFormatter {
         self.locale = locale
     }
 
-    /// The most number formatters kept at once. A real table has a handful
-    /// of formats; a crafted one can name a different currency in every
-    /// cell, and a formatter is a costly thing to keep a million of.
-    static let formatterLimit = 64
+    /// The most currencies one document's numbers are written in; a number
+    /// in a currency past these is written plainly. A real document has a
+    /// few; a crafted one can name a different currency in every cell, and
+    /// a formatter for each is a costly thing to make and to keep. With
+    /// this limit the formatters are at most a few thousand (a kind, a
+    /// count of decimal places, and a currency each).
+    static let currencyLimit = 32
 
     /// How many number formatters are kept now.
     var formatterCount: Int { numberFormatters.count }
@@ -453,7 +458,15 @@ struct IWorkCellFormatter {
     mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
         let places = format?.integer(2).flatMap { $0 <= 30 ? Int($0) : nil }
-        let currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
+        var currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
+        // A currency past the limit on currencies is none.
+        if let code = currency, !currencies.contains(code) {
+            if currencies.count < Self.currencyLimit {
+                currencies.insert(code)
+            } else {
+                currency = nil
+            }
+        }
         let isPercent = type == 258
         // One formatter for each kind, count of places, and currency.
         let key = "\(isPercent)|\(places.map(String.init) ?? "")|\(currency ?? "")"
@@ -484,9 +497,6 @@ struct IWorkCellFormatter {
                 formatter.minimumFractionDigits = places
                 formatter.maximumFractionDigits = places
             }
-            // Past the limit the formatters kept are let go, and those
-            // still in use are made again as they are asked for.
-            if numberFormatters.count >= Self.formatterLimit { numberFormatters.removeAll() }
             numberFormatters[key] = formatter
         }
         return formatter.string(from: value as NSDecimalNumber) ?? "\(value)"
@@ -500,7 +510,7 @@ struct IWorkCellFormatter {
     /// OpenDocument sheets write their dates the same way.
     private static let wallClock: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        if let greenwich = TimeZone(secondsFromGMT: 0) { calendar.timeZone = greenwich }
         return calendar
     }()
 
