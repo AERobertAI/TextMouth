@@ -1047,6 +1047,7 @@ targets:
       - TextMouthProductionTests/CloudStorageContractTests.swift
       - TextMouthProductionTests/CloudTestDoubles.swift
       - TextMouthProductionTests/CollectionTestSupport.swift
+      - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
       - TextMouthProductionTests/DelimitedTextReaderTests.swift
       - TextMouthProductionTests/DOCXEmphasisTests.swift
@@ -1150,6 +1151,12 @@ targets:
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
       - TextMouthProductionTests/MarkupFuzzGenerator.swift
       - TextMouthProductionTests/MarkupGuardTests.swift
+      - TextMouthProductionTests/LegacyExcelSheetsTests.swift
+      - TextMouthProductionTests/LegacyExcelTestSupport.swift
+      - TextMouthProductionTests/LegacyExcelWorkbookTests.swift
+      - TextMouthProductionTests/LegacyPowerPointDeckTests.swift
+      - TextMouthProductionTests/LegacyPowerPointSlidesTests.swift
+      - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
