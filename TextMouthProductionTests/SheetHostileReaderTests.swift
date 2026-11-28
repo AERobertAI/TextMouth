@@ -169,6 +169,38 @@ final class SheetHostileReaderTests: XCTestCase {
         XCTAssertEqual(lines, ["# Odd", "first, far right, , 7", "a row number too large to read", "a negative row"])
     }
 
+    /// An OpenDocument spreadsheet saved with a password has a plain ZIP
+    /// whose parts are encrypted, as its manifest says: it is refused as
+    /// locked, in the words a locked text document gets, and not as damaged.
+    func testAnOpenDocumentSpreadsheetWithAPasswordIsRefusedAsLocked() throws {
+        let manifest = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">\
+            <manifest:file-entry manifest:full-path="/" manifest:media-type="\(Self.odsMediaType)"/>\
+            <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml" manifest:size="512">\
+            <manifest:encryption-data manifest:checksum-type="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k" \
+            manifest:checksum="AAAA"><manifest:algorithm manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc" \
+            manifest:initialisation-vector="AAAA"/></manifest:encryption-data></manifest:file-entry></manifest:manifest>
+            """
+        let url = try makeSheetPackage(named: "Locked.ods", bytes: [
+            "mimetype": Data(Self.odsMediaType.utf8),
+            "META-INF/manifest.xml": Data(manifest.utf8),
+            // What an encrypted part holds: bytes that are no XML.
+            "content.xml": Data((0..<512).map { UInt8(($0 * 37 + 11) % 256) }),
+        ])
+        XCTAssertThrowsError(try sheetLines(of: url)) { error in
+            XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
+        }
+        // Its names are not read, and reading them does not fail.
+        XCTAssertNil(SpreadsheetReader.readMetadata(from: url).title)
+        // The same package without the encryption data is only damaged.
+        let damaged = try makeSheetPackage(named: "Damaged.ods", bytes: [
+            "mimetype": Data(Self.odsMediaType.utf8),
+            "content.xml": Data((0..<512).map { UInt8(($0 * 37 + 11) % 256) }),
+        ])
+        assertUnreadable(damaged, "content that is no XML, in a package that names no encryption")
+    }
+
     /// The largest row number an Int holds, then rows with no number of
     /// their own, each of which follows the row before it: the count of rows
     /// never passes the reader's last row, where it once overflowed and

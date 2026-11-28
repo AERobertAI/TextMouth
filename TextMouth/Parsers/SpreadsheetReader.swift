@@ -39,7 +39,8 @@ enum SpreadsheetReader {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for a file, a part, or a text past
     ///   `DocumentByteLimit`, `PasswordProtectedDocument` for a workbook
-    ///   locked with a password, `SheetReadError` for a file that is no
+    ///   locked with a password (Excel's or OpenDocument's own encryption,
+    ///   or a ZIP password), `SheetReadError` for a file that is no
     ///   spreadsheet or is damaged, the file system's error for a file that
     ///   cannot be read, and `ImportCancelled` when the import was cancelled.
     static func extractMarkdown(from url: URL) throws -> String {
@@ -92,6 +93,11 @@ enum SpreadsheetReader {
             let package = try ODTDocumentReader.Package(at: url, mediaType: nil, unreadable: unreadable)
             if XLSXReader.isWorkbook(package) { return .excel(package) }
             guard package.contains(ODTDocumentReader.Package.contentPath) else { throw unreadable }
+            // An OpenDocument spreadsheet saved with a password keeps its
+            // ZIP plain and encrypts each part, which its manifest says:
+            // refused as locked, as a text document is, and never as
+            // damaged, which is what its encrypted content would read as.
+            if TextutilSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
             // Opened again as a spreadsheet, which refuses a text document
             // or a presentation under a spreadsheet's name.
             return .openDocument(try ODTDocumentReader.Package(
