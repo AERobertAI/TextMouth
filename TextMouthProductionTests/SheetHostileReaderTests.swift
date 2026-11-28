@@ -201,7 +201,9 @@ final class SheetHostileReaderTests: XCTestCase {
                 switch round % 3 {
                 case 0: bytes[at] = UInt8.random(in: 0...255, using: &generator)
                 case 1: bytes.removeSubrange(at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator)))
-                default: bytes.insert(contentsOf: bytes[at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator))], at: at)
+                default:
+                    let repeated = Array(bytes[at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator))])
+                    bytes.insert(contentsOf: repeated, at: at)
                 }
             }
             return Data(bytes)

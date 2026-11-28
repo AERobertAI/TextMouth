@@ -42,14 +42,14 @@ enum DelimitedTextReader {
     ///   `ImportCancelled` when the import was cancelled.
     static func markdown(text: String, fileExtension: String) throws -> String {
         var body = Substring(text)
-        var delimiter = delimiter(of: text, fileExtension: fileExtension)
+        var separator = Self.delimiter(of: text, fileExtension: fileExtension)
         if let named = namedDelimiter(in: text) {
-            delimiter = named.delimiter
+            separator = named.delimiter
             body = text[named.rest...]
         }
         let writer = SheetBookWriter()
         writer.beginSheet(named: nil)
-        try forEachRecord(in: body, delimiter: delimiter) { fields in
+        try forEachRecord(in: body, delimiter: separator) { fields in
             try writer.addRow(fields)
             return writer.wantsMoreRows
         }
@@ -145,6 +145,9 @@ enum DelimitedTextReader {
         let lineFeed: Unicode.Scalar = "\n"
         var state = State.fieldStart
         var field = String.UnicodeScalarView()
+        // The field's length, counted as it grows: counting the view itself
+        // would walk the whole field at every character.
+        var fieldLength = 0
         var fields: [String] = []
         var hasContent = false
 
@@ -153,11 +156,14 @@ enum DelimitedTextReader {
         func endField() {
             if fields.count < limits.columnsPerRow { fields.append(String(field)) }
             field.removeAll(keepingCapacity: true)
+            fieldLength = 0
             state = .fieldStart
         }
         /// Adds `scalar` to the field being read.
         func append(_ scalar: Unicode.Scalar) {
-            if field.count < limits.charactersPerCell { field.append(scalar) }
+            guard fieldLength < limits.charactersPerCell else { return }
+            field.append(scalar)
+            fieldLength += 1
         }
 
         for scalar in text.unicodeScalars {
