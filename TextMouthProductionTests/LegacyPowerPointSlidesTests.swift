@@ -186,10 +186,11 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
     func testAPresentationIsHeldToFourTimesTheMostBytesOfADocument() throws {
         // The sample is 6,144 bytes: within four times 2,000, past four times 1,000.
         let url = try copyOfFormatSample("ppt/tide-talk.ppt")
-        DocumentByteLimit.$current.withValue(2000) {
+        // (An assertion's `try` makes the closure around it a throwing one.)
+        try DocumentByteLimit.$current.withValue(2000) {
             XCTAssertEqual(try SlideDeckReader.deck(at: url).slides.count, 4)
         }
-        DocumentByteLimit.$current.withValue(1000) {
+        try DocumentByteLimit.$current.withValue(1000) {
             XCTAssertThrowsError(try SlideDeckReader.deck(at: url)) { error in
                 XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 4000))
             }

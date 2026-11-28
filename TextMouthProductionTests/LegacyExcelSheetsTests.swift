@@ -225,7 +225,7 @@ final class LegacyExcelSheetsTests: XCTestCase {
         var limits = SheetLimits.standard
         limits.rowsPerSheet = 4
         // The writer's limit comes first, and then the reader's adds nothing.
-        SheetLimits.$current.withValue(limits) {
+        try SheetLimits.$current.withValue(limits) {
             XCTAssertEqual(try LegacyExcelSheets.markdown(of: file, maximumCells: 8), expectedMarkdown([
                 ("Tides", (1...4).map { ["row \($0)"] } + [[SheetBookWording.rowLimitNotice(rows: 4)]]),
             ]))
