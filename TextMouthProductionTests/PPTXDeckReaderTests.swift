@@ -465,6 +465,45 @@ final class PPTXDeckReaderTests: XCTestCase {
         }
     }
 
+    /// What the model keeps is counted against the budget, and not only the
+    /// words of its paragraphs: thousands of one-letter paragraphs, of empty
+    /// cells, and of pictures' descriptions each spend it, so a small part
+    /// of very many small things cannot fill memory with the model.
+    func testEveryThingTheModelKeepsCountsAgainstTheBudget() throws {
+        /// A table of one row of `cells`, in its frame.
+        func table(_ cells: String) -> String {
+            ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/>",
+                "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">",
+                "<a:tbl><a:tr>\(cells)</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+            ].joined()
+        }
+        // Each deck's parts are well within 100,000 bytes, and so are its
+        // paragraphs' words; what it makes the model keep is not.
+        let letters = String(repeating: "<a:p><a:r><a:t>x</a:t></a:r></a:p>", count: 2_000)
+        let pictures = String(repeating: pptxPicture(description: String(repeating: "quay ", count: 400)), count: 30)
+        let decks: [(label: String, slides: [String], blocks: Int)] = [
+            ("2,000 one-letter paragraphs", [pptxSlideXML(pptxShape(letters))], 2_000),
+            ("2,000 empty cells", [pptxSlideXML(table(String(repeating: "<a:tc/>", count: 2_000)))], 1),
+            ("60 descriptions of 2,000 bytes", [pptxSlideXML(pictures), pptxSlideXML(pictures)], 60),
+        ]
+        for deck in decks {
+            let package = try makePPTXPackage(slides: deck.slides)
+            for (limit, fits) in [(Int64(1_000_000), true), (Int64(100_000), false)] {
+                let outcome = finishing(within: 20, "\(deck.label) in a budget of \(limit)") {
+                    try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+                }
+                switch try XCTUnwrap(outcome) {
+                case .success(let read):
+                    XCTAssertTrue(fits, "\(deck.label) were read within \(limit) bytes")
+                    XCTAssertEqual(read.slides.map(\.blocks.count).reduce(0, +), deck.blocks, deck.label)
+                case .failure(let error):
+                    XCTAssertFalse(fits, "\(deck.label) were refused within \(limit) bytes: \(error)")
+                    XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit), deck.label)
+                }
+            }
+        }
+    }
+
     /// A part that declares a document type could define entities that
     /// expand without end, so it is refused before the parser reads it, and
     /// so is markup nested deeper than any slide's.

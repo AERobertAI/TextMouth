@@ -482,7 +482,10 @@ final class PPTXSlideReader: PPTXXMLReader {
         case "c:title" where mode == .chart && depth == Self.chartTitleDepth:
             shapes.append(Shape(element: name))
         case "c:chart" where mode == .slide && shapes.last?.element == "p:graphicFrame":
-            if let id = attributes["r:id"] { shapes[shapes.count - 1].items.append(.chart(relationshipID: id)) }
+            if let id = attributes["r:id"] {
+                chargeDeck { try budget.spendBlock() }
+                shapes[shapes.count - 1].items.append(.chart(relationshipID: id))
+            }
         case "dgm:pt" where mode == .diagram:
             guard !Self.layoutPointTypes.contains(attributes["type"] ?? "") else {
                 skipSubtree()
@@ -492,14 +495,20 @@ final class PPTXSlideReader: PPTXXMLReader {
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = true
         case "p:cNvPr" where inNonVisualProperties && !shapes.isEmpty:
-            shapes[shapes.count - 1].description = attributes["descr"] ?? ""
+            let description = attributes["descr"] ?? ""
+            // A description is kept beside the words the paragraphs count.
+            if !description.isEmpty { chargeDeck { try budget.spendBlock(describedBy: description) } }
+            shapes[shapes.count - 1].description = description
             shapes[shapes.count - 1].isHidden = Self.isOn(attributes["hidden"])
         case "p:ph" where inNonVisualProperties && !shapes.isEmpty:
             shapes[shapes.count - 1].placeholder = attributes["type"] ?? "obj"
         case "adec:decorative" where inNonVisualProperties && !shapes.isEmpty:
             shapes[shapes.count - 1].isDecorative = Self.isOn(attributes["val"])
         case "dgm:relIds" where shapes.last?.element == "p:graphicFrame":
-            if let id = attributes["r:dm"] { shapes[shapes.count - 1].items.append(.diagram(relationshipID: id)) }
+            if let id = attributes["r:dm"] {
+                chargeDeck { try budget.spendBlock() }
+                shapes[shapes.count - 1].items.append(.diagram(relationshipID: id))
+            }
         case "a:tbl" where shapes.last?.element == "p:graphicFrame":
             tableRows = []
         case "a:tr" where tableRows != nil:
@@ -543,9 +552,12 @@ final class PPTXSlideReader: PPTXXMLReader {
         case "a:p":
             closeParagraph()
         case "a:tc" where cellText != nil:
+            // A cell and a row are kept even when empty, so each is counted.
+            chargeDeck { try budget.spendBlock() }
             rowCells?.append(cellText ?? "")
             cellText = nil
         case "a:tr" where rowCells != nil:
+            chargeDeck { try budget.spendBlock() }
             tableRows?.append(rowCells ?? [])
             rowCells = nil
         case "a:tbl" where tableRows != nil:
@@ -573,7 +585,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     /// Adds `text` to the open paragraph, within the deck's budget.
     private func addText(_ text: String) {
         guard paragraph != nil else { return }
-        do { try budget.spend(text: text) } catch { fail(error) }
+        chargeDeck { try budget.spend(text: text) }
         paragraph?.text += text
     }
 
@@ -590,6 +602,8 @@ final class PPTXSlideReader: PPTXXMLReader {
             // A cell's paragraphs are read as one run of words.
             cellText = cell.isEmpty ? finished.text : cell + " " + finished.text
         } else if !shapes.isEmpty {
+            // A paragraph kept is counted, however few its words.
+            chargeDeck { try budget.spendBlock() }
             shapes[shapes.count - 1].paragraphs.append(finished)
         }
     }

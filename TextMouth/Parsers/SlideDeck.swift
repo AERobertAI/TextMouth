@@ -88,7 +88,21 @@ enum SlideDeckLimits {
 /// document (`DocumentByteLimit`). Every part is already held to that limit
 /// alone; this holds the whole deck to it, so ten thousand slides of the
 /// largest size are refused long before they fill memory.
+///
+/// The text counted is what the model keeps: the words of its paragraphs
+/// and cells, the descriptions of its pictures, and a fixed cost for each
+/// thing kept (`blockCost`). Without that cost a part of millions of
+/// one-letter paragraphs or empty cells, a few hundred kilobytes once
+/// zipped, would spend almost nothing and still fill the memory of an
+/// iPhone with the model, and then with the book written from it.
 final class SlideReadingBudget {
+    /// What one thing the model keeps (a paragraph, a table's row or cell, a
+    /// description, a diagram or chart to open) is counted as, besides its
+    /// words: about what it takes in memory as a block of the model and
+    /// again as a block of the book. A real deck holds a few thousand
+    /// things, so this refuses none: the limit is past a million of them.
+    static let blockCost: Int64 = 64
+
     /// The most bytes of text the deck may hold.
     private let textLimit: Int64
     /// The most bytes of parts the reading may unpack: four times the text
@@ -108,7 +122,20 @@ final class SlideReadingBudget {
     /// Notes `words` as read.
     /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
     func spend(text words: String) throws {
-        text += Int64(words.utf8.count)
+        try spend(textBytes: Int64(words.utf8.count))
+    }
+
+    /// Notes one thing the model keeps, with `words` when they are words no
+    /// paragraph counted: a picture's description.
+    /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
+    func spendBlock(describedBy words: String = "") throws {
+        try spend(textBytes: Self.blockCost + Int64(words.utf8.count))
+    }
+
+    /// Counts `bytes` against the text limit.
+    /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
+    private func spend(textBytes bytes: Int64) throws {
+        text += bytes
         guard text <= textLimit else { throw DocumentTooLargeError(limit: textLimit) }
     }
 
@@ -117,6 +144,14 @@ final class SlideReadingBudget {
     func spend(part data: Data) throws {
         parts += Int64(data.count)
         guard parts <= partsLimit else { throw DocumentTooLargeError(limit: textLimit) }
+    }
+}
+
+extension OfficeXMLReader {
+    /// Does `spending`, which counts against a deck's budget, and ends the
+    /// read with what it throws: a parser's delegate method cannot throw.
+    func chargeDeck(_ spending: () throws -> Void) {
+        do { try spending() } catch { fail(error) }
     }
 }
 

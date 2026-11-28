@@ -379,6 +379,34 @@ final class ODPDeckReaderTests: XCTestCase {
         }
     }
 
+    /// What the model keeps is counted against the budget, and not only the
+    /// words of its paragraphs: thousands of one-letter paragraphs, or of
+    /// empty cells, spend it, so a small content part of very many small
+    /// things cannot fill memory with the model.
+    func testEveryThingTheModelKeepsCountsAgainstTheBudget() throws {
+        // Each content part is well within 100,000 bytes, and so are its
+        // paragraphs' words; what it makes the model keep is not.
+        let letters = odpFrame(String(repeating: "<text:p>x</text:p>", count: 2_000))
+        let cells = "<draw:frame><table:table><table:table-row>" + String(repeating: "<table:table-cell/>", count: 2_000)
+            + "</table:table-row></table:table></draw:frame>"
+        for (label, shapes, blocks) in [("2,000 one-letter paragraphs", letters, 2_000), ("2,000 empty cells", cells, 1)] {
+            let package = try makeODPPackage(content: odpContentXML(odpPage(shapes)))
+            for (limit, fits) in [(Int64(1_000_000), true), (Int64(100_000), false)] {
+                let outcome = finishing(within: 20, "\(label) in a budget of \(limit)") {
+                    try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+                }
+                switch try XCTUnwrap(outcome) {
+                case .success(let deck):
+                    XCTAssertTrue(fits, "\(label) were read within \(limit) bytes")
+                    XCTAssertEqual(deck.slides.first?.blocks.count, blocks, label)
+                case .failure(let error):
+                    XCTAssertFalse(fits, "\(label) were refused within \(limit) bytes: \(error)")
+                    XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit), label)
+                }
+            }
+        }
+    }
+
     /// Markup in the wrong place is read without a trap: ends with no
     /// beginning, cells outside rows, text outside paragraphs.
     func testMisplacedMarkupIsReadWithoutATrap() throws {

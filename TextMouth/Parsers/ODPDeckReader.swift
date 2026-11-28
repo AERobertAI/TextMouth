@@ -321,9 +321,12 @@ final class ODPContentReader: ODTXMLReader {
             tableDepth -= 1
             if tableDepth == 0 { add(.table(rows: tableRows)) }
         case "table:table-row" where tableDepth == 1:
+            // A row and a cell are kept even when empty, so each is counted.
+            chargeDeck { try budget.spendBlock() }
             if let rowCells { tableRows.append(rowCells) }
             rowCells = nil
         case "table:table-cell" where tableDepth == 1:
+            chargeDeck { try budget.spendBlock() }
             if let cellText { rowCells?.append(cellText) }
             cellText = nil
         case "text:list" where listDepth > 0:
@@ -425,7 +428,11 @@ final class ODPContentReader: ODTXMLReader {
         if produced.isEmpty {
             let ownDescription = SlideBookWriter.tidied(shape.description)
             let description = ownDescription.isEmpty ? SlideBookWriter.tidied(shape.shortTitle) : ownDescription
-            if !description.isEmpty { produced = [.picture(description: description)] }
+            if !description.isEmpty {
+                // A description is kept beside the words the paragraphs count.
+                chargeDeck { try budget.spendBlock(describedBy: description) }
+                produced = [.picture(description: description)]
+            }
         }
         for block in produced + shape.blocks { add(block) }
     }
@@ -447,7 +454,7 @@ final class ODPContentReader: ODTXMLReader {
     /// Adds `text` to the open paragraph, within the deck's budget.
     private func addText(_ text: String) {
         guard !paragraphs.isEmpty else { return }
-        do { try budget.spend(text: text) } catch { fail(error) }
+        chargeDeck { try budget.spend(text: text) }
         paragraphs[paragraphs.count - 1].text += text
     }
 
@@ -463,6 +470,8 @@ final class ODPContentReader: ODTXMLReader {
             // A cell's paragraphs are read as one run of words.
             cellText = cell.isEmpty ? finished.text : cell + " " + finished.text
         } else if !shapes.isEmpty {
+            // A paragraph kept is counted, however few its words.
+            chargeDeck { try budget.spendBlock() }
             shapes[shapes.count - 1].paragraphs.append(finished)
         }
     }
