@@ -420,6 +420,73 @@ final class LegacyPowerPointDeckTests: XCTestCase {
                        SlideDeckLimits.maximumSlides)
     }
 
+    // MARK: - Records Inside One Another
+
+    /// A presentation of `count` slides whose records lie inside one
+    /// another: each is a header of its own, then a record with no meaning
+    /// that reaches over the headers after it, so that every slide's next
+    /// record is the one drawing they share, which says `words`.
+    private func fileOfSlidesThatShareOneDrawing(count: Int, words: String) -> Data {
+        let drawing = PPTDeckBuilder.drawing([.textbox(Text(PPTRawText.otherType, words))])
+        // A slide's header and its jump are 8 bytes each.
+        let headersLength = count * 16
+        var bytes: [UInt8] = []
+        for position in 0..<count {
+            let afterHeader = position * 16 + 8
+            // The slide's record runs to the drawing's end; its first child
+            // runs to the drawing's start.
+            bytes += LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(0x000F), LegacyOfficeBytes.u16(PPTRecordType.slide),
+                LegacyOfficeBytes.u32(headersLength + drawing.count - afterHeader)
+            )
+            bytes += LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0x0001), LegacyOfficeBytes.u32(headersLength - afterHeader - 8)
+            )
+        }
+        bytes += drawing
+
+        // The document record: a slide list with an entry for each slide.
+        var slideList: [UInt8] = []
+        for position in 0..<count {
+            slideList += PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u32(2 + position), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
+                LegacyOfficeBytes.u32(0x100 + position), LegacyOfficeBytes.u32(0)
+            ))
+        }
+        let documentOffset = bytes.count
+        bytes += PPTDeckBuilder.container(PPTRecordType.document, PPTDeckBuilder.container(PPTRecordType.slideListWithText, slideList))
+
+        // The directory: identifier 1 is the document, and the slides follow.
+        let directoryOffset = bytes.count
+        var directory = LegacyOfficeBytes.u32(1 | (count + 1) << 20) + LegacyOfficeBytes.u32(documentOffset)
+        for position in 0..<count { directory += LegacyOfficeBytes.u32(position * 16) }
+        bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, directory)
+        bytes += PPTDeckBuilder.record(PPTRecordType.userEditAtom, Self.editData(directoryOffset: directoryOffset, previousEditOffset: 0))
+        return PPTDeckBuilder.file(document: bytes, currentUser: nil)
+    }
+
+    /// The data of an edit record: the last slide, the version, the edit
+    /// before it, its directory, the document's identifier (1), the next
+    /// free identifier, and the view.
+    private static func editData(directoryOffset: Int, previousEditOffset: Int) -> [UInt8] {
+        LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(previousEditOffset), LegacyOfficeBytes.u32(directoryOffset),
+            LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
+        )
+    }
+
+    func testSlidesWhoseRecordsLieInsideOneAnotherDoNotEachReadTheSameShapes() throws {
+        // Fifty slides, one drawing of 4,000 characters: read by every
+        // slide, a small file would make a book fifty times its size (and
+        // ten thousand slides one ten thousand times). The first slide's
+        // record takes nearly the whole stream, so no other is read.
+        let words = String(repeating: "Heard once. ", count: 333) + "Done"
+        let deck = try LegacyPowerPointDeck.read(fileOfSlidesThatShareOneDrawing(count: 50, words: words))
+        XCTAssertEqual(deck.slides.count, 50)
+        XCTAssertEqual(deck.slides.filter { !$0.elements.isEmpty }.map(\.number), [1])
+        XCTAssertEqual(self.words(of: slide(deck, 0)), [words])
+    }
+
     // MARK: - Memory
 
     /// Whether `value` is an array of records.
