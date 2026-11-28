@@ -15,7 +15,11 @@ final class SlideImportTests: XCTestCase {
         XCTAssertEqual(BookFormat.slides.rawValue, "slides")
         XCTAssertEqual(BookFormat.slides.displayName, "Presentation")
         XCTAssertEqual(BookFormat.slides.logName, "Presentation")
-        XCTAssertEqual(BookFormat.slides.fileExtensions, ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "odp", "otp", "fodp"])
+        XCTAssertEqual(
+            BookFormat.slides.fileExtensions,
+            // PowerPoint's and OpenDocument's, then PowerPoint 97-2003's (FMT57).
+            ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "odp", "otp", "fodp", "ppt", "pps", "pot"]
+        )
         for name in ["a.pptx", "a.PPSX", "a.potx", "a.pptm", "a.ppsm", "a.potm", "a.odp", "a.otp", "a.Fodp"] {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/\(name)")), .slides, name)
         }
