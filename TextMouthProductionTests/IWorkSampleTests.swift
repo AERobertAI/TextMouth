@@ -37,6 +37,13 @@ final class IWorkSampleTests: XCTestCase {
         return IWorkFixture.lines(try reader.read(expecting: kind).blocks)
     }
 
+    /// `markdown` without the backslashes Markdown puts before a full stop
+    /// or another mark that could be read as syntax ("A5 page\."), so that
+    /// a test looks for the words a listener hears.
+    private func words(of markdown: String) -> String {
+        markdown.replacingOccurrences(of: "\\", with: "")
+    }
+
     /// The whole sentence a document that cannot be read is refused with.
     private func unreadable(_ advice: String) -> String {
         "TextMouth could not read the text of this document. " + advice
@@ -145,7 +152,7 @@ final class IWorkSampleTests: XCTestCase {
     func testTheRealPagesDocuments() throws {
         XCTAssertEqual(try lines(of: formatSampleURL("pages/Pages_5.pages"), expecting: .pages), ["P: A5 page."])
         let modern = try IWorkDocumentReader.extract(from: formatSampleURL("pages/Pages_5.pages"), format: .iworkPages)
-        XCTAssertTrue(modern.markdown.contains("A5 page."), modern.markdown)
+        XCTAssertTrue(words(of: modern.markdown).contains("A5 page."), modern.markdown)
 
         guard case .legacy(let preview) = try IWorkPackage.contents(of: formatSampleURL("pages/Pages_4.pages")) else {
             return XCTFail("Pages_4.pages was not read as an iWork '09 document")
@@ -155,7 +162,7 @@ final class IWorkSampleTests: XCTestCase {
         let old = try IWorkDocumentReader.$temporaryRoot.withValue(temporary) {
             try IWorkDocumentReader.extract(from: formatSampleURL("pages/Pages_4.pages"), format: .iworkPages)
         }
-        XCTAssertTrue(old.markdown.contains("Document Liberation link."), old.markdown)
+        XCTAssertTrue(words(of: old.markdown).contains("Document Liberation link."), old.markdown)
         // The PDF written for the PDF reader is gone again.
         XCTAssertEqual(namesOfFiles(in: temporary), [])
     }
@@ -195,7 +202,7 @@ final class IWorkSampleTests: XCTestCase {
     /// when pages are not wanted.
     func testTheMarkdownOfAPresentationHoldsItsSlidesAsPages() throws {
         let sample = try formatSampleURL("keynote/tide-table-talk.key")
-        let markdown = try IWorkDocumentReader.extract(from: sample, format: .iworkKeynote).markdown
+        let markdown = words(of: try IWorkDocumentReader.extract(from: sample, format: .iworkKeynote).markdown)
         // Each marker stands before its slide's own words (where it stands
         // beside the slide's heading is the converter's to say).
         assertInOrder(
@@ -205,7 +212,7 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertFalse(markdown.contains("<!-- page: 3 -->"), markdown)
         XCTAssertFalse(markdown.contains("Spare slide"), markdown)
         XCTAssertFalse(markdown.contains("Click to edit the title"), markdown)
-        let plain = try IWorkDocumentReader.extract(from: sample, format: .iworkKeynote, includesPages: false).markdown
+        let plain = words(of: try IWorkDocumentReader.extract(from: sample, format: .iworkKeynote, includesPages: false).markdown)
         XCTAssertFalse(plain.contains("<!-- page"), plain)
         XCTAssertTrue(plain.contains("Reading a Tide Table"), plain)
     }
