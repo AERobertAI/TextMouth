@@ -598,9 +598,9 @@ final class PPTXSlideReader: PPTXXMLReader {
         // line breaks are one space each, and a paragraph of none is no paragraph.
         finished.text = SlideBookWriter.tidied(finished.text)
         guard !finished.text.isEmpty else { return }
-        if let cell = cellText {
+        if cellText != nil {
             // A cell's paragraphs are read as one run of words.
-            cellText = cell.isEmpty ? finished.text : cell + " " + finished.text
+            SlideBookWriter.add(finished.text, toCell: &cellText)
         } else if !shapes.isEmpty {
             // A paragraph kept is counted, however few its words.
             chargeDeck { try budget.spendBlock() }

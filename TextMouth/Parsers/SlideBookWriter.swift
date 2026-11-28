@@ -99,6 +99,17 @@ enum SlideBookWriter {
     /// What parts the cells of a table's row, as a spreadsheet's are parted.
     static let cellSeparator = ", "
 
+    /// Adds `words`, a paragraph of a table's cell, to `cell`, the words of
+    /// the cell so far, a space apart; nothing when no cell is open. The
+    /// words are appended in place: a new string for each paragraph copies
+    /// the whole cell again, and a cell of 200,000 paragraphs then takes
+    /// seconds, and one of two million, minutes.
+    static func add(_ words: String, toCell cell: inout String?) {
+        guard cell != nil else { return }
+        if cell?.isEmpty == false { cell?.append(" ") }
+        cell?.append(words)
+    }
+
     /// `text` as plain words of the book: no emphasis and no size.
     private static func words(_ text: String) -> RTFInline {
         .text(text, bold: false, italic: false, size: 0)
