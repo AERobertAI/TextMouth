@@ -38,6 +38,11 @@ final class LargeTextUITests: TextMouthUITestCase {
         try audit(app, screen: "Library with a book at the largest text, scrolled", types: Self.sizeFindings, accepting: LibraryUITests.systemParts + [.librarySummary, .scrolledPastTheEdge, .unnamedUnsupported, .unnamedPartlyUnsupported])
     }
 
+    /// How many times each of Settings' two audits at the largest size may run: Apple's clipped-text and Dynamic Type checks
+    /// named a different row, or none, in each train that failed this test (1125-0148, 1127-1844, 1128-0147, 1128-1036), on
+    /// rows the same screen passed in other trains, so only a finding that every attempt makes fails (see `audit`).
+    private static let settingsAuditAttempts = 3
+
     /// Settings, at the largest size, as it first appears.
     func testSettingsHoldsAtTheLargestText() throws {
         let app = try launch(sendingTheBook: false, textSize: Self.largestText)
@@ -45,7 +50,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         // Every row made once and the screen still, so that the audit reads settled layout, not rows being laid out.
         try scrollThroughTheList(of: app)
         try waitUntilStill(app)
-        try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported])
+        try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported], attempts: Self.settingsAuditAttempts)
         // Two screens down, where the sliders' captions and the switches are.
         app.swipeUp()
         app.swipeUp()
@@ -53,7 +58,8 @@ final class LargeTextUITests: TextMouthUITestCase {
         try audit(
             app, screen: "Settings at the largest text, scrolled", types: Self.sizeFindings,
             accepting: [.navigationTitle("Settings"), .brailleCaption, .scrolledPastTheEdge, .unnamedUnsupported, .unnamedPartlyUnsupported],
-            acceptingTextCutByTheScroll: true
+            acceptingTextCutByTheScroll: true,
+            attempts: Self.settingsAuditAttempts
         )
     }
 

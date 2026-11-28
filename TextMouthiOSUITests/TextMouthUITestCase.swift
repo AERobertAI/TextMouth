@@ -678,6 +678,12 @@ class TextMouthUITestCase: XCTestCase {
     /// With `acceptingTextCutByTheScroll`, a clipped-text finding on a row whose frame crosses the top (the navigation bar's
     /// bottom) or the bottom edge of the screen is accepted, kept with the results: it is what scrolling does to a row.
     ///
+    /// With `attempts` above one, the audit runs again (the screen still first) while it has findings, and only a finding that
+    /// is the same in every attempt fails. Apple's Dynamic Type and clipped-text checks named a different row, or none, in each
+    /// of the four trains that failed `LargeTextUITests.testSettingsHoldsAtTheLargestText` (1125-0148, 1127-1844, 1128-0147,
+    /// 1128-1036: a caption, a switch label, and an unnamed finding), on rows whose frames the same screen passed in other trains;
+    /// a text that truly clips clips in every attempt, so is still found. Only the audits of that test use it.
+    ///
     /// Each finding names its element with its type, label, value, identifier,
     /// and frame in points (`trace(of:named:)`), so that a finding can be found on
     /// the screenshot kept with the results. When any finding is not accepted,
@@ -690,6 +696,7 @@ class TextMouthUITestCase: XCTestCase {
         informing informed: XCUIAccessibilityAuditType = [],
         accepting accepted: [Accepted] = [],
         acceptingTextCutByTheScroll: Bool = false,
+        attempts: Int = 1,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -699,31 +706,53 @@ class TextMouthUITestCase: XCTestCase {
         var findings: [String] = []
         var acceptedFindings: [String] = []
         var informingFindings: [String] = []
-        for (kind, _) in Self.auditKinds where !types.intersection(kind).isEmpty {
-            try app.performAccessibilityAudit(for: kind) { issue in
-                // One snapshot of the element, taken only if it still exists
-                // (reading a missing element's properties fails the test),
-                // serves the match and the trace.
-                let snapshot = Self.snapshot(of: issue.element)
-                let label = snapshot?.label ?? ""
-                let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
-                if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
-                    acceptedFindings.append("\(said) Accepted: \(match.why).")
-                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped, let frame = snapshot?.frame,
-                          frame.minY < topEdge || frame.maxY > bottomEdge {
-                    // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
-                    // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
-                    // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).
-                    acceptedFindings.append("\(said) Accepted: the row crosses the edge of a scrolled screen (top \(topEdge), bottom \(bottomEdge)).")
-                } else if !informed.isDisjoint(with: issue.auditType) {
-                    // Kept with the results, and not failed.
-                    informingFindings.append(said)
-                } else {
-                    findings.append(said)
+        // The findings of each attempt, so that those of the last that every attempt had can be told.
+        var attemptsFindings: [[String]] = []
+        for attempt in 1...max(1, attempts) {
+            // Each attempt reads the screen afresh: what an earlier one said is dropped, and the last attempt's lists are kept.
+            findings = []
+            acceptedFindings = []
+            informingFindings = []
+            for (kind, _) in Self.auditKinds where !types.intersection(kind).isEmpty {
+                try app.performAccessibilityAudit(for: kind) { issue in
+                    // One snapshot of the element, taken only if it still exists
+                    // (reading a missing element's properties fails the test),
+                    // serves the match and the trace.
+                    let snapshot = Self.snapshot(of: issue.element)
+                    let label = snapshot?.label ?? ""
+                    let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
+                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                        acceptedFindings.append("\(said) Accepted: \(match.why).")
+                    } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped, let frame = snapshot?.frame,
+                              frame.minY < topEdge || frame.maxY > bottomEdge {
+                        // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
+                        // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
+                        // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).
+                        acceptedFindings.append("\(said) Accepted: the row crosses the edge of a scrolled screen (top \(topEdge), bottom \(bottomEdge)).")
+                    } else if !informed.isDisjoint(with: issue.auditType) {
+                        // Kept with the results, and not failed.
+                        informingFindings.append(said)
+                    } else {
+                        findings.append(said)
+                    }
+                    // Handled here, listed below.
+                    return true
                 }
-                // Handled here, listed below.
-                return true
             }
+            attemptsFindings.append(findings)
+            // A clean attempt ends the audit; so does the last. Otherwise the screen is waited still, and read again.
+            if findings.isEmpty || attempt == max(1, attempts) { break }
+            try waitUntilStill(app)
+        }
+        // With more than one attempt, only a finding that every attempt made fails: one that came and went is Apple's check
+        // being unsteady, and is kept with the results, not failed.
+        if attemptsFindings.count > 1 {
+            let always = attemptsFindings.dropFirst().reduce(Set(attemptsFindings[0])) { $0.intersection($1) }
+            // Those that came and went, each once, in the order they were seen.
+            var seen = Set<String>()
+            let transient = attemptsFindings.flatMap { $0 }.filter { !always.contains($0) && seen.insert($0).inserted }
+            informingFindings.append(contentsOf: transient.map { "\($0) (not in every one of \(attemptsFindings.count) attempts)" })
+            findings = findings.filter { always.contains($0) }
         }
         keepScreenshot(of: app, named: "\(screen) audited")
         if !findings.isEmpty || !informingFindings.isEmpty {
