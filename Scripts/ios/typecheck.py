@@ -744,7 +744,9 @@ def census_rows(result, src):
             few = record["round"] > 1 or len(record["messages"]) <= FEW_MESSAGES
             rows.append((name, info, "could" if few else "cannot", reason))
             continue
-        found = ios_ui_tests.sound_in_source((src / TEST_TARGET / relative).read_text(encoding="utf-8", errors="replace"))
+        found = ios_ui_tests.sound_in_source(
+            (src / TEST_TARGET / relative).read_text(encoding="utf-8", errors="replace"), Path(relative).name
+        )
         rows.append((name, info, "could" if found else "runs", f"names something that makes sound: {found}" if found else ""))
     return rows
 

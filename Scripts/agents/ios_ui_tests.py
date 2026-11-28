@@ -76,12 +76,28 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 # A bare `record(...)` is not read: in these tests it is the feed store, the log, or a test's own list recording a value, and the
 # recorder types and `startRecording` are named above.
 # A false red is the safe side. The check of the unit bundle's files (test_run_ios_ui_tests.py) and the tests census
-# (Scripts/ios/typecheck.py) both read this one pattern.
-SOUND_PATTERN = re.compile(
-    r"AVFoundation|AVAudio|AVSpeech|AVPlayer|AVQueuePlayer|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|import Speech|"
-    r"SpeechEngine|AudioEngine|PhoneAudioSession|PhoneAppModel|ReaderViewModel|"
+# (Scripts/ios/typecheck.py) both read this one pattern, through `sound_in_source`.
+_SOUND_CALLS = (
     r"Recorder|RecordingService|togglePlay|playOrResume|playSelection|playAudioChapter|startPunchIn|startRecording|"
     r"\.(?:play|speak)\(|(?<!Wording\.)\b(?:play|speak)\w*\(|(?<!continuation\.)\bresume\("
+)
+SOUND_PATTERN = re.compile(
+    r"AVFoundation|AVAudio|AVSpeech|AVPlayer|AVQueuePlayer|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|import Speech|"
+    r"SpeechEngine|AudioEngine|PhoneAudioSession|PhoneAppModel|ReaderViewModel|" + _SOUND_CALLS
+)
+
+# The second allowance (question 5 of November 28, 2026, built with its recommended answer): a test file that only writes
+# speech into memory, with `AVSpeechSynthesizer.write(_:toBufferCallback:)`, which plays nothing, may name AVFoundation, the
+# speech and audio-buffer types, and the app's render engine (`AudioEngineService`, whose render never builds its audio
+# engine). Only the files named here get it, and they are read with SPEECH_WRITE_PATTERN in place of SOUND_PATTERN: every
+# call SOUND_PATTERN forbids, and everything that could play what was written (a player, an audio engine or any of its
+# nodes, the audio session, the render engine's graph, the speech service), so the file still may not play, speak, record,
+# or resume anything.
+SPEECH_WRITE_FILES = frozenset({"RealSpeechTestSupport.swift", "SpeechRenderCompletenessTests.swift"})
+SPEECH_WRITE_PATTERN = re.compile(
+    r"AVPlayer|AVQueuePlayer|AVAudioPlayer|AVAudioEngine|AVAudio\w*Node|AVAudioSession|AVAudioRecorder|AudioToolbox|"
+    r"AudioUnit|CoreAudio|MediaPlayer|import Speech|"
+    r"SpeechEngine|SpeechService|PhoneAudioSession|PhoneAppModel|ReaderViewModel|prepareGraph|" + _SOUND_CALLS
 )
 
 
@@ -113,15 +129,17 @@ def _cut_reader_helper(code):
     return "", code
 
 
-def sound_in_source(text):
+def sound_in_source(text, name=""):
     """The first thing in the Swift source `text` that would make sound (see SOUND_PATTERN), or "" when there is none.
-    Comments say "plays" in prose, so only code counts: a line that starts with `//` is not read. The one allowance is the
-    `makeReader() -> ReaderViewModel` helper (see _READER_HELPER_HEAD): its body is read with the type's name removed."""
+    Comments say "plays" in prose, so only code counts: a line that starts with `//` is not read. There are two
+    allowances: the `makeReader() -> ReaderViewModel` helper (see _READER_HELPER_HEAD), whose body is read with the type's
+    name removed; and a file `name`d in SPEECH_WRITE_FILES, read with SPEECH_WRITE_PATTERN."""
+    pattern = SPEECH_WRITE_PATTERN if name in SPEECH_WRITE_FILES else SOUND_PATTERN
     code = "\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))
     helper, rest = _cut_reader_helper(code)
     # Outside the helper every name counts, ReaderViewModel included; inside it only that one name is let through.
     for part in (rest, re.sub(r"\bReaderViewModel\b", "Reader", helper)):
-        match = SOUND_PATTERN.search(part)
+        match = pattern.search(part)
         if match:
             return match.group(0)
     return ""
@@ -131,7 +149,7 @@ def sound_in_files(files):
     """The files (paths) that name something that makes sound, as {file name: first match}."""
     found = {}
     for path in files:
-        match = sound_in_source(Path(path).read_text(encoding="utf-8", errors="replace"))
+        match = sound_in_source(Path(path).read_text(encoding="utf-8", errors="replace"), Path(path).name)
         if match:
             found[Path(path).name] = match
     return found
