@@ -23,6 +23,7 @@ Marks: **verified** means read in a primary source this session; **observed** me
 - [psobot/keynote-parser](https://github.com/psobot/keynote-parser), MIT (verified in its README and `pyproject.toml`): schema dumps of Keynote 10.2 to 14.5 with each version's type registry, and real `.key` test files.
 - [masaccio/numbers-parser](https://github.com/masaccio/numbers-parser), MIT (verified in `LICENSE.rst`): `docs/api/file-format.rst`, the fullest description of tables and cell records, and about 150 real `.numbers` files.
 - [Apache Tika](https://github.com/apache/tika)'s Apple test documents, Apache 2.0: real Pages, Keynote, and Numbers files of 2009, 2013, and 2018.
+- [isoparametric/python-pages](https://github.com/isoparametric/python-pages), MIT (verified in its `LICENSE`): a report on Pages' text and styles, and a current Pages template.
 - The 6over3/WorkKit package is AGPL-3.0 and was not read.
 - No code was copied from any of them.
   The message and field numbers are facts about Apple's files; the reader is written from them and checked on the real files.
@@ -65,17 +66,23 @@ Every text of the three apps is a `TSWP.StorageArchive`, type 2001 (2005 is the 
 
 - `kind` = 1: body 0, header 1, footnote 2, text box 3 (the default), note 4, cell 5.
 - `text` = 3: the characters, as one or more strings to join.
-- `table_para_style` = 5: entries of a character index (in UTF-16 units) and a reference to a paragraph style, one entry for each paragraph; an entry without a reference carries on the style before it (observed).
+- `table_para_style` = 5: entries of a character index (in UTF-16 units) and a reference to a paragraph style, one entry for each paragraph.
+  An entry without a reference carries on the style before it (observed: the three bullets of a real slide's body have one styled entry and two bare ones).
 - `table_attachment` = 9: where each U+FFFC of the text stands and the object it stands for:
   - `TSWP.DrawableAttachmentArchive` (2003), whose field 1 leads to a table, a text box, or a picture;
   - `TSWP.FootnoteReferenceAttachmentArchive` (2008), whose field 2 is the footnote's own storage;
   - a page or slide number (2043, and the like), which is not read.
 - `table_deletion` = 22: the ranges a tracked change deleted (unchecked on a real file; read from the schema).
 - Characters (observed): a line feed ends a paragraph, U+0005 is a page break (in `Pages_5.pages`), U+2028 a line break, and U+0004 a section break (unchecked).
-- A paragraph style is `TSWP.ParagraphStyleArchive` (2022): `super` = 1 is `TSS.StyleArchive` with `name` = 1 and `parent` = 3; `para_properties` = 12 holds `outline_level` = 27.
-- **Headings** come from the outline level, never from the style's name, which is in the document's language.
-  In a real file "Heading 1" and "Title" have level 0, "Heading 2" level 1, on to "Heading 9" level 8, and "Body" has 4294967295 (observed).
-  A style without the property takes its parent's.
+- A paragraph style is `TSWP.ParagraphStyleArchive` (2022): `super` = 1 is `TSS.StyleArchive` with `name` = 1, `style_identifier` = 2, and `parent` = 3; `para_properties` = 12 holds `outline_level` = 27.
+- **Headings** never come from the style's name, which is in the document's language and the author's to change.
+  - A current document's styles carry the identifier of the built-in style each began as: "text-0-paragraphstyle-Title", "text-11-paragraphstyle-Heading 1", "text-20-paragraphstyle-Body 1" (observed in a 2025 template and a 2019 Keynote file, whose style names are Indonesian).
+    The reader takes the built-in name at the identifier's end: Title is level 1, Subtitle level 2, Heading N level N, as in the Word and OpenDocument readers.
+  - A 2013 document's identifiers are numbers ("paragraph-style-35"), and its outline levels are in order: "Heading 1" and "Title" 0, "Heading 2" 1, on to "Heading 9" 8, and "Body" 4294967295 (observed).
+    The reader takes the outline level only for a style with no built-in identifier.
+  - The outline level alone is not enough: in the 2025 template "Heading 3" has level 0 and "Heading 4" level 1 (observed).
+  - A style with neither (a variation the author made) takes its parent's.
+- Keynote uses the same styles and levels for its bullets, so only a Pages body has headings.
 
 ## Pages
 
