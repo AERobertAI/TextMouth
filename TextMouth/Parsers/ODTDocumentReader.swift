@@ -209,6 +209,11 @@ enum ODTDocumentReader {
             }
         }
 
+        /// Whether the package has a part at `path`.
+        func contains(_ path: String) -> Bool {
+            archive.file(at: path)?.type == .file
+        }
+
         /// The bytes of the part at `path`, or nil when the package has no
         /// such part. The part is held to the byte limit, and to the size
         /// the archive records for it, as it is inflated.
