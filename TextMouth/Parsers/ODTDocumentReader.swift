@@ -159,7 +159,10 @@ enum ODTDocumentReader {
         /// What every OpenDocument media type begins with.
         private static let openDocumentMediaTypes = "application/vnd.oasis.opendocument."
 
-        private let archive: Archive
+        /// The archive, its entries indexed by path once (`IndexedArchive`):
+        /// a slide deck looks up three parts for each of its slides, and a
+        /// lookup in the archive itself reads its whole directory.
+        private let archive: IndexedArchive
 
         /// The error of a package, or a part of it, that cannot be read: the
         /// sentence of a document of its kind that cannot be read.
@@ -191,7 +194,7 @@ enum ODTDocumentReader {
                 throw PasswordProtectedDocument()
             }
             do {
-                archive = try UnlockedSources.openArchive(at: url)
+                archive = IndexedArchive(try UnlockedSources.openArchive(at: url))
             } catch {
                 throw unreadable
             }
@@ -219,7 +222,9 @@ enum ODTDocumentReader {
         func part(_ path: String, limit: Int64 = DocumentByteLimit.current) throws -> Data? {
             guard let entry = archive.file(at: path), entry.type == .file else { return nil }
             do {
-                let part = try ArchiveEntryReader.read(entry, in: archive, limit: limit, holdingToDeclaredSize: true)
+                let part = try ArchiveEntryReader.read(
+                    entry, in: archive.archive, limit: limit, holdingToDeclaredSize: true
+                )
                 // The reader only takes the checksum of what it read: a part
                 // that is not the part the archive recorded is damaged.
                 guard part.checksum == entry.checksum else { throw unreadable }
@@ -241,6 +246,36 @@ enum ODTDocumentReader {
 /// Reads the title and author a document's `meta.xml` names: `dc:title`
 /// and `dc:creator`, or else `meta:initial-creator`, who made it first.
 final class ODTMetadataReader: ODTXMLReader {
+    /// The names read so far.
+    private var names = OpenDocumentNames()
+
+    /// The title, empty when the document names none.
+    var title: String { names.title }
+    /// The author, empty when the document names none.
+    var author: String { names.author }
+
+    /// An element starts: the title or the creator is the one whose text is read.
+    override func startElement(_ name: String, attributes: [String: String]) {
+        names.startElement(name)
+    }
+
+    /// An element ends: at the end of the metadata the first creator stands in for a missing author.
+    override func endElement(_ name: String) {
+        names.endElement(name)
+    }
+
+    /// Text of the title or a creator.
+    override func characters(_ text: String) {
+        names.characters(text)
+    }
+}
+
+/// The title and author an OpenDocument document's `office:meta` names,
+/// gathered from the elements a reader passes on: `dc:title` and
+/// `dc:creator`, or else `meta:initial-creator`, who made it first. The
+/// metadata part of a package and the head of a flat document (a `.fodp`)
+/// hold the same elements, so the readers of both feed this.
+struct OpenDocumentNames {
     /// The title, empty when the document names none.
     private(set) var title = ""
     /// The author, empty when the document names none.
@@ -253,18 +288,18 @@ final class ODTMetadataReader: ODTXMLReader {
     private var current: String?
 
     /// An element starts: the title or the creator is the one whose text is read.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    mutating func startElement(_ name: String) {
         current = ["dc:title", "dc:creator", "meta:initial-creator"].contains(name) ? name : nil
     }
 
     /// An element ends: at the end of the metadata the first creator stands in for a missing author.
-    override func endElement(_ name: String) {
+    mutating func endElement(_ name: String) {
         current = nil
         if name == "office:meta" && author.isEmpty { author = initialCreator }
     }
 
     /// Text of the title or a creator.
-    override func characters(_ text: String) {
+    mutating func characters(_ text: String) {
         // A name is a few words; a part that holds more is not read further.
         switch current {
         case "dc:title" where title.utf8.count < 4_096: title += text
