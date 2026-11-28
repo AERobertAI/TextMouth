@@ -733,6 +733,9 @@ enum MarkdownCacheService {
             // read, so an import warns and keeps the original.
             let pictures = try PageImageReader.extract(from: url, format: format, includesPages: includesPages)
             return ExtractedCache(markdown: pictures.markdown, report: pictures.report)
+        case .slides:
+            // A slide deck as a book of its slides (FMT33, FMT36).
+            markdown = try SlideBookReader.extractMarkdown(from: url, includesPages: includesPages)
         case .audio:
             // Audio books don't get text caching
             markdown = ""

@@ -330,6 +330,7 @@ struct ImportedFileMetadata {
     static func readsFile(of format: BookFormat) -> Bool {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic: return true
+        case .slides: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture: return false
         }
     }
@@ -450,6 +451,13 @@ struct ImportedFileMetadata {
             if let named = PageImageArchive.metadata(ofArchiveAt: url) {
                 adopt(title: named.title ?? "", author: named.author ?? "")
             }
+        case .slides:
+            // Title and author from the deck's own properties (FMT33, FMT36),
+            // read without its slides. A deck that names none, or that
+            // cannot be read, keeps the defaults, and the import's own
+            // reading of the slides fails with its sentence.
+            let named = SlideBookReader.readMetadata(from: url)
+            adopt(title: named.title, author: named.author)
         case .daisy:
             // Title and author from the OPF or ncc.html.
             if let daisy = try? DAISYParser.readMetadata(from: url) {
@@ -2000,9 +2008,11 @@ enum FileImportService {
     /// OpenDocument file whose text is only white space (a few empty
     /// paragraphs) converts without error, so without this it would be added
     /// as a silent book. EPUB, DAISY, and PDF have their own refusals or
-    /// none.
+    /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
+    /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
         .txt, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .slides,
     ]
 
     /// Whether an import of `book` is refused when the book holds no text:
@@ -3249,6 +3259,22 @@ enum FileImportService {
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
         ].compactMap { UTType($0) })
+        // Slide decks, read by TextMouth's own readers (FMT33, FMT36):
+        // PowerPoint's presentations, shows, and templates with their
+        // macro-enabled kinds, OpenDocument's presentations and templates,
+        // and its flat XML form (.fodp), for which macOS declares no type;
+        // the app imports one in Info.plist.
+        types.append(contentsOf: [
+            "org.openxmlformats.presentationml.presentation",
+            "org.openxmlformats.presentationml.slideshow",
+            "org.openxmlformats.presentationml.template",
+            "org.openxmlformats.presentationml.presentation.macroenabled",
+            "org.openxmlformats.presentationml.slideshow.macroenabled",
+            "org.openxmlformats.presentationml.template.macroenabled",
+            "org.oasis-open.opendocument.presentation",
+            "org.oasis-open.opendocument.presentation-template",
+        ].compactMap { UTType($0) })
+        types.append(UTType(importedAs: "com.textmouth.fodp", conformingTo: .xml))
         // XML files: Word 2003 XML (WordML) documents and DTBook files,
         // which the import tells apart by their root element
         // (`XMLDocumentSniffer`); any other XML file is refused by name.
