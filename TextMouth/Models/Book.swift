@@ -325,6 +325,12 @@ enum BookFormat: String, Codable, CaseIterable {
         if ext == "xml", let format = XMLDocumentSniffer.bookFormat(ofFileAt: url) {
             return format
         }
+        // A private key and a licence are named .key too: such a file,
+        // which plainly is no archive, is no Keynote presentation, and is
+        // passed over as any file TextMouth does not read.
+        if BookFormat.iworkKeynote.fileExtensions.contains(ext), IWorkPackage.isPlainlyNoArchive(fileAt: url) {
+            return nil
+        }
         for format in BookFormat.allCases {
             if format.fileExtensions.contains(ext) {
                 return format

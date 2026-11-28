@@ -219,6 +219,18 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Report.PAGES")), .iworkPages)
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Deck.key")), .iworkKeynote)
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Budget.numbers")), .iworkNumbers)
+        // A .key file that plainly is no archive is no presentation: a private key is named so too.
+        let folder = try makeSandboxDirectory("IWorkDetect")
+        let privateKey = folder.appendingPathComponent("server.key")
+        try Data("-----BEGIN PRIVATE KEY-----\nnot one\n-----END PRIVATE KEY-----\n".utf8).write(to: privateKey)
+        XCTAssertNil(BookFormat.detect(from: privateKey))
+        XCTAssertEqual(BookFormat.detect(from: try formatSampleURL("keynote/tide-table-talk.key")), .iworkKeynote)
+        let empty = folder.appendingPathComponent("empty.key")
+        try Data().write(to: empty)
+        XCTAssertEqual(BookFormat.detect(from: empty), .iworkKeynote, "an empty file's name decides, and its import says why it is not read")
+        let package = folder.appendingPathComponent("Folder.key", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        XCTAssertEqual(BookFormat.detect(from: package), .iworkKeynote)
         for format in [BookFormat.iworkPages, .iworkKeynote, .iworkNumbers] {
             XCTAssertTrue(format.isIWork)
             XCTAssertTrue(format.isBookAmongOtherFiles)
