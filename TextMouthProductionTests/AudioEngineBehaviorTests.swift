@@ -1107,7 +1107,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// in is not installed.
     @MainActor
     func testARenderHandsTheSynthesizerTheTextGuarded() throws {
-        let voice = try SpeechMarkupGuardTests.probeVoice()
+        let voice = try OfflineRenderProbe.compactVoice()
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
         defer { engine.discardRenderedAudio() }
@@ -1144,7 +1144,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// chunk.
     @MainActor
     func testARefusedRenderIsReportedAtOnce() throws {
-        let voice = try SpeechMarkupGuardTests.probeVoice()
+        let voice = try OfflineRenderProbe.compactVoice()
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
         defer { engine.discardRenderedAudio() }
@@ -1184,7 +1184,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// refuse the raw chunk.
     @MainActor
     func testARefusedRenderIsRenderedAgainStrictlyGuarded() throws {
-        let voice = try SpeechMarkupGuardTests.probeVoice()
+        let voice = try OfflineRenderProbe.compactVoice()
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
         defer { engine.discardRenderedAudio() }
@@ -1263,26 +1263,6 @@ final class AudioEngineBehaviorTests: XCTestCase {
         relay.speechSynthesizer(AVSpeechSynthesizer(), didCancel: AVSpeechUtterance(string: "x"))
         XCTAssertEqual(finishes.withLock { $0 }, 1)
         XCTAssertEqual(cancels.withLock { $0 }, 1)
-    }
-
-    /// Render `request` into `engine` in its turn on the app's render
-    /// queue, as speech does, and return whether the render installed audio
-    /// within `timeout` seconds, or nil when it did not report by then.
-    @MainActor
-    private func renderThroughTheQueue(
-        _ request: SpeechRenderRequest,
-        into engine: AudioEngineService,
-        timeout: TimeInterval = 15
-    ) -> Bool? {
-        let outcome = OSAllocatedUnfairLock<Bool?>(initialState: nil)
-        SpeechRenderCoordinator.shared.render(
-            request,
-            engine: engine,
-            shouldStart: { true },
-            completion: { success in outcome.withLock { $0 = success } }
-        )
-        _ = eventually(within: timeout) { outcome.withLock { $0 } != nil }
-        return outcome.withLock { $0 }
     }
 
     // MARK: - Memory Benchmark
@@ -1520,7 +1500,8 @@ final class AudioEngineBehaviorTests: XCTestCase {
             isLetGo: { letGo.withLock { $0 } }
         )
 
-        XCTAssertFalse(delivered, "a let-go render's wait said its write delivered its last piece")
+        XCTAssertEqual(end, .letGo)
+        XCTAssertFalse(end.deliveredItsLastPiece, "a let-go render's wait said its write delivered its last piece")
         XCTAssertLessThan(started.duration(to: .now), .seconds(3), "a let-go render's wait went on")
     }
 }
