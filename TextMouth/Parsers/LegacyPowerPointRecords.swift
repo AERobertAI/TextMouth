@@ -101,14 +101,12 @@ struct PPTRecordStream: Sendable {
     /// The records that lie one after another in `range`: the children of a
     /// container whose data `range` is. A child that runs past the range
     /// ends the list there, so the children before it are still read.
-    func records(in range: Range<Int>) -> [PPTRecord] {
-        var records: [PPTRecord] = []
-        var offset = range.lowerBound
-        while let record = try? self.record(at: offset, limit: range.upperBound) {
-            records.append(record)
-            offset = record.nextOffset
-        }
-        return records
+    ///
+    /// The records are walked, never gathered: a record with no data is 8
+    /// bytes in the file and 40 as a `PPTRecord`, so a list of the records
+    /// of a 256 MB stream could take more than a gigabyte.
+    func records(in range: Range<Int>) -> PPTRecordSequence {
+        PPTRecordSequence(stream: self, range: range)
     }
 
     /// The record at `offset` in the whole stream when it has the number
@@ -116,6 +114,42 @@ struct PPTRecordStream: Sendable {
     func record(at offset: Int, ofType type: Int) -> PPTRecord? {
         guard let record = try? self.record(at: offset, limit: bytes.count), record.type == type else { return nil }
         return record
+    }
+}
+
+// MARK: - Records One After Another
+
+/// The records that lie one after another in a range of a stream
+/// (`PPTRecordStream.records(in:)`), each read when it is asked for. Walking
+/// the sequence again reads the records again, from the range's start.
+struct PPTRecordSequence: Sequence, Sendable {
+    /// The stream the records are in.
+    let stream: PPTRecordStream
+    /// The range the records lie in.
+    let range: Range<Int>
+
+    /// Reads one record after another until one does not fit the range.
+    struct Iterator: IteratorProtocol {
+        fileprivate let stream: PPTRecordStream
+        fileprivate let end: Int
+        /// The offset of the next record's header.
+        fileprivate var offset: Int
+
+        mutating func next() -> PPTRecord? {
+            guard let record = try? stream.record(at: offset, limit: end) else { return nil }
+            offset = record.nextOffset
+            return record
+        }
+    }
+
+    func makeIterator() -> Iterator {
+        Iterator(stream: stream, end: range.upperBound, offset: range.lowerBound)
+    }
+
+    /// The first record, or nil when the range holds none.
+    var first: PPTRecord? {
+        var iterator = makeIterator()
+        return iterator.next()
     }
 }
 
@@ -159,8 +193,10 @@ struct PPTPersistDirectory: Equatable, Sendable {
         }
         // The fallback, also for an offset that does not hold an edit.
         if editOffset.flatMap({ stream.record(at: $0, ofType: PPTRecordType.userEditAtom) }) == nil {
-            editOffset = stream.records(in: 0..<stream.bytes.count).last { $0.type == PPTRecordType.userEditAtom }
-                .map { $0.dataOffset - PPTRecordStream.headerLength }
+            editOffset = nil
+            for record in stream.records(in: 0..<stream.bytes.count) where record.type == PPTRecordType.userEditAtom {
+                editOffset = record.dataOffset - PPTRecordStream.headerLength
+            }
         }
 
         var offsets: [Int: Int] = [:]

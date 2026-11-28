@@ -420,6 +420,50 @@ final class LegacyPowerPointDeckTests: XCTestCase {
                        SlideDeckLimits.maximumSlides)
     }
 
+    // MARK: - Memory
+
+    /// Whether `value` is an array of records.
+    private func isArrayOfRecords<Value>(_ value: Value) -> Bool { value is [PPTRecord] }
+
+    func testAContainersRecordsAreWalkedAndNeverGatheredInAList() throws {
+        // A record with no data is 8 bytes in the file and 40 in a list, so
+        // a list of a 256 MB stream's records could pass a gigabyte.
+        let bytes = PPTDeckBuilder.record(0x0001) + PPTDeckBuilder.record(0x0002, [7, 7]) + PPTDeckBuilder.record(0x0003)
+        let stream = PPTRecordStream(bytes: OLEBytes(bytes))
+        let records = stream.records(in: 0..<bytes.count)
+        XCTAssertFalse(isArrayOfRecords(records), "the records are read one at a time")
+        XCTAssertEqual(records.map(\.type), [1, 2, 3])
+        XCTAssertEqual(records.map(\.type), [1, 2, 3], "a second walk starts again")
+        XCTAssertEqual(records.first?.type, 1)
+        XCTAssertNil(stream.records(in: 0..<4).first, "no room for a header")
+        // A record that runs past the range ends the walk before it.
+        XCTAssertEqual(stream.records(in: 0..<bytes.count - 1).map(\.type), [1, 2])
+    }
+
+    func testASlidesListTextsPastTheMostAreNotRead() throws {
+        // More text headers than any slide has: those past the most are
+        // dropped, so a list of empty headers cannot grow without end.
+        let count = PPTTextRecords.maximumTexts + 100
+        let slide = PPTDeckBuilder.Slide(
+            listTexts: (0..<count).map { Text(PPTRawText.otherType, "Text \($0)") },
+            shapes: [.listText(index: 3), .listText(index: PPTTextRecords.maximumTexts - 1), .listText(index: PPTTextRecords.maximumTexts + 50)]
+        )
+        let deck = try LegacyPowerPointDeck.read(builder([slide]).file())
+        XCTAssertEqual(words(of: self.slide(deck, 0)), ["Text 3", "Text \(PPTTextRecords.maximumTexts - 1)"])
+    }
+
+    func testAFieldsPositionPastItsTextIsNotKept() throws {
+        // A field record names one character of its text; positions past
+        // the text's end would only fill memory.
+        var text = Text(PPTRawText.otherType, "Page x")
+        text.fieldPositions = [5, 6, 500, 0x7FFF_FFFF]
+        let bytes = PPTDeckBuilder.textRecords(text)
+        let stream = PPTRecordStream(bytes: OLEBytes(bytes))
+        let texts = PPTTextRecords.texts(in: stream.records(in: 0..<bytes.count), of: stream)
+        XCTAssertEqual(texts.map(\.fieldPositions), [[5]])
+        XCTAssertEqual(texts.first.map { PPTTextRecords.paragraphs(of: $0, in: stream).map(\.text) }, ["Page"])
+    }
+
     // MARK: - Cancelling
 
     func testTheReadingAsksWhetherItWasCancelledAndStopsWhenToldTo() {

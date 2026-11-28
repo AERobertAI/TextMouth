@@ -45,17 +45,27 @@ struct PPTRawText: Equatable, Sendable {
 /// shape's text box.
 enum PPTTextRecords {
 
+    /// The most texts read from one run of records. A slide's entry in the
+    /// document's list holds 8 at most ([MS-PPT] 2.4.14.5) and a text box
+    /// one; a header with no text is 8 bytes in the file and 48 here.
+    static let maximumTexts = 1024
+
     /// The texts in `records`, in order. A TextHeaderAtom begins a text; the
     /// TextCharsAtom (UTF-16) or TextBytesAtom (one byte a character, the
     /// low byte of its code unit) after it holds the characters, a
     /// StyleTextPropAtom its paragraphs' styles, and a field record the
     /// position of a placeholder character.
-    static func texts(in records: [PPTRecord], of stream: PPTRecordStream) -> [PPTRawText] {
+    ///
+    /// No more than `maximumTexts` texts are read, and a field's position is
+    /// kept only when it is one of the text's characters, so what is kept
+    /// is never more than a few times the records' own bytes.
+    static func texts(in records: some Sequence<PPTRecord>, of stream: PPTRecordStream) -> [PPTRawText] {
         var texts: [PPTRawText] = []
         for record in records {
             let bytes = stream.bytes
             switch record.type {
             case PPTRecordType.textHeaderAtom:
+                guard texts.count < maximumTexts else { return texts }
                 var text = PPTRawText()
                 if record.length >= 4, let type = try? bytes.u32(record.dataOffset) { text.typeNumber = type }
                 texts.append(text)
@@ -72,7 +82,10 @@ enum PPTTextRecords {
             case PPTRecordType.styleTextPropAtom where !texts.isEmpty:
                 texts[texts.count - 1].styleRange = record.dataRange
             case let type where PPTRecordType.fieldAtoms.contains(type) && !texts.isEmpty && record.length >= 4:
-                if let position = try? bytes.u32(record.dataOffset) { texts[texts.count - 1].fieldPositions.insert(position) }
+                // A field's record comes after its text's characters.
+                if let position = try? bytes.u32(record.dataOffset), position < texts[texts.count - 1].units.count {
+                    texts[texts.count - 1].fieldPositions.insert(position)
+                }
             default:
                 break
             }
