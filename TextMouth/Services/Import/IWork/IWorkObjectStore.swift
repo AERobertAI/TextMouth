@@ -61,6 +61,36 @@ enum IWorkType {
     static let richTextPayload = 6218
 }
 
+// MARK: - What Following References Costs
+
+/// Counts what looking a document's objects up has cost: the bytes of each
+/// object found, and a little for the lookup itself.
+///
+/// A reference names any object, any number of times: ten thousand slides
+/// can be one slide, twenty thousand footnotes one long text, and every
+/// cell of a table one rich text. Each of those loops has a limit of its
+/// own, but the limits multiply. The meter is what they all draw on, so the
+/// whole reading is held to a multiple of the document's size
+/// (`IWorkLimits.workFactor`).
+///
+/// A class, so that the copies of a store share one count. A reading runs
+/// on one thread, and the meter is never shared between readings.
+final class IWorkWorkMeter {
+    /// What one lookup costs beyond its object's bytes, so that lookups of
+    /// empty objects are counted too.
+    static let lookupCost = 64
+
+    /// The cost so far.
+    private(set) var spent = 0
+
+    /// Adds the cost of looking up an object of `bytes` bytes. The sum
+    /// stops at the largest integer rather than passing it.
+    func charge(_ bytes: Int) {
+        let (sum, overflow) = spent.addingReportingOverflow(max(bytes, 0) + Self.lookupCost)
+        spent = overflow ? .max : sum
+    }
+}
+
 // MARK: - The Objects of a Document
 
 /// Every object of a document, by its identifier: what the `.iwa` files of
@@ -76,10 +106,26 @@ struct IWorkObjectStore {
     private(set) var objects: [UInt64: IWorkObject] = [:]
     /// The unpacked bytes taken so far, held to `IWorkLimits.totalBytes`.
     private var unpackedBytes = 0
+    /// What looking objects up has cost so far, shared by every copy of
+    /// this store (the reader's, its texts', and each table's).
+    private let meter = IWorkWorkMeter()
+    /// The most looking objects up may cost: `IWorkLimits.workFloor`, and
+    /// `workFactor` times the bytes unpacked.
+    private var workAllowance = IWorkLimits.current.workFloor
 
-    /// The object `identifier` names, when the document holds it.
+    /// Whether looking objects up has cost all it may. From then on no
+    /// object is found, and the reader refuses the document as too large
+    /// (`IWorkContentReader.checkWork()`).
+    var workIsSpent: Bool { meter.spent > workAllowance }
+
+    /// The object `identifier` names, when the document holds it and the
+    /// work allowed is not spent. Each lookup is charged its object's
+    /// bytes, which is what reading it costs, so that references that name
+    /// one object thousands of times come to an end.
     func object(_ identifier: UInt64?) -> IWorkObject? {
-        identifier.flatMap { objects[$0] }
+        guard let identifier, let object = objects[identifier] else { return nil }
+        meter.charge(object.payload.count)
+        return workIsSpent ? nil : object
     }
 
     /// The message of the object `identifier` names, when the document
@@ -113,6 +159,7 @@ struct IWorkObjectStore {
             guard unpackedBytes + unpacked.count <= limits.totalBytes else { throw IWorkDamage.tooLarge }
         }
         unpackedBytes += unpacked.count
+        workAllowance = limits.workFloor + limits.workFactor * unpackedBytes
         try addObjects(in: unpacked[...], limits: limits)
     }
 

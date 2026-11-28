@@ -38,6 +38,9 @@ extension IWorkContentReader {
             var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
             while cells.last?.isEmpty == true { cells.removeLast() }
             guard !cells.isEmpty else { continue }
+            // Every cell of a row may name one long string: the row is
+            // measured before its cells are joined into one text.
+            try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
             try append(.paragraph(cells.joined(separator: ", ")))
             rowsRead += 1
         }
@@ -50,7 +53,7 @@ extension IWorkContentReader {
         /// The hidden rows' and columns' indexes.
         let hiddenRows: Set<Int>
         let hiddenColumns: Set<Int>
-        /// The table's strings, by key.
+        /// The table's strings, by key, each on one line as a cell is.
         let strings: [UInt64: String]
         /// The storages of the table's rich texts, by key.
         let richTexts: [UInt64: UInt64]
@@ -75,7 +78,9 @@ extension IWorkContentReader {
             hiddenColumns = Self.hiddenIndexes(inBuckets: [dataStore.reference(2)].compactMap { $0 }, store: store)
             // `stringTable` (4), `rich_text_table` (17), `format_table` (22).
             let stringEntries = Self.listEntries(dataStore.reference(4), store: store)
-            strings = stringEntries.compactMapValues { $0.string(3) }
+            // Made one line here, once for each string, not once for each
+            // cell that names it: a row's cells then share the string.
+            strings = stringEntries.compactMapValues { $0.string(3).map(IWorkContentReader.oneLine) }
             richTexts = Self.listEntries(dataStore.reference(17), store: store).compactMapValues { entry in
                 // `rich_text_payload` (9) names a payload whose `storage` (1) is the text.
                 store.message(entry.reference(9), of: IWorkType.richTextPayload)?.reference(1)
@@ -173,25 +178,26 @@ extension IWorkContentReader {
         /// cell, an error, and a record that could not be read.
         private func text(of record: IWorkCellRecord?, formatter: inout IWorkCellFormatter, labels: IWorkLabels) -> String {
             guard let record else { return "" }
-            let text: String
+            // A cell is one place in its row's paragraph, so its text is on
+            // one line: a string was made so when the table was read, and
+            // a number, a date, a duration, and a checkbox's word are so
+            // as they are written.
             switch record.kind {
             case .text:
-                text = record.stringKey.flatMap { strings[$0] } ?? ""
+                return record.stringKey.flatMap { strings[$0] } ?? ""
             case .richText:
-                text = texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] })
+                return IWorkContentReader.oneLine(texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] }))
             case .number, .currency:
-                text = record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
+                return record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
             case .date:
-                text = record.seconds.map { formatter.date(secondsSince2001: $0) } ?? ""
+                return record.seconds.map { formatter.date(secondsSince2001: $0) } ?? ""
             case .duration:
-                text = record.double.map { formatter.duration(seconds: $0) } ?? ""
+                return record.double.map { formatter.duration(seconds: $0) } ?? ""
             case .boolean:
-                text = record.double.map { $0 > 0 ? labels.trueValue : labels.falseValue } ?? ""
+                return record.double.map { $0 > 0 ? labels.trueValue : labels.falseValue } ?? ""
             case .empty:
-                text = ""
+                return ""
             }
-            // A cell is one place in its row's paragraph.
-            return IWorkContentReader.oneLine(text)
         }
     }
 }

@@ -234,6 +234,90 @@ final class IWorkHostileFileTests: XCTestCase {
         XCTAssertNotNil(lines(show, expecting: .keynote, "a slide tree of circles"))
     }
 
+    // MARK: - Objects Named Over and Over
+
+    /// Asserts that reading `objects` under `limits` is refused as too
+    /// large, and nothing else.
+    private func assertTooLarge(
+        _ objects: [IWorkFixtureObject], expecting kind: IWorkKind, under limits: IWorkLimits, _ label: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        // The reading is done under the limits; its outcome is judged outside them.
+        let outcome = IWorkLimits.$current.withValue(limits) {
+            Result { try IWorkFixture.lines(objects, expecting: kind) }
+        }
+        XCTAssertThrowsError(try outcome.get(), label, file: file, line: line) { error in
+            XCTAssertEqual(error as? IWorkDamage, .tooLarge, label, file: file, line: line)
+        }
+    }
+
+    /// One footnote named by two hundred marks is read two hundred times,
+    /// as the file says, and what all of it comes to is held to the limit
+    /// on a document's text: a small file cannot ask for one long text
+    /// until the memory is gone.
+    func testOneTextNamedManyTimesIsHeldToTheOutputLimit() throws {
+        let marks = 200
+        let note = String(repeating: "word ", count: 20)
+        let objects: [IWorkFixtureObject] = [
+            IWorkFixture.pagesDocument(body: 100),
+            IWorkFixture.storage(100, String(repeating: "\u{FFFC}", count: marks) + "End", attachments: (0..<marks).map { ($0, 400) }),
+            IWorkFixtureObject(400, 2008, [.reference(2, 500)]),
+            IWorkFixture.storage(500, note),
+        ]
+        // 200 notes of 99 bytes are nothing to the standard limit.
+        XCTAssertEqual(lines(objects, expecting: .pages, "a footnote named 200 times")?.count, marks + 1)
+        var limits = IWorkLimits.standard
+        limits.outputBytes = 2_000
+        assertTooLarge(objects, expecting: .pages, under: limits, "200 notes of 99 bytes, with room for 2,000 bytes")
+        // Exactly what the document reads as is room enough.
+        limits.outputBytes = marks * 99 + 3
+        let exact = IWorkLimits.$current.withValue(limits) { try? IWorkFixture.lines(objects, expecting: .pages) }
+        XCTAssertEqual(exact?.count, marks + 1)
+    }
+
+    /// A show whose five hundred slides are one slide with long notes is
+    /// read while the work of following its references is within what its
+    /// size allows, and refused past that: the limits on slides, on
+    /// footnotes, and on drawables multiply, and the allowance is what
+    /// holds their product.
+    func testOneObjectNamedManyTimesIsHeldToTheWorkAllowed() throws {
+        let notes = String(repeating: "A long aside. ", count: 300)
+        let show: [IWorkFixtureObject] = [
+            IWorkFixtureObject(1, 1, [.reference(2, 2)]),
+            IWorkFixtureObject(2, 2, [.message(3, (0..<500).map { _ in IWorkField.reference(2, 11) })]),
+            IWorkFixtureObject(11, 4, [.reference(2, 21)]),
+            IWorkFixtureObject(21, 5, [.reference(27, 30)]),
+            IWorkFixtureObject(30, 15, [.reference(1, 31)]),
+            IWorkFixture.storage(31, notes),
+        ]
+        // About 2 MB of looking up: within the standard allowance.
+        let pages = lines(show, expecting: .keynote, "one slide with notes, 500 times")
+        XCTAssertEqual(pages?.filter { $0.hasPrefix("P: Notes: ") }.count, 500)
+        // The same show with an allowance of about 130,000 bytes.
+        var limits = IWorkLimits.standard
+        limits.workFloor = 100_000
+        limits.workFactor = 2
+        assertTooLarge(show, expecting: .keynote, under: limits, "500 readings of 4,200 bytes of notes")
+    }
+
+    /// A row whose thousand cells all name one string of 5,000 bytes is
+    /// measured before its cells are joined, and refused when the row is
+    /// more than a document may read as.
+    func testARowWhoseCellsAllNameOneLongString() throws {
+        let long = String(repeating: "tide ", count: 1_000)
+        // 2,000 offsets of zero: every column points at the row's one record.
+        let rowInfo = IWorkField.message(5, [
+            .int(1, 0), .bytes(6, IWorkFixture.cell(3, string: 1)), .bytes(7, [UInt8](repeating: 0, count: 4_000)),
+        ])
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1_000, tiles: [(0, [rowInfo])], strings: [1: long])
+        // 5 MB of one row is within the standard limit.
+        XCTAssertEqual(lines(objects, expecting: .numbers, "a row of one long string")?.last?.utf8.count, 1_000 * 4_999 + 999 * 2 + 3)
+        var limits = IWorkLimits.standard
+        limits.outputBytes = 100_000
+        assertTooLarge(objects, expecting: .numbers, under: limits, "a row of 5 MB, with room for 100,000 bytes")
+    }
+
     // MARK: - Tables That Claim Too Much
 
     /// A table that claims a million columns and rows at the top of the

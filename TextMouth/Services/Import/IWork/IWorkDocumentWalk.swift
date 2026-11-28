@@ -24,6 +24,9 @@ extension IWorkContentReader {
         case .keynote: try readKeynote(document)
         case .numbers: try readNumbers(document)
         }
+        // A walk that ran out of work found nothing from then on, and may
+        // have added no block since: it is refused here.
+        try checkWork()
         return (kind, blocks)
     }
 

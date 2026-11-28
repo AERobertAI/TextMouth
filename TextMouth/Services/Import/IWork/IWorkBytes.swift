@@ -44,6 +44,20 @@ struct IWorkLimits: Equatable, Sendable {
     var rows = 100_000
     /// The most blocks one document may give.
     var blocks = 2_000_000
+    /// The most bytes of text (UTF-8) one document may read as: the limit
+    /// the other document readers put on a document's own XML
+    /// (`ArchiveEntryLimits.standard.text`). Objects may be named any
+    /// number of times, so a small file can ask for one long text over and
+    /// over; this holds what all of it comes to.
+    var outputBytes = 64_000_000
+    /// How much following references may cost, in bytes of objects looked
+    /// up (`IWorkWorkMeter`): `workFactor` times the document's own
+    /// unpacked bytes, and `workFloor` on top, which alone is far more than
+    /// a small document needs. A real document looks each object up once
+    /// or twice; one whose slides, footnotes, tables, or cells all name
+    /// the same large object would be read for hours without this.
+    var workFactor = 8
+    var workFloor = 16_000_000
 
     /// The documented limits every reading uses.
     static let standard = IWorkLimits()
