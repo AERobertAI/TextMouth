@@ -1,0 +1,168 @@
+import XCTest
+@testable import TextMouth
+
+/// How often a controller under test held the phone's sound for a take and
+/// gave it back, and how many books it found to pause, in place of the
+/// system's own, which no test touches.
+@MainActor
+private final class HoldCounts {
+    var begun = 0
+    var ended = 0
+    var booksToPause = 0
+
+    /// Whether a hold is in force.
+    var isHeld: Bool { begun > ended }
+}
+
+/// What only the iPhone compiles of the New Recording screen's opening and
+/// closing (FR53, phases R1 and R2): the controller that opens the screen
+/// once New Recording… was chosen, holds the phone's sound for it while it
+/// shows, and gives it back as it closes. Everything a take does (the
+/// backend, the source, the Microphone list, the policy for calls, and the
+/// screen's model) is shared code, tested on the Mac.
+///
+/// No test here records or makes a sound: the controller's hold on the
+/// phone's sound is a count of the test's own, the Record button is never
+/// pressed, and no take is ever started.
+@MainActor
+final class PhoneRecordingTests: XCTestCase {
+
+    /// A library of folders at `paths`, with no services running and no book.
+    private func library(folders paths: [String]) -> LibraryViewModel {
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(folders: paths.map { BookFolder(name: $0) })
+        return model
+    }
+
+    /// Lets the main queue run what was put on it before now, where the
+    /// controller puts the screen it opens.
+    private func drainMainQueue() {
+        let drained = expectation(description: "the main queue ran")
+        DispatchQueue.main.async { drained.fulfill() } // lint-ok: one block, so fulfilled once
+        wait(for: [drained], timeout: 5)
+    }
+
+    /// A controller whose holds are counted in `counts`, closed again when
+    /// the test ends.
+    private func makeController(_ counts: HoldCounts) -> RecordingWindowController {
+        let controller = RecordingWindowController()
+        controller.pauseBooks = { counts.booksToPause }
+        controller.beginAudioHold = { counts.begun += 1 }
+        controller.endAudioHold = { counts.ended += 1 }
+        addTeardownBlock { @MainActor in
+            controller.close()
+            controller.screenClosed()
+        }
+        return controller
+    }
+
+    // MARK: - Opening
+
+    /// New Recording… opens its screen once the Add to Library sheet has
+    /// closed, saving into the folder the Library showed, with the phone's
+    /// sound held for it; before that, and after, nothing opens.
+    func testNewRecordingOpensOnceAfterItWasChosen() throws {
+        let counts = HoldCounts()
+        let controller = makeController(counts)
+        controller.attach(library(folders: ["Memos"]))
+
+        controller.showRequested()
+        drainMainQueue()
+        XCTAssertNil(controller.screen, "A screen opened that nobody chose")
+        XCTAssertEqual(counts.begun, 0)
+
+        controller.requestNewRecording(inFolder: "Memos")
+        XCTAssertNil(controller.screen, "The screen opened while the Add to Library sheet was still open")
+        controller.showRequested()
+        drainMainQueue()
+        let screen = try XCTUnwrap(controller.screen)
+        XCTAssertEqual(screen.model.folderPath, "Memos")
+        XCTAssertEqual(screen.model.folders, ["", "Memos"])
+        XCTAssertEqual(counts.begun, 1)
+        XCTAssertTrue(counts.isHeld)
+        XCTAssertFalse(screen.model.announcesLevel, "the level is said on request on the iPhone, never by itself")
+        XCTAssertEqual(screen.model.closeNeed, RecordingWindowModel.CloseNeed.nothing)
+
+        // A second request while it shows opens no second screen, and takes no second hold.
+        controller.show()
+        XCTAssertEqual(controller.screen?.id, screen.id)
+        XCTAssertEqual(counts.begun, 1)
+
+        controller.showRequested()
+        drainMainQueue()
+        XCTAssertEqual(controller.screen?.id, screen.id, "The same choice opened the screen twice")
+    }
+
+    /// Without a library there is nothing to save into: no screen, and
+    /// nothing held.
+    func testNoScreenWithoutALibrary() {
+        let counts = HoldCounts()
+        let controller = makeController(counts)
+
+        controller.show()
+
+        XCTAssertNil(controller.screen)
+        XCTAssertEqual(counts.begun, 0)
+    }
+
+    /// A folder that is no longer in the library falls back to the top.
+    func testAFolderThatIsGoneFallsBackToTheTop() {
+        let controller = makeController(HoldCounts())
+        controller.attach(library(folders: ["Memos"]))
+
+        controller.requestNewRecording(inFolder: "Gone")
+        controller.showRequested()
+        drainMainQueue()
+
+        XCTAssertEqual(controller.screen?.model.folderPath, "")
+    }
+
+    // MARK: - Closing
+
+    /// Closing gives the phone's sound back, once, however often the sheet
+    /// says it has gone; the next opening holds it again.
+    func testClosingGivesTheSoundBackOnce() {
+        let counts = HoldCounts()
+        let controller = makeController(counts)
+        controller.attach(library(folders: []))
+        controller.show()
+        XCTAssertTrue(counts.isHeld)
+
+        controller.close()
+        XCTAssertNil(controller.screen)
+        controller.screenClosed()
+        XCTAssertEqual(counts.ended, 1)
+        XCTAssertFalse(counts.isHeld, "the sound stayed held for a screen that had closed")
+        controller.screenClosed()
+        XCTAssertEqual(counts.ended, 1, "one hold was given back twice")
+
+        controller.show()
+        XCTAssertNotNil(controller.screen)
+        XCTAssertEqual(counts.begun, 2)
+        XCTAssertTrue(counts.isHeld)
+    }
+
+    // MARK: - The Magic Tap and the System's Events
+
+    /// The magic tap is the screen's only while it shows: with no screen, or
+    /// one that has not appeared yet, it stays the book's. With no take
+    /// under way, what the system does to the phone's sound changes nothing.
+    func testTheMagicTapIsTheBooksWithoutAScreen() {
+        let controller = makeController(HoldCounts())
+        XCTAssertFalse(controller.performMagicTap())
+
+        controller.attach(library(folders: []))
+        controller.show()
+        XCTAssertFalse(controller.performMagicTap(), "a screen that has not appeared took the magic tap")
+
+        let model = controller.screen?.model
+        controller.heard(.interruptionBegan(becauseRouteDisconnected: false))
+        controller.heard(.interruptionEnded(shouldResume: true))
+        controller.heard(.routeChanged(.oldDeviceUnavailable))
+        controller.heard(.engineConfigurationChanged)
+        controller.heard(.mediaServicesReset)
+        XCTAssertEqual(model?.canRecord, model?.selectedDevice != nil, "an event with no take changed what the screen offers")
+        XCTAssertEqual(model?.canPause, false)
+        XCTAssertEqual(model?.closeNeed, RecordingWindowModel.CloseNeed.nothing)
+    }
+}

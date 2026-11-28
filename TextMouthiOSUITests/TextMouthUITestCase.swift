@@ -508,7 +508,7 @@ class TextMouthUITestCase: XCTestCase {
         /// reads "unsupported", and `PhoneFontPolicyTests` refuses in the
         /// source) still fails, and so does any other finding on it.
         static let onlyOnTheMacNote = Accepted(
-            type: .dynamicType, label: "Recording, editing audio, and transcribing are only on the Mac for now.",
+            type: .dynamicType, label: "Editing audio and transcribing are only on the Mac for now.",
             why: "the Add to Library sheet's note: a plain footnote Text that grows and wraps, flagged as the Library's summary is",
             description: "Dynamic Type font sizes are partially unsupported"
         )
@@ -519,6 +519,21 @@ class TextMouthUITestCase: XCTestCase {
         static let addFeedRow = Accepted(
             type: .dynamicType, label: "Add Feed…",
             why: "the Add to Library sheet's last row, flagged as the note under it is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The Add to Library sheet's New Recording… row (FR53, phase R1), the same plain `Text` as the Add Feed… row
+        /// after it, accepted as that one is should the audit flag it the same way.
+        static let newRecordingRow = Accepted(
+            type: .dynamicType, label: "New Recording…",
+            why: "a row of the Add to Library sheet, flagged as the Add Feed… row and the note under it are",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The summary line of the New Recording… row, as `newRecordingRow`.
+        static let newRecordingSummary = Accepted(
+            type: .dynamicType, label: "Records from a microphone into a new audiobook.",
+            why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
             description: "Dynamic Type font sizes are partially unsupported"
         )
 

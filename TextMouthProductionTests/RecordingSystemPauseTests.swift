@@ -1,0 +1,347 @@
+import XCTest
+@testable import TextMouth
+
+/// What the iPhone asks of the shared recorder and Record screen model
+/// (FR53, phase R1), with a capture backend that needs no microphone: a take
+/// the system pauses, for a call or a lost microphone, is kept and says why;
+/// it resumes only when asked; a Resume that cannot start capture yet leaves
+/// it paused and says so; and the screen's first button, its level, and its
+/// words on the iPhone. The decisions are shared code, so they are tested on
+/// the Mac.
+@MainActor
+final class RecordingSystemPauseTests: XCTestCase {
+
+    /// What a paused-by-a-call take says, with two seconds recorded.
+    private let interrupted = "A call or another app interrupted the recording. It's paused with 2 seconds kept."
+
+    /// A recorder over `backend`, recording into a folder of the test's own.
+    private func makeService(backend: FakeCaptureBackend) throws -> RecordingService {
+        RecordingService(
+            backend: backend,
+            permission: FakeMicrophonePermission(.authorized).permission,
+            takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: self),
+            pollInterval: nil
+        )
+    }
+
+    // MARK: - The Recorder
+
+    /// A Resume whose capture cannot start again, as during a call, leaves
+    /// the take paused with what it holds, and says it did not resume; the
+    /// next Resume goes on.
+    func testAResumeThatFailsLeavesTheTakePaused() async throws {
+        let backend = FakeCaptureBackend()
+        let service = try makeService(backend: backend)
+        await service.start(from: TestMicrophones.builtIn)
+        await backend.record(seconds: 2)
+        await service.pause()
+        await backend.failResumes(with: RecordingCaptureError.didNotStart("the session is interrupted"))
+
+        let refused = await service.resume()
+
+        XCTAssertFalse(refused)
+        XCTAssertEqual(service.state, .paused)
+        XCTAssertEqual(service.elapsed, 2, accuracy: 0.001)
+
+        await backend.failResumes(with: nil)
+        let resumed = await service.resume()
+        XCTAssertTrue(resumed)
+        XCTAssertEqual(service.state, .recording)
+    }
+
+    /// Resume says no, and changes nothing, when no take is paused.
+    func testResumeWithoutAPausedTakeDoesNothing() async throws {
+        let backend = FakeCaptureBackend()
+        let service = try makeService(backend: backend)
+
+        let idle = await service.resume()
+        XCTAssertFalse(idle)
+        await service.start(from: TestMicrophones.builtIn)
+        let recording = await service.resume()
+        XCTAssertFalse(recording)
+        XCTAssertEqual(service.state, .recording)
+        let calls = await backend.calls
+        XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)"], "the backend was asked to resume a take that was not paused")
+    }
+
+    /// After the audio hardware changed under a take, the recorder has the
+    /// backend start capture again, and the take goes on recording; when
+    /// capture cannot start again, the take is paused and kept.
+    func testRecoveringCaptureKeepsRecordingOrPausesTheTake() async throws {
+        let backend = FakeCaptureBackend()
+        let service = try makeService(backend: backend)
+        let idle = await service.recoverCapture()
+        XCTAssertFalse(idle, "nothing to recover with no take")
+
+        await service.start(from: TestMicrophones.builtIn)
+        await backend.record(seconds: 2)
+        let recovered = await service.recoverCapture()
+        XCTAssertTrue(recovered)
+        XCTAssertEqual(service.state, .recording)
+
+        await backend.failResumes(with: RecordingCaptureError.didNotStart("no input"))
+        let lost = await service.recoverCapture()
+        XCTAssertFalse(lost)
+        XCTAssertEqual(service.state, .paused)
+        XCTAssertEqual(service.elapsed, 2, accuracy: 0.001)
+        let calls = await backend.calls
+        XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)", "resume", "resume", "pause"])
+    }
+
+    // MARK: - A Call
+
+    /// A call pauses the take and keeps it: the reason is shown at once,
+    /// said once when the call ends, and the take never resumes by itself
+    /// (the user's answer 15 of November 27, 2026).
+    func testACallPausesTheTakeAndSaysSoWhenItEnds() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        let saidBefore = harness.announcements.sentences
+
+        await harness.model.pauseForSystem(.interruption)
+
+        XCTAssertEqual(harness.model.service.state, .paused)
+        XCTAssertEqual(harness.model.status, interrupted)
+        XCTAssertEqual(harness.announcements.sentences, saidBefore, "nothing can be heard during a call, so nothing is said yet")
+        // The recorder's own "Paused." comes a turn later, and must not replace the reason.
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(harness.model.status, interrupted)
+
+        harness.model.interruptionEnded()
+        XCTAssertEqual(harness.announcements.sentences.last, interrupted)
+        harness.model.interruptionEnded()
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == interrupted }.count, 1, "said once")
+        XCTAssertEqual(harness.model.service.state, .paused, "the take resumed by itself")
+        let calls = await harness.backend.calls
+        XCTAssertFalse(calls.contains("resume"))
+        XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard, "the take is still the screen's to save")
+    }
+
+    /// The listener resumes the take when they choose, and the status is
+    /// the recording's again; a later pause of their own says only "Paused.".
+    func testTheListenerResumesATakeACallPaused() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.pauseForSystem(.interruption)
+
+        await harness.model.togglePause()
+
+        XCTAssertEqual(harness.model.service.state, .recording)
+        let recording = await eventually { harness.model.status == "Recording from MacBook Air Microphone." }
+        XCTAssertTrue(recording, harness.model.status)
+        harness.model.interruptionEnded()
+        XCTAssertFalse(harness.announcements.sentences.contains(interrupted), "an interruption the listener resumed from was said over")
+
+        await harness.model.togglePause()
+        let paused = await eventually { harness.model.status == "Paused." }
+        XCTAssertTrue(paused, harness.model.status)
+    }
+
+    /// The end of an interruption says nothing about a take the listener
+    /// paused themselves, or when nothing is recording.
+    func testAnInterruptionsEndSaysNothingOfTheListenersOwnPause() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        harness.model.interruptionEnded()
+        await harness.model.pauseForSystem(.interruption)
+        XCTAssertEqual(harness.model.service.state, .idle, "an interruption with no take changed the recorder")
+
+        await harness.model.record()
+        await harness.model.togglePause()
+        let said = harness.announcements.sentences
+        harness.model.interruptionEnded()
+        // A take already paused is not paused again for the system.
+        await harness.model.pauseForSystem(.lostMicrophone)
+
+        XCTAssertEqual(harness.announcements.sentences, said)
+        XCTAssertEqual(harness.model.status, "Paused.")
+    }
+
+    /// While a call still holds the microphone, Resume says the take cannot
+    /// continue yet and leaves it paused; once it can, Resume goes on.
+    func testAResumeDuringACallSaysItCannotContinueYet() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.pauseForSystem(.interruption)
+        await harness.backend.failResumes(with: RecordingCaptureError.didNotStart("the session is interrupted"))
+
+        await harness.model.togglePause()
+
+        let sentence = "The recording can't continue yet: a call or another app is using the microphone. It stays paused."
+        XCTAssertEqual(RecordingWording.couldNotResume, sentence)
+        XCTAssertEqual(harness.model.service.state, .paused)
+        XCTAssertEqual(harness.announcements.sentences.last, sentence)
+        XCTAssertEqual(harness.model.status, sentence)
+
+        await harness.backend.failResumes(with: nil)
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+    }
+
+    // MARK: - A Lost Microphone
+
+    /// The microphone in use going away pauses the take, keeps it, and says
+    /// so at once. Resume then goes on with the microphone the system gives,
+    /// which the screen shows, without forgetting the one the listener chose.
+    func testALostMicrophonePausesTheTakeAndResumeUsesAnother() async throws {
+        let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.airPods.id)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        XCTAssertTrue(harness.model.chosenMicrophoneIsConnected)
+
+        // The AirPods go into their case: the list is not read again while a take is under way.
+        harness.catalog.connected = [TestMicrophones.builtIn]
+        harness.catalog.systemDefault = TestMicrophones.builtIn.id
+        XCTAssertFalse(harness.model.chosenMicrophoneIsConnected)
+        await harness.model.pauseForSystem(.lostMicrophone)
+
+        let sentence = "AirPods Pro was disconnected, so the recording is paused with 2 seconds kept. "
+            + "Resume continues with another microphone."
+        XCTAssertEqual(harness.model.service.state, .paused)
+        XCTAssertEqual(harness.announcements.sentences.last, sentence)
+        XCTAssertEqual(harness.model.status, sentence)
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(harness.model.status, sentence, "the recorder's own Paused replaced the reason")
+
+        await harness.model.togglePause()
+
+        XCTAssertEqual(harness.model.service.state, .recording)
+        XCTAssertEqual(harness.model.selectedDeviceID, TestMicrophones.builtIn.id)
+        XCTAssertTrue(harness.model.chosenMicrophoneIsConnected)
+        let recording = await eventually { harness.model.status == "Recording from MacBook Air Microphone." }
+        XCTAssertTrue(recording, harness.model.status)
+        XCTAssertEqual(
+            RecordingInputChoice.preference.read(from: harness.store),
+            TestMicrophones.airPods.id,
+            "the fallback was remembered in the chosen microphone's place"
+        )
+    }
+
+    /// After a change of the audio hardware with the microphone still there,
+    /// the take goes on and nothing is said; when capture cannot start
+    /// again, the take is paused for a lost microphone and that is said.
+    func testAHardwareChangeGoesOnOrPausesForALostMicrophone() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.recoverCapture()
+        XCTAssertEqual(harness.model.service.state, .idle)
+
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        let said = harness.announcements.sentences
+        await harness.model.recoverCapture()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        XCTAssertEqual(harness.announcements.sentences, said)
+
+        await harness.backend.failResumes(with: RecordingCaptureError.didNotStart("no input"))
+        await harness.model.recoverCapture()
+        XCTAssertEqual(harness.model.service.state, .paused)
+        XCTAssertEqual(
+            harness.announcements.sentences.last,
+            "MacBook Air Microphone was disconnected, so the recording is paused with 2 seconds kept. "
+                + "Resume continues with another microphone."
+        )
+    }
+
+    // MARK: - The iPhone's Screen
+
+    /// The first button, and the magic tap: Record, then Pause, then Resume.
+    func testTheFirstButtonRecordsThenPausesThenResumes() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+
+        await harness.model.recordOrTogglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        await harness.model.recordOrTogglePause()
+        XCTAssertEqual(harness.model.service.state, .paused)
+        await harness.model.recordOrTogglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+
+        let calls = await harness.backend.calls
+        XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)", "pause", "resume"])
+    }
+
+    /// The iPhone's screen has no switch for announcing the level every few
+    /// seconds, so its model never does, whatever the Mac's switch was left
+    /// at, and leaves that switch as it found it.
+    func testAScreenWithoutTheLevelSwitchNeverAnnouncesTheLevel() async throws {
+        let store = makeSandboxedPreferences("recording-phone-level")
+        RecordingLevelAnnouncements.enabled.write(true, to: store)
+        RecordingLevelAnnouncements.interval.write(5, to: store)
+
+        let phone = try RecordingWindowHarness(test: self, store: store, offersLevelAnnouncements: false)
+        XCTAssertFalse(phone.model.announcesLevel)
+        XCTAssertTrue(RecordingLevelAnnouncements.enabled.read(from: store), "the Mac's switch was changed")
+        await phone.model.record()
+        await phone.backend.record(seconds: 1)
+        await phone.model.service.refresh()
+        for _ in 0..<12 {
+            phone.model.tick()
+        }
+        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") }, "\(phone.announcements.sentences)")
+
+        let mac = try RecordingWindowHarness(test: self, store: store)
+        XCTAssertTrue(mac.model.announcesLevel)
+    }
+
+    // MARK: - The iPhone's Words
+
+    /// The Microphone hint and the privacy button's hint name macOS only on
+    /// the Mac.
+    func testTheHintsThatNameTheSystem() {
+        XCTAssertEqual(
+            RecordingWording.microphoneHint(isPhone: false),
+            "The microphone to record from. TextMouth remembers it; the input macOS uses elsewhere is unchanged."
+        )
+        XCTAssertEqual(
+            RecordingWording.microphoneHint(isPhone: true),
+            "The microphone to record from. TextMouth remembers it."
+        )
+        XCTAssertEqual(
+            RecordingWording.privacySettingsHint(isPhone: false),
+            "Opens the Microphone privacy settings in System Settings."
+        )
+        XCTAssertEqual(
+            RecordingWording.privacySettingsHint(isPhone: true),
+            "Opens TextMouth's page in Settings, where Microphone can be turned on."
+        )
+        // The Mac's test host is no iPhone.
+        XCTAssertEqual(RecordingWording.microphoneHint(), RecordingWording.microphoneHint(isPhone: false))
+        XCTAssertEqual(RecordingWording.privacySettingsHint(), RecordingWording.privacySettingsHint(isPhone: false))
+    }
+
+    /// A refused microphone names the place to allow it on each device.
+    func testARefusedMicrophoneNamesEachDevicesSettings() {
+        XCTAssertEqual(
+            AudioInputPermissionError.denied.description(isPhone: false),
+            "TextMouth isn't allowed to use the microphone. Turn it on in System Settings, Privacy & Security, Microphone."
+        )
+        XCTAssertEqual(
+            AudioInputPermissionError.denied.description(isPhone: true),
+            "TextMouth isn't allowed to use the microphone. Turn it on in Settings, Privacy & Security, Microphone."
+        )
+        XCTAssertEqual(
+            AudioInputPermissionError.restricted.description(isPhone: false),
+            "This Mac doesn't allow TextMouth to use the microphone: a device management profile or Screen Time restricts it."
+        )
+        XCTAssertEqual(
+            AudioInputPermissionError.restricted.description(isPhone: true),
+            "This iPhone doesn't allow TextMouth to use the microphone: a device management profile or Screen Time restricts it."
+        )
+        XCTAssertEqual(AudioInputPermissionError.denied.errorDescription, AudioInputPermissionError.denied.description(isPhone: false))
+    }
+
+    /// The sentences of a take the system paused.
+    func testTheSentencesOfATakeTheSystemPaused() {
+        XCTAssertEqual(RecordingWording.pausedByInterruption(kept: 2), interrupted)
+        XCTAssertEqual(
+            RecordingWording.pausedByInterruption(kept: 724),
+            "A call or another app interrupted the recording. It's paused with 12 minutes, 4 seconds kept."
+        )
+        XCTAssertEqual(
+            RecordingWording.pausedForLostMicrophone("AirPods Pro", kept: 64),
+            "AirPods Pro was disconnected, so the recording is paused with 1 minute, 4 seconds kept. "
+                + "Resume continues with another microphone."
+        )
+    }
+}

@@ -24,10 +24,11 @@ struct PhoneImportPresentations: ViewModifier {
         content
             // A question that arose while this sheet showed couldn't be
             // presented over it; it is offered again once the sheet is gone. So is the Add Feed sheet, when the
-            // sheet's Add Feed… chose it (FR53).
+            // sheet's Add Feed… chose it, and the New Recording screen, when New Recording… did (FR53).
             .sheet(item: $copier.addToLibraryFolder, onDismiss: {
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
+                RecordingWindowController.shared.showRequested()
             }) { request in
                 PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
             }
