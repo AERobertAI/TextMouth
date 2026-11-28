@@ -14,8 +14,11 @@ struct LegacyPowerPointDeck: Equatable, Sendable {
     enum TextKind: Equatable, Sendable {
         /// The slide's title.
         case title
-        /// A body placeholder: the slide's outline, bulleted unless a paragraph says otherwise.
+        /// A body placeholder: the slide's outline, whose paragraphs have
+        /// bullets unless they say otherwise.
         case body
+        /// A centred body placeholder: a title slide's subtitle, without bullets.
+        case centerBody
         /// The notes page's notes.
         case notes
         /// A text box or a shape with words in it.
@@ -39,14 +42,15 @@ struct LegacyPowerPointDeck: Equatable, Sendable {
         case text(kind: TextKind, paragraphs: [Paragraph])
         /// A table: its rows from the top, each row's cells from the left.
         case table(rows: [[String]])
-        /// A picture's description (its alternative text).
+        /// The description (the alternative text) of a picture or of any
+        /// other shape that holds no words of its own.
         case picture(description: String)
     }
 
     /// One slide.
     struct Slide: Equatable, Sendable {
-        /// The slide's number in the show: its position, counted from the
-        /// presentation's first slide number.
+        /// The slide's place in the show, counted from 1 with the hidden
+        /// slides among them, as the .pptx reader counts.
         var number: Int
         /// Whether the slide is hidden in the show.
         var isHidden = false
@@ -63,8 +67,6 @@ struct LegacyPowerPointDeck: Equatable, Sendable {
 
     // MARK: Limits
 
-    /// The most slides read from one presentation.
-    static let maximumSlides = 10_000
     /// How deep groups of shapes are followed.
     static let maximumGroupDepth = 32
 }
@@ -90,7 +92,9 @@ extension LegacyPowerPointDeck {
     /// - Parameter checkCancellation: asked at the start and before each
     ///   slide; it throws to stop the reading.
     /// - Throws: `PasswordProtectedDocument` for an encrypted presentation,
-    ///   and `OLEDamage` for a file that is not a readable one; what
+    ///   `OLEDamage` for a file that is not a readable one, and
+    ///   `SlideDeckError.tooManySlides` for one with more slides than any
+    ///   slide reader takes (`SlideDeckLimits.maximumSlides`); what
     ///   `checkCancellation` throws.
     static func read(
         _ data: Data, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
@@ -140,11 +144,6 @@ private struct LegacyPowerPointReader {
     /// The whole presentation, from its document record.
     func deck(of document: PPTRecord, checkCancellation: () throws -> Void) throws -> LegacyPowerPointDeck {
         let children = stream.records(in: document.dataRange)
-        // The number of the first slide: 1 unless the author chose another.
-        var firstNumber = 1
-        if let atom = children.first(where: { $0.type == PPTRecordType.documentAtom }), atom.length >= 34 {
-            firstNumber = try stream.bytes.u16(atom.dataOffset + 32)
-        }
         let slideEntries = entries(ofListWithInstance: Self.slidesInstance, in: children)
         let notesEntries = entries(ofListWithInstance: Self.notesInstance, in: children)
 
@@ -152,9 +151,10 @@ private struct LegacyPowerPointReader {
         // A slide's record is read once, however many entries name it.
         var offsetsRead: Set<Int> = []
         var notesOffsetsRead: Set<Int> = []
-        for (position, entry) in slideEntries.prefix(LegacyPowerPointDeck.maximumSlides).enumerated() {
+        guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
+        for (position, entry) in slideEntries.enumerated() {
             try checkCancellation()
-            var slide = LegacyPowerPointDeck.Slide(number: firstNumber + position)
+            var slide = LegacyPowerPointDeck.Slide(number: position + 1)
             let listTexts = PPTTextRecords.texts(in: entry.textRecords, of: stream)
             if let offset = directory.offsets[entry.persistIdentifier], offsetsRead.insert(offset).inserted,
                let record = stream.record(at: offset, ofType: PPTRecordType.slide) {
@@ -274,11 +274,14 @@ private struct PPTShapeReader {
     /// date, the slide number, the footer, and the header ([MS-PPT] 2.13.21).
     private static let furniturePlaceholders: Set<Int> = [0x07, 0x08, 0x09, 0x0A]
 
-    /// The shape properties read ([MS-ODRAW] 2.3): the picture a shape
-    /// shows, its description, and whether a group is a table.
-    private static let pictureProperty = 0x0104
+    /// The shape properties read ([MS-ODRAW] 2.3): a shape's description,
+    /// whether a group is a table, and the flags that hide a shape.
     private static let descriptionProperty = 0x0381
     private static let tableProperty = 0x039F
+    private static let groupFlagsProperty = 0x03BF
+    /// In the group flags: the shape is hidden (bit 1), and the bit that
+    /// says this shape sets that flag itself (bit 17).
+    private static let hiddenFlags = 0x0002_0002
 
     /// What one shape holds.
     private struct Shape {
@@ -357,14 +360,15 @@ private struct PPTShapeReader {
         }
     }
 
-    /// What the shape record `record` holds: its text, or its picture's
+    /// What the shape record `record` holds: its text, or without words its
     /// description, and where it is in its group.
     private mutating func shape(in record: PPTRecord) -> Shape {
         var shape = Shape()
         var text: PPTRawText?
         var description: String?
-        var isPicture = false
-        var isFurniture = false
+        // A shape left out: a placeholder that repeats on every slide, or a
+        // shape its author hid, which the .pptx reader leaves out too.
+        var isLeftOut = false
         for child in stream.records(in: record.dataRange) {
             switch child.type {
             case PPTRecordType.childAnchor where child.length >= 8:
@@ -373,12 +377,12 @@ private struct PPTShapeReader {
                 shape.top = (try? stream.bytes.u32(child.dataOffset + 4)).map { Int(Int32(truncatingIfNeeded: $0)) }
             case PPTRecordType.shapeProperties:
                 let properties = self.properties(of: child)
-                isPicture = isPicture || properties[Self.pictureProperty] != nil
                 description = properties[Self.descriptionProperty]?.text ?? description
+                if let flags = properties[Self.groupFlagsProperty]?.value, flags & Self.hiddenFlags == Self.hiddenFlags { isLeftOut = true }
             case PPTRecordType.clientData:
                 // A placeholder's atom: its position, then what it is for.
                 for atom in stream.records(in: child.dataRange) where atom.type == PPTRecordType.placeholderAtom && atom.length >= 5 {
-                    if let kind = try? stream.bytes.u8(atom.dataOffset + 4) { isFurniture = Self.furniturePlaceholders.contains(kind) }
+                    if let kind = try? stream.bytes.u8(atom.dataOffset + 4), Self.furniturePlaceholders.contains(kind) { isLeftOut = true }
                 }
             case PPTRecordType.clientTextbox:
                 text = self.text(inTextbox: child) ?? text
@@ -386,11 +390,12 @@ private struct PPTShapeReader {
                 break
             }
         }
-        guard !isFurniture else { return shape }
-        if let text {
-            let paragraphs = PPTTextRecords.paragraphs(of: text, in: stream)
-            if !paragraphs.isEmpty { shape.element = .text(kind: text.kind, paragraphs: paragraphs) }
-        } else if isPicture, let description {
+        guard !isLeftOut else { return shape }
+        // A shape with words is read by them; one without, by its description.
+        let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream) } ?? []
+        if let text, !paragraphs.isEmpty {
+            shape.element = .text(kind: text.kind, paragraphs: paragraphs)
+        } else if let description {
             let words = description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             if !words.isEmpty { shape.element = .picture(description: words) }
         }

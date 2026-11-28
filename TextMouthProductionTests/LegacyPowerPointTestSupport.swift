@@ -37,8 +37,9 @@ struct PPTDeckBuilder {
     indirect enum Shape {
         /// A placeholder that points at the slide's list text `index`.
         case listText(index: Int, placeholder: Int? = nil)
-        /// A shape with its own text, and a placeholder kind when it has one.
-        case textbox(Text, placeholder: Int? = nil)
+        /// A shape with its own text, and a placeholder kind when it has one;
+        /// `isHidden` writes the flags of a shape its author hid.
+        case textbox(Text, placeholder: Int? = nil, isHidden: Bool = false)
         /// A picture with a description, or a plain shape with one.
         case described(String?, isPicture: Bool = true)
         /// A group of shapes.
@@ -154,9 +155,11 @@ struct PPTDeckBuilder {
         case .listText(let index, let placeholder):
             let textbox = container(PPTRecordType.clientTextbox, record(PPTRecordType.outlineTextRefAtom, LegacyOfficeBytes.u32(index)))
             return container(PPTRecordType.shapeContainer, shapeRecord() + placeholderData(placeholder) + textbox)
-        case .textbox(let text, let placeholder):
+        case .textbox(let text, let placeholder, let isHidden):
             let textbox = container(PPTRecordType.clientTextbox, textRecords(text))
-            return container(PPTRecordType.shapeContainer, shapeRecord(type: 202) + placeholderData(placeholder) + textbox)
+            // 0x03BF holds the group flags: hidden, and the bit that says the flag is set here.
+            let flags = isHidden ? properties(simple: [(0x03BF, 0x0002_0002)], strings: [], type: PPTRecordType.shapeProperties) : []
+            return container(PPTRecordType.shapeContainer, shapeRecord(type: 202) + flags + placeholderData(placeholder) + textbox)
         case .described(let description, let isPicture):
             // 0x4104 is the picture's property with its flag for a picture
             // kept in the file; 0x0381 the description.

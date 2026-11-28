@@ -99,15 +99,17 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         XCTAssertEqual(slide(deck, 0)?.title, "Title on two lines", "a line break in a title reads as a space")
         XCTAssertEqual(words(of: slide(deck, 0)), ["A callout", "Body first"])
         XCTAssertEqual(slide(deck, 1)?.title, "A centred title")
-        XCTAssertEqual(slide(deck, 1)?.elements, [.text(kind: .body, paragraphs: [Paragraph(text: "A subtitle")])])
+        XCTAssertEqual(slide(deck, 1)?.elements, [.text(kind: .centerBody, paragraphs: [Paragraph(text: "A subtitle")])])
         XCTAssertEqual(slide(deck, 2)?.title, "First")
         XCTAssertEqual(slide(deck, 2)?.elements, [.text(kind: .title, paragraphs: [Paragraph(text: "Second")])])
     }
 
-    func testSlideNumbersCountFromThePresentationsFirstSlideNumber() throws {
+    func testSlideNumbersCountFromOneWhateverTheFirstSlideNumberTheAuthorChose() throws {
+        // The .pptx reader counts a deck's slides from 1, so the same deck
+        // saved either way has the same slide numbers.
         var builder = builder([outlineSlide(title: "A", body: "a"), outlineSlide(title: "B", body: "b")])
         builder.firstSlideNumber = 7
-        XCTAssertEqual(try LegacyPowerPointDeck.read(builder.file()).slides.map(\.number), [7, 8])
+        XCTAssertEqual(try LegacyPowerPointDeck.read(builder.file()).slides.map(\.number), [1, 2])
     }
 
     func testAHiddenSlideIsMarkedAndKeepsItsNumber() throws {
@@ -169,14 +171,25 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         ])
     }
 
-    func testAPicturesDescriptionIsReadAndAShapeWithoutOneIsSilent() throws {
+    func testAShapeWithoutWordsIsReadByItsDescriptionAndWithoutOneIsSilent() throws {
         let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
             .described("A harbour wall  at low tide,\nwith weed on the steps."),
             .described(nil),
             .described("   "),
-            .described("A rectangle's description", isPicture: false),
+            .described("A drawn arrow from the quay to the mole", isPicture: false),
         ])]).file())
-        XCTAssertEqual(slide(deck, 0)?.elements, [.picture(description: "A harbour wall at low tide, with weed on the steps.")])
+        XCTAssertEqual(slide(deck, 0)?.elements, [
+            .picture(description: "A harbour wall at low tide, with weed on the steps."),
+            .picture(description: "A drawn arrow from the quay to the mole"),
+        ])
+    }
+
+    func testAShapeItsAuthorHidIsNotRead() throws {
+        let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
+            .textbox(Text(PPTRawText.otherType, "Shown")),
+            .textbox(Text(PPTRawText.otherType, "Hidden by its author"), isHidden: true),
+        ])]).file())
+        XCTAssertEqual(words(of: slide(deck, 0)), ["Shown"])
     }
 
     func testGroupsAreReadInPlaceAndOnlyToAFixedDepth() throws {
@@ -357,16 +370,16 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         }
     }
 
-    func testManySlideEntriesThatNameOneSlideReadItsRecordOnce() throws {
-        // 500 entries that all name the first slide's record: the first reads
-        // it, the others have only their own list texts, which here are none.
+    /// A presentation whose slide list holds `count` entries that all name
+    /// one slide's record, which holds a text box that says "Read once".
+    private func fileWithEntriesNamingOneSlide(count: Int) throws -> Data {
         let built = builder([PPTDeckBuilder.Slide(shapes: [.textbox(Text(PPTRawText.otherType, "Read once"))])]).stream()
         let stream = PPTRecordStream(bytes: OLEBytes(built.bytes))
         let document = try XCTUnwrap(stream.record(at: built.layout.documentOffset, ofType: PPTRecordType.document))
         let children = stream.records(in: document.dataRange)
         let list = try XCTUnwrap(children.first { $0.type == PPTRecordType.slideListWithText })
         let entry = Array(built.bytes[list.dataRange])
-        let manyEntries = PPTDeckBuilder.container(PPTRecordType.slideListWithText, [UInt8]((0..<500).flatMap { _ in entry }))
+        let manyEntries = PPTDeckBuilder.container(PPTRecordType.slideListWithText, [UInt8]((0..<count).flatMap { _ in entry }))
         let atom = try XCTUnwrap(children.first { $0.type == PPTRecordType.documentAtom })
         let newDocument = PPTDeckBuilder.container(
             PPTRecordType.document, Array(built.bytes[atom.dataOffset - PPTRecordStream.headerLength..<atom.nextOffset]) + manyEntries
@@ -380,11 +393,25 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         let editData = LegacyOfficeBytes.u32(0) + [0, 0, 0, 3] + LegacyOfficeBytes.u32(built.layout.editOffset) + LegacyOfficeBytes.u32(directoryOffset)
             + LegacyOfficeBytes.u32(1) + LegacyOfficeBytes.u32(1000) + [0, 0, 0, 0]
         bytes += PPTDeckBuilder.record(PPTRecordType.userEditAtom, editData)
+        return PPTDeckBuilder.file(document: bytes, currentUser: nil)
+    }
 
-        let deck = try LegacyPowerPointDeck.read(PPTDeckBuilder.file(document: bytes, currentUser: nil))
+    func testManySlideEntriesThatNameOneSlideReadItsRecordOnce() throws {
+        // The first entry reads the record; the others have only their own
+        // list texts, which here are none.
+        let deck = try LegacyPowerPointDeck.read(try fileWithEntriesNamingOneSlide(count: 500))
         XCTAssertEqual(deck.slides.count, 500)
         XCTAssertEqual(deck.slides.filter { !$0.elements.isEmpty }.count, 1)
         XCTAssertEqual(words(of: slide(deck, 0)), ["Read once"])
+    }
+
+    func testAPresentationWithMoreSlidesThanAnyReaderTakesIsRefused() throws {
+        let file = try fileWithEntriesNamingOneSlide(count: SlideDeckLimits.maximumSlides + 1)
+        XCTAssertThrowsError(try LegacyPowerPointDeck.read(file)) { error in
+            XCTAssertEqual(error as? SlideDeckError, .tooManySlides)
+        }
+        XCTAssertEqual(try LegacyPowerPointDeck.read(try fileWithEntriesNamingOneSlide(count: SlideDeckLimits.maximumSlides)).slides.count,
+                       SlideDeckLimits.maximumSlides)
     }
 
     // MARK: - Cancelling

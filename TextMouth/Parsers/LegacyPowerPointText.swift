@@ -30,7 +30,8 @@ struct PPTRawText: Equatable, Sendable {
     var kind: LegacyPowerPointDeck.TextKind {
         switch typeNumber {
         case Self.titleType, Self.centerTitleType: return .title
-        case Self.bodyType, Self.centerBodyType, Self.halfBodyType, Self.quarterBodyType: return .body
+        case Self.bodyType, Self.halfBodyType, Self.quarterBodyType: return .body
+        case Self.centerBodyType: return .centerBody
         case Self.notesType: return .notes
         default: return .other
         }
