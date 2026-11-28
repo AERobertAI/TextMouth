@@ -758,8 +758,11 @@ class TextMouthUITestCase: XCTestCase {
                 let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                 if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
                     acceptedFindings.append("\(said) Accepted: \(match.why).")
-                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped, let frame = snapshot?.frame,
-                          frame.minY < topEdge || frame.maxY > bottomEdge {
+                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
+                          let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {
+                    // The same for contrast: the audit measures what shows of a row, and of a button the screen's bottom
+                    // edge cuts at its first two points (the audio editor's "Next Pause" at 872 of 874, train 1128-1429)
+                    // that is its border, not its words. The rows wholly on the screen are still measured.
                     // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
                     // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
                     // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).

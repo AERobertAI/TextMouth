@@ -171,8 +171,10 @@ final class AudioEditorUITests: TextMouthUITestCase {
             // Tried again if the last sheet was still leaving. The sheet's own Export… is the one after its Cancel.
             let cancel = app.buttons["Cancel"]
             tap(app.buttons["Export…"].firstMatch, until: cancel, in: app, what: "Export…")
-            let exports = app.buttons.matching(NSPredicate(format: "label == %@", "Export…"))
-            let inSheet = exports.element(boundBy: exports.count - 1)
+            // The editor's own Export… is still in the tree under the sheet, and can't be touched there (train
+            // 1128-1429): the sheet's is the one that can.
+            let exports = app.buttons.matching(NSPredicate(format: "label == %@", "Export…")).allElementsBoundByIndex
+            let inSheet = try XCTUnwrap(exports.first { $0.isHittable }, "No Export… in the sheet can be pressed:\n\(app.debugDescription)")
             inSheet.tap()
             // Written once the progress sheet has gone and the file is there.
             let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
