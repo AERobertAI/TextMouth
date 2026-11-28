@@ -68,7 +68,7 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
         /// The merged blocks.
         var mergedRanges: [MergedRange] = []
         /// Whether the reading stopped before the sheet's end, at
-        /// `LegacyExcelWorkbook.maximumCells` values in the workbook.
+        /// `LegacyExcelWorkbook.maximumCells` values in the sheet.
         var isCutShort = false
     }
 
@@ -90,10 +90,9 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
 
     // MARK: Limits
 
-    /// The most values read from one workbook. A 64 MB file could hold ten
-    /// million, which nobody listens to and no iPhone holds in memory; the
-    /// sheet being read when the limit is met is marked `isCutShort`, and
-    /// the sheets after it are read as empty and marked too.
+    /// The most values read from one sheet. A 64 MB file could hold ten
+    /// million, which nobody listens to and no iPhone holds in memory; a
+    /// sheet with more is read that far and marked `isCutShort`.
     static let maximumCells = 2_000_000
     /// The most sheets read from one workbook; Excel itself is bounded only
     /// by memory, and a real workbook has a handful.
@@ -119,7 +118,7 @@ extension LegacyExcelWorkbook {
     /// 3. read each worksheet's records at that place.
     ///
     /// - Parameters:
-    ///   - maximumCells: the most values kept; a test passes a small number.
+    ///   - maximumCells: the most values kept from one sheet; a test passes a small number.
     ///   - checkCancellation: asked at the start and every few thousand
     ///     records; it throws to stop the reading.
     /// - Throws: `PasswordProtectedDocument` for an encrypted workbook, and
@@ -129,16 +128,14 @@ extension LegacyExcelWorkbook {
         _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> LegacyExcelWorkbook {
-        let file = try CompoundFile(data)
-        guard let streamData = try file.stream(named: "Workbook") ?? file.stream(named: "Book") else {
-            throw OLEDamage(reason: "the file has no Workbook stream")
-        }
         // The reader keeps the closure only while this call runs.
-        return try withoutActuallyEscaping(checkCancellation) { check in
-            var reader = try LegacyExcelWorkbookReader(
-                stream: BIFFRecordStream(bytes: OLEBytes(streamData)), maximumCells: maximumCells, checkCancellation: check
-            )
-            return try reader.read()
+        try withoutActuallyEscaping(checkCancellation) { check in
+            var reader = try LegacyExcelWorkbookReader(data, maximumCells: maximumCells, checkCancellation: check)
+            var workbook = reader.workbook
+            for position in workbook.sheets.indices {
+                workbook.sheets[position] = try reader.sheet(at: position)
+            }
+            return workbook
         }
     }
 }
@@ -164,15 +161,23 @@ extension LegacyExcelWorkbook {
 
 // MARK: - The Reader
 
-/// Reads a Workbook stream's records into a `LegacyExcelWorkbook`. The
-/// stream is untrusted: every record is held to the stream's length, every
-/// index to its table, and the values kept to `maximumCells`.
-private struct LegacyExcelWorkbookReader {
+/// Reads a Workbook stream's records: the globals when it is made, then one
+/// sheet at a time when asked, so a caller that writes each sheet as it comes
+/// never holds more than one sheet's values. The stream is untrusted: every
+/// record is held to the stream's length, every index to its table, and each
+/// sheet's values to `maximumCells`.
+struct LegacyExcelWorkbookReader {
     private let stream: BIFFRecordStream
     private let checkCancellation: () throws -> Void
-    /// The most values kept, in every sheet together.
+    /// The most values kept from one sheet.
     private let maximumCells: Int
-    private var workbook: LegacyExcelWorkbook
+    /// What the globals say: the layout, the date system, the number
+    /// formats, and each worksheet's name and state. The sheets hold no rows
+    /// until `sheet(at:)` reads them.
+    private(set) var workbook: LegacyExcelWorkbook
+    /// The offsets of the sheets' records already read: a sheet's records are
+    /// read once, however many sheets claim them.
+    private var offsetsRead: Set<Int> = []
 
     /// The code page of a BIFF5 workbook's strings.
     private var codePage = 1252
@@ -180,9 +185,11 @@ private struct LegacyExcelWorkbookReader {
     private var sharedStrings: [String] = []
     /// The number format of each cell format (XF), by the cell format's index.
     private var formatOfCellFormat: [Int] = []
-    /// A sheet's name, state, kind, and the offset of its records.
-    private var boundSheets: [(sheet: LegacyExcelWorkbook.Sheet, isWorksheet: Bool, offset: Int)] = []
-    /// How many values are kept so far, in every sheet.
+    /// The offset of each worksheet's records, in the order of `workbook.sheets`.
+    private var sheetOffsets: [Int] = []
+    /// How many sheets of any kind the globals listed.
+    private var boundSheetCount = 0
+    /// How many values are kept so far from the sheet being read.
     private var cellCount = 0
     /// How many records were read since the last ask about cancellation.
     private var recordsSinceCheck = 0
@@ -203,10 +210,25 @@ private struct LegacyExcelWorkbookReader {
         0x1D: "#NAME?", 0x24: "#NUM!", 0x2A: "#N/A", 0x2B: "#GETTING_DATA",
     ]
 
-    /// Reads the stream's first record, which says which layout the rest is in.
-    /// - Throws: `OLEDamage` when the stream does not begin with the globals
-    ///   of a BIFF8 or BIFF5 workbook.
-    init(stream: BIFFRecordStream, maximumCells: Int, checkCancellation: @escaping () throws -> Void) throws {
+    /// Opens the compound file `data`, takes its `Workbook` stream (or its
+    /// `Book` stream, for Excel 5 and 95), and reads the globals.
+    /// - Parameters:
+    ///   - maximumCells: the most values kept from one sheet.
+    ///   - checkCancellation: asked at the start and every few thousand
+    ///     records; it throws to stop the reading.
+    /// - Throws: `PasswordProtectedDocument` for an encrypted workbook, and
+    ///   `OLEDamage` when the file is no compound file, has neither stream,
+    ///   or its stream does not begin with the globals of a BIFF8 or BIFF5
+    ///   workbook; what `checkCancellation` throws.
+    init(
+        _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
+        checkCancellation: @escaping () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+    ) throws {
+        let file = try CompoundFile(data)
+        guard let streamData = try file.stream(named: "Workbook") ?? file.stream(named: "Book") else {
+            throw OLEDamage(reason: "the file has no Workbook stream")
+        }
+        let stream = BIFFRecordStream(bytes: OLEBytes(streamData))
         self.stream = stream
         self.maximumCells = maximumCells
         self.checkCancellation = checkCancellation
@@ -221,22 +243,24 @@ private struct LegacyExcelWorkbookReader {
         case Self.biff5Version: workbook = LegacyExcelWorkbook(version: .biff5)
         case let version: throw OLEDamage(reason: "BIFF version \(version) is neither Excel 97-2003's nor Excel 5's")
         }
-    }
-
-    /// The whole workbook: the globals, then each worksheet.
-    mutating func read() throws -> LegacyExcelWorkbook {
         try checkCancellation()
         try readGlobals()
-        // A sheet's records are read once, however many sheets claim them.
-        var offsetsRead: Set<Int> = []
-        for bound in boundSheets where bound.isWorksheet {
-            var sheet = bound.sheet
-            if offsetsRead.insert(bound.offset).inserted {
-                try readSheet(at: bound.offset, into: &sheet)
-            }
-            workbook.sheets.append(sheet)
+    }
+
+    /// The worksheet at `position` of `workbook.sheets`, with its rows read.
+    /// A sheet whose records another sheet already claimed is read as empty.
+    /// - Throws: `OLEDamage` when the sheet's records are not where the
+    ///   globals say; what `checkCancellation` throws.
+    mutating func sheet(at position: Int) throws -> LegacyExcelWorkbook.Sheet {
+        guard workbook.sheets.indices.contains(position), sheetOffsets.indices.contains(position) else {
+            throw OLEDamage(reason: "the workbook has no sheet \(position)")
         }
-        return workbook
+        var sheet = workbook.sheets[position]
+        if offsetsRead.insert(sheetOffsets[position]).inserted {
+            cellCount = 0
+            try readSheet(at: sheetOffsets[position], into: &sheet)
+        }
+        return sheet
     }
 
     /// Asks, every few thousand records, whether the import was cancelled.
@@ -306,7 +330,8 @@ private struct LegacyExcelWorkbookReader {
     /// One sheet's entry in the globals: where its records start, whether it
     /// is hidden, what kind of sheet it is, and its name.
     private mutating func readBoundSheet(_ record: BIFFRecord) throws {
-        guard boundSheets.count < LegacyExcelWorkbook.maximumSheets else { return }
+        guard boundSheetCount < LegacyExcelWorkbook.maximumSheets else { return }
+        boundSheetCount += 1
         let bytes = stream.bytes
         let offset = try bytes.u32(record.dataOffset)
         // The low two bits: 0 visible, 1 hidden, 2 very hidden.
@@ -317,7 +342,10 @@ private struct LegacyExcelWorkbookReader {
             bytes: bytes, segments: [record.dataOffset + 6..<record.dataOffset + record.length], offsetAfterLastSegment: record.nextOffset
         )
         let name = try BIFFStrings.string(from: &data, lengthWidth: 1, version: workbook.version, codePage: codePage)
-        boundSheets.append((LegacyExcelWorkbook.Sheet(name: name, isHidden: isHidden), isWorksheet, offset))
+        // A chart sheet, a macro sheet, or a module holds no cells and is left out.
+        guard isWorksheet else { return }
+        workbook.sheets.append(LegacyExcelWorkbook.Sheet(name: name, isHidden: isHidden))
+        sheetOffsets.append(offset)
     }
 
     /// The shared strings: two counts, then the strings one after another
@@ -483,8 +511,6 @@ private struct LegacyExcelWorkbookReader {
             }
         }
 
-        // Once the limit is met, the sheets after this one are cut short too.
-        if cellCount >= maximumCells { sheet.isCutShort = true }
         sheet.rows = Self.rows(from: cellsByRow)
     }
 

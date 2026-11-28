@@ -323,7 +323,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
 
     // MARK: - Limits
 
-    func testTheReadingStopsAtTheMostCellsAndMarksTheSheetsCutShort() throws {
+    func testASheetIsReadToTheMostCellsAndMarkedCutShort() throws {
         var builder = BIFFWorkbookBuilder()
         builder.sheets = [
             BIFFWorkbookBuilder.Sheet(name: "First", cells: (0..<4).map { ($0, 0, .number(Double($0))) }),
@@ -331,8 +331,8 @@ final class LegacyExcelWorkbookTests: XCTestCase {
             BIFFWorkbookBuilder.Sheet(name: "Third", cells: [(0, 0, .number(1))]),
         ]
         let workbook = try LegacyExcelWorkbook.read(builder.file(), maximumCells: 6)
-        XCTAssertEqual(workbook.sheets.map(\.rows.count), [4, 2, 0])
-        XCTAssertEqual(workbook.sheets.map(\.isCutShort), [false, true, true])
+        XCTAssertEqual(workbook.sheets.map(\.rows.count), [4, 6, 1], "the limit is each sheet's own")
+        XCTAssertEqual(workbook.sheets.map(\.isCutShort), [false, true, false])
         // Under the limit, nothing is cut.
         XCTAssertEqual(try LegacyExcelWorkbook.read(builder.file()).sheets.map(\.isCutShort), [false, false, false])
     }
