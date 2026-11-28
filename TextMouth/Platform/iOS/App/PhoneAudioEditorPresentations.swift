@@ -115,6 +115,9 @@ enum PhoneAudioEditorWiring {
         // the editor opened, so the category never changes under one.
         hub.beginRecordingHold = { PhoneAudioSession.shared.beginRecordingHold() }
         hub.endRecordingHold = { PhoneAudioSession.shared.endRecordingHold() }
+        // A call, Siri, or a change of the audio hardware during a punch-in:
+        // its take is kept, and its capture started again where it can be.
+        PhoneAudioSession.shared.punchInEventHandler = { [weak hub] event in hub?.heard(event) }
         model.lifeCycle.onDidEnterBackground { [weak hub] in
             hub?.appLeftForeground()
         }

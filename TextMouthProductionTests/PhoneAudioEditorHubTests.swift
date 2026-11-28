@@ -521,6 +521,134 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(world.pauses, 2)
     }
 
+    // MARK: - What the System Does to a Punch-In
+
+    /// An editor recording a punch-in over the selection from 2 to 3 seconds
+    /// of a 6-second ramp, with 1.5 seconds recorded, in a hub of its own.
+    private func punchingIn() async throws -> (harness: EditorHarness, world: World) {
+        let harness = try await openRamp(seconds: 6)
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        harness.model.select(AudioTimeRange(start: 2, end: 3))
+        world.hub.perform(.editorPunchIn)
+        let recording = await eventually { harness.model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording, "the punch-in never began recording")
+        await harness.backend.record(seconds: 1.5)
+        return (harness, world)
+    }
+
+    /// Whether `harness`'s punch-in has ended with its 1.5 seconds kept in
+    /// place of the selected second, and `world`'s hold let go.
+    private func takeWasKept(_ harness: EditorHarness, _ world: World) async -> Bool {
+        await eventually {
+            harness.model.punchIn == nil && !harness.model.isWorking && abs(harness.model.duration - 6.5) < 0.001
+                && world.recordingHolds == ["begin", "end"]
+        }
+    }
+
+    /// What `harness`'s capture backend was asked, read until it holds a
+    /// "resume" or two seconds have gone: the hub asks from a task of its
+    /// own.
+    private func callsOnceCaptureWasLookedAt(_ harness: EditorHarness) async throws -> [String] {
+        var calls = await harness.backend.calls
+        for _ in 0..<100 where !calls.contains("resume") {
+            try await Task.sleep(for: .milliseconds(20))
+            calls = await harness.backend.calls
+        }
+        return calls
+    }
+
+    /// A change of the audio hardware under a punch-in, as choosing a
+    /// Bluetooth microphone makes a moment after the take began, starts its
+    /// capture again: the system stops the engine over such a change, and
+    /// the take would count as recording and hear nothing. The editor's own
+    /// change of category, and an event with no punch-in, do nothing.
+    func testAHardwareChangeDuringAPunchInStartsItsCaptureAgain() async throws {
+        let (harness, world) = try await punchingIn()
+
+        world.hub.heard(.routeChanged(.categoryChange))
+        world.hub.heard(.engineConfigurationChanged)
+        let calls = try await callsOnceCaptureWasLookedAt(harness)
+        XCTAssertEqual(calls.filter { $0 == "resume" }.count, 1, "capture was not started again, once: \(calls)")
+        XCTAssertEqual(harness.model.punchIn?.isRecording, true, "the take ended over a change it could go on through")
+        XCTAssertEqual(world.recordingHolds, ["begin"])
+
+        world.hub.perform(.editorPunchIn)
+        let kept = await takeWasKept(harness, world)
+        XCTAssertTrue(kept, "the take was not kept")
+        // With no punch-in, an event is nobody's.
+        world.hub.heard(.engineConfigurationChanged)
+        world.hub.heard(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(harness.model.punchIn)
+    }
+
+    /// A punch-in whose capture can't start again after a change of
+    /// hardware, or whose microphone has gone, ends with its take kept: the
+    /// editor has no Resume for a take the recorder paused.
+    func testAPunchInWhoseCaptureCannotGoOnEndsWithItsTakeKept() async throws {
+        let (harness, world) = try await punchingIn()
+        await harness.backend.failResumes(with: RecordingCaptureError.didNotStart("the input is in use"))
+        world.hub.heard(.routeChanged(.newDeviceAvailable))
+        let kept = await takeWasKept(harness, world)
+        XCTAssertTrue(kept, "a take whose capture stopped was not ended and kept: \(world.recordingHolds)")
+        XCTAssertEqual(harness.model.selection, AudioTimeRange(start: 2, end: 3.5))
+
+        // The microphone itself gone: the take ends, kept, with no try at capture.
+        let (second, secondWorld) = try await punchingIn()
+        second.catalog.connected = [TestMicrophones.airPods]
+        secondWorld.hub.heard(.routeChanged(.oldDeviceUnavailable))
+        let keptToo = await takeWasKept(second, secondWorld)
+        XCTAssertTrue(keptToo, "a take whose microphone left was not ended and kept")
+        let calls = await second.backend.calls
+        XCTAssertFalse(calls.contains("resume"), "capture was tried from a microphone that had gone: \(calls)")
+    }
+
+    /// A call or Siri during a punch-in ends it with its take kept, as does
+    /// the media services' reset: the system has stopped the microphone, and
+    /// the user's rule is that a call keeps the take.
+    func testAnInterruptionDuringAPunchInKeepsItsTake() async throws {
+        let (harness, world) = try await punchingIn()
+        world.hub.heard(.interruptionBegan(becauseRouteDisconnected: false))
+        let kept = await takeWasKept(harness, world)
+        XCTAssertTrue(kept, "the take a call interrupted was not kept")
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.punchedIn(1.5, replacing: 1, now: 6.5))
+        // The interruption's end resumes nothing and says nothing more.
+        let said = harness.announcements.sentences.count
+        world.hub.heard(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(harness.announcements.sentences.count, said)
+
+        let (second, secondWorld) = try await punchingIn()
+        secondWorld.hub.heard(.mediaServicesReset)
+        let keptToo = await takeWasKept(second, secondWorld)
+        XCTAssertTrue(keptToo, "the take a media reset stopped was not kept")
+    }
+
+    /// A change of hardware while a punch-in is still starting, in its
+    /// count-in, is acted on once it has started: capture can stop in that
+    /// moment too.
+    func testAHardwareChangeWhileAPunchInStartsIsActedOnOnceItHasStarted() async throws {
+        let countIn = HeldCountIn(for: self)
+        let harness = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.wait() }
+        )
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        world.hub.perform(.editorPunchIn)
+        let waiting = await eventually { countIn.isWaiting }
+        XCTAssertTrue(waiting, "the punch-in never reached its count-in")
+
+        world.hub.heard(.engineConfigurationChanged)
+        let early = await harness.backend.calls
+        XCTAssertFalse(early.contains("resume"), "capture was looked at before it had started")
+
+        countIn.end()
+        let recording = await eventually { harness.model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording)
+        let calls = try await callsOnceCaptureWasLookedAt(harness)
+        XCTAssertEqual(calls.filter { $0 == "resume" }.count, 1, "capture was not looked at once the take had started: \(calls)")
+        XCTAssertEqual(harness.model.punchIn?.isRecording, true)
+    }
+
     // MARK: - The Player
 
     /// The phone's player asks the audio session before each play: allowed,

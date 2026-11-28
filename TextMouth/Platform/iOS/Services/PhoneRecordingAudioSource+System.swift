@@ -151,13 +151,19 @@ final class PhoneInputEngine: PhoneRecordingEngine {
 extension PhoneRecordingAudioSource {
     /// The app's source: the system's audio session, a new audio engine for
     /// each start, and the Record screen told when an engine stops itself
-    /// over a change of the audio hardware (`RecordingWindowController`).
+    /// over a change of the audio hardware (`RecordingWindowController`), and
+    /// the audio editor too, whose punch-ins record through a source of
+    /// their own (`PhoneAudioEditorHub.heard(_:)`). Each acts only on a take
+    /// of its own.
     static func system() -> PhoneRecordingAudioSource {
         PhoneRecordingAudioSource(
             session: PhoneSystemRecordingSession(),
             makeEngine: { PhoneInputEngine() },
             hardwareChanged: {
-                Task { @MainActor in RecordingWindowController.shared.heard(.engineConfigurationChanged) }
+                Task { @MainActor in
+                    RecordingWindowController.shared.heard(.engineConfigurationChanged)
+                    PhoneAudioEditorHub.shared.heard(.engineConfigurationChanged)
+                }
             }
         )
     }

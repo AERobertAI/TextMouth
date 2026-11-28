@@ -60,6 +60,10 @@ final class PhoneAudioSession {
     /// recording, after the reader's own policy: the Record screen's, which
     /// pauses and keeps its take (`PhoneRecordingEventPolicy`).
     var recordingEventHandler: (@MainActor (PhoneAudioEvent) -> Void)?
+    /// Hears the same events for the audio editor, whose punch-in holds the
+    /// session as the Record screen does (`PhoneAudioEditorHub.heard(_:)`):
+    /// a punch-in's take the system stops is ended and kept.
+    var punchInEventHandler: (@MainActor (PhoneAudioEvent) -> Void)?
     /// Sets the record-and-play category; the system's in the app.
     var recordingSession: any PhoneRecordingSessioning = PhoneSystemRecordingSession()
 
@@ -416,6 +420,7 @@ final class PhoneAudioSession {
         carryOut?(response)
         if isHeldForRecording {
             recordingEventHandler?(event)
+            punchInEventHandler?(event)
         }
     }
 

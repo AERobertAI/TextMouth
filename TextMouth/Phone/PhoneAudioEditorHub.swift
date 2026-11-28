@@ -220,6 +220,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// the recorder has started, or has not. The hold for recording stays
     /// through each, whatever becomes of the punch-in meanwhile.
     private var punchInsStarting = 0
+    /// Whether the audio hardware changed while a punch-in was starting, so
+    /// its capture is looked at once it has started.
+    private var hardwareChangedWhileStarting = false
     /// Ends the hold kept while the editor works.
     private var endHold: (@MainActor () -> Void)?
     /// Follows the open editor's save or export, for the system's task.
@@ -427,6 +430,12 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         Task {
             await model.togglePunchIn()
             punchInsStarting -= 1
+            // A change of hardware during the start may have stopped the
+            // capture that has now begun.
+            if punchInsStarting == 0, hardwareChangedWhileStarting {
+                hardwareChangedWhileStarting = false
+                await recoverCapture(of: model)
+            }
             // No take began, or it ended while the recorder was starting:
             // no microphone, the permission refused, or Clear Selection
             // during the count-in.
@@ -446,6 +455,70 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         guard holdsRecording, punchInsStarting == 0 else { return }
         holdsRecording = false
         endRecordingHold()
+    }
+
+    // MARK: - What the System Does to a Punch-In
+
+    /// The system did `event` to the phone's audio while the session is held
+    /// for recording, as the audio session heard it or the recorder's engine
+    /// reported. What becomes of a punch-in's take is the Record screen's
+    /// rule (`PhoneRecordingEventPolicy`, the user's answer 15 of November
+    /// 27, 2026: a call keeps the take), but for one thing: the editor has no
+    /// Resume, so where the Record screen pauses a take, a punch-in ends,
+    /// kept, and is in the audio.
+    ///
+    /// - A call, Siri, or the media services' reset: the take ends, kept.
+    /// - A device arriving or leaving, or the engine's own notice: capture
+    ///   is started again if the change stopped it, as choosing a Bluetooth
+    ///   microphone does a moment after the take began; a take whose
+    ///   microphone has gone, or whose capture can't start again, ends, kept.
+    /// - While the punch-in is starting, a change is acted on once it has
+    ///   started.
+    ///
+    /// Without this a take whose engine the system stopped would count as
+    /// recording, and hear nothing, until Stop.
+    func heard(_ event: PhoneAudioEvent) {
+        guard let model = screen?.model, let punch = model.punchIn else { return }
+        let service = model.recorder.service
+        let take: PhoneRecordingTake
+        switch service.state {
+        case .recording where punch.isRecording: take = .recording
+        case .paused where punch.isRecording: take = .paused
+        case .starting: take = .starting
+        default: take = .none
+        }
+        // The microphones are read anew: the catalog's own word of a change
+        // may come after the event.
+        model.refreshMicrophones()
+        let response = PhoneRecordingEventPolicy.response(
+            to: event,
+            take: take,
+            microphoneIsAvailable: model.chosenMicrophone != nil
+        )
+        switch response {
+        case .nothing, .sayInterruptionEnded:
+            break
+        case .pauseForInterruption, .pauseAndSayInterrupted, .pauseForLostMicrophone:
+            Task { await model.stopPunchIn() }
+        case .recoverCapture:
+            if take == .starting {
+                hardwareChangedWhileStarting = true
+            } else {
+                Task { await recoverCapture(of: model) }
+            }
+        }
+    }
+
+    /// Starts the capture of `model`'s punch-in again if the system stopped
+    /// it. A take whose capture can't start again is paused by the recorder,
+    /// and then ended here, kept, since the editor has no Resume.
+    private func recoverCapture(of model: AudioEditorModel) async {
+        let service = model.recorder.service
+        guard model.punchIn?.isRecording == true, service.state == .recording else { return }
+        await service.recoverCapture()
+        if service.state == .paused {
+            await model.stopPunchIn()
+        }
     }
 
     /// The editor began or ended an edit, a save, or an export: the app is
