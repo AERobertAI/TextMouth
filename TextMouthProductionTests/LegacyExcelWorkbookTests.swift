@@ -461,6 +461,50 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         XCTAssertEqual(workbook.sheets.map(\.rows.count), [1, 0])
     }
 
+    func testSheetsThatAllRunIntoTheSameCellsDoNotEachReadThemWhole() throws {
+        // Forty sheets, each beginning at a BOF record of its own that is
+        // followed by a record that jumps over the other sheets' beginnings,
+        // so that every sheet goes on into the same 200 cells: read by each
+        // sheet, a thousand sheets would cost a thousand times the file.
+        let sheetCount = 40
+        let cellCount = 200
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = (0..<sheetCount).map { BIFFWorkbookBuilder.Sheet(name: "Sheet \($0)") }
+        let built = builder.stream()
+        let beginning = BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0010)
+        // A beginning and the 4-byte header of its jump.
+        let pairLength = beginning.count + 4
+        var added: [UInt8] = []
+        for position in 0..<sheetCount {
+            added += beginning
+            // A record no reader knows, as long as the beginnings after it.
+            added += LegacyOfficeBytes.u16(0x0FFF) + LegacyOfficeBytes.u16((sheetCount - 1 - position) * pairLength)
+        }
+        var cellBytes = 0
+        for row in 0..<cellCount {
+            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(row), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.double(Double(row))
+            ))
+            cellBytes += cell.count
+            added += cell
+        }
+        added += BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream)
+        var stream = Data(built.bytes + added)
+        for (position, boundSheet) in built.layout.boundSheetOffsets.enumerated() {
+            stream = stream.patched(at: boundSheet + 4, to: built.bytes.count + position * pairLength)
+        }
+
+        let workbook = try LegacyExcelWorkbook.read(BIFFWorkbookBuilder.file(holding: stream.map { $0 }, named: "Workbook"))
+        XCTAssertEqual(workbook.sheets.count, sheetCount)
+        XCTAssertEqual(workbook.sheets.first?.rows.count, cellCount, "the first sheet is read whole")
+        // The sheets together walk no more than twice the stream.
+        let cellsRead = workbook.sheets.map(\.rows.count).reduce(0, +)
+        XCTAssertLessThanOrEqual(cellsRead * (cellBytes / cellCount), 2 * stream.count)
+        XCTAssertLessThan(cellsRead, sheetCount * cellCount / 4)
+        // The sheets the allowance did not reach are empty, and say they were cut.
+        XCTAssertTrue(workbook.sheets.suffix(sheetCount / 2).allSatisfy { $0.rows.isEmpty && $0.isCutShort })
+    }
+
     func testASharedStringCountThatClaimsBillionsReadsTheStringsThereAre() throws {
         let built = builder(cells: [(0, 0, .text("one")), (0, 1, .text("two"))]).stream()
         // The SST record follows the one BOUNDSHEET record; its counts are its first eight bytes.

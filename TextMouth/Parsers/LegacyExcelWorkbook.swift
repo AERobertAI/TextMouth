@@ -164,8 +164,9 @@ extension LegacyExcelWorkbook {
 /// Reads a Workbook stream's records: the globals when it is made, then one
 /// sheet at a time when asked, so a caller that writes each sheet as it comes
 /// never holds more than one sheet's values. The stream is untrusted: every
-/// record is held to the stream's length, every index to its table, and each
-/// sheet's values to `maximumCells`.
+/// record is held to the stream's length, every index to its table, each
+/// sheet's values to `maximumCells`, and the records all the sheets walk to
+/// twice the stream's length (`sheetBytesLeft`).
 struct LegacyExcelWorkbookReader {
     /// The stream's records; decrypted, once, when the workbook is encrypted
     /// with Excel's own password (`LegacyExcelEncryption`).
@@ -195,6 +196,18 @@ struct LegacyExcelWorkbookReader {
     private var boundSheetCount = 0
     /// How many values are kept so far from the sheet being read.
     private var cellCount = 0
+    /// How many bytes of records the sheets may still walk, all together.
+    ///
+    /// A real file's sheets each have records of their own, so together
+    /// they are shorter than the stream. A hostile file's thousand sheets
+    /// can begin at a thousand places (a BOF record each, then a record
+    /// that jumps over the others) and all run into the same cells, each
+    /// reading them again: a thousand times the work for one file. The
+    /// sheets together may walk twice the stream's length, which also lets
+    /// a real file with one sheet's end missing be read; the sheet that
+    /// would pass it ends there, marked cut short, and those after it are
+    /// empty and marked too.
+    private var sheetBytesLeft: Int
     /// How many records were read since the last ask about cancellation.
     private var recordsSinceCheck = 0
 
@@ -235,6 +248,7 @@ struct LegacyExcelWorkbookReader {
         }
         let stream = BIFFRecordStream(bytes: OLEBytes(streamData))
         self.stream = stream
+        sheetBytesLeft = 2 * stream.bytes.count
         self.maximumCells = maximumCells
         self.checkCancellation = checkCancellation
         guard let first = try stream.record(at: 0), first.type == BIFFRecordType.beginningOfSubstream, first.length >= 4 else {
@@ -412,6 +426,13 @@ struct LegacyExcelWorkbookReader {
 
         records: while let record = try stream.record(at: offset) {
             try countRecord()
+            // The record's header and data, against what the sheets may walk.
+            let walked = 4 + record.length
+            guard walked <= sheetBytesLeft else {
+                sheet.isCutShort = true
+                break records
+            }
+            sheetBytesLeft -= walked
             offset = record.nextOffset
             let bytes = stream.bytes
             let start = record.dataOffset
