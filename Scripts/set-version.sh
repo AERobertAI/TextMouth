@@ -18,7 +18,17 @@
 # Usage: Scripts/set-version.sh --patch
 #        Scripts/set-version.sh --minor
 #        Scripts/set-version.sh <version>
+#        Scripts/set-version.sh --hotfix <letter>
 #        Scripts/set-version.sh --selftest
+#
+# --hotfix <letter> (A to Z) marks a build of an installed release's commit
+# with one urgent fix as that release's hotfix: it sets TEXTMOUTH_VERSION_SUFFIX
+# in project.yml to the letter and leaves MARKETING_VERSION alone, so that
+# 0.6.0 built with the letter A is "0.6.0A" in the About and Settings version,
+# the logs, and the sync and feed identities (AppVersion). The letter cannot
+# ride in MARKETING_VERSION: Apple requires CFBundleShortVersionString to be up
+# to three period-separated integers. Every other change of version here
+# clears the letter, since the next normal version drops it.
 #
 # --patch raises PATCH by one (0.2.0 to 0.2.1), and --minor raises MINOR by
 # one and sets PATCH to 0 (0.2.3 to 0.3.0). Neither changes MAJOR: release 1.0
@@ -79,6 +89,18 @@ readonly VERSION_KEY_RE='^[[:space:]]*MARKETING_VERSION:'
 # it, spaces and perhaps a comment. Part 6 is the comment inside part 5.
 readonly VERSION_LINE_RE='^([[:space:]]*MARKETING_VERSION:[[:space:]]*)("?)([0-9]+\.[0-9]+\.[0-9]+)("?)([[:space:]]*(#.*)?)$'
 
+# The hotfix letter's setting, TEXTMOUTH_VERSION_SUFFIX, as one line of
+# project.yml: its key, and the one form of the line this script reads and
+# writes. The value is always in double quotes, empty or one capital letter,
+# because an unquoted empty value is YAML's null. Its parts are: 1 the text
+# before the letter, 2 the letter (or nothing), 3 the closing quote and what
+# follows it (spaces and perhaps a comment).
+readonly SUFFIX_KEY_RE='^[[:space:]]*TEXTMOUTH_VERSION_SUFFIX:'
+readonly SUFFIX_LINE_RE='^([[:space:]]*TEXTMOUTH_VERSION_SUFFIX:[[:space:]]*")([A-Z]?)("[[:space:]]*(#.*)?)$'
+
+# A hotfix letter: one capital letter, A to Z.
+readonly HOTFIX_LETTER_RE='^[A-Z]$'
+
 # A version this script writes: three whole numbers joined by dots, a number
 # being 0 or digits that do not begin with 0, so that 0.2.01 cannot be written
 # (it would equal 0.2.1, which the script would then refuse as no later).
@@ -114,6 +136,7 @@ usage() {
   echo "usage: Scripts/set-version.sh <version>   (for example 0.2.0, or: make set-version VERSION=0.2.0)"
   echo "       Scripts/set-version.sh --patch     (0.2.0 to 0.2.1, or: make bump-patch)"
   echo "       Scripts/set-version.sh --minor     (0.2.3 to 0.3.0, or: make bump-minor)"
+  echo "       Scripts/set-version.sh --hotfix A  (a hotfix letter, A to Z: 0.6.0 is built as 0.6.0A, or: make set-version HOTFIX=A)"
   echo "       Scripts/set-version.sh --selftest"
 }
 
@@ -273,34 +296,66 @@ project_version() {
   read_current_version "$PROJECT_YML"
 }
 
-# version_line_with <line> <version>: prints <line> with its version replaced
-# by <version> when it is the MARKETING_VERSION line, and as it was
-# otherwise. It prints no newline.
-version_line_with() {
-  local line=$1 version=$2
-  if is_version_line "$line"; then
+# read_current_suffix <file>: prints the hotfix letter that <file> sets as
+# TEXTMOUTH_VERSION_SUFFIX (nothing, for none). It fails, saying why on
+# standard error, unless the file sets it on exactly one line, in the form this
+# script can also write (SUFFIX_LINE_RE).
+read_current_suffix() {
+  local file=$1 line count=0 first=""
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ $SUFFIX_KEY_RE ]]; then
+      count=$(( count + 1 ))
+      if [[ -z $first ]]; then
+        first=$line
+      fi
+    fi
+  done < "$file"
+
+  if (( count != 1 )); then
+    complain "$file sets TEXTMOUTH_VERSION_SUFFIX on $count lines, and this script needs exactly one"
+    return 1
+  fi
+  if [[ ! $first =~ $SUFFIX_LINE_RE ]]; then
+    complain "the TEXTMOUTH_VERSION_SUFFIX line of $file is not a quoted capital letter or \"\": $first"
+    return 1
+  fi
+  printf '%s\n' "${BASH_REMATCH[2]}"
+}
+
+# project_line_with <line> <version> <suffix>: prints <line> changed as the
+# run asks, and as it was otherwise. It prints no newline. The
+# MARKETING_VERSION line takes <version>, unless <version> is empty (a hotfix
+# leaves the version alone). The TEXTMOUTH_VERSION_SUFFIX line, when there
+# is one, takes <suffix>: the hotfix's letter, or nothing, which is how every
+# normal change of version clears a hotfix's letter.
+project_line_with() {
+  local line=$1 version=$2 suffix=$3
+  if [[ -n $version ]] && is_version_line "$line"; then
     # Keep the text before the value, its quotes, and what follows it.
     printf '%s%s%s%s%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$version" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}"
+  elif [[ $line =~ $SUFFIX_LINE_RE ]]; then
+    printf '%s%s%s' "${BASH_REMATCH[1]}" "$suffix" "${BASH_REMATCH[3]}"
   else
     printf '%s' "$line"
   fi
 }
 
-# write_version <input> <output> <version>: writes to <output> a copy of the
-# file <input> in which MARKETING_VERSION is <version>. Every other byte is
-# copied as it was, including a last line that has no newline.
-write_version() {
-  local input=$1 output=$2 version=$3 line
+# write_project <input> <output> <version> <suffix>: writes to <output> a copy
+# of the file <input> in which MARKETING_VERSION is <version> (when given) and
+# TEXTMOUTH_VERSION_SUFFIX is <suffix> (when the file has the line). Every
+# other byte is copied as it was, including a last line that has no newline.
+write_project() {
+  local input=$1 output=$2 version=$3 suffix=$4 line
   {
     while IFS= read -r line; do
-      version_line_with "$line" "$version"
+      project_line_with "$line" "$version" "$suffix"
       printf '\n'
     done
     # The loop ends when read fails. At the end of a file that ends with a
     # newline, $line is then empty; if the last line has no newline, $line
     # holds its text, which still needs writing, without a newline.
     if [[ -n $line ]]; then
-      version_line_with "$line" "$version"
+      project_line_with "$line" "$version" "$suffix"
     fi
   } < "$input" > "$output"
 }
@@ -323,7 +378,7 @@ regenerate_project() {
 # one in project.yml, rewrites that one setting, regenerates the project, and
 # says what is left to do by hand (commit it, and add the changelog section).
 set_version() {
-  local version=$1 current written
+  local version=$1 current
 
   # The new version must be of the right form.
   if [[ -z $version ]]; then
@@ -342,12 +397,32 @@ set_version() {
     die 1 "$version is not later than the current version, $current"
   fi
 
+  say "Old version: $current"
+  say "New version: $version"
+  # A new version drops a hotfix's letter: the letter names a build of the
+  # old version's commit alone.
+  apply_project_change "$version" "" "$version" "$current"
+  say "Also add a dated section for $version to the top of $CHANGELOG_PAGE, one plain sentence per change."
+}
+
+# apply_project_change <version> <suffix> <expected version> <current>: the
+# part of a run that changes the files. It rewrites project.yml with <version>
+# (empty to leave it) and <suffix>, regenerates the project, and puts
+# project.yml back if xcodegen fails. <expected version> is the version the
+# new file must read back as, and <current> the one the old file has, for
+# the messages. It exits, saying why, when it cannot go on, and prints the
+# last line of the report when it succeeds.
+apply_project_change() {
+  local version=$1 suffix=$2 expected=$3 current=$4 written
+
   # xcodegen is needed after the change, so check for it before making one.
   command -v xcodegen >/dev/null 2>&1 ||
     die 1 "xcodegen is not installed (brew install xcodegen), and the project must be regenerated, so nothing was changed"
-
-  say "Old version: $current"
-  say "New version: $version"
+  # A project.yml that sets the hotfix letter must set it in the form this
+  # script writes, so that a run never leaves a letter it could not clear.
+  if grep -Eq "$SUFFIX_KEY_RE" "$PROJECT_YML"; then
+    read_current_suffix "$PROJECT_YML" >/dev/null || exit 1
+  fi
 
   # Write the new project.yml beside the old one, with the old one's mode (a
   # temporary file is private), check it, and move it into place in one step.
@@ -358,11 +433,11 @@ set_version() {
   cp -p "$PROJECT_YML" "$BACKUP_FILE" || die 1 "could not copy project.yml to $BACKUP_FILE"
   NEW_FILE=$(mktemp "$PROJECT_YML.XXXXXX") || die 1 "could not make a temporary file beside project.yml"
   cp -p "$PROJECT_YML" "$NEW_FILE" || die 1 "could not copy project.yml to $NEW_FILE"
-  write_version "$PROJECT_YML" "$NEW_FILE" "$version" || die 1 "could not write $NEW_FILE"
+  write_project "$PROJECT_YML" "$NEW_FILE" "$version" "$suffix" || die 1 "could not write $NEW_FILE"
   # The copy must read back as the new version and have as many lines as the
-  # old file: only the value of that one line has changed.
+  # old file: only the value of the one or two lines has changed.
   written=$(read_current_version "$NEW_FILE") || exit 1
-  if [[ $written != "$version" ]] || (( $(wc -l < "$NEW_FILE") != $(wc -l < "$PROJECT_YML") )); then
+  if [[ $written != "$expected" ]] || (( $(wc -l < "$NEW_FILE") != $(wc -l < "$PROJECT_YML") )); then
     die 1 "the rewritten project.yml was not as expected, so nothing was changed"
   fi
   mv "$NEW_FILE" "$PROJECT_YML" || die 1 "could not replace project.yml"
@@ -382,7 +457,33 @@ set_version() {
     exit 1
   fi
   say "Done. Nothing is committed: commit project.yml with the regenerated TextMouth.xcodeproj."
-  say "Also add a dated section for $version to the top of $CHANGELOG_PAGE, one plain sentence per change."
+}
+
+# set_hotfix <letter>: marks the build a hotfix: it sets TEXTMOUTH_VERSION_SUFFIX
+# to <letter> (A to Z) and leaves MARKETING_VERSION as it is, so that a build
+# of release 0.6.0's commit with one fix is "0.6.0A" to people and logs
+# (AppVersion in TextMouth/App/BuildIdentity.swift). Apple requires
+# CFBundleShortVersionString, which MARKETING_VERSION fills, to be up to three
+# period-separated integers, so the letter cannot go there.
+set_hotfix() {
+  local letter=$1 current old
+
+  if [[ ! $letter =~ $HOTFIX_LETTER_RE ]]; then
+    die 2 "'$letter' is not a hotfix letter: one capital letter, A to Z. For example: Scripts/set-version.sh --hotfix A"
+  fi
+  if [[ ! -f $PROJECT_YML ]]; then
+    die 1 "there is no project.yml at $PROJECT_YML"
+  fi
+  current=$(project_version) || exit 1
+  old=$(read_current_suffix "$PROJECT_YML") || exit 1
+  if [[ $old == "$letter" ]]; then
+    die 1 "$current$letter is already the current version"
+  fi
+
+  say "Old version: $current$old"
+  say "New version: $current$letter"
+  apply_project_change "" "$letter" "$current" "$current$old"
+  say "Also add a dated section for $current$letter to the top of $CHANGELOG_PAGE, one plain sentence per change."
 }
 
 # bump_version <function>: raises the version in project.yml by one step. The
@@ -1034,6 +1135,115 @@ bump_cases() {
   end_case
 }
 
+# suffix_line <letter or nothing>: prints the made-up fixtures' hotfix letter
+# line, in the form project.yml has it.
+suffix_line() {
+  printf '        TEXTMOUTH_VERSION_SUFFIX: "%s"\n' "$1"
+}
+
+# hotfix_cases: --hotfix <letter> sets the letter and leaves the version, a
+# bad letter or a project.yml without the setting is refused untouched, and
+# every normal change of version clears the letter.
+hotfix_cases() {
+  local zero base lettered
+  zero="$(version_line 0.9.0)"$'\n'"$(suffix_line "")"
+  lettered="$(version_line 0.9.0)"$'\n'"$(suffix_line A)"
+
+  begin_case "--hotfix A sets the letter and leaves the version" "$(fixture_path hot-from "$zero")"
+  run_script -- --hotfix A
+  expect_status 0
+  expect_report "Old version: 0.9.0"
+  expect_report "New version: 0.9.0A"
+  expect_report "Also add a dated section for 0.9.0A to the top of docs/user/changelog.md"
+  expect_project "$(fixture_path hot-to "$lettered")"
+  expect_calls 1
+  expect_call "cwd=$sandbox args=generate"
+  end_case
+
+  begin_case "--hotfix B replaces A, saying so" "$(fixture_path hot-ab "$lettered")"
+  run_script -- --hotfix B
+  expect_status 0
+  expect_report "Old version: 0.9.0A"
+  expect_report "New version: 0.9.0B"
+  expect_project "$(fixture_path hot-b "$(version_line 0.9.0)"$'\n'"$(suffix_line B)")"
+  end_case
+
+  begin_case "--hotfix keeps CR LF line ends" "$(fixture_path hot-crlf "$zero" crlf)"
+  run_script -- --hotfix Z
+  expect_status 0
+  expect_project "$(fixture_path hot-crlf-z "$(version_line 0.9.0)"$'\n'"$(suffix_line Z)" crlf)"
+  end_case
+
+  begin_case "--hotfix A is refused when A is already set" "$(fixture_path hot-same2 "$lettered")"
+  run_script -- --hotfix A
+  expect_status 1
+  expect_report "0.9.0A is already the current version"
+  expect_unchanged
+  expect_calls 0
+  end_case
+
+  local letter
+  for letter in a AB 1 ""; do
+    begin_case "--hotfix '$letter' is refused as no letter from A to Z" "$(fixture_path hot-bad "$zero")"
+    run_script -- --hotfix "$letter"
+    expect_status 2
+    expect_report "is not a hotfix letter"
+    expect_unchanged
+    expect_calls 0
+    end_case
+  done
+
+  begin_case "--hotfix is refused when project.yml has no hotfix letter setting" \
+    "$(fixture_path hot-none "$(version_line 0.9.0)")"
+  run_script -- --hotfix A
+  expect_status 1
+  expect_report "sets TEXTMOUTH_VERSION_SUFFIX on 0 lines"
+  expect_unchanged
+  expect_calls 0
+  end_case
+
+  begin_case "--hotfix is refused when the hotfix letter setting is not quoted" \
+    "$(fixture_path hot-unquoted "$(version_line 0.9.0)"$'\n''        TEXTMOUTH_VERSION_SUFFIX: A')"
+  run_script -- --hotfix B
+  expect_status 1
+  expect_report "is not a quoted capital letter"
+  expect_unchanged
+  expect_calls 0
+  end_case
+
+  begin_case "--hotfix puts project.yml back when xcodegen fails" "$(fixture_path hot-xfail "$zero")"
+  run_script STUB_STATUS=1 -- --hotfix A
+  expect_status 1
+  expect_report "xcodegen failed, so project.yml is back at version 0.9.0"
+  expect_unchanged
+  expect_calls 1
+  end_case
+
+  # A normal change of version drops the letter, whichever way it is made.
+  raise_case "--patch clears the hotfix letter" "$(fixture_path hot-patch "$lettered")" 0.9.1 \
+    "$(fixture_path hot-patch-to "$(version_line 0.9.1)"$'\n'"$(suffix_line "")")" --patch
+  raise_case "--minor clears the hotfix letter" "$(fixture_path hot-minor "$lettered")" 0.10.0 \
+    "$(fixture_path hot-minor-to "$(version_line 0.10.0)"$'\n'"$(suffix_line "")")" --minor
+  raise_case "a version typed by hand clears the hotfix letter" "$(fixture_path hot-hand "$lettered")" 1.0.0 \
+    "$(fixture_path hot-hand-to "$(version_line 1.0.0)"$'\n'"$(suffix_line "")")"
+
+  # A project.yml without the setting still takes a normal version, as every
+  # fixture of the earlier cases shows; and the real one, which has the
+  # setting, takes a letter on that one line.
+  base="$WORK/hotfix-real-expected.yml"
+  sed -E 's/^([[:space:]]*TEXTMOUTH_VERSION_SUFFIX:[[:space:]]*")("[[:space:]]*(#.*)?)$/\1A\2/' \
+    "$ROOT/project.yml" > "$base"
+  begin_case "--hotfix A changes only the letter's line in a copy of the real project.yml" "$ROOT/project.yml"
+  if cmp -s "$base" "$ROOT/project.yml"; then
+    problem "the real project.yml has no empty TEXTMOUTH_VERSION_SUFFIX line to set"
+  fi
+  run_script -- --hotfix A
+  expect_status 0
+  expect_project "$base"
+  expect_calls 1
+  end_case
+}
+
 # absent_project_cases: with no project.yml to read, a version typed by hand
 # and each bump are refused, saying so, with nothing run and nothing left
 # behind.
@@ -1083,6 +1293,8 @@ makefile_cases() {
 
   make_case "make -n set-version VERSION=0.2.0 runs the script with that version" \
     'Scripts/set-version.sh "0.2.0"' -n set-version VERSION=0.2.0
+  make_case "make -n set-version HOTFIX=A runs the script with --hotfix" \
+    'Scripts/set-version.sh --hotfix "A"' -n set-version HOTFIX=A
   make_case "make -n bump-patch runs the script with --patch" \
     "Scripts/set-version.sh --patch" -n bump-patch
   make_case "make -n bump-minor runs the script with --minor" \
@@ -1114,6 +1326,7 @@ selftest() {
   unreadable_cases
   xcodegen_cases
   bump_cases
+  hotfix_cases
   absent_project_cases
   makefile_cases
   printf '%d passed, %d failed\n' "$passed" "$failed"
@@ -1137,6 +1350,10 @@ main() {
   fi
   if [[ $# -eq 1 && $1 == --minor ]]; then
     bump_version next_minor_version
+    return
+  fi
+  if [[ $# -eq 2 && $1 == --hotfix ]]; then
+    set_hotfix "$2"
     return
   fi
   if [[ $# -ne 1 ]]; then
