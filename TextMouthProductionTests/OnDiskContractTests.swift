@@ -57,13 +57,17 @@ final class OnDiskContractTests: XCTestCase {
     /// the orchestrator raises the version's MINOR and the changelog cautions
     /// the user. "kfx" (FMT52, November 6, 2026) was added deliberately after
     /// it, for the same reason, and so were "picture" and "comic" (FMT34,
-    /// November 15, 2026), which 0.2.1 to 0.4.11 open without.
+    /// November 15, 2026), which 0.2.1 to 0.4.11 open without. "iworkPages",
+    /// "iworkKeynote", and "iworkNumbers" (November 28, 2026) were added
+    /// after those, for the same reason: 0.2.1 to 0.6.2 open a library that
+    /// holds one without it.
     func testEveryBookFormatIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             BookFormat.allCases.map(\.rawValue),
             [
                 "epub", "txt", "markdown", "html", "webarchive", "ssml", "docx", "rtf", "rtfd", "doc", "odt",
                 "wordml", "braille", "daisy", "pdf", "audio", "mobi", "kfx", "picture", "comic",
+                "iworkPages", "iworkKeynote", "iworkNumbers",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -598,6 +602,8 @@ final class OnDiskContractTests: XCTestCase {
         let withPages = [
             "epub", "html", "pdf", "docx", "daisy", "rtf", "rtfd", "doc", "odt", "wordml", "braille", "txt", "kfx", "mobi",
             "picture", "comic",
+            // A Keynote presentation's slides are its pages, from its first reading.
+            "iworkKeynote",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]
@@ -651,7 +657,8 @@ final class OnDiskContractTests: XCTestCase {
         )
         XCTAssertEqual(
             withoutPages,
-            ["markdown", "webarchive", "ssml", "audio"],
+            // Pages keeps no pages in its file, and a Numbers sheet is a heading.
+            ["markdown", "webarchive", "ssml", "audio", "iworkPages", "iworkNumbers"],
             Self.because("the formats without pages", forces)
         )
     }
