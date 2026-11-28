@@ -137,6 +137,11 @@ final class RecordingWindowModel: ObservableObject {
     /// Whether the interruption that paused the take was already said to be
     /// over, which is said once.
     private var saidInterruptionEnded = false
+    /// Whether an interruption that began while the take was starting is
+    /// still in force: set as it begins, and cleared when it ends or once
+    /// the take has started and was looked at
+    /// (`interruptionBeganWhileStarting()`).
+    private var interruptionInForceSinceStart = false
     /// Whether `recoverCapture()` is at work: a second call meanwhile only
     /// notes that the hardware changed again (`hardwareChangedAgain`).
     private var isRecoveringCapture = false
@@ -437,15 +442,19 @@ final class RecordingWindowModel: ObservableObject {
     /// answer 15 of November 27, 2026). A lost microphone is said at once.
     /// An interruption is shown at once and said when it ends
     /// (`interruptionEnded()`), since nothing can be heard during a call.
-    func pauseForSystem(_ reason: SystemPause) async {
-        guard service.state == .recording else { return }
+    ///
+    /// - Returns: whether it paused the take: false when no take was
+    ///   recording, or one was stopped meanwhile.
+    @discardableResult
+    func pauseForSystem(_ reason: SystemPause) async -> Bool {
+        guard service.state == .recording else { return false }
         // Set first, so the recorder's own "Paused." never replaces the reason.
         systemPause = reason
         saidInterruptionEnded = false
         await service.pause()
         guard service.state == .paused else {
             systemPause = nil
-            return
+            return false
         }
         let kept = service.elapsed
         switch reason {
@@ -454,6 +463,57 @@ final class RecordingWindowModel: ObservableObject {
         case .lostMicrophone:
             tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept))
         }
+        return true
+    }
+
+    /// Pauses the take for an interruption that has no end to wait for, as
+    /// a reset of the system's media services, and says so at once.
+    func pauseForInterruptionWithoutEnd() async {
+        guard await pauseForSystem(.interruption) else { return }
+        interruptionEnded()
+    }
+
+    /// An interruption began while the take was starting, as a call or Siri
+    /// can in the second or two a start takes. It is noted at once; once the
+    /// take has started, a take whose interruption is still in force is
+    /// paused and kept, as a call pauses one, since its capture is stopped
+    /// and it would otherwise count as recording and hold nothing. A take
+    /// whose interruption ended meanwhile goes on: that end had its capture
+    /// looked at (`interruptionEndedUnderATake()`).
+    /// - Returns: the work that waits for the start, for a test to await.
+    @discardableResult
+    func interruptionBeganWhileStarting() -> Task<Void, Never> {
+        // Noted before any wait, so an end heard later always finds it.
+        interruptionInForceSinceStart = true
+        return Task {
+            await startSettled()
+            guard interruptionInForceSinceStart else { return }
+            interruptionInForceSinceStart = false
+            // Does nothing when the start failed: there is no take to keep.
+            await pauseForSystem(.interruption)
+        }
+    }
+
+    /// An interruption ended under a take that is starting or counts as
+    /// recording, as one that began while the take started does: it no
+    /// longer pauses the take, and capture, which it may have stopped, is
+    /// started again once the take has started (`recoverCapture()`).
+    /// - Returns: the recovery, for a test to await.
+    @discardableResult
+    func interruptionEndedUnderATake() -> Task<Void, Never> {
+        interruptionInForceSinceStart = false
+        return Task { await recoverCapture() }
+    }
+
+    /// The system's media services were reset while the take was starting.
+    /// Once it has started, a take whose capture stopped with them is paused
+    /// and kept, and that is said at once, as a reset under a recording take
+    /// is (`pauseForInterruptionWithoutEnd()`). A take whose capture was
+    /// built after the reset, and runs, goes on.
+    func mediaServicesResetWhileStarting() async {
+        await startSettled()
+        guard service.state == .recording, !(await service.isCapturing) else { return }
+        await pauseForInterruptionWithoutEnd()
     }
 
     /// The interruption that paused the take is over: says what happened and

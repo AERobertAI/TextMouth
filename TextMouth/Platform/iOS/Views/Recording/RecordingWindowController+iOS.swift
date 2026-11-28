@@ -317,16 +317,19 @@ final class RecordingWindowController: ObservableObject {
         case .pauseForInterruption:
             Task { await model.pauseForSystem(.interruption) }
         case .pauseAndSayInterrupted:
-            Task {
-                await model.pauseForSystem(.interruption)
-                model.interruptionEnded()
-            }
+            Task { await model.pauseForInterruptionWithoutEnd() }
         case .sayInterruptionEnded:
             model.interruptionEnded()
         case .pauseForLostMicrophone:
             Task { await model.pauseForSystem(.lostMicrophone) }
         case .recoverCapture:
             Task { await model.recoverCapture() }
+        case .pauseOnceStartedIfStillInterrupted:
+            model.interruptionBeganWhileStarting()
+        case .pauseOnceStartedIfCaptureStopped:
+            Task { await model.mediaServicesResetWhileStarting() }
+        case .recoverAfterInterruption:
+            model.interruptionEndedUnderATake()
         }
     }
 

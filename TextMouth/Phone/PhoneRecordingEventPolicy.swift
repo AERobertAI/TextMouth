@@ -33,6 +33,20 @@ enum PhoneRecordingResponse: Equatable, Sendable {
     /// under one still starting: capture is started again if the change
     /// stopped it, once the take has started.
     case recoverCapture
+    /// An interruption began while the take was starting: once the take has
+    /// started, it is paused and kept, as a call pauses one, if the
+    /// interruption is still in force; one whose interruption ended
+    /// meanwhile goes on (`recoverAfterInterruption`).
+    case pauseOnceStartedIfStillInterrupted
+    /// The system's media services were reset while the take was starting:
+    /// once the take has started, it is paused and kept, and that is said at
+    /// once, if its capture stopped with them; one whose capture runs goes on.
+    case pauseOnceStartedIfCaptureStopped
+    /// An interruption ended under a take that is starting or counts as
+    /// recording, as one that began while the take started can: it no longer
+    /// pauses the take, and capture, which it may have stopped, is started
+    /// again once the take has started.
+    case recoverAfterInterruption
 }
 
 /// Decides, for each thing the system does to the iPhone's audio while the
@@ -62,15 +76,32 @@ enum PhoneRecordingEventPolicy {
     ) -> PhoneRecordingResponse {
         switch event {
         case .interruptionBegan(let becauseRouteDisconnected):
-            guard take == .recording else { return .nothing }
             // An interruption for a route that went away has no call to end
-            // it: it is the microphone leaving, and is said as that.
-            return becauseRouteDisconnected && !microphoneIsAvailable ? .pauseForLostMicrophone : .pauseForInterruption
+            // it: it is the microphone leaving, and is said as that, or, for
+            // a take still starting, looked at as any change of hardware is.
+            let microphoneLeft = becauseRouteDisconnected && !microphoneIsAvailable
+            switch take {
+            case .recording:
+                return microphoneLeft ? .pauseForLostMicrophone : .pauseForInterruption
+            case .starting:
+                // Capture may stop under a take that has not yet started:
+                // dropped, the interruption would leave a take that counts as
+                // recording and holds nothing.
+                return microphoneLeft ? .recoverCapture : .pauseOnceStartedIfStillInterrupted
+            case .paused, .none:
+                return .nothing
+            }
 
         case .interruptionEnded:
             // Never a resume, whatever the system suggests: only the
-            // listener resumes a take.
-            return take == .paused ? .sayInterruptionEnded : .nothing
+            // listener resumes a take. A take that never paused for the
+            // interruption, as one starting when it began, has capture
+            // looked at instead, since the interruption may have stopped it.
+            switch take {
+            case .paused: return .sayInterruptionEnded
+            case .starting, .recording: return .recoverAfterInterruption
+            case .none: return .nothing
+            }
 
         case .routeChanged(let reason):
             switch reason {
@@ -90,8 +121,14 @@ enum PhoneRecordingEventPolicy {
 
         case .mediaServicesReset:
             // Every audio object is dead, and no end will follow: the take
-            // is paused, said at once, and Resume builds capture anew.
-            return take == .recording ? .pauseAndSayInterrupted : .nothing
+            // is paused, said at once, and Resume builds capture anew. A take
+            // still starting may have built its capture after the reset, and
+            // is paused only if that capture stopped.
+            switch take {
+            case .recording: return .pauseAndSayInterrupted
+            case .starting: return .pauseOnceStartedIfCaptureStopped
+            case .paused, .none: return .nothing
+            }
         }
     }
 

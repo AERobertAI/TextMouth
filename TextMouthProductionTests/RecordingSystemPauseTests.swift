@@ -309,6 +309,100 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(after, ["start", "resume"], "the change of hardware was dropped")
     }
 
+    /// A model over `backend` recording, whose start `backend` holds: returns
+    /// the model, the work of its Record, and what it said, once the start
+    /// is held, with the take still starting.
+    private func startHeld(
+        _ backend: HeldStartBackend
+    ) async throws -> (model: RecordingWindowModel, recording: Task<Void, Never>, said: SentenceLog) {
+        let said = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: said)
+        let recording = Task { await model.record() }
+        var isHeld = false
+        for _ in 0..<500 where !isHeld {
+            isHeld = await backend.isHeld
+            if !isHeld { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        XCTAssertTrue(isHeld, "the take never began to start")
+        XCTAssertEqual(model.service.state, .starting)
+        return (model, recording, said)
+    }
+
+    /// An interruption that begins while a take is starting, and is still
+    /// in force once it has started, pauses the take and keeps it, as a call
+    /// does: shown at once, said when the interruption ends. Before, it was
+    /// dropped, and the take counted as recording over stopped capture.
+    func testAnInterruptionWhileATakeStartsPausesItOnceStarted() async throws {
+        let backend = HeldStartBackend()
+        let (model, recording, said) = try await startHeld(backend)
+
+        let waiting = model.interruptionBeganWhileStarting()
+        try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(model.service.state, .starting, "the take was acted on before it had started")
+
+        await backend.release()
+        await recording.value
+        await waiting.value
+        XCTAssertEqual(model.service.state, .paused, "a take interrupted while it started still counts as recording")
+        let kept = RecordingWording.pausedByInterruption(kept: model.service.elapsed)
+        XCTAssertEqual(model.status, kept)
+        XCTAssertFalse(said.sentences.contains(kept), "said during the call")
+        let calls = await backend.calls
+        XCTAssertEqual(calls, ["start", "pause"])
+
+        model.interruptionEnded()
+        XCTAssertEqual(said.sentences.filter { $0 == kept }.count, 1, "the interruption's end was not said once")
+        XCTAssertEqual(model.service.state, .paused, "the take resumed by itself")
+    }
+
+    /// An interruption that begins and ends while a take is starting leaves
+    /// the working take recording: it is not paused, and its capture is
+    /// started again in case the interruption stopped it.
+    func testAnInterruptionThatEndsWhileATakeStartsLeavesItRecording() async throws {
+        let backend = HeldStartBackend()
+        let (model, recording, said) = try await startHeld(backend)
+
+        let waiting = model.interruptionBeganWhileStarting()
+        let ended = model.interruptionEndedUnderATake()
+        await backend.release()
+        await recording.value
+        await waiting.value
+        await ended.value
+
+        XCTAssertEqual(model.service.state, .recording, "a working take was paused for an interruption that was over")
+        let calls = await backend.calls
+        XCTAssertEqual(calls, ["start", "resume"])
+        XCTAssertFalse(said.sentences.contains { $0.contains("interrupted") || $0.contains("was disconnected") })
+    }
+
+    /// A reset of the media services while a take is starting pauses it
+    /// once started, and says so at once, when its capture stopped with
+    /// them; a take whose capture runs, built after the reset, goes on.
+    func testAResetWhileATakeStartsPausesItOnlyWhenCaptureStopped() async throws {
+        for captureStops in [true, false] {
+            let backend = HeldStartBackend()
+            let (model, recording, said) = try await startHeld(backend)
+
+            let reset = Task { await model.mediaServicesResetWhileStarting() }
+            if captureStops {
+                await backend.stopCapturing()
+            }
+            await backend.release()
+            await recording.value
+            await reset.value
+
+            let kept = RecordingWording.pausedByInterruption(kept: model.service.elapsed)
+            if captureStops {
+                XCTAssertEqual(model.service.state, .paused, "a take over capture the reset stopped still counts as recording")
+                XCTAssertEqual(model.status, kept)
+                XCTAssertEqual(said.sentences.last, kept, "no end follows a reset, so it is said at once")
+            } else {
+                XCTAssertEqual(model.service.state, .recording, "a working take was paused")
+                XCTAssertFalse(said.sentences.contains(kept))
+            }
+        }
+    }
+
     /// A model over `backend` with one microphone, saying what it announces
     /// into `announcements`.
     private func makeModel(backend: any RecordingCaptureBackend, announcements: SentenceLog) throws -> RecordingWindowModel {

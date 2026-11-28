@@ -39,12 +39,14 @@ final class PhoneRecordingEventPolicyTests: XCTestCase {
     }
 
     /// The end of an interruption never resumes a take, whether or not the
-    /// system suggests it: it is only said, for a take that is paused.
+    /// system suggests it: it is only said, for a take that is paused. A
+    /// take that never paused for it, as one starting when it began, has
+    /// capture looked at, which starts again only capture that stopped.
     func testTheEndOfAnInterruptionNeverResumes() {
         for shouldResume in [true, false] {
             let ended = PhoneAudioEvent.interruptionEnded(shouldResume: shouldResume)
             XCTAssertEqual(response(to: ended, take: .paused), .sayInterruptionEnded)
-            XCTAssertEqual(response(to: ended, take: .recording), .nothing)
+            XCTAssertEqual(response(to: ended, take: .recording), .recoverAfterInterruption)
             XCTAssertEqual(response(to: ended, take: .none), .nothing)
         }
     }
@@ -88,19 +90,42 @@ final class PhoneRecordingEventPolicyTests: XCTestCase {
 
     /// A change of hardware while a take is still starting has capture
     /// looked at once it has started, whichever microphone is there: the
-    /// engine can stop itself in that moment. Nothing else the system does
-    /// touches a take that is starting.
+    /// engine can stop itself in that moment. The screen's own change of
+    /// category touches nothing.
     func testAChangeOfHardwareWhileATakeStartsIsLookedAtOnceItHasStarted() {
         for microphone in [true, false] {
             XCTAssertEqual(response(to: .engineConfigurationChanged, take: .starting, microphone: microphone), .recoverCapture)
             XCTAssertEqual(response(to: .routeChanged(.newDeviceAvailable), take: .starting, microphone: microphone), .recoverCapture)
             XCTAssertEqual(response(to: .routeChanged(.oldDeviceUnavailable), take: .starting, microphone: microphone), .recoverCapture)
             XCTAssertEqual(response(to: .routeChanged(.categoryChange), take: .starting, microphone: microphone), .nothing)
-            XCTAssertEqual(response(to: .interruptionBegan(becauseRouteDisconnected: false), take: .starting, microphone: microphone), .nothing)
-            XCTAssertEqual(response(to: .interruptionEnded(shouldResume: true), take: .starting, microphone: microphone), .nothing)
-            XCTAssertEqual(response(to: .mediaServicesReset, take: .starting, microphone: microphone), .nothing)
         }
         XCTAssertEqual(PhoneRecordingTake.allCases.count, 4, "a new state of a take needs its answers here")
+    }
+
+    /// An interruption or a reset of the media services that comes while a
+    /// take is starting is never dropped: the take would count as recording
+    /// over stopped capture. Once it has started, an interruption still in
+    /// force pauses it, a reset pauses it if its capture stopped, and an
+    /// interruption that ended has capture looked at. A route that went away
+    /// with the microphone is a change of hardware, as it is said while
+    /// recording.
+    func testAnInterruptionOrAResetWhileATakeStartsIsActedOnOnceItHasStarted() {
+        for microphone in [true, false] {
+            XCTAssertEqual(
+                response(to: .interruptionBegan(becauseRouteDisconnected: false), take: .starting, microphone: microphone),
+                .pauseOnceStartedIfStillInterrupted
+            )
+            for shouldResume in [true, false] {
+                XCTAssertEqual(
+                    response(to: .interruptionEnded(shouldResume: shouldResume), take: .starting, microphone: microphone),
+                    .recoverAfterInterruption
+                )
+            }
+            XCTAssertEqual(response(to: .mediaServicesReset, take: .starting, microphone: microphone), .pauseOnceStartedIfCaptureStopped)
+        }
+        let lostRoute = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: true)
+        XCTAssertEqual(response(to: lostRoute, take: .starting, microphone: true), .pauseOnceStartedIfStillInterrupted)
+        XCTAssertEqual(response(to: lostRoute, take: .starting, microphone: false), .recoverCapture)
     }
 
     /// The Record screen's own change of the session's category, an
