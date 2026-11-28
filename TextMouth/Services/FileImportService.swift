@@ -463,7 +463,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture:
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .iworkPages, .iworkKeynote, .iworkNumbers:
             break
         }
         return metadata

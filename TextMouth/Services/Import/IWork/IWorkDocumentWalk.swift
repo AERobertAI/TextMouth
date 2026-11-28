@@ -87,7 +87,8 @@ extension IWorkContentReader {
         var nodes = tree.references(2)
         if nodes.isEmpty, let rootNode = tree.reference(1) {
             // Older files keep a tree under a root node instead.
-            nodes = slideNodes(under: rootNode, depth: 0)
+            var seen: Set<UInt64> = [rootNode]
+            nodes = slideNodes(under: rootNode, depth: 0, seen: &seen)
         }
         for (position, identifier) in nodes.prefix(limits.slides).enumerated() {
             let number = position + 1
@@ -100,13 +101,14 @@ extension IWorkContentReader {
     }
 
     /// The slide nodes under `node` in an older file's tree, each before
-    /// its children (`children`, 1).
-    private func slideNodes(under node: UInt64, depth: Int) -> [UInt64] {
+    /// its children (`children`, 1). A node already met (`seen`) is not
+    /// taken again, so a tree that leads back into itself ends.
+    private func slideNodes(under node: UInt64, depth: Int, seen: inout Set<UInt64>) -> [UInt64] {
         guard depth <= limits.nesting, let message = store.message(node, of: IWorkType.slideNode) else { return [] }
         var nodes: [UInt64] = []
-        for child in message.references(1) where nodes.count < limits.slides {
+        for child in message.references(1) where seen.count <= limits.slides && seen.insert(child).inserted {
             nodes.append(child)
-            nodes += slideNodes(under: child, depth: depth + 1)
+            nodes += slideNodes(under: child, depth: depth + 1, seen: &seen)
         }
         return nodes
     }
@@ -122,7 +124,7 @@ extension IWorkContentReader {
         var title = ""
         if let placeholder = slide.reference(5), drawables.contains(placeholder),
            let shape = store.message(placeholder, of: IWorkType.placeholder)?.message(1) {
-            title = texts.plainText(ofStorage: storage(ofShape: shape))
+            title = Self.oneLine(texts.plainText(ofStorage: storage(ofShape: shape)))
             // The title is the heading, and is not read again in its place.
             markRead(placeholder)
         }
@@ -155,7 +157,7 @@ extension IWorkContentReader {
             // `is_hidden` (25).
             guard let sheet = store.message(identifier, of: IWorkType.showOrSheet), !sheet.flag(25),
                   let name = sheet.string(1) else { continue }
-            let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = Self.oneLine(name)
             if !title.isEmpty { try append(.heading(title, level: 1)) }
             for drawable in sheet.references(2).prefix(limits.drawables) {
                 try appendDrawable(drawable, depth: 1, tableNameLevel: 2)

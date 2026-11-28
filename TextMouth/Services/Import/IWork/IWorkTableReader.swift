@@ -24,7 +24,7 @@ extension IWorkContentReader {
         guard let model = store.message(info.reference(2), of: IWorkType.tableModel),
               let dataStore = model.message(4) else { return }
         // `table_name` (8), shown when `table_name_enabled` (22).
-        if model.flag(22), let name = model.string(8)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+        if model.flag(22), let name = model.string(8).map(Self.oneLine), !name.isEmpty {
             try append(nameLevel.map { .heading(name, level: $0) } ?? .paragraph(name))
         }
         let table = TableData(model: model, dataStore: dataStore, texts: texts)
@@ -191,7 +191,7 @@ extension IWorkContentReader {
                 text = ""
             }
             // A cell is one place in its row's paragraph.
-            return text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            return IWorkContentReader.oneLine(text)
         }
     }
 }
@@ -253,7 +253,7 @@ struct IWorkCellRecord {
             let currencyFormat = mask & 0x4000 != 0 ? cursor.key() : nil
             formatKey = currencyFormat ?? numberFormat
             // A number kept only as a double (a cell of an automatic format).
-            if number == nil, let double, double.isFinite { number = Decimal(double) }
+            if number == nil { number = double.flatMap(Self.decimal(ofDouble:)) }
         } else if (1...4).contains(version) {
             let modern = version > 1
             guard bytes.count >= (modern ? 12 : 8) else { return nil }
@@ -265,7 +265,7 @@ struct IWorkCellRecord {
             if flags & 0x10 != 0 { stringKey = cursor.key() }
             if flags & 0x20 != 0 { double = cursor.double() }
             if flags & 0x40 != 0 { seconds = cursor.double() }
-            if let double, double.isFinite { number = Decimal(double) }
+            number = double.flatMap(Self.decimal(ofDouble:))
         } else {
             return nil
         }
@@ -286,11 +286,27 @@ struct IWorkCellRecord {
         }
     }
 
+    /// The powers of ten a number may have and still be read: `Decimal`
+    /// keeps its exponent in eight bits, so a value far outside what a
+    /// spreadsheet holds is left unread rather than handed to it.
+    private static let readableExponents = -90...90
+
+    /// `double` as a decimal number, or nil for one that is not finite or
+    /// is too large or too small to be read (`readableExponents`).
+    static func decimal(ofDouble double: Double) -> Decimal? {
+        guard double.isFinite else { return nil }
+        guard double != 0 else { return Decimal(0) }
+        let magnitude = abs(double)
+        guard magnitude < 1e90, magnitude > 1e-90 else { return nil }
+        return Decimal(double)
+    }
+
     /// The number a 16-byte decimal128 holds (IEEE 754, binary integer
     /// form, little-endian): 113 bits of coefficient, then 14 bits of
     /// exponent biased by 6176, then the sign. Nil for an infinity or a
-    /// not-a-number, and for the form with a longer coefficient, which no
-    /// finite number of 34 digits uses.
+    /// not-a-number, for the form with a longer coefficient, which no
+    /// finite number of 34 digits uses, and for a power of ten outside
+    /// `readableExponents`.
     static func decimal(_ bytes: ArraySlice<UInt8>) -> Decimal? {
         guard bytes.count == 16 else { return nil }
         let high = bytes[bytes.startIndex + 15]
@@ -298,11 +314,11 @@ struct IWorkCellRecord {
         // Both top bits of the combination field set: special values.
         guard high & 0x60 != 0x60 else { return nil }
         let exponent = (Int(high & 0x7F) << 7 | Int(next >> 1)) - 6176
+        guard readableExponents.contains(exponent) else { return nil }
         var coefficient = Decimal(Int(next & 1))
         for index in stride(from: 13, through: 0, by: -1) {
             coefficient = coefficient * 256 + Decimal(Int(bytes[bytes.startIndex + index]))
         }
-        guard (-200...200).contains(exponent) else { return nil }
         let value = Decimal(sign: high & 0x80 != 0 ? .minus : .plus, exponent: exponent, significand: coefficient)
         return value.isNaN ? nil : value
     }
@@ -355,7 +371,7 @@ struct IWorkCellRecord {
 /// Writes a cell's value as a person would read it, in one language: a
 /// number in its format (percent, currency, a fixed count of decimal
 /// places) or plainly, a date as a long date (with the time when it has
-/// one), and a duration in words. The file keeps only the values, never
+/// one), and a duration in hours, minutes, and seconds. The file keeps only the values, never
 /// what the app showed.
 struct IWorkCellFormatter {
     /// The language to write in.
@@ -432,7 +448,8 @@ struct IWorkCellFormatter {
         return formatter.string(from: Date(timeIntervalSinceReferenceDate: seconds))
     }
 
-    /// A duration of `seconds`, in words ("1 hour, 30 minutes").
+    /// A duration of `seconds`, as Numbers itself shows one ("1h 30m"): the
+    /// short form has no comma, which in a row stands between two cells.
     mutating func duration(seconds: Double) -> String {
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
         let formatter: DateComponentsFormatter
@@ -443,7 +460,7 @@ struct IWorkCellFormatter {
             var calendar = Calendar(identifier: .gregorian)
             calendar.locale = locale
             formatter.calendar = calendar
-            formatter.unitsStyle = .full
+            formatter.unitsStyle = .abbreviated
             formatter.allowedUnits = [.day, .hour, .minute, .second]
             formatter.zeroFormattingBehavior = .dropAll
             durationFormatter = formatter

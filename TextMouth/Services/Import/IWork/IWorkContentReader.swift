@@ -105,6 +105,11 @@ struct IWorkTexts {
         var start = 0
         /// Ends the paragraph being gathered; the next starts at `next`.
         func endParagraph(next: Int) {
+            // Most of a hostile text's paragraphs are empty: nothing to build.
+            guard !current.isEmpty || !currentAttachments.isEmpty else {
+                start = next
+                return
+            }
             let text = String(decoding: current, as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty || !currentAttachments.isEmpty {
                 paragraphs.append(Paragraph(text: text, start: start, attachments: currentAttachments))
@@ -209,6 +214,12 @@ struct IWorkContentReader {
         blocks.append(block)
     }
 
+    /// `text` on one line, as a heading is: its lines joined by a space,
+    /// with no white space at either end.
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    }
+
     // MARK: Text
 
     /// Adds the text `identifier` names: its paragraphs, each followed by
@@ -236,8 +247,7 @@ struct IWorkContentReader {
                 var level: Int?
                 if let style = styleInForce { level = headingLevel(ofStyle: style) }
                 if let level {
-                    // A heading is one line.
-                    try append(.heading(paragraph.text.replacingOccurrences(of: "\n", with: " "), level: level))
+                    try append(.heading(Self.oneLine(paragraph.text), level: level))
                 } else {
                     try append(.paragraph(paragraph.text))
                 }

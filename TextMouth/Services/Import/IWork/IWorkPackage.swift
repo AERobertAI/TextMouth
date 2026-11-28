@@ -51,7 +51,12 @@ enum IWorkPackage {
         // A zipped package: the objects are in an archive inside this one.
         if let inner = entries(of: archive).first(where: { isIndexArchive($0.path) }) {
             let data = try read(inner, in: archive)
-            guard let nested = try? Archive(data: data, accessMode: .read) else { throw IWorkDamage.malformed }
+            let nested: Archive
+            do {
+                nested = try Archive(data: data, accessMode: .read)
+            } catch {
+                throw IWorkDamage.malformed
+            }
             if let contents = try self.contents(of: nested) { return contents }
         }
         throw IWorkDamage.malformed
