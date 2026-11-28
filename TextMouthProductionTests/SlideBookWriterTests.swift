@@ -61,15 +61,16 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertEqual(
             try body(of: html),
             // The first shown slide is the deck's second: its page is 2.
-            page(2) + "<h1>Tide Windows</h1>\n"
-                + "<ul>\n<li>High water at 06:40<ul>\n<li>Slack lasts twenty minutes</li>\n</ul>\n</li>\n"
-                + "<li>Low water at 12:55</li>\n</ul>\n"
-                + "<p>Check the gauge before leaving.</p>\n"
-                + "<p>Berth, Depth, Crane</p>\n<p>Twelve, 8 metres</p>\n"
-                + "<p>Chart of the channel</p>\n"
-                + "<p>Speaker notes:</p>\n<p>Remind the crew that the gauge reads in metres.</p>\n"
-                + "<h1>" + page(3) + "Slide 3</h1>\n"
-                + "<ol>\n<li>Radio channel</li>\n<li>Pilot ladder side</li>\n</ol>\n"
+            [page(2) + "<h1>Tide Windows</h1>\n",
+                "<ul>\n<li>High water at 06:40<ul>\n<li>Slack lasts twenty minutes</li>\n</ul>\n</li>\n",
+                "<li>Low water at 12:55</li>\n</ul>\n",
+                "<p>Check the gauge before leaving.</p>\n",
+                "<p>Berth, Depth, Crane</p>\n<p>Twelve, 8 metres</p>\n",
+                "<p>Chart of the channel</p>\n",
+                "<p>Speaker notes:</p>\n<p>Remind the crew that the gauge reads in metres.</p>\n",
+                "<h1>" + page(3) + "Slide 3</h1>\n",
+                "<ol>\n<li>Radio channel</li>\n<li>Pilot ladder side</li>\n</ol>\n",
+            ].joined()
         )
     }
 
@@ -112,10 +113,11 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<title>A &lt;b&gt; &amp; B</title>"))
         XCTAssertEqual(
             try body(of: html),
-            page(1) + "<h1>Fish &amp; &lt;Chips&gt;</h1>\n"
-                + "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n"
-                + "<p>a&lt;b, c&amp;d</p>\n"
-                + "<p>\"quoted\" &lt;img&gt;</p>\n"
+            [page(1) + "<h1>Fish &amp; &lt;Chips&gt;</h1>\n",
+                "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n",
+                "<p>a&lt;b, c&amp;d</p>\n",
+                "<p>\"quoted\" &lt;img&gt;</p>\n",
+            ].joined()
         )
     }
 

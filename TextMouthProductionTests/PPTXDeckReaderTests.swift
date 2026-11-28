@@ -289,12 +289,13 @@ final class PPTXDeckReaderTests: XCTestCase {
         func cell(_ paragraphs: String, _ attributes: String = "") -> String {
             "<a:tc\(attributes)><a:txBody><a:bodyPr/>\(paragraphs)</a:txBody><a:tcPr/></a:tc>"
         }
-        let table = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/>"
-            + "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">"
-            + "<a:tbl><a:tr>" + cell(pptxParagraph("Two") + pptxParagraph("lines"))
-            + cell(pptxParagraph("Wide"), " gridSpan=\"2\"") + cell("<a:p/>", " hMerge=\"true\"") + "</a:tr>"
-            + "<a:tr>" + cell("<a:p/>", " vMerge=\"1\"") + cell("<a:p/>") + cell(pptxParagraph("Last")) + "</a:tr>"
-            + "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+        let table = ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/>",
+            "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">",
+            "<a:tbl><a:tr>" + cell(pptxParagraph("Two") + pptxParagraph("lines")),
+            cell(pptxParagraph("Wide"), " gridSpan=\"2\"") + cell("<a:p/>", " hMerge=\"true\"") + "</a:tr>",
+            "<a:tr>" + cell("<a:p/>", " vMerge=\"1\"") + cell("<a:p/>") + cell(pptxParagraph("Last")) + "</a:tr>",
+            "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+        ].joined()
         XCTAssertEqual(try blocks(ofSlideHolding: table), [.table(rows: [["Two lines", "Wide"], ["", "Last"]])])
     }
 
@@ -303,10 +304,11 @@ final class PPTXDeckReaderTests: XCTestCase {
     func testAChartIsReadByItsTitle() throws {
         /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
         func chartFrame(_ id: String, attributes: String = "") -> String {
-            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart\"\(attributes)/><p:cNvGraphicFramePr/><p:nvPr/>"
-                + "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
-                + "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"\(id)\"/>"
-                + "</a:graphicData></a:graphic></p:graphicFrame>"
+            ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart\"\(attributes)/><p:cNvGraphicFramePr/><p:nvPr/>",
+                "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">",
+                "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"\(id)\"/>",
+                "</a:graphicData></a:graphic></p:graphicFrame>",
+            ].joined()
         }
         /// A title element holding `text` in two runs of one paragraph.
         func title(_ text: String) -> String {
@@ -480,10 +482,11 @@ final class PPTXDeckReaderTests: XCTestCase {
     /// in the wrong place, is read without a trap: what is well formed and
     /// in place is read.
     func testMisplacedMarkupIsReadWithoutATrap() throws {
-        let shapes = "<a:tc><a:txBody><a:p><a:r><a:t>Loose cell</a:t></a:r></a:p></a:txBody></a:tc>"
-            + "<a:tr/><a:tbl/><a:t>Loose text</a:t><p:cNvPr id=\"1\" name=\"x\" descr=\"Loose\"/><p:ph type=\"title\"/>"
-            + "<a:p><a:r><a:t>A paragraph in no shape</a:t></a:r></a:p>"
-            + pptxShape(pptxParagraph("Kept") + "<a:tbl><a:tr><a:tc><a:txBody>" + pptxParagraph("In a shape's table") + "</a:txBody></a:tc></a:tr></a:tbl>")
+        let shapes = ["<a:tc><a:txBody><a:p><a:r><a:t>Loose cell</a:t></a:r></a:p></a:txBody></a:tc>",
+            "<a:tr/><a:tbl/><a:t>Loose text</a:t><p:cNvPr id=\"1\" name=\"x\" descr=\"Loose\"/><p:ph type=\"title\"/>",
+            "<a:p><a:r><a:t>A paragraph in no shape</a:t></a:r></a:p>",
+            pptxShape(pptxParagraph("Kept") + "<a:tbl><a:tr><a:tc><a:txBody>" + pptxParagraph("In a shape's table") + "</a:txBody></a:tc></a:tr></a:tbl>"),
+        ].joined()
         XCTAssertEqual(try blocks(ofSlideHolding: shapes), [slideParagraph("Kept"), slideParagraph("In a shape's table")])
     }
 
