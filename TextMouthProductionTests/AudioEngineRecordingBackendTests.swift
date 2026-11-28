@@ -26,6 +26,11 @@ actor FakeRecordingAudioSource: RecordingAudioSource {
     private var runError: Error?
     /// Where the audio goes while it runs.
     private var deliver: (@Sendable (AVAudioPCMBuffer) -> Void)?
+    /// Whether each run waits, once asked, until the test lets it go, as
+    /// the iPhone's takes a moment over its audio session and engine.
+    private var holdsRuns = false
+    /// The run waiting to be let go.
+    private var heldRun: CheckedContinuation<Void, Never>?
 
     /// A source delivering at `sampleRate`.
     init(sampleRate: Double = 8_000) {
@@ -34,6 +39,10 @@ actor FakeRecordingAudioSource: RecordingAudioSource {
 
     func run(deviceID: String?, deliver: @escaping @Sendable (AVAudioPCMBuffer) -> Void) async throws -> Double {
         runs.append(deviceID)
+        if holdsRuns {
+            // An actor lets `halt()` and `close()` in while this waits.
+            await withCheckedContinuation { heldRun = $0 }
+        }
         if let runError { throw runError }
         if let deviceID, missing.contains(deviceID) { throw RecordingCaptureError.deviceUnavailable }
         self.deliver = deliver
@@ -105,6 +114,21 @@ actor FakeRecordingAudioSource: RecordingAudioSource {
     /// Every run from now on throws `error`, or, for nil, succeeds again.
     func failRuns(with error: Error?) {
         runError = error
+    }
+
+    /// Every run from now on waits for `releaseRun()` before it starts.
+    func holdRuns() {
+        holdsRuns = true
+    }
+
+    /// Whether a run is waiting to be let go.
+    var isHoldingARun: Bool { heldRun != nil }
+
+    /// Lets the waiting run go on, and holds no later one.
+    func releaseRun() {
+        holdsRuns = false
+        heldRun?.resume()
+        heldRun = nil
     }
 }
 
@@ -381,6 +405,76 @@ final class AudioEngineRecordingBackendTests: XCTestCase {
         let runs = await source.runs
         XCTAssertEqual(runs, ["mic-1", "mic-1"])
         XCTAssertEqual(RecordingTakeFiles.duration(of: url) ?? 0, 3, accuracy: 0.001)
+    }
+
+    /// Waits, for five seconds at most, until `source` holds a run.
+    private func waitForAHeldRun(_ source: FakeRecordingAudioSource) async -> Bool {
+        for _ in 0..<500 {
+            if await source.isHoldingARun { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// A Pause that comes while a Resume is still starting capture wins: the
+    /// capture that then starts is stopped, so nothing is heard or written
+    /// under a take that counts as paused.
+    func testAPauseDuringAResumeLeavesNothingListening() async throws {
+        let source = FakeRecordingAudioSource()
+        let backend = makeBackend(source)
+        let url = try takeURL()
+        try await backend.start(deviceID: "mic-1", writingTo: url) { _ in }
+        try await source.send(seconds: 1)
+        // The system stops capture, as a change of hardware does, and
+        // starting it again takes a moment.
+        await source.stopOnItsOwn()
+        await source.holdRuns()
+        let resume = Task { try await backend.resume() }
+        let isHeld = await waitForAHeldRun(source)
+        XCTAssertTrue(isHeld, "the resume never began to start capture")
+
+        await backend.pause()
+        await source.releaseRun()
+        try await resume.value
+
+        let listening = await source.isRunning
+        XCTAssertFalse(listening, "the microphone was heard under a paused take")
+        try await source.send(seconds: 5)
+        let paused = await backend.snapshot()
+        XCTAssertEqual(paused.recordedDuration, 1, accuracy: 0.001, "a paused take grew")
+
+        // The next Resume goes on in the same file.
+        try await backend.resume()
+        try await source.send(seconds: 1)
+        try await backend.stop()
+        XCTAssertEqual(RecordingTakeFiles.duration(of: url) ?? 0, 2, accuracy: 0.001)
+    }
+
+    /// A Stop that comes while a Resume is still starting capture wins too:
+    /// the capture that then starts is closed, so the microphone is let go
+    /// after the take has ended, and the take keeps what it held.
+    func testAStopDuringAResumeLetsTheMicrophoneGo() async throws {
+        let source = FakeRecordingAudioSource()
+        let backend = makeBackend(source)
+        let url = try takeURL()
+        try await backend.start(deviceID: "mic-1", writingTo: url) { _ in }
+        try await source.send(seconds: 1)
+        await backend.pause()
+        await source.holdRuns()
+        let resume = Task { try await backend.resume() }
+        let isHeld = await waitForAHeldRun(source)
+        XCTAssertTrue(isHeld, "the resume never began to start capture")
+
+        try await backend.stop()
+        let closesAtStop = await source.closes
+        await source.releaseRun()
+        try await resume.value
+
+        let listening = await source.isRunning
+        XCTAssertFalse(listening, "the microphone stayed open after Stop")
+        let closes = await source.closes
+        XCTAssertEqual(closes, closesAtStop + 1, "the capture started after Stop was not closed")
+        XCTAssertEqual(RecordingTakeFiles.duration(of: url) ?? 0, 1, accuracy: 0.001)
     }
 
     /// A buffer the microphone had filled just as the take was paused is

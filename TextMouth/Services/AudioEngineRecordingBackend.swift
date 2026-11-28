@@ -381,6 +381,12 @@ final class RecordingTakeWriter: Sendable {
 /// gives; audio at another sample rate is converted to the file's. The
 /// backend never reports a lost microphone itself: the iPhone pauses the take
 /// for one and keeps it (`PhoneRecordingEventPolicy`).
+///
+/// An actor lets other calls in wherever it waits, and starting the source
+/// takes a moment (the audio session, then the engine). A Pause or a Stop
+/// that comes in that moment wins: `resume()` then stops the capture it just
+/// started (`halts`), so no microphone stays open after Stop, and nothing is
+/// heard under a take that counts as paused.
 actor AudioEngineRecordingBackend: RecordingCaptureBackend {
     /// The free space this backend leaves on the disk: rather than fill it,
     /// it stops a recording, keeping what it wrote, once less is free. Less
@@ -399,6 +405,9 @@ actor AudioEngineRecordingBackend: RecordingCaptureBackend {
     private var writer: RecordingTakeWriter?
     /// The microphone the take under way began with.
     private var deviceID: String?
+    /// How many times capture was asked to stop, by `pause()` or `stop()`:
+    /// a `resume()` that finds another count after it waited was overtaken.
+    private var halts = 0
 
     /// A backend recording from `source`, which stops once the disk has less
     /// than `minimumFreeSpace` bytes free, as `freeSpace` reads it.
@@ -433,27 +442,51 @@ actor AudioEngineRecordingBackend: RecordingCaptureBackend {
 
     func pause() async {
         guard let writer else { return }
+        halts += 1
         writer.setPaused(true)
         await source.halt()
     }
 
     func resume() async throws {
         guard let writer else { return }
+        let haltsBefore = halts
         if !(await source.isRunning) {
+            // Paused or stopped while the source was asked: nothing starts.
+            guard halts == haltsBefore else { return }
             do {
                 _ = try await source.run(deviceID: deviceID) { writer.write($0) }
             } catch RecordingCaptureError.deviceUnavailable {
+                // Overtaken: the pause or stop stands, and the take's
+                // microphone is looked for again at the next Resume.
+                guard halts == haltsBefore else { return }
                 // The microphone the take began with has gone: the take
                 // goes on, from now to its end, with the one the system gives.
                 deviceID = nil
                 _ = try await source.run(deviceID: nil) { writer.write($0) }
             }
         }
+        guard halts == haltsBefore else {
+            await stopCaptureStartedTooLate(for: writer)
+            return
+        }
         writer.setPaused(false)
+    }
+
+    /// Stops the capture a `resume()` started for `writer`'s take after a
+    /// Pause or a Stop had already come: a paused take's source is halted,
+    /// and an ended take's is closed, which lets the microphone go again. A
+    /// new take begun meanwhile is left alone, the capture being its own.
+    private func stopCaptureStartedTooLate(for writer: RecordingTakeWriter) async {
+        if self.writer === writer {
+            await source.halt()
+        } else if self.writer == nil {
+            await source.close()
+        }
     }
 
     func stop() async throws {
         guard let writer else { return }
+        halts += 1
         self.writer = nil
         deviceID = nil
         await source.close()
