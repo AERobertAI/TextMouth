@@ -299,6 +299,7 @@ final class RecordingWindowController: ObservableObject {
         guard let model = open?.screen.model else { return }
         let take: PhoneRecordingTake
         switch model.service.state {
+        case .starting: take = .starting
         case .recording: take = .recording
         case .paused: take = .paused
         default: take = .none

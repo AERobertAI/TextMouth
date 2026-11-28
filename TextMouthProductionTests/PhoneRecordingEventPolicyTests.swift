@@ -86,6 +86,23 @@ final class PhoneRecordingEventPolicyTests: XCTestCase {
         XCTAssertEqual(response(to: .engineConfigurationChanged, take: .recording, microphone: false), .pauseForLostMicrophone)
     }
 
+    /// A change of hardware while a take is still starting has capture
+    /// looked at once it has started, whichever microphone is there: the
+    /// engine can stop itself in that moment. Nothing else the system does
+    /// touches a take that is starting.
+    func testAChangeOfHardwareWhileATakeStartsIsLookedAtOnceItHasStarted() {
+        for microphone in [true, false] {
+            XCTAssertEqual(response(to: .engineConfigurationChanged, take: .starting, microphone: microphone), .recoverCapture)
+            XCTAssertEqual(response(to: .routeChanged(.newDeviceAvailable), take: .starting, microphone: microphone), .recoverCapture)
+            XCTAssertEqual(response(to: .routeChanged(.oldDeviceUnavailable), take: .starting, microphone: microphone), .recoverCapture)
+            XCTAssertEqual(response(to: .routeChanged(.categoryChange), take: .starting, microphone: microphone), .nothing)
+            XCTAssertEqual(response(to: .interruptionBegan(becauseRouteDisconnected: false), take: .starting, microphone: microphone), .nothing)
+            XCTAssertEqual(response(to: .interruptionEnded(shouldResume: true), take: .starting, microphone: microphone), .nothing)
+            XCTAssertEqual(response(to: .mediaServicesReset, take: .starting, microphone: microphone), .nothing)
+        }
+        XCTAssertEqual(PhoneRecordingTake.allCases.count, 4, "a new state of a take needs its answers here")
+    }
+
     /// The Record screen's own change of the session's category, an
     /// override, and a change with no reason do nothing to a take.
     func testACategoryChangeDoesNothing() {
