@@ -73,7 +73,12 @@ enum IWorkSnappy {
         let length = Int(announced)
         // Copies reach back only into this block's own output.
         let start = output.count
-        output.reserveCapacity(start + length)
+        // Room for the block, taken in doublings. A file is thousands of
+        // chunks unpacked onto one array, and a reservation of exactly what
+        // each needs would copy the whole array for every chunk.
+        if output.capacity < start + length {
+            output.reserveCapacity(max(start + length, output.capacity * 2))
+        }
 
         while position < end {
             let tag = block[position]

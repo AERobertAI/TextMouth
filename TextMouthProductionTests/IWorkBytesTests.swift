@@ -75,6 +75,24 @@ final class IWorkBytesTests: XCTestCase {
         }
     }
 
+    /// Many small blocks unpacked onto one array, as an object file's
+    /// chunks are, make the array grow by doublings: a reservation of
+    /// exactly what each block needs would copy everything unpacked so far
+    /// for each block, which a file of thousands of chunks turns into
+    /// minutes of copying.
+    func testManyBlocksGrowTheOutputByDoublings() throws {
+        let block = [16] + literal("sixteen bytes on")
+        var output: [UInt8] = []
+        var capacities: Set<Int> = []
+        for _ in 0..<2_000 {
+            try IWorkSnappy.unpack(block[...], onto: &output, limit: 100)
+            capacities.insert(output.capacity)
+        }
+        XCTAssertEqual(output.count, 32_000)
+        // Doubling from 16 bytes to 32,000 takes 11 steps.
+        XCTAssertLessThanOrEqual(capacities.count, 16, "the output was given room \(capacities.count) times")
+    }
+
     /// Every way a block can lie or end early is refused, not trapped on.
     func testDamagedBlocksAreRefused() {
         assertDamaged([], .malformed, "no bytes at all")
