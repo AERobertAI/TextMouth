@@ -171,8 +171,9 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey"))
         XCTAssertEqual(hub.alert?.title, AudioEditorWording.historyUnusableQuestion(book: "Harbour Survey"))
         XCTAssertEqual(hub.alert?.message, AudioEditorWording.historyUnusableExplanation)
-        hub.answerStartOver(true)
+        // The alert may be told closed before its button's action runs: the button's answer still wins.
         hub.alertClosed()
+        hub.answerStartOver(true)
         let startsOver = await yes
         XCTAssertTrue(startsOver)
         XCTAssertNil(hub.alert)

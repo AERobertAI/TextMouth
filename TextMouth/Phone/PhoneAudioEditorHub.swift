@@ -201,6 +201,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private var trackChosen: AudioEditorTrack?
     /// The answer the start-over question waits for.
     private var startOverAnswer: CheckedContinuation<Bool, Never>?
+    /// Counts the start-over questions asked, so an alert's closing answers
+    /// only the question it was shown for.
+    private var startOverQuestions = 0
     /// Follows whether the open editor works, for the hold.
     private var working: AnyCancellable?
     /// Follows the open editor's punch-in, to let the recording hold go as
@@ -279,6 +282,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// Asks whether to start `book`'s edit history over, in an alert.
     func confirmStartOver(for book: Book) async -> Bool {
         answerStartOver(false)
+        startOverQuestions += 1
         return await withCheckedContinuation { continuation in
             startOverAnswer = continuation
             alert = .startOver(bookTitle: book.title)
@@ -293,11 +297,17 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         answer?.resume(returning: startsOver)
     }
 
-    /// The alert closed without a button's answer: a question still waiting
-    /// is answered no.
+    /// The alert closed. Its button answers in the same turn, before or
+    /// after this is told, so a question still waiting a turn later had no
+    /// button's answer and is answered no; a question asked since is left
+    /// alone.
     func alertClosed() {
         alert = nil
-        answerStartOver(false)
+        let question = startOverQuestions
+        Task { @MainActor [weak self] in
+            guard let self, self.startOverQuestions == question else { return }
+            self.answerStartOver(false)
+        }
     }
 
     // MARK: - Opening

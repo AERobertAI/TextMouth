@@ -17,7 +17,7 @@ final class PhoneAudioEditorTests: XCTestCase {
     /// and each moves by the Mac's own command.
     func testTheStepsAreTheMacsThreeSkips() {
         XCTAssertEqual(PhoneAudioEditorStep.allCases.map(\.seconds), [0.1, 1, 10])
-        XCTAssertEqual(PhoneAudioEditorStep.allCases.map(\.name), ["0.1 seconds", "1 second", "10 seconds"])
+        XCTAssertEqual(PhoneAudioEditorStep.allCases.map { $0.name }, ["0.1 seconds", "1 second", "10 seconds"])
         XCTAssertEqual(PhoneAudioEditorStep.allCases.map(\.back), [.editorSkipBackShort, .editorSkipBack, .editorSkipBackLong])
         XCTAssertEqual(PhoneAudioEditorStep.allCases.map(\.forward), [.editorSkipForwardShort, .editorSkipForward, .editorSkipForwardLong])
     }
@@ -70,10 +70,10 @@ final class PhoneAudioEditorTests: XCTestCase {
     func testTheTimeDisplaysActionsAreTheMacsCommands() async throws {
         let harness = try await openRamp(seconds: 10)
 
-        let names = PhoneAudioEditorControls.time(of: harness.model).actions.map(\.name)
+        let names = PhoneAudioEditorControls.time(of: harness.model).actions.map { $0.name }
 
         XCTAssertEqual(names, ["Play / Pause", "Mark In", "Mark Out", "Play Selection", "Cut", "Undo", "Add Marker"])
-        XCTAssertEqual(names, PhoneAudioEditorControls.timeActions.map(\.title))
+        XCTAssertEqual(names, PhoneAudioEditorControls.timeActions.map { $0.title })
     }
 
     /// Undo on the Actions rotor names what it would undo, as the Mac's
@@ -147,7 +147,7 @@ final class PhoneAudioEditorTests: XCTestCase {
 
         await setPauses([AudioEditorPause(start: 5, end: 6)], in: model)
         XCTAssertEqual(PhoneAudioEditorRotor.offered(by: model), [.chapters, .markers, .pauses])
-        XCTAssertEqual(PhoneAudioEditorRotor.allCases.map(\.name), ["Chapter Markers", "Markers", "Pauses"])
+        XCTAssertEqual(PhoneAudioEditorRotor.allCases.map { $0.name }, ["Chapter Markers", "Markers", "Pauses"])
         XCTAssertEqual(PhoneAudioEditorRotor.chapters.name, AudioEditorWording.chaptersHeading)
         XCTAssertEqual(PhoneAudioEditorRotor.markers.name, AudioEditorWording.markersHeading)
         XCTAssertEqual(PhoneAudioEditorRotor.pauses.name, AudioEditorWording.pausesHeading)
