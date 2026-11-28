@@ -33,6 +33,8 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         var holdsEnded = 0
         /// Whether the audio session lets audio start.
         var audioMayStart = true
+        /// The holds for recording, begun and ended, in order.
+        var recordingHolds: [String] = []
         /// What the hub said.
         var said: [String] = []
         /// The books whose editors closed.
@@ -54,6 +56,8 @@ final class PhoneAudioEditorHubTests: XCTestCase {
             hub.audioEnded = { [weak self] in self?.audioEnds += 1 }
             hub.audioMayStart = { [weak self] in self?.audioMayStart ?? true }
             hub.announce = { [weak self] in self?.said.append($0) }
+            hub.beginRecordingHold = { [weak self] in self?.recordingHolds.append("begin") }
+            hub.endRecordingHold = { [weak self] in self?.recordingHolds.append("end") }
             hub.beginHold = { [weak self] name in
                 self?.holds.append(name)
                 return { [weak self] in self?.holdsEnded += 1 }
@@ -339,6 +343,70 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertFalse(model.isPlaying)
         XCTAssertEqual(model.cursor, 2.5, accuracy: 0.000_1)
         XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.paused(at: 2.5))
+    }
+
+    // MARK: - Punch In (Phase E3)
+
+    /// Punch In from the screen holds the audio session for recording from
+    /// before the microphones are read until the take has ended and is in
+    /// the audio; every other command goes straight to the Mac's model.
+    func testPunchInHoldsTheAudioSessionForItsTake() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+
+        world.hub.perform(.editorSelectAll)
+        XCTAssertEqual(model.selection, AudioTimeRange(start: 0, end: 6))
+        XCTAssertTrue(world.recordingHolds.isEmpty, "a command that records nothing held the session")
+        model.select(AudioTimeRange(start: 2, end: 3))
+
+        world.hub.perform(.editorPunchIn)
+        XCTAssertEqual(world.recordingHolds, ["begin"], "the hold must begin before the microphones are read")
+        let recording = await waitUntil { model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording, "the punch-in never began recording")
+        XCTAssertTrue(world.hub.holdsRecording)
+        await harness.backend.record(seconds: 1.5)
+
+        // While it records, Close is refused in the Mac's words.
+        world.hub.requestClose()
+        XCTAssertNotNil(world.hub.screen)
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.closeWhileRecording)
+
+        // Punch In again is Stop Recording: the take replaces the selection.
+        world.hub.perform(.editorPunchIn)
+        let kept = await waitUntil { model.punchIn == nil && !model.isWorking && abs(model.duration - 6.5) < 0.001 }
+        XCTAssertTrue(kept, "the take was not kept")
+        XCTAssertEqual(world.recordingHolds, ["begin", "end"])
+        XCTAssertFalse(world.hub.holdsRecording)
+    }
+
+    /// A punch-in that never begins, its microphone refused, lets the hold
+    /// go at once and says why; one abandoned as the editor closes lets it
+    /// go too.
+    func testAPunchInThatNeverBeginsOrIsAbandonedLetsTheHoldGo() async throws {
+        let refusing = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 2, for: self), for: self, permission: FakeMicrophonePermission(.denied)
+        )
+        let world = try World(for: self)
+        world.hub.present(refusing.model)
+
+        world.hub.perform(.editorPunchIn)
+        let letGo = await waitUntil { world.recordingHolds == ["begin", "end"] }
+        XCTAssertTrue(letGo, "a refused punch-in kept the session held: \(world.recordingHolds)")
+        XCTAssertNil(refusing.model.punchIn)
+        XCTAssertEqual(refusing.announcements.sentences.last, RecordingFailure.permission(.denied).errorDescription)
+        world.hub.close()
+
+        let harness = try await openRamp(seconds: 4)
+        let second = try World(for: self)
+        second.hub.present(harness.model)
+        second.hub.perform(.editorPunchIn)
+        let recording = await waitUntil { harness.model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording)
+        second.hub.close()
+        XCTAssertEqual(second.recordingHolds, ["begin", "end"])
+        XCTAssertNil(harness.model.punchIn)
     }
 
     // MARK: - The Player

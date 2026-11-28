@@ -46,7 +46,7 @@ struct PhoneAudioEditorView: View {
                     stepControl
                     PhoneAudioEditorStatusLines(model: model)
                     ForEach(screen.groups) { group in
-                        PhoneAudioEditorButtonGroupView(group: group) { model.perform($0) }
+                        PhoneAudioEditorButtonGroupView(group: group) { hub.perform($0) }
                             .equatable()
                     }
                 }

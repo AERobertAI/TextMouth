@@ -87,6 +87,9 @@ enum PhoneAudioEditorWiring {
     /// The observer of the audio session's interruptions, kept for the app's
     /// life.
     private static var interruptionObserver: NSObjectProtocol?
+    /// What the editor's sentences are said through, and its punch-ins'
+    /// count-in, kept for the app's life.
+    private static let cue = PhonePunchInCue()
 
     /// Joins the app's hub to `model`.
     static func install(on model: PhoneAppModel) {
@@ -99,6 +102,10 @@ enum PhoneAudioEditorWiring {
         hub.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         hub.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
         hub.beginHold = { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) }
+        // The editor's sentences go through the cue, whose count-in waits
+        // for VoiceOver to finish the last of them before its tone.
+        hub.announce = { cue.say($0) }
+        hub.makeRecorder = { .system(countIn: { await cue.countIn() }) }
         model.lifeCycle.onDidEnterBackground { [weak hub] in
             hub?.appLeftForeground()
         }

@@ -177,6 +177,14 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// Makes what an editor's punch-ins record with: the app's, unless a
     /// test gives one that needs no microphone.
     var makeRecorder: @MainActor () -> AudioEditorRecorder = { .system() }
+    /// Holds the audio session for recording, from just before a punch-in
+    /// reads the microphones until its take has ended: the audio session's
+    /// (phase E3). On iOS only the record-and-play category lists a
+    /// microphone, and the editor plays under the reader's category
+    /// otherwise.
+    var beginRecordingHold: @MainActor () -> Void = {}
+    /// Ends the hold for recording, so the editor plays as before.
+    var endRecordingHold: @MainActor () -> Void = {}
 
     // MARK: State
 
@@ -195,6 +203,11 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private var startOverAnswer: CheckedContinuation<Bool, Never>?
     /// Follows whether the open editor works, for the hold.
     private var working: AnyCancellable?
+    /// Follows the open editor's punch-in, to let the recording hold go as
+    /// it ends.
+    private var punching: AnyCancellable?
+    /// Whether the audio session is held for a punch-in's recording.
+    private(set) var holdsRecording = false
     /// Ends the hold kept while the editor works.
     private var endHold: (@MainActor () -> Void)?
 
@@ -305,7 +318,48 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
                 // Published on the main actor, where the model changes it.
                 MainActor.assumeIsolated { self?.workingChanged(to: isWorking) }
             }
+        // A punch-in that ends, kept, discarded, or failed, lets the
+        // recording hold go. Published on the main actor, before the change.
+        punching = model.$punchIn
+            .map { $0 == nil }
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.releaseRecordingHold() }
+            }
         Task { await model.loadPreview() }
+    }
+
+    // MARK: - Commands
+
+    /// Runs `action`, a command of the editor's screen, on the open editor:
+    /// the Mac's command (`AudioEditorModel.perform`), but for Punch In
+    /// starting a take, which first holds the audio session for recording,
+    /// so the microphones can be read, and lets it go when the take ends or
+    /// never begins.
+    func perform(_ action: ShortcutAction) {
+        guard let model = screen?.model else { return }
+        guard action == .editorPunchIn, model.punchIn == nil, model.canPerform(action) else {
+            return model.perform(action)
+        }
+        if !holdsRecording {
+            holdsRecording = true
+            beginRecordingHold()
+        }
+        Task {
+            await model.togglePunchIn()
+            // No take began: no microphone, or the permission refused.
+            if model.punchIn == nil {
+                releaseRecordingHold()
+            }
+        }
+    }
+
+    /// Lets the hold for recording go, once.
+    private func releaseRecordingHold() {
+        guard holdsRecording else { return }
+        holdsRecording = false
+        endRecordingHold()
     }
 
     /// The editor began or ended an edit, a save, or an export: the app is
@@ -357,10 +411,13 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     func close() {
         guard let model = screen?.model else { return }
         working = nil
+        punching = nil
         endHold?()
         endHold = nil
         isAskingAboutUnsavedEdits = false
         model.windowClosed()
+        // A take abandoned as the editor closes holds the session no more.
+        releaseRecordingHold()
         bookJustClosed = model.bookID
         screen = nil
         audioEnded()

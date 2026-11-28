@@ -340,6 +340,60 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertNil(model.sheet)
     }
 
+    // MARK: - The Count-In (Phase E3)
+
+    /// The count-in's tone is a WAVE file made in the app: 16-bit mono
+    /// linear PCM of the length and rate it says, beginning and ending at
+    /// silence so it does not click, and never louder than its peak.
+    func testTheCountInToneIsAShortQuietWaveFile() throws {
+        let samples = PhoneCountInTone.samples
+        XCTAssertEqual(samples.count, Int(PhoneCountInTone.duration * Double(PhoneCountInTone.sampleRate)))
+        XCTAssertEqual(samples.first, 0)
+        XCTAssertEqual(samples.last, 0)
+        let loudest = try XCTUnwrap(samples.map { abs(Int($0)) }.max())
+        XCTAssertLessThanOrEqual(Double(loudest), PhoneCountInTone.peak * Double(Int16.max) + 1)
+        XCTAssertGreaterThan(Double(loudest), PhoneCountInTone.peak * Double(Int16.max) * 0.9, "the tone never reaches its level")
+
+        let file = PhoneCountInTone.waveFile
+        XCTAssertEqual(file.count, 44 + samples.count * 2)
+        XCTAssertEqual(String(decoding: file.prefix(4), as: UTF8.self), "RIFF")
+        XCTAssertEqual(String(decoding: file.subdata(in: 8..<16), as: UTF8.self), "WAVEfmt ")
+        XCTAssertEqual(String(decoding: file.subdata(in: 36..<40), as: UTF8.self), "data")
+        /// The little-endian number in `range` of the file.
+        func number(_ range: Range<Int>) -> Int {
+            file.subdata(in: range).reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+        XCTAssertEqual(number(4..<8), file.count - 8)
+        XCTAssertEqual(number(20..<22), 1, "linear PCM")
+        XCTAssertEqual(number(22..<24), 1, "one channel")
+        XCTAssertEqual(number(24..<28), PhoneCountInTone.sampleRate)
+        XCTAssertEqual(number(34..<36), 16)
+        XCTAssertEqual(number(40..<44), samples.count * 2)
+    }
+
+    /// The count-in waits for the sentence said last: a report that it
+    /// finished, or one iOS did not name, ends the wait; an older
+    /// sentence's report does not.
+    func testTheCountInWaitsForTheSentenceSaidLast() {
+        var watch = PhoneSpokenSentenceWatch()
+        XCTAssertTrue(watch.isSpoken, "nothing said is nothing to wait for")
+
+        watch.said("Paused at 2 seconds.")
+        watch.said("Recording at 2 seconds, after the beep.")
+        XCTAssertFalse(watch.isSpoken)
+        watch.finished("Paused at 2 seconds.")
+        XCTAssertFalse(watch.isSpoken, "an older sentence's end ended the wait")
+        watch.finished("Recording at 2 seconds, after the beep.")
+        XCTAssertTrue(watch.isSpoken)
+
+        watch.said("Recording at 4 seconds, after the beep.")
+        watch.finished(nil)
+        XCTAssertTrue(watch.isSpoken)
+        // A report with nothing waiting changes nothing.
+        watch.finished("anything")
+        XCTAssertTrue(watch.isSpoken)
+    }
+
     // MARK: - The Library's Row
 
     /// An audiobook kept in a package of its own offers Edit Audio…, the
