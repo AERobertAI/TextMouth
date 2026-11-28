@@ -174,9 +174,12 @@ final class SlideBookWriterTests: XCTestCase {
         XCTAssertTrue(markdown.contains(MarkdownPageMarker.prefix + "2"), markdown)
         XCTAssertTrue(markdown.contains(MarkdownPageMarker.prefix + "3"), markdown)
         XCTAssertFalse(markdown.contains(MarkdownPageMarker.prefix + "1"), markdown)
-        XCTAssertTrue(markdown.contains("- High water at 06:40"), markdown)
-        XCTAssertTrue(markdown.contains("Berth, Depth, Crane"), markdown)
-        XCTAssertTrue(markdown.contains("Speaker notes:"), markdown)
+        // The converter writes punctuation as Markdown literals (a backslash
+        // before a colon or a comma), which no listener hears.
+        let words = markdown.replacingOccurrences(of: "\\", with: "")
+        XCTAssertTrue(words.contains("- High water at 06:40"), markdown)
+        XCTAssertTrue(words.contains("Berth, Depth, Crane"), markdown)
+        XCTAssertTrue(words.contains("Speaker notes:"), markdown)
     }
 
     /// The book the parser makes of that Markdown: one chapter heading for
