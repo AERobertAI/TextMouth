@@ -112,16 +112,18 @@ final class ODPDeckReaderTests: XCTestCase {
     /// A page is hidden by its drawing-page style alone: a style of another
     /// family with the same name hides nothing.
     func testAPageIsHiddenByItsDrawingPageStyle() throws {
-        let styles = "<style:style style:name=\"dp9\" style:family=\"drawing-page\">"
-            + "<style:drawing-page-properties presentation:visibility=\"hidden\"/></style:style>"
-            + "<style:style style:name=\"gr1\" style:family=\"graphic\">"
-            + "<style:drawing-page-properties presentation:visibility=\"hidden\"/></style:style>"
-            + "<style:style style:name=\"dp1\" style:family=\"drawing-page\">"
-            + "<style:drawing-page-properties presentation:visibility=\"visible\"/></style:style>"
-        let pages = odpPage(odpFrame("<text:p>Shown</text:p>", class: "title"), style: "dp1")
-            + odpPage(odpFrame("<text:p>Hidden</text:p>", class: "title") + odpFrame("<text:p>Its text</text:p>"), style: "dp9")
-            + odpPage(odpFrame("<text:p>Graphic style</text:p>", class: "title"), style: "gr1")
-            + odpPage(odpFrame("<text:p>No style</text:p>", class: "title"))
+        let styles = ["<style:style style:name=\"dp9\" style:family=\"drawing-page\">",
+            "<style:drawing-page-properties presentation:visibility=\"hidden\"/></style:style>",
+            "<style:style style:name=\"gr1\" style:family=\"graphic\">",
+            "<style:drawing-page-properties presentation:visibility=\"hidden\"/></style:style>",
+            "<style:style style:name=\"dp1\" style:family=\"drawing-page\">",
+            "<style:drawing-page-properties presentation:visibility=\"visible\"/></style:style>",
+        ].joined()
+        let pages = [odpPage(odpFrame("<text:p>Shown</text:p>", class: "title"), style: "dp1"),
+            odpPage(odpFrame("<text:p>Hidden</text:p>", class: "title") + odpFrame("<text:p>Its text</text:p>"), style: "dp9"),
+            odpPage(odpFrame("<text:p>Graphic style</text:p>", class: "title"), style: "gr1"),
+            odpPage(odpFrame("<text:p>No style</text:p>", class: "title")),
+        ].joined()
         XCTAssertEqual(try slides(pages, styles: styles), [
             Slide(number: 1, title: "Shown"), Slide(number: 2, isHidden: true, title: "Hidden"),
             Slide(number: 3, title: "Graphic style"), Slide(number: 4, title: "No style"),
@@ -160,14 +162,15 @@ final class ODPDeckReaderTests: XCTestCase {
         let deepList = String(repeating: "<text:list><text:list-item>", count: 12) + "<text:p>Deepest</text:p>"
             + String(repeating: "</text:list-item></text:list>", count: 12)
         let frame = odpFrame(
-            "<text:p>one<text:s text:c=\"4000000000\"/>two<text:tab/>three<text:line-break/>four</text:p>"
-                + "<text:p>base<text:ruby-text>reading</text:ruby-text><office:annotation><text:p>comment</text:p></office:annotation>"
-                + "<text:span> and <text:span>more</text:span></text:span></text:p>"
-                + "<text:tracked-changes><text:p>deleted words</text:p></text:tracked-changes>"
-                + "<text:p>   </text:p><text:h text:outline-level=\"1\">A heading in a box</text:h>"
-                + "<text:list><text:list-header><text:p>Header</text:p></text:list-header>"
-                + "<text:list-item><text:p>Item</text:p></text:list-item></text:list>"
-                + deepList
+            ["<text:p>one<text:s text:c=\"4000000000\"/>two<text:tab/>three<text:line-break/>four</text:p>",
+                "<text:p>base<text:ruby-text>reading</text:ruby-text><office:annotation><text:p>comment</text:p></office:annotation>",
+                "<text:span> and <text:span>more</text:span></text:span></text:p>",
+                "<text:tracked-changes><text:p>deleted words</text:p></text:tracked-changes>",
+                "<text:p>   </text:p><text:h text:outline-level=\"1\">A heading in a box</text:h>",
+                "<text:list><text:list-header><text:p>Header</text:p></text:list-header>",
+                "<text:list-item><text:p>Item</text:p></text:list-item></text:list>",
+                deepList,
+            ].joined()
         )
         XCTAssertEqual(try slides(odpPage(frame))?.first?.blocks, [
             slideParagraph("one two three four"), slideParagraph("base and more"), slideParagraph("A heading in a box"),
@@ -180,15 +183,16 @@ final class ODPDeckReaderTests: XCTestCase {
     /// cell is left out; a row or cell said to repeat is read once; and a
     /// table inside a cell gives its words to that cell.
     func testATablesCells() throws {
-        let table = "<draw:frame><table:table>"
-            + "<table:table-row><table:table-cell><text:p>Two</text:p><text:p>lines</text:p></table:table-cell>"
-            + "<table:table-cell table:number-columns-spanned=\"2\"><text:p>Wide</text:p></table:table-cell>"
-            + "<table:covered-table-cell><text:p>Covered</text:p></table:covered-table-cell></table:table-row>"
-            + "<table:table-row table:number-rows-repeated=\"1000000\">"
-            + "<table:table-cell table:number-columns-repeated=\"1000000\"><text:p>Again</text:p></table:table-cell>"
-            + "<table:table-cell><table:table><table:table-row><table:table-cell><text:p>Inner</text:p></table:table-cell>"
-            + "</table:table-row></table:table><text:p>after</text:p></table:table-cell></table:table-row>"
-            + "</table:table></draw:frame>"
+        let table = ["<draw:frame><table:table>",
+            "<table:table-row><table:table-cell><text:p>Two</text:p><text:p>lines</text:p></table:table-cell>",
+            "<table:table-cell table:number-columns-spanned=\"2\"><text:p>Wide</text:p></table:table-cell>",
+            "<table:covered-table-cell><text:p>Covered</text:p></table:covered-table-cell></table:table-row>",
+            "<table:table-row table:number-rows-repeated=\"1000000\">",
+            "<table:table-cell table:number-columns-repeated=\"1000000\"><text:p>Again</text:p></table:table-cell>",
+            "<table:table-cell><table:table><table:table-row><table:table-cell><text:p>Inner</text:p></table:table-cell>",
+            "</table:table-row></table:table><text:p>after</text:p></table:table-cell></table:table-row>",
+            "</table:table></draw:frame>",
+        ].joined()
         XCTAssertEqual(try slides(odpPage(table))?.first?.blocks, [
             .table(rows: [["Two lines", "Wide"], ["Again", "Inner after"]]),
         ])
@@ -199,13 +203,14 @@ final class ODPDeckReaderTests: XCTestCase {
     /// its shapes, in place.
     func testDescriptionsAndGroups() throws {
         let page = odpPage(
-            "<draw:frame><draw:image/><svg:title>Short title</svg:title></draw:frame>"
-                + "<draw:frame><draw:image/><svg:title>Unused</svg:title><svg:desc>A tug beside the quay</svg:desc></draw:frame>"
-                + "<draw:frame><draw:image/></draw:frame>"
-                + "<draw:custom-shape><svg:desc>Not read</svg:desc><text:p>Words win</text:p></draw:custom-shape>"
-                + "<draw:g><svg:desc>Two quays</svg:desc><draw:rect><text:p>North</text:p></draw:rect>"
-                + "<draw:g><draw:ellipse><text:p>Nested</text:p></draw:ellipse></draw:g></draw:g>"
-                + "<draw:line><svg:desc>An arrow to berth nine</svg:desc></draw:line>"
+            ["<draw:frame><draw:image/><svg:title>Short title</svg:title></draw:frame>",
+                "<draw:frame><draw:image/><svg:title>Unused</svg:title><svg:desc>A tug beside the quay</svg:desc></draw:frame>",
+                "<draw:frame><draw:image/></draw:frame>",
+                "<draw:custom-shape><svg:desc>Not read</svg:desc><text:p>Words win</text:p></draw:custom-shape>",
+                "<draw:g><svg:desc>Two quays</svg:desc><draw:rect><text:p>North</text:p></draw:rect>",
+                "<draw:g><draw:ellipse><text:p>Nested</text:p></draw:ellipse></draw:g></draw:g>",
+                "<draw:line><svg:desc>An arrow to berth nine</svg:desc></draw:line>",
+            ].joined()
         )
         XCTAssertEqual(try slides(page)?.first?.blocks, [
             .picture(description: "Short title"), .picture(description: "A tug beside the quay"), slideParagraph("Words win"),
@@ -218,13 +223,14 @@ final class ODPDeckReaderTests: XCTestCase {
     /// frames and empty placeholders of a page are not read.
     func testNotesAndFurniture() throws {
         let page = odpPage(
-            odpFrame("<text:p>Footer words</text:p>", class: "footer") + odpFrame("<text:p>Header words</text:p>", class: "header")
-                + odpFrame("<text:p>12</text:p>", class: "page-number") + odpFrame("<text:p>Today</text:p>", class: "date-time")
-                + "<draw:frame presentation:class=\"outline\" presentation:placeholder=\"true\"><draw:text-box>"
-                + "<text:p>Click to add text</text:p></draw:text-box></draw:frame>"
-                + odpFrame("<text:p>Kept</text:p>", class: "outline")
-                + "<presentation:notes><draw:page-thumbnail/>" + odpFrame("<text:p>A thumbnail's caption</text:p>", class: "page")
-                + odpFrame("<text:p>First note.</text:p><text:p>Second note.</text:p>", class: "notes") + "</presentation:notes>"
+            [odpFrame("<text:p>Footer words</text:p>", class: "footer") + odpFrame("<text:p>Header words</text:p>", class: "header"),
+                odpFrame("<text:p>12</text:p>", class: "page-number") + odpFrame("<text:p>Today</text:p>", class: "date-time"),
+                "<draw:frame presentation:class=\"outline\" presentation:placeholder=\"true\"><draw:text-box>",
+                "<text:p>Click to add text</text:p></draw:text-box></draw:frame>",
+                odpFrame("<text:p>Kept</text:p>", class: "outline"),
+                "<presentation:notes><draw:page-thumbnail/>" + odpFrame("<text:p>A thumbnail's caption</text:p>", class: "page"),
+                odpFrame("<text:p>First note.</text:p><text:p>Second note.</text:p>", class: "notes") + "</presentation:notes>",
+            ].joined()
         )
         XCTAssertEqual(try slides(page), [
             Slide(
@@ -377,13 +383,14 @@ final class ODPDeckReaderTests: XCTestCase {
     /// beginning, cells outside rows, text outside paragraphs.
     func testMisplacedMarkupIsReadWithoutATrap() throws {
         let page = odpPage(
-            "<text:p>A paragraph in no shape</text:p><table:table-cell><text:p>A cell in no table</text:p></table:table-cell>"
-                + "<svg:desc>A description of nothing</svg:desc><text:list-item/><table:table-row/>"
-                + "<draw:frame>loose words<table:table-row><table:table-cell><text:p>Row in no table</text:p>"
-                + "</table:table-cell></table:table-row><draw:text-box><text:p>Kept</text:p></draw:text-box></draw:frame>"
-                + "<presentation:notes><presentation:notes>" + odpFrame("<text:p>Note</text:p>", class: "notes")
-                + "</presentation:notes></presentation:notes>"
-                + odpFrame("<text:p>After the notes</text:p>")
+            ["<text:p>A paragraph in no shape</text:p><table:table-cell><text:p>A cell in no table</text:p></table:table-cell>",
+                "<svg:desc>A description of nothing</svg:desc><text:list-item/><table:table-row/>",
+                "<draw:frame>loose words<table:table-row><table:table-cell><text:p>Row in no table</text:p>",
+                "</table:table-cell></table:table-row><draw:text-box><text:p>Kept</text:p></draw:text-box></draw:frame>",
+                "<presentation:notes><presentation:notes>" + odpFrame("<text:p>Note</text:p>", class: "notes"),
+                "</presentation:notes></presentation:notes>",
+                odpFrame("<text:p>After the notes</text:p>"),
+            ].joined()
         )
         XCTAssertEqual(try slides(page), [
             Slide(

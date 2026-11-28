@@ -185,18 +185,23 @@ final class SlideImportTests: XCTestCase {
         try assertImportRefused(empty, saying: "This file has no text to read.")
     }
 
-    /// A deck whose package is locked with a password is refused in the
-    /// words that say so, by the reader and by the import, and the library
-    /// knows it for a protected book.
-    func testADeckLockedWithAPasswordIsRefusedInThoseWords() throws {
+    /// A deck whose package is locked with a password: the reader refuses
+    /// it in the words that say so, the library knows it for a protected
+    /// book, and the import takes it as a locked book, as it takes any book
+    /// with a password (FR41): listed by its file's name, none of its text
+    /// read until it is unlocked.
+    func testADeckLockedWithAPasswordIsALockedBook() throws {
         let locked = try makePPTXPackage(slides: [pptxSlideXML(pptxTitle("Secret"))], named: "Locked.pptx")
         try markEncrypted(["ppt/slides/slide1.xml"], in: locked)
         XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: locked, format: .slides), .zip)
         assertDeckRefused(locked, with: PasswordProtectedDocument(), "a locked package")
-        let sentence = "This document is protected by a password. Save a copy without the password, then import that copy."
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: locked)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
-            XCTAssertTrue(error.localizedDescription.hasSuffix(sentence), error.localizedDescription)
-        }
+        XCTAssertEqual(
+            PasswordProtectedDocument().localizedDescription,
+            "This document is protected by a password. Save a copy without the password, then import that copy."
+        )
+        let book = try importedForTest(locked).book
+        XCTAssertEqual(book.format, .slides)
+        XCTAssertEqual(book.title, "Locked")
+        XCTAssertEqual(book.totalWordCount ?? 0, 0, "nothing of a locked deck is read at import")
     }
 }
