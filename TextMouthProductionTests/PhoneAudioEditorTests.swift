@@ -276,12 +276,10 @@ final class PhoneAudioEditorTests: XCTestCase {
         let screen = PhoneAudioEditorScreen(model: harness.model)
         harness.model.selectAll()
 
-        let turn = expectation(description: "the main queue's next turn")
-        DispatchQueue.main.async { turn.fulfill() }
-        await fulfillment(of: [turn], timeout: 5)
-
-        let cut = screen.groups.flatMap(\.buttons).first { $0.action == .editorCut }
-        XCTAssertEqual(cut?.isEnabled, true)
+        let followed = await eventually {
+            screen.groups.flatMap(\.buttons).first { $0.action == .editorCut }?.isEnabled == true
+        }
+        XCTAssertTrue(followed, "the screen's Cut stayed dimmed after Select All")
     }
 
     // MARK: - Export (Phase E2)
@@ -392,6 +390,36 @@ final class PhoneAudioEditorTests: XCTestCase {
         // A report with nothing waiting changes nothing.
         watch.finished("anything")
         XCTAssertTrue(watch.isSpoken)
+    }
+
+    // MARK: - A Keyboard's Keys (Phase E3)
+
+    /// A hardware keyboard's keys are the Mac's shortcuts for the screen's
+    /// commands, each pressed once: a double press is left out, and a key
+    /// press two commands hold goes to the first.
+    func testAKeyboardsKeysAreTheMacsShortcuts() async throws {
+        let bindings: [ShortcutAction: [KeyBinding]] = [
+            .editorPlayPause: [KeyBinding(key: "space"), KeyBinding(key: "k")],
+            .editorStop: [KeyBinding(key: "s"), KeyBinding(key: "k")],
+            .editorSkipBackLong: [KeyBinding(key: "j", shift: true), KeyBinding(key: "j", isDoublePress: true)],
+            .editorSave: [KeyBinding(key: "s", command: true)],
+        ]
+
+        let keys = PhoneAudioEditorKeys.keys(for: [.editorPlayPause, .editorStop, .editorSkipBackLong, .editorSave, .editorCut], bindings: bindings)
+
+        XCTAssertEqual(keys.map(\.action), [.editorPlayPause, .editorPlayPause, .editorStop, .editorSkipBackLong, .editorSave])
+        XCTAssertEqual(keys.map(\.id), ["space|", "k|", "s|", "j|S", "s|C"])
+        XCTAssertEqual(Set(keys.map(\.id)).count, keys.count, "a key press runs two commands")
+
+        // The screen reads the shortcuts in force as it opens: the Mac's defaults here, Punch In's key not among them
+        // while the iPhone has no button for it.
+        let harness = try await openRamp(seconds: 2)
+        let screen = PhoneAudioEditorScreen(model: harness.model)
+        let offered = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
+        XCTAssertFalse(screen.keys.isEmpty)
+        XCTAssertTrue(screen.keys.allSatisfy { offered.contains($0.action) })
+        XCTAssertEqual(screen.keys.first { $0.id == "space|" }?.action, .editorPlayPause)
+        XCTAssertEqual(screen.keys.first { $0.id == "z|C" }?.action, .editorUndo)
     }
 
     // MARK: - The Library's Row

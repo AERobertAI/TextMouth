@@ -326,6 +326,51 @@ enum PhoneAudioEditorButtons {
     }
 }
 
+// MARK: - A Keyboard's Keys
+
+/// One key of a hardware keyboard that runs one of the editor's commands
+/// (FR53, phase E3): the Mac's shortcut, for an iPad with a keyboard.
+struct PhoneAudioEditorKey: Identifiable, Hashable, Sendable {
+    /// The Mac's command.
+    let action: ShortcutAction
+    /// The key and its modifiers, pressed once.
+    let binding: KeyBinding
+
+    /// The key press itself, which tells keys apart: the key, then a letter
+    /// for each modifier held.
+    var id: String {
+        PhoneAudioEditorKeys.stroke(of: binding)
+    }
+}
+
+/// The editor's keys for a hardware keyboard: the Mac's shortcut list, read
+/// from the same preferences, so a key means on an iPad what it means on
+/// the Mac.
+enum PhoneAudioEditorKeys {
+    /// A binding's key press as one word: its key, then C, O, S, and T for
+    /// Command, Option, Shift, and Control held.
+    static func stroke(of binding: KeyBinding) -> String {
+        let modifiers = [(binding.command, "C"), (binding.option, "O"), (binding.shift, "S"), (binding.control, "T")]
+        return binding.key + "|" + modifiers.filter(\.0).map(\.1).joined() // l10n: no (an identity for a key press, never shown)
+    }
+
+    /// The keys that run `actions`, by `bindings`, in the actions' order: each
+    /// binding pressed once, since a double press needs the Mac's timing of
+    /// two presses, which a phone's key commands have not; and each key
+    /// press once, for the first command that holds it.
+    static func keys(for actions: [ShortcutAction], bindings: [ShortcutAction: [KeyBinding]]) -> [PhoneAudioEditorKey] {
+        var taken: Set<String> = []
+        var keys: [PhoneAudioEditorKey] = []
+        for action in actions {
+            for binding in bindings[action] ?? [] where !binding.isDoublePress {
+                guard taken.insert(stroke(of: binding)).inserted else { continue }
+                keys.append(PhoneAudioEditorKey(action: action, binding: binding))
+            }
+        }
+        return keys
+    }
+}
+
 /// Keeps the editor's buttons for its screen (FR53, phase E1): the groups as
 /// values that change only when a title, a hint, or what can act changes,
 /// never as the cursor moves, so the list of buttons under VoiceOver's focus
@@ -343,6 +388,9 @@ final class PhoneAudioEditorScreen: ObservableObject, Identifiable {
 
     /// The editor's model.
     let model: AudioEditorModel
+    /// The keys of a hardware keyboard that run the screen's commands, read
+    /// once as the editor opens: the Mac's shortcuts in force (phase E3).
+    let keys: [PhoneAudioEditorKey]
     /// Follows the model's changes.
     private var changes: AnyCancellable?
 
@@ -350,6 +398,10 @@ final class PhoneAudioEditorScreen: ObservableObject, Identifiable {
     init(model: AudioEditorModel) {
         self.model = model
         groups = PhoneAudioEditorButtons.groups(for: model)
+        keys = PhoneAudioEditorKeys.keys(
+            for: PhoneAudioEditorButtons.commandLists.flatMap(\.actions),
+            bindings: KeyboardShortcutManager.bindingsPreference.read(from: model.store)
+        )
         // The model says it will change before it does, so the buttons are
         // read a turn later, once it has.
         changes = model.objectWillChange

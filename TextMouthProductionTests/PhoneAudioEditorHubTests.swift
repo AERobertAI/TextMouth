@@ -78,16 +78,6 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         }
     }
 
-    /// Waits, for at most five seconds, until `condition` holds; returns
-    /// whether it did.
-    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0..<500 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
-    }
-
     // MARK: - Opening
 
     /// Edit Audio… on a book of one file opens the editor's screen at once:
@@ -107,7 +97,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertTrue(world.hub.isOpen(fixture.book.id))
         XCTAssertEqual(world.pauses, 1, "the book that plays is paused once as the editor opens")
         XCTAssertEqual(world.players.count, 1)
-        let loaded = await waitUntil { screen.model.hasPreview }
+        let loaded = await eventually { screen.model.hasPreview }
         XCTAssertTrue(loaded, "the preview never loaded")
         XCTAssertEqual(world.players.first?.loadedAt, [0])
 
@@ -130,7 +120,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         let hub = world.hub
 
         async let opening = world.edit(fixture.book, in: fixture.library)
-        let asked = await waitUntil { hub.trackQuestion != nil }
+        let asked = await eventually { hub.trackQuestion != nil }
         XCTAssertTrue(asked, "the track question was never asked")
         XCTAssertEqual(hub.trackQuestion?.choices.map(\.label), ["1. First Crossing", "2. Second Crossing"])
         XCTAssertNil(hub.screen, "the editor opened before the question was answered")
@@ -149,7 +139,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         // Cancel: the sheet closes with nothing chosen.
         async let cancelling = world.edit(fixture.book, in: fixture.library)
-        let askedAgain = await waitUntil { hub.trackQuestion != nil }
+        let askedAgain = await eventually { hub.trackQuestion != nil }
         XCTAssertTrue(askedAgain)
         hub.trackQuestionClosed()
         let cancelled = await cancelling
@@ -166,7 +156,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         let hub = try World(for: self).hub
 
         async let yes = hub.confirmStartOver(for: fixture.book)
-        let asked = await waitUntil { hub.alert != nil }
+        let asked = await eventually { hub.alert != nil }
         XCTAssertTrue(asked)
         XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey"))
         XCTAssertEqual(hub.alert?.title, AudioEditorWording.historyUnusableQuestion(book: "Harbour Survey"))
@@ -179,7 +169,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertNil(hub.alert)
 
         async let no = hub.confirmStartOver(for: fixture.book)
-        let askedAgain = await waitUntil { hub.alert != nil }
+        let askedAgain = await eventually { hub.alert != nil }
         XCTAssertTrue(askedAgain)
         hub.alertClosed()
         let declined = await no
@@ -364,7 +354,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         world.hub.perform(.editorPunchIn)
         XCTAssertEqual(world.recordingHolds, ["begin"], "the hold must begin before the microphones are read")
-        let recording = await waitUntil { model.punchIn?.isRecording == true }
+        let recording = await eventually { model.punchIn?.isRecording == true }
         XCTAssertTrue(recording, "the punch-in never began recording")
         XCTAssertTrue(world.hub.holdsRecording)
         await harness.backend.record(seconds: 1.5)
@@ -376,7 +366,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         // Punch In again is Stop Recording: the take replaces the selection.
         world.hub.perform(.editorPunchIn)
-        let kept = await waitUntil { model.punchIn == nil && !model.isWorking && abs(model.duration - 6.5) < 0.001 }
+        let kept = await eventually { model.punchIn == nil && !model.isWorking && abs(model.duration - 6.5) < 0.001 }
         XCTAssertTrue(kept, "the take was not kept")
         XCTAssertEqual(world.recordingHolds, ["begin", "end"])
         XCTAssertFalse(world.hub.holdsRecording)
@@ -393,7 +383,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         world.hub.present(refusing.model)
 
         world.hub.perform(.editorPunchIn)
-        let letGo = await waitUntil { world.recordingHolds == ["begin", "end"] }
+        let letGo = await eventually { world.recordingHolds == ["begin", "end"] }
         XCTAssertTrue(letGo, "a refused punch-in kept the session held: \(world.recordingHolds)")
         XCTAssertNil(refusing.model.punchIn)
         XCTAssertEqual(refusing.announcements.sentences.last, RecordingFailure.permission(.denied).errorDescription)
@@ -403,7 +393,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         let second = try World(for: self)
         second.hub.present(harness.model)
         second.hub.perform(.editorPunchIn)
-        let recording = await waitUntil { harness.model.punchIn?.isRecording == true }
+        let recording = await eventually { harness.model.punchIn?.isRecording == true }
         XCTAssertTrue(recording)
         second.hub.close()
         XCTAssertEqual(second.recordingHolds, ["begin", "end"])
@@ -418,35 +408,51 @@ final class PhoneAudioEditorHubTests: XCTestCase {
     /// believes audio is playing that isn't.
     func testThePlayerAsksTheAudioSessionBeforeEachPlay() async throws {
         let inner = FakeAudioEditorPlayer()
-        var mayStart = true
-        var asked = 0
-        let player = PhoneAudioEditorPlayer(wrapping: inner) {
-            asked += 1
-            return mayStart
-        }
-        var stops = 0
-        player.onStop = { stops += 1 }
+        let session = AudioSessionStandIn()
+        let player = PhoneAudioEditorPlayer(wrapping: inner) { session.ask() }
+        let stops = Counter()
+        player.onStop = { stops.count += 1 }
 
         player.play(from: 1, until: 2)
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(session.asked, 1)
         XCTAssertEqual(inner.plays, [.init(from: 1, until: 2)])
         XCTAssertTrue(player.isPlaying)
         player.pause()
         XCTAssertFalse(player.isPlaying)
 
-        mayStart = false
+        session.mayStart = false
         player.play(from: 3, until: nil)
-        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(session.asked, 2)
         XCTAssertEqual(inner.plays.count, 1, "a refused play played")
         XCTAssertEqual(inner.seeks.last, 3)
         XCTAssertEqual(player.currentTime, 3)
-        let stopped = await waitUntil { stops == 1 }
+        let stopped = await eventually { stops.count == 1 }
         XCTAssertTrue(stopped, "the editor was never told the refused play ended")
 
         player.seek(to: 4)
         XCTAssertEqual(inner.seeks.last, 4)
         player.close()
         XCTAssertTrue(inner.isClosed)
+    }
+
+    /// Counts something a closure is told of.
+    @MainActor
+    private final class Counter {
+        var count = 0
+    }
+
+    /// The audio session, as far as the player asks it: whether audio may
+    /// start, and how often it was asked.
+    @MainActor
+    private final class AudioSessionStandIn {
+        var mayStart = true
+        private(set) var asked = 0
+
+        /// Asks whether audio may start, counting the question.
+        func ask() -> Bool {
+            asked += 1
+            return mayStart
+        }
     }
 
     /// A play the audio session refuses leaves the editor paused where it
@@ -457,12 +463,12 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         let outcome = await world.edit(fixture.book, in: fixture.library)
         XCTAssertEqual(outcome, .opened(track: nil))
         let model = try XCTUnwrap(world.hub.screen?.model)
-        let loaded = await waitUntil { model.hasPreview }
+        let loaded = await eventually { model.hasPreview }
         XCTAssertTrue(loaded)
         world.audioMayStart = false
 
         model.perform(.editorPlayPause)
-        let settled = await waitUntil { !model.isPlaying }
+        let settled = await eventually { !model.isPlaying }
 
         XCTAssertTrue(settled, "the editor still says it plays")
         XCTAssertEqual(world.players.first?.plays, [])
