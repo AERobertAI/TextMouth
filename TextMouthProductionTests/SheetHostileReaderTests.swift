@@ -216,8 +216,8 @@ final class SheetHostileReaderTests: XCTestCase {
             parts["xl/worksheets/sheet1.xml"] = round % 2 == 0 ? damaged(sheet, round: round) : Data(sheet.utf8)
             parts["xl/sharedStrings.xml"] = round % 2 == 1 ? damaged(strings, round: round) : Data(strings.utf8)
             if round % 7 == 0 { parts["xl/styles.xml"] = damaged(styles, round: round) }
-            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.xlsx", parts: parts))) != nil { read += 1 }
-            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.ods", parts: ["content.xml": damaged(content, round: round)]))) != nil { read += 1 }
+            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.xlsx", bytes: parts))) != nil { read += 1 }
+            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.ods", bytes: ["content.xml": damaged(content, round: round)]))) != nil { read += 1 }
             if (try? sheetLines(of: makeSheetFile(named: "Fuzzed.fods", damaged(content, round: round)))) != nil { read += 1 }
             let text = String(decoding: damaged(delimited, round: round), as: UTF8.self)
             XCTAssertNoThrow(try DelimitedTextReader.markdown(text: text, fileExtension: "csv"), "delimited text is always some table (round \(round))")
