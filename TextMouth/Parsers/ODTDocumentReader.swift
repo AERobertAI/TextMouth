@@ -150,19 +150,39 @@ enum ODTDocumentReader {
         /// The media type every text document begins with: the document,
         /// its template (`-template`), its master (`-master`), and its web
         /// form (`-web`).
-        private static let textMediaType = "application/vnd.oasis.opendocument.text"
+        static let textMediaType = "application/vnd.oasis.opendocument.text"
+
+        /// The media type every spreadsheet begins with: the document and
+        /// its template (`-template`).
+        static let spreadsheetMediaType = "application/vnd.oasis.opendocument.spreadsheet"
 
         /// What every OpenDocument media type begins with.
         private static let openDocumentMediaTypes = "application/vnd.oasis.opendocument."
 
         private let archive: Archive
 
-        /// Opens the package at `url`.
-        /// - Throws: `TextutilConverter.Failure.unreadable(.odt)` for a file
-        ///   that is not a ZIP archive, or whose media type, when it states
-        ///   one, is not that of an OpenDocument text document (a
-        ///   spreadsheet with an `.odt` name, say).
-        init(at url: URL) throws {
+        /// The error of a package, or a part of it, that cannot be read: the
+        /// sentence of a document of its kind that cannot be read.
+        private let unreadable: Error
+
+        /// Opens the package at `url`, a document whose media type begins
+        /// with `mediaType`: a text document unless the caller reads another
+        /// kind (a spreadsheet, FMT36), which gives its own `unreadable`.
+        /// A nil `mediaType` opens any ZIP package and checks no media type:
+        /// an Office Open XML package (FMT35) states none, and is read
+        /// through the same bounds.
+        /// - Throws: `unreadable` (`TextutilConverter.Failure.unreadable(.odt)`
+        ///   for a text document) for a file that is not a ZIP archive, or
+        ///   whose media type, when it states one, is that of another kind
+        ///   of OpenDocument document (a spreadsheet with an `.odt` name,
+        ///   say), and `PasswordProtectedDocument` for one locked with a
+        ///   password.
+        init(
+            at url: URL,
+            mediaType: String? = Package.textMediaType,
+            unreadable: Error = TextutilConverter.Failure.unreadable(.odt)
+        ) throws {
+            self.unreadable = unreadable
             // A password-protected package is refused in words that say so (B27).
             do {
                 try UnlockedSources.refuseIfLocked(at: url)
@@ -173,17 +193,18 @@ enum ODTDocumentReader {
             do {
                 archive = try UnlockedSources.openArchive(at: url)
             } catch {
-                throw TextutilConverter.Failure.unreadable(.odt)
+                throw unreadable
             }
             // The media type is the first entry of a package, stored
             // uncompressed. Packages written by other tools may lack it or
-            // damage it: only a type that can be read and is not text refuses.
-            if let mediaType = try? part(Self.mimetypePath, limit: 256) {
-                let text = String(decoding: mediaType, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            // damage it: only a type that can be read and is not the kind
+            // read refuses.
+            if let mediaType, let stated = try? part(Self.mimetypePath, limit: 256) {
+                let text = String(decoding: stated, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 // Only a type that says another kind of OpenDocument document
-                // refuses; one that is junk says nothing.
-                guard text.hasPrefix(Self.textMediaType) || !text.hasPrefix(Self.openDocumentMediaTypes) else {
-                    throw TextutilConverter.Failure.unreadable(.odt)
+                // than the one read refuses; one that is junk says nothing.
+                guard text.hasPrefix(mediaType) || !text.hasPrefix(Self.openDocumentMediaTypes) else {
+                    throw unreadable
                 }
             }
         }
@@ -192,24 +213,24 @@ enum ODTDocumentReader {
         /// such part. The part is held to the byte limit, and to the size
         /// the archive records for it, as it is inflated.
         /// - Throws: `DocumentTooLargeError` for a part past the limit, and
-        ///   `TextutilConverter.Failure.unreadable(.odt)` for a part that
-        ///   holds more than the archive records for it, whose checksum is
-        ///   not the one the archive records, or that cannot be inflated.
+        ///   the package's `unreadable` for a part that holds more than the
+        ///   archive records for it, whose checksum is not the one the
+        ///   archive records, or that cannot be inflated.
         func part(_ path: String, limit: Int64 = DocumentByteLimit.current) throws -> Data? {
             guard let entry = archive.file(at: path), entry.type == .file else { return nil }
             do {
                 let part = try ArchiveEntryReader.read(entry, in: archive, limit: limit, holdingToDeclaredSize: true)
                 // The reader only takes the checksum of what it read: a part
                 // that is not the part the archive recorded is damaged.
-                guard part.checksum == entry.checksum else { throw TextutilConverter.Failure.unreadable(.odt) }
+                guard part.checksum == entry.checksum else { throw unreadable }
                 return part.data
             } catch let overflow as ArchiveEntryOverflow {
                 switch overflow {
                 case .pastLimit: throw DocumentTooLargeError(limit: limit)
-                case .pastDeclaredSize: throw TextutilConverter.Failure.unreadable(.odt)
+                case .pastDeclaredSize: throw unreadable
                 }
             } catch {
-                throw TextutilConverter.Failure.unreadable(.odt)
+                throw unreadable
             }
         }
     }

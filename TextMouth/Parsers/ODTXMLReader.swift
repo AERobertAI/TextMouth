@@ -3,7 +3,7 @@ import Foundation
 // MARK: - The XML Reader of an OpenDocument Part
 
 /// The base of the readers of the XML parts of an OpenDocument package
-/// (FMT27): `meta.xml`, `styles.xml`, and `content.xml`. It is an
+/// (FMT27, FMT36): `meta.xml`, `styles.xml`, and `content.xml`. It is an
 /// `OfficeXMLReader` that reads names by OpenDocument's namespaces and ends a
 /// damaged part with the sentence for an unreadable OpenDocument document.
 class ODTXMLReader: OfficeXMLReader {
@@ -20,8 +20,11 @@ class ODTXMLReader: OfficeXMLReader {
         "http://purl.org/dc/elements/1.1/": "dc",
     ]
 
-    /// Prepares to read `data`, the part at `file` in the package.
-    init(data: Data, file: String) {
-        super.init(data: data, file: file, format: .odt, usualPrefixes: Self.usualPrefixes)
+    /// Prepares to read `data`, the part at `file` in the package, ending the
+    /// read of a part that cannot be read with `unreadable`: by default the
+    /// sentence of an OpenDocument text document, and a spreadsheet's reader
+    /// gives its own.
+    init(data: Data, file: String, unreadable: Error = TextutilConverter.Failure.unreadable(.odt)) {
+        super.init(data: data, file: file, unreadable: unreadable, usualPrefixes: Self.usualPrefixes)
     }
 }
