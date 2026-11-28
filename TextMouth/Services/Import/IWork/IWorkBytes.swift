@@ -42,6 +42,9 @@ struct IWorkLimits: Equatable, Sendable {
     /// The most rows of one table that are read; a table with more ends with
     /// a sentence that says so (`IWorkLabels.tableContinues`).
     var rows = 100_000
+    /// The most tiles of one table that are listed: a table of a million
+    /// rows, the most Numbers allows, has 3,907.
+    var tiles = 100_000
     /// The most blocks one document may give.
     var blocks = 2_000_000
     /// The most bytes of text (UTF-8) one document may read as: the limit
@@ -310,14 +313,15 @@ struct IWorkMessage {
         bytes(number).map(IWorkMessage.init)
     }
 
-    /// Every message of the repeated field `number`, in order.
-    func messages(_ number: Int) -> [IWorkMessage] {
-        fields.compactMap { field in
-            if field.number == number, case .bytes(let bytes) = field.value {
-                return IWorkMessage(bytes)
-            }
-            return nil
+    /// The messages of the repeated field `number`, in order, at most
+    /// `limit` of them: a caller that wants only so many has no more read.
+    func messages(_ number: Int, limit: Int = .max) -> [IWorkMessage] {
+        var messages: [IWorkMessage] = []
+        for field in fields where field.number == number {
+            guard messages.count < limit else { break }
+            if case .bytes(let bytes) = field.value { messages.append(IWorkMessage(bytes)) }
         }
+        return messages
     }
 
     /// The identifier of the object the reference (`TSP.Reference`) in field

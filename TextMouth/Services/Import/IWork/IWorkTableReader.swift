@@ -28,21 +28,28 @@ extension IWorkContentReader {
             try append(nameLevel.map { .heading(name, level: $0) } ?? .paragraph(name))
         }
         let table = TableData(model: model, dataStore: dataStore, texts: texts)
-        // Rows in order; a tile's rows are told by their place in the tile.
+        // Rows in order, a tile at a time: a tile is looked up only when
+        // the rows before it are read, so a table past its limit on rows,
+        // and one of a million rows, never has all its rows in memory.
         var rowsRead = 0
-        for row in table.sortedRows() where !table.hiddenRows.contains(row.index) {
-            guard rowsRead < limits.rows else {
-                try append(.paragraph(labels.tableContinues))
-                break
+        tiles: for tile in table.tiles {
+            // A tile that could not be found for want of work ends the document.
+            try checkWork()
+            try checkCancellation()
+            for row in table.rows(of: tile) where !table.hiddenRows.contains(row.index) {
+                guard rowsRead < limits.rows else {
+                    try append(.paragraph(labels.tableContinues))
+                    break tiles
+                }
+                var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
+                while cells.last?.isEmpty == true { cells.removeLast() }
+                guard !cells.isEmpty else { continue }
+                // Every cell of a row may name one long string: the row is
+                // measured before its cells are joined into one text.
+                try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
+                try append(.paragraph(cells.joined(separator: ", ")))
+                rowsRead += 1
             }
-            var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
-            while cells.last?.isEmpty == true { cells.removeLast() }
-            guard !cells.isEmpty else { continue }
-            // Every cell of a row may name one long string: the row is
-            // measured before its cells are joined into one text.
-            try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
-            try append(.paragraph(cells.joined(separator: ", ")))
-            rowsRead += 1
         }
     }
 
@@ -59,8 +66,14 @@ extension IWorkContentReader {
         let richTexts: [UInt64: UInt64]
         /// The table's number and currency formats, by key.
         let formats: [UInt64: IWorkMessage]
-        /// The tiles: each one's number and the rows it holds.
-        private let tiles: [(number: Int, rows: [IWorkMessage])]
+        /// One tile of the table: its number, which says where its rows
+        /// stand in the table, and the identifier of the object that holds
+        /// them.
+        typealias TileEntry = (number: Int, tile: UInt64)
+        /// The table's tiles in the table's order, each number once: a
+        /// number listed again is not read again. Only named here; a
+        /// tile's rows are read when they are wanted (`rows(of:)`).
+        let tiles: [TileEntry]
         /// How many rows a tile stands for.
         private let tileSize: Int
         /// The reader of the cells' rich texts.
@@ -77,24 +90,27 @@ extension IWorkContentReader {
             hiddenRows = Self.hiddenIndexes(inBuckets: dataStore.message(1)?.references(2) ?? [], store: store)
             hiddenColumns = Self.hiddenIndexes(inBuckets: [dataStore.reference(2)].compactMap { $0 }, store: store)
             // `stringTable` (4), `rich_text_table` (17), `format_table` (22).
-            let stringEntries = Self.listEntries(dataStore.reference(4), store: store)
-            // Made one line here, once for each string, not once for each
-            // cell that names it: a row's cells then share the string.
-            strings = stringEntries.compactMapValues { $0.string(3).map(IWorkContentReader.oneLine) }
-            richTexts = Self.listEntries(dataStore.reference(17), store: store).compactMapValues { entry in
+            // A string is made one line here, once, not once for each cell
+            // that names it: a row's cells then share the string.
+            strings = Self.listEntries(dataStore.reference(4), store: store) { $0.string(3).map(IWorkContentReader.oneLine) }
+            richTexts = Self.listEntries(dataStore.reference(17), store: store) { entry in
                 // `rich_text_payload` (9) names a payload whose `storage` (1) is the text.
                 store.message(entry.reference(9), of: IWorkType.richTextPayload)?.reference(1)
             }
-            formats = Self.listEntries(dataStore.reference(22), store: store).compactMapValues { $0.message(6) }
+            formats = Self.listEntries(dataStore.reference(22), store: store) { $0.message(6) }
             // `tiles` (3): `tiles` (1), each a `tileid` (1) and a reference
             // (2), and `tile_size` (2), 256 rows unless it says otherwise.
             let tileStorage = dataStore.message(3)
             tileSize = min(max(Int(clamping: tileStorage?.integer(2) ?? 256), 1), 65_536)
-            tiles = (tileStorage?.messages(1) ?? []).compactMap { entry -> (number: Int, rows: [IWorkMessage])? in
-                guard let tile = store.message(entry.reference(2), of: IWorkType.tile) else { return nil }
-                // `rowInfos` (5).
-                return (Int(clamping: entry.integer(1) ?? 0), tile.messages(5))
+            let listed = tileStorage?.messages(1, limit: texts.limits.tiles) ?? []
+            var numbers: Set<Int> = []
+            var entries: [TileEntry] = []
+            for entry in listed {
+                guard let tile = entry.reference(2) else { continue }
+                let number = Int(clamping: entry.integer(1) ?? 0)
+                if numbers.insert(number).inserted { entries.append((number, tile)) }
             }
+            tiles = entries.sorted { $0.number < $1.number }
         }
 
         /// The indexes whose header says the row or column is hidden: in a
@@ -111,33 +127,45 @@ extension IWorkContentReader {
             return hidden
         }
 
-        /// The entries of the list `identifier` names (`TST.TableDataList`),
-        /// by key: its own `entries` (3), each with a `key` (1), and those
-        /// of its `segments` (4), which a long list is cut into.
-        private static func listEntries(_ identifier: UInt64?, store: IWorkObjectStore) -> [UInt64: IWorkMessage] {
+        /// What `value` makes of each entry of the list `identifier` names
+        /// (`TST.TableDataList`), by the entry's key: the list's own
+        /// `entries` (3), each with a `key` (1), and those of its
+        /// `segments` (4), which a long list is cut into. An entry `value`
+        /// makes nothing of is left out.
+        ///
+        /// One segment is read at a time and only what `value` gives is
+        /// kept: a list that names one large segment thousands of times
+        /// never has more than one of them read in memory.
+        private static func listEntries<Value>(
+            _ identifier: UInt64?, store: IWorkObjectStore, _ value: (IWorkMessage) -> Value?
+        ) -> [UInt64: Value] {
             guard let list = store.message(identifier, of: IWorkType.dataList) else { return [:] }
-            var entries: [UInt64: IWorkMessage] = [:]
-            let segments = list.references(4).compactMap { store.message($0, of: IWorkType.dataListSegment) }
-            for part in [list] + segments {
+            var values: [UInt64: Value] = [:]
+            /// Takes the entries of one part of the list.
+            func take(_ part: IWorkMessage) {
                 for entry in part.messages(3) {
-                    if let key = entry.integer(1) { entries[key] = entry }
+                    if let key = entry.integer(1), let made = value(entry) { values[key] = made }
                 }
             }
-            return entries
+            take(list)
+            for segment in list.references(4) {
+                if let part = store.message(segment, of: IWorkType.dataListSegment) { take(part) }
+            }
+            return values
         }
 
-        /// Every row the tiles hold, with its index in the table, in the
-        /// table's order: a row's index is its tile's number times the
-        /// tile size, plus its `tile_row_index` (1) in the tile.
-        func sortedRows() -> [(index: Int, info: IWorkMessage)] {
+        /// The rows the tile `entry` holds, with each one's index in the
+        /// table, in order: a row's index is its tile's number times the
+        /// tile size, plus its `tile_row_index` (1) in the tile. A tile
+        /// holds no more rows than it stands for; any more are not read.
+        func rows(of entry: TileEntry) -> [(index: Int, info: IWorkMessage)] {
+            let (base, overflow) = entry.number.multipliedReportingOverflow(by: tileSize)
+            guard !overflow, let tile = texts.store.message(entry.tile, of: IWorkType.tile) else { return [] }
             var rows: [(index: Int, info: IWorkMessage)] = []
-            for tile in tiles {
-                let (base, overflow) = tile.number.multipliedReportingOverflow(by: tileSize)
-                guard !overflow else { continue }
-                for info in tile.rows {
-                    let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
-                    if !overflow { rows.append((index, info)) }
-                }
+            // `rowInfos` (5).
+            for info in tile.messages(5, limit: tileSize) {
+                let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
+                if !overflow { rows.append((index, info)) }
             }
             return rows.sorted { $0.index < $1.index }
         }

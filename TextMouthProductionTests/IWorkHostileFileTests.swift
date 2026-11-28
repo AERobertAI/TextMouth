@@ -320,6 +320,38 @@ final class IWorkHostileFileTests: XCTestCase {
 
     // MARK: - Tables That Claim Too Much
 
+    /// A table of 400 tiles, read with a limit of two rows, looks up the
+    /// tiles those rows are in and no tile after them: the rows of a long
+    /// table are never all in memory. The work allowed here is enough for
+    /// the first tiles and far too little for all 400.
+    func testATablePastItsRowLimitReadsNoFurtherTile() throws {
+        let tiles = (0..<400).map { number in
+            (number: number, rows: [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])
+        }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: tiles, tileSize: 1, strings: [1: "cell"])
+        var limits = IWorkLimits.standard
+        limits.rows = 2
+        limits.workFactor = 0
+        limits.workFloor = 16_000
+        let read = IWorkLimits.$current.withValue(limits) { Result { try IWorkFixture.lines(objects, expecting: .numbers) } }
+        XCTAssertEqual(try read.get(), ["H1: Sheet", "P: cell", "P: cell", "P: The table continues."])
+        // With no limit on rows, the same allowance is spent long before the last tile.
+        limits.rows = 100_000
+        assertTooLarge(objects, expecting: .numbers, under: limits, "400 tiles with work for a few")
+    }
+
+    /// A tile's number listed three hundred times is one tile, read once:
+    /// its rows are not three hundred times in the table.
+    func testATileListedAgainIsReadOnce() throws {
+        let tiles = (0..<300).map { _ in
+            (number: 0, rows: [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])
+        }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: tiles, strings: [1: "cell"])
+        XCTAssertEqual(lines(objects, expecting: .numbers, "one tile listed 300 times"), ["H1: Sheet", "P: cell"])
+    }
+
     /// A table that claims a million columns and rows at the top of the
     /// index range reads the cells it holds and allocates nothing for the
     /// rest; a row whose offsets all point at one record reads it for
