@@ -402,9 +402,6 @@ final class PPTXSlideReader: PPTXXMLReader {
         var level = 0
         /// What the paragraph itself says of its bullet; nil when it says nothing.
         var list: SlideParagraph.ListKind?
-
-        /// Whether the paragraph holds anything to read.
-        var hasWords: Bool { text.contains { !$0.isWhitespace } }
     }
 
     /// A shape that is open: a text shape, a picture, a frame (of a table
@@ -583,9 +580,12 @@ final class PPTXSlideReader: PPTXXMLReader {
     /// The open paragraph ends: its words go to the open cell, or else to
     /// the open shape.
     private func closeParagraph() {
-        guard let finished = paragraph else { return }
+        guard var finished = paragraph else { return }
         paragraph = nil
-        guard finished.hasWords else { return }
+        // The words as they are read: a producer's runs of spaces and its
+        // line breaks are one space each, and a paragraph of none is no paragraph.
+        finished.text = SlideBookWriter.tidied(finished.text)
+        guard !finished.text.isEmpty else { return }
         if let cell = cellText {
             // A cell's paragraphs are read as one run of words.
             cellText = cell.isEmpty ? finished.text : cell + " " + finished.text
@@ -629,8 +629,8 @@ final class PPTXSlideReader: PPTXXMLReader {
 
     /// What `shape` gives to read on a slide.
     private func producedOnSlide(by shape: Shape) -> [Item] {
-        let description = shape.isDecorative ? "" : shape.description
-        let picture: [Item] = description.contains { !$0.isWhitespace } ? [.block(.picture(description: description))] : []
+        let description = shape.isDecorative ? "" : SlideBookWriter.tidied(shape.description)
+        let picture: [Item] = description.isEmpty ? [] : [.block(.picture(description: description))]
         guard shape.element == "p:sp" else {
             // A picture, frame, group, or connector: its description, then
             // the table, diagram, or shapes it holds. A chart its author
