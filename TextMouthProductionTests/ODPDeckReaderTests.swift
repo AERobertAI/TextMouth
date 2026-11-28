@@ -379,6 +379,18 @@ final class ODPDeckReaderTests: XCTestCase {
         }
     }
 
+    /// The field of the slide's number, and of the deck's count, is not
+    /// read in an ordinary text box either: the number is the book's page,
+    /// and a program may write only a stand-in for it. Another field (a
+    /// date) is read by the text it last showed.
+    func testTheSlideNumberFieldIsNotRead() throws {
+        let box = odpFrame(
+            "<text:p>Slide <text:page-number>&lt;number&gt;</text:page-number> of <text:page-count>9</text:page-count>,"
+                + " <text:date>3 May</text:date></text:p>"
+        )
+        XCTAssertEqual(try slides(odpPage(box))?.first?.blocks, [slideParagraph("Slide of , 3 May")])
+    }
+
     /// What the model keeps is counted against the budget, and not only the
     /// words of its paragraphs: thousands of one-letter paragraphs, or of
     /// empty cells, spend it, so a small content part of very many small

@@ -139,7 +139,11 @@ enum ODPDeckReader {
 /// **What is not read:** frames of class `page-number`, `date-time`,
 /// `footer`, and `header`; an empty placeholder
 /// (`presentation:placeholder="true"`); comments (`office:annotation`),
-/// tracked changes, and ruby text.
+/// tracked changes, and ruby text; and the fields of the slide's number
+/// and the deck's count (`text:page-number`, `text:page-count`) wherever
+/// they stand, as the PowerPoint reader leaves out a slide-number field:
+/// the number is the book's page, and a program may write only a stand-in
+/// for it ("<number>").
 final class ODPContentReader: ODTXMLReader {
     /// The title and author a flat document's head names.
     private(set) var names = OpenDocumentNames()
@@ -175,6 +179,7 @@ final class ODPContentReader: ODTXMLReader {
     /// The elements whose whole content is not read.
     private static let unreadElements: Set<String> = [
         "office:annotation", "office:annotation-end", "text:tracked-changes", "text:ruby-text", "text:note",
+        "text:page-number", "text:page-count",
     ]
     /// The deepest level a list item may have; one nested deeper is read at
     /// this level (a deep nest overflows the stack of the HTML it makes).
