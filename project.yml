@@ -1094,6 +1094,11 @@ targets:
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
+      - TextMouthProductionTests/IWorkBytesTests.swift
+      - TextMouthProductionTests/IWorkSampleTests.swift
+      - TextMouthProductionTests/IWorkTableTests.swift
+      - TextMouthProductionTests/IWorkTestSupport.swift
+      - TextMouthProductionTests/IWorkTextTests.swift
       - TextMouthProductionTests/ImportConcurrencyTests.swift
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
