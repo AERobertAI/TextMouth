@@ -6,7 +6,7 @@ import XCTest
 /// edges of the format (strings broken over CONTINUE records, RK numbers,
 /// formulas' cached results, both date systems, BIFF5's byte strings), and
 /// hostile files, each of which must end with a workbook, `OLEDamage`, or
-/// `PasswordProtectedDocument`, never a crash, and in well under a second.
+/// `PasswordProtectedDocument`, never a crash, and never a reading without end.
 final class LegacyExcelWorkbookTests: XCTestCase {
 
     // MARK: - Helpers
@@ -33,13 +33,14 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     }
 
     /// Asserts that reading `data` ends with a workbook or one of the
-    /// reader's two refusals, in under a second: the contract for any file.
+    /// reader's two refusals, and in no more than
+    /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = Date()
         do { _ = try LegacyExcelWorkbook.read(data) } catch {
             XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.

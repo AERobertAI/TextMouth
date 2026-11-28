@@ -2,6 +2,18 @@ import CryptoKit
 import Foundation
 @testable import TextMouth
 
+// MARK: - Limits of the Tests
+
+/// The limits the legacy Excel and PowerPoint tests share.
+enum LegacyOfficeTestLimits {
+    /// The most seconds one read of a hostile file may take. A read takes
+    /// about a millisecond, and the reading it guards against never ends,
+    /// so the limit is far above a second: each class makes about 12,000
+    /// reads, on GitHub's shared runners and in the iPhone simulator, where
+    /// a read can wait a second for the processor with nothing wrong.
+    static let mostSecondsForOneRead: TimeInterval = 10
+}
+
 // MARK: - Little-Endian Bytes
 
 /// The little-endian bytes the legacy Office test builders write.

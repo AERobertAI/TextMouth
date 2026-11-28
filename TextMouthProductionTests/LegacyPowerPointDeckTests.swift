@@ -6,7 +6,7 @@ import XCTest
 /// edits and their persist directories, the slide list, placeholders' and
 /// text boxes' texts, tables, pictures' descriptions, notes pages), and
 /// hostile files, each of which must end with a deck, `OLEDamage`, or
-/// `PasswordProtectedDocument`, never a crash, and in well under a second.
+/// `PasswordProtectedDocument`, never a crash, and never a reading without end.
 final class LegacyPowerPointDeckTests: XCTestCase {
 
     // MARK: - Helpers
@@ -44,13 +44,14 @@ final class LegacyPowerPointDeckTests: XCTestCase {
     }
 
     /// Asserts that reading `data` ends with a deck or one of the reader's
-    /// two refusals, in under a second: the contract for any file.
+    /// two refusals, and in no more than
+    /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = Date()
         do { _ = try LegacyPowerPointDeck.read(data) } catch {
             XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.
