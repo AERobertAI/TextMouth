@@ -57,7 +57,9 @@ final class OnDiskContractTests: XCTestCase {
     /// the orchestrator raises the version's MINOR and the changelog cautions
     /// the user. "kfx" (FMT52, November 6, 2026) was added deliberately after
     /// it, for the same reason, and so were "picture" and "comic" (FMT34,
-    /// November 15, 2026), which 0.2.1 to 0.4.11 open without.
+    /// November 15, 2026), which 0.2.1 to 0.4.11 open without, and
+    /// "spreadsheet" and "csv" (FMT35, FMT36, FMT15, November 28, 2026),
+    /// which 0.2.1 to 0.6.2 open without.
     func testEveryBookFormatIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             BookFormat.allCases.map(\.rawValue),
@@ -66,6 +68,7 @@ final class OnDiskContractTests: XCTestCase {
                 "wordml", "braille", "daisy", "pdf", "audio", "mobi", "kfx", "picture", "comic",
                 // A slide deck (FMT33, FMT36, November 28, 2026), which 0.2.1 to 0.6.2 open without.
                 "slides",
+                "spreadsheet", "csv",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )

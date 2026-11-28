@@ -1048,6 +1048,7 @@ targets:
       - TextMouthProductionTests/CloudTestDoubles.swift
       - TextMouthProductionTests/CollectionTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
+      - TextMouthProductionTests/DelimitedTextReaderTests.swift
       - TextMouthProductionTests/DOCXEmphasisTests.swift
       - TextMouthProductionTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
@@ -1152,6 +1153,7 @@ targets:
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
+      - TextMouthProductionTests/ODSReaderTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
       - TextMouthProductionTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
@@ -1222,6 +1224,10 @@ targets:
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
+      - TextMouthProductionTests/SheetBookWriterTests.swift
+      - TextMouthProductionTests/SheetCellFormatterTests.swift
+      - TextMouthProductionTests/SheetHostileReaderTests.swift
+      - TextMouthProductionTests/SheetTestPackages.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
       - TextMouthProductionTests/SlideBookWriterTests.swift
@@ -1282,6 +1288,7 @@ targets:
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthProductionTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
+      - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/ZIPEncryptionTestSupport.swift

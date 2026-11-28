@@ -84,6 +84,16 @@ enum BookParser {
         case .kfx:
             // A DRM-free Kindle KFX book, read by TextMouth's own reader (FMT52).
             return try KFXParser.parse(url: url)
+        case .spreadsheet:
+            // An Excel workbook or an OpenDocument spreadsheet, read by
+            // TextMouth's own readers (FMT35, FMT36).
+            return try SpreadsheetReader.parse(url: url)
+        case .csv:
+            // Delimited text, decoded as the Markdown cache decodes it (FMT15).
+            let text = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
+            return try DelimitedTextReader.parse(
+                text: text, fileExtension: url.pathExtension, title: url.deletingPathExtension().lastPathComponent
+            )
         case .picture, .comic:
             // A picture of a page, or a comic book archive, read by text
             // recognition as the Markdown cache reads it (FMT34).

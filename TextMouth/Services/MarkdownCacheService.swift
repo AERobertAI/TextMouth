@@ -727,6 +727,16 @@ enum MarkdownCacheService {
             // keeps the original, and every generation logs those pages.
             let pdf = try PDFTextParser.extract(from: url, includesPages: includesPages)
             return ExtractedCache(markdown: pdf.markdown, report: pdf.report)
+        case .spreadsheet:
+            // A heading for each sheet and a paragraph for each row (FMT35,
+            // FMT36); a spreadsheet has no pages.
+            markdown = try SpreadsheetReader.extractMarkdown(from: url)
+        case .csv:
+            // The same for the one table of a delimited text file (FMT15),
+            // decoded as plain text is.
+            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            guessedEncoding = decoded.guessedEncodingIdentifier
+            markdown = try DelimitedTextReader.markdown(text: decoded.text, fileExtension: url.pathExtension)
         case .picture, .comic:
             // Pictures of pages, read by text recognition as a scanned PDF's
             // pages are (FMT34); the report names any page that could not be
