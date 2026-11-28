@@ -4,6 +4,9 @@ import Foundation
 enum PhoneRecordingTake: Equatable, Sendable, CaseIterable {
     /// No take is under way.
     case none
+    /// A take is starting: permission is being asked, or the microphone
+    /// opened.
+    case starting
     /// A take is recording.
     case recording
     /// A take is paused, by the listener or by an earlier event.
@@ -26,8 +29,9 @@ enum PhoneRecordingResponse: Equatable, Sendable {
     /// The microphone in use has gone: the take is paused and kept, and
     /// that is said at once.
     case pauseForLostMicrophone
-    /// The hardware changed under a take whose microphone is still there:
-    /// capture is started again if the change stopped it.
+    /// The hardware changed under a take whose microphone is still there, or
+    /// under one still starting: capture is started again if the change
+    /// stopped it, once the take has started.
     case recoverCapture
 }
 
@@ -69,22 +73,20 @@ enum PhoneRecordingEventPolicy {
             return take == .paused ? .sayInterruptionEnded : .nothing
 
         case .routeChanged(let reason):
-            guard take == .recording else { return .nothing }
             switch reason {
             case .oldDeviceUnavailable, .noSuitableRouteForCategory, .newDeviceAvailable, .wakeFromSleep,
                  .routeConfigurationChange:
                 // A device left or arrived: the take's own microphone has
                 // gone, or the engine may have stopped itself over the new
                 // hardware and is started again.
-                return afterHardwareChange(microphoneIsAvailable: microphoneIsAvailable)
+                return afterHardwareChange(take: take, microphoneIsAvailable: microphoneIsAvailable)
             case .override, .categoryChange, .unknown:
                 // The Record screen's own change of category arrives here.
                 return .nothing
             }
 
         case .engineConfigurationChanged:
-            guard take == .recording else { return .nothing }
-            return afterHardwareChange(microphoneIsAvailable: microphoneIsAvailable)
+            return afterHardwareChange(take: take, microphoneIsAvailable: microphoneIsAvailable)
 
         case .mediaServicesReset:
             // Every audio object is dead, and no end will follow: the take
@@ -93,10 +95,24 @@ enum PhoneRecordingEventPolicy {
         }
     }
 
-    /// What a take that is recording does once the audio hardware changed:
-    /// goes on, capture started again if it stopped, while its microphone is
-    /// still there, and is paused and kept when it has gone.
-    private static func afterHardwareChange(microphoneIsAvailable: Bool) -> PhoneRecordingResponse {
-        microphoneIsAvailable ? .recoverCapture : .pauseForLostMicrophone
+    /// What a take does once the audio hardware changed.
+    ///
+    /// - Recording: it goes on, capture started again if it stopped, while
+    ///   its microphone is still there, and is paused and kept when that has
+    ///   gone.
+    /// - Starting: capture is looked at once the take has started. Choosing a
+    ///   Bluetooth microphone changes the route a moment after the engine
+    ///   read its format, and the engine then stops itself; dropped, that
+    ///   notice would leave a take that counts as recording and hears nothing.
+    /// - Paused, or none: nothing, since Resume starts capture afresh.
+    private static func afterHardwareChange(take: PhoneRecordingTake, microphoneIsAvailable: Bool) -> PhoneRecordingResponse {
+        switch take {
+        case .none, .paused:
+            return .nothing
+        case .starting:
+            return .recoverCapture
+        case .recording:
+            return microphoneIsAvailable ? .recoverCapture : .pauseForLostMicrophone
+        }
     }
 }

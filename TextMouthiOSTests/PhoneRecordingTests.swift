@@ -27,11 +27,24 @@ private final class HoldCounts {
 @MainActor
 final class PhoneRecordingTests: XCTestCase {
 
-    /// A library of folders at `paths`, with no services running and no book.
+    /// The libraries this test's controllers save into, kept for the test's
+    /// length: a controller holds its library weakly, as the Mac's does, and
+    /// the app's own library lives as long as the app.
+    private var libraries: [LibraryViewModel] = []
+
+    /// A library of folders at `paths`, with no services running and no
+    /// book, which lives until the test ends.
     private func library(folders paths: [String]) -> LibraryViewModel {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(folders: paths.map { BookFolder(name: $0) })
+        libraries.append(model)
         return model
+    }
+
+    /// Lets the test's libraries go.
+    override func tearDown() async throws {
+        libraries.removeAll()
+        try await super.tearDown()
     }
 
     /// Lets the main queue run what was put on it before now, where the
@@ -94,14 +107,20 @@ final class PhoneRecordingTests: XCTestCase {
     }
 
     /// Without a library there is nothing to save into: no screen, and
-    /// nothing held.
+    /// nothing held. A library that has gone is none: the controller never
+    /// keeps one alive.
     func testNoScreenWithoutALibrary() {
         let counts = HoldCounts()
         let controller = makeController(counts)
 
         controller.show()
-
         XCTAssertNil(controller.screen)
+        XCTAssertEqual(counts.begun, 0)
+
+        // Attached and let go at once, as nothing else holds it.
+        controller.attach(LibraryViewModel(initializeServices: false))
+        controller.show()
+        XCTAssertNil(controller.screen, "the controller kept a library alive")
         XCTAssertEqual(counts.begun, 0)
     }
 

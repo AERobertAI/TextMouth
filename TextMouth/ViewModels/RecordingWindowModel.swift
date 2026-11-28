@@ -459,8 +459,11 @@ final class RecordingWindowModel: ObservableObject {
     /// After the system changed the audio hardware under a take that counts
     /// as recording: capture is started again when it stopped, and a take
     /// whose capture cannot start again is paused for a lost microphone,
-    /// keeping what it holds.
+    /// keeping what it holds. A change that comes while the take is still
+    /// starting is acted on once it has started, since capture can stop in
+    /// that moment too.
     func recoverCapture() async {
+        await startSettled()
         guard service.state == .recording else { return }
         systemPause = .lostMicrophone
         if await service.recoverCapture() {
@@ -469,6 +472,21 @@ final class RecordingWindowModel: ObservableObject {
             tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
         } else {
             systemPause = nil
+        }
+    }
+
+    /// How often `startSettled()` looks whether the take has started, and
+    /// how many times at most: ten seconds in all, the time a start is given
+    /// before it counts as failed.
+    private static let startSettlingStep: Duration = .milliseconds(100)
+    private static let startSettlingTries = 100
+
+    /// Returns once the take is no longer starting, or after ten seconds.
+    private func startSettled() async {
+        var tries = 0
+        while service.state == .starting, tries < Self.startSettlingTries {
+            try? await Task.sleep(for: Self.startSettlingStep)
+            tries += 1
         }
     }
 

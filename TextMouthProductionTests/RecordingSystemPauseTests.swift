@@ -15,7 +15,7 @@ final class RecordingSystemPauseTests: XCTestCase {
     private let interrupted = "A call or another app interrupted the recording. It's paused with 2 seconds kept."
 
     /// A recorder over `backend`, recording into a folder of the test's own.
-    private func makeService(backend: FakeCaptureBackend) throws -> RecordingService {
+    private func makeService(backend: any RecordingCaptureBackend) throws -> RecordingService {
         RecordingService(
             backend: backend,
             permission: FakeMicrophonePermission(.authorized).permission,
@@ -244,6 +244,44 @@ final class RecordingSystemPauseTests: XCTestCase {
         )
     }
 
+    /// A change of hardware that comes while a take is still starting is
+    /// acted on once it has started: capture is started again then, never
+    /// before, and never dropped.
+    func testAHardwareChangeWhileATakeStartsWaitsForTheStart() async throws {
+        let backend = HeldStartBackend()
+        let model = RecordingWindowModel(
+            service: try makeService(backend: backend),
+            catalog: FakeRecordingInputCatalog([TestMicrophones.builtIn]),
+            store: makeSandboxedPreferences("recording-held-start"),
+            saver: FakeRecordingSaver().saver,
+            folderPaths: { [] },
+            announce: { _ in },
+            openBook: { _ in },
+            announcementLead: .zero,
+            pauseReaders: { 0 }
+        )
+        let recording = Task { await model.record() }
+        var isHeld = false
+        for _ in 0..<500 where !isHeld {
+            isHeld = await backend.isHeld
+            if !isHeld { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        XCTAssertTrue(isHeld, "the take never began to start")
+        XCTAssertEqual(model.service.state, .starting)
+
+        let recovery = Task { await model.recoverCapture() }
+        try? await Task.sleep(for: .milliseconds(250))
+        let before = await backend.calls
+        XCTAssertEqual(before, ["start"], "capture was started again before the take had started")
+
+        await backend.release()
+        await recording.value
+        await recovery.value
+        XCTAssertEqual(model.service.state, .recording)
+        let after = await backend.calls
+        XCTAssertEqual(after, ["start", "resume"], "the change of hardware was dropped")
+    }
+
     // MARK: - The iPhone's Screen
 
     /// The first button, and the magic tap: Record, then Pause, then Resume.
@@ -343,5 +381,51 @@ final class RecordingSystemPauseTests: XCTestCase {
             "AirPods Pro was disconnected, so the recording is paused with 1 minute, 4 seconds kept. "
                 + "Resume continues with another microphone."
         )
+    }
+}
+
+/// A capture backend whose start waits until the test lets it go, as a
+/// microphone that is slow to open does, and notes what the recorder asked of
+/// it. It writes a second of generated tone as it starts; no microphone is
+/// opened.
+private actor HeldStartBackend: RecordingCaptureBackend {
+    /// What the recorder asked, in order.
+    private(set) var calls: [String] = []
+    /// The start waiting to be let go.
+    private var gate: CheckedContinuation<Void, Never>?
+
+    /// Whether a start is waiting.
+    var isHeld: Bool { gate != nil }
+
+    func start(
+        deviceID: String,
+        writingTo url: URL,
+        events: @escaping @Sendable (RecordingCaptureEvent) -> Void
+    ) async throws {
+        calls.append("start")
+        try RecordingAudioFixtures.writeTake(to: url, duration: 1)
+        await withCheckedContinuation { gate = $0 }
+    }
+
+    /// Lets the waiting start return.
+    func release() {
+        gate?.resume()
+        gate = nil
+    }
+
+    func pause() async {
+        calls.append("pause")
+    }
+
+    func resume() async throws {
+        calls.append("resume")
+    }
+
+    func stop() async throws {
+        calls.append("stop")
+    }
+
+    func snapshot() async -> RecordingCaptureSnapshot {
+        RecordingCaptureSnapshot(recordedDuration: 1, levels: nil)
     }
 }
