@@ -141,7 +141,7 @@ final class IWorkHostileFileTests: XCTestCase {
                     var store = IWorkObjectStore()
                     for file in changed {
                         // A file the change broke is left out, as one object file among many may be.
-                        try? store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(file.bytes)))
+                        _ = try? store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(file.bytes)))
                     }
                     var reader = IWorkContentReader(store: store, labels: IWorkFixture.labels)
                     return try reader.read(expecting: IWorkKind(sample.format) ?? .pages).blocks.count
@@ -240,7 +240,8 @@ final class IWorkHostileFileTests: XCTestCase {
     /// rest; a row whose offsets all point at one record reads it for
     /// each column the table has, and no further.
     func testTablesThatClaimMoreThanTheyHold() throws {
-        let offsets = (0..<2_000).flatMap { _ in [UInt8(0), 0] }
+        // 2,000 offsets of two bytes each, all zero: every column points at the row's one record.
+        let offsets = [UInt8](repeating: 0, count: 4_000)
         let rowInfo = IWorkField.message(5, [.int(1, 4_294_967_295), .bytes(6, IWorkFixture.cell(3, string: 1)), .bytes(7, offsets)])
         let table = IWorkFixture.table(
             base: 500, columns: 1_000_000, rows: 4_000_000_000,
