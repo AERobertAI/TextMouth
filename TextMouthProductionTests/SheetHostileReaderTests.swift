@@ -169,6 +169,25 @@ final class SheetHostileReaderTests: XCTestCase {
         XCTAssertEqual(lines, ["# Odd", "first, far right, , 7", "a row number too large to read", "a negative row"])
     }
 
+    /// The largest row number an Int holds, then rows with no number of
+    /// their own, each of which follows the row before it: the count of rows
+    /// never passes the reader's last row, where it once overflowed and
+    /// trapped at the second such row. Every row is still read, in order.
+    func testRowsAfterTheLargestRowNumberNeverOverflow() throws {
+        let rows = """
+            <row r="1">\(xlsxText("A1", "first"))</row>\
+            <row r="\(Int.max)">\(xlsxText("A1", "the largest number"))</row>\
+            <row>\(xlsxText("A1", "one after"))</row><row>\(xlsxText("A1", "two after"))</row>\
+            <row>\(xlsxText("A1", "three after"))</row>\
+            <row r="\(Int.max - 1)">\(xlsxText("A1", "one less"))</row><row>\(xlsxText("A1", "and on"))</row>\
+            <row>\(xlsxText("A1", "and on again"))</row>
+            """
+        XCTAssertEqual(
+            try xlsxLines(sheets: [XLSXTestSheet(name: "Far", rows: rows)]),
+            ["# Far", "first", "the largest number", "one after", "two after", "three after", "one less", "and on", "and on again"]
+        )
+    }
+
     // MARK: - Fuzzing
 
     /// Bytes changed, removed, and repeated in a sheet, in shared strings,

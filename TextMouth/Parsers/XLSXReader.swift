@@ -435,6 +435,10 @@ final class XLSXSheetReader: XLSXPartReader {
     private let writer: SheetBookWriter
     /// The most cells of a row that are kept.
     private let columnLimit = SheetLimits.current.columnsPerRow
+    /// The last row a sheet is read to, counted from 0: a thousand times
+    /// Excel's own last row (1,048,576). A row number past it is no number,
+    /// and a count held under it never overflows.
+    private static let lastRow = 1 << 30
 
     /// The row being read, counted from 0; a row without a reference
     /// follows the one before it.
@@ -470,9 +474,13 @@ final class XLSXSheetReader: XLSXPartReader {
         switch Self.local(name) {
         case "row":
             // `r` counts from 1, and a number that is none (zero, negative,
-            // or too large to read) is passed over as a missing one is; a
-            // hidden row is not read, as hidden text is not.
-            rowIndex = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 ? $0 - 1 : nil } ?? rowIndex + 1
+            // or past `lastRow`) is passed over as a missing one is; a
+            // hidden row is not read, as hidden text is not. A row with no
+            // number follows the one before it, and never counts past
+            // `lastRow`: the largest number an Int holds, then two rows
+            // without one, would otherwise overflow the count and trap.
+            rowIndex = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 && $0 - 1 <= Self.lastRow ? $0 - 1 : nil }
+                ?? min(rowIndex + 1, Self.lastRow)
             columnIndex = -1
             cells.removeAll(keepingCapacity: true)
             if Self.isTrue(attributes["hidden"]) { skipSubtree() }
