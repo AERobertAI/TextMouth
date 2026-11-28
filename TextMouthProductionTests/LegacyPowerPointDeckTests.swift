@@ -390,9 +390,14 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         let documentOffset = bytes.count
         bytes += newDocument
         let directoryOffset = bytes.count
-        bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, LegacyOfficeBytes.u32(1 | 1 << 20) + LegacyOfficeBytes.u32(documentOffset))
-        let editData = LegacyOfficeBytes.u32(0) + [0, 0, 0, 3] + LegacyOfficeBytes.u32(built.layout.editOffset) + LegacyOfficeBytes.u32(directoryOffset)
-            + LegacyOfficeBytes.u32(1) + LegacyOfficeBytes.u32(1000) + [0, 0, 0, 0]
+        bytes += PPTDeckBuilder.record(
+            PPTRecordType.persistDirectoryAtom, LegacyOfficeBytes.joined(LegacyOfficeBytes.u32(1 | 1 << 20), LegacyOfficeBytes.u32(documentOffset))
+        )
+        // The edit: the version, the edit before it, its directory, the document's identifier, the next free one, the view.
+        let editData = LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(built.layout.editOffset), LegacyOfficeBytes.u32(directoryOffset),
+            LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
+        )
         bytes += PPTDeckBuilder.record(PPTRecordType.userEditAtom, editData)
         return PPTDeckBuilder.file(document: bytes, currentUser: nil)
     }

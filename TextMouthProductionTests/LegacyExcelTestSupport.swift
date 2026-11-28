@@ -27,6 +27,15 @@ enum LegacyOfficeBytes {
     static func utf16(_ text: String) -> [UInt8] {
         text.utf16.flatMap { u16(Int($0)) }
     }
+
+    /// The byte lists `parts`, one after another. A record's fields are
+    /// joined with this and not with a chain of `+`: each part is then a
+    /// list of bytes on its own, where a long chain of calls and literals is
+    /// slow for the compiler to solve, and the older compiler of the GitHub
+    /// runners gives up on one (train 1128-1305).
+    static func joined(_ parts: [UInt8]...) -> [UInt8] {
+        parts.flatMap { $0 }
+    }
 }
 
 // MARK: - Building Legacy Excel Workbooks in Code
@@ -226,7 +235,9 @@ struct BIFFWorkbookBuilder {
     /// A FORMULA record whose eight result bytes are `result`.
     private static func formula(row: Int, column: Int, format: Int = 0, result: [UInt8]) -> [UInt8] {
         // The result, the options, a reserved field, then an empty expression.
-        record(BIFFRecordType.formula, cellStart(row: row, column: column, format: format) + result + [0, 0, 0, 0, 0, 0] + LegacyOfficeBytes.u16(0))
+        record(BIFFRecordType.formula, LegacyOfficeBytes.joined(
+            cellStart(row: row, column: column, format: format), result, [0, 0, 0, 0, 0, 0], LegacyOfficeBytes.u16(0)
+        ))
     }
 
     /// The eight result bytes of a formula whose result is not a number.
@@ -240,13 +251,15 @@ struct BIFFWorkbookBuilder {
         for row in sheet.hiddenRows {
             // The row, its first and last column, its height, two reserved
             // fields, then the options with bit 5 (hidden) set.
-            records += Self.record(BIFFRecordType.row, LegacyOfficeBytes.u16(row) + [0, 0, 0, 1, 0xFF, 0, 0, 0, 0, 0] + LegacyOfficeBytes.u16(0x0020) + [0, 0])
+            records += Self.record(BIFFRecordType.row, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(row), [0, 0, 0, 1, 0xFF, 0, 0, 0, 0, 0], LegacyOfficeBytes.u16(0x0020), [0, 0]
+            ))
         }
         for columns in sheet.hiddenColumns {
-            records += Self.record(
-                BIFFRecordType.columnInfo,
-                LegacyOfficeBytes.u16(columns.lowerBound) + LegacyOfficeBytes.u16(columns.upperBound) + [0, 0, 0, 0] + LegacyOfficeBytes.u16(0x0001) + [0, 0]
-            )
+            records += Self.record(BIFFRecordType.columnInfo, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(columns.lowerBound), LegacyOfficeBytes.u16(columns.upperBound), [0, 0, 0, 0],
+                LegacyOfficeBytes.u16(0x0001), [0, 0]
+            ))
         }
         for placed in sheet.cells {
             let (row, column) = (placed.row, placed.column)
@@ -361,8 +374,10 @@ struct BIFFWorkbookBuilder {
         var cipher = RC4(key: Array(Insecure.MD5.hash(data: Data(base + [0, 0, 0, 0]))))
         let encryptedVerifier = cipher.process(verifier)
         let encryptedHash = cipher.process(Array(Insecure.MD5.hash(data: Data(verifier))))
-        return LegacyOfficeBytes.u16(1) + LegacyOfficeBytes.u16(rc4MajorVersion) + LegacyOfficeBytes.u16(1)
-            + Self.rc4Salt + encryptedVerifier + encryptedHash
+        return LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u16(1), LegacyOfficeBytes.u16(rc4MajorVersion), LegacyOfficeBytes.u16(1),
+            Self.rc4Salt, encryptedVerifier, encryptedHash
+        )
     }
 
     /// A workbook with one sheet named "Tides" that holds `cells`, its

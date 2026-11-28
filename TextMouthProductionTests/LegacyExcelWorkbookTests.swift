@@ -139,10 +139,16 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     func testAnEmbeddedChartsRecordsAreNotTheSheetsCells() throws {
         // A chart on a sheet is a substream inside the sheet's: a BOF, the
         // chart's records (here one that looks like a number cell), an EOF.
-        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.u16(7) + LegacyOfficeBytes.u16(7) + [0, 0] + LegacyOfficeBytes.double(99))
-        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.u16(2) + LegacyOfficeBytes.u16(0) + [0, 0] + LegacyOfficeBytes.double(5))
-        let chart = BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020) + chartNumber
-            + BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream) + afterChart
+        let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u16(7), LegacyOfficeBytes.u16(7), [0, 0], LegacyOfficeBytes.double(99)
+        ))
+        let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u16(2), LegacyOfficeBytes.u16(0), [0, 0], LegacyOfficeBytes.double(5)
+        ))
+        let chart = LegacyOfficeBytes.joined(
+            BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020), chartNumber,
+            BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream), afterChart
+        )
         let builder = builder(cells: [(0, 0, .number(1))], extraRecords: chart)
         let only = sheet(try LegacyExcelWorkbook.read(builder.file()), 0)
         XCTAssertEqual(only?.rows.map(\.index), [0, 2], "the sheet goes on after the chart's EOF")
@@ -263,7 +269,9 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         builder.cellFormats = [0, 164]
         // "Прилив" in Windows-1251, as a LABEL record's bytes.
         let cyrillic: [UInt8] = [0xCF, 0xF0, 0xE8, 0xEB, 0xE8, 0xE2]
-        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, LegacyOfficeBytes.u16(2) + [0, 0, 0, 0] + LegacyOfficeBytes.u16(cyrillic.count) + cyrillic)
+        let label = BIFFWorkbookBuilder.record(BIFFRecordType.label, LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u16(2), [0, 0, 0, 0], LegacyOfficeBytes.u16(cyrillic.count), cyrillic
+        ))
         builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Feuille", cells: [
             (0, 0, .label("Plain")), (0, 1, .richLabel("Rich text")), (0, 2, .number(0.5, format: 1)),
             (1, 0, .formulaText("Result")), (1, 1, .rk(raw: 3 << 2 | 0x02)),

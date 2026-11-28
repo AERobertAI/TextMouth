@@ -85,7 +85,7 @@ struct PPTDeckBuilder {
 
     /// One record: version and instance, number, data length, data.
     static func record(_ type: Int, version: Int = 0, instance: Int = 0, _ data: [UInt8] = []) -> [UInt8] {
-        LegacyOfficeBytes.u16(version | instance << 4) + LegacyOfficeBytes.u16(type) + LegacyOfficeBytes.u32(data.count) + data
+        LegacyOfficeBytes.joined(LegacyOfficeBytes.u16(version | instance << 4), LegacyOfficeBytes.u16(type), LegacyOfficeBytes.u32(data.count), data)
     }
 
     /// A container of records.
@@ -161,7 +161,7 @@ struct PPTDeckBuilder {
             let textbox = container(PPTRecordType.clientTextbox, textRecords(text))
             // 0x03BF holds the group flags: hidden, and the bit that says the flag is set here.
             let flags = isHidden ? properties(simple: [(0x03BF, 0x0002_0002)], strings: [], type: PPTRecordType.shapeProperties) : []
-            return container(PPTRecordType.shapeContainer, shapeRecord(type: 202) + flags + placeholderData(placeholder) + textbox)
+            return container(PPTRecordType.shapeContainer, LegacyOfficeBytes.joined(shapeRecord(type: 202), flags, placeholderData(placeholder), textbox))
         case .described(let description, let isPicture):
             // 0x4104 is the picture's property with its flag for a picture
             // kept in the file; 0x0381 the description.
@@ -178,14 +178,15 @@ struct PPTDeckBuilder {
             let mark = properties(simple: [(0x039F, 0x0001_0001)], strings: [], type: PPTRecordType.tertiaryShapeProperties)
             var children = container(PPTRecordType.shapeContainer, record(0xF009, version: 1, [UInt8](repeating: 0, count: 16)) + shapeRecord(type: 0) + mark)
             for line in 0..<borderLines {
-                let anchor = record(PPTRecordType.childAnchor, LegacyOfficeBytes.u32(100) + LegacyOfficeBytes.u32(line * 60) + LegacyOfficeBytes.u32(100) + LegacyOfficeBytes.u32(line * 60 + 50))
+                let anchor = record(PPTRecordType.childAnchor, LegacyOfficeBytes.joined(
+                    LegacyOfficeBytes.u32(100), LegacyOfficeBytes.u32(line * 60), LegacyOfficeBytes.u32(100), LegacyOfficeBytes.u32(line * 60 + 50)
+                ))
                 children += container(PPTRecordType.shapeContainer, shapeRecord(type: 20) + anchor)
             }
             for cell in cells {
-                let anchor = record(
-                    PPTRecordType.childAnchor,
-                    LegacyOfficeBytes.u32(cell.left) + LegacyOfficeBytes.u32(cell.top) + LegacyOfficeBytes.u32(cell.left + 100) + LegacyOfficeBytes.u32(cell.top + 50)
-                )
+                let anchor = record(PPTRecordType.childAnchor, LegacyOfficeBytes.joined(
+                    LegacyOfficeBytes.u32(cell.left), LegacyOfficeBytes.u32(cell.top), LegacyOfficeBytes.u32(cell.left + 100), LegacyOfficeBytes.u32(cell.top + 50)
+                ))
                 let textbox = container(PPTRecordType.clientTextbox, textRecords(Text(PPTRawText.otherType, cell.text)))
                 children += container(PPTRecordType.shapeContainer, shapeRecord() + anchor + textbox)
             }
@@ -206,10 +207,9 @@ struct PPTDeckBuilder {
     /// The record of `slide`, whose notes page has the identifier `notesIdentifier` (0 for none).
     static func slideRecord(_ slide: Slide, notesIdentifier: Int) -> [UInt8] {
         // The layout (12 bytes), the master's identifier, the notes page's, then flags.
-        var children = record(
-            PPTRecordType.slideAtom, version: 2,
-            [UInt8](repeating: 0, count: 12) + LegacyOfficeBytes.u32(0x8000_0000) + LegacyOfficeBytes.u32(notesIdentifier) + [0, 0, 0, 0]
-        )
+        var children = record(PPTRecordType.slideAtom, version: 2, LegacyOfficeBytes.joined(
+            [UInt8](repeating: 0, count: 12), LegacyOfficeBytes.u32(0x8000_0000), LegacyOfficeBytes.u32(notesIdentifier), [0, 0, 0, 0]
+        ))
         if slide.isHidden {
             // The timing, the sound, the effect, then the flags with bit 2 (hidden).
             children += record(PPTRecordType.slideShowSlideInfoAtom, [UInt8](repeating: 0, count: 10) + LegacyOfficeBytes.u16(0x0004) + [0, 0, 0, 0])
@@ -240,9 +240,12 @@ struct PPTDeckBuilder {
 
     /// An edit that names the directory at `directoryOffset` and the edit before it.
     private func edit(directoryOffset: Int, previousEditOffset: Int) -> [UInt8] {
-        var data = LegacyOfficeBytes.u32(0) + [0, 0, 0, 3] + LegacyOfficeBytes.u32(previousEditOffset) + LegacyOfficeBytes.u32(directoryOffset)
-        // The document's persist identifier, the next free one, the view.
-        data += LegacyOfficeBytes.u32(1) + LegacyOfficeBytes.u32(1000) + [0, 0, 0, 0]
+        // The last slide's identifier, the version, the edit before, the directory;
+        // then the document's persist identifier, the next free one, the view.
+        var data = LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(previousEditOffset), LegacyOfficeBytes.u32(directoryOffset),
+            LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
+        )
         if hasEncryptedEdit { data += LegacyOfficeBytes.u32(999) }
         return Self.record(PPTRecordType.userEditAtom, data)
     }
@@ -301,18 +304,16 @@ struct PPTDeckBuilder {
         var notesList: [UInt8] = []
         for (position, slide) in slides.enumerated() {
             // The persist identifier, flags, a count of texts, the slide's identifier, a reserved field.
-            slideList += Self.record(
-                PPTRecordType.slidePersistAtom,
-                LegacyOfficeBytes.u32(slideIdentifier(position)) + LegacyOfficeBytes.u32(0) + LegacyOfficeBytes.u32(slide.listTexts.count)
-                    + LegacyOfficeBytes.u32(0x100 + position) + LegacyOfficeBytes.u32(0)
-            )
+            slideList += Self.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u32(slideIdentifier(position)), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(slide.listTexts.count),
+                LegacyOfficeBytes.u32(0x100 + position), LegacyOfficeBytes.u32(0)
+            ))
             slideList += slide.listTexts.flatMap { Self.textRecords($0) }
             if slide.notesShapes != nil {
-                notesList += Self.record(
-                    PPTRecordType.slidePersistAtom,
-                    LegacyOfficeBytes.u32(notesPersistIdentifier(position)) + LegacyOfficeBytes.u32(0) + LegacyOfficeBytes.u32(0)
-                        + LegacyOfficeBytes.u32(notesIdentifier(position)) + LegacyOfficeBytes.u32(0)
-                )
+                notesList += Self.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+                    LegacyOfficeBytes.u32(notesPersistIdentifier(position)), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
+                    LegacyOfficeBytes.u32(notesIdentifier(position)), LegacyOfficeBytes.u32(0)
+                ))
             }
         }
         // The DocumentAtom: sizes and zoom (24 bytes), two masters' identifiers, the first slide's number, the rest.
@@ -337,7 +338,9 @@ struct PPTDeckBuilder {
     func currentUser(editOffset: Int) -> [UInt8] {
         // The atom's size, the token, the edit's offset, then the user's name fields.
         let token = hasEncryptedToken ? 0xF3D1_C4DF : 0xE391_C05F
-        let data = LegacyOfficeBytes.u32(0x14) + LegacyOfficeBytes.u32(token) + LegacyOfficeBytes.u32(editOffset) + [0, 0, 0xF4, 0x03, 3, 0, 0, 0]
+        let data = LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(0x14), LegacyOfficeBytes.u32(token), LegacyOfficeBytes.u32(editOffset), [0, 0, 0xF4, 0x03, 3, 0, 0, 0]
+        )
         return Self.record(0x0FF6, data)
     }
 
