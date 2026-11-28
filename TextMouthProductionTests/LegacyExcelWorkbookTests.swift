@@ -23,11 +23,13 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         workbook.sheets.indices.contains(position) ? workbook.sheets[position] : nil
     }
 
-    /// A workbook with one sheet that holds `cells`.
-    private func builder(cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)]) -> BIFFWorkbookBuilder {
-        var builder = BIFFWorkbookBuilder()
-        builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Tides", cells: cells)]
-        return builder
+    /// A workbook with one sheet named "Tides" that holds `cells`, its
+    /// merged blocks, and whole records before its end.
+    private func builder(
+        cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)],
+        mergedRanges: [(rows: ClosedRange<Int>, columns: ClosedRange<Int>)] = [], extraRecords: [UInt8] = []
+    ) -> BIFFWorkbookBuilder {
+        BIFFWorkbookBuilder.oneSheet(cells: cells, mergedRanges: mergedRanges, extraRecords: extraRecords)
     }
 
     /// Asserts that reading `data` ends with a workbook or one of the
@@ -127,8 +129,7 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     }
 
     func testMergedBlocksAreRead() throws {
-        var builder = builder(cells: [(0, 0, .text("Merged heading"))])
-        builder.sheets[0].mergedRanges = [(0...0, 0...2), (4...6, 1...1)]
+        let builder = builder(cells: [(0, 0, .text("Merged heading"))], mergedRanges: [(0...0, 0...2), (4...6, 1...1)])
         let merged = sheet(try LegacyExcelWorkbook.read(builder.file()), 0)?.mergedRanges
         XCTAssertEqual(merged, [
             LegacyExcelWorkbook.MergedRange(rows: 0...0, columns: 0...2), LegacyExcelWorkbook.MergedRange(rows: 4...6, columns: 1...1),
@@ -138,11 +139,11 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     func testAnEmbeddedChartsRecordsAreNotTheSheetsCells() throws {
         // A chart on a sheet is a substream inside the sheet's: a BOF, the
         // chart's records (here one that looks like a number cell), an EOF.
-        var builder = builder(cells: [(0, 0, .number(1))])
         let chartNumber = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.u16(7) + LegacyOfficeBytes.u16(7) + [0, 0] + LegacyOfficeBytes.double(99))
         let afterChart = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.u16(2) + LegacyOfficeBytes.u16(0) + [0, 0] + LegacyOfficeBytes.double(5))
-        builder.sheets[0].extraRecords = BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020) + chartNumber
+        let chart = BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0020) + chartNumber
             + BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream) + afterChart
+        let builder = builder(cells: [(0, 0, .number(1))], extraRecords: chart)
         let only = sheet(try LegacyExcelWorkbook.read(builder.file()), 0)
         XCTAssertEqual(only?.rows.map(\.index), [0, 2], "the sheet goes on after the chart's EOF")
         XCTAssertNil(value(in: only, row: 7, column: 7))
@@ -198,8 +199,8 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     }
 
     func testAStringRecordWithNoFormulaBeforeItIsPassedOver() throws {
-        var builder = builder(cells: [(0, 0, .number(1))])
-        builder.sheets[0].extraRecords = BIFFWorkbookBuilder.record(BIFFRecordType.string, builder.string("Stray", lengthWidth: 2))
+        let stray = BIFFWorkbookBuilder.record(BIFFRecordType.string, BIFFWorkbookBuilder().string("Stray", lengthWidth: 2))
+        let builder = builder(cells: [(0, 0, .number(1))], extraRecords: stray)
         XCTAssertEqual(sheet(try LegacyExcelWorkbook.read(builder.file()), 0)?.rows.count, 1)
     }
 

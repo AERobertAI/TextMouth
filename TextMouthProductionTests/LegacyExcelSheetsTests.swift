@@ -28,11 +28,12 @@ final class LegacyExcelSheetsTests: XCTestCase {
         try Data(contentsOf: try formatSampleURL(path))
     }
 
-    /// A workbook with one sheet named "Tides" that holds `cells`.
-    private func builder(cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)]) -> BIFFWorkbookBuilder {
-        var builder = BIFFWorkbookBuilder()
-        builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Tides", cells: cells)]
-        return builder
+    /// A workbook with one sheet named "Tides" that holds `cells` and its merged blocks.
+    private func builder(
+        cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)],
+        mergedRanges: [(rows: ClosedRange<Int>, columns: ClosedRange<Int>)] = []
+    ) -> BIFFWorkbookBuilder {
+        BIFFWorkbookBuilder.oneSheet(cells: cells, mergedRanges: mergedRanges)
     }
 
     // MARK: - The Samples
@@ -133,8 +134,10 @@ final class LegacyExcelSheetsTests: XCTestCase {
     func testACoveredCellOfAMergedBlockIsNotReadAgain() throws {
         // Excel keeps a merged block's value in its first cell; a file from
         // another program may repeat it in the cells the block covers.
-        var builder = builder(cells: [(0, 0, .text("Heading")), (0, 1, .text("Heading")), (1, 0, .text("Heading")), (1, 2, .text("beside"))])
-        builder.sheets[0].mergedRanges = [(0...1, 0...1)]
+        let builder = builder(
+            cells: [(0, 0, .text("Heading")), (0, 1, .text("Heading")), (1, 0, .text("Heading")), (1, 2, .text("beside"))],
+            mergedRanges: [(0...1, 0...1)]
+        )
         XCTAssertEqual(try LegacyExcelSheets.markdown(of: builder.file()), expectedMarkdown([("Tides", [["Heading"], ["", "", "beside"]])]))
     }
 

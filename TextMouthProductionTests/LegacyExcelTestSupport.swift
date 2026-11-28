@@ -334,6 +334,17 @@ struct BIFFWorkbookBuilder {
         return (globals + sheetBytes.flatMap { $0 }, layout)
     }
 
+    /// A workbook with one sheet named "Tides" that holds `cells`, its
+    /// merged blocks, and whole records before its end: what most tests read.
+    static func oneSheet(
+        cells: [(row: Int, column: Int, cell: Cell)],
+        mergedRanges: [(rows: ClosedRange<Int>, columns: ClosedRange<Int>)] = [], extraRecords: [UInt8] = []
+    ) -> BIFFWorkbookBuilder {
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = [Sheet(name: "Tides", cells: cells, mergedRanges: mergedRanges, extraRecords: extraRecords)]
+        return builder
+    }
+
     /// The workbook as a compound file, its stream named as the version names it.
     func file() -> Data {
         Self.file(holding: stream().bytes, named: version == .biff8 ? "Workbook" : "Book")
