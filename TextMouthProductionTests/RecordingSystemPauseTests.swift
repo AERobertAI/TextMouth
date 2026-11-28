@@ -71,17 +71,17 @@ final class RecordingSystemPauseTests: XCTestCase {
         let backend = FakeCaptureBackend()
         let service = try makeService(backend: backend)
         let idle = await service.recoverCapture()
-        XCTAssertFalse(idle, "nothing to recover with no take")
+        XCTAssertEqual(idle, .notRecording, "nothing to recover with no take")
 
         await service.start(from: TestMicrophones.builtIn)
         await backend.record(seconds: 2)
         let recovered = await service.recoverCapture()
-        XCTAssertTrue(recovered)
+        XCTAssertEqual(recovered, .recording)
         XCTAssertEqual(service.state, .recording)
 
         await backend.failResumes(with: RecordingCaptureError.didNotStart("no input"))
         let lost = await service.recoverCapture()
-        XCTAssertFalse(lost)
+        XCTAssertEqual(lost, .pausedForFailure)
         XCTAssertEqual(service.state, .paused)
         XCTAssertEqual(service.elapsed, 2, accuracy: 0.001)
         let calls = await backend.calls
@@ -282,6 +282,102 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(after, ["start", "resume"], "the change of hardware was dropped")
     }
 
+    /// A model over `backend` with one microphone, saying what it announces
+    /// into `announcements`.
+    private func makeModel(backend: any RecordingCaptureBackend, announcements: SentenceLog) throws -> RecordingWindowModel {
+        RecordingWindowModel(
+            service: try makeService(backend: backend),
+            catalog: FakeRecordingInputCatalog([TestMicrophones.builtIn]),
+            store: makeSandboxedPreferences("recording-held-resume"),
+            saver: FakeRecordingSaver().saver,
+            folderPaths: { [] },
+            announce: { announcements.sentences.append($0) },
+            openBook: { _ in },
+            announcementLead: .zero,
+            pauseReaders: { 0 }
+        )
+    }
+
+    /// Waits, for five seconds at most, until `backend` holds a resume.
+    private func waitForAHeldResume(_ backend: HeldResumeBackend) async -> Bool {
+        for _ in 0..<500 {
+            if await backend.isHeld { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// One change of hardware arrives twice, as a route change and as the
+    /// engine's own notice: capture is started again once at a time, and
+    /// when it cannot start, the lost microphone is said once, not twice.
+    func testTwoNoticesOfOneHardwareChangeSayALostMicrophoneOnce() async throws {
+        let backend = HeldResumeBackend()
+        let announcements = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: announcements)
+        await model.record()
+        XCTAssertEqual(model.service.state, .recording)
+
+        await backend.holdResumes(failing: true)
+        let first = Task { await model.recoverCapture() }
+        let isHeld = await waitForAHeldResume(backend)
+        XCTAssertTrue(isHeld, "capture never began to start again")
+        let second = Task { await model.recoverCapture() }
+        try? await Task.sleep(for: .milliseconds(200))
+        let resumesWhileHeld = await backend.resumes
+        XCTAssertEqual(resumesWhileHeld, 1, "capture was started twice at once")
+
+        await backend.releaseResumes()
+        await first.value
+        await second.value
+        XCTAssertEqual(model.service.state, .paused)
+        let lost = announcements.sentences.filter { $0.contains("was disconnected") }
+        XCTAssertEqual(lost.count, 1, "the lost microphone was said \(lost.count) times")
+    }
+
+    /// A second notice that comes while capture starts again has it looked
+    /// at once more afterwards, so a change that stopped the capture just
+    /// started is never dropped.
+    func testAHardwareChangeDuringARecoveryIsLookedAtAgain() async throws {
+        let backend = HeldResumeBackend()
+        let announcements = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: announcements)
+        await model.record()
+
+        await backend.holdResumes(failing: false)
+        let first = Task { await model.recoverCapture() }
+        let isHeld = await waitForAHeldResume(backend)
+        XCTAssertTrue(isHeld, "capture never began to start again")
+        await model.recoverCapture()
+        await backend.releaseResumes()
+        await first.value
+
+        XCTAssertEqual(model.service.state, .recording)
+        let resumes = await backend.resumes
+        XCTAssertEqual(resumes, 2, "the second change of hardware was dropped")
+    }
+
+    /// A take the listener pauses while capture is being started again
+    /// keeps the listener's pause: "Paused.", and no lost microphone said.
+    func testAPauseDuringARecoveryIsNotCalledALostMicrophone() async throws {
+        let backend = HeldResumeBackend()
+        let announcements = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: announcements)
+        await model.record()
+
+        await backend.holdResumes(failing: true)
+        let recovery = Task { await model.recoverCapture() }
+        let isHeld = await waitForAHeldResume(backend)
+        XCTAssertTrue(isHeld, "capture never began to start again")
+        await model.togglePause()
+        await backend.releaseResumes()
+        await recovery.value
+
+        XCTAssertEqual(model.service.state, .paused)
+        XCTAssertEqual(model.status, "Paused.")
+        XCTAssertEqual(announcements.sentences.last, "Paused.")
+        XCTAssertFalse(announcements.sentences.contains { $0.contains("was disconnected") })
+    }
+
     // MARK: - The iPhone's Screen
 
     /// The first button, and the magic tap: Record, then Pause, then Resume.
@@ -424,6 +520,65 @@ private actor HeldStartBackend: RecordingCaptureBackend {
     func stop() async throws {
         calls.append("stop")
     }
+
+    func snapshot() async -> RecordingCaptureSnapshot {
+        RecordingCaptureSnapshot(recordedDuration: 1, levels: nil)
+    }
+}
+
+/// A capture backend whose resume can be made to wait until the test lets it
+/// go, and then to fail, as the iPhone's does when capture cannot start again
+/// after a change of the audio hardware. It writes a second of generated tone
+/// as it starts; no microphone is opened.
+private actor HeldResumeBackend: RecordingCaptureBackend {
+    /// How many times a resume was asked for.
+    private(set) var resumes = 0
+    /// Whether each resume waits for `releaseResumes()`.
+    private var holds = false
+    /// Whether a resume throws once it goes on.
+    private var fails = false
+    /// The resumes waiting to be let go.
+    private var gates: [CheckedContinuation<Void, Never>] = []
+
+    /// Whether a resume is waiting.
+    var isHeld: Bool { !gates.isEmpty }
+
+    /// Every resume from now on waits for `releaseResumes()`, and then
+    /// throws when `failing`.
+    func holdResumes(failing: Bool) {
+        holds = true
+        fails = failing
+    }
+
+    /// Lets every waiting resume go on, and holds no later one.
+    func releaseResumes() {
+        holds = false
+        let waiting = gates
+        gates = []
+        waiting.forEach { $0.resume() }
+    }
+
+    func start(
+        deviceID: String,
+        writingTo url: URL,
+        events: @escaping @Sendable (RecordingCaptureEvent) -> Void
+    ) async throws {
+        try RecordingAudioFixtures.writeTake(to: url, duration: 1)
+    }
+
+    func pause() async {}
+
+    func resume() async throws {
+        resumes += 1
+        if holds {
+            await withCheckedContinuation { gates.append($0) }
+        }
+        if fails {
+            throw RecordingCaptureError.didNotStart("no input")
+        }
+    }
+
+    func stop() async throws {}
 
     func snapshot() async -> RecordingCaptureSnapshot {
         RecordingCaptureSnapshot(recordedDuration: 1, levels: nil)

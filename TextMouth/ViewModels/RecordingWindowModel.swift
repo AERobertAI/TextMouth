@@ -137,6 +137,12 @@ final class RecordingWindowModel: ObservableObject {
     /// Whether the interruption that paused the take was already said to be
     /// over, which is said once.
     private var saidInterruptionEnded = false
+    /// Whether `recoverCapture()` is at work: a second call meanwhile only
+    /// notes that the hardware changed again (`hardwareChangedAgain`).
+    private var isRecoveringCapture = false
+    /// Whether the audio hardware changed again while capture was being
+    /// recovered, so that it is looked at once more.
+    private var hardwareChangedAgain = false
     /// The take being saved, while it is, so the takes left behind read
     /// meanwhile leave it out.
     private var takeBeingSaved: URL?
@@ -462,17 +468,31 @@ final class RecordingWindowModel: ObservableObject {
     /// keeping what it holds. A change that comes while the take is still
     /// starting is acted on once it has started, since capture can stop in
     /// that moment too.
+    ///
+    /// One at a time: a single change of hardware arrives as a route change
+    /// and as the engine's own notice, moments apart. A call that comes
+    /// while another is at work only has it look once more, so capture is
+    /// never started twice at once, and a lost microphone is said once. It
+    /// is said only when this recovery paused the take itself: a take the
+    /// listener or a call paused meanwhile keeps that pause's own words.
     func recoverCapture() async {
-        await startSettled()
-        guard service.state == .recording else { return }
-        systemPause = .lostMicrophone
-        if await service.recoverCapture() {
-            systemPause = nil
-        } else if service.state == .paused {
-            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
-        } else {
-            systemPause = nil
+        guard !isRecoveringCapture else {
+            hardwareChangedAgain = true
+            return
         }
+        isRecoveringCapture = true
+        defer { isRecoveringCapture = false }
+        repeat {
+            hardwareChangedAgain = false
+            await startSettled()
+            guard service.state == .recording else { return }
+            guard await service.recoverCapture() == .pausedForFailure else { continue }
+            // Set before it is said, so the recorder's own "Paused." never
+            // replaces the reason.
+            systemPause = .lostMicrophone
+            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
+            return
+        } while hardwareChangedAgain
     }
 
     /// How often `startSettled()` looks whether the take has started, and

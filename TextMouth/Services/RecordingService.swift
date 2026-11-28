@@ -291,18 +291,33 @@ final class RecordingService: ObservableObject {
     /// does on the iPhone, where that stops the audio engine: the backend
     /// starts capture again when it stopped. A take whose capture cannot
     /// start again is paused, keeping what it holds.
-    /// - Returns: whether the take is still recording.
+    /// - Returns: how the take was left (`CaptureRecovery`).
     @discardableResult
-    func recoverCapture() async -> Bool {
-        guard state == .recording else { return false }
+    func recoverCapture() async -> CaptureRecovery {
+        guard state == .recording else { return .notRecording }
         do {
             try await backend.resume()
-            return state == .recording
+            return state == .recording ? .recording : .notRecording
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_RECOVERY_FAILED: \(Self.describe(error))")
+            // A pause or a stop that came while capture was starting stands
+            // as it is: it is not this recovery's to report.
+            guard state == .recording else { return .notRecording }
             await pause()
-            return false
+            return state == .paused ? .pausedForFailure : .notRecording
         }
+    }
+
+    /// How `recoverCapture()` left the take.
+    enum CaptureRecovery: Equatable, Sendable {
+        /// The take still records.
+        case recording
+        /// Capture could not start again, and the recovery paused the take
+        /// for it, keeping what it holds.
+        case pausedForFailure
+        /// No take was recording, or the take was paused or stopped by
+        /// someone else while capture was starting.
+        case notRecording
     }
 
     // MARK: Markers
