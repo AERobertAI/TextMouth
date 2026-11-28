@@ -43,6 +43,11 @@ struct AudioEditorProgressSheet: View {
 /// asks where in a save panel and writes the file there, the book's own
 /// file left as it is. VoiceOver starts on the Format pop-up; Tab reaches
 /// the checkbox, which VoiceOver reads with its hint.
+///
+/// On the iPhone (FR53, phase E2) Export… asks for a folder in the system's
+/// folder picker, as the phone's Export sheet for books does, and writes a
+/// new file there, named for the book, never over a file already there
+/// (`AudioEditorExportDestination`).
 struct AudioEditorExportSheet: View {
     /// The window's model.
     @ObservedObject var model: AudioEditorModel
@@ -50,6 +55,8 @@ struct AudioEditorExportSheet: View {
     private let formats: [AudioExportFormat]
     /// The format chosen.
     @State private var format: AudioExportFormat
+    /// Whether the folder picker shows; only the iPhone's sheet shows one.
+    @State private var isChoosingFolder = false
 
     /// The sheet for `model`, offering its session's formats.
     init(model: AudioEditorModel) {
@@ -93,10 +100,34 @@ struct AudioEditorExportSheet: View {
         }
         .padding()
         .audioEditorSheetFrame(minWidth: 420)
+        #if os(iOS)
+        // The system's folder picker; a folder outside the app is reached
+        // through the security-scoped URL it returns.
+        .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
+            if case .success(let folder) = result {
+                export(into: folder)
+            }
+        }
+        #endif
     }
 
+    #if os(iOS)
+    /// Closes the sheet and exports a new file into `folder`, the folder the
+    /// picker returned, holding access to it until the export has ended.
+    private func export(into folder: URL) {
+        let chosen = format
+        let letGoOfFolder = PhoneExportFolder.holdAccess(to: folder)
+        let url = AudioEditorExportDestination.file(named: model.exportFileName(for: chosen), in: folder)
+        model.sheet = nil
+        Task {
+            await model.export(as: chosen, to: url)
+            letGoOfFolder()
+        }
+    }
+    #endif
+
     /// Asks where to export to, in a save panel named for the book, then
-    /// closes the sheet and exports there.
+    /// closes the sheet and exports there. On the iPhone, asks for a folder.
     private func chooseDestination() {
         #if os(macOS)
         let panel = NSSavePanel()
@@ -109,9 +140,42 @@ struct AudioEditorExportSheet: View {
         model.sheet = nil
         Task { await model.export(as: chosen, to: url) }
         #else
-        // Phase 1 asks where to export with a file exporter; until then the
-        // button does nothing on iOS.
+        #if DEBUG
+        // A UI test names the folder at launch, since no test can drive the
+        // system's picker (`PhoneLaunchRequest.exportFolderVariable`).
+        if let folder = PhoneLaunchRequest.exportFolder(ProcessInfo.processInfo.environment) {
+            return export(into: folder)
+        }
         #endif
+        isChoosingFolder = true
+        #endif
+    }
+}
+
+/// Where an export goes when a folder was chosen for it and not a file (the
+/// iPhone, whose folder picker asks nothing about a file already there): a
+/// new file in the folder, so an export never replaces anything.
+enum AudioEditorExportDestination {
+    /// A file in `folder` that is not there yet: one named `name`, or else
+    /// "Harbour Survey 2.m4a", "Harbour Survey 3.m4a", and so on, the number
+    /// before the extension. `exists` asks whether a file is there: the file
+    /// system, unless a test answers.
+    static func file(
+        named name: String,
+        in folder: URL,
+        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) -> URL {
+        let plain = folder.appendingPathComponent(name)
+        guard exists(plain) else { return plain }
+        let base = (name as NSString).deletingPathExtension
+        let fileExtension = (name as NSString).pathExtension
+        // Bounded, so a folder that answers yes to everything ends the search.
+        for number in 2...10_000 {
+            let numbered = fileExtension.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(fileExtension)" // l10n: no (a file's name with a number, not interface text)
+            let candidate = folder.appendingPathComponent(numbered)
+            if !exists(candidate) { return candidate }
+        }
+        return folder.appendingPathComponent("\(base) \(UUID().uuidString).\(fileExtension)") // l10n: no (a file's name, not interface text)
     }
 }
 

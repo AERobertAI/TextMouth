@@ -79,10 +79,12 @@ enum PhoneAudioEditorStep: Int, CaseIterable, Sendable {
 /// screen is the Mac's (`AudioEditorWording`).
 @MainActor
 enum PhoneAudioEditorWording {
-    /// The time display's hint: what adjusting and activating it do.
+    /// The time display's hint: what activating and adjusting it do. It
+    /// names no gesture, as no hint does: VoiceOver adds its own words
+    /// about adjusting.
     static var timeHint: String {
-        // Translators: Hint of the time display of the iPhone's audio editor, which VoiceOver adjusts by swiping up or down. "The step" is the length chosen with the Step control after it.
-        InterfaceText.line("phoneAudioEditor.timeHint", "Moves back or forward by the step. Double tap to play or pause.")
+        // Translators: Hint of the time display of the iPhone's audio editor. Activating it plays or pauses the audio, and adjusting it moves the cursor. "The step" is the length chosen with the Step control after it.
+        InterfaceText.line("phoneAudioEditor.timeHint", "Plays or pauses. Moves back or forward by the step.")
     }
 
     /// The label of the control that chooses the step.

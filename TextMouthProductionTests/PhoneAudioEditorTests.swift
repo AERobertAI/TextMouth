@@ -61,7 +61,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(description.label, "Position")
         XCTAssertEqual(description.value, "2 seconds of 10 seconds")
         XCTAssertEqual(description.visibleTitle, "0:02 of 0:10")
-        XCTAssertEqual(description.hint, "Moves back or forward by the step. Double tap to play or pause.")
+        XCTAssertEqual(description.hint, "Plays or pauses. Moves back or forward by the step.")
         XCTAssertEqual(description.traits, [.button, .adjustable, .startsMediaSession])
     }
 
@@ -282,6 +282,62 @@ final class PhoneAudioEditorTests: XCTestCase {
 
         let cut = screen.groups.flatMap(\.buttons).first { $0.action == .editorCut }
         XCTAssertEqual(cut?.isEnabled, true)
+    }
+
+    // MARK: - Export (Phase E2)
+
+    /// An export into a folder writes a new file named for the book, and
+    /// never over a file already there: the next free number goes before the
+    /// extension.
+    func testAnExportIntoAFolderNeverReplacesAFile() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Exports", isDirectory: true)
+        var there: Set<String> = []
+        /// The destination for "Harbour Survey.m4a" with the files in `there`.
+        func destination() -> String {
+            AudioEditorExportDestination.file(named: "Harbour Survey.m4a", in: folder) { there.contains($0.lastPathComponent) }.lastPathComponent
+        }
+
+        XCTAssertEqual(destination(), "Harbour Survey.m4a")
+        there = ["Harbour Survey.m4a"]
+        XCTAssertEqual(destination(), "Harbour Survey 2.m4a")
+        there = ["Harbour Survey.m4a", "Harbour Survey 2.m4a", "Harbour Survey 3.m4a"]
+        XCTAssertEqual(destination(), "Harbour Survey 4.m4a")
+        XCTAssertEqual(
+            AudioEditorExportDestination.file(named: "Harbour Survey.m4a", in: folder) { _ in false }.deletingLastPathComponent().path,
+            folder.path
+        )
+        // A name with no extension is numbered at its end.
+        XCTAssertEqual(
+            AudioEditorExportDestination.file(named: "Notes", in: folder) { $0.lastPathComponent == "Notes" }.lastPathComponent,
+            "Notes 2"
+        )
+        // A folder that answers yes to everything still ends the search, with a name of its own.
+        let last = AudioEditorExportDestination.file(named: "Harbour Survey.m4a", in: folder) { _ in true }
+        XCTAssertTrue(last.lastPathComponent.hasPrefix("Harbour Survey "))
+        XCTAssertEqual(last.pathExtension, "m4a")
+    }
+
+    /// The editor's Export writes the edited audio into the folder chosen,
+    /// under the free name, and says so; the book's own file is unchanged.
+    func testExportWritesTheEditedAudioIntoTheFolder() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let model = harness.model
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("phone-editor-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let format = try XCTUnwrap(model.session.exportFormats.first { $0 == .wav } ?? model.session.exportFormats.first)
+        let name = model.exportFileName(for: format)
+        try Data("already here".utf8).write(to: folder.appendingPathComponent(name))
+
+        let url = AudioEditorExportDestination.file(named: name, in: folder)
+        await model.export(as: format, to: url)
+
+        XCTAssertNotEqual(url.lastPathComponent, name, "the export would have replaced a file")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(name)), Data("already here".utf8))
+        let said = try XCTUnwrap(harness.announcements.sentences.last)
+        XCTAssertTrue(said.hasPrefix(AudioEditorWording.exported(file: url.lastPathComponent)), said)
+        XCTAssertNil(model.sheet)
     }
 
     // MARK: - The Library's Row
