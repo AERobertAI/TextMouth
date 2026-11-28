@@ -70,7 +70,7 @@ enum XLSXReader {
     ///   `DocumentTooLargeError` for a part or a text past the byte limit,
     ///   and `ImportCancelled` when the import was cancelled.
     static func write(_ package: ODTDocumentReader.Package, into writer: SheetBookWriter) throws {
-        let workbookPath = workbookPath(in: package) ?? Part.workbook
+        let workbookPath = Self.workbookPath(in: package) ?? Part.workbook
         guard let workbookData = try package.part(workbookPath) else { throw SheetReadError() }
         let workbook = XLSXWorkbookReader(data: workbookData, file: workbookPath)
         try workbook.read()

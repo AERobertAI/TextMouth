@@ -201,7 +201,9 @@ final class SheetHostileReaderTests: XCTestCase {
                 switch round % 3 {
                 case 0: bytes[at] = UInt8.random(in: 0...255, using: &generator)
                 case 1: bytes.removeSubrange(at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator)))
-                default: bytes.insert(contentsOf: bytes[at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator))], at: at)
+                default:
+                    let repeated = Array(bytes[at..<min(bytes.count, at + Int.random(in: 1...40, using: &generator))])
+                    bytes.insert(contentsOf: repeated, at: at)
                 }
             }
             return Data(bytes)
@@ -214,8 +216,8 @@ final class SheetHostileReaderTests: XCTestCase {
             parts["xl/worksheets/sheet1.xml"] = round % 2 == 0 ? damaged(sheet, round: round) : Data(sheet.utf8)
             parts["xl/sharedStrings.xml"] = round % 2 == 1 ? damaged(strings, round: round) : Data(strings.utf8)
             if round % 7 == 0 { parts["xl/styles.xml"] = damaged(styles, round: round) }
-            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.xlsx", parts: parts))) != nil { read += 1 }
-            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.ods", parts: ["content.xml": damaged(content, round: round)]))) != nil { read += 1 }
+            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.xlsx", bytes: parts))) != nil { read += 1 }
+            if (try? sheetLines(of: makeSheetPackage(named: "Fuzzed.ods", bytes: ["content.xml": damaged(content, round: round)]))) != nil { read += 1 }
             if (try? sheetLines(of: makeSheetFile(named: "Fuzzed.fods", damaged(content, round: round)))) != nil { read += 1 }
             let text = String(decoding: damaged(delimited, round: round), as: UTF8.self)
             XCTAssertNoThrow(try DelimitedTextReader.markdown(text: text, fileExtension: "csv"), "delimited text is always some table (round \(round))")

@@ -280,10 +280,10 @@ final class ODSContentReader: ODTXMLReader {
         cellAttributes = nil
         paragraph = nil
         let count = Self.repeatCount(attributes["table:number-columns-repeated"])
-        let text = text(ofCellWith: attributes)
-        if !text.isEmpty, columnIndex < limits.columnsPerRow {
+        let words = text(ofCellWith: attributes)
+        if !words.isEmpty, columnIndex < limits.columnsPerRow {
             for column in columnIndex..<min(columnIndex + count, limits.columnsPerRow) {
-                cells.append((column, text))
+                cells.append((column, words))
             }
         }
         columnIndex += count

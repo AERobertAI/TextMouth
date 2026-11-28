@@ -33,11 +33,12 @@ extension XCTestCase {
     /// A ZIP package named `name` holding `parts` (path to text), in a
     /// folder of the test's own.
     func makeSheetPackage(named name: String, parts: [String: String]) throws -> URL {
-        try makeSheetPackage(named: name, parts: parts.mapValues { Data($0.utf8) })
+        try makeSheetPackage(named: name, bytes: parts.mapValues { Data($0.utf8) })
     }
 
-    /// A ZIP package named `name` holding `parts` (path to bytes).
-    func makeSheetPackage(named name: String, parts: [String: Data]) throws -> URL {
+    /// A ZIP package named `name` holding `bytes` (path to bytes), for a
+    /// part that is not text.
+    func makeSheetPackage(named name: String, bytes parts: [String: Data]) throws -> URL {
         let zip = try makeTemporaryZip(prefix: "TextMouthSheetPackage", entries: parts, compressionMethod: .deflate)
         let url = try makeSheetFolder().appendingPathComponent(name)
         try FileManager.default.moveItem(at: zip, to: url)
