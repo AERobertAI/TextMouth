@@ -88,8 +88,17 @@ struct SheetMergedRanges: Equatable, Sendable {
     private var windowRow = -1
     /// How many of `ranges` begin at or above `windowRow`.
     private var windowEnd = 0
-    /// The ranges that reach `windowRow`.
+    /// The ranges that reach `windowRow`: never more than the columns a row
+    /// is read to (`SheetLimits.columnsPerRow`). Merged ranges do not
+    /// overlap, so no more than that many can reach one row among the
+    /// columns that are read; a file that claims more (fifty thousand ranges
+    /// laid over one another) has the rest passed over, where each cell of
+    /// each row was once compared with every one of them.
     private var window: [Range] = []
+    /// The columns of `windowRow` that the ranges of `window` cover without
+    /// its being their first cell: what `covers` answers from, made once for
+    /// each row.
+    private var coveredColumns = IndexSet()
 
     /// Whether no range was added.
     var isEmpty: Bool { ranges.isEmpty }
@@ -124,15 +133,16 @@ struct SheetMergedRanges: Equatable, Sendable {
     mutating func covers(row: Int, column: Int) -> Bool {
         guard !ranges.isEmpty else { return false }
         moveWindow(to: row)
-        return window.contains { range in
-            column >= range.firstColumn && column <= range.lastColumn
-                && (row != range.firstRow || column != range.firstColumn)
-        }
+        return coveredColumns.contains(column)
     }
 
-    /// Makes `window` the ranges that reach `row`.
+    /// Makes `window` the ranges that reach `row`, and `coveredColumns` the
+    /// columns they cover there.
     private mutating func moveWindow(to row: Int) {
         guard row != windowRow else { return }
+        // A range that begins past the last column read covers no cell that
+        // is read, and takes no place in the window.
+        let columnLimit = SheetLimits.current.columnsPerRow
         if !isSorted {
             ranges.sort { $0.firstRow < $1.firstRow }
             isSorted = true
@@ -145,8 +155,18 @@ struct SheetMergedRanges: Equatable, Sendable {
         windowRow = row
         window.removeAll { $0.lastRow < row }
         while windowEnd < ranges.count, ranges[windowEnd].firstRow <= row {
-            if ranges[windowEnd].lastRow >= row { window.append(ranges[windowEnd]) }
+            let range = ranges[windowEnd]
+            if range.lastRow >= row, range.firstColumn < columnLimit, window.count < columnLimit {
+                window.append(range)
+            }
             windowEnd += 1
+        }
+        // Each range covers its columns of this row, but for its own first
+        // cell, which holds its words.
+        coveredColumns = IndexSet()
+        for range in window {
+            let first = row == range.firstRow ? range.firstColumn + 1 : range.firstColumn
+            if first <= range.lastColumn { coveredColumns.insert(integersIn: first...range.lastColumn) }
         }
     }
 }

@@ -350,4 +350,53 @@ final class SheetCellFormatterTests: XCTestCase {
             XCTAssertEqual(merges.covers(row: row, column: column), expected, "row \(row), column \(column)")
         }
     }
+
+    /// Ranges laid over one another cover what any one of them covers: a
+    /// cell that is one range's first cell and inside another is covered.
+    func testOverlappingMergedRangesCoverWhatAnyOfThemCovers() {
+        var merges = SheetMergedRanges()
+        merges.add(firstRow: 0, firstColumn: 0, lastRow: 3, lastColumn: 2)
+        merges.add(firstRow: 1, firstColumn: 1, lastRow: 2, lastColumn: 5)
+        let covered: [(Int, Int, Bool)] = [
+            (0, 0, false), (0, 2, true), (0, 3, false), (1, 0, true), (1, 1, true), (1, 5, true), (1, 6, false),
+            (2, 4, true), (3, 2, true), (3, 3, false), (4, 0, false),
+        ]
+        for (row, column, expected) in covered {
+            XCTAssertEqual(merges.covers(row: row, column: column), expected, "row \(row), column \(column)")
+        }
+    }
+
+    /// A row is reached by no more merged ranges than it has columns that
+    /// are read, since merged ranges do not overlap: the ranges a hostile
+    /// file lays over one another past that many are passed over, and so is
+    /// a range that begins past the last column read, which takes no place.
+    /// (Fifty thousand such ranges once cost every cell of every row a
+    /// comparison with each.)
+    func testARowIsReachedByNoMoreMergedRangesThanItHasColumns() {
+        var limits = SheetLimits()
+        limits.columnsPerRow = 3
+        SheetLimits.$current.withValue(limits) {
+            var merges = SheetMergedRanges()
+            // Past the last column read: never kept, and no place taken.
+            merges.add(firstRow: 0, firstColumn: 5, lastRow: 9, lastColumn: 6)
+            // Three ranges over the same cells, each from its own row, fill
+            // the row's places; the fourth, which alone reaches column 2, is
+            // passed over.
+            merges.add(firstRow: 1, firstColumn: 0, lastRow: 9, lastColumn: 1)
+            merges.add(firstRow: 2, firstColumn: 0, lastRow: 9, lastColumn: 1)
+            merges.add(firstRow: 3, firstColumn: 0, lastRow: 9, lastColumn: 1)
+            merges.add(firstRow: 4, firstColumn: 1, lastRow: 9, lastColumn: 2)
+            XCTAssertEqual(merges.count, 5)
+            XCTAssertTrue(merges.covers(row: 5, column: 0))
+            XCTAssertTrue(merges.covers(row: 5, column: 1))
+            XCTAssertFalse(merges.covers(row: 5, column: 2), "the fourth range to reach the row is passed over")
+            XCTAssertFalse(merges.covers(row: 5, column: 6), "a range past the last column read is not kept")
+        }
+        // Under the standard limits both of those ranges are kept.
+        var merges = SheetMergedRanges()
+        merges.add(firstRow: 0, firstColumn: 5, lastRow: 9, lastColumn: 6)
+        merges.add(firstRow: 4, firstColumn: 1, lastRow: 9, lastColumn: 2)
+        XCTAssertTrue(merges.covers(row: 5, column: 2))
+        XCTAssertTrue(merges.covers(row: 5, column: 6))
+    }
 }
