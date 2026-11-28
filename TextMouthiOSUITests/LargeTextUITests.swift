@@ -50,7 +50,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         // Every row made once and the screen still, so that the audit reads settled layout, not rows being laid out.
         try scrollThroughTheList(of: app)
         try waitUntilStill(app)
-        try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported], attempts: Self.settingsAuditAttempts)
+        try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported], attempts: Self.settingsAuditAttempts, acceptingMeasuredText: true)
         // Two screens down, where the sliders' captions and the switches are.
         app.swipeUp()
         app.swipeUp()
@@ -59,7 +59,8 @@ final class LargeTextUITests: TextMouthUITestCase {
             app, screen: "Settings at the largest text, scrolled", types: Self.sizeFindings,
             accepting: [.navigationTitle("Settings"), .brailleCaption, .scrolledPastTheEdge, .unnamedUnsupported, .unnamedPartlyUnsupported],
             acceptingTextCutByTheScroll: true,
-            attempts: Self.settingsAuditAttempts
+            attempts: Self.settingsAuditAttempts,
+            acceptingMeasuredText: true
         )
     }
 

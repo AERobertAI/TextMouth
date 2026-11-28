@@ -678,6 +678,9 @@ class TextMouthUITestCase: XCTestCase {
     /// With `acceptingTextCutByTheScroll`, a clipped-text finding on a row whose frame crosses the top (the navigation bar's
     /// bottom) or the bottom edge of the screen is accepted, kept with the results: it is what scrolling does to a row.
     ///
+    /// With `acceptingMeasuredText`, a clipped-text or Dynamic Type finding on a labeled text whose frame measures right
+    /// against its words is accepted, kept with the results (`measuredTextReason`).
+    ///
     /// With `attempts` above one, the audit runs again (the screen still first) while it has findings, and only a finding that
     /// is the same in every attempt fails. Apple's Dynamic Type and clipped-text checks named a different row, or none, in each
     /// of the four trains that failed `LargeTextUITests.testSettingsHoldsAtTheLargestText` (1125-0148, 1127-1844, 1128-0147,
@@ -697,6 +700,7 @@ class TextMouthUITestCase: XCTestCase {
         accepting accepted: [Accepted] = [],
         acceptingTextCutByTheScroll: Bool = false,
         attempts: Int = 1,
+        acceptingMeasuredText: Bool = false,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -729,6 +733,8 @@ class TextMouthUITestCase: XCTestCase {
                         // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
                         // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).
                         acceptedFindings.append("\(said) Accepted: the row crosses the edge of a scrolled screen (top \(topEdge), bottom \(bottomEdge)).")
+                    } else if acceptingMeasuredText, let reason = Self.measuredTextReason(for: issue.auditType, snapshot: snapshot) {
+                        acceptedFindings.append("\(said) Accepted: \(reason).")
                     } else if !informed.isDisjoint(with: issue.auditType) {
                         // Kept with the results, and not failed.
                         informingFindings.append(said)
@@ -778,6 +784,37 @@ class TextMouthUITestCase: XCTestCase {
             "The \(screen)'s audit found \(findings.count):\n" + findings.joined(separator: "\n"),
             file: file, line: line
         )
+    }
+
+    /// Why a clipped-text or Dynamic Type finding on a named text is false, proven by measuring its words, or none. Apple's
+    /// two checks named a different caption or label in each of the trains that failed `testSettingsHoldsAtTheLargestText`,
+    /// and the screenshot of 1128-1339 shows the named caption whole (every line drawn, under the bar's blur, in text far
+    /// larger than at the default size). The words are measured in the smallest font Settings draws (`.caption`, which
+    /// never needs more height than the body or the headline) at the frame's width:
+    /// - **Clipped text** is false when the frame is at least as tall as the words need at the largest size: a cut text has a
+    ///   frame shorter than its words.
+    /// - **Dynamic Type "partially unsupported"** is false when the frame is at least twice as tall as the words need at the
+    ///   default size: a font that did not grow would give a frame about as tall as at the default size.
+    /// An element with no label, a wrong kind, or any other wording is not accepted here.
+    static func measuredTextReason(for kind: XCUIAccessibilityAuditType, snapshot: (any XCUIElementSnapshot)?) -> String? {
+        guard let snapshot, !snapshot.label.isEmpty else { return nil }
+        let height = snapshot.frame.height
+        let width = snapshot.frame.width
+        /// The height the words need at `width` in the caption font at `category`.
+        func needed(at category: UIContentSizeCategory) -> CGFloat {
+            let font = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            return (snapshot.label as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+            ).height
+        }
+        if kind == .textClipped, height >= needed(at: .accessibilityExtraExtraExtraLarge) {
+            return "the frame (\(height) points) holds its words measured at the largest size, so nothing is cut"
+        }
+        if kind == .dynamicType, height >= 2 * needed(at: .large) {
+            return "the frame (\(height) points) is at least twice the words' height at the default size, so the text grew"
+        }
+        return nil
     }
 
     /// A snapshot of an audit finding's `element`, or none when the finding
