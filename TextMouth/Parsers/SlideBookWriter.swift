@@ -115,18 +115,25 @@ enum SlideBookWriter {
         .text(text, bold: false, italic: false, size: 0)
     }
 
-    /// What begins the note Office adds, in English, to the alternative text
-    /// it writes for a picture by itself: "A dog on a beach Description
-    /// automatically generated", at times "… with medium confidence".
-    private static let machineNote = "Description automatically generated" // l10n: no (text Office writes into a file, matched to leave it out)
+    /// What begins each note Office adds, in English, to the alternative
+    /// text it writes for a picture by itself: "A dog on a beach Description
+    /// automatically generated", at times "… with medium confidence", and,
+    /// from Microsoft 365 since 2024, "A dog on a beach AI-generated content
+    /// may be incorrect."
+    private static let machineNotes = [
+        "Description automatically generated", // l10n: no (text Office writes into a file, matched to leave it out)
+        "AI-generated content may be incorrect", // l10n: no (text Office writes into a file, matched to leave it out)
+    ]
 
     /// `description`, tidied, without Office's own note that a machine wrote
     /// it, and whatever follows the note: the listener hears the picture's
     /// description, and not the same sentence after every picture of a deck.
     /// A description that is only the note says nothing.
     static func withoutMachineNote(_ description: String) -> String {
-        guard let note = description.range(of: machineNote, options: .caseInsensitive) else { return description }
-        return tidied(String(description[..<note.lowerBound]))
+        // The first note found, whichever it is, ends the description.
+        let starts = machineNotes.compactMap { description.range(of: $0, options: .caseInsensitive)?.lowerBound }
+        guard let noteStart = starts.min() else { return description }
+        return tidied(String(description[..<noteStart]))
     }
 
     /// `text` with every run of white space (line breaks, tabs, and the
