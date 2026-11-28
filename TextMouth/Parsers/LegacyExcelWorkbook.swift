@@ -99,6 +99,16 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
     static let maximumSheets = 1024
     /// The last column of a legacy sheet (IV), counted from 0.
     static let lastColumn = 255
+    /// The most shared strings kept. An empty string is 3 bytes in the file
+    /// and 16 in memory, so a 64 MB file could claim 21 million; no sheet
+    /// that is read whole names more than `maximumCells` of them. A cell
+    /// that names a string past these is empty.
+    static let maximumSharedStrings = 4_000_000
+    /// The most cell formats kept: a cell names its format in 16 bits.
+    static let maximumCellFormats = 0x1_0000
+    /// The most runs of hidden columns kept from one sheet: a real sheet
+    /// has one for each column at most.
+    static let maximumHiddenColumnRuns = lastColumn + 1
 }
 
 // MARK: - Reading
@@ -119,6 +129,7 @@ extension LegacyExcelWorkbook {
     ///
     /// - Parameters:
     ///   - maximumCells: the most values kept from one sheet; a test passes a small number.
+    ///   - maximumSharedStrings: the most shared strings kept; a test passes a small number.
     ///   - checkCancellation: asked at the start and every few thousand
     ///     records; it throws to stop the reading.
     /// - Throws: `PasswordProtectedDocument` for an encrypted workbook, and
@@ -126,11 +137,14 @@ extension LegacyExcelWorkbook {
     ///   `checkCancellation` throws.
     static func read(
         _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
+        maximumSharedStrings: Int = LegacyExcelWorkbook.maximumSharedStrings,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> LegacyExcelWorkbook {
         // The reader keeps the closure only while this call runs.
         try withoutActuallyEscaping(checkCancellation) { check in
-            var reader = try LegacyExcelWorkbookReader(data, maximumCells: maximumCells, checkCancellation: check)
+            var reader = try LegacyExcelWorkbookReader(
+                data, maximumCells: maximumCells, maximumSharedStrings: maximumSharedStrings, checkCancellation: check
+            )
             var workbook = reader.workbook
             for position in workbook.sheets.indices {
                 workbook.sheets[position] = try reader.sheet(at: position)
@@ -176,6 +190,8 @@ struct LegacyExcelWorkbookReader {
     private let checkCancellation: () throws -> Void
     /// The most values kept from one sheet.
     private let maximumCells: Int
+    /// The most shared strings kept.
+    private let maximumSharedStrings: Int
     /// What the globals say: the layout, the date system, the number
     /// formats, and each worksheet's name and state. The sheets hold no rows
     /// until `sheet(at:)` reads them.
@@ -231,6 +247,7 @@ struct LegacyExcelWorkbookReader {
     /// `Book` stream, for Excel 5 and 95), and reads the globals.
     /// - Parameters:
     ///   - maximumCells: the most values kept from one sheet.
+    ///   - maximumSharedStrings: the most shared strings kept.
     ///   - checkCancellation: asked at the start and every few thousand
     ///     records; it throws to stop the reading.
     /// - Throws: `PasswordProtectedDocument` for a workbook encrypted with a
@@ -240,6 +257,7 @@ struct LegacyExcelWorkbookReader {
     ///   workbook; what `checkCancellation` throws.
     init(
         _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
+        maximumSharedStrings: Int = LegacyExcelWorkbook.maximumSharedStrings,
         checkCancellation: @escaping () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws {
         let file = try CompoundFile(data)
@@ -250,6 +268,7 @@ struct LegacyExcelWorkbookReader {
         self.stream = stream
         sheetBytesLeft = 2 * stream.bytes.count
         self.maximumCells = maximumCells
+        self.maximumSharedStrings = maximumSharedStrings
         self.checkCancellation = checkCancellation
         guard let first = try stream.record(at: 0), first.type == BIFFRecordType.beginningOfSubstream, first.length >= 4 else {
             throw OLEDamage(reason: "the Workbook stream does not begin with a BOF record")
@@ -327,7 +346,10 @@ struct LegacyExcelWorkbookReader {
                 )
             case BIFFRecordType.extendedFormat where record.length >= 4:
                 // A cell format: its font's index, then its number format's.
-                formatOfCellFormat.append(try bytes.u16(record.dataOffset + 2))
+                // No cell can name one past the most.
+                if formatOfCellFormat.count < LegacyExcelWorkbook.maximumCellFormats {
+                    formatOfCellFormat.append(try bytes.u16(record.dataOffset + 2))
+                }
             case BIFFRecordType.boundSheet where record.length >= 6:
                 try readBoundSheet(record)
             case BIFFRecordType.sharedStrings where record.length >= 8:
@@ -375,10 +397,11 @@ struct LegacyExcelWorkbookReader {
 
     /// The shared strings: two counts, then the strings one after another
     /// through the CONTINUE records. The counts are claims, so the strings
-    /// are read until the count or the data runs out, whichever is first.
+    /// are read until the count or the data runs out, whichever is first,
+    /// and no further than `maximumSharedStrings`.
     private mutating func readSharedStrings(from data: inout BIFFContinuedData) throws {
         try data.skip(4)
-        let uniqueCount = try data.u32()
+        let uniqueCount = min(try data.u32(), maximumSharedStrings)
         var index = 0
         while index < uniqueCount, !data.isAtEnd {
             let count = try data.u16()
@@ -520,15 +543,18 @@ struct LegacyExcelWorkbookReader {
                 if try bytes.u16(start + 12) & 0x0020 != 0 { sheet.hiddenRows.insert(try bytes.u16(start)) }
             case BIFFRecordType.columnInfo where record.length >= 10:
                 // Bit 0 of the options: the columns first to last are hidden.
-                if try bytes.u16(start + 8) & 0x0001 != 0 {
+                if try bytes.u16(start + 8) & 0x0001 != 0, sheet.hiddenColumns.count < LegacyExcelWorkbook.maximumHiddenColumnRuns {
                     let firstColumn = try bytes.u16(start)
                     let lastColumn = min(try bytes.u16(start + 2), LegacyExcelWorkbook.lastColumn)
                     if firstColumn <= lastColumn { sheet.hiddenColumns.append(firstColumn...lastColumn) }
                 }
             case BIFFRecordType.mergedCells where record.length >= 2:
-                // A count, then for each block its first and last row and column.
+                // A count, then for each block its first and last row and
+                // column. The sheet writer keeps no more blocks than its
+                // limit, so no more are kept here: a block is 8 bytes in
+                // the file and 32 in memory.
                 let count = min(try bytes.u16(start), (record.length - 2) / 8)
-                for index in 0..<count {
+                for index in 0..<count where sheet.mergedRanges.count < SheetLimits.current.mergedRanges {
                     let entry = start + 2 + index * 8
                     let rows = (try bytes.u16(entry), try bytes.u16(entry + 2))
                     let columns = (try bytes.u16(entry + 4), try bytes.u16(entry + 6))

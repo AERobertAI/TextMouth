@@ -505,6 +505,37 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         XCTAssertTrue(workbook.sheets.suffix(sheetCount / 2).allSatisfy { $0.rows.isEmpty && $0.isCutShort })
     }
 
+    func testSharedStringsPastTheMostAreNotKeptAndTheirCellsAreEmpty() throws {
+        // An empty string is 3 bytes in the file and 16 in memory: a 64 MB
+        // file could claim 21 million of them.
+        let file = builder(cells: [(0, 0, .text("one")), (0, 1, .text("two")), (0, 2, .text("three"))]).file()
+        XCTAssertEqual(
+            sheet(try LegacyExcelWorkbook.read(file, maximumSharedStrings: 2), 0)?.rows.first?.cells.map(\.value), [.text("one"), .text("two")]
+        )
+        XCTAssertEqual(sheet(try LegacyExcelWorkbook.read(file), 0)?.rows.first?.cells.count, 3, "under the limit, every string is kept")
+    }
+
+    func testMergedBlocksPastTheSheetWritersLimitAreNotKept() throws {
+        // A block is 8 bytes in the file and 32 in memory, and the sheet
+        // writer keeps no more than its limit of them.
+        let blocks = (0..<5).map { (rows: $0 * 2...$0 * 2 + 1, columns: 0...1) }
+        let file = builder(cells: [(0, 0, .number(1))], mergedRanges: blocks).file()
+        var limits = SheetLimits()
+        limits.mergedRanges = 2
+        let limited = try SheetLimits.$current.withValue(limits) { try LegacyExcelWorkbook.read(file) }
+        XCTAssertEqual(sheet(limited, 0)?.mergedRanges.map(\.rows), [0...1, 2...3])
+        XCTAssertEqual(sheet(try LegacyExcelWorkbook.read(file), 0)?.mergedRanges.count, 5)
+    }
+
+    func testRunsOfHiddenColumnsPastOneForEachColumnAreNotKept() throws {
+        // Three hundred records that hide column D again and again.
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Tides", cells: [(0, 0, .number(1))], hiddenColumns: (0..<300).map { _ in 3...3 })]
+        let workbook = try LegacyExcelWorkbook.read(builder.file())
+        XCTAssertEqual(sheet(workbook, 0)?.hiddenColumns.count, LegacyExcelWorkbook.maximumHiddenColumnRuns)
+        XCTAssertEqual(sheet(workbook, 0)?.hiddenColumns.first, 3...3)
+    }
+
     func testASharedStringCountThatClaimsBillionsReadsTheStringsThereAre() throws {
         let built = builder(cells: [(0, 0, .text("one")), (0, 1, .text("two"))]).stream()
         // The SST record follows the one BOUNDSHEET record; its counts are its first eight bytes.
