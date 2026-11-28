@@ -6,10 +6,23 @@ import Foundation
 /// period-separated integers (Apple's Information Property List reference), so
 /// it is its own Info.plist key, `TextMouthVersionSuffix`
 /// (`TEXTMOUTH_VERSION_SUFFIX` in project.yml, empty except in a hotfix).
-/// Every place that shows or logs the version goes through here.
+/// Every place of TextMouth's own that shows, logs, or stores the version
+/// goes through here (`BuildIdentity.version`). The Mac's About window is
+/// macOS's own and shows `CFBundleShortVersionString`, without the letter.
+///
+/// Nothing compares this version: what a later TextMouth wrote is told by
+/// each file's format number, and a cache by its producer's whole line. A
+/// comparison of versions, should one come, compares the marketing version
+/// alone, never this text.
 enum AppVersion {
     /// The Info.plist key that carries a hotfix's letter.
     static let suffixKey = "TextMouthVersionSuffix"
+
+    /// Whether `suffix` is a hotfix's letter: one capital letter, A to Z, the
+    /// only suffix `Scripts/set-version.sh --hotfix` writes.
+    static func isHotfixLetter(_ suffix: String) -> Bool {
+        suffix.unicodeScalars.count == 1 && suffix.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) }
+    }
 
     /// `marketing` and `suffix` joined: "0.6.0" and "A" make "0.6.0A", and an
     /// empty suffix leaves "0.6.0".
@@ -19,10 +32,14 @@ enum AppVersion {
 
     /// The displayed version of the app whose Info.plist entries are `info`,
     /// or nil when the entries name no marketing version. A suffix that is
-    /// missing, empty, or an unexpanded `$(...)` build setting is no suffix.
+    /// missing, empty, or an unexpanded `$(...)` build setting is no suffix,
+    /// and neither is anything but a hotfix's letter (`isHotfixLetter`): the
+    /// version is one word in a log line, a sync device's record, and the
+    /// feeds' User-Agent header, where a space or a line break set by hand in
+    /// the build setting would break the line or the request.
     static func displayed(info: [String: Any]) -> String? {
         guard let marketing = BuildIdentity.normalized(info["CFBundleShortVersionString"]) else { return nil }
-        let suffix = BuildIdentity.normalized(info[suffixKey]) ?? ""
+        let suffix = BuildIdentity.normalized(info[suffixKey]).flatMap { isHotfixLetter($0) ? $0 : nil } ?? ""
         return displayed(marketing: marketing, suffix: suffix)
     }
 }

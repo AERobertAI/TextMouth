@@ -80,6 +80,34 @@ final class BuildIdentityTests: XCTestCase {
         XCTAssertNil(AppVersion.displayed(info: [AppVersion.suffixKey: "A"]))
     }
 
+    /// Only a hotfix's letter, one capital letter from A to Z, is a suffix,
+    /// as `set-version.sh --hotfix` writes it. Anything else a build setting
+    /// set by hand could hold (a space, a line break, more than a letter)
+    /// leaves the marketing version alone, so the version stays one word in
+    /// the log line and in the feeds' User-Agent header.
+    func testAppVersionTakesOnlyAHotfixLetterAsItsSuffix() {
+        let marketing = "CFBundleShortVersionString"
+        for letter in ["A", "B", "Z"] {
+            XCTAssertTrue(AppVersion.isHotfixLetter(letter), letter)
+            XCTAssertEqual(AppVersion.displayed(info: [marketing: "0.6.0", AppVersion.suffixKey: letter]), "0.6.0" + letter)
+        }
+        for other in ["a", "AB", " A", "A ", "A\n", "\r\nX-Injected: 1", "1", "-rc1", "\u{C0}", "\u{0410}", "A\u{301}"] {
+            XCTAssertFalse(AppVersion.isHotfixLetter(other), other.debugDescription)
+            XCTAssertEqual(
+                AppVersion.displayed(info: [marketing: "0.6.0", AppVersion.suffixKey: other]),
+                "0.6.0",
+                other.debugDescription
+            )
+        }
+        // The identity and its log line follow.
+        let identity = BuildIdentity(
+            info: [marketing: "0.6.0", AppVersion.suffixKey: "A build=7", "CFBundleVersion": "9"],
+            executablePath: nil
+        )
+        XCTAssertEqual(identity.version, "0.6.0")
+        XCTAssertTrue(identity.diagnosticLine.contains("version=0.6.0 build=9"))
+    }
+
     /// The build identity's version, which the logs' BUILD_IDENTITY line and
     /// the iPhone's Settings show, carries the letter.
     func testIdentityVersionAndDiagnosticLineCarryTheHotfixLetter() {
