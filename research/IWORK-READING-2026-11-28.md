@@ -132,6 +132,19 @@ Every text of the three apps is a `TSWP.StorageArchive`, type 2001 (2005 is the 
 - Twelve real files from 2013 to format version 26.0.0 read with one code path, but for the cell record, which has two (observed).
 - What would break the reader: Apple renumbering a field (not seen in twelve years of files), or a new cell record version, which the reader meets by leaving the cell empty.
 
+## What the reader was checked against
+
+Real documents, their object files unpacked by a script and read in a scratch folder by the reader's own five core files compiled as a command-line probe (observed; none is in the repository, and the ZIP opener was not part of the probe):
+
+- Pages: Tika's `testPages2013.pages` (body, a table in the text, a floating text box), the repository's `Pages_5.pages`, and python-pages' blank template (no text: nothing read).
+- Keynote: Tika's `testKeynote2013.key` (three slides, a note, a table) and `testKeynote2018.key` (a zipped package), and keynote-parser's `simple-oneslide.key` and `table.key`.
+- Numbers: Tika's `testNumbers2013.numbers` (old cell records: words, numbers, and dates), and numbers-parser's `format-1`, `issue-102-v15.1` (format version 26.0.0), `test-formats` (rich text cells), `test-empty-rows`, `test-7` (a package's `Index.zip`: percent and pound formats), `pre-bnc`, and `issue-50`.
+- `issue-50.numbers` has one table of 65,553 rows in 257 tiles and a string list in segments: every row read in order, in 95 ms.
+- `format-1.numbers` reads as the CSV beside it in numbers-parser's tests, row for row.
+- Not found as real files, so read only from made ones: a Pages document with heading styles in use, footnotes, tracked changes, hidden rows and columns, a skipped slide, a slide tree of the old form, and cell records of versions 1 to 3.
+
+The repository's samples are made by `Scripts/make-iwork-samples.py`, and the tests' other documents by `IWorkFixture`, both written from this page.
+
 ## Size and safety
 
 - New code only: no library, so the apps grow by the reader itself.
@@ -142,7 +155,7 @@ Every text of the three apps is a `TSWP.StorageArchive`, type 2001 (2005 is the 
 ## Asking the app to export (not built)
 
 - Each app's AppleScript dictionary has `export` with `as PDF`, `Microsoft Word`, `Microsoft PowerPoint`, `Microsoft Excel`, or `CSV` (unchecked: read from memory of Apple's dictionaries, with no app here to open one).
-- It needs `NSAppleEventsUsageDescription` in the Mac's `Info.plist`, and macOS asks the person once for each app.
+- The Mac's `Info.plist` already has `NSAppleEventsUsageDescription`, whose sentence speaks of speech and would need to cover this too; macOS asks the person once for each app.
 - It would launch the app, which shows its window and can put up its own dialogs (a missing font, a newer file version).
 - None of the three apps is installed on this Mac, and the rules forbid launching one unattended, so no line of it could be tested.
   The recommendation is to build it in a session where the user can answer the system's prompt, behind a plain alert that names the app.
