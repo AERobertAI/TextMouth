@@ -678,8 +678,8 @@ class TextMouthUITestCase: XCTestCase {
     /// With `acceptingTextCutByTheScroll`, a clipped-text finding on a row whose frame crosses the top (the navigation bar's
     /// bottom) or the bottom edge of the screen is accepted, kept with the results: it is what scrolling does to a row.
     ///
-    /// With `acceptingMeasuredText`, a clipped-text or Dynamic Type finding on a labeled text whose frame measures right
-    /// against its words is accepted, kept with the results (`measuredTextReason`).
+    /// With `acceptingMeasuredText`, a clipped-text or Dynamic Type finding on a static text whose frame measures right
+    /// against its words, in the font the app draws them in, is accepted, kept with the results (`measuredTextReason`).
     ///
     /// With `attempts` above one, the audit runs again (the screen still first) while it has findings, and only a finding that
     /// every attempt makes fails. Apple's Dynamic Type and clipped-text checks named a different row, or none, in each of the
@@ -791,33 +791,55 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
-    /// Why a clipped-text or Dynamic Type finding on a named text is false, proven by measuring its words, or none. Apple's
-    /// two checks named a different caption or label in each of the trains that failed `testSettingsHoldsAtTheLargestText`,
-    /// and the screenshot of 1128-1339 shows the named caption whole (every line drawn, under the bar's blur, in text far
-    /// larger than at the default size). The words are measured in the smallest font Settings draws (`.caption`, which
-    /// never needs more height than the body or the headline) at the frame's width:
+    /// The accessibility identifier of every caption the phone draws (`PhoneReadableCaption.accessibilityIdentifier` in the
+    /// app, which this test bundle cannot import): the texts `measuredTextReason` measures in the caption font.
+    static let captionIdentifier = "phoneCaption"
+
+    /// How far a frame in the accessibility tree may be from the laid-out text, in points: frames come rounded to the
+    /// screen's pixels (a third of a point on the iPhone the tests run on).
+    private static let frameRounding: CGFloat = 0.5
+
+    /// Why a clipped-text or Dynamic Type finding on a static text is false, proven by measuring its words, or none. Apple's
+    /// two checks named a different caption or switch label in each of the trains that failed
+    /// `testSettingsHoldsAtTheLargestText`, and the screenshot of 1128-1339 shows its named caption whole.
+    ///
+    /// The words are measured in the font the app draws them in, at the frame's width, as `PhoneWholeWordsTests` measures the
+    /// same texts hosted: the caption font for a text the app marks a caption (`captionIdentifier`), and the body font for
+    /// any other. The body is the largest font of a Settings row, so measuring an unmarked text in it can only ask for more
+    /// height than it needs. Measured in the caption font, a body label cut by more than a line would pass ("Guess the braille
+    /// code of new books", 4 lines in its 252-point frame, needs about 249 points in the body font and 153 in the caption's), which is why only marked captions use it.
     /// - **Clipped text** is false when the frame is at least as tall as the words need at the largest size: a cut text has a
-    ///   frame shorter than its words.
-    /// - **Dynamic Type "partially unsupported"** is false when the frame is at least twice as tall as the words need at the
-    ///   default size: a font that did not grow would give a frame about as tall as at the default size.
-    /// An element with no label, a wrong kind, or any other wording is not accepted here.
+    ///   frame shorter than its words. A wrapped `phoneWholeWords` text keeps a point a line over its words.
+    /// - **Dynamic Type** ("unsupported" or "partially unsupported") is false when the frame is at least twice as tall as the
+    ///   words need at the default size: a font that did not grow gives a frame about as tall as at the default size. A fixed
+    ///   font set at twice the default size would also pass; `PhoneFontPolicyTests` refuses fixed fonts in the phone's source.
+    /// Any other element type (a switch's or slider's own label can differ from the words drawn), an element with no label,
+    /// and any other kind of finding is not accepted here.
     static func measuredTextReason(for kind: XCUIAccessibilityAuditType, snapshot: (any XCUIElementSnapshot)?) -> String? {
-        guard let snapshot, !snapshot.label.isEmpty else { return nil }
+        guard let snapshot, snapshot.elementType == .staticText, !snapshot.label.isEmpty else { return nil }
+        let isCaption = snapshot.identifier == captionIdentifier
+        let style: UIFont.TextStyle = isCaption ? .caption1 : .body
+        let fontName = isCaption ? "caption" : "body"
         let height = snapshot.frame.height
-        let width = snapshot.frame.width
-        /// The height the words need at `width` in the caption font at `category`.
+        // Wider by the rounding, so that a frame rounded down a fraction of a point does not wrap a line the app did not wrap.
+        let width = snapshot.frame.width + frameRounding
+        /// The height the words need at `width` in the row's font at `category`.
         func needed(at category: UIContentSizeCategory) -> CGFloat {
-            let font = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
             return (snapshot.label as NSString).boundingRect(
                 with: CGSize(width: width, height: .greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
             ).height
         }
-        if kind == .textClipped, height >= needed(at: .accessibilityExtraExtraExtraLarge) {
-            return "the frame (\(height) points) holds its words measured at the largest size, so nothing is cut"
+        if kind == .textClipped {
+            let largest = needed(at: .accessibilityExtraExtraExtraLarge)
+            guard height + frameRounding >= largest else { return nil }
+            return "the frame (\(height) points) holds its words measured in the \(fontName) font at the largest size (\(largest) points), so nothing is cut"
         }
-        if kind == .dynamicType, height >= 2 * needed(at: .large) {
-            return "the frame (\(height) points) is at least twice the words' height at the default size, so the text grew"
+        if kind == .dynamicType {
+            let normal = needed(at: .large)
+            guard height >= 2 * normal else { return nil }
+            return "the frame (\(height) points) is at least twice the words' height in the \(fontName) font at the default size (\(normal) points), so the text grew"
         }
         return nil
     }

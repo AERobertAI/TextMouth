@@ -39,8 +39,8 @@ final class LargeTextUITests: TextMouthUITestCase {
     }
 
     /// How many times each of Settings' two audits at the largest size may run: Apple's clipped-text and Dynamic Type checks
-    /// named a different row, or none, in each train that failed this test (1125-0148, 1127-1844, 1128-0147, 1128-1036), on
-    /// rows the same screen passed in other trains, so only a finding that every attempt makes fails (see `audit`).
+    /// named a different row, or none, in each train that failed this test (1125-0148, 1127-1844, 1128-0147, 1128-1036,
+    /// 1128-1206), on rows the same screen passed in other trains, so only a finding that every attempt makes fails (see `audit`).
     private static let settingsAuditAttempts = 3
 
     /// Settings, at the largest size, as it first appears.
@@ -50,6 +50,10 @@ final class LargeTextUITests: TextMouthUITestCase {
         // Every row made once and the screen still, so that the audit reads settled layout, not rows being laid out.
         try scrollThroughTheList(of: app)
         try waitUntilStill(app)
+        // The captions the audits measure in the caption font, by their identifier (`measuredTextReason`), said in the log:
+        // whether the captions VoiceOver hears as a control's hint, hidden from it, carry the identifier too.
+        let captions = app.staticTexts.matching(identifier: Self.captionIdentifier).allElementsBoundByIndex.map(\.label)
+        print("LargeTextUITests captions with the identifier on Settings (\(captions.count)): \(captions.joined(separator: " | "))")
         try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported], attempts: Self.settingsAuditAttempts, acceptingMeasuredText: true)
         // Two screens down, where the sliders' captions and the switches are.
         app.swipeUp()
