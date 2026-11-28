@@ -1,0 +1,189 @@
+import XCTest
+@testable import TextMouth
+
+/// What a listener hears of a slide deck (FMT33, FMT36): the book
+/// `SlideBookWriter` makes of the slide model, whichever reader filled it.
+/// The HTML is compared whole, since it is the contract with the converter
+/// every own reader's HTML goes through, and then the Markdown and the
+/// parsed book are asked for what a listener meets: headings, pages, and
+/// words.
+final class SlideBookWriterTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// What is between `<body>` and `</body>` in `html`.
+    private func body(of html: String) throws -> String {
+        let start = try XCTUnwrap(html.range(of: "<body>\n"))
+        let end = try XCTUnwrap(html.range(of: "</body>"))
+        return String(html[start.upperBound..<end.lowerBound])
+    }
+
+    /// The span that begins the page labelled `label`.
+    private func page(_ label: Int) -> String {
+        "<span role=\"doc-pagebreak\" aria-label=\"\(label)\"></span>"
+    }
+
+    /// A deck of three slides: a hidden first slide, a titled second with a
+    /// list, a table, a picture, and notes, and an untitled third.
+    private var deck: SlideDeck {
+        SlideDeck(title: "Harbour Pilot Briefing", author: "A. Sample", slides: [
+            Slide(number: 1, isHidden: true, title: "Old Schedule", blocks: [slideParagraph("Never read")]),
+            Slide(
+                number: 2,
+                title: "Tide\u{0B}Windows",
+                blocks: [
+                    slideParagraph("High water at 06:40", list: .bulleted),
+                    slideParagraph("Slack lasts twenty minutes", level: 1, list: .bulleted),
+                    slideParagraph("Low water at 12:55", list: .bulleted),
+                    slideParagraph("  Check the gauge\n before leaving.  "),
+                    slideParagraph(" \n "),
+                    .table(rows: [["Berth", "Depth", "Crane"], ["Twelve", "8 metres", ""], ["", " ", ""]]),
+                    .picture(description: "Chart of the channel"),
+                    .picture(description: "  "),
+                ],
+                notes: [slideParagraph("Remind the crew that the gauge reads in metres.")]
+            ),
+            Slide(number: 3, blocks: [
+                slideParagraph("Radio channel", list: .numbered), slideParagraph("Pilot ladder side", list: .numbered),
+            ]),
+        ])
+    }
+
+    // MARK: - The HTML
+
+    /// The whole document of the deck: each shown slide a heading and a page
+    /// labelled with its number in the deck, its text in order, a table a row
+    /// at a time, a picture by its description, the notes after their line.
+    func testADeckIsWrittenSlideBySlide() throws {
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertTrue(html.contains("<title>Harbour Pilot Briefing</title>"))
+        XCTAssertTrue(html.contains("<meta name=\"author\" content=\"A. Sample\">"))
+        XCTAssertEqual(
+            try body(of: html),
+            // The first shown slide is the deck's second: its page is 2.
+            page(2) + "<h1>Tide Windows</h1>\n"
+                + "<ul>\n<li>High water at 06:40<ul>\n<li>Slack lasts twenty minutes</li>\n</ul>\n</li>\n"
+                + "<li>Low water at 12:55</li>\n</ul>\n"
+                + "<p>Check the gauge before leaving.</p>\n"
+                + "<p>Berth, Depth, Crane</p>\n<p>Twelve, 8 metres</p>\n"
+                + "<p>Chart of the channel</p>\n"
+                + "<p>Speaker notes:</p>\n<p>Remind the crew that the gauge reads in metres.</p>\n"
+                + "<h1>" + page(3) + "Slide 3</h1>\n"
+                + "<ol>\n<li>Radio channel</li>\n<li>Pilot ladder side</li>\n</ol>\n"
+        )
+    }
+
+    /// Without pages the same words are written, and no page.
+    func testWithoutPagesNoPageIsWritten() throws {
+        let html = SlideBookWriter.html(of: deck, includesPages: false)
+        XCTAssertFalse(html.contains("doc-pagebreak"))
+        XCTAssertTrue(html.contains("<h1>Tide Windows</h1>\n"))
+        XCTAssertTrue(html.contains("<h1>Slide 3</h1>\n"))
+    }
+
+    /// A hidden slide gives no heading, no page, and none of its words.
+    func testAHiddenSlideIsLeftOut() throws {
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertFalse(html.contains("Old Schedule"))
+        XCTAssertFalse(html.contains("Never read"))
+        XCTAssertFalse(html.contains(page(1)))
+    }
+
+    /// A deck with no slide to read, an empty one or one whose slides are
+    /// all hidden, writes an empty body, which the import refuses as a book
+    /// with no text.
+    func testADeckWithNoShownSlideHasAnEmptyBody() throws {
+        XCTAssertEqual(try body(of: SlideBookWriter.html(of: SlideDeck(), includesPages: true)), "")
+        let hidden = SlideDeck(slides: [Slide(number: 1, isHidden: true, title: "Hidden")])
+        XCTAssertEqual(try body(of: SlideBookWriter.html(of: hidden, includesPages: true)), "")
+    }
+
+    /// Every word is escaped: a title or a cell that holds markup is read as
+    /// its characters, and can open no element.
+    func testWordsThatLookLikeMarkupAreEscaped() throws {
+        let deck = SlideDeck(title: "A <b> & B", slides: [
+            Slide(number: 1, title: "Fish & <Chips>", blocks: [
+                slideParagraph("<script>alert(1)</script>"),
+                .table(rows: [["a<b", "c&d"]]),
+                .picture(description: "\"quoted\" <img>"),
+            ]),
+        ])
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertTrue(html.contains("<title>A &lt;b&gt; &amp; B</title>"))
+        XCTAssertEqual(
+            try body(of: html),
+            page(1) + "<h1>Fish &amp; &lt;Chips&gt;</h1>\n"
+                + "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n"
+                + "<p>a&lt;b, c&amp;d</p>\n"
+                + "<p>\"quoted\" &lt;img&gt;</p>\n"
+        )
+    }
+
+    /// A slide with notes and no text of its own still reads its notes
+    /// after their line, and a slide whose notes hold no words has no line.
+    func testTheNotesLineIsWrittenOnlyBeforeNotesWithWords() throws {
+        let deck = SlideDeck(slides: [
+            Slide(number: 1, title: "One", notes: [slideParagraph("Say hello.")]),
+            Slide(number: 2, title: "Two", notes: [slideParagraph("   "), .picture(description: "")]),
+        ])
+        XCTAssertEqual(
+            try body(of: SlideBookWriter.html(of: deck, includesPages: false)),
+            "<h1>One</h1>\n<p>Speaker notes:</p>\n<p>Say hello.</p>\n<h1>Two</h1>\n"
+        )
+    }
+
+    /// A deck with more slides than a book may have pages is written without
+    /// pages, every slide still a heading.
+    func testADeckWithMoreSlidesThanPagesIsWrittenWithoutPages() {
+        let count = TextutilPageBreaks.maximumPages + 1
+        let deck = SlideDeck(slides: (1...count).map { Slide(number: $0) })
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertFalse(html.contains("doc-pagebreak"))
+        XCTAssertTrue(html.contains("<h1>Slide \(count)</h1>"))
+    }
+
+    // MARK: - The Book
+
+    /// The Markdown the converter makes of the deck: a heading for each
+    /// shown slide, a page marker labelled with the slide's number, and the
+    /// list items as list items.
+    func testTheMarkdownHoldsHeadingsPagesAndLists() throws {
+        let markdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
+        XCTAssertTrue(markdown.contains("# Tide Windows"), markdown)
+        XCTAssertTrue(markdown.contains("# Slide 3"), markdown)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker.prefix + "2"), markdown)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker.prefix + "3"), markdown)
+        XCTAssertFalse(markdown.contains(MarkdownPageMarker.prefix + "1"), markdown)
+        XCTAssertTrue(markdown.contains("- High water at 06:40"), markdown)
+        XCTAssertTrue(markdown.contains("Berth, Depth, Crane"), markdown)
+        XCTAssertTrue(markdown.contains("Speaker notes:"), markdown)
+    }
+
+    /// The book the parser makes of that Markdown: one chapter heading for
+    /// each shown slide, in order, and every word a listener should hear.
+    func testTheBookHasAHeadingForEachShownSlide() throws {
+        let markdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: "Deck")
+        XCTAssertEqual(headingLines(of: content), ["1: Tide Windows", "1: Slide 3"])
+        let text = allText(of: content)
+        for words in [
+            "High water at 06:40", "Slack lasts twenty minutes", "Check the gauge before leaving.",
+            "Twelve, 8 metres", "Chart of the channel", "Speaker notes:", "Remind the crew", "Pilot ladder side",
+        ] {
+            XCTAssertTrue(text.contains(words), "the book lacks “\(words)”")
+        }
+        XCTAssertFalse(text.contains("Never read"))
+    }
+
+    // MARK: - Names
+
+    /// The titles PowerPoint writes by itself name no deck, so a deck that
+    /// has only one of them is listed by its file's name.
+    func testPowerPointsOwnTitlesNameNoDeck() {
+        XCTAssertEqual(SlideBookReader.names(title: "PowerPoint Presentation", author: " Ada  Quill ").title, "")
+        XCTAssertEqual(SlideBookReader.names(title: "PowerPoint Presentation", author: " Ada  Quill ").author, "Ada Quill")
+        XCTAssertEqual(SlideBookReader.names(title: "Slide 1", author: "").title, "")
+        XCTAssertEqual(SlideBookReader.names(title: " Tide\nTables ", author: "").title, "Tide Tables")
+        XCTAssertEqual(SlideBookReader.names(title: "Slide rules", author: "").title, "Slide rules")
+    }
+}

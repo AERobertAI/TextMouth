@@ -47,6 +47,24 @@ final class DocumentTypeDeclarationTests: XCTestCase {
             contentTypes: ["public.png", "public.jpeg", "public.heic", "public.heif", "public.tiff"]
         ),
         Declaration(name: "Comic Book Archive (CBZ)", extensions: ["cbz"], contentTypes: ["com.textmouth.cbz"]),
+        // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
+        // flat XML form the system declares no type for, so the app imports one.
+        Declaration(
+            name: "PowerPoint Presentation (PPTX)", extensions: ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm"],
+            contentTypes: [
+                "org.openxmlformats.presentationml.presentation", "org.openxmlformats.presentationml.slideshow",
+                "org.openxmlformats.presentationml.template", "org.openxmlformats.presentationml.presentation.macroenabled",
+                "org.openxmlformats.presentationml.slideshow.macroenabled",
+                "org.openxmlformats.presentationml.template.macroenabled",
+            ]
+        ),
+        Declaration(
+            name: "OpenDocument Presentation (ODP)", extensions: ["odp", "otp", "fodp"],
+            contentTypes: [
+                "org.oasis-open.opendocument.presentation", "org.oasis-open.opendocument.presentation-template",
+                "com.textmouth.fodp",
+            ]
+        ),
         // Video files whose audio is the book (an audio-only .mp4, .m4v, or .mov is read as an audiobook). A Viewer at
         // rank Alternate puts TextMouth in Open With without ever making it the default app for a video.
         Declaration(name: "MP4 / QuickTime Video", extensions: ["mp4", "m4v", "mov"],
