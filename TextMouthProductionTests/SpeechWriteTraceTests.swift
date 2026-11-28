@@ -21,6 +21,13 @@ import XCTest
 @MainActor
 final class SpeechWriteTraceTests: XCTestCase {
 
+    /// The longest a write that was let go of or stopped may take to end, in
+    /// seconds. The paths look every quarter of a second; a write that waits
+    /// for its synthesizer never ends here, since the replay is held, so the
+    /// limit only has to be far from never, and a busy runner that stops a
+    /// test for a second or two must not fail it.
+    private static let promptEnd: TimeInterval = 8
+
     // MARK: - The Traces Themselves
 
     /// The traces say what the probe found, so a trace edited by mistake
@@ -167,8 +174,10 @@ final class SpeechWriteTraceTests: XCTestCase {
 
             engine.cancelRender()
 
-            XCTAssertTrue(waitUntil(timeout: 5) { outcome.withLock { $0 } != nil }, "\(label): a let-go render never reported")
-            XCTAssertLessThan(letGoAt.duration(to: .now), .seconds(3), "\(label): the render waited for the write")
+            XCTAssertTrue(
+                waitUntil(timeout: Self.promptEnd) { outcome.withLock { $0 } != nil },
+                "\(label): a let-go render had not reported \(letGoAt.duration(to: .now)) after it was let go: it waited for the write"
+            )
             XCTAssertEqual(outcome.withLock { $0 }, false, "\(label): a let-go render reported audio installed")
             XCTAssertEqual(writer.stops, 1, "\(label): the writer was not told to stop")
             XCTAssertFalse(writer.isFinished, "\(label): the write had ended by itself, so the render was not let go mid-write")
@@ -270,7 +279,7 @@ final class SpeechWriteTraceTests: XCTestCase {
         cancellation.cancel()
         await fulfillment(of: [ended], timeout: 10)
 
-        XCTAssertLessThan(pressedAt.duration(to: .now), .seconds(3), "Stop waited for the rest of the chapter")
+        XCTAssertLessThan(pressedAt.duration(to: .now), .seconds(Self.promptEnd), "Stop waited for the rest of the chapter")
         if case .failure(let error)? = outcome.withLock({ $0 }) {
             XCTAssertTrue(error is CancellationError, "\(error)")
         } else {
