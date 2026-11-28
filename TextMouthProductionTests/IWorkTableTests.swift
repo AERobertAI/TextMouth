@@ -188,8 +188,14 @@ final class IWorkTableTests: XCTestCase {
         // Mask: a decimal (0x1), a cell style (0x20), a text style (0x40), a
         // formula (0x200), and a number format (0x2000).
         let mask: UInt64 = 0x1 | 0x20 | 0x40 | 0x200 | 0x2000
-        let record: [UInt8] = [5, 2, 0, 0, 0, 0, 0, 0] + IWorkFixture.littleEndian(mask, count: 4)
-            + IWorkFixture.decimal128(5, exponent: -1) + key(11) + key(12) + key(13) + key(1)
+        // Built a step at a time: one long sum of arrays is more than the
+        // compiler of GitHub's Xcode type-checks in its time limit.
+        var record: [UInt8] = [5, 2, 0, 0, 0, 0, 0, 0]
+        record += IWorkFixture.littleEndian(mask, count: 4)
+        record += IWorkFixture.decimal128(5, exponent: -1)
+        let passedOver: [UInt32] = [11, 12, 13]
+        for unused in passedOver { record += key(unused) }
+        record += key(1)
         XCTAssertEqual(try row([0: record], columns: 1, formats: [1: [.int(1, 258)]]), "50%")
     }
 

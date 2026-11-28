@@ -140,7 +140,8 @@ final class IWorkHostileFileTests: XCTestCase {
                 guard let outcome = finishing(within: allowedSeconds, "\(sample.path), round \(round)", { () throws -> Int in
                     var store = IWorkObjectStore()
                     for file in changed {
-                        // A file the change broke is left out, as one object file among many may be.
+                        // The app refuses a document with a broken object file. Here the file is left
+                        // out and the rest is read, so that the walk also meets objects that are missing.
                         _ = try? store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(file.bytes)))
                     }
                     var reader = IWorkContentReader(store: store, labels: IWorkFixture.labels)
