@@ -50,8 +50,10 @@ final class SpeechRenderCompletenessTests: XCTestCase {
     static let frameBand = 0.03
 
     /// The longest any write here is waited for, in seconds: a write of
-    /// this text took under a second on this Mac and on the runner.
-    static let writeLimit: TimeInterval = 60
+    /// this text takes about a second, and a render the quiet fallback ends
+    /// about eleven. Short enough that a test's two writes, both at their
+    /// limit, stay well inside the runner's 120 s for one test.
+    static let writeLimit: TimeInterval = 30
 
     /// The text is long enough for several segments: over 600 units, six
     /// sentences, and unchanged by the markup guard.
@@ -112,10 +114,19 @@ final class SpeechRenderCompletenessTests: XCTestCase {
         )
         let outcome = OSAllocatedUnfairLock<(end: String?, frames: Int, seconds: TimeInterval)>(initialState: (nil, 0, 0))
         let frames = OSAllocatedUnfairLock(initialState: 0)
+        let cancellation = BookExportCancellation()
         SpeechRenderCoordinator.shared.enqueue(
             textLength: utterance.text.utf16.count,
             shouldStart: { true },
             start: { finish in
+                // The write's end and the limit race to end the turn, so a
+                // write that never ends cannot hold the render queue; at the
+                // limit the write is stopped too.
+                let report = VoiceWarmUp.reportingOnce(finish)
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.writeLimit) {
+                    cancellation.cancel()
+                    report(false)
+                }
                 // The write waits on its thread for buffers the synthesizer
                 // delivers on the main thread, so it runs off it.
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -124,7 +135,7 @@ final class SpeechRenderCompletenessTests: XCTestCase {
                     do {
                         let written = try SystemSpeechBufferSynthesizer().write(
                             utterance,
-                            cancellation: BookExportCancellation(),
+                            cancellation: cancellation,
                             onBuffer: { buffer in frames.withLock { $0 += Int(buffer.frameLength) } }
                         )
                         end = "\(written)"
@@ -133,12 +144,13 @@ final class SpeechRenderCompletenessTests: XCTestCase {
                     }
                     let seconds = Double(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds) / 1_000_000_000
                     outcome.withLock { $0 = (end, frames.withLock { $0 }, seconds) }
-                    finish(true)
+                    report(true)
                 }
             },
             completion: { _ in }
         )
-        XCTAssertTrue(eventually(within: Self.writeLimit) { outcome.withLock { $0.end } != nil }, "the export's write never ended")
+        // At the limit the write is cancelled, and ends within a slice.
+        XCTAssertTrue(eventually(within: Self.writeLimit + 5) { outcome.withLock { $0.end } != nil }, "the export's write never ended")
 
         let written = outcome.withLock { $0 }
         print(
