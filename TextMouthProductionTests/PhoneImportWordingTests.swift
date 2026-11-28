@@ -202,7 +202,7 @@ final class PhoneImportWordingTests: XCTestCase {
     func testOnlyOnTheMacNote() {
         XCTAssertEqual(
             PhoneImportWording.onlyOnTheMacNote,
-            "Editing audio and transcribing are only on the Mac for now."
+            "Transcribing audio is only on the Mac for now."
         )
     }
 

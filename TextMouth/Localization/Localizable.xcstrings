@@ -540668,151 +540668,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تحرير الصوت وتفريغ الصوت متاحان على Mac فقط حاليًا."
+            "value" : "تفريغ الصوت متاح على Mac فقط حاليًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অডিও সম্পাদনা ও ট্রান্সক্রাইব করা আপাতত শুধু Mac-এ আছে।"
+            "value" : "অডিও ট্রান্সক্রাইব করা আপাতত শুধু Mac-এ আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio bearbeiten und Transkribieren gibt es vorerst nur auf dem Mac."
+            "value" : "Audio transkribieren gibt es vorerst nur auf dem Mac."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Editing audio and transcribing are only on the Mac for now."
+            "value" : "Transcribing audio is only on the Mac for now."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La edición de audio y la transcripción solo están en el Mac por ahora."
+            "value" : "La transcripción de audio solo está en el Mac por ahora."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ویرایش صدا و رونویسی فعلاً فقط در Mac هستند."
+            "value" : "رونویسی صدا فعلاً فقط در Mac است."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La modification de l’audio et la transcription ne sont pour l’instant disponibles que sur Mac."
+            "value" : "La transcription de l’audio n’est pour l’instant disponible que sur Mac."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "עריכת שמע ותמלול זמינים בינתיים רק ב-Mac."
+            "value" : "תמלול שמע זמין בינתיים רק ב-Mac."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ऑडियो संपादन और ट्रांसक्राइब करना अभी केवल Mac पर हैं।"
+            "value" : "ऑडियो ट्रांसक्राइब करना अभी केवल Mac पर है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pengeditan audio dan transkripsi untuk saat ini hanya ada di Mac."
+            "value" : "Transkripsi audio untuk saat ini hanya ada di Mac."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modifica audio e trascrizione per ora sono solo sul Mac."
+            "value" : "La trascrizione dell’audio per ora è solo sul Mac."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オーディオの編集と文字起こしは、今のところ Mac でのみ使えます。"
+            "value" : "オーディオの文字起こしは、今のところ Mac でのみ使えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오디오 편집과 대본 만들기는 현재 Mac에서만 사용할 수 있습니다."
+            "value" : "오디오 대본 만들기는 현재 Mac에서만 사용할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio wijzigen en transcriberen zijn voorlopig alleen op de Mac beschikbaar."
+            "value" : "Audio transcriberen is voorlopig alleen op de Mac beschikbaar."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Edycja dźwięku i transkrypcja są na razie dostępne tylko na komputerze Mac."
+            "value" : "Transkrypcja dźwięku jest na razie dostępna tylko na komputerze Mac."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Edição de áudio e transcrição, por enquanto, estão só no Mac."
+            "value" : "A transcrição de áudio, por enquanto, está só no Mac."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Изменение аудио и расшифровка пока есть только на Mac."
+            "value" : "Расшифровка аудио пока есть только на Mac."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudredigering och transkribering finns tills vidare bara på Mac."
+            "value" : "Ljudtranskribering finns tills vidare bara på Mac."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การแก้ไขเสียงและการถอดเสียง ตอนนี้มีเฉพาะบน Mac"
+            "value" : "การถอดเสียง ตอนนี้มีเฉพาะบน Mac"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ses düzenleme ve yazıya dökme şimdilik yalnızca Mac'te var."
+            "value" : "Sesi yazıya dökme şimdilik yalnızca Mac'te var."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Редагування аудіо й транскрибування поки є лише на Mac."
+            "value" : "Транскрибування аудіо поки є лише на Mac."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آڈیو میں ترمیم اور ٹرانسکرائب کرنا فی الحال صرف Mac پر ہیں۔"
+            "value" : "آڈیو ٹرانسکرائب کرنا فی الحال صرف Mac پر ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sửa âm thanh và chép lời hiện chỉ có trên Mac."
+            "value" : "Chép lời âm thanh hiện chỉ có trên Mac."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "编辑音频和转录目前仅在 Mac 上提供。"
+            "value" : "转录音频目前仅在 Mac 上提供。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "編輯音訊和轉錄目前僅在 Mac 上提供。"
+            "value" : "轉錄音訊目前僅在 Mac 上提供。"
           }
         }
       }

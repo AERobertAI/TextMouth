@@ -13,7 +13,7 @@ import XCTest
 /// cursor, and the editor plays half a second of the audio after a move, so
 /// they run only where nobody is listening, as every test that plays does
 /// (`requireSound`); the file is silent, but the simulator plays through the
-/// Mac's speakers. No test records, and Punch In has no button yet.
+/// Mac's speakers. No test records: Punch In is read, never pressed.
 final class AudioEditorUITests: TextMouthUITestCase {
     /// The audiobook's title, its file's name without the extension.
     private static let title = "Harbour Survey"
@@ -55,8 +55,8 @@ final class AudioEditorUITests: TextMouthUITestCase {
     // MARK: - The Screen
 
     /// The editor reads its title, Close, the time display with the cursor's time in words, the step, the status
-    /// line, then the Mac's commands under the Mac's four headings, with no Punch In; it passes the audit; and Close,
-    /// with nothing edited, returns to the Library at once.
+    /// line, then the Mac's commands under the Mac's four headings, Punch In among them (never pressed here: no test
+    /// records); it passes the audit; and Close, with nothing edited, returns to the Library at once.
     func testTheEditorHasItsOrderAndCloses() throws {
         let app = try launchIntoTheEditor()
 
@@ -65,10 +65,9 @@ final class AudioEditorUITests: TextMouthUITestCase {
             Self.editorTitle, "Close", "Position", "Step", "Status",
             "Listen and Move", "Play / Pause", "Stop", "Back One Second", "Forward One Second", "Go to Time…", "Where Am I?",
             "Select and Mark", "Mark In", "Mark Out", "Select All", "Play Selection", "Add Marker", "Markers and Pauses…",
-            "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Insert Silence…", "Apply Filter…",
+            "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Insert Silence…", "Apply Filter…", "Punch In",
             "Save and Export", "Save", "Export…",
         ], in: elements)
-        XCTAssertFalse(elements.contains { $0.label == "Punch In" }, "Punch In has a button before the iPhone records")
         let position = try XCTUnwrap(elements.first { $0.label == "Position" })
         XCTAssertEqual(position.value, "0 seconds of 6 seconds")
         XCTAssertEqual(elements.first { $0.label == "Step" }?.value, "1 second")

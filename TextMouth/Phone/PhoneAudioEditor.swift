@@ -292,17 +292,13 @@ struct PhoneAudioEditorButtonGroup: Identifiable, Equatable, Sendable {
 /// for the screen without redrawing it as the audio plays.
 @MainActor
 enum PhoneAudioEditorButtons {
-    /// The commands the iPhone has no button for yet. Punch In records from a
-    /// microphone, which waits for the iPhone's recording (phase E3); every
-    /// other command of the Mac's window has its button.
-    static let notOnPhoneYet: Set<ShortcutAction> = [.editorPunchIn]
-
-    /// The Mac's groups of commands (`AudioEditorView.groups`), less the
-    /// commands the phone has not yet.
+    /// The Mac's groups of commands (`AudioEditorView.groups`): every
+    /// command of the Mac's window has its button on the phone, Punch In
+    /// among them since the iPhone records (phase E3). It records from the
+    /// microphone the New Recording screen remembers, or else iOS's own
+    /// choice, and says which before it begins.
     static var commandLists: [AudioEditorCommandList] {
-        AudioEditorView.groups.map { group in
-            AudioEditorCommandList(heading: group.heading, actions: group.actions.filter { !notOnPhoneYet.contains($0) })
-        }
+        AudioEditorView.groups
     }
 
     /// The groups of buttons for `model` as it is now.

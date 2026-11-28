@@ -109,6 +109,12 @@ enum PhoneAudioEditorWiring {
         // for VoiceOver to finish the last of them before its tone.
         hub.announce = { cue.say($0) }
         hub.makeRecorder = { .system(countIn: { await cue.countIn() }) }
+        // A punch-in records under the record-and-play category, the only
+        // one that lists a microphone, and the editor plays under the
+        // reader's again once the take has ended. Every book was paused as
+        // the editor opened, so the category never changes under one.
+        hub.beginRecordingHold = { PhoneAudioSession.shared.beginRecordingHold() }
+        hub.endRecordingHold = { PhoneAudioSession.shared.endRecordingHold() }
         model.lifeCycle.onDidEnterBackground { [weak hub] in
             hub?.appLeftForeground()
         }

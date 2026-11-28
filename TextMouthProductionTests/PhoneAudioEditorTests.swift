@@ -218,8 +218,8 @@ final class PhoneAudioEditorTests: XCTestCase {
     // MARK: - The Buttons
 
     /// The buttons are the Mac's commands under the Mac's four headings, in
-    /// the Mac's order, less Punch In, which waits for the iPhone's
-    /// recording; each hint says what the command does and names no key.
+    /// the Mac's order, every one of them, Punch In too; each hint says what
+    /// the command does and names no key.
     func testTheButtonsAreTheMacsCommandsUnderItsHeadings() async throws {
         let harness = try await openRamp(seconds: 10)
 
@@ -229,8 +229,9 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(groups.map(\.heading), AudioEditorView.groups.map(\.heading))
         let offered = groups.flatMap(\.buttons).map(\.action)
         let macs = AudioEditorView.groups.flatMap(\.actions)
-        XCTAssertEqual(offered, macs.filter { !PhoneAudioEditorButtons.notOnPhoneYet.contains($0) })
-        XCTAssertEqual(Set(macs).subtracting(offered), PhoneAudioEditorButtons.notOnPhoneYet)
+        XCTAssertEqual(offered, macs)
+        XCTAssertEqual(offered.count, 41, "the Mac's window has 41 commands")
+        XCTAssertTrue(offered.contains(.editorPunchIn))
         for button in groups.flatMap(\.buttons) {
             XCTAssertEqual(button.title, harness.model.title(for: button.action))
             XCTAssertFalse(button.hint.isEmpty, "\(button.action.rawValue) has no hint")
@@ -411,8 +412,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(keys.map(\.id), ["space|", "k|", "s|", "j|S", "s|C"])
         XCTAssertEqual(Set(keys.map(\.id)).count, keys.count, "a key press runs two commands")
 
-        // The screen reads the shortcuts in force as it opens: the Mac's defaults here, Punch In's key not among them
-        // while the iPhone has no button for it.
+        // The screen reads the shortcuts in force as it opens: the Mac's defaults here, Punch In's R among them.
         let harness = try await openRamp(seconds: 2)
         let screen = PhoneAudioEditorScreen(model: harness.model)
         let offered = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
@@ -420,6 +420,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertTrue(screen.keys.allSatisfy { offered.contains($0.action) })
         XCTAssertEqual(screen.keys.first { $0.id == "space|" }?.action, .editorPlayPause)
         XCTAssertEqual(screen.keys.first { $0.id == "z|C" }?.action, .editorUndo)
+        XCTAssertEqual(screen.keys.first { $0.id == "r|" }?.action, .editorPunchIn)
     }
 
     // MARK: - The Library's Row
