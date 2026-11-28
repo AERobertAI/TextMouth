@@ -47,9 +47,9 @@ struct PhoneAudioEditorPresentations: ViewModifier {
             }
             // The editor. It is closed only by its own Close, which asks
             // about unsaved edits first: the binding never closes it.
-            .fullScreenCover(item: editorScreen) { screen in
+            .fullScreenCover(item: editorScreen, onDismiss: { hub.screenDismissed() }, content: { screen in
                 PhoneAudioEditorView(screen: screen, hub: hub)
-            }
+            })
     }
 
     /// Whether an alert shows; dismissing it answers a question still

@@ -146,8 +146,10 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// closes: Save, Discard, or Cancel.
     @Published var isAskingAboutUnsavedEdits = false
 
-    /// Tells of each editor that closed, by its book, so the Library puts
-    /// VoiceOver's focus back on that book's row.
+    /// Tells of each editor that closed, by its book, once its screen has
+    /// gone (`screenDismissed()`), so the Library puts VoiceOver's focus back
+    /// on that book's row; a request made while the screen is still leaving
+    /// would be lost.
     let closedBooks = PassthroughSubject<UUID, Never>()
 
     // MARK: What the App Gives It
@@ -182,6 +184,11 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private var opening: Set<UUID> = []
     /// The answer the track question waits for.
     private var trackAnswer: CheckedContinuation<AudioEditorTrack?, Never>?
+    /// The tracks the question listed, kept apart from `trackQuestion`,
+    /// which its sheet clears as it closes, before the choice arrives.
+    private var tracksAsked: [AudioEditorTrack] = []
+    /// The book whose editor closed, until its screen has gone.
+    private var bookJustClosed: UUID?
     /// The track chosen in the sheet, handed on once the sheet has closed.
     private var trackChosen: AudioEditorTrack?
     /// The answer the start-over question waits for.
@@ -230,17 +237,19 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         // A question still waiting is answered as cancelled first.
         trackQuestionClosed()
         trackChosen = nil
+        tracksAsked = tracks
         return await withCheckedContinuation { continuation in
             trackAnswer = continuation
             trackQuestion = TrackQuestion(book: book, tracks: tracks)
         }
     }
 
-    /// The track at `index` of the question's list was chosen; its sheet
-    /// closes next.
+    /// The track at `index` of the question's list was chosen, as its sheet
+    /// closes: the sheet dismisses itself first, so the question may be gone
+    /// from `trackQuestion` already.
     func chooseTrack(at index: Int) {
-        guard let tracks = trackQuestion?.tracks, tracks.indices.contains(index) else { return }
-        trackChosen = tracks[index]
+        guard trackAnswer != nil, tracksAsked.indices.contains(index) else { return }
+        trackChosen = tracksAsked[index]
     }
 
     /// The track question's sheet has closed: the track chosen is handed on,
@@ -251,6 +260,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         trackAnswer = nil
         answer?.resume(returning: trackChosen)
         trackChosen = nil
+        tracksAsked = []
     }
 
     /// Asks whether to start `book`'s edit history over, in an alert.
@@ -341,8 +351,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     }
 
     /// Closes the editor: its model lets go of the player and the session,
-    /// the audio session is let go if no book plays, and the Library hears
-    /// which book's editor closed.
+    /// and the audio session is let go if no book plays. The Library hears
+    /// which book's editor closed once the screen has gone
+    /// (`screenDismissed()`).
     func close() {
         guard let model = screen?.model else { return }
         working = nil
@@ -350,9 +361,17 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         endHold = nil
         isAskingAboutUnsavedEdits = false
         model.windowClosed()
+        bookJustClosed = model.bookID
         screen = nil
         audioEnded()
-        closedBooks.send(model.bookID)
+    }
+
+    /// The editor's screen has gone from the display, as its presentation
+    /// reports: the Library is told which book's editor closed, once.
+    func screenDismissed() {
+        guard let bookID = bookJustClosed else { return }
+        bookJustClosed = nil
+        closedBooks.send(bookID)
     }
 
     /// The app left the foreground: audio the editor plays is paused where

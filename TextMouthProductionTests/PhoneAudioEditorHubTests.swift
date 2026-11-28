@@ -130,6 +130,8 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertTrue(asked, "the track question was never asked")
         XCTAssertEqual(hub.trackQuestion?.choices.map(\.label), ["1. First Crossing", "2. Second Crossing"])
         XCTAssertNil(hub.screen, "the editor opened before the question was answered")
+        // The sheet dismisses itself, which clears the question, and only then hands over the choice.
+        hub.trackQuestion = nil
         hub.chooseTrack(at: 1)
         XCTAssertNil(hub.screen, "the editor opened over a sheet still on screen")
         hub.trackQuestionClosed()
@@ -242,11 +244,15 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertFalse(world.hub.isAskingAboutUnsavedEdits)
         XCTAssertTrue(harness.player.isClosed)
         XCTAssertEqual(world.audioEnds, 1)
+        XCTAssertTrue(world.closedBooks.isEmpty, "the Library was told before the screen had gone")
+        world.hub.screenDismissed()
         XCTAssertEqual(world.closedBooks, [harness.model.bookID])
-        // Closing again does nothing.
+        // Closing again, or a second report of the screen going, does nothing.
         world.hub.requestClose()
         world.hub.close()
+        world.hub.screenDismissed()
         XCTAssertEqual(world.closedBooks.count, 1)
+        XCTAssertEqual(world.audioEnds, 1)
     }
 
     /// Close with unsaved edits asks first, as the Mac's window does: Cancel
@@ -272,6 +278,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         world.hub.requestClose()
         await world.hub.answerUnsavedEdits(.discard)
         XCTAssertNil(world.hub.screen)
+        world.hub.screenDismissed()
         XCTAssertEqual(world.closedBooks, [model.bookID])
         XCTAssertTrue(harness.player.isClosed)
     }
@@ -291,6 +298,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         XCTAssertNil(world.hub.screen)
         XCTAssertFalse(model.session.hasUnsavedEdits)
+        world.hub.screenDismissed()
         XCTAssertEqual(world.closedBooks, [model.bookID])
     }
 
