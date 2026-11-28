@@ -486,9 +486,20 @@ struct IWorkCellFormatter {
         return formatter.string(from: value as NSDecimalNumber) ?? "\(value)"
     }
 
-    /// The date `seconds` after the start of 2001, as a long date, with the
-    /// time when it is not midnight. The apps keep a date as the wall
-    /// clock's time, so it is written in no time zone of its own.
+    /// The Gregorian calendar in Greenwich time, which every date is
+    /// written in. The apps keep a date as the wall clock's time, so it is
+    /// written in no time zone of its own; and the calendar is named, not
+    /// left to the language, whose own may be another (Thai's counts the
+    /// year 2026 as 2569, Persian's as 1405). The readers of Excel and
+    /// OpenDocument sheets write their dates the same way.
+    private static let wallClock: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        return calendar
+    }()
+
+    /// The date `seconds` after the start of 2001, as a long date in the
+    /// Gregorian calendar, with the time when it is not midnight.
     mutating func date(secondsSince2001 seconds: Double) -> String {
         // About 3,000 years either way: anything further is no date.
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
@@ -498,13 +509,18 @@ struct IWorkCellFormatter {
             formatter = made
         } else {
             formatter = DateFormatter()
+            formatter.calendar = Self.wallClock
+            formatter.timeZone = Self.wallClock.timeZone
             formatter.locale = locale
-            formatter.timeZone = TimeZone(secondsFromGMT: 0)
             formatter.dateStyle = .long
             formatter.timeStyle = hasTime ? .short : .none
             dateFormatters[hasTime] = formatter
         }
+        // Some languages put a narrow no-break space before "AM": a plain
+        // space reads and searches the same everywhere.
         return formatter.string(from: Date(timeIntervalSinceReferenceDate: seconds))
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
     /// A duration of `seconds`, as Numbers itself shows one ("1h 30m"): the

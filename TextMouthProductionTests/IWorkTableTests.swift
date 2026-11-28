@@ -162,6 +162,8 @@ final class IWorkTableTests: XCTestCase {
         let withTime = formatter.date(secondsSince2001: day + 8.5 * 3_600)
         XCTAssertTrue(withTime.hasPrefix("May 9, 2026"), withTime)
         XCTAssertTrue(withTime.contains("8:30"), withTime)
+        // The space before "AM" is a plain one, whatever the system writes there.
+        XCTAssertTrue(withTime.hasSuffix("8:30 AM"), withTime)
         XCTAssertEqual(formatter.date(secondsSince2001: -86_400), "December 31, 2000")
         XCTAssertEqual(formatter.date(secondsSince2001: 1e15), "")
         XCTAssertEqual(formatter.date(secondsSince2001: .nan), "")
@@ -172,6 +174,25 @@ final class IWorkTableTests: XCTestCase {
         var german = IWorkCellFormatter(locale: Locale(identifier: "de_DE"))
         XCTAssertEqual(german.date(secondsSince2001: day), "9. Mai 2026")
         XCTAssertEqual(german.number(Decimal(string: "12.5") ?? 0, format: nil), "12,5")
+    }
+
+    /// A date is written in the Gregorian calendar in every language, as
+    /// the sheet readers write theirs: a language whose own calendar is
+    /// another (Thai's Buddhist years, Persian's and Arabic's own) still
+    /// reads the year the document's author saw.
+    func testDatesAreGregorianInEveryLanguage() throws {
+        // May 9, 2026 is 9,259 days after January 1, 2001.
+        let day = 9_259.0 * 86_400
+        for identifier in ["th_TH", "th", "ja_JP@calendar=japanese", "en_US@calendar=buddhist"] {
+            var formatter = IWorkCellFormatter(locale: Locale(identifier: identifier))
+            let date = formatter.date(secondsSince2001: day)
+            XCTAssertTrue(date.contains("2026"), "\(identifier) wrote \(date)")
+            XCTAssertFalse(date.contains("2569"), "\(identifier) wrote \(date)")
+        }
+        // Persian writes its own digits: 2026, and not the year 1405.
+        var persian = IWorkCellFormatter(locale: Locale(identifier: "fa_IR"))
+        let date = persian.date(secondsSince2001: day)
+        XCTAssertTrue(date.contains("۲۰۲۶"), date)
     }
 
     /// A rich text cell reads as its text's words on one line, and a text
