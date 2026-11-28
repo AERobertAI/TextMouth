@@ -1450,7 +1450,10 @@ final class AudioEngineBehaviorTests: XCTestCase {
         let delivery = SpeechBufferDelivery(onBuffer: { _ in }, waking: semaphore)
         semaphore.signal()
 
-        XCTAssertTrue(AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 5, quietAfterSegmentEnd: 5, isLetGo: { false }))
+        let end = AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 5, quietAfterSegmentEnd: 5, isLetGo: { false })
+
+        XCTAssertEqual(end, .signalled)
+        XCTAssertTrue(end.deliveredItsLastPiece)
     }
 
     /// An empty buffer, the end of one of the synthesizer's segments (about
@@ -1467,8 +1470,11 @@ final class AudioEngineBehaviorTests: XCTestCase {
         delivery.deliver(try Self.silentBuffer(frames: 0))
         let started = ContinuousClock.now
 
-        XCTAssertTrue(AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 5, quietAfterSegmentEnd: 0.5, isLetGo: { false }))
+        let end = AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 5, quietAfterSegmentEnd: 0.5, isLetGo: { false })
 
+        XCTAssertEqual(end, .quietAfterSegmentEnd)
+        XCTAssertTrue(end.deliveredItsLastPiece)
+        XCTAssertEqual(delivery.segmentEndCount, 1, "the empty buffer was not counted as a segment's end")
         XCTAssertGreaterThanOrEqual(started.duration(to: .now), .seconds(0.5), "a segment's end ended the wait at once")
         XCTAssertLessThan(started.duration(to: .now), .seconds(4))
         delivery.deliver(try Self.silentBuffer(frames: 100))
@@ -1482,7 +1488,11 @@ final class AudioEngineBehaviorTests: XCTestCase {
         let delivery = SpeechBufferDelivery(onBuffer: { _ in }, waking: semaphore)
         let started = ContinuousClock.now
 
-        XCTAssertFalse(AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 0.5, quietAfterSegmentEnd: 0.1, isLetGo: { false }))
+        let end = AudioEngineService.waitForWrite(waking: semaphore, delivery: delivery, limit: 0.5, quietAfterSegmentEnd: 0.1, isLetGo: { false })
+
+        XCTAssertEqual(end, .timedOut)
+        XCTAssertFalse(end.deliveredItsLastPiece)
+        XCTAssertEqual(delivery.segmentEndCount, 0)
         XCTAssertLessThan(started.duration(to: .now), .seconds(4))
     }
 
@@ -1502,7 +1512,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { letGo.withLock { $0 = true } }
         let started = ContinuousClock.now
 
-        let delivered = AudioEngineService.waitForWrite(
+        let end = AudioEngineService.waitForWrite(
             waking: semaphore,
             delivery: delivery,
             limit: 20,
