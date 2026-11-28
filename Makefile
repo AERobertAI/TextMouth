@@ -171,6 +171,7 @@ help:
 	@echo "  make signing-identity - Once per Mac: make the identity builds are signed with, so macOS remembers the microphone permission"
 	@echo "  make generate   - Regenerate the Xcode project (requires xcodegen), keeping the copy-files phases in their old order"
 	@echo "  make set-version VERSION=0.2.0 - Set the app's version (MARKETING_VERSION in project.yml) and regenerate the Xcode project; commits nothing"
+	@echo "  make set-version HOTFIX=A - Mark the build a hotfix of the installed release (0.6.0 becomes 0.6.0A in the iPhone's Settings and the logs; the Mac's About still shows 0.6.0); leaves MARKETING_VERSION alone"
 	@echo "  make bump-patch - Raise the version's PATCH by one (0.2.0 to 0.2.1), for a day of fixes and small changes an older TextMouth can follow; regenerates the Xcode project, commits nothing"
 	@echo "  make bump-minor - Raise the version's MINOR by one and set PATCH to 0 (0.2.3 to 0.3.0), for a change an older TextMouth cannot follow; regenerates the Xcode project, commits nothing"
 	@echo "  make resolve-packages - Resolve Swift packages exactly as Package.resolved pins them"
@@ -195,8 +196,10 @@ generate:
 ## 0.MINOR.PATCH (Versions in docs/developer/building.md). The build number is
 ## not set here: make build stamps each build with BUILD_NUMBER, the UTC time.
 ## For the usual change of version use bump-patch or bump-minor, below.
+## With HOTFIX=A instead of VERSION it marks the build a hotfix, "0.6.0A", and
+## leaves MARKETING_VERSION as it is (Scripts/set-version.sh --hotfix).
 set-version:
-	@Scripts/set-version.sh "$(VERSION)"
+	@if [ -n "$(HOTFIX)" ]; then Scripts/set-version.sh --hotfix "$(HOTFIX)"; else Scripts/set-version.sh "$(VERSION)"; fi
 
 ## Raise the version's PATCH by one, 0.2.0 to 0.2.1: the bump for a day on
 ## which main gained bug fixes or small backward-compatible features. It works
