@@ -91,19 +91,15 @@ final class BuildIdentityTests: XCTestCase {
         XCTAssertTrue(identity.diagnosticLine.contains("version=0.6.0A build=9"))
     }
 
-    /// Both apps' Info.plists carry the suffix key, expanded from the build
-    /// setting project.yml declares (empty in a normal version).
-    func testBothInfoPlistsCarryTheSuffixKey() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["TextMouth/Resources/Info.plist", "TextMouth/Platform/iOS/Info.plist"] {
-            guard let data = try? Data(contentsOf: root.appendingPathComponent(path)) else {
-                throw XCTSkip("the source tree is not here")
-            }
-            let plist = try XCTUnwrap(
-                PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any], path
-            )
-            XCTAssertEqual(plist[AppVersion.suffixKey] as? String, "$(TEXTMOUTH_VERSION_SUFFIX)", path)
-        }
+    /// The running app's Info.plist (the Mac's or the iPhone's, whichever hosts
+    /// the tests) carries the suffix key, a string expanded from the build
+    /// setting project.yml declares: empty in a normal version, so the
+    /// displayed version is the marketing version alone. A key that was
+    /// missing or left as "$(TEXTMOUTH_VERSION_SUFFIX)" would show here.
+    func testTheHostInfoPlistCarriesAnExpandedSuffixKey() throws {
+        let suffix = try XCTUnwrap(Bundle.main.infoDictionary?[AppVersion.suffixKey] as? String)
+        XCTAssertFalse(suffix.contains("$("), "the build setting was not expanded: \(suffix)")
+        XCTAssertEqual(AppVersion.displayed(info: Bundle.main.infoDictionary ?? [:]), BuildIdentity.current.version)
     }
 
     /// Launch records the build in the debug log as an event, written with
