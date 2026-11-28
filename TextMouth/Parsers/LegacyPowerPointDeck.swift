@@ -101,11 +101,11 @@ extension LegacyPowerPointDeck {
     ) throws -> LegacyPowerPointDeck {
         try checkCancellation()
         let file = try CompoundFile(data)
-        guard let streamData = try file.stream(named: "PowerPoint Document") else {
+        guard let streamData = try file.stream(named: "PowerPoint Document") else { // l10n: no (a stream's name in the file)
             throw OLEDamage(reason: "the file has no PowerPoint Document stream")
         }
         let stream = PPTRecordStream(bytes: OLEBytes(streamData))
-        let currentUser = try file.stream(named: "Current User").map { OLEBytes($0) }
+        let currentUser = try file.stream(named: "Current User").map { OLEBytes($0) } // l10n: no (a stream's name in the file)
         let directory = try PPTPersistDirectory.read(from: stream, currentUser: currentUser)
         guard let documentOffset = directory.offsets[directory.documentIdentifier],
               let document = stream.record(at: documentOffset, ofType: PPTRecordType.document) else {
