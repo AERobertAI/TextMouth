@@ -196,11 +196,11 @@ final class BookTextEncodingTests: XCTestCase {
 
     // MARK: - Formats
 
-    /// Only plain text, Markdown, and HTML go through the text file decoder
-    /// and so have an encoding to guess.
-    func testOnlyPlainTextMarkdownAndHTMLUseTheTextFileDecoder() {
+    /// Only plain text, Markdown, HTML, and delimited text (FMT15) go
+    /// through the text file decoder and so have an encoding to guess.
+    func testOnlyPlainTextMarkdownHTMLAndDelimitedTextUseTheTextFileDecoder() {
         XCTAssertEqual(
-            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .markdown, .html]
+            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .markdown, .html, .csv]
         )
     }
 

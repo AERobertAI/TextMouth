@@ -529,6 +529,52 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Spreadsheet (Excel or OpenDocument)</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>xlsx</string>
+				<string>xlsm</string>
+				<string>xltx</string>
+				<string>xltm</string>
+				<string>ods</string>
+				<string>ots</string>
+				<string>fods</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>org.openxmlformats.spreadsheetml.sheet.macroenabled</string>
+				<string>org.openxmlformats.spreadsheetml.template</string>
+				<string>org.openxmlformats.spreadsheetml.template.macroenabled</string>
+				<string>org.oasis-open.opendocument.spreadsheet</string>
+				<string>org.oasis-open.opendocument.spreadsheet-template</string>
+				<string>com.textmouth.fods</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Comma-Separated or Tab-Separated Values (CSV, TSV)</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>csv</string>
+				<string>tsv</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.comma-separated-values-text</string>
+				<string>public.tab-separated-values-text</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Rich Text Document (RTF)</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
@@ -964,6 +1010,27 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/vnd.comicbook+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.fods</string>
+			<key>UTTypeDescription</key>
+			<string>Flat OpenDocument Spreadsheet</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fods</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.spreadsheet-flat-xml</string>
 				</array>
 			</dict>
 		</dict>

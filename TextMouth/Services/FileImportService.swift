@@ -329,8 +329,9 @@ struct ImportedFileMetadata {
     /// does a picture, which is listed by its file's name.
     static func readsFile(of format: BookFormat) -> Bool {
         switch format {
-        case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic: return true
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture: return false
+        case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
+             .spreadsheet: return true
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         }
     }
 
@@ -444,6 +445,10 @@ struct ImportedFileMetadata {
             if let named = try? KFXParser.readMetadata(url: url) {
                 adopt(title: named.title, author: named.author)
             }
+        case .spreadsheet:
+            // Title and author from the workbook's properties (FMT35, FMT36).
+            let named = SpreadsheetReader.readMetadata(from: url)
+            adopt(title: named.title ?? "", author: named.author ?? "")
         case .comic:
             // Title and writer from the archive's ComicInfo.xml (FMT34), when
             // it names them; an archive without one keeps its file's name.
@@ -461,7 +466,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture:
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv:
             break
         }
         return metadata
@@ -2003,6 +2008,7 @@ enum FileImportService {
     /// none.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
         .txt, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .spreadsheet, .csv,
     ]
 
     /// Whether an import of `book` is refused when the book holds no text:
@@ -3249,6 +3255,27 @@ enum FileImportService {
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
         ].compactMap { UTType($0) })
+        // Spreadsheets (FMT35, FMT36): Excel workbooks, templates, and
+        // their macro-enabled forms, and OpenDocument spreadsheets and
+        // templates, by the system's types; the flat .fods, for which macOS
+        // declares no type, by the one the app imports in Info.plist. Then
+        // comma-separated and tab-separated values (FMT15).
+        types.append(contentsOf: [
+            "org.openxmlformats.spreadsheetml.sheet",
+            "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+            "org.openxmlformats.spreadsheetml.template",
+            "org.openxmlformats.spreadsheetml.template.macroenabled",
+            "org.oasis-open.opendocument.spreadsheet",
+            "org.oasis-open.opendocument.spreadsheet-template",
+        ].compactMap { UTType($0) })
+        let flatSpreadsheet = UTType(importedAs: "com.textmouth.fods", conformingTo: .xml)
+        types.append(flatSpreadsheet)
+        // Whatever type the system gives a .fods (an office suite installed
+        // here may declare its own), so one can be chosen.
+        if let systemType = UTType(filenameExtension: "fods"), systemType != flatSpreadsheet {
+            types.append(systemType)
+        }
+        types.append(contentsOf: [.commaSeparatedText, .tabSeparatedText])
         // XML files: Word 2003 XML (WordML) documents and DTBook files,
         // which the import tells apart by their root element
         // (`XMLDocumentSniffer`); any other XML file is refused by name.

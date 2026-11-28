@@ -112,7 +112,12 @@ enum ProtectionDetector {
     }
 
     /// The formats whose file is a ZIP archive that a password can lock.
-    private static let zipFormats: Set<BookFormat> = [.epub, .daisy, .comic, .kfx, .docx, .odt]
+    private static let zipFormats: Set<BookFormat> = [.epub, .daisy, .comic, .kfx, .docx, .odt, .spreadsheet]
+
+    /// The formats whose file, protected by a password, is an encrypted
+    /// Office Open XML package in a compound file: Word documents and Excel
+    /// workbooks.
+    private static let officeOpenXMLFormats: Set<BookFormat> = [.docx, .spreadsheet]
 
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
@@ -142,8 +147,9 @@ enum ProtectionDetector {
             return PDFDocument(url: url)?.isLocked == true ? .pdf : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
-        // A password-protected Word document is a compound file, not a ZIP.
-        if format == .docx, let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+        // A password-protected Word document or Excel workbook is a
+        // compound file, not a ZIP.
+        if officeOpenXMLFormats.contains(format), let data = try? Data(contentsOf: url, options: .mappedIfSafe),
            OfficeCryptoDecryptor.isEncryptedPackage(data) {
             return .officeOpenXML
         }

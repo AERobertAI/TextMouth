@@ -72,6 +72,15 @@ enum BookFormat: String, Codable, CaseIterable {
     // A comic book archive (FMT34): a ZIP of pictures named .cbz, read as a
     // book of pages by the same reader. The same holds for older builds.
     case comic
+    // A spreadsheet (FMT35, FMT36): an Excel workbook or an OpenDocument
+    // spreadsheet, read by TextMouth's own readers (`SpreadsheetReader`) as
+    // a heading for each sheet and a paragraph for each row. Added after V03
+    // (see above): TextMouth 0.2.1 to 0.6.2 opens a library that holds one
+    // without it, and one before 0.2.1 refuses the library.
+    case spreadsheet
+    // Comma-separated or tab-separated values (FMT15), read as one table
+    // the same way (`DelimitedTextReader`). The same holds for older builds.
+    case csv
 
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
@@ -113,6 +122,9 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return InterfaceText.line("bookFormat.displayName.picture", "Picture")
         // Translators: Name of the book format of a comic book archive (.cbz), a ZIP of pictures (CBZ is a format name), shown in a book's information, the format column, and the duplicate finder.
         case .comic: return InterfaceText.line("bookFormat.displayName.comic", "Comic Book Archive (CBZ)")
+        // Translators: Name of the book format of a spreadsheet (an Excel workbook or an OpenDocument spreadsheet), shown in a book's information, the format column, and the duplicate finder.
+        case .spreadsheet: return InterfaceText.line("bookFormat.displayName.spreadsheet", "Spreadsheet")
+        case .csv: return "CSV"
         }
     }
 
@@ -135,8 +147,9 @@ enum BookFormat: String, Codable, CaseIterable {
         case .kfx: return "Kindle Book (KFX)"
         case .picture: return "Picture"
         case .comic: return "Comic Book Archive (CBZ)"
+        case .spreadsheet: return "Spreadsheet"
         // The names that read the same in every language.
-        case .epub, .html, .ssml, .daisy, .pdf: return displayName
+        case .epub, .html, .ssml, .daisy, .pdf, .csv: return displayName
         }
     }
 
@@ -212,6 +225,14 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff"]
         // A real RAR comic (.cbr) is not read: its advice is FMT02's.
         case .comic: return ["cbz"]
+        // Excel's workbook, macro-enabled workbook, template, and
+        // macro-enabled template are one Office Open XML package, and an
+        // OpenDocument spreadsheet, its template, and its flat form one
+        // markup; the bytes say which a file is (`SpreadsheetReader`). A
+        // macro project is never opened, so no macro can run.
+        case .spreadsheet: return ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods"]
+        // The delimiter is found in the file, whichever name it has.
+        case .csv: return ["csv", "tsv"]
         }
     }
 
@@ -237,8 +258,13 @@ enum BookFormat: String, Codable, CaseIterable {
     /// any other files, and neither does a comic book archive: such an
     /// archive imported as one audiobook, its comic passed over, before
     /// TextMouth read comic book archives (FMT34), and so it still does.
-    /// Every other format TextMouth reads does.
-    var isBookBesideTracks: Bool { isBookAmongOtherFiles && self != .comic }
+    /// The same holds for a spreadsheet and for delimited text (FMT35,
+    /// FMT36, FMT15): a track list kept as a .csv beside the tracks never
+    /// made an archive a batch, and does not now. Every other format
+    /// TextMouth reads does.
+    var isBookBesideTracks: Bool {
+        isBookAmongOtherFiles && self != .comic && self != .spreadsheet && self != .csv
+    }
 
     /// The extensions, in lowercase, that a package's track scan takes as
     /// tracks: the audio list without the formats added on October 18, 2026
@@ -272,10 +298,11 @@ enum BookFormat: String, Codable, CaseIterable {
     var isAudio: Bool { self == .audio }
 
     /// Whether the book's file is plain text that `TextFileDecoder` reads in
-    /// an encoding the file may not name (FMT16): plain text, Markdown, and
-    /// HTML. The other formats are read through their own readers, which
-    /// know their encodings, so a recorded text encoding means nothing to them.
-    var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html }
+    /// an encoding the file may not name (FMT16): plain text, Markdown,
+    /// HTML, and delimited text (FMT15). The other formats are read through
+    /// their own readers, which know their encodings, so a recorded text
+    /// encoding means nothing to them.
+    var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
 
     /// Whether this format exposes format-specific fields in the rich metadata editor.
     /// Other document formats only support the shared title and author fields.

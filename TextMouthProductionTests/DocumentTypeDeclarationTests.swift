@@ -47,6 +47,21 @@ final class DocumentTypeDeclarationTests: XCTestCase {
             contentTypes: ["public.png", "public.jpeg", "public.heic", "public.heif", "public.tiff"]
         ),
         Declaration(name: "Comic Book Archive (CBZ)", extensions: ["cbz"], contentTypes: ["com.textmouth.cbz"]),
+        // Spreadsheets (FMT35, FMT36) and delimited text (FMT15): a Viewer at rank Alternate, so a workbook
+        // still opens in the spreadsheet program.
+        Declaration(
+            name: "Spreadsheet (Excel or OpenDocument)", extensions: ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods"],
+            contentTypes: [
+                "org.openxmlformats.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+                "org.openxmlformats.spreadsheetml.template", "org.openxmlformats.spreadsheetml.template.macroenabled",
+                "org.oasis-open.opendocument.spreadsheet", "org.oasis-open.opendocument.spreadsheet-template",
+                "com.textmouth.fods",
+            ]
+        ),
+        Declaration(
+            name: "Comma-Separated or Tab-Separated Values (CSV, TSV)", extensions: ["csv", "tsv"],
+            contentTypes: ["public.comma-separated-values-text", "public.tab-separated-values-text"]
+        ),
         // Video files whose audio is the book (an audio-only .mp4, .m4v, or .mov is read as an audiobook). A Viewer at
         // rank Alternate puts TextMouth in Open With without ever making it the default app for a video.
         Declaration(name: "MP4 / QuickTime Video", extensions: ["mp4", "m4v", "mov"],
