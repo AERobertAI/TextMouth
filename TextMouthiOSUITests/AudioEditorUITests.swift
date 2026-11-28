@@ -157,10 +157,9 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let app = try launchIntoTheEditor(seconds: 2, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
 
         for expected in [1, 2] {
-            app.buttons["Export…"].tap()
-            // The sheet's own Export… is the one after its Cancel.
+            // Tried again if the last sheet was still leaving. The sheet's own Export… is the one after its Cancel.
             let cancel = app.buttons["Cancel"]
-            XCTAssertTrue(cancel.waitForExistence(timeout: Self.patience), "Export… opened no sheet:\n\(app.debugDescription)")
+            tap(app.buttons["Export…"].firstMatch, until: cancel, in: app, what: "Export…")
             let exports = app.buttons.matching(NSPredicate(format: "label == %@", "Export…"))
             let inSheet = exports.element(boundBy: exports.count - 1)
             inSheet.tap()

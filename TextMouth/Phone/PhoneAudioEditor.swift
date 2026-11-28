@@ -265,8 +265,8 @@ struct PhoneAudioEditorButton: Identifiable, Equatable, Sendable {
     let action: ShortcutAction
     /// The button's title now: "Undo Cut 2.5 Seconds".
     let title: String
-    /// What it does, as its hint. The Mac's hint without its keyboard
-    /// shortcuts, which a phone has no keys for.
+    /// What it does, as its hint: the Mac's hint without its keyboard
+    /// shortcuts, which few phones have a keyboard for.
     let hint: String
     /// Whether it can act now; a button that can't is dimmed.
     let isEnabled: Bool
@@ -278,7 +278,8 @@ struct PhoneAudioEditorButton: Identifiable, Equatable, Sendable {
 /// A group of the editor's buttons under its heading, as the Mac's window
 /// groups them.
 struct PhoneAudioEditorButtonGroup: Identifiable, Equatable, Sendable {
-    /// The Mac's heading: "Listen", "Select", "Edit", "Save and Export".
+    /// The Mac's heading: "Listen and Move", "Select and Mark", "Edit",
+    /// "Save and Export".
     let heading: String
     /// The group's buttons, in the Mac's order.
     let buttons: [PhoneAudioEditorButton]
