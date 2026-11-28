@@ -7,7 +7,10 @@ import Foundation
 /// `OfficeXMLReader` that reads names by OpenDocument's namespaces and ends a
 /// damaged part with the sentence for an unreadable OpenDocument document.
 class ODTXMLReader: OfficeXMLReader {
-    /// The prefix each OpenDocument namespace is read as.
+    /// The prefix each OpenDocument namespace is read as. The reader of an
+    /// OpenDocument presentation (FMT36) is one of these readers, so the
+    /// table holds the presentation namespace too, which a text document
+    /// never binds.
     private static let usualPrefixes: [String: String] = [
         "urn:oasis:names:tc:opendocument:xmlns:office:1.0": "office",
         "urn:oasis:names:tc:opendocument:xmlns:text:1.0": "text",
@@ -17,6 +20,7 @@ class ODTXMLReader: OfficeXMLReader {
         "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
         "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
         "urn:oasis:names:tc:opendocument:xmlns:meta:1.0": "meta",
+        "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0": "presentation",
         "http://purl.org/dc/elements/1.1/": "dc",
     ]
 
