@@ -46,29 +46,37 @@ final class LegacyExcelSheetsTests: XCTestCase {
         let longNote = (1...300).map { "Berth \($0) was sounded at low water and found clear of weed and silt." }.joined(separator: " ")
         let july16 = formatter.text(of: 45123, formatCode: shortDate)
 
-        XCTAssertEqual(try LegacyExcelSheets.markdown(of: try sample("xls/harbour-log.xls")), expectedMarkdown([
-            ("Harbour log", [
-                // A merged heading is read once, as a row of one cell.
-                ["Harbour log, autumn soundings"],
-                // The hidden column, the keeper's code, is left out of every row.
-                ["Berth", "Depth in metres", "Sounded on", "Checked", "Share of quay", "Remarks"],
-                ["Alder Quay", formatter.text(of: 4.25, formatCode: decimals), july16, "true",
-                 formatter.text(of: 0.255, formatCode: percent), "Weed on the lower steps"],
-                // A date by a format the file defines; the row ends at its last cell with words.
-                ["Mole Stairs", formatter.text(of: 3.1, formatCode: decimals), formatter.text(of: 45200, formatCode: "dddd, mmmm d, yyyy"),
-                 "false", formatter.text(of: 0.5, formatCode: percent)],
-                // The hidden row 5 is not read. An empty cell keeps its place.
-                ["Old Slip", formatter.text(of: 6, formatCode: decimals), formatter.text(of: 45291, formatCode: shortDate), "#DIV/0!", "", longNote],
-                // Formulas, by the values Excel last calculated.
-                ["Total", formatter.text(of: 13.35, formatCode: decimals), "", "true", "#N/A", "Deepest: Old Slip"],
-                [formatter.text(of: 0.5625, formatCode: SheetNumberFormats.builtInCode(18)), "next sounding"],
-            ]),
-            // The hidden sheet "Scratch" is not read.
-            ("Tides 潮", [
-                ["Port", "High water", "潮位"],
-                ["Später Hafen", formatter.general(1234567.891), formatter.general(-7)],
-            ]),
-        ]))
+        // Each row is typed on its own line, so the compiler has one small list to solve at a time.
+        // A merged heading is read once, as a row of one cell.
+        let heading: [String] = ["Harbour log, autumn soundings"]
+        // The hidden column, the keeper's code, is left out of every row.
+        let names: [String] = ["Berth", "Depth in metres", "Sounded on", "Checked", "Share of quay", "Remarks"]
+        let alder: [String] = [
+            "Alder Quay", formatter.text(of: 4.25, formatCode: decimals), july16, "true",
+            formatter.text(of: 0.255, formatCode: percent), "Weed on the lower steps",
+        ]
+        // A date by a format the file defines; the row ends at its last cell with words.
+        let mole: [String] = [
+            "Mole Stairs", formatter.text(of: 3.1, formatCode: decimals), formatter.text(of: 45200, formatCode: "dddd, mmmm d, yyyy"),
+            "false", formatter.text(of: 0.5, formatCode: percent),
+        ]
+        // The hidden row 5 is not read. An empty cell keeps its place.
+        let oldSlip: [String] = [
+            "Old Slip", formatter.text(of: 6, formatCode: decimals), formatter.text(of: 45291, formatCode: shortDate), "#DIV/0!", "", longNote,
+        ]
+        // Formulas, by the values Excel last calculated.
+        let total: [String] = ["Total", formatter.text(of: 13.35, formatCode: decimals), "", "true", "#N/A", "Deepest: Old Slip"]
+        let next: [String] = [formatter.text(of: 0.5625, formatCode: SheetNumberFormats.builtInCode(18)), "next sounding"]
+        let log: [[String]] = [heading, names, alder, mole, oldSlip, total, next]
+        // The hidden sheet "Scratch" is not read.
+        let tides: [[String]] = [
+            ["Port", "High water", "潮位"],
+            ["Später Hafen", formatter.general(1234567.891), formatter.general(-7)],
+        ]
+        XCTAssertEqual(
+            try LegacyExcelSheets.markdown(of: try sample("xls/harbour-log.xls")),
+            expectedMarkdown([("Harbour log", log), ("Tides 潮", tides)])
+        )
         // A date is read as a date, never as its count of days.
         XCTAssertTrue(july16.contains("2023") || july16.contains("23"), july16)
         XCTAssertFalse(july16.contains("45123"), july16)
@@ -215,20 +223,22 @@ final class LegacyExcelSheetsTests: XCTestCase {
 
     func testASheetCutAtTheReadersLimitEndsWithTheSentenceThatSaysSo() throws {
         let file = builder(cells: (0..<10).map { ($0, 0, .text("row \($0 + 1)")) }).file()
-        XCTAssertEqual(try LegacyExcelSheets.markdown(of: file, maximumCells: 6), expectedMarkdown([
-            ("Tides", (1...6).map { ["row \($0)"] } + [[SheetBookWording.rowLimitNotice(rows: 6)]]),
-        ]))
+        var rows: [[String]] = (1...6).map { ["row \($0)"] }
+        rows.append([SheetBookWording.rowLimitNotice(rows: 6)])
+        XCTAssertEqual(try LegacyExcelSheets.markdown(of: file, maximumCells: 6), expectedMarkdown([("Tides", rows)]))
     }
 
     func testASheetPastTheWritersRowLimitEndsWithTheWritersOwnSentenceOnce() throws {
         let file = builder(cells: (0..<10).map { ($0, 0, .text("row \($0 + 1)")) }).file()
         var limits = SheetLimits.standard
         limits.rowsPerSheet = 4
+        var rows: [[String]] = (1...4).map { ["row \($0)"] }
+        rows.append([SheetBookWording.rowLimitNotice(rows: 4)])
+        let expected = expectedMarkdown([("Tides", rows)])
         // The writer's limit comes first, and then the reader's adds nothing.
+        // (An assertion's `try` makes the closure around it a throwing one.)
         try SheetLimits.$current.withValue(limits) {
-            XCTAssertEqual(try LegacyExcelSheets.markdown(of: file, maximumCells: 8), expectedMarkdown([
-                ("Tides", (1...4).map { ["row \($0)"] } + [[SheetBookWording.rowLimitNotice(rows: 4)]]),
-            ]))
+            XCTAssertEqual(try LegacyExcelSheets.markdown(of: file, maximumCells: 8), expected)
         }
     }
 

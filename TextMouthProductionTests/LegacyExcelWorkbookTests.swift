@@ -351,7 +351,10 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         var cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)] = (0..<120).map { row in
             (row, 0, BIFFWorkbookBuilder.Cell.text("Row \(row) of a protected workbook — 潮"))
         }
-        cells += [(120, 0, .number(45123, format: 1)), (120, 1, .formulaText("A result")), (121, 0, .sharedString(index: 1))]
+        let last: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)] = [
+            (120, 0, .number(45123, format: 1)), (120, 1, .formulaText("A result")), (121, 0, .sharedString(index: 1)),
+        ]
+        cells += last
         builder.sheets = [
             BIFFWorkbookBuilder.Sheet(name: "Protected", cells: cells),
             BIFFWorkbookBuilder.Sheet(name: "Second 潮", state: 1, cells: [(0, 0, .label("Its own string")), (0, 1, .rk(raw: 6))]),
