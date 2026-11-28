@@ -73,9 +73,9 @@ final class SheetSampleImportTests: XCTestCase {
     /// sheet, or of the macro part is read.
     func testTheLedgerWorkbookInItsThreeForms() throws {
         for sample in ["xlsx/ledger.xlsx", "xlsm/ledger.xlsm", "xltx/ledger.xltx"] {
-            let lines = try lines(ofSample: sample)
-            assertLedger(lines, sample)
-            let all = lines.joined(separator: "\n")
+            let read = try lines(ofSample: sample)
+            assertLedger(read, sample)
+            let all = read.joined(separator: "\n")
             for hidden in ["A secret", "Not for the listener", "Internal code", "Hidden notes", "Sheet4", "never opened"] {
                 XCTAssertFalse(all.contains(hidden), "\(sample) reads \"\(hidden)\"")
             }
@@ -93,12 +93,12 @@ final class SheetSampleImportTests: XCTestCase {
             "# Supplies", "Item, Count", "Pens, 12", "Notebooks", "Notebooks", "# Café menu", "Café, Tea",
         ])
         for sample in ["ods/ledger.ods", "fods/ledger.fods"] {
-            let lines = try lines(ofSample: sample)
-            let timed = lines.filter { $0.contains("Lamp oil") }
-            XCTAssertEqual(timed.count, 1, "\(sample): \(lines)")
+            let read = try lines(ofSample: sample)
+            let timed = read.filter { $0.contains("Lamp oil") }
+            XCTAssertEqual(timed.count, 1, "\(sample): \(read)")
             XCTAssertTrue(timed.first?.hasPrefix("March 7, 2024") == true, "\(sample): \(timed)")
             XCTAssertTrue(timed.first?.hasSuffix("1:30 PM, Lamp oil, -18, 50%") == true, "\(sample): \(timed)")
-            XCTAssertEqual(lines.filter { !$0.contains("Lamp oil") }, [
+            XCTAssertEqual(read.filter { !$0.contains("Lamp oil") }, [
                 "# Ledger",
                 "Quarterly ledger of the Harbour Lending Library",
                 "Date, Entry, Amount, Share",
@@ -107,7 +107,7 @@ final class SheetSampleImportTests: XCTestCase {
                 "09:00, true, 26:15:30",
                 "# Café menu", "Tea, 2.50",
             ], sample)
-            let all = lines.joined(separator: "\n")
+            let all = read.joined(separator: "\n")
             for hidden in ["A secret", "Not for the listener", "Internal code", "Hidden notes", "Ask the chandler"] {
                 XCTAssertFalse(all.contains(hidden), "\(sample) reads \"\(hidden)\"")
             }

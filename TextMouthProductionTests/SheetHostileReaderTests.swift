@@ -53,7 +53,7 @@ final class SheetHostileReaderTests: XCTestCase {
         assertUnreadable(try makeSheetPackage(named: "Other.xlsx", parts: ["readme.txt": "A ZIP of something else"]), "a ZIP without a workbook")
         assertUnreadable(try makeSheetFile(named: "Page.fods", Data("<html><body><table><tr><td>x</td></tr></table></body></html>".utf8)), "an HTML page")
         XCTAssertThrowsError(try sheetLines(of: try makeSheetFile(named: "Empty.xlsx", Data()))) { error in
-            XCTAssertEqual(error as? FileImportError, .noTextToRead)
+            guard case FileImportError.noTextToRead = error else { return XCTFail("an empty file should have no text to read, not \(error)") }
         }
         assertUnreadable(try makeSheetFile(named: "Other.fods", Data("<?xml version=\"1.0\"?><root><row>x</row></root>".utf8)), "other XML")
         assertUnreadable(try makeODSPackage(content: "<office:document-styles \(Self.odsNamespaces)/>"), "content.xml with another root")
