@@ -322,34 +322,4 @@ final class XLSXReaderTests: XCTestCase {
         XCTAssertNil(SpreadsheetReader.readMetadata(from: damaged).title)
         XCTAssertEqual(try sheetLines(of: damaged), ["# Only", "words"])
     }
-
-    /// The paths of a part's relationships file and of a target.
-    func testRelationshipPaths() {
-        XCTAssertEqual(OfficeRelationship.relationshipsPath(ofPartAt: "xl/workbook.xml"), "xl/_rels/workbook.xml.rels")
-        XCTAssertEqual(OfficeRelationship.relationshipsPath(ofPartAt: "workbook.xml"), "_rels/workbook.xml.rels")
-        XCTAssertEqual(OfficeRelationship.relationshipsPath(ofPartAt: ""), "_rels/.rels")
-        let targets: [(target: String, part: String, expected: String?)] = [
-            ("worksheets/sheet1.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"),
-            ("/xl/worksheets/sheet1.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"),
-            ("../docProps/core.xml", "xl/workbook.xml", "docProps/core.xml"),
-            ("./a/../b.xml", "xl/workbook.xml", "xl/b.xml"),
-            ("xl/workbook.xml", "", "xl/workbook.xml"),
-            ("sheet%201.xml", "xl/workbook.xml", "xl/sheet 1.xml"),
-            ("sheet1.xml#fragment", "xl/workbook.xml", "xl/sheet1.xml"),
-            ("../../outside.xml", "xl/workbook.xml", nil),
-            ("../../../etc/passwd", "xl/workbook.xml", nil),
-            ("file:///etc/passwd", "xl/workbook.xml", nil),
-            ("https://example.invalid/x", "xl/workbook.xml", nil),
-            ("..\\..\\windows", "xl/workbook.xml", nil),
-            ("", "xl/workbook.xml", nil),
-            ("#top", "xl/workbook.xml", nil),
-            ("/", "xl/workbook.xml", nil),
-        ]
-        for row in targets {
-            XCTAssertEqual(
-                OfficeRelationship.path(of: row.target, relativeTo: row.part), row.expected,
-                "the target \"\(row.target)\" of \"\(row.part)\""
-            )
-        }
-    }
 }

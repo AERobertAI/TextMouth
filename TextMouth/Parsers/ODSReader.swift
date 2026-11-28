@@ -67,7 +67,7 @@ enum ODSReader {
     static func metadata(ofFlat data: Data) -> (title: String?, author: String?) {
         let reader = ODSContentReader(data: data, file: "the document", writer: nil) // l10n: no (a parser's damage reason)
         try? reader.readSheets()
-        return (reader.title.isEmpty ? nil : reader.title, reader.author.isEmpty ? nil : reader.author)
+        return (reader.names.title.isEmpty ? nil : reader.names.title, reader.names.author.isEmpty ? nil : reader.names.author)
     }
 }
 
@@ -91,17 +91,10 @@ final class ODSContentReader: ODTXMLReader {
 
     // MARK: The names (a flat document's `office:meta`)
 
-    /// The title, empty when the document names none here.
-    private(set) var title = ""
-    /// The author, empty when the document names none here.
-    private(set) var author = ""
-    /// Who first made the document, who stands in for an author it does
-    /// not name, as in `ODTMetadataReader`.
-    private var initialCreator = ""
-    /// Whether the element open now is inside `office:meta`.
-    private var isInMeta = false
-    /// The name being read, if the element open now is one.
-    private var metaElement: String?
+    /// The title and author a flat document names in its own `office:meta`,
+    /// gathered only by a read for them (one with no writer), which ends
+    /// where the body begins: a comment in a cell has a `dc:creator` too.
+    private(set) var names = OpenDocumentNames()
 
     // MARK: Styles
 
@@ -165,6 +158,7 @@ final class ODSContentReader: ODTXMLReader {
         if depth == 1, name != "office:document", name != "office:document-content" {
             return fail(unreadable)
         }
+        if writer == nil { names.startElement(name) }
         switch name {
         case "office:document":
             // A flat document says what it is: a text document or a
@@ -174,10 +168,6 @@ final class ODSContentReader: ODTXMLReader {
                !mediaType.hasPrefix(ODTDocumentReader.Package.spreadsheetMediaType) {
                 fail(unreadable)
             }
-        case "office:meta":
-            isInMeta = true
-        case "dc:title", "dc:creator", "meta:initial-creator":
-            metaElement = isInMeta ? name : nil
         case "office:body":
             // The names come before the body: a read for them ends here.
             if writer == nil { fail(Finished()) }
@@ -220,12 +210,8 @@ final class ODSContentReader: ODTXMLReader {
     }
 
     override func endElement(_ name: String) {
+        if writer == nil { names.endElement(name) }
         switch name {
-        case "office:meta":
-            isInMeta = false
-            if author.isEmpty { author = initialCreator }
-        case "dc:title", "dc:creator", "meta:initial-creator":
-            metaElement = nil
         case "style:style":
             tableStyle = nil
         case "text:p", "text:h":
@@ -248,14 +234,8 @@ final class ODSContentReader: ODTXMLReader {
     override func characters(_ text: String) {
         if paragraph != nil {
             paragraph? += text
-        } else if let metaElement {
-            // A name is a few words; more is not read.
-            switch metaElement {
-            case "dc:title" where title.utf8.count < 4_096: title += text
-            case "dc:creator" where author.utf8.count < 4_096: author += text
-            case "meta:initial-creator" where initialCreator.utf8.count < 4_096: initialCreator += text
-            default: break
-            }
+        } else if writer == nil {
+            names.characters(text)
         }
     }
 
