@@ -245,8 +245,9 @@ final class SpeechRenderCompletenessTests: XCTestCase {
         }
     }
 
-    /// `value` seconds to two decimals.
-    static func seconds(_ value: TimeInterval) -> String {
+    /// `value` seconds to two decimals; it touches nothing of the main
+    /// actor's, so `Reference` may call it from anywhere.
+    nonisolated static func seconds(_ value: TimeInterval) -> String {
         String(format: "%.2f", value)
     }
 }
