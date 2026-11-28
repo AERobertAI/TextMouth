@@ -7,7 +7,7 @@ import Foundation
 /// Excel 97-2003 uses the same ids.
 enum SheetNumberFormats {
     /// The format of a cell that names none.
-    static let general = "General"
+    static let general = "General" // l10n: no (Excel's name of a number format, as files write it)
 
     /// The code of the built-in format `id`; `general` for an id that is not
     /// built in, which a workbook must define itself.
@@ -36,8 +36,8 @@ enum SheetNumberFormats {
         case 15: return "d-mmm-yy"
         case 16: return "d-mmm"
         case 17: return "mmm-yy"
-        case 18: return "h:mm AM/PM"
-        case 19: return "h:mm:ss AM/PM"
+        case 18: return "h:mm AM/PM" // l10n: no (a number format code)
+        case 19: return "h:mm:ss AM/PM" // l10n: no (a number format code)
         case 20: return "h:mm"
         case 21: return "h:mm:ss"
         case 22: return "m/d/yyyy h:mm"
