@@ -207,12 +207,14 @@ final class SheetCellFormatter {
         let fractionPlaces = places.filter { $0 > pointIndex }
         let lastWholePlace = wholePlaces.last ?? -1
 
-        // Each comma between the last whole place and the point leaves out
-        // thousands; one between two whole places groups them.
+        // Each comma right after the digit places, before the point or
+        // after the last decimal, leaves out thousands ("0.0,," is
+        // millions); one between two whole places groups them.
+        let lastPlace = places.last ?? firstPlace
         var scale = 1.0
         var groups = false
-        for index in pieces.indices where pieces[index] == .comma && !wholePlaces.isEmpty {
-            if index > lastWholePlace, index < pointIndex {
+        for index in pieces.indices where pieces[index] == .comma {
+            if (index > lastWholePlace && index < pointIndex && !wholePlaces.isEmpty) || index > lastPlace {
                 scale *= 1_000
             } else if index > firstPlace, index < lastWholePlace {
                 groups = true
@@ -220,6 +222,8 @@ final class SheetCellFormatter {
         }
         let percents = pieces.filter { $0 == .percent }.count
         let shown = abs(value) * pow(100, Double(percents)) / scale
+        // A picture of hundreds of percent signs shows no number at all.
+        guard shown.isFinite, shown < Self.largestPicturedNumber else { return general(value) }
 
         // The decimals: every `0` place, and the others up to the last digit
         // that is not a closing zero.
@@ -271,8 +275,9 @@ final class SheetCellFormatter {
                     text = String(repeating: "0", count: requiredDigits - text.count) + text
                 }
                 // A number below one whose picture has no `0` place before
-                // the point ("#.00") still reads better with its zero.
-                if text.isEmpty { text = "0" }
+                // the point ("#.00") still reads better with its zero. With
+                // no decimals the places stay empty, as Excel leaves them.
+                if text.isEmpty, !fractionPlaces.isEmpty { text = "0" }
                 output += groups ? grouped(text) : text
             case .digit:
                 // The decimals, written once at the first place after the point.

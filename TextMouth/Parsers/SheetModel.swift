@@ -197,3 +197,71 @@ enum SheetCellReference {
         return (first, last)
     }
 }
+
+// MARK: - ISO 8601 Dates
+
+/// A date, a time, or both, as a workbook writes one in ISO 8601 (a strict
+/// Excel workbook's date cell, and OpenDocument's `office:date-value`):
+/// `2024-03-05`, `2024-03-05T13:30:00`, or `13:30:00`. It is a wall clock's
+/// reading in no time zone, so a zone the text names is not applied.
+struct SheetISODate: Equatable {
+    /// The reading, held in Greenwich time as `SheetCellFormatter` writes it.
+    let date: Date
+    /// The parts the text has: the date when it gives one, and the time when
+    /// it gives one that is not midnight, with seconds when they are not zero.
+    let parts: SheetNumberFormat.DateParts
+
+    /// Reads `text`; nil when it is no such date.
+    init?(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let halves = trimmed.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false)
+        var components = DateComponents()
+        var parts = SheetNumberFormat.DateParts()
+
+        // The date, when the text begins with one: four digits of year.
+        var timeText: Substring? = halves.count == 2 ? halves[1] : nil
+        let dateFields = halves[0].split(separator: "-", omittingEmptySubsequences: false)
+        if dateFields.count == 3, dateFields[0].count == 4,
+           let year = Int(dateFields[0]), let month = Int(dateFields[1]), let day = Int(dateFields[2]),
+           (1...12).contains(month), (1...31).contains(day) {
+            components.year = year
+            components.month = month
+            components.day = day
+            parts.year = true
+            parts.month = true
+            parts.day = true
+        } else if halves.count == 1 {
+            // No date: the whole text may be a time.
+            timeText = halves[0]
+            components.year = 2001
+            components.month = 1
+            components.day = 1
+        } else {
+            return nil
+        }
+
+        if let timeText {
+            // The time without a zone ("Z", "+01:00") and without fractions.
+            let clock = timeText.prefix { $0.isNumber || $0 == ":" }
+            let fields = clock.split(separator: ":", omittingEmptySubsequences: false)
+            guard fields.count >= 2, fields.count <= 3,
+                  let hour = Int(fields[0]), let minute = Int(fields[1]),
+                  (0...24).contains(hour), (0...59).contains(minute) else { return nil }
+            let second = fields.count == 3 ? Int(fields[2]) ?? 0 : 0
+            guard (0...60).contains(second) else { return nil }
+            components.hour = hour
+            components.minute = minute
+            components.second = second
+            if hour != 0 || minute != 0 || second != 0 || !parts.showsDate {
+                parts.hour = true
+                parts.minute = true
+                parts.second = second != 0
+            }
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        guard let date = calendar.date(from: components) else { return nil }
+        self.date = date
+        self.parts = parts
+    }
+}

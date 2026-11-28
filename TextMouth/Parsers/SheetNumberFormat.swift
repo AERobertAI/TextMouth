@@ -184,10 +184,15 @@ struct SheetNumberFormat: Equatable, Sendable {
     // MARK: Reading a Code
 
     /// Reads `code`. Every string is some format: what cannot be read as a
-    /// picture stands for itself, as Excel shows it.
+    /// picture stands for itself, as Excel shows it, and a code that is one
+    /// section with nothing in it (an empty code, or one of marks alone,
+    /// such as a lone quote) is `General`. An empty section among others
+    /// shows nothing, which is how a sheet hides a value (`;;;`).
     init(code: String) {
         var sections = Self.split(code).map(Self.section(of:))
-        if sections.isEmpty { sections = [Section(kind: .general)] }
+        if sections.count == 1, sections[0].kind == .number, sections[0].pieces.isEmpty {
+            sections = [Section(kind: .general)]
+        }
         self.sections = sections
     }
 
@@ -260,6 +265,8 @@ struct SheetNumberFormat: Equatable, Sendable {
 
         /// Adds `literal` to the picture, joined to a literal before it.
         func add(literal: String) {
+            // Empty quotes are no piece of the picture.
+            guard !literal.isEmpty else { return }
             if case .literal(let before)? = section.pieces.last {
                 section.pieces[section.pieces.count - 1] = .literal(before + literal)
             } else {
@@ -331,12 +338,13 @@ struct SheetNumberFormat: Equatable, Sendable {
                 section.pieces.append(.text)
             case "E", "e":
                 // `E+` or `E-` after a digit place is scientific notation;
-                // elsewhere `e` is a year in some locales' date pictures.
+                // any other `e` is itself. (Some locales' date pictures use
+                // it for a year, beside an `m` or a `d` that says as much.)
                 if hasDigits, index < characters.count, characters[index] == "+" || characters[index] == "-" {
                     index += 1
                     section.pieces.append(.exponent)
                 } else {
-                    dateLetters.append(("y", 1))
+                    add(literal: String(character))
                 }
             case "y", "Y", "m", "M", "d", "D", "h", "H", "s", "S":
                 // A run of one date letter: `yyyy`, `mm`, `dddd`.
