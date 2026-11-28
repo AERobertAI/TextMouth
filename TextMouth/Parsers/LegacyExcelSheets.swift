@@ -14,6 +14,9 @@ import Foundation
 ///   code the file defines for it, or else the built-in code of its number,
 ///   with dates counted from the workbook's own first day (1900 or 1904);
 /// - a formula is the value Excel last calculated for it;
+/// - a workbook Excel encrypted with its own password (a workbook whose
+///   structure is protected) is read like any other, and one with a password
+///   of its owner's is refused in the password's words (`LegacyExcelEncryption`);
 /// - a sheet with more values than `LegacyExcelWorkbook.maximumCells` ends
 ///   with the sentence a sheet cut at the row limit ends with.
 ///
