@@ -219,6 +219,33 @@ final class RecordingSystemPauseTests: XCTestCase {
         )
     }
 
+    /// A microphone that goes away while the listener has the take paused
+    /// pauses nothing. Resume then goes on with the one the system gives,
+    /// and the screen names that one, not the one that left, without
+    /// forgetting the listener's choice.
+    func testAMicrophoneLostWhilePausedIsReplacedOnScreenAtResume() async throws {
+        let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.airPods.id)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .paused)
+
+        // The AirPods go into their case while the take is paused.
+        harness.catalog.connected = [TestMicrophones.builtIn]
+        harness.catalog.systemDefault = TestMicrophones.builtIn.id
+        await harness.model.togglePause()
+
+        XCTAssertEqual(harness.model.service.state, .recording)
+        XCTAssertEqual(harness.model.selectedDeviceID, TestMicrophones.builtIn.id)
+        let recording = await eventually { harness.model.status == "Recording from MacBook Air Microphone." }
+        XCTAssertTrue(recording, harness.model.status)
+        XCTAssertEqual(
+            RecordingInputChoice.preference.read(from: harness.store),
+            TestMicrophones.airPods.id,
+            "the fallback was remembered in the chosen microphone's place"
+        )
+    }
+
     /// After a change of the audio hardware with the microphone still there,
     /// the take goes on and nothing is said; when capture cannot start
     /// again, the take is paused for a lost microphone and that is said.

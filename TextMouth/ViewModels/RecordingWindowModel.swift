@@ -374,7 +374,10 @@ final class RecordingWindowModel: ObservableObject {
             defer { isResuming = false }
             tell(RecordingWording.afterPausingReaders(pauseReaders(), RecordingWording.resuming))
             try? await Task.sleep(for: announcementLead)
-            if systemPause == .lostMicrophone {
+            // Also a microphone that left while the listener had the take
+            // paused, which pauses nothing and so was never said: the take
+            // goes on with another, and the screen names that one.
+            if systemPause == .lostMicrophone || !chosenMicrophoneIsConnected {
                 adoptMicrophoneInUse()
             }
             // `recorderChanged(to:)` shows the recording status once it has
