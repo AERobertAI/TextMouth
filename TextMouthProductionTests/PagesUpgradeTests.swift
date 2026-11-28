@@ -66,6 +66,8 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading, at 1.0.0.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
+            .slides,
         ]
         for format in BookFormat.allCases {
             XCTAssertEqual(

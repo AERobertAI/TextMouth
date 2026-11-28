@@ -144,7 +144,7 @@ final class WordMLReader: OfficeXMLReader {
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
         // Only a Word 2003 XML document is read.
-        if depth == 1, name != "w:wordDocument" { return fail(TextutilConverter.Failure.unreadable(format)) }
+        if depth == 1, name != "w:wordDocument" { return fail(unreadable) }
 
         // Before the body: the names, the styles, and the lists.
         guard inBody else { return startDefinition(name, attributes) }
@@ -365,7 +365,7 @@ final class WordMLReader: OfficeXMLReader {
                 style?.style.paragraph.read(name, attributes)
             }
         }
-        if sheet.count > WordMLStyleSheet.maximumStyles { fail(TextutilConverter.Failure.unreadable(format)) }
+        if sheet.count > WordMLStyleSheet.maximumStyles { fail(unreadable) }
     }
 
     /// Whether `w:docDefaults` is open, and the font (`w:font`) of the font table being read.
@@ -386,7 +386,7 @@ final class WordMLReader: OfficeXMLReader {
             if let finished = style { sheet.add(finished.style, type: finished.type, id: finished.id) }
             style = nil
             // A style is added where it ends, so this is where the limit is met.
-            if sheet.count > WordMLStyleSheet.maximumStyles { fail(TextutilConverter.Failure.unreadable(format)) }
+            if sheet.count > WordMLStyleSheet.maximumStyles { fail(unreadable) }
         case "w:docDefaults": inDocumentDefaults = false
         case "w:font": declaringFont = nil
         case "w:lvl": listLevel = nil

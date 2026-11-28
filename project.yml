@@ -1153,7 +1153,9 @@ targets:
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
+      - TextMouthProductionTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
+      - TextMouthProductionTests/PPTXDeckReaderTests.swift
       - TextMouthProductionTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
@@ -1222,6 +1224,9 @@ targets:
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
+      - TextMouthProductionTests/SlideBookWriterTests.swift
+      - TextMouthProductionTests/SlideImportTests.swift
+      - TextMouthProductionTests/SlideTestSupport.swift
       - TextMouthProductionTests/SourceScanTestSupport.swift
       - TextMouthProductionTests/SpeechPreparationBenchmarkSupport.swift
       - TextMouthProductionTests/SpeechPreparationSubstitutionTests.swift
@@ -1257,6 +1262,7 @@ targets:
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
       - TextMouthProductionTests/TestDataFiles.swift
+      - TextMouthProductionTests/TimedWorkSupport.swift
       - TextMouthProductionTests/TextAnchorFineWordsTests.swift
       - TextMouthProductionTests/TextAnchorRealReadings.swift
       - TextMouthProductionTests/TextAnchorRecordTests.swift

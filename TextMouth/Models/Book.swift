@@ -72,6 +72,14 @@ enum BookFormat: String, Codable, CaseIterable {
     // A comic book archive (FMT34): a ZIP of pictures named .cbz, read as a
     // book of pages by the same reader. The same holds for older builds.
     case comic
+    // A slide deck (FMT33, FMT36): a PowerPoint or an OpenDocument
+    // presentation, read by TextMouth's own readers (`SlideDeckReader`) on
+    // the Mac and on iOS as a book of its slides. One case serves every
+    // kind of deck, as `.audio` serves every kind of audio file: the file's
+    // bytes say which reader reads it. Added after V03 (see above):
+    // TextMouth 0.2.1 to 0.6.2 opens a library that holds one without it,
+    // and one before 0.2.1 refuses the library.
+    case slides
 
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
@@ -113,6 +121,8 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return InterfaceText.line("bookFormat.displayName.picture", "Picture")
         // Translators: Name of the book format of a comic book archive (.cbz), a ZIP of pictures (CBZ is a format name), shown in a book's information, the format column, and the duplicate finder.
         case .comic: return InterfaceText.line("bookFormat.displayName.comic", "Comic Book Archive (CBZ)")
+        // Translators: Name of the book format of a presentation, a slide deck (a PowerPoint .pptx or an OpenDocument .odp file), shown in a book's information, the format column, and the duplicate finder.
+        case .slides: return InterfaceText.line("bookFormat.displayName.slides", "Presentation")
         }
     }
 
@@ -135,6 +145,7 @@ enum BookFormat: String, Codable, CaseIterable {
         case .kfx: return "Kindle Book (KFX)"
         case .picture: return "Picture"
         case .comic: return "Comic Book Archive (CBZ)"
+        case .slides: return "Presentation"
         // The names that read the same in every language.
         case .epub, .html, .ssml, .daisy, .pdf: return displayName
         }
@@ -212,6 +223,11 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff"]
         // A real RAR comic (.cbr) is not read: its advice is FMT02's.
         case .comic: return ["cbz"]
+        // PowerPoint's presentation, show, and template, each with its
+        // macro-enabled kind (whose macros are never opened), and
+        // OpenDocument's presentation, template, and flat XML form. The
+        // bytes decide in the end (`SlideDeckReader`).
+        case .slides: return ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "odp", "otp", "fodp"]
         }
     }
 
