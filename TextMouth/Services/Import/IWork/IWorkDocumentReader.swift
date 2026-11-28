@@ -258,9 +258,9 @@ enum IWorkWording {
     /// The words and the language the reader reads with: the interface's.
     static var labels: IWorkLabels {
         IWorkLabels(
-            slide: slide,
-            notes: notes,
-            picture: picture,
+            slide: { IWorkWording.slide($0) },
+            notes: { IWorkWording.notes($0) },
+            picture: { IWorkWording.picture($0) },
             tableContinues: tableContinues,
             trueValue: trueValue,
             falseValue: falseValue,

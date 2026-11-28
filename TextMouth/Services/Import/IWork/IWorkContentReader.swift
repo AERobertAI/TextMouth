@@ -24,14 +24,15 @@ enum IWorkKind: Equatable, Sendable {
 /// The words the reader adds to a document's own, and how it writes
 /// numbers and dates. The app gives its interface's words
 /// (`IWorkWording.labels`); the reader itself names no interface text, so
-/// that tests give their own.
-struct IWorkLabels {
+/// that tests give their own. Its functions capture nothing, so one set of
+/// labels may be shared between threads.
+struct IWorkLabels: Sendable {
     /// The heading of slide `number` when it has no title.
-    var slide: (Int) -> String
+    var slide: @Sendable (Int) -> String
     /// A slide's presenter notes, led by a word that says so.
-    var notes: (String) -> String
+    var notes: @Sendable (String) -> String
     /// A picture's description, led by a word that says so.
-    var picture: (String) -> String
+    var picture: @Sendable (String) -> String
     /// The sentence after the last row read of a table with more rows.
     var tableContinues: String
     /// A checkbox cell that is ticked, and one that is not.
