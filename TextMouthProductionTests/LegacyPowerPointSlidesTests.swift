@@ -140,9 +140,19 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
         }
     }
 
-    func testEveryPowerPoint97ExtensionIsAPresentation() {
+    func testEveryPowerPoint97ExtensionIsAPresentationWithADocumentType() throws {
         for name in ["talk.ppt", "show.pps", "template.pot", "LOUD.PPT"] {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/\(name)")), .slides, name)
+        }
+        for fileExtension in ["ppt", "pps", "pot"] {
+            let type = try XCTUnwrap(documentType(listing: fileExtension), fileExtension)
+            XCTAssertEqual(type["CFBundleTypeName"] as? String, "PowerPoint 97-2003 Presentation (PPT)")
+            XCTAssertEqual(type["CFBundleTypeRole"] as? String, "Viewer")
+            XCTAssertEqual(type["LSHandlerRank"] as? String, "Alternate")
+            XCTAssertEqual(
+                type["LSItemContentTypes"] as? [String],
+                ["com.microsoft.powerpoint.ppt", "com.microsoft.powerpoint.pps", "com.microsoft.powerpoint.pot"]
+            )
         }
     }
 

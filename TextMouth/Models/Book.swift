@@ -246,8 +246,9 @@ enum BookFormat: String, Codable, CaseIterable {
         // macro-enabled template are one Office Open XML package, and an
         // OpenDocument spreadsheet, its template, and its flat form one
         // markup; the bytes say which a file is (`SpreadsheetReader`). A
-        // macro project is never opened, so no macro can run.
-        case .spreadsheet: return ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods"]
+        // macro project is never opened, so no macro can run. Excel
+        // 97-2003's workbook and template are a compound file.
+        case .spreadsheet: return ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods", "xls", "xlt"]
         // The delimiter is found in the file, whichever name it has.
         case .csv: return ["csv", "tsv"]
         }

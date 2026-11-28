@@ -96,6 +96,76 @@ final class LegacyExcelSheetsTests: XCTestCase {
         XCTAssertEqual(LegacyOfficeNames.names(in: Data("plain".utf8)).author, "")
     }
 
+    // MARK: - The Book
+
+    func testTheSampleImportsAsASpreadsheetWithASheetToAHeading() throws {
+        let imported = try importedForTest(try copyOfFormatSample("xls/harbour-log.xls"))
+        XCTAssertEqual(imported.book.format, .spreadsheet)
+        XCTAssertEqual(imported.book.title, "Harbour log")
+        XCTAssertEqual(imported.book.author, "Ilse Varga")
+
+        let content = try openedContent(of: imported.book)
+        XCTAssertEqual(headingLines(of: content), ["1: Harbour log", "1: Tides 潮"], "a hidden sheet is no heading")
+        let text = allText(of: content)
+        // What is read, in the order it is read.
+        var searchFrom = text.startIndex
+        for words in [
+            "Harbour log, autumn soundings", "Berth, Depth in metres, Sounded on, Checked, Share of quay, Remarks",
+            "Alder Quay, ", "Weed on the lower steps", "Mole Stairs, ", "Old Slip, ", "#DIV/0!, , Berth 1 was sounded",
+            "Deepest: Old Slip", "next sounding", "Port, High water, 潮位", "Später Hafen, ",
+        ] {
+            guard let found = text.range(of: words, range: searchFrom..<text.endIndex) else {
+                XCTFail("\"\(words)\" is missing, or out of order, in: \(text.prefix(1500))")
+                continue
+            }
+            searchFrom = found.upperBound
+        }
+        // What is left out: the hidden row, the hidden column, the hidden sheet, and a date's count of days.
+        for words in ["Scratch row", "K-17", "Keeper's code", "A hidden sheet's words", "45123"] {
+            XCTAssertFalse(text.contains(words), "\"\(words)\" should not be read")
+        }
+    }
+
+    func testAWorkbookThatNamesNoTitleIsListedByItsFilesName() throws {
+        let imported = try importedForTest(try copyOfFormatSample("xls/excel95-ledger.xls"))
+        XCTAssertEqual(imported.book.format, .spreadsheet)
+        XCTAssertEqual(imported.book.title, "excel95-ledger")
+        XCTAssertEqual(headingLines(of: try openedContent(of: imported.book)), ["1: Ledger"])
+    }
+
+    func testEveryExcel97ExtensionIsASpreadsheetWithADocumentType() throws {
+        for name in ["log.xls", "template.xlt", "LOUD.XLS"] {
+            XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/\(name)")), .spreadsheet, name)
+        }
+        for fileExtension in ["xls", "xlt"] {
+            let type = try XCTUnwrap(documentType(listing: fileExtension), fileExtension)
+            XCTAssertEqual(type["CFBundleTypeName"] as? String, "Excel 97-2003 Workbook (XLS)")
+            XCTAssertEqual(type["CFBundleTypeRole"] as? String, "Viewer")
+            XCTAssertEqual(type["LSHandlerRank"] as? String, "Alternate")
+            XCTAssertEqual(type["LSItemContentTypes"] as? [String], ["com.microsoft.excel.xls", "com.microsoft.excel.xlt"])
+        }
+    }
+
+    func testTheSpreadsheetReaderRefusesALockedOrUnreadableCompoundFileInItsOwnWords() throws {
+        var locked = builder(cells: [(0, 0, .text("secret"))])
+        locked.isEncrypted = true
+        let folder = try makeSandboxDirectory("LegacyExcel")
+        let lockedURL = folder.appendingPathComponent("locked.xls")
+        try locked.file().write(to: lockedURL)
+        XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: lockedURL)) { error in
+            XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
+        }
+        // A Word document's compound file under a workbook's name.
+        let wordURL = folder.appendingPathComponent("word.xls")
+        try BIFFWorkbookBuilder.file(holding: [1, 2, 3, 4], named: "WordDocument").write(to: wordURL)
+        XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: wordURL)) { error in
+            XCTAssertTrue(error is SheetReadError, "\(error)")
+        }
+        let names = SpreadsheetReader.readMetadata(from: wordURL)
+        XCTAssertNil(names.title, "reading names never fails")
+        XCTAssertNil(names.author)
+    }
+
     // MARK: - Dates
 
     func testADateIsCountedFromTheWorkbooksOwnFirstDay() throws {

@@ -20,27 +20,35 @@ import Foundation
 /// The workbook's title and author are `LegacyOfficeNames`'.
 enum LegacyExcelSheets {
 
-    /// The Markdown of the workbook in the compound file `data`.
+    /// Writes the sheets of the workbook in the compound file `data` into
+    /// `writer`, as `SpreadsheetReader` asks of every kind's reader.
     /// - Parameter maximumCells: the most values read from one sheet; a test
     ///   passes a small number.
     /// - Throws: `PasswordProtectedDocument` for a workbook saved with a
     ///   password, `SheetReadError` for a file that is no readable Excel
     ///   workbook, `DocumentTooLargeError` when the text passes the most a
     ///   document may hold, and `ImportCancelled` when the import is cancelled.
-    static func markdown(of data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws -> String {
+    static func write(_ data: Data, into writer: SheetBookWriter, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws {
         do {
             var reader = try LegacyExcelWorkbookReader(data, maximumCells: maximumCells)
             let workbook = reader.workbook
             let formatter = SheetCellFormatter(epoch: workbook.uses1904Dates ? .year1904 : .year1900)
-            let writer = SheetBookWriter()
             for position in workbook.sheets.indices where !workbook.sheets[position].isHidden {
                 guard writer.wantsMoreSheets else { break }
                 try write(try reader.sheet(at: position), of: workbook, with: formatter, to: writer)
             }
-            return try writer.finish()
         } catch is OLEDamage {
             throw SheetReadError()
         }
+    }
+
+    /// The Markdown of the workbook in the compound file `data`: what
+    /// `write(_:into:maximumCells:)` writes into a writer of its own.
+    /// - Throws: As `write(_:into:maximumCells:)`.
+    static func markdown(of data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws -> String {
+        let writer = SheetBookWriter()
+        try write(data, into: writer, maximumCells: maximumCells)
+        return try writer.finish()
     }
 
     // MARK: One Sheet

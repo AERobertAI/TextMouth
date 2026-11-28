@@ -623,6 +623,24 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Excel 97-2003 Workbook (XLS)</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>xls</string>
+				<string>xlt</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.excel.xlt</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Comma-Separated or Tab-Separated Values (CSV, TSV)</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>

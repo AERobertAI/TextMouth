@@ -14,7 +14,8 @@ import Foundation
 /// (`MarkdownCacheService`) and, parsed, to a direct reading
 /// (`BookParser`), as a Word document's does.
 ///
-/// The Excel 97-2003 reader (`.xls`, a compound file) joins in `source(of:)`.
+/// An Excel 97-2003 workbook (`.xls` and the template `.xlt`, FMT57) is a
+/// compound file, read by `LegacyExcelSheets` into the same writer.
 enum SpreadsheetReader {
 
     /// What a spreadsheet file is, opened far enough to tell.
@@ -25,6 +26,9 @@ enum SpreadsheetReader {
         case openDocument(ODTDocumentReader.Package)
         /// A flat OpenDocument spreadsheet: one XML file, read whole.
         case flatOpenDocument(Data)
+        /// A compound file that holds no encrypted package, read whole: an
+        /// Excel 97-2003 workbook, if it is a workbook at all.
+        case excel97(Data)
     }
 
     /// The first bytes of a ZIP archive.
@@ -48,6 +52,7 @@ enum SpreadsheetReader {
         case .excel(let package): try XLSXReader.write(package, into: writer)
         case .openDocument(let package): try ODSReader.write(package, into: writer)
         case .flatOpenDocument(let data): try ODSReader.write(flat: data, into: writer)
+        case .excel97(let data): try LegacyExcelSheets.write(data, into: writer)
         }
         return try writer.finish()
     }
@@ -73,6 +78,10 @@ enum SpreadsheetReader {
         case .excel(let package): return XLSXReader.metadata(of: package)
         case .openDocument(let package): return ODSReader.metadata(of: package)
         case .flatOpenDocument(let data): return ODSReader.metadata(ofFlat: data)
+        case .excel97(let data):
+            // A compound file names its title and author in its summary information.
+            let named = LegacyOfficeNames.names(in: data)
+            return (named.title.isEmpty ? nil : named.title, named.author.isEmpty ? nil : named.author)
         case nil: return (nil, nil)
         }
     }
@@ -100,11 +109,11 @@ enum SpreadsheetReader {
         }
         if head.elementsEqual(compoundFileSignature) {
             // A workbook with a password is an encrypted package inside a
-            // compound file. (Excel 97-2003 workbooks, compound files too,
-            // are read from here once their reader is in.)
+            // compound file; any other compound file is read as an Excel
+            // 97-2003 workbook, whose reader refuses what is none.
             let file = try Data(contentsOf: url, options: .mappedIfSafe)
             if OfficeCryptoDecryptor.isEncryptedPackage(file) { throw PasswordProtectedDocument() }
-            throw unreadable
+            return .excel97(file)
         }
         // Anything else can only be a flat spreadsheet, which is XML.
         return .flatOpenDocument(try DocumentByteLimit.contents(of: url))

@@ -3309,6 +3309,9 @@ enum FileImportService {
             types.append(systemType)
         }
         types.append(contentsOf: [.commaSeparatedText, .tabSeparatedText])
+        // Excel 97-2003 workbooks and templates, read by TextMouth's own
+        // reader of their compound files (FMT57).
+        types.append(contentsOf: ["com.microsoft.excel.xls", "com.microsoft.excel.xlt"].compactMap { UTType($0) })
         // XML files: Word 2003 XML (WordML) documents and DTBook files,
         // which the import tells apart by their root element
         // (`XMLDocumentSniffer`); any other XML file is refused by name.
