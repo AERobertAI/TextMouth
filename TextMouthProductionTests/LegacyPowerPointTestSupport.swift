@@ -45,8 +45,10 @@ struct PPTDeckBuilder {
         /// A group of shapes.
         case group([Shape])
         /// A table: a group marked as one, with a text shape for each cell
-        /// placed by `left` and `top`, written in the order given.
-        case table(cells: [(left: Int, top: Int, text: String)])
+        /// placed by `left` and `top`, written in the order given, after
+        /// `borderLines` shapes that have a place and no text box, as the
+        /// lines PowerPoint draws between a table's cells have.
+        case table(cells: [(left: Int, top: Int, text: String)], borderLines: Int = 0)
         /// Whole records written in the shape's place.
         case raw([UInt8])
     }
@@ -171,10 +173,14 @@ struct PPTDeckBuilder {
         case .group(let shapes):
             let own = container(PPTRecordType.shapeContainer, record(0xF009, version: 1, [UInt8](repeating: 0, count: 16)) + shapeRecord(type: 0))
             return container(PPTRecordType.groupContainer, own + shapes.flatMap { shapeRecords($0) })
-        case .table(let cells):
+        case .table(let cells, let borderLines):
             // The group's own shape says it is a table, in its third property set.
             let mark = properties(simple: [(0x039F, 0x0001_0001)], strings: [], type: PPTRecordType.tertiaryShapeProperties)
             var children = container(PPTRecordType.shapeContainer, record(0xF009, version: 1, [UInt8](repeating: 0, count: 16)) + shapeRecord(type: 0) + mark)
+            for line in 0..<borderLines {
+                let anchor = record(PPTRecordType.childAnchor, LegacyOfficeBytes.u32(100) + LegacyOfficeBytes.u32(line * 60) + LegacyOfficeBytes.u32(100) + LegacyOfficeBytes.u32(line * 60 + 50))
+                children += container(PPTRecordType.shapeContainer, shapeRecord(type: 20) + anchor)
+            }
             for cell in cells {
                 let anchor = record(
                     PPTRecordType.childAnchor,

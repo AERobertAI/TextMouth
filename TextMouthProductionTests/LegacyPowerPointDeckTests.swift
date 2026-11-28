@@ -159,13 +159,14 @@ final class LegacyPowerPointDeckTests: XCTestCase {
             .table(cells: [
                 (200, 60, "4.2"), (0, 0, "Berth"), (200, 0, "Depth"), (0, 60, "Alder\rQuay"), (0, 120, "Mole"), (200, 120, ""),
                 (0, 180, ""), (200, 180, "No berth name"), (0, 240, ""), (200, 240, ""),
-            ]),
+            ], borderLines: 3),
             .textbox(Text(PPTRawText.otherType, "After")),
         ])]).file())
         XCTAssertEqual(slide(deck, 0)?.elements, [
             .text(kind: .other, paragraphs: [Paragraph(text: "Before")]),
             // An empty cell keeps its place before a cell with words, and is
-            // dropped at a row's end; a row with no words is dropped.
+            // dropped at a row's end; a row with no words is dropped; the
+            // lines between the cells, shapes without a text box, are no cells.
             .table(rows: [["Berth", "Depth"], ["Alder Quay", "4.2"], ["Mole"], ["", "No berth name"]]),
             .text(kind: .other, paragraphs: [Paragraph(text: "After")]),
         ])

@@ -286,6 +286,9 @@ private struct PPTShapeReader {
     /// What one shape holds.
     private struct Shape {
         var element: LegacyPowerPointDeck.Element?
+        /// Whether the shape has a text box, with or without words in it: a
+        /// table's cell has one, and the lines drawn between its cells have none.
+        var hasTextbox = false
         /// The shape's left and top inside its group, when it says.
         var left: Int?
         var top: Int?
@@ -326,11 +329,13 @@ private struct PPTShapeReader {
     /// rows by their top edge and in each row by their left edge. A cell
     /// reads as its paragraphs joined by spaces. An empty cell keeps its
     /// place, so the cells after it stay in their columns; the empty cells
-    /// that end a row are dropped, and so is a row with no words at all.
+    /// that end a row are dropped, and so is a row with no words at all. A
+    /// shape without a text box is one of the table's border lines, not a cell.
     private mutating func table(of cells: ArraySlice<PPTRecord>) -> LegacyPowerPointDeck.Element? {
         var placed: [(top: Int, left: Int, order: Int, text: String)] = []
         for (order, record) in cells.enumerated() where record.type == PPTRecordType.shapeContainer {
             let shape = self.shape(in: record)
+            guard shape.hasTextbox else { continue }
             var text = ""
             if case .text(kind: _, paragraphs: let paragraphs) = shape.element { text = paragraphs.map(\.text).joined(separator: " ") }
             // A cell without a place keeps the file's order, after the others.
@@ -385,6 +390,7 @@ private struct PPTShapeReader {
                     if let kind = try? stream.bytes.u8(atom.dataOffset + 4), Self.furniturePlaceholders.contains(kind) { isLeftOut = true }
                 }
             case PPTRecordType.clientTextbox:
+                shape.hasTextbox = true
                 text = self.text(inTextbox: child) ?? text
             default:
                 break
