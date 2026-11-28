@@ -62,14 +62,14 @@ enum PPTXDeckReader {
     ///   `SlideDeckError.tooManySlides`, `DocumentTooLargeError` past the
     ///   budget, and `ImportCancelled` when the import is cancelled.
     static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
-        let presentationPath = try presentationPath(in: package, budget: budget)
-        guard let presentationData = try package.part(presentationPath) else { return nil }
+        let mainPath = try presentationPath(in: package, budget: budget)
+        guard let presentationData = try package.part(mainPath) else { return nil }
         try budget.spend(part: presentationData)
-        let presentation = PPTXPresentationReader(data: presentationData, file: presentationPath)
+        let presentation = PPTXPresentationReader(data: presentationData, file: mainPath)
         try presentation.read()
         // A Word document or a workbook under a deck's name is no deck.
         guard presentation.isPresentation else { throw SlideDeckError.unreadable }
-        let relationships = try self.relationships(ofPartAt: presentationPath, in: package, budget: budget)
+        let relationships = try self.relationships(ofPartAt: mainPath, in: package, budget: budget)
 
         var deck = SlideDeck()
         for (index, relationshipID) in presentation.slideRelationshipIDs.enumerated() {
