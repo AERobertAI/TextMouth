@@ -24,8 +24,9 @@
 # --hotfix <letter> (A to Z) marks a build of an installed release's commit
 # with one urgent fix as that release's hotfix: it sets TEXTMOUTH_VERSION_SUFFIX
 # in project.yml to the letter and leaves MARKETING_VERSION alone, so that
-# 0.6.0 built with the letter A is "0.6.0A" in the About and Settings version,
-# the logs, and the sync and feed identities (AppVersion). The letter cannot
+# 0.6.0 built with the letter A is "0.6.0A" in the iPhone's Settings, the logs,
+# and the sync and feed identities (AppVersion). The Mac's About window is
+# macOS's own and still shows 0.6.0, with the build number. The letter cannot
 # ride in MARKETING_VERSION: Apple requires CFBundleShortVersionString to be up
 # to three period-separated integers. Every other change of version here
 # clears the letter, since the next normal version drops it.

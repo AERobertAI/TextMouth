@@ -171,7 +171,7 @@ help:
 	@echo "  make signing-identity - Once per Mac: make the identity builds are signed with, so macOS remembers the microphone permission"
 	@echo "  make generate   - Regenerate the Xcode project (requires xcodegen), keeping the copy-files phases in their old order"
 	@echo "  make set-version VERSION=0.2.0 - Set the app's version (MARKETING_VERSION in project.yml) and regenerate the Xcode project; commits nothing"
-	@echo "  make set-version HOTFIX=A - Mark the build a hotfix of the installed release (0.6.0 becomes 0.6.0A in the About, Settings, and logs); leaves MARKETING_VERSION alone"
+	@echo "  make set-version HOTFIX=A - Mark the build a hotfix of the installed release (0.6.0 becomes 0.6.0A in the iPhone's Settings and the logs; the Mac's About still shows 0.6.0); leaves MARKETING_VERSION alone"
 	@echo "  make bump-patch - Raise the version's PATCH by one (0.2.0 to 0.2.1), for a day of fixes and small changes an older TextMouth can follow; regenerates the Xcode project, commits nothing"
 	@echo "  make bump-minor - Raise the version's MINOR by one and set PATCH to 0 (0.2.3 to 0.3.0), for a change an older TextMouth cannot follow; regenerates the Xcode project, commits nothing"
 	@echo "  make resolve-packages - Resolve Swift packages exactly as Package.resolved pins them"
