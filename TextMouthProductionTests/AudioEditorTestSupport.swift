@@ -164,6 +164,53 @@ struct AudioEditorTestBook {
     }
 }
 
+extension AudioEditorTestBook {
+    /// A book of two tracks, a.wav and b.wav, each a quarter second of an
+    /// identity ramp, in a folder with `manifest`, as an imported folder of
+    /// audio files is kept.
+    static func tracks(manifest: AudioManifest, for test: XCTestCase) throws -> AudioEditorTestBook {
+        try make(named: "audio", for: test) { folder in
+            for name in ["a.wav", "b.wav"] {
+                try AudioTestFixtures.writeIdentityRamp(
+                    to: folder.appendingPathComponent(name),
+                    frames: Int(rate / 4),
+                    sampleRate: rate
+                )
+            }
+            try JSONEncoder().encode(manifest).write(to: folder.appendingPathComponent("manifest.json"))
+        }
+    }
+}
+
+// MARK: - A Recorder That Needs No Microphone
+
+/// What an editor's punch-ins record with in tests: a capture backend that
+/// needs no microphone, two stand-in microphones, a count-in that makes no
+/// sound, and takes kept in a folder of the test's own.
+@MainActor
+struct SilentEditorRecorder {
+    /// The capture backend punch-ins record through.
+    let backend: FakeCaptureBackend
+    /// The microphones punch-ins choose from.
+    let catalog: FakeRecordingInputCatalog
+    /// The recorder to hand a model.
+    let recorder: AudioEditorRecorder
+
+    /// A recorder for `test`, whose microphones say yes unless `permission`
+    /// says otherwise.
+    init(for test: XCTestCase, permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized)) throws {
+        backend = FakeCaptureBackend(sampleRate: AudioEditorTestBook.rate)
+        catalog = FakeRecordingInputCatalog([TestMicrophones.builtIn, TestMicrophones.airPods])
+        let service = RecordingService(
+            backend: backend,
+            permission: permission.permission,
+            takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: test),
+            pollInterval: nil
+        )
+        recorder = AudioEditorRecorder(service: service, catalog: catalog, countIn: {}, announcementLead: .zero)
+    }
+}
+
 // MARK: - An Editor on a Ramp
 
 extension XCTestCase {

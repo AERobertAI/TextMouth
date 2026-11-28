@@ -73,7 +73,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the sync's moments (FR43): each activation, and the move to the background;
     /// - the reader's model (Slice 4), so the AirPods' and the lock screen's
     ///   skips take the phone's one move path before the reader's screen has
-    ///   ever been shown.
+    ///   ever been shown;
+    /// - the audio editor's hub (FR53), with the session's readers, the audio
+    ///   session, and the life cycle's holds.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
             PhoneAudioSession.shared.deactivateIfIdle()
@@ -86,6 +88,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
         _ = PhoneReaderModel.attached(to: model.session)
+        PhoneAudioEditorWiring.install(on: model)
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

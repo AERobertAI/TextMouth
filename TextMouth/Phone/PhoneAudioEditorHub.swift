@@ -1,0 +1,412 @@
+import Combine
+import Foundation
+
+// MARK: - A Player That Asks the Audio Session First
+
+/// The iPhone editor's player (FR53, phase E1): the app's own player with one
+/// question asked before each play, whether the phone's audio may start. On
+/// iOS a play needs the audio session active, and a call in progress refuses
+/// it; the reader asks the same before its Play (`PhoneAudioSession
+/// .audioMayStart()`, which says why not). A play that is refused ends at
+/// once, as a play that stopped by itself does, so the editor never believes
+/// audio is playing that isn't.
+@MainActor
+final class PhoneAudioEditorPlayer: AudioEditorPlayback {
+    /// The player that plays.
+    private let player: AudioEditorPlayback
+    /// Whether audio may start now; it says why not itself.
+    private let audioMayStart: @MainActor () -> Bool
+
+    /// A player over `player` that asks `audioMayStart` before each play.
+    init(wrapping player: AudioEditorPlayback, audioMayStart: @escaping @MainActor () -> Bool) {
+        self.player = player
+        self.audioMayStart = audioMayStart
+    }
+
+    var onStop: (@MainActor () -> Void)? {
+        get { player.onStop }
+        set { player.onStop = newValue }
+    }
+
+    var onTime: (@MainActor (TimeInterval) -> Void)? {
+        get { player.onTime }
+        set { player.onTime = newValue }
+    }
+
+    var currentTime: TimeInterval { player.currentTime }
+    var isPlaying: Bool { player.isPlaying }
+
+    func load(_ preview: AudioEditComposition, at time: TimeInterval) {
+        player.load(preview, at: time)
+    }
+
+    func play(from time: TimeInterval, until end: TimeInterval?) {
+        guard audioMayStart() else {
+            // The place is kept, and the editor is told the play ended, a
+            // turn later, once the command that asked has set its state.
+            player.seek(to: time)
+            Task { @MainActor [weak self] in self?.onStop?() }
+            return
+        }
+        player.play(from: time, until: end)
+    }
+
+    func pause() {
+        player.pause()
+    }
+
+    func seek(to time: TimeInterval) {
+        player.seek(to: time)
+    }
+
+    func close() {
+        player.close()
+    }
+}
+
+// MARK: - The Hub
+
+/// The iPhone's audio editor as the app holds it (FR53, phase E1): the one
+/// editor that can be open, the questions asked on the way to it, and its
+/// closing. The Mac keeps a window for each book
+/// (`AudioEditorWindowController`); a phone shows one screen over everything,
+/// so the root presents what this publishes (`PhoneAudioEditorPresentations`),
+/// and a Library row only hands its book to `AudioEditorLauncher.edit`.
+///
+/// It is the launcher's "windows" on the phone (`AudioEditorWindowing`), and
+/// the answers to its questions arrive here from the root's sheets and
+/// alerts. Plain state with no UIKit, so the Mac's tests drive it.
+@MainActor
+final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
+    /// The app's one hub.
+    static let shared = PhoneAudioEditorHub()
+
+    /// The question of which track to edit, as its sheet shows it.
+    struct TrackQuestion: Identifiable {
+        /// Tells one asking from the next.
+        let id = UUID()
+        /// The book whose tracks are listed.
+        let book: Book
+        /// The tracks, in the order the book plays them.
+        let tracks: [AudioEditorTrack]
+
+        /// The tracks as the sheet's choices: numbered, so two tracks of one
+        /// name stay apart, as the Mac's pop-up numbers them.
+        var choices: [PhoneChoice<Int>] {
+            tracks.enumerated().map { index, track in
+                PhoneChoice(id: index, label: "\(index + 1). \(track.title)") // l10n: no (a number before a track's own name)
+            }
+        }
+    }
+
+    /// An alert on the way to the editor.
+    enum Alert: Identifiable, Equatable {
+        /// Why the editor couldn't open, with OK.
+        case failure(String)
+        /// Whether to start the book's edit history over, with Start Over
+        /// and Cancel.
+        case startOver(bookTitle: String)
+
+        /// One alert at a time, told apart by what it says.
+        var id: String {
+            switch self {
+            case .failure(let message): return "failure-\(message)"
+            case .startOver(let title): return "startOver-\(title)"
+            }
+        }
+
+        /// The alert's title.
+        @MainActor
+        var title: String {
+            switch self {
+            case .failure: return AudioEditorWording.openFailedTitle
+            case .startOver(let bookTitle): return AudioEditorWording.historyUnusableQuestion(book: bookTitle)
+            }
+        }
+
+        /// The alert's message.
+        @MainActor
+        var message: String {
+            switch self {
+            case .failure(let message): return message
+            case .startOver: return AudioEditorWording.historyUnusableExplanation
+            }
+        }
+    }
+
+    // MARK: What the Root Presents
+
+    /// The editor on screen, if one is open.
+    @Published private(set) var screen: PhoneAudioEditorScreen?
+    /// The track question being asked, if any.
+    @Published var trackQuestion: TrackQuestion?
+    /// The alert shown on the way to the editor, if any.
+    @Published var alert: Alert?
+    /// Whether the editor asks what to do with its unsaved edits as it
+    /// closes: Save, Discard, or Cancel.
+    @Published var isAskingAboutUnsavedEdits = false
+
+    /// Tells of each editor that closed, by its book, so the Library puts
+    /// VoiceOver's focus back on that book's row.
+    let closedBooks = PassthroughSubject<UUID, Never>()
+
+    // MARK: What the App Gives It
+
+    /// Closes the reader of a book, when one is open: the session's.
+    var closeReader: @MainActor (UUID) -> Void = { _ in }
+    /// Pauses whichever book plays, since the editor is about to play audio
+    /// of its own: the session's.
+    var pausePlayingBook: @MainActor () -> Void = {}
+    /// Whether the phone's audio may start, asked before each of the
+    /// editor's plays: the audio session's, which says why not.
+    var audioMayStart: @MainActor () -> Bool = { true }
+    /// Lets the audio session go once the editor has closed, if no book
+    /// plays: the audio session's.
+    var audioEnded: @MainActor () -> Void = {}
+    /// Keeps the app running while the editor works with the app in the
+    /// background, and returns what ends the hold: the life cycle's.
+    var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
+    /// Says a sentence through VoiceOver: the phone's announcer, unless a
+    /// test listens.
+    var announce: @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
+    /// Makes the player an editor's preview plays through: AVFoundation's,
+    /// unless a test gives one that makes no sound.
+    var makePlayer: @MainActor () -> AudioEditorPlayback = { AVAudioEditorPlayer() }
+    /// Makes what an editor's punch-ins record with: the app's, unless a
+    /// test gives one that needs no microphone.
+    var makeRecorder: @MainActor () -> AudioEditorRecorder = { .system() }
+
+    // MARK: State
+
+    /// The books whose editors are being opened now.
+    private var opening: Set<UUID> = []
+    /// The answer the track question waits for.
+    private var trackAnswer: CheckedContinuation<AudioEditorTrack?, Never>?
+    /// The track chosen in the sheet, handed on once the sheet has closed.
+    private var trackChosen: AudioEditorTrack?
+    /// The answer the start-over question waits for.
+    private var startOverAnswer: CheckedContinuation<Bool, Never>?
+    /// Follows whether the open editor works, for the hold.
+    private var working: AnyCancellable?
+    /// Ends the hold kept while the editor works.
+    private var endHold: (@MainActor () -> Void)?
+
+    /// A hub with nothing open. The app has one (`shared`); a test makes its
+    /// own.
+    init() {}
+
+    // MARK: - The Launcher's Windows
+
+    func isOpen(_ bookID: UUID) -> Bool {
+        screen?.model.bookID == bookID
+    }
+
+    /// A phone's editor has no window of its own.
+    func window(for bookID: UUID) -> PlatformWindow? {
+        nil
+    }
+
+    /// The open editor covers the screen already.
+    func bringForward(_ bookID: UUID) {}
+
+    /// One editor at a time: nothing opens while one is open or opening.
+    func beginOpening(_ bookID: UUID) -> Bool {
+        guard screen == nil, opening.isEmpty else { return false }
+        opening.insert(bookID)
+        return true
+    }
+
+    func endOpening(_ bookID: UUID) {
+        opening.remove(bookID)
+    }
+
+    // MARK: - The Questions
+
+    /// Asks which of `tracks` of `book` to edit, in a sheet; nil when
+    /// cancelled. The answer is handed on once the sheet has closed
+    /// (`trackQuestionClosed()`), so the editor is never presented over a
+    /// sheet still leaving.
+    func chooseTrack(of book: Book, among tracks: [AudioEditorTrack]) async -> AudioEditorTrack? {
+        // A question still waiting is answered as cancelled first.
+        trackQuestionClosed()
+        trackChosen = nil
+        return await withCheckedContinuation { continuation in
+            trackAnswer = continuation
+            trackQuestion = TrackQuestion(book: book, tracks: tracks)
+        }
+    }
+
+    /// The track at `index` of the question's list was chosen; its sheet
+    /// closes next.
+    func chooseTrack(at index: Int) {
+        guard let tracks = trackQuestion?.tracks, tracks.indices.contains(index) else { return }
+        trackChosen = tracks[index]
+    }
+
+    /// The track question's sheet has closed: the track chosen is handed on,
+    /// or nil for Cancel. Answers once, however often it is called.
+    func trackQuestionClosed() {
+        trackQuestion = nil
+        let answer = trackAnswer
+        trackAnswer = nil
+        answer?.resume(returning: trackChosen)
+        trackChosen = nil
+    }
+
+    /// Asks whether to start `book`'s edit history over, in an alert.
+    func confirmStartOver(for book: Book) async -> Bool {
+        answerStartOver(false)
+        return await withCheckedContinuation { continuation in
+            startOverAnswer = continuation
+            alert = .startOver(bookTitle: book.title)
+        }
+    }
+
+    /// The start-over question was answered, or its alert went: answers
+    /// once.
+    func answerStartOver(_ startsOver: Bool) {
+        let answer = startOverAnswer
+        startOverAnswer = nil
+        answer?.resume(returning: startsOver)
+    }
+
+    /// The alert closed without a button's answer: a question still waiting
+    /// is answered no.
+    func alertClosed() {
+        alert = nil
+        answerStartOver(false)
+    }
+
+    // MARK: - Opening
+
+    /// Shows the editor of `model`: whichever book plays is paused first,
+    /// its preview is loaded, and the app is kept running while it works.
+    func present(_ model: AudioEditorModel) {
+        guard screen == nil else {
+            // Never two editors: the new model lets go of what it holds.
+            model.windowClosed()
+            return
+        }
+        pausePlayingBook()
+        screen = PhoneAudioEditorScreen(model: model)
+        working = model.$isWorking
+            .removeDuplicates()
+            .sink { [weak self] isWorking in
+                // Published on the main actor, where the model changes it.
+                MainActor.assumeIsolated { self?.workingChanged(to: isWorking) }
+            }
+        Task { await model.loadPreview() }
+    }
+
+    /// The editor began or ended an edit, a save, or an export: the app is
+    /// held running through it, so a save goes on when the phone is locked.
+    private func workingChanged(to isWorking: Bool) {
+        if isWorking, endHold == nil {
+            endHold = beginHold("Editing audio") // l10n: no (a background task's name, in the system's diagnostics only)
+        } else if !isWorking {
+            endHold?()
+            endHold = nil
+        }
+    }
+
+    // MARK: - Closing
+
+    /// Close was pressed, or VoiceOver's escape made: the editor closes
+    /// unless closing needs something first. Work under way, or a recording,
+    /// is said, and the editor stays; edits waiting to be saved are asked
+    /// about, as the Mac's window asks.
+    func requestClose() {
+        guard let model = screen?.model else { return }
+        switch model.closeNeed {
+        case .nothing:
+            close()
+        case .working:
+            model.announce(AudioEditorWording.closeWhileWorking)
+        case .recording:
+            model.announce(AudioEditorWording.closeWhileRecording)
+        case .unsavedEdits:
+            isAskingAboutUnsavedEdits = true
+        }
+    }
+
+    /// Carries out `answer` to the question about unsaved edits, then closes
+    /// the editor unless the answer was Cancel or the save failed, which the
+    /// editor says.
+    func answerUnsavedEdits(_ answer: AudioEditorUnsavedEditsAnswer) async {
+        isAskingAboutUnsavedEdits = false
+        guard let model = screen?.model, await model.carryOut(answer) else { return }
+        // The markers asked to be kept are written before the session ends.
+        await model.session.markersKept()
+        close()
+    }
+
+    /// Closes the editor: its model lets go of the player and the session,
+    /// the audio session is let go if no book plays, and the Library hears
+    /// which book's editor closed.
+    func close() {
+        guard let model = screen?.model else { return }
+        working = nil
+        endHold?()
+        endHold = nil
+        isAskingAboutUnsavedEdits = false
+        model.windowClosed()
+        screen = nil
+        audioEnded()
+        closedBooks.send(model.bookID)
+    }
+
+    /// The app left the foreground: audio the editor plays is paused where
+    /// it is, since the editor has no controls on the lock screen and the
+    /// audio session is let go there while no book plays.
+    func appLeftForeground() {
+        guard let model = screen?.model, model.punchIn == nil else { return }
+        if model.isPlaying {
+            model.perform(.editorPlayPause)
+        } else if model.playing != .idle {
+            model.perform(.editorStop)
+        }
+    }
+
+    /// The audio session was interrupted, as by a call: the system has
+    /// stopped the audio, and the editor is paused where it is, so its state
+    /// says what is true.
+    func audioInterrupted() {
+        appLeftForeground()
+    }
+}
+
+// MARK: - The Phone's Way In
+
+extension AudioEditorLauncher.Services {
+    /// The iPhone's: questions in the hub's sheet and alerts, the session's
+    /// reader closed, the real edit session, and the editor's screen
+    /// presented by the hub, playing through AVFoundation once the audio
+    /// session says it may.
+    static func phone(_ hub: PhoneAudioEditorHub) -> AudioEditorLauncher.Services {
+        AudioEditorLauncher.Services(
+            readTracks: { try AudioEditorTracks.of($0) },
+            chooseTrack: { [weak hub] book, tracks, _ in await hub?.chooseTrack(of: book, among: tracks) },
+            confirmStartOver: { [weak hub] book, _ in await hub?.confirmStartOver(for: book) ?? false },
+            closeReader: { [weak hub] bookID in hub?.closeReader(bookID) },
+            openSession: { bookID, audioFile, library, startingOver in
+                try await AudioEditSession.open(bookID: bookID, audioFile: audioFile, in: library, startingOver: startingOver)
+            },
+            present: { [weak hub] book, track, session, _ in
+                guard let hub else { return session.close() }
+                let model = AudioEditorModel(
+                    bookID: book.id,
+                    bookTitle: book.title,
+                    trackTitle: track?.title,
+                    session: session,
+                    player: PhoneAudioEditorPlayer(wrapping: hub.makePlayer(), audioMayStart: { [weak hub] in hub?.audioMayStart() ?? true }),
+                    store: TextMouthRuntime.current.preferences,
+                    recorder: hub.makeRecorder(),
+                    announce: { [weak hub] sentence in hub?.announce(sentence) }
+                )
+                hub.present(model)
+            },
+            announce: { [weak hub] sentence, _ in hub?.announce(sentence) },
+            showFailure: { [weak hub] message, _ in hub?.alert = .failure(message) }
+        )
+    }
+}

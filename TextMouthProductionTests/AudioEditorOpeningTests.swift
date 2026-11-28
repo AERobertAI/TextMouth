@@ -287,16 +287,7 @@ final class AudioEditorOpeningTests: XCTestCase {
     /// A book of two 0.25-second tracks, "a.wav" and "b.wav", in an
     /// "audio" folder with `manifest`.
     private func trackBook(manifest: AudioManifest) throws -> AudioEditorTestBook {
-        try AudioEditorTestBook.make(named: "audio", for: self) { folder in
-            for name in ["a.wav", "b.wav"] {
-                try AudioTestFixtures.writeIdentityRamp(
-                    to: folder.appendingPathComponent(name),
-                    frames: Int(AudioEditorTestBook.rate / 4),
-                    sampleRate: AudioEditorTestBook.rate
-                )
-            }
-            try JSONEncoder().encode(manifest).write(to: folder.appendingPathComponent("manifest.json"))
-        }
+        try AudioEditorTestBook.tracks(manifest: manifest, for: self)
     }
 }
 
@@ -449,14 +440,8 @@ struct EditorHarness {
         let player = FakeAudioEditorPlayer()
         let announcements = EditorAnnouncements()
         let store = test.makeSandboxedPreferences("audio-editor")
-        let backend = FakeCaptureBackend(sampleRate: AudioEditorTestBook.rate)
-        let catalog = FakeRecordingInputCatalog([TestMicrophones.builtIn, TestMicrophones.airPods])
-        let service = RecordingService(
-            backend: backend,
-            permission: permission.permission,
-            takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: test),
-            pollInterval: nil
-        )
+        let silent = try SilentEditorRecorder(for: test, permission: permission)
+        let (backend, catalog) = (silent.backend, silent.catalog)
         let model = AudioEditorModel(
             bookID: fixture.book.id,
             bookTitle: fixture.book.title,
@@ -464,7 +449,7 @@ struct EditorHarness {
             session: session,
             player: player,
             store: store,
-            recorder: AudioEditorRecorder(service: service, catalog: catalog, countIn: {}, announcementLead: .zero),
+            recorder: silent.recorder,
             freeSpace: { _ in freeSpace },
             announce: announcements.announce
         )

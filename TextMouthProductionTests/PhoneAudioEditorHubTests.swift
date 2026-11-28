@@ -1,0 +1,394 @@
+import Combine
+import XCTest
+@testable import TextMouth
+
+/// The iPhone's audio editor as the app holds it (FR53, phase E1): Edit
+/// Audio… through the launcher's shared steps and the phone's own services;
+/// one editor at a time; the track question and the start-over question
+/// answered from the root's sheet and alert; audio that is never decoded in
+/// the app (Ogg) refused before a session opens; closing, which asks about
+/// unsaved edits as the Mac does; and the player that asks the audio session
+/// before each play. No test makes an `AVPlayer`, plays a sound, or lists a
+/// microphone: the hub is given a silent player and recorder.
+@MainActor
+final class PhoneAudioEditorHubTests: XCTestCase {
+
+    // MARK: - A Hub for a Test
+
+    /// What a test's hub was asked of the app around it.
+    @MainActor
+    private final class World {
+        /// The hub.
+        let hub = PhoneAudioEditorHub()
+        /// The players the hub made, each silent.
+        var players: [FakeAudioEditorPlayer] = []
+        /// The readers asked to close.
+        var closedReaders: [UUID] = []
+        /// How many times the playing book was paused.
+        var pauses = 0
+        /// How many times the audio session was let go.
+        var audioEnds = 0
+        /// The holds begun, by name, and how many have ended.
+        var holds: [String] = []
+        var holdsEnded = 0
+        /// Whether the audio session lets audio start.
+        var audioMayStart = true
+        /// What the hub said.
+        var said: [String] = []
+        /// The books whose editors closed.
+        var closedBooks: [UUID] = []
+        /// Follows the hub's closings.
+        private var closings: AnyCancellable?
+
+        /// A hub joined to this world, with a silent player and recorder.
+        init(for test: XCTestCase) throws {
+            let recorder = try SilentEditorRecorder(for: test).recorder
+            hub.makeRecorder = { recorder }
+            hub.makePlayer = { [weak self] in
+                let player = FakeAudioEditorPlayer()
+                self?.players.append(player)
+                return player
+            }
+            hub.closeReader = { [weak self] in self?.closedReaders.append($0) }
+            hub.pausePlayingBook = { [weak self] in self?.pauses += 1 }
+            hub.audioEnded = { [weak self] in self?.audioEnds += 1 }
+            hub.audioMayStart = { [weak self] in self?.audioMayStart ?? true }
+            hub.announce = { [weak self] in self?.said.append($0) }
+            hub.beginHold = { [weak self] name in
+                self?.holds.append(name)
+                return { [weak self] in self?.holdsEnded += 1 }
+            }
+            closings = hub.closedBooks.sink { [weak self] in self?.closedBooks.append($0) }
+            // An editor a test left open is closed, its session with it,
+            // before the book's folder goes.
+            test.addTeardownBlock { @MainActor [hub] in
+                await hub.screen?.model.session.markersKept()
+                hub.close()
+            }
+        }
+
+        /// Opens `book` through the launcher's shared steps and the phone's
+        /// services, as a Library row's Edit Audio… does.
+        func edit(_ book: Book, in library: LibraryViewModel) async -> AudioEditorLauncher.Outcome {
+            await AudioEditorLauncher.open(book, in: library, from: nil, controller: hub, services: .phone(hub))
+        }
+    }
+
+    /// Waits, for at most five seconds, until `condition` holds; returns
+    /// whether it did.
+    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    // MARK: - Opening
+
+    /// Edit Audio… on a book of one file opens the editor's screen at once:
+    /// whichever book plays is paused, the preview is loaded into a player
+    /// the audio session is asked about, and a second Edit Audio… meanwhile
+    /// opens nothing more.
+    func testEditAudioOpensTheEditorsScreen() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 2, for: self)
+        let world = try World(for: self)
+
+        let outcome = await world.edit(fixture.book, in: fixture.library)
+
+        XCTAssertEqual(outcome, .opened(track: nil))
+        let screen = try XCTUnwrap(world.hub.screen)
+        XCTAssertEqual(screen.model.bookID, fixture.book.id)
+        XCTAssertEqual(screen.model.windowTitle, "Edit Audio: Harbour Survey")
+        XCTAssertTrue(world.hub.isOpen(fixture.book.id))
+        XCTAssertEqual(world.pauses, 1, "the book that plays is paused once as the editor opens")
+        XCTAssertEqual(world.players.count, 1)
+        let loaded = await waitUntil { screen.model.hasPreview }
+        XCTAssertTrue(loaded, "the preview never loaded")
+        XCTAssertEqual(world.players.first?.loadedAt, [0])
+
+        // The open editor covers the screen: it "comes forward", and no second opens.
+        let again = await world.edit(fixture.book, in: fixture.library)
+        XCTAssertEqual(again, .broughtForward)
+        XCTAssertEqual(world.said.last, AudioEditorWording.alreadyOpen(book: "Harbour Survey"))
+        XCTAssertFalse(world.hub.beginOpening(UUID()), "one editor at a time")
+        XCTAssertEqual(world.players.count, 1)
+    }
+
+    /// A book of several tracks asks which in the phone's sheet of choices,
+    /// numbered by chapter name; the answer is handed on once the sheet has
+    /// closed, and the editor opens on the track chosen. Cancel opens
+    /// nothing.
+    func testABookOfSeveralTracksAsksWhichInASheet() async throws {
+        let manifest = AudioManifest(chapters: ["a.wav": "First Crossing", "b.wav": "Second Crossing"])
+        let fixture = try AudioEditorTestBook.tracks(manifest: manifest, for: self)
+        let world = try World(for: self)
+        let hub = world.hub
+
+        async let opening = world.edit(fixture.book, in: fixture.library)
+        let asked = await waitUntil { hub.trackQuestion != nil }
+        XCTAssertTrue(asked, "the track question was never asked")
+        XCTAssertEqual(hub.trackQuestion?.choices.map(\.label), ["1. First Crossing", "2. Second Crossing"])
+        XCTAssertNil(hub.screen, "the editor opened before the question was answered")
+        hub.chooseTrack(at: 1)
+        XCTAssertNil(hub.screen, "the editor opened over a sheet still on screen")
+        hub.trackQuestionClosed()
+        let outcome = await opening
+
+        XCTAssertEqual(outcome, .opened(track: "Second Crossing"))
+        XCTAssertEqual(hub.screen?.model.session.audioFile, "audio/b.wav")
+        XCTAssertEqual(hub.screen?.model.windowTitle, "Edit Audio: audio, Second Crossing")
+        XCTAssertNil(hub.trackQuestion)
+        hub.close()
+
+        // Cancel: the sheet closes with nothing chosen.
+        async let cancelling = world.edit(fixture.book, in: fixture.library)
+        let askedAgain = await waitUntil { hub.trackQuestion != nil }
+        XCTAssertTrue(askedAgain)
+        hub.trackQuestionClosed()
+        let cancelled = await cancelling
+        XCTAssertEqual(cancelled, .cancelled)
+        XCTAssertNil(hub.screen)
+        // A second closing answers nothing more.
+        hub.trackQuestionClosed()
+    }
+
+    /// The start-over question is an alert in the Mac's words, answered by
+    /// its button, or with no when the alert goes without one.
+    func testTheStartOverQuestionIsAnsweredFromItsAlert() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        let hub = try World(for: self).hub
+
+        async let yes = hub.confirmStartOver(for: fixture.book)
+        let asked = await waitUntil { hub.alert != nil }
+        XCTAssertTrue(asked)
+        XCTAssertEqual(hub.alert, .startOver(bookTitle: "Harbour Survey"))
+        XCTAssertEqual(hub.alert?.title, AudioEditorWording.historyUnusableQuestion(book: "Harbour Survey"))
+        XCTAssertEqual(hub.alert?.message, AudioEditorWording.historyUnusableExplanation)
+        hub.answerStartOver(true)
+        hub.alertClosed()
+        let startsOver = await yes
+        XCTAssertTrue(startsOver)
+        XCTAssertNil(hub.alert)
+
+        async let no = hub.confirmStartOver(for: fixture.book)
+        let askedAgain = await waitUntil { hub.alert != nil }
+        XCTAssertTrue(askedAgain)
+        hub.alertClosed()
+        let declined = await no
+        XCTAssertFalse(declined)
+    }
+
+    /// A book whose audio is Ogg is refused before a session opens, in an
+    /// alert with the engine's sentence: Apple's decoder never sees the
+    /// file, which here is not audio at all, and no player is made.
+    func testOggAudioIsRefusedBeforeASessionOpens() async throws {
+        let fixture = try AudioEditorTestBook.make(named: "Harbour Survey.ogg", for: self) { url in
+            try Data("not audio, and never read as audio".utf8).write(to: url)
+        }
+        XCTAssertTrue(ImportAudioConverter.isNeverDecodedInApp(fixture.book.bookFileURL))
+        let world = try World(for: self)
+
+        let outcome = await world.edit(fixture.book, in: fixture.library)
+
+        let reason = try XCTUnwrap(AudioEditError.unreadableAudio.errorDescription)
+        let sentence = AudioEditorWording.openFailed(book: "Harbour Survey", reason: reason)
+        XCTAssertEqual(outcome, .refused(sentence))
+        XCTAssertEqual(world.hub.alert, .failure(sentence))
+        XCTAssertEqual(world.hub.alert?.title, AudioEditorWording.openFailedTitle)
+        XCTAssertNil(world.hub.screen)
+        XCTAssertTrue(world.players.isEmpty, "a player was made for audio that is never decoded")
+        XCTAssertFalse(world.hub.isOpen(fixture.book.id))
+        XCTAssertTrue(world.hub.beginOpening(fixture.book.id), "the book stayed marked as opening")
+        world.hub.endOpening(fixture.book.id)
+    }
+
+    /// A book open in a reader has that reader closed first, by the
+    /// session, with the Mac's sentence.
+    func testABookOpenInAReaderHasItClosedFirst() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        let world = try World(for: self)
+        let library = fixture.library
+        let bookID = fixture.book.id
+        library.audioEditActivity.setOpenInReader(bookID, true)
+        addTeardownBlock { @MainActor in library.audioEditActivity.setOpenInReader(bookID, false) }
+        // The session's reader closes when asked.
+        world.hub.closeReader = { [weak world, weak library] id in
+            world?.closedReaders.append(id)
+            library?.audioEditActivity.setOpenInReader(id, false)
+        }
+
+        let outcome = await world.edit(fixture.book, in: library)
+
+        XCTAssertEqual(outcome, .opened(track: nil))
+        XCTAssertEqual(world.closedReaders, [bookID])
+        XCTAssertEqual(world.said.first, AudioEditorWording.closingReader(book: "Harbour Survey"))
+    }
+
+    // MARK: - Closing
+
+    /// Close with nothing to save closes at once: the player and the
+    /// session are let go, the audio session too, and the Library hears
+    /// which book's editor closed.
+    func testCloseWithNothingToSaveClosesAtOnce() async throws {
+        let harness = try await openRamp(seconds: 4)
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        XCTAssertTrue(world.hub.isOpen(harness.model.bookID))
+
+        world.hub.requestClose()
+
+        XCTAssertNil(world.hub.screen)
+        XCTAssertFalse(world.hub.isAskingAboutUnsavedEdits)
+        XCTAssertTrue(harness.player.isClosed)
+        XCTAssertEqual(world.audioEnds, 1)
+        XCTAssertEqual(world.closedBooks, [harness.model.bookID])
+        // Closing again does nothing.
+        world.hub.requestClose()
+        world.hub.close()
+        XCTAssertEqual(world.closedBooks.count, 1)
+    }
+
+    /// Close with unsaved edits asks first, as the Mac's window does: Cancel
+    /// keeps the editor open, and Discard closes it with the audio as saved.
+    func testCloseWithUnsavedEditsAsksFirst() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+        model.select(AudioTimeRange(start: 1, end: 3))
+        await model.cut()
+        XCTAssertEqual(model.closeNeed, .unsavedEdits)
+
+        world.hub.requestClose()
+        XCTAssertTrue(world.hub.isAskingAboutUnsavedEdits)
+        XCTAssertNotNil(world.hub.screen, "the editor closed before its question was answered")
+
+        await world.hub.answerUnsavedEdits(.cancel)
+        XCTAssertFalse(world.hub.isAskingAboutUnsavedEdits)
+        XCTAssertNotNil(world.hub.screen, "Cancel closed the editor")
+        XCTAssertTrue(world.closedBooks.isEmpty)
+
+        world.hub.requestClose()
+        await world.hub.answerUnsavedEdits(.discard)
+        XCTAssertNil(world.hub.screen)
+        XCTAssertEqual(world.closedBooks, [model.bookID])
+        XCTAssertTrue(harness.player.isClosed)
+    }
+
+    /// Close with unsaved edits and Save writes them into the book's file,
+    /// then closes.
+    func testCloseAndSaveSavesThenCloses() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+        model.select(AudioTimeRange(start: 1, end: 3))
+        await model.cut()
+
+        world.hub.requestClose()
+        await world.hub.answerUnsavedEdits(.save)
+
+        XCTAssertNil(world.hub.screen)
+        XCTAssertFalse(model.session.hasUnsavedEdits)
+        XCTAssertEqual(world.closedBooks, [model.bookID])
+    }
+
+    /// The app is held running through each stretch of the editor's work,
+    /// an edit or a save, so it goes on when the phone is locked, and each
+    /// hold ends with its work.
+    func testTheAppIsHeldRunningWhileTheEditorWorks() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+        XCTAssertTrue(world.holds.isEmpty)
+
+        model.select(AudioTimeRange(start: 1, end: 3))
+        await model.cut()
+
+        XCTAssertEqual(world.holds, ["Editing audio"])
+        XCTAssertEqual(world.holdsEnded, 1)
+    }
+
+    /// Leaving the foreground, or an interruption such as a call, pauses
+    /// audio the editor plays, where it is, and says where in the Mac's
+    /// words; with nothing playing, nothing happens.
+    func testLeavingTheForegroundPausesWhatTheEditorPlays() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+        let saidBefore = harness.announcements.sentences.count
+        world.hub.appLeftForeground()
+        XCTAssertEqual(harness.announcements.sentences.count, saidBefore)
+
+        model.togglePlay()
+        harness.player.tick(to: 2.5)
+        XCTAssertTrue(model.isPlaying)
+        world.hub.audioInterrupted()
+
+        XCTAssertFalse(model.isPlaying)
+        XCTAssertEqual(model.cursor, 2.5, accuracy: 0.000_1)
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.paused(at: 2.5))
+    }
+
+    // MARK: - The Player
+
+    /// The phone's player asks the audio session before each play: allowed,
+    /// it plays; refused, as during a call, it plays nothing, keeps the
+    /// place, and tells the editor the play ended, so the editor never
+    /// believes audio is playing that isn't.
+    func testThePlayerAsksTheAudioSessionBeforeEachPlay() async throws {
+        let inner = FakeAudioEditorPlayer()
+        var mayStart = true
+        var asked = 0
+        let player = PhoneAudioEditorPlayer(wrapping: inner) {
+            asked += 1
+            return mayStart
+        }
+        var stops = 0
+        player.onStop = { stops += 1 }
+
+        player.play(from: 1, until: 2)
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(inner.plays, [.init(from: 1, until: 2)])
+        XCTAssertTrue(player.isPlaying)
+        player.pause()
+        XCTAssertFalse(player.isPlaying)
+
+        mayStart = false
+        player.play(from: 3, until: nil)
+        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(inner.plays.count, 1, "a refused play played")
+        XCTAssertEqual(inner.seeks.last, 3)
+        XCTAssertEqual(player.currentTime, 3)
+        let stopped = await waitUntil { stops == 1 }
+        XCTAssertTrue(stopped, "the editor was never told the refused play ended")
+
+        player.seek(to: 4)
+        XCTAssertEqual(inner.seeks.last, 4)
+        player.close()
+        XCTAssertTrue(inner.isClosed)
+    }
+
+    /// A play the audio session refuses leaves the editor paused where it
+    /// was, not playing.
+    func testARefusedPlayLeavesTheEditorPaused() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 4, for: self)
+        let world = try World(for: self)
+        let outcome = await world.edit(fixture.book, in: fixture.library)
+        XCTAssertEqual(outcome, .opened(track: nil))
+        let model = try XCTUnwrap(world.hub.screen?.model)
+        let loaded = await waitUntil { model.hasPreview }
+        XCTAssertTrue(loaded)
+        world.audioMayStart = false
+
+        model.perform(.editorPlayPause)
+        let settled = await waitUntil { !model.isPlaying }
+
+        XCTAssertTrue(settled, "the editor still says it plays")
+        XCTAssertEqual(world.players.first?.plays, [])
+        XCTAssertEqual(model.cursor, 0)
+    }
+}
