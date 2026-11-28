@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Makes the legacy Excel and PowerPoint samples of TestData/format-samples
-(FMT57): xls/harbour-log.xls, xls/excel95-ledger.xls, and ppt/tide-talk.ppt.
+(FMT57): xls/harbour-log.xls, xls/excel95-ledger.xls, xls/protected-rota.xls,
+and ppt/tide-talk.ppt.
 
 Every word in them is made up here, so they are CC0-1.0. The files are
 written record by record from Microsoft's published specifications
-([MS-CFB], [MS-XLS], [MS-PPT], [MS-ODRAW]) with no library: a compound file
+([MS-CFB], [MS-XLS], [MS-PPT], [MS-ODRAW], [MS-OFFCRYPTO]) with no library: a compound file
 whose streams hold the records TextMouth's readers act on, and the few
 around them that say what kind of file it is. They were not made by Excel or
 PowerPoint and have not been opened in either; they are for TextMouth's own
@@ -19,6 +20,10 @@ tests of reading order, headings, dates, hidden things, and notes.
                        name outside Latin-1
   excel95-ledger.xls   BIFF5 in a Book stream: byte strings in Windows-1252,
                        LABEL cells, a custom number format, a text formula
+  protected-rota.xls   BIFF8 encrypted as Excel encrypts a workbook whose
+                       structure is protected: RC4 with the password Excel
+                       itself supplies and never asks for, a key to each
+                       1,024 bytes of a stream several blocks long
   tide-talk.ppt        four slides, the third hidden: titles in the slide
                        list, a title slide's subtitle, a title made last,
                        bullets at two levels, a
@@ -30,6 +35,7 @@ Usage: python3 -I Scripts/make-legacy-office-samples.py [output-folder]
 The default folder is TestData/format-samples. The bytes are the same at
 every run.
 """
+import hashlib
 import os
 import struct
 import sys
@@ -209,9 +215,11 @@ def special_result(kind, value=0):
     return bytes([kind, 0, value, 0, 0, 0, 0xFF, 0xFF])
 
 
-def biff8_globals_start(uses_1904=False):
-    """The records that begin a BIFF8 workbook's globals, up to the fonts."""
-    records = biff(0x0809, struct.pack("<HHHHII", 0x0600, 0x0005, 0x0DBB, 0x07CC, 0x41, 0x06))
+def biff8_globals_start(uses_1904=False, file_pass=b""):
+    """The records that begin a BIFF8 workbook's globals, up to the fonts;
+    `file_pass` is the FILEPASS record of an encrypted workbook, which
+    follows the BOF record."""
+    records = biff(0x0809, struct.pack("<HHHHII", 0x0600, 0x0005, 0x0DBB, 0x07CC, 0x41, 0x06)) + file_pass
     records += biff(0x0042, struct.pack("<H", 1200))                                   # CODEPAGE: Unicode
     records += biff(0x003D, struct.pack("<hhhhHHHHH", 0, 0, 16000, 9000, 0x38, 0, 0, 1, 600))  # WINDOW1
     records += biff(0x0022, struct.pack("<H", 1 if uses_1904 else 0))                  # DATEMODE
@@ -352,6 +360,101 @@ def excel95_ledger():
         before += biff(0x00E0, struct.pack("<HHHHII", 0, number_format, 0x0001, 0x20, 0, 0))
     stream = workbook_stream(before, [(byte_string("Ledger", 1), 0, sheet)], biff(0x000A))
     return compound_file([("Book", stream)])
+
+
+# ---------------------------------------------------------------------------
+# A workbook encrypted with Excel's own password ([MS-OFFCRYPTO] 2.3.6, [MS-XLS] 2.2.10)
+# ---------------------------------------------------------------------------
+
+DEFAULT_PASSWORD = "VelvetSweatshop"
+BLOCK = 1024
+# The records whose data stays plain: BOF, FILEPASS, INTERFACEHDR, RRDHEAD, USREXCL, FILELOCK, RRDINFO.
+PLAIN_RECORDS = {0x0809, 0x002F, 0x00E1, 0x0138, 0x0194, 0x0195, 0x0196}
+
+
+def rc4(key, data):
+    """`data` encrypted, or decrypted, by RC4 under `key`."""
+    state = list(range(256))
+    second = 0
+    for first in range(256):
+        second = (second + state[first] + key[first % len(key)]) & 0xFF
+        state[first], state[second] = state[second], state[first]
+    first = second = 0
+    result = bytearray()
+    for byte in data:
+        first = (first + 1) & 0xFF
+        second = (second + state[first]) & 0xFF
+        state[first], state[second] = state[second], state[first]
+        result.append(byte ^ state[(state[first] + state[second]) & 0xFF])
+    return bytes(result)
+
+
+def rc4_base_key(password, salt):
+    """The five bytes every block's key is made from."""
+    password_hash = hashlib.md5(password.encode("utf-16-le")).digest()
+    return hashlib.md5((password_hash[:5] + salt) * 16).digest()[:5]
+
+
+def rc4_block_key(base_key, block):
+    """The key of block number `block` of the stream."""
+    return hashlib.md5(base_key + struct.pack("<I", block)).digest()
+
+
+def rc4_file_pass(password, salt, verifier):
+    """The FILEPASS record: RC4, version 1.1, the salt, then the verifier
+    and its MD5 hash, encrypted one after the other with block 0's key."""
+    encrypted = rc4(rc4_block_key(rc4_base_key(password, salt), 0), verifier + hashlib.md5(verifier).digest())
+    return biff(0x002F, struct.pack("<HHH", 1, 1, 1) + salt + encrypted)
+
+
+def rc4_encrypted(stream, password, salt):
+    """`stream` with its records' data encrypted. Headers stay plain, and so
+    do the data of a few records and the first four bytes of a BOUNDSHEET
+    record, but a byte's place in the stream says which byte of its block's
+    key stream it meets, whatever is left plain before it."""
+    base_key = rc4_base_key(password, salt)
+    key_streams = {}
+    result = bytearray(stream)
+    position = 0
+    while position + 4 <= len(stream):
+        kind, length = struct.unpack_from("<HH", stream, position)
+        first = position + 4 + (4 if kind == 0x0085 else 0)
+        if kind not in PLAIN_RECORDS:
+            for index in range(first, position + 4 + length):
+                block = index // BLOCK
+                if block not in key_streams:
+                    key_streams[block] = rc4(rc4_block_key(base_key, block), bytes(BLOCK))
+                result[index] ^= key_streams[block][index % BLOCK]
+        position += 4 + length
+    return bytes(result)
+
+
+def protected_rota():
+    """xls/protected-rota.xls: the BIFF8 sample encrypted with Excel's own password."""
+    strings = []
+
+    def text(row, column, words):
+        """A LABELSST cell; the words join the shared strings."""
+        if words not in strings:
+            strings.append(words)
+        return biff(0x00FD, cell_start(row, column) + struct.pack("<I", strings.index(words)))
+
+    cells = text(0, 0, "Watch") + text(0, 1, "Keeper") + text(0, 2, "Hours")
+    keepers = ["Ilse Varga", "Tomasz Wrona", "Odile Ferrand", "Später — 潮"]
+    for row in range(1, 41):
+        cells += text(row, 0, "Watch %d at the harbour mouth light" % row) + text(row, 1, keepers[row % 4])
+        cells += biff(0x027E, cell_start(row, 2, 15) + rk_integer(row * 25, hundredths=True))
+    cells += text(41, 0, "Hours in all") + formula(41, 2, struct.pack("<d", 205.0), 15)
+    sheet = worksheet(cells, rows=42, columns=3)
+
+    salt = bytes(range(0x21, 0x31))
+    before = biff8_globals_start(file_pass=rc4_file_pass(DEFAULT_PASSWORD, salt, bytes(range(0x50, 0x60))))
+    for _ in range(15):
+        before += extended_format(0, is_style=True)
+    before += extended_format(0)
+    before += biff(0x0293, struct.pack("<HBB", 0x8000, 0, 0xFF))
+    stream = workbook_stream(before, [(unicode_string("Rota", 1), 0, sheet)], shared_strings(strings) + biff(0x000A))
+    return compound_file([("Workbook", rc4_encrypted(stream, DEFAULT_PASSWORD, salt))])
 
 
 # ---------------------------------------------------------------------------
@@ -561,6 +664,7 @@ def main():
     for path, data in (
         ("xls/harbour-log.xls", harbour_log()),
         ("xls/excel95-ledger.xls", excel95_ledger()),
+        ("xls/protected-rota.xls", protected_rota()),
         ("ppt/tide-talk.ppt", tide_talk()),
     ):
         target = os.path.join(folder, path)

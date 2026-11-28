@@ -242,6 +242,19 @@ final class LegacyExcelSheetsTests: XCTestCase {
         }
     }
 
+    func testTheProtectedSampleIsDecryptedAndRead() throws {
+        // The sample is encrypted by the script's own RC4 and MD5, not by
+        // the app's, and macOS's own importer reads its text too.
+        let formatter = SheetCellFormatter(epoch: .year1900)
+        let keepers = ["Ilse Varga", "Tomasz Wrona", "Odile Ferrand", "Später — 潮"]
+        var rows = [["Watch", "Keeper", "Hours"]]
+        for row in 1...40 {
+            rows.append(["Watch \(row) at the harbour mouth light", keepers[row % keepers.count], formatter.general(Double(row) * 0.25)])
+        }
+        rows.append(["Hours in all", "", formatter.general(205)])
+        XCTAssertEqual(try LegacyExcelSheets.markdown(of: try sample("xls/protected-rota.xls")), expectedMarkdown([("Rota", rows)]))
+    }
+
     func testAWorkbookExcelEncryptedWithItsOwnPasswordIsReadLikeAnyOther() throws {
         // A workbook whose structure is protected is encrypted with a
         // password Excel never asks for: to its reader it is not locked.
