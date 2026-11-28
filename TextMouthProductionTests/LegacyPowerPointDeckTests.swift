@@ -487,6 +487,61 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         XCTAssertEqual(self.words(of: slide(deck, 0)), [words])
     }
 
+    /// A presentation of one slide that says "Kept", whose oldest edit
+    /// alone says where the slide is. Between that edit and the newest lie
+    /// `repeats` edits that all name one directory of 4,000 bytes that says
+    /// nothing, more than half the stream.
+    private func fileWithEditsThatNameOneLongDirectory(repeats: Int) -> Data {
+        var bytes = PPTDeckBuilder.slideRecord(
+            PPTDeckBuilder.Slide(shapes: [.textbox(Text(PPTRawText.otherType, "Kept"))]), notesIdentifier: 0
+        )
+        let documentOffset = bytes.count
+        let entry = PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(2), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0x100), LegacyOfficeBytes.u32(0)
+        ))
+        bytes += PPTDeckBuilder.container(PPTRecordType.document, PPTDeckBuilder.container(PPTRecordType.slideListWithText, entry))
+
+        /// Appends a directory with `data` and an edit that names it and
+        /// the edit at `previousEditOffset`; returns the edit's offset.
+        func appendEdit(directory data: [UInt8]?, at knownDirectoryOffset: Int? = nil, previousEditOffset: Int) -> Int {
+            var directoryOffset = knownDirectoryOffset ?? bytes.count
+            if let data {
+                directoryOffset = bytes.count
+                bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, data)
+            }
+            let editOffset = bytes.count
+            bytes += PPTDeckBuilder.record(
+                PPTRecordType.userEditAtom, Self.editData(directoryOffset: directoryOffset, previousEditOffset: previousEditOffset)
+            )
+            return editOffset
+        }
+
+        // The oldest edit: the slide (identifier 2) is at the stream's start.
+        var editOffset = appendEdit(directory: LegacyOfficeBytes.u32(2 | 1 << 20) + LegacyOfficeBytes.u32(0), previousEditOffset: 0)
+        // The long directory: a thousand entries that each list no offset.
+        let longDirectoryOffset = bytes.count
+        bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, [UInt8](repeating: 0, count: 4000))
+        for _ in 0..<repeats {
+            editOffset = appendEdit(directory: nil, at: longDirectoryOffset, previousEditOffset: editOffset)
+        }
+        // The newest edit: the document (identifier 1).
+        _ = appendEdit(directory: LegacyOfficeBytes.u32(1 | 1 << 20) + LegacyOfficeBytes.u32(documentOffset), previousEditOffset: editOffset)
+        return PPTDeckBuilder.file(document: bytes, currentUser: nil)
+    }
+
+    func testEditsThatNameOneDirectoryAgainAndAgainEndTheChainOfEdits() throws {
+        // One edit names the long directory: the chain is followed to the
+        // oldest edit, which says where the slide is.
+        let once = try LegacyPowerPointDeck.read(fileWithEditsThatNameOneLongDirectory(repeats: 1))
+        XCTAssertEqual(once.slides.map { words(of: $0) }, [["Kept"]])
+        // Two edits name it: read twice it is longer than the stream, as no
+        // real file's directories are, so the chain ends there and the
+        // oldest edit is never reached. (A hundred thousand such edits over
+        // a directory of megabytes would otherwise be read for hours.)
+        let twice = try LegacyPowerPointDeck.read(fileWithEditsThatNameOneLongDirectory(repeats: 2))
+        XCTAssertEqual(twice.slides.map { words(of: $0) }, [[]])
+    }
+
     // MARK: - Memory
 
     /// Whether `value` is an array of records.

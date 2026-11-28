@@ -164,6 +164,13 @@ struct PPTRecordSequence: Sequence, Sendable {
 /// that directory and the edit before it. The newest edit is named by the
 /// Current User stream. Reading the edits from newest to oldest and keeping
 /// the first offset met for each identifier gives every object's live copy.
+///
+/// Each edit of a real file has a directory of its own, so the directories
+/// together are shorter than the stream. A hostile file's hundred thousand
+/// edits can all name one long directory, or directories that lie inside
+/// one another, and reading each would take hours that no cancelling ends;
+/// so the directories read are held to the stream's length together, and
+/// the chain of edits ends at the directory that would pass it.
 struct PPTPersistDirectory: Equatable, Sendable {
     /// The offset in the stream of each object, by persist identifier.
     let offsets: [Int: Int]
@@ -202,6 +209,8 @@ struct PPTPersistDirectory: Equatable, Sendable {
         var offsets: [Int: Int] = [:]
         var documentIdentifier: Int?
         var seen: Set<Int> = []
+        // How many bytes of directories may still be read.
+        var directoryBytesLeft = stream.bytes.count
         while let offset = editOffset, offset != 0, seen.count < maximumEdits, seen.insert(offset).inserted,
               let edit = stream.record(at: offset, ofType: PPTRecordType.userEditAtom), edit.length >= 28 {
             // An edit with a thirteenth field names the encryption's record:
@@ -210,6 +219,10 @@ struct PPTPersistDirectory: Equatable, Sendable {
             let bytes = stream.bytes
             if documentIdentifier == nil { documentIdentifier = try bytes.u32(edit.dataOffset + 16) }
             if let directory = stream.record(at: try bytes.u32(edit.dataOffset + 12), ofType: PPTRecordType.persistDirectoryAtom) {
+                // A directory past what the stream can hold of them: the
+                // edits from here back are not followed.
+                guard directory.length <= directoryBytesLeft else { break }
+                directoryBytesLeft -= directory.length
                 try addEntries(of: directory, in: bytes, to: &offsets)
             }
             editOffset = try bytes.u32(edit.dataOffset + 8)
