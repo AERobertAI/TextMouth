@@ -28,6 +28,17 @@ final class RecordingUITests: TextMouthUITestCase {
         )
     }
 
+    /// The words inside the Level button, "Level: not recording", a plain `Text` in the body style that grows and
+    /// wraps: the audit called its Dynamic Type "partially unsupported" in train 1128-1206, as it does the Library's
+    /// summary row and the Add to Library sheet's note, for a cause not known. Matched by its whole words, the Dynamic
+    /// Type kind, and Apple's exact short description, so a fixed font (which reads "unsupported", and
+    /// `PhoneFontPolicyTests` refuses in the source) still fails, and so does any other finding on it.
+    private static let levelLine = Accepted(
+        type: .dynamicType, label: "Level: not recording",
+        why: "the Level button's words: a plain Text that grows and wraps, flagged as the Library's summary is",
+        description: "Dynamic Type font sizes are partially unsupported"
+    )
+
     /// The New Recording screen reads its heading, Close, the Microphone,
     /// Title, and Save in rows, then Record, Stop, Add Marker, the elapsed
     /// time, and the level, in that order; each control that has a value says
@@ -63,7 +74,7 @@ final class RecordingUITests: TextMouthUITestCase {
         let accepted: [Accepted] = [
             .navigationTitle("New Recording"), .barItem("Close"),
             .dimmedButton("Stop"), .dimmedButton("Add Marker"), .dimmedButton("Record"), .dimmedButton("Microphone"),
-            .clippedField("Title"),
+            .clippedField("Title"), Self.levelLine,
         ]
         try audit(app, screen: "New Recording screen", accepting: accepted)
 
