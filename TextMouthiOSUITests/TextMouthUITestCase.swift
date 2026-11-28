@@ -807,7 +807,8 @@ class TextMouthUITestCase: XCTestCase {
     /// same texts hosted: the caption font for a text the app marks a caption (`captionIdentifier`), and the body font for
     /// any other. The body is the largest font of a Settings row, so measuring an unmarked text in it can only ask for more
     /// height than it needs. Measured in the caption font, a body label cut by more than a line would pass ("Guess the braille
-    /// code of new books", 4 lines in its 252-point frame, needs about 249 points in the body font and 153 in the caption's), which is why only marked captions use it.
+    /// code of new books", 4 lines in its 252-point frame, needs about 249 points in the body font and 153 in the caption's),
+    /// which is why only marked captions use it.
     /// - **Clipped text** is false when the frame is at least as tall as the words need at the largest size: a cut text has a
     ///   frame shorter than its words. A wrapped `phoneWholeWords` text keeps a point a line over its words.
     /// - **Dynamic Type** ("unsupported" or "partially unsupported") is false when the frame is at least twice as tall as the
