@@ -1,0 +1,180 @@
+import XCTest
+
+/// The audio editor on the iPhone, as XCUITest reads it in the simulator
+/// (FR53, phases E1 and E2): Edit Audio… on an audiobook's row, the editor's
+/// screen in VoiceOver's order with its audit, an edit, the question about
+/// unsaved edits as it closes, and an export into a folder.
+///
+/// **The book.** Each test writes a silent WAV file and sends it to the app
+/// as another app would, so the library holds one audiobook in a package of
+/// its own, whose audio can be edited.
+///
+/// **Sound.** The first test presses nothing that plays. The others move the
+/// cursor, and the editor plays half a second of the audio after a move, so
+/// they run only where nobody is listening, as every test that plays does
+/// (`requireSound`); the file is silent, but the simulator plays through the
+/// Mac's speakers. No test records, and Punch In has no button yet.
+final class AudioEditorUITests: TextMouthUITestCase {
+    /// The audiobook's title, its file's name without the extension.
+    private static let title = "Harbour Survey"
+    /// The editor's title: the Mac's window title.
+    private static let editorTitle = "Edit Audio: Harbour Survey"
+
+    /// Launches with a silent audiobook of `seconds` seconds sent to the app, leaves the reader it opens in for the
+    /// Library, and opens the editor from the row's Edit Audio…, waiting for its time display. `environment` is added
+    /// to the launch's.
+    private func launchIntoTheEditor(seconds: Int = 6, environment: [String: String] = [:]) throws -> XCUIApplication {
+        let book = try writeSilentWAV(named: "\(Self.title).wav", seconds: seconds)
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: environment)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
+
+        // Held down, the row offers its commands, and Edit Audio… is one of them.
+        row.press(forDuration: 1.5)
+        let command = app.buttons["Edit Audio…"]
+        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The row's menu has no Edit Audio…:\n\(app.debugDescription)")
+        command.tap()
+        XCTAssertTrue(
+            app.buttons["Position"].waitForExistence(timeout: Self.patience),
+            "The editor never opened:\n\(app.debugDescription)"
+        )
+        return app
+    }
+
+    /// Waits for the time display to read `value`.
+    private func waitForPosition(_ value: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let position = app.buttons["Position"]
+        let reads = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: position)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [reads], timeout: Self.patience), .completed,
+            "Position reads \"\(position.value ?? "nothing")\", not \"\(value)\"", file: file, line: line
+        )
+    }
+
+    // MARK: - The Screen
+
+    /// The editor reads its title, Close, the time display with the cursor's time in words, the step, the status
+    /// line, then the Mac's commands under the Mac's four headings, with no Punch In; it passes the audit; and Close,
+    /// with nothing edited, returns to the Library at once.
+    func testTheEditorHasItsOrderAndCloses() throws {
+        let app = try launchIntoTheEditor()
+
+        let elements = try elementsOfSheet(titled: Self.editorTitle, in: app)
+        assertOrder([
+            Self.editorTitle, "Close", "Position", "Step", "Status",
+            "Listen and Move", "Play / Pause", "Stop", "Back One Second", "Forward One Second", "Go to Time…", "Where Am I?",
+            "Select and Mark", "Mark In", "Mark Out", "Select All", "Play Selection", "Add Marker", "Markers and Pauses…",
+            "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Insert Silence…", "Apply Filter…",
+            "Save and Export", "Save", "Export…",
+        ], in: elements)
+        XCTAssertFalse(elements.contains { $0.label == "Punch In" }, "Punch In has a button before the iPhone records")
+        let position = try XCTUnwrap(elements.first { $0.label == "Position" })
+        XCTAssertEqual(position.value, "0 seconds of 6 seconds")
+        XCTAssertEqual(elements.first { $0.label == "Step" }?.value, "1 second")
+        XCTAssertEqual(elements.first { $0.label == "Status" }?.value, "0 seconds of 6 seconds")
+        // The commands that need a selection, or something to paste, are dimmed without one.
+        XCTAssertFalse(app.buttons["Cut"].isEnabled)
+        XCTAssertFalse(app.buttons["Paste"].isEnabled)
+        XCTAssertTrue(app.buttons["Mark In"].isEnabled)
+
+        try audit(
+            app, screen: "Audio editor",
+            accepting: [.navigationTitle(Self.editorTitle), .barItem("Close")]
+                + ["Stop", "Play Selection", "Clear Selection", "Cut", "Copy", "Paste", "Trim to Selection", "Save", "Revert to Original…"]
+                .map { Accepted.dimmedButton($0) }
+        )
+
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Close did not return to the Library:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Position"].exists)
+    }
+
+    // MARK: - Editing
+
+    /// Moving, marking In and Out, and Cut: the time display reads each new time, Cut shortens the audio, Undo names
+    /// the cut, and Close then asks about the unsaved edits in the Mac's words; Discard returns to the Library. Moves
+    /// play half a second of the (silent) audio, so it runs only where nobody listens.
+    func testACutAndTheQuestionAboutUnsavedEdits() throws {
+        try requireSound("Moving the cursor in the audio editor, which plays half a second")
+        let app = try launchIntoTheEditor()
+
+        app.buttons["Forward One Second"].tap()
+        waitForPosition("1 second of 6 seconds", in: app)
+        app.buttons["Mark In"].tap()
+        app.buttons["Forward One Second"].tap()
+        app.buttons["Forward One Second"].tap()
+        waitForPosition("3 seconds of 6 seconds", in: app)
+        app.buttons["Mark Out"].tap()
+        let cut = app.buttons["Cut"]
+        let canCut = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: cut)
+        XCTAssertEqual(XCTWaiter().wait(for: [canCut], timeout: Self.patience), .completed, "Cut stayed dimmed with a selection:\n\(app.debugDescription)")
+        cut.tap()
+
+        waitForPosition("1 second of 4 seconds", in: app)
+        XCTAssertTrue(app.buttons["Undo Cut 2 Seconds"].waitForExistence(timeout: Self.patience), "Undo does not name the cut:\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Last message"].exists || app.otherElements["Last message"].exists, "No line repeats the last announcement:\n\(app.debugDescription)")
+
+        app.buttons["Close"].tap()
+        let discard = app.buttons["Discard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: Self.patience), "Close did not ask about the unsaved edits:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Save"].exists)
+        XCTAssertTrue(app.buttons["Cancel"].exists)
+        XCTAssertTrue(app.staticTexts["Save the edits to “\(Self.title)”?"].exists, "The question is not the Mac's:\n\(app.debugDescription)")
+        discard.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Discard did not return to the Library:\n\(app.debugDescription)")
+    }
+
+    // MARK: - The Sheets
+
+    /// Go to Time… opens the Mac's question as a phone's sheet, with its heading, its field, and its buttons, which
+    /// fits the phone's width (the audit finds nothing cut, and every element described), and Cancel returns to the
+    /// editor. The sheet is the Mac's own view, so its buttons are the system's size and tint: its contrast, hit
+    /// regions, and Dynamic Type are not audited here.
+    func testGoToTimeOpensItsSheet() throws {
+        let app = try launchIntoTheEditor()
+
+        app.buttons["Go to Time…"].tap()
+        XCTAssertTrue(app.textFields["Time"].waitForExistence(timeout: Self.patience), "Go to Time… opened no field:\n\(app.debugDescription)")
+        let elements = try elementsInOrder(of: app)
+        assertOrder(["Go to Time", "Time", "Cancel", "Go"], in: elements)
+        try audit(app, screen: "Audio editor, Go to Time", types: [.textClipped, .sufficientElementDescription], accepting: [.clippedField("Time")])
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.textFields["Time"].waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
+        XCTAssertTrue(app.buttons["Position"].exists)
+    }
+
+    // MARK: - Export
+
+    /// Export… exports the audio into the folder the launch names, under the book's name, as a new file, and the
+    /// editor says so on its last-message line; exporting again writes a second file, never over the first. Nothing
+    /// plays.
+    func testExportWritesANewFileIntoTheFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("editor-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let app = try launchIntoTheEditor(seconds: 2, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+
+        for expected in [1, 2] {
+            app.buttons["Export…"].tap()
+            // The sheet's own Export… is the one after its Cancel.
+            let cancel = app.buttons["Cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: Self.patience), "Export… opened no sheet:\n\(app.debugDescription)")
+            let exports = app.buttons.matching(NSPredicate(format: "label == %@", "Export…"))
+            let inSheet = exports.element(boundBy: exports.count - 1)
+            inSheet.tap()
+            // Written once the progress sheet has gone and the file is there.
+            let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).count == expected
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [written], timeout: Self.patience), .completed, "Export \(expected) wrote no new file")
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: Self.patience), "The Export sheet stayed open")
+        }
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        XCTAssertEqual(files.count, 2)
+        XCTAssertTrue(files.allSatisfy { $0.hasPrefix(Self.title) }, "\(files)")
+        XCTAssertTrue(files.contains { $0.hasPrefix("\(Self.title) 2.") }, "The second export was not numbered: \(files)")
+    }
+}

@@ -168,14 +168,14 @@ private struct PhoneAudioEditorStatusLines: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.statusSentence)
                 .phonePrimaryText()
-                .fixedSize(horizontal: false, vertical: true)
+                .phoneWholeWords()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(AudioEditorWording.statusLabel)
                 .accessibilityValue(model.statusSentence)
             if !model.lastMessage.isEmpty {
                 Text(model.lastMessage)
                     .phoneSecondaryText()
-                    .fixedSize(horizontal: false, vertical: true)
+                    .phoneWholeWords()
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(AudioEditorWording.messageLabel)
                     .accessibilityValue(model.lastMessage)
@@ -215,7 +215,11 @@ private struct PhoneAudioEditorButtonGroupView: View, Equatable {
                     Button {
                         perform(button.action)
                     } label: {
+                        // Full contrast while it can act, and the system's
+                        // gray while dimmed (`PhoneTextColor`); never cut.
                         Text(button.title)
+                            .phonePrimaryText()
+                            .phoneWholeWords()
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .buttonStyle(.bordered)
