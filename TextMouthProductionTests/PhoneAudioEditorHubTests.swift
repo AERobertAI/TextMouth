@@ -464,6 +464,40 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertNil(harness.model.punchIn)
     }
 
+    /// A punch-in discarded during its count-in keeps the session held until
+    /// its recorder has started and been stopped: the recorder opens the
+    /// microphone once the count-in ends, and a hold let go before that
+    /// would leave the session in the recording's category for every later
+    /// play.
+    func testAPunchInDiscardedDuringItsCountInHoldsTheSessionUntilItsRecorderHasStopped() async throws {
+        let countIn = HeldCountIn(for: self)
+        let harness = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.wait() }
+        )
+        let model = harness.model
+        let world = try World(for: self)
+        world.hub.present(model)
+
+        world.hub.perform(.editorPunchIn)
+        let waiting = await eventually { countIn.isWaiting }
+        XCTAssertTrue(waiting, "the punch-in never reached its count-in")
+        // Clear Selection discards a punch-in, here before it records.
+        world.hub.perform(.editorClearSelection)
+        let discarded = await eventually { model.punchIn == nil }
+        XCTAssertTrue(discarded)
+        XCTAssertEqual(world.recordingHolds, ["begin"], "the hold was let go while the recorder was still starting")
+        XCTAssertTrue(world.hub.holdsRecording)
+
+        countIn.end()
+        let letGo = await eventually { world.recordingHolds == ["begin", "end"] }
+        XCTAssertTrue(letGo, "the hold was never let go: \(world.recordingHolds)")
+        XCTAssertFalse(world.hub.holdsRecording)
+        let calls = await harness.backend.calls
+        XCTAssertEqual(calls.last, "stop", "the capture that began after the discard was not stopped")
+        XCTAssertTrue(model.recorder.service.canStart)
+        XCTAssertEqual(model.duration, 4, accuracy: 0.000_1)
+    }
+
     // MARK: - The Player
 
     /// The phone's player asks the audio session before each play: allowed,

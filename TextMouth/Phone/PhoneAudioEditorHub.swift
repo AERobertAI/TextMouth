@@ -216,6 +216,10 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private var punching: AnyCancellable?
     /// Whether the audio session is held for a punch-in's recording.
     private(set) var holdsRecording = false
+    /// How many punch-ins are on their way to recording: from Punch In until
+    /// the recorder has started, or has not. The hold for recording stays
+    /// through each, whatever becomes of the punch-in meanwhile.
+    private var punchInsStarting = 0
     /// Ends the hold kept while the editor works.
     private var endHold: (@MainActor () -> Void)?
     /// Follows the open editor's save or export, for the system's task.
@@ -403,9 +407,10 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
 
     /// Runs `action`, a command of the editor's screen, on the open editor:
     /// the Mac's command (`AudioEditorModel.perform`), but for Punch In
-    /// starting a take, which first holds the audio session for recording,
-    /// so the microphones can be read, and lets it go when the take ends or
-    /// never begins.
+    /// starting a take, which first holds the audio session for
+    /// recording, so the microphones can be read. The hold is let go when
+    /// the take ends or never begins, and never while the recorder is still
+    /// starting (`releaseRecordingHold()`).
     func perform(_ action: ShortcutAction) {
         guard let model = screen?.model else { return }
         guard action == .editorPunchIn, model.punchIn == nil, model.canPerform(action) else {
@@ -415,18 +420,27 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
             holdsRecording = true
             beginRecordingHold()
         }
+        punchInsStarting += 1
         Task {
             await model.togglePunchIn()
-            // No take began: no microphone, or the permission refused.
+            punchInsStarting -= 1
+            // No take began, or it ended while the recorder was starting:
+            // no microphone, the permission refused, or Clear Selection
+            // during the count-in.
             if model.punchIn == nil {
                 releaseRecordingHold()
             }
         }
     }
 
-    /// Lets the hold for recording go, once.
+    /// Lets the hold for recording go, once, unless a punch-in is still
+    /// starting: one discarded during its count-in has a recorder that
+    /// opens the microphone a moment later, and the category set back under
+    /// it would be set to recording again by that start, and left so, with
+    /// every later play under the recording's category. The start's own end
+    /// lets the hold go (`perform(_:)`).
     private func releaseRecordingHold() {
-        guard holdsRecording else { return }
+        guard holdsRecording, punchInsStarting == 0 else { return }
         holdsRecording = false
         endRecordingHold()
     }
