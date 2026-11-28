@@ -308,6 +308,16 @@ final class RecordingService: ObservableObject {
         }
     }
 
+    /// Whether a take counts as recording and its capture is still running:
+    /// false for a take whose capture stopped on its own, as the iPhone's
+    /// does when the system's media services are reset under it.
+    var isCapturing: Bool {
+        get async {
+            guard state == .recording else { return false }
+            return await backend.isCapturing
+        }
+    }
+
     /// How `recoverCapture()` left the take.
     enum CaptureRecovery: Equatable, Sendable {
         /// The take still records.

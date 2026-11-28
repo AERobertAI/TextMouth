@@ -150,6 +150,9 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// The error resumes throw, while set, as the iPhone's capture throws
     /// when a call still holds the microphone.
     private var resumeError: Error?
+    /// Whether capture stopped on its own (`stopCapturing()`), until a
+    /// resume starts it again.
+    private var hasStoppedCapturing = false
 
     /// A backend writing files at `sampleRate`, whose first start throws
     /// `startError` when given, and whose microphone goes away while it
@@ -192,6 +195,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         calls.append("resume")
         if let resumeError { throw resumeError }
         isPaused = false
+        hasStoppedCapturing = false
     }
 
     func stop() async throws {
@@ -203,7 +207,20 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         RecordingCaptureSnapshot(recordedDuration: recorded, levels: levels)
     }
 
+    /// Whether a take was started and is neither paused, finished, nor
+    /// stopped on its own.
+    var isCapturing: Bool {
+        url != nil && !isPaused && !isFinished && !hasStoppedCapturing
+    }
+
     // MARK: What the Test Does
+
+    /// Capture stops on its own, as the iPhone's does when the system's
+    /// media services are reset: the take still counts as recording, and
+    /// the next resume starts capture again.
+    func stopCapturing() {
+        hasStoppedCapturing = true
+    }
 
     /// Makes every resume from now on throw `error`, or, for nil, succeed
     /// again.

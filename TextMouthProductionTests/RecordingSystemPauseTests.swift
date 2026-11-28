@@ -519,6 +519,17 @@ private actor HeldStartBackend: RecordingCaptureBackend {
 
     /// Whether a start is waiting.
     var isHeld: Bool { gate != nil }
+    /// Whether capture runs, as `isCapturing` reports it: true until a
+    /// pause or `stopCapturing()`, and again after a resume.
+    private var capturing = true
+
+    /// Capture stops on its own, as a reset of the media services stops the
+    /// iPhone's.
+    func stopCapturing() {
+        capturing = false
+    }
+
+    var isCapturing: Bool { capturing }
 
     func start(
         deviceID: String,
@@ -538,10 +549,12 @@ private actor HeldStartBackend: RecordingCaptureBackend {
 
     func pause() async {
         calls.append("pause")
+        capturing = false
     }
 
     func resume() async throws {
         calls.append("resume")
+        capturing = true
     }
 
     func stop() async throws {
@@ -610,4 +623,7 @@ private actor HeldResumeBackend: RecordingCaptureBackend {
     func snapshot() async -> RecordingCaptureSnapshot {
         RecordingCaptureSnapshot(recordedDuration: 1, levels: nil)
     }
+
+    /// Always: these tests' capture never stops on its own.
+    var isCapturing: Bool { true }
 }

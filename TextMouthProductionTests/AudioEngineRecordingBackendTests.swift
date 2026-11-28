@@ -503,6 +503,35 @@ final class AudioEngineRecordingBackendTests: XCTestCase {
         try writer.finish()
     }
 
+    /// The backend captures while a take runs from a source that delivers:
+    /// not before the take, not while paused, not once the system stopped
+    /// the source, as a reset of the media services does, and again after
+    /// Resume has started it.
+    func testIsCapturingFollowsTheTakeAndTheSource() async throws {
+        let source = FakeRecordingAudioSource()
+        let backend = makeBackend(source)
+        let before = await backend.isCapturing
+        XCTAssertFalse(before, "capturing with no take")
+
+        try await backend.start(deviceID: "mic-1", writingTo: try takeURL()) { _ in }
+        let started = await backend.isCapturing
+        XCTAssertTrue(started)
+        await backend.pause()
+        let paused = await backend.isCapturing
+        XCTAssertFalse(paused, "capturing while paused")
+        try await backend.resume()
+        await source.stopOnItsOwn()
+        let stopped = await backend.isCapturing
+        XCTAssertFalse(stopped, "a source the system stopped still counts as capturing")
+        try await backend.resume()
+        let resumed = await backend.isCapturing
+        XCTAssertTrue(resumed)
+
+        try await backend.stop()
+        let ended = await backend.isCapturing
+        XCTAssertFalse(ended, "capturing after the take ended")
+    }
+
     /// A source the system stopped, as a call stops it, is started again at
     /// Resume, on the take's own microphone, and the take goes on.
     func testResumeStartsAStoppedSourceAgain() async throws {

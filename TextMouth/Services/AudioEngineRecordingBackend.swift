@@ -496,4 +496,14 @@ actor AudioEngineRecordingBackend: RecordingCaptureBackend {
     func snapshot() async -> RecordingCaptureSnapshot {
         writer?.snapshot ?? RecordingCaptureSnapshot(recordedDuration: 0, levels: nil)
     }
+
+    /// Whether a take is under way and its source delivers audio: a paused
+    /// take's source is halted, and a source the system stopped, as a call
+    /// or a reset of the media services stops it, no longer runs.
+    var isCapturing: Bool {
+        get async {
+            guard writer != nil else { return false }
+            return await source.isRunning
+        }
+    }
 }

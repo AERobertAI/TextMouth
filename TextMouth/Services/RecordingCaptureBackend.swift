@@ -104,6 +104,11 @@ protocol RecordingCaptureBackend: Sendable {
 
     /// The capture now: how much it has recorded, and how loud.
     func snapshot() async -> RecordingCaptureSnapshot
+
+    /// Whether audio is reaching the take's file now: false while paused,
+    /// with no take, and once capture stopped on its own, as the iPhone's
+    /// audio engine stops when the system's media services are reset.
+    var isCapturing: Bool { get async }
 }
 
 // MARK: - What Every Backend Shares
@@ -235,6 +240,13 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
     func resume() async throws {
         guard let output, output.isRecordingPaused else { return }
         output.resumeRecording()
+    }
+
+    /// Whether the file output records and is not paused, in a session that
+    /// still runs.
+    var isCapturing: Bool {
+        guard let session, let output else { return false }
+        return session.isRunning && output.isRecording && !output.isRecordingPaused
     }
 
     func stop() async throws {
