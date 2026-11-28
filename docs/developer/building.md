@@ -207,6 +207,8 @@ The rules for raising the version are the user's:
   - The tags v0.2.0 to v0.4.2 are each at its version's bump commit.
     The exception is v0.4.2, at e0ea3b9d, the build the user installed, since 0.4.2 took in the KF8 merge after its bump.
     The numbers before 0.2.0 ("1.0", then "0.1.1") came before the beta's rules and have no tags.
+- **A hotfix** is a letter after an installed release's version (0.6.0A, then 0.6.0B), for an urgent fix built from that release's commit alone, so it carries nothing else from main.
+  `make set-version HOTFIX=A` sets the letter (`TEXTMOUTH_VERSION_SUFFIX`, shown by `AppVersion`) and leaves `MARKETING_VERSION`, which Apple limits to up to three integers; the next normal version drops the letter, and its changelog section includes the fix.
 - **Two cases the rules leave open.**
   A day with neither bug fixes nor small features gets no bump.
   A change that merges after its day's bump, on the same day, joins that day's section and leaves the version as it is, unless it is not backward compatible: then bump MINOR from the day's version (0.2.1 to 0.3.0), in a section of its own.
