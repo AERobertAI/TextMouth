@@ -167,7 +167,11 @@ extension LegacyExcelWorkbook {
 /// record is held to the stream's length, every index to its table, and each
 /// sheet's values to `maximumCells`.
 struct LegacyExcelWorkbookReader {
-    private let stream: BIFFRecordStream
+    /// The stream's records; decrypted, once, when the workbook is encrypted
+    /// with Excel's own password (`LegacyExcelEncryption`).
+    private var stream: BIFFRecordStream
+    /// Whether the stream was decrypted.
+    private var isDecrypted = false
     private let checkCancellation: () throws -> Void
     /// The most values kept from one sheet.
     private let maximumCells: Int
@@ -216,7 +220,8 @@ struct LegacyExcelWorkbookReader {
     ///   - maximumCells: the most values kept from one sheet.
     ///   - checkCancellation: asked at the start and every few thousand
     ///     records; it throws to stop the reading.
-    /// - Throws: `PasswordProtectedDocument` for an encrypted workbook, and
+    /// - Throws: `PasswordProtectedDocument` for a workbook encrypted with a
+    ///   password of its owner's, and
     ///   `OLEDamage` when the file is no compound file, has neither stream,
     ///   or its stream does not begin with the globals of a BIFF8 or BIFF5
     ///   workbook; what `checkCancellation` throws.
@@ -285,9 +290,15 @@ struct LegacyExcelWorkbookReader {
             case BIFFRecordType.endOfSubstream:
                 return
             case BIFFRecordType.filePass:
-                // Everything after this record is encrypted (RC4 or the older
-                // XOR scheme): no text can be read without the password.
-                throw PasswordProtectedDocument()
+                // Everything after this record is encrypted. A workbook Excel
+                // encrypted with its own password, which it never asks for,
+                // is decrypted and read on; with any other password or
+                // scheme no text can be read.
+                guard !isDecrypted, let plain = LegacyExcelEncryption.decrypted(stream, filePass: record) else {
+                    throw PasswordProtectedDocument()
+                }
+                stream = plain
+                isDecrypted = true
             case BIFFRecordType.dateMode where record.length >= 2:
                 workbook.uses1904Dates = try bytes.u16(record.dataOffset) == 1
             case BIFFRecordType.codePage where record.length >= 2:

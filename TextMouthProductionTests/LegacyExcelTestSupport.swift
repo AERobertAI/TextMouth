@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 @testable import TextMouth
 
@@ -99,8 +100,15 @@ struct BIFFWorkbookBuilder {
     var formats: [(id: Int, code: String)] = []
     /// The XF records: the number format of each cell format.
     var cellFormats: [Int] = [0]
-    /// Whether a FILEPASS record is written, as an encrypted workbook has.
+    /// Whether a FILEPASS record of a scheme the reader does not decrypt
+    /// (the XOR obfuscation) is written, as an encrypted workbook has.
     var isEncrypted = false
+    /// The password the whole stream is encrypted with by RC4, as Excel
+    /// encrypts a workbook, or nil for a plain one.
+    var rc4Password: String?
+    /// The version a RC4 FILEPASS record states: 1 is the scheme the reader
+    /// decrypts, and 2 the CryptoAPI form it does not.
+    var rc4MajorVersion = 1
     /// The shared strings written first; a `.text` cell adds its own after them.
     var sharedStrings: [SharedString] = []
     /// The most bytes of shared strings in one record, or nil for 8,224.
@@ -307,6 +315,7 @@ struct BIFFWorkbookBuilder {
         // The globals, with each sheet's offset written as 0 for now.
         var globals = Self.beginning(version: version, kind: 0x0005)
         if isEncrypted { globals += Self.record(BIFFRecordType.filePass, [0, 0, 0x34, 0x12, 0x78, 0x56]) }
+        if let rc4Password { globals += Self.record(BIFFRecordType.filePass, rc4FilePass(password: rc4Password)) }
         if let codePage { globals += Self.record(BIFFRecordType.codePage, LegacyOfficeBytes.u16(codePage)) }
         globals += Self.record(BIFFRecordType.dateMode, LegacyOfficeBytes.u16(uses1904Dates ? 1 : 0))
         for format in formats {
@@ -331,7 +340,29 @@ struct BIFFWorkbookBuilder {
             globals.replaceSubrange(layout.boundSheetOffsets[index] + 4..<layout.boundSheetOffsets[index] + 8, with: LegacyOfficeBytes.u32(offset))
             offset += bytes.count
         }
-        return (globals + sheetBytes.flatMap { $0 }, layout)
+        var stream = globals + sheetBytes.flatMap { $0 }
+        if let rc4Password {
+            stream = LegacyExcelEncryption.transformed(stream, baseKey: LegacyExcelEncryption.baseKey(password: rc4Password, salt: Self.rc4Salt))
+        }
+        return (stream, layout)
+    }
+
+    // MARK: Encryption
+
+    /// The salt of every workbook the builder encrypts.
+    static let rc4Salt: [UInt8] = (0..<16).map { UInt8($0 * 7 + 3) }
+
+    /// The data of a RC4 FILEPASS record for `password`: the kind of
+    /// encryption, its version, the salt, then a verifier and its MD5 hash,
+    /// encrypted one after the other with the key of block 0.
+    private func rc4FilePass(password: String) -> [UInt8] {
+        let verifier: [UInt8] = (0..<16).map { UInt8(0xA0 + $0) }
+        let base = LegacyExcelEncryption.baseKey(password: password, salt: Self.rc4Salt)
+        var cipher = RC4(key: Array(Insecure.MD5.hash(data: Data(base + [0, 0, 0, 0]))))
+        let encryptedVerifier = cipher.process(verifier)
+        let encryptedHash = cipher.process(Array(Insecure.MD5.hash(data: Data(verifier))))
+        return LegacyOfficeBytes.u16(1) + LegacyOfficeBytes.u16(rc4MajorVersion) + LegacyOfficeBytes.u16(1)
+            + Self.rc4Salt + encryptedVerifier + encryptedHash
     }
 
     /// A workbook with one sheet named "Tides" that holds `cells`, its

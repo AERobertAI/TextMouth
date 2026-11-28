@@ -301,6 +301,104 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         }
     }
 
+    // MARK: - Excel's Own Password
+
+    func testRC4GivesThePublishedKeyStreams() {
+        // RFC 6229's first vector for a 40-bit key, and the cipher's oldest example.
+        var cipher = RC4(key: [0x01, 0x02, 0x03, 0x04, 0x05])
+        XCTAssertEqual(cipher.keyStream(16), [
+            0xB2, 0x39, 0x63, 0x05, 0xF0, 0x3D, 0xC0, 0x27, 0xCC, 0xC3, 0x52, 0x4A, 0x0A, 0x11, 0x18, 0xA8,
+        ])
+        var named = RC4(key: Array("Key".utf8))
+        XCTAssertEqual(named.process(Array("Plaintext".utf8)), [0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3])
+        // The key stream goes on where it stopped, and an empty key makes a cipher that never traps.
+        var whole = RC4(key: [0x01, 0x02, 0x03, 0x04, 0x05])
+        var parts = RC4(key: [0x01, 0x02, 0x03, 0x04, 0x05])
+        XCTAssertEqual(parts.keyStream(5) + parts.keyStream(0) + parts.keyStream(27), whole.keyStream(32))
+        var keyless = RC4(key: [])
+        XCTAssertEqual(keyless.keyStream(4).count, 4)
+    }
+
+    func testExcelsOwnPasswordVerifiesAgainstARealWorkbooksVerifier() {
+        // The salt, verifier, and verifier hash Excel wrote into a workbook
+        // whose structure is protected and which it opens without asking
+        // (Apache POI's test file 50833.xls): made by Excel, not by this code.
+        let salt: [UInt8] = [0x2C, 0x85, 0x56, 0x09, 0x6F, 0x59, 0xEF, 0x01, 0x80, 0x27, 0x8B, 0xFC, 0xF2, 0xB8, 0xF9, 0x18]
+        let verifier: [UInt8] = [0xF7, 0xBB, 0x5C, 0x8C, 0xC6, 0x36, 0xA2, 0xF1, 0x0B, 0xFC, 0x89, 0x6C, 0xFE, 0x0C, 0x7C, 0xC4]
+        let hash: [UInt8] = [0xEB, 0xEF, 0xA6, 0xB9, 0xD5, 0xF6, 0xD1, 0xEF, 0xAC, 0x02, 0x98, 0x5A, 0x4C, 0xED, 0x79, 0xA2]
+        XCTAssertEqual(LegacyExcelEncryption.defaultPassword, "VelvetSweatshop")
+        XCTAssertTrue(LegacyExcelEncryption.verifies(
+            password: LegacyExcelEncryption.defaultPassword, salt: salt, encryptedVerifier: verifier, encryptedVerifierHash: hash
+        ))
+        for wrong in ["velvetsweatshop", "password", ""] {
+            XCTAssertFalse(
+                LegacyExcelEncryption.verifies(password: wrong, salt: salt, encryptedVerifier: verifier, encryptedVerifierHash: hash), wrong
+            )
+        }
+        XCTAssertFalse(LegacyExcelEncryption.verifies(
+            password: LegacyExcelEncryption.defaultPassword, salt: salt.map { $0 ^ 0x01 }, encryptedVerifier: verifier, encryptedVerifierHash: hash
+        ), "another salt")
+    }
+
+    /// A workbook of two sheets whose stream is several 1,024-byte blocks
+    /// long, with every kind of string and number.
+    private func severalBlocksBuilder() -> BIFFWorkbookBuilder {
+        var builder = BIFFWorkbookBuilder()
+        builder.formats = [(164, "yyyy-mm-dd")]
+        builder.cellFormats = [0, 164]
+        builder.sharedStrings = continuedStrings
+        builder.sharedStringRecordLimit = 300
+        var cells: [(row: Int, column: Int, cell: BIFFWorkbookBuilder.Cell)] = (0..<120).map { row in
+            (row, 0, BIFFWorkbookBuilder.Cell.text("Row \(row) of a protected workbook — 潮"))
+        }
+        cells += [(120, 0, .number(45123, format: 1)), (120, 1, .formulaText("A result")), (121, 0, .sharedString(index: 1))]
+        builder.sheets = [
+            BIFFWorkbookBuilder.Sheet(name: "Protected", cells: cells),
+            BIFFWorkbookBuilder.Sheet(name: "Second 潮", state: 1, cells: [(0, 0, .label("Its own string")), (0, 1, .rk(raw: 6))]),
+        ]
+        return builder
+    }
+
+    func testAWorkbookEncryptedWithExcelsOwnPasswordReadsAsThePlainOne() throws {
+        var builder = severalBlocksBuilder()
+        let plain = try LegacyExcelWorkbook.read(builder.file())
+        XCTAssertGreaterThan(builder.stream().bytes.count, 4 * 1024, "the stream has blocks with keys of their own")
+        builder.rc4Password = LegacyExcelEncryption.defaultPassword
+        XCTAssertNotEqual(builder.stream().bytes, severalBlocksBuilder().stream().bytes, "the stream is encrypted")
+        let read = try LegacyExcelWorkbook.read(builder.file())
+        XCTAssertEqual(read, plain)
+        XCTAssertEqual(read.sheets.map(\.name), ["Protected", "Second 潮"])
+        XCTAssertEqual(value(in: sheet(read, 0), row: 119, column: 0), .text("Row 119 of a protected workbook — 潮"))
+        XCTAssertEqual(value(in: sheet(read, 0), row: 120, column: 1), .text("A result"))
+    }
+
+    func testAWorkbookEncryptedWithItsOwnersPasswordOrAnotherSchemeIsRefused() {
+        var owners = severalBlocksBuilder()
+        owners.rc4Password = "harbour"
+        var cryptoAPI = severalBlocksBuilder()
+        cryptoAPI.rc4Password = LegacyExcelEncryption.defaultPassword
+        cryptoAPI.rc4MajorVersion = 2
+        for (name, builder) in [("a password of its owner's", owners), ("the CryptoAPI form of RC4", cryptoAPI)] {
+            XCTAssertThrowsError(try LegacyExcelWorkbook.read(builder.file()), name) { error in
+                XCTAssertTrue(error is PasswordProtectedDocument, "\(name): \(error)")
+            }
+        }
+    }
+
+    func testAnEncryptedStreamCutShortOrChangedEndsWithAWorkbookOrARefusal() {
+        var builder = builder(cells: [(0, 0, .text("Protected")), (1, 0, .number(2)), (2, 0, .formulaText("Result"))])
+        builder.rc4Password = LegacyExcelEncryption.defaultPassword
+        let stream = builder.stream().bytes
+        for length in stride(from: 0, to: stream.count, by: 3) {
+            assertSurvives(BIFFWorkbookBuilder.file(holding: Array(stream.prefix(length)), named: "Workbook"), "cut at \(length)")
+        }
+        for position in stream.indices {
+            var damaged = stream
+            damaged[position] = ~damaged[position]
+            assertSurvives(BIFFWorkbookBuilder.file(holding: damaged, named: "Workbook"), "byte \(position)")
+        }
+    }
+
     func testAFileThatIsNoWorkbookIsDamage() {
         assertDamaged(Data("Not a compound file at all".utf8), "plain text")
         assertDamaged(BIFFWorkbookBuilder.file(holding: [1, 2, 3], named: "WordDocument"), "no Workbook stream")

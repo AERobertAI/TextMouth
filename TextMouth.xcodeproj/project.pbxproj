@@ -533,6 +533,7 @@
 		2541E459B230062704FBD5BD /* LanguagePackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF3245ABB0D866FC345872E /* LanguagePackTests.swift */; };
 		25426DEEA244FFB297D1707D /* DocumentContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFCBACA33B07A5F3D5C2291 /* DocumentContent.swift */; };
 		2546A43537AD6E5092ED5615 /* TimeRemainingTallyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7E1F1189DE894477934C24 /* TimeRemainingTallyTests.swift */; };
+		2546E96A71DB750A4F2490AA /* LegacyExcelEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62AAC75D222A38CBB518EC0B /* LegacyExcelEncryption.swift */; };
 		2552092057F943323FD8AEEE /* LogsSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB782467B0C65A1556A61344 /* LogsSettingsSection.swift */; };
 		2562D26819C608117467114C /* InterfaceLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA37CE453A1179FD471A7BFA /* InterfaceLanguage.swift */; };
 		25751A6D58FB2744FCA7B257 /* FileImportService+Packages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118BEA78B35B7A8F2A0B25EC /* FileImportService+Packages.swift */; };
@@ -692,6 +693,7 @@
 		31EB09A6FCB3521FEEB21F67 /* FeedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D25FD7AC0C980264B867F1A4 /* FeedStore.swift */; };
 		31F0A7617FBA6FDDC95ADCCD /* WordDocumentReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00C9AAE2AE9FFBF96E2E5A0B /* WordDocumentReaderTests.swift */; };
 		323AF095975E4FE748DEFBCA /* FileDigest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43176E236847F728ACF820E /* FileDigest.swift */; };
+		3246884132BE1B1CC54B65E7 /* LegacyExcelEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62AAC75D222A38CBB518EC0B /* LegacyExcelEncryption.swift */; };
 		324ACB2198DD703130EFA666 /* LibraryViewModel+FolderManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969830FA3CFFC902338D9B57 /* LibraryViewModel+FolderManagement.swift */; };
 		324DC9065800316352BE50E1 /* CueSheetImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567BD9711EF3142860100425 /* CueSheetImportTests.swift */; };
 		325583A1EA265E13643C099A /* KFXBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87656B2C55ECAF765813846D /* KFXBook.swift */; };
@@ -4749,6 +4751,7 @@
 		6282F9F73692B8C1622BFC6F /* DelimitedTextReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelimitedTextReaderTests.swift; sourceTree = "<group>"; };
 		6287E4862BD08CA7F4904793 /* TextutilSourceCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextutilSourceCheck.swift; sourceTree = "<group>"; };
 		628F596BA1DDA58A2CFBAC5A /* BookTextSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookTextSearch.swift; sourceTree = "<group>"; };
+		62AAC75D222A38CBB518EC0B /* LegacyExcelEncryption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyExcelEncryption.swift; sourceTree = "<group>"; };
 		62C70F8483736DA1422B257C /* SmallTextFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallTextFile.swift; sourceTree = "<group>"; };
 		62ED866F0874D09898F6616D /* FolderNavigationHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderNavigationHistory.swift; sourceTree = "<group>"; };
 		62EE36091339AF90887BEAA8 /* VoiceOverAnnouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOverAnnouncer.swift; sourceTree = "<group>"; };
@@ -7428,6 +7431,7 @@
 				34445A07A126D5B9A44394C7 /* KFXTargets.swift */,
 				220D73C76BA73C6F9B424C4F /* KFXView.swift */,
 				0C983A3A6080D34E08C09443 /* KFXWalk.swift */,
+				62AAC75D222A38CBB518EC0B /* LegacyExcelEncryption.swift */,
 				48E5C7B81B12217BC1440249 /* LegacyExcelRecords.swift */,
 				967D78442BAF3FFF984FA9EC /* LegacyExcelSheets.swift */,
 				23D710E86CA1B6B48F70666E /* LegacyExcelWorkbook.swift */,
@@ -11506,6 +11510,7 @@
 				C053C62DBC167A81A6E4594A /* LeadingArticles.swift in Sources */,
 				DF8608385C480286847F65C5 /* LeadingArticlesSettingsSection.swift in Sources */,
 				27A20F05FF7EE188C1ED5172 /* LegacyBookMigration.swift in Sources */,
+				2546E96A71DB750A4F2490AA /* LegacyExcelEncryption.swift in Sources */,
 				E49CBFD35A96A17218852D4A /* LegacyExcelRecords.swift in Sources */,
 				D7A8EF3568AE648315DF3399 /* LegacyExcelSheets.swift in Sources */,
 				9EEDF787201F33A5D8017655 /* LegacyExcelWorkbook.swift in Sources */,
@@ -12603,6 +12608,7 @@
 				8F853B387333E4D99F00FD11 /* LeadingArticles.swift in Sources */,
 				A4D3321406FBFE9CB3512A59 /* LeadingArticlesSettingsSection.swift in Sources */,
 				C493EAB3E11C23E01805C25B /* LegacyBookMigration.swift in Sources */,
+				3246884132BE1B1CC54B65E7 /* LegacyExcelEncryption.swift in Sources */,
 				360BF82EA1C4CAE529723382 /* LegacyExcelRecords.swift in Sources */,
 				7BEEDBA76312A8AA430FEA27 /* LegacyExcelSheets.swift in Sources */,
 				50BC7B19D2D56EA9D1B4E016 /* LegacyExcelWorkbook.swift in Sources */,

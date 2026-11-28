@@ -242,6 +242,22 @@ final class LegacyExcelSheetsTests: XCTestCase {
         }
     }
 
+    func testAWorkbookExcelEncryptedWithItsOwnPasswordIsReadLikeAnyOther() throws {
+        // A workbook whose structure is protected is encrypted with a
+        // password Excel never asks for: to its reader it is not locked.
+        var builder = builder(cells: [(0, 0, .text("Berth")), (0, 1, .text("Depth")), (1, 0, .text("Alder Quay")), (1, 1, .number(4.25))])
+        let plain = try LegacyExcelSheets.markdown(of: builder.file())
+        builder.rc4Password = LegacyExcelEncryption.defaultPassword
+        XCTAssertEqual(try LegacyExcelSheets.markdown(of: builder.file()), plain)
+        XCTAssertEqual(plain, expectedMarkdown([("Tides", [["Berth", "Depth"], ["Alder Quay", SheetCellFormatter().general(4.25)]])]))
+
+        // With a password of its owner's it is refused in the password's words.
+        builder.rc4Password = "harbour"
+        XCTAssertThrowsError(try LegacyExcelSheets.markdown(of: builder.file())) { error in
+            XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
+        }
+    }
+
     func testAFileThatIsNoWorkbookIsRefusedAsNoSpreadsheet() throws {
         let cut = Array(builder(cells: [(0, 0, .text("cut"))]).stream().bytes.prefix(30))
         for (name, data) in [
