@@ -420,7 +420,7 @@ final class AudioEditorEditingTests: XCTestCase {
     func testAPunchInBegunWhileADiscardedOnesCountInRunsIsRefused() async throws {
         let countIn = HeldCountIn(for: self)
         let harness = try await EditorHarness.open(
-            try AudioEditorTestBook.ramp(seconds: 6, for: self), for: self, countIn: { await countIn.wait() }
+            try AudioEditorTestBook.ramp(seconds: 6, for: self), for: self, countIn: { await countIn.hold() }
         )
         let model = harness.model
         addTeardownBlock { @MainActor in model.windowClosed() }

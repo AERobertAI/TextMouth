@@ -216,36 +216,40 @@ struct SilentEditorRecorder {
     }
 }
 
-/// A count-in a test holds open: a punch-in waits in it, as one waits for
+/// A count-in a test holds open: a punch-in stays in it, as one waits for
 /// VoiceOver and the tone on the iPhone, until the test ends it. It makes no
-/// sound, and is ended as the test ends, so nothing waits for good.
+/// sound, is ended as the test ends, and ends by itself at its limit, so
+/// nothing waits for good.
 @MainActor
 final class HeldCountIn {
-    /// Whether a punch-in waits in the count-in now.
+    /// The longest a count-in is held, in seconds: far longer than a test
+    /// needs, and short enough that a test gone wrong still ends.
+    static let limit: TimeInterval = 10
+
+    /// Whether a punch-in is in the count-in now.
     private(set) var isWaiting = false
     /// Whether the count-in has been ended: one begun afterwards ends at once.
     private var isEnded = false
-    /// What the punch-in waiting goes on by.
-    private var waiter: CheckedContinuation<Void, Never>?
 
     /// A count-in held until `end()`, or until `test` ends.
     init(for test: XCTestCase) {
         test.addTeardownBlock { @MainActor [self] in end() }
     }
 
-    /// The count-in itself: returns once the test has ended it.
-    func wait() async {
-        guard !isEnded else { return }
+    /// The count-in itself: returns once the test has ended it, or at the
+    /// limit.
+    func hold() async {
         isWaiting = true
-        await withCheckedContinuation { waiter = $0 }
+        let deadline = Date().addingTimeInterval(Self.limit)
+        while !isEnded, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         isWaiting = false
     }
 
     /// Ends the count-in, now and for every later punch-in.
     func end() {
         isEnded = true
-        waiter?.resume()
-        waiter = nil
     }
 }
 

@@ -472,7 +472,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
     func testAPunchInDiscardedDuringItsCountInHoldsTheSessionUntilItsRecorderHasStopped() async throws {
         let countIn = HeldCountIn(for: self)
         let harness = try await EditorHarness.open(
-            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.wait() }
+            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.hold() }
         )
         let model = harness.model
         let world = try World(for: self)
@@ -629,7 +629,7 @@ final class PhoneAudioEditorHubTests: XCTestCase {
     func testAHardwareChangeWhileAPunchInStartsIsActedOnOnceItHasStarted() async throws {
         let countIn = HeldCountIn(for: self)
         let harness = try await EditorHarness.open(
-            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.wait() }
+            try AudioEditorTestBook.ramp(seconds: 4, for: self), for: self, countIn: { await countIn.hold() }
         )
         let world = try World(for: self)
         world.hub.present(harness.model)
