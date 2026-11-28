@@ -52,6 +52,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>TextMouthVersionSuffix</key>
+	<string>$(TEXTMOUTH_VERSION_SUFFIX)</string>
 	<key>TextMouthGitCommit</key>
 	<string>$(TEXTMOUTH_GIT_COMMIT)</string>
 	<key>TextMouthBuildDate</key>

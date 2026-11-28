@@ -327,7 +327,8 @@ struct PhoneSettingsView: View {
     }
 
     /// The app's version, as the Mac's About and its logs name it
-    /// (`CFBundleShortVersionString`, read by `BuildIdentity`): one element,
+    /// (`CFBundleShortVersionString` and a hotfix's letter, joined by
+    /// `AppVersion` in `BuildIdentity`): one element,
     /// with the name and the value together.
     private var versionRow: some View {
         PhoneValueRow(name: PhoneSettingsWording.version, value: BuildIdentity.current.version)

@@ -13163,6 +13163,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include";
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEXTMOUTH_VERSION_SUFFIX = "";
 			};
 			name = Release;
 		};
@@ -13345,6 +13346,7 @@
 				TEXTMOUTH_BUILD_DATE = unknown;
 				TEXTMOUTH_GIT_COMMIT = unknown;
 				TEXTMOUTH_TEST_DISPLAY_NAME = "TextMouth Test";
+				TEXTMOUTH_VERSION_SUFFIX = "";
 			};
 			name = Debug;
 		};
@@ -13748,6 +13750,7 @@
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEXTMOUTH_TEST_DISPLAY_NAME = "TextMouth Test";
+				TEXTMOUTH_VERSION_SUFFIX = "";
 			};
 			name = Debug;
 		};
@@ -13914,6 +13917,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				TEXTMOUTH_BUILD_DATE = unknown;
 				TEXTMOUTH_GIT_COMMIT = unknown;
+				TEXTMOUTH_VERSION_SUFFIX = "";
 			};
 			name = Release;
 		};

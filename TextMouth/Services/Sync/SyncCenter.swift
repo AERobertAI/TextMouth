@@ -60,7 +60,7 @@ struct SyncCenterEnvironment {
             preferences: TextMouthRuntime.current.preferences,
             deviceName: Self.deviceName(isPhone: phone),
             platform: platform,
-            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            appVersion: BuildIdentity.current.version,
             isPhone: phone,
             makeAccess: { SyncFolderAccessFactory.make($0) },
             locate: { provider.location(of: $0) },
