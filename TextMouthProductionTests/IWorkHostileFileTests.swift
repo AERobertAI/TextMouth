@@ -179,7 +179,7 @@ final class IWorkHostileFileTests: XCTestCase {
         let file = try makeIWorkFile(named: "bomb.pages", entries: [
             TestZIPEntry("Index/Document.iwa", Data((0..<16).flatMap { _ in chunk })),
         ])
-        IWorkLimits.$current.withValue(limits) {
+        try IWorkLimits.$current.withValue(limits) {
             XCTAssertThrowsError(try IWorkDocumentReader.extract(from: file, format: .iworkPages)) { error in
                 XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 4 << 20))
             }
@@ -216,7 +216,7 @@ final class IWorkHostileFileTests: XCTestCase {
         // The same slide a thousand times is a thousand short pages, not a hang.
         var show: [IWorkFixtureObject] = [
             IWorkFixtureObject(1, 1, [.reference(2, 2)]),
-            IWorkFixtureObject(2, 2, [.message(3, (0..<1_000).map { _ in .reference(2, 11) })]),
+            IWorkFixtureObject(2, 2, [.message(3, (0..<1_000).map { _ in IWorkField.reference(2, 11) })]),
             IWorkFixtureObject(11, 4, [.reference(2, 21)]),
             IWorkFixtureObject(21, 5, [.reference(7, 300)]),
             IWorkFixture.shape(300, storage: 301),
@@ -229,7 +229,7 @@ final class IWorkHostileFileTests: XCTestCase {
         show = [
             IWorkFixtureObject(1, 1, [.reference(2, 2)]),
             IWorkFixtureObject(2, 2, [.message(3, [.reference(1, 10)])]),
-        ] + (10..<60).map { node in IWorkFixtureObject(UInt64(node), 4, (10..<60).map { .reference(1, UInt64($0)) }) }
+        ] + (10..<60).map { node in IWorkFixtureObject(UInt64(node), 4, (10..<60).map { IWorkField.reference(1, UInt64($0)) }) }
         XCTAssertNotNil(lines(show, expecting: .keynote, "a slide tree of circles"))
     }
 
@@ -247,11 +247,11 @@ final class IWorkHostileFileTests: XCTestCase {
             tiles: [(Int(Int32.max), [rowInfo]), (0, [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])],
             tileSize: 1_000_000, strings: [1: "cell"]
         )
-        let read = lines(IWorkFixture.numbersDocument(drawables: [500]) + table, expecting: .numbers, "a table of claims")
-        XCTAssertEqual(read?.count, 3)
-        XCTAssertEqual(read?.dropFirst().first, "P: cell")
+        let rows = lines(IWorkFixture.numbersDocument(drawables: [500]) + table, expecting: .numbers, "a table of claims")
+        XCTAssertEqual(rows?.count, 3)
+        XCTAssertEqual(rows?.dropFirst().first, "P: cell")
         // The row of 2,000 offsets is read to the limit on columns, 1,000.
-        XCTAssertEqual(read?.last?.components(separatedBy: ", ").count, 1_000)
+        XCTAssertEqual(rows?.last?.components(separatedBy: ", ").count, 1_000)
     }
 
     /// A text of a million empty paragraphs, and one of a million anchors

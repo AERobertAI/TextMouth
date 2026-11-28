@@ -243,11 +243,11 @@ final class IWorkBytesTests: XCTestCase {
     /// A file that is not chunks of Snappy around objects is refused.
     func testDamagedObjectFilesAreRefused() {
         let good = IWorkFixture.iwa([IWorkFixture.storage(7, "text")])
-        /// Asserts that adding `file` throws `damage`.
-        func assertRefused(_ file: [UInt8], _ damage: IWorkDamage = .malformed, _ label: String, line: UInt = #line) {
+        /// Asserts that adding `file` is refused as malformed.
+        func assertRefused(_ file: [UInt8], _ label: String, line: UInt = #line) {
             var store = IWorkObjectStore()
             XCTAssertThrowsError(try store.add(iwa: file), label, line: line) { error in
-                XCTAssertEqual(error as? IWorkDamage, damage, label, line: line)
+                XCTAssertEqual(error as? IWorkDamage, .malformed, label, line: line)
             }
         }
         assertRefused([1] + good.dropFirst(), "a chunk of another type")
@@ -270,8 +270,8 @@ final class IWorkBytesTests: XCTestCase {
         let objects = (1...20).map { IWorkFixture.storage(UInt64($0), "Paragraph number \($0).") }
         let file = IWorkFixture.iwa(objects)
         /// Asserts that `file` is too large under `limits`.
-        func assertTooLarge(_ limits: IWorkLimits, _ label: String, line: UInt = #line) {
-            IWorkLimits.$current.withValue(limits) {
+        func assertTooLarge(_ limits: IWorkLimits, _ label: String, line: UInt = #line) throws {
+            try IWorkLimits.$current.withValue(limits) {
                 var store = IWorkObjectStore()
                 XCTAssertThrowsError(try store.add(iwa: file), label, line: line) { error in
                     XCTAssertEqual(error as? IWorkDamage, .tooLarge, label, line: line)
@@ -280,13 +280,13 @@ final class IWorkBytesTests: XCTestCase {
         }
         var limits = IWorkLimits.standard
         limits.chunkBytes = 64
-        assertTooLarge(limits, "a chunk past the limit")
+        try assertTooLarge(limits, "a chunk past the limit")
         limits = .standard
         limits.totalBytes = 100
-        assertTooLarge(limits, "the document's bytes past the limit")
+        try assertTooLarge(limits, "the document's bytes past the limit")
         limits = .standard
         limits.objects = 19
-        assertTooLarge(limits, "one object too many")
+        try assertTooLarge(limits, "one object too many")
         // Exactly at the limit is read.
         limits.objects = 20
         try IWorkLimits.$current.withValue(limits) {

@@ -360,13 +360,13 @@ final class IWorkSampleTests: XCTestCase {
         let small = try makeIWorkDocument(named: "small.pages", objects: [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "Some words.")])
         var limits = IWorkLimits.standard
         limits.totalBytes = 10
-        IWorkLimits.$current.withValue(limits) {
+        try IWorkLimits.$current.withValue(limits) {
             XCTAssertThrowsError(try IWorkDocumentReader.extract(from: small, format: .iworkPages)) { error in
                 XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 10))
             }
         }
         // An object file past the limit on one entry of an archive.
-        ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 256_000_000, text: 8)) {
+        try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 256_000_000, text: 8)) {
             XCTAssertThrowsError(try IWorkDocumentReader.extract(from: small, format: .iworkPages)) { error in
                 XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 8))
             }

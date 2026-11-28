@@ -415,8 +415,12 @@ struct IWorkCellFormatter {
                 formatter.currencyCode = currency
             } else {
                 formatter.numberStyle = .decimal
-                formatter.usesSignificantDigits = places == nil
-                formatter.maximumSignificantDigits = 15
+                // Only without a count of places: naming a count of
+                // significant digits turns their use on.
+                if places == nil {
+                    formatter.usesSignificantDigits = true
+                    formatter.maximumSignificantDigits = 15
+                }
             }
             if let places {
                 formatter.minimumFractionDigits = places

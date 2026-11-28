@@ -277,14 +277,15 @@ final class IWorkTextTests: XCTestCase {
         return [IWorkFixtureObject(1, 1, [.reference(2, 2)]), IWorkFixtureObject(2, 2, [.message(3, tree)])]
     }
 
-    /// One slide with its node: node `node`, slide `node + 100`, a title
+    /// One slide with its node: node `node`, slide `node * 100` (so that
+    /// no two slides' objects share a number), a title
     /// placeholder holding `title` (owned unless `ownsTitle` is false), and
     /// the other drawables given.
     private func slide(
         node: UInt64, title: String, ownsTitle: Bool = true, skipped: Bool = false,
         drawables: [UInt64] = [], children: [UInt64] = [], note: UInt64? = nil
     ) -> [IWorkFixtureObject] {
-        let slide = node + 100
+        let slide = node * 100
         var fields: [IWorkField] = [.reference(5, slide + 1)]
         fields += (drawables + (ownsTitle ? [slide + 1] : [])).map { .reference(7, $0) }
         if let note { fields.append(.reference(27, note)) }
@@ -345,7 +346,7 @@ final class IWorkTextTests: XCTestCase {
             + [
                 // A node whose "slide" is a text, and a "node" that is a slide.
                 IWorkFixtureObject(12, 4, [.reference(2, 700)]), IWorkFixture.storage(700, "Not a slide"),
-                IWorkFixtureObject(13, 5, [.reference(2, 111)]),
+                IWorkFixtureObject(13, 5, [.reference(2, 1_100)]),
             ]
             + slide(node: 14, title: "Also real")
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Real", "page 4", "H1: Also real"])
