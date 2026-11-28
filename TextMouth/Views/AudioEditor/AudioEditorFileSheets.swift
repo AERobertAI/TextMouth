@@ -30,7 +30,7 @@ struct AudioEditorProgressSheet: View {
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
         }
         .padding()
-        .frame(minWidth: 440)
+        .audioEditorSheetFrame(minWidth: 440)
         .interactiveDismissDisabled()
     }
 }
@@ -92,7 +92,7 @@ struct AudioEditorExportSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 420)
+        .audioEditorSheetFrame(minWidth: 420)
     }
 
     /// Asks where to export to, in a save panel named for the book, then
@@ -187,7 +187,7 @@ struct AudioEditorInfoSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 460)
+        .audioEditorSheetFrame(minWidth: 460)
     }
 
     /// One fact: its label and value, read by VoiceOver as one element.
