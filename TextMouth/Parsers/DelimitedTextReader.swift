@@ -165,6 +165,15 @@ enum DelimitedTextReader {
             field.append(scalar)
             fieldLength += 1
         }
+        /// Ends the record being read and hands its fields on; false when
+        /// the caller wants no more records.
+        func endRecord() throws -> Bool {
+            endField()
+            let goesOn = try record(fields)
+            fields.removeAll(keepingCapacity: true)
+            hasContent = false
+            return goesOn
+        }
 
         for scalar in text.unicodeScalars {
             hasContent = true
@@ -175,11 +184,7 @@ enum DelimitedTextReader {
                 } else if scalar == delimiterScalar {
                     endField()
                 } else if scalar == lineFeed {
-                    endField()
-                    let goesOn = try record(fields)
-                    fields.removeAll(keepingCapacity: true)
-                    hasContent = false
-                    guard goesOn else { return }
+                    guard try endRecord() else { return }
                 } else {
                     state = .unquoted
                     append(scalar)
@@ -194,11 +199,7 @@ enum DelimitedTextReader {
                 } else if scalar == delimiterScalar {
                     endField()
                 } else if scalar == lineFeed {
-                    endField()
-                    let goesOn = try record(fields)
-                    fields.removeAll(keepingCapacity: true)
-                    hasContent = false
-                    guard goesOn else { return }
+                    guard try endRecord() else { return }
                 } else {
                     // Text after the closing quote stays in the field.
                     state = .unquoted
@@ -207,9 +208,6 @@ enum DelimitedTextReader {
             }
         }
         // The last record, when the text does not end with a line break.
-        if hasContent {
-            endField()
-            _ = try record(fields)
-        }
+        if hasContent { _ = try endRecord() }
     }
 }

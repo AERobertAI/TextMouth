@@ -61,6 +61,10 @@ final class SheetCellFormatterTests: XCTestCase {
             (2.5e-12, "General", "2.5E-12"),
             (45356, "", "45356"),
             (12, "@", "12"),
+            (3.5, "[$-409]General", "3.5"),
+            (3.5, "[Red]general", "3.5"),
+            (-7, "General;[Red]-General", "-7"),
+            (0.5, " General ", "0.5"),
         ], with: english())
     }
 

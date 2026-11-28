@@ -274,11 +274,11 @@ struct SheetNumberFormat: Equatable, Sendable {
             }
         }
 
-        // `General` is a keyword, not a picture: its letters would read as
-        // date parts.
-        if text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(SheetNumberFormats.general) == .orderedSame {
-            return Section(kind: .general)
-        }
+        // Whether the section holds the keyword `General`, which is no
+        // picture: its letters would read as text or as date parts. It may
+        // stand behind a locale or a colour (`[$-409]General`, `[Red]General`).
+        var isGeneral = false
+        let keyword = Array(SheetNumberFormats.general.lowercased())
 
         while index < characters.count {
             let character = characters[index]
@@ -355,10 +355,19 @@ struct SheetNumberFormat: Equatable, Sendable {
                     index += 1
                 }
                 dateLetters.append((letter, count))
+            case "G", "g":
+                // The keyword, in any capitals; any other `g` is itself.
+                let rest = characters[(index - 1)...].prefix(keyword.count)
+                if rest.count == keyword.count, zip(rest, keyword).allSatisfy({ $0.lowercased() == String($1) }) {
+                    isGeneral = true
+                    index += keyword.count - 1
+                } else {
+                    add(literal: String(character))
+                }
             case "A", "a":
                 // `AM/PM` and `A/P` ask for a twelve-hour clock, which the
                 // listener's own language decides here; any other `a` is itself.
-                let rest = String(characters[(index - 1)...]).uppercased()
+                let rest = String(characters[(index - 1)...].prefix(5)).uppercased()
                 if rest.hasPrefix("AM/PM") {
                     index += 4
                 } else if rest.hasPrefix("A/P") {
@@ -371,6 +380,10 @@ struct SheetNumberFormat: Equatable, Sendable {
             }
         }
 
+        if isGeneral {
+            // The condition stays; text around the keyword is not read.
+            return Section(kind: .general, condition: section.condition)
+        }
         if let elapsed {
             section.kind = .elapsed(elapsed, showsSeconds: dateLetters.contains { $0.letter == "s" })
         } else if !dateLetters.isEmpty {

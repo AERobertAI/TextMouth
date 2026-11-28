@@ -656,9 +656,10 @@ final class OnDiskContractTests: XCTestCase {
             }),
             Self.because("a page reader's version, or the formats with pages", forces)
         )
+        // A spreadsheet and a delimited text (FMT35, FMT36, FMT15) have sheets and rows, and no pages.
         XCTAssertEqual(
             withoutPages,
-            ["markdown", "webarchive", "ssml", "audio"],
+            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv"],
             Self.because("the formats without pages", forces)
         )
     }
