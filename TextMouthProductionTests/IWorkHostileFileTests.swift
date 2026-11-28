@@ -511,6 +511,16 @@ final class IWorkHostileFileTests: XCTestCase {
         XCTAssertEqual(lines(objects, expecting: .numbers, "one tile listed 300 times"), ["H1: Sheet", "P: cell"])
     }
 
+    /// One tile that holds 600 rows, in a table that states no tile size
+    /// (256 is assumed), gives all 600: an old document keeps every row of
+    /// a table in one tile, so a tile is not cut at the size assumed.
+    func testOneTileOfManyRowsGivesThemAll() throws {
+        let rows = (0..<600).map { IWorkFixture.row($0, [0: IWorkFixture.cell(3, string: 1)], columns: 1) }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: [(0, rows)], strings: [1: "cell"])
+        XCTAssertEqual(lines(objects, expecting: .numbers, "one tile of 600 rows")?.count, 601)
+    }
+
     /// A table that claims a million columns and rows at the top of the
     /// index range reads the cells it holds and allocates nothing for the
     /// rest; a row whose offsets all point at one record reads it for

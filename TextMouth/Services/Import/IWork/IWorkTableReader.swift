@@ -76,6 +76,11 @@ extension IWorkContentReader {
         let tiles: [TileEntry]
         /// How many rows a tile stands for.
         private let tileSize: Int
+        /// The most rows one tile may stand for, and the most that are
+        /// read from one tile. An old document keeps all of a table's rows
+        /// in one tile and states no tile size, and its tables had up to
+        /// 65,535 rows.
+        static let maximumRowsOfOneTile = 65_536
         /// The reader of the cells' rich texts.
         private let texts: IWorkTexts
 
@@ -101,7 +106,7 @@ extension IWorkContentReader {
             // `tiles` (3): `tiles` (1), each a `tileid` (1) and a reference
             // (2), and `tile_size` (2), 256 rows unless it says otherwise.
             let tileStorage = dataStore.message(3)
-            tileSize = min(max(Int(clamping: tileStorage?.integer(2) ?? 256), 1), 65_536)
+            tileSize = min(max(Int(clamping: tileStorage?.integer(2) ?? 256), 1), Self.maximumRowsOfOneTile)
             let listed = tileStorage?.messages(1, limit: texts.limits.tiles) ?? []
             var numbers: Set<Int> = []
             var entries: [TileEntry] = []
@@ -157,13 +162,14 @@ extension IWorkContentReader {
         /// The rows the tile `entry` holds, with each one's index in the
         /// table, in order: a row's index is its tile's number times the
         /// tile size, plus its `tile_row_index` (1) in the tile. A tile
-        /// holds no more rows than it stands for; any more are not read.
+        /// gives at most `maximumRowsOfOneTile` rows, whatever tile size
+        /// the table states: an old document's one tile holds every row.
         func rows(of entry: TileEntry) -> [(index: Int, info: IWorkMessage)] {
             let (base, overflow) = entry.number.multipliedReportingOverflow(by: tileSize)
             guard !overflow, let tile = texts.store.message(entry.tile, of: IWorkType.tile) else { return [] }
             var rows: [(index: Int, info: IWorkMessage)] = []
             // `rowInfos` (5).
-            for info in tile.messages(5, limit: tileSize) {
+            for info in tile.messages(5, limit: Self.maximumRowsOfOneTile) {
                 let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
                 if !overflow { rows.append((index, info)) }
             }
