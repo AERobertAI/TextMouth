@@ -75,6 +75,52 @@ enum RecordingEncoder {
         }
     }
 
+    // MARK: Chapters
+
+    /// The chapters a take's `markers` make, each titled "Marker 1", "Marker
+    /// 2", as the audio editor names a marker without a name: only the
+    /// moments inside a take lasting `duration` seconds, in order, and none
+    /// twice. A marker at the very start or past the end marks nothing.
+    static func chapters(for markers: [TimeInterval], lasting duration: TimeInterval) -> [NeroChapterReader.Chapter] {
+        var kept: [TimeInterval] = []
+        for time in markers.sorted() where time > 0 && time < duration && time != kept.last {
+            kept.append(time)
+        }
+        return kept.enumerated().map { index, time in
+            NeroChapterReader.Chapter(title: AudioEditorWording.markerName(index + 1, named: ""), start: time)
+        }
+    }
+
+    /// Writes `markers`, the moments marked while a take lasting `duration`
+    /// seconds was recorded, into its encoding at `encoded` as chapters, as
+    /// the import writes a converted file's (`ChapterTrackWriter`): the
+    /// samples are copied, never encoded again, into the file at `scratch`,
+    /// which then takes the encoding's place. The sound before the first
+    /// marker is a chapter named for the book, `title`, so each marker begins
+    /// a heading where it was dropped. Nothing for no markers. A failure is a
+    /// log line and leaves the encoding as it was: a recording is never lost
+    /// to its chapter list.
+    static func addChapters(
+        for markers: [TimeInterval],
+        to encoded: URL,
+        through scratch: URL,
+        lasting duration: TimeInterval,
+        title: String
+    ) async {
+        let chapters = chapters(for: markers, lasting: duration)
+        guard !chapters.isEmpty else { return }
+        try? FileManager.default.removeItem(at: scratch)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        do {
+            guard try await ChapterTrackWriter.write(chapters, from: encoded, to: scratch, lasting: duration, titled: title) else {
+                return
+            }
+            _ = try FileManager.default.replaceItemAt(encoded, withItemAt: scratch)
+        } catch {
+            DiagnosticLog.event(.import, "RECORDING_CHAPTERS_NOT_WRITTEN: \(chapters.count) marker(s), \(describe(error))")
+        }
+    }
+
     /// The pass itself: reads the take's audio as linear PCM and appends it
     /// to an AAC writer, waiting whenever the writer has enough. With
     /// `choosingBitRate`, at the bit rate `bitRate(forSampleRate:)` chooses;

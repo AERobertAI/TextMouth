@@ -75,7 +75,7 @@ enum RecordingAudioFixtures {
     /// The settings of a take's file: 16-bit little-endian integer samples,
     /// one channel, at `sampleRate`, as capture writes them.
     static func takeSettings(sampleRate: Double) -> [String: Any] {
-        CaptureSessionRecordingBackend.pcmSettings(sampleRate: sampleRate)
+        RecordingCaptureFormat.pcmSettings(sampleRate: sampleRate)
     }
 
     /// Writes `duration` seconds of a 440 Hz tone at a quarter of full scale
@@ -147,6 +147,9 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// Whether its microphone goes away while it is still starting, before
     /// `start` returns, as a microphone unplugged at that moment does.
     private let losesMicrophoneWhileStarting: Bool
+    /// The error resumes throw, while set, as the iPhone's capture throws
+    /// when a call still holds the microphone.
+    private var resumeError: Error?
 
     /// A backend writing files at `sampleRate`, whose first start throws
     /// `startError` when given, and whose microphone goes away while it
@@ -185,8 +188,9 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         isPaused = true
     }
 
-    func resume() async {
+    func resume() async throws {
         calls.append("resume")
+        if let resumeError { throw resumeError }
         isPaused = false
     }
 
@@ -200,6 +204,12 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     }
 
     // MARK: What the Test Does
+
+    /// Makes every resume from now on throw `error`, or, for nil, succeed
+    /// again.
+    func failResumes(with error: Error?) {
+        resumeError = error
+    }
 
     /// Records `seconds` more, unless paused, at `levels`.
     func record(seconds: TimeInterval, levels: RecordingLevels? = RecordingLevels(average: -24, peak: -9)) {
@@ -303,7 +313,9 @@ struct RecordingWindowHarness {
     /// test's own, as a recording starts, and none without one, so no reader
     /// of another test is ever touched; keeping its preferences in `store`,
     /// a new sandboxed store unless given, as a window opened again finds
-    /// the last one's; and opening on `recovered`, as launch opens it.
+    /// the last one's; opening on `recovered`, as launch opens it; and
+    /// without the level announcements' switch unless
+    /// `offersLevelAnnouncements`, as the iPhone's screen has none.
     init(
         test: XCTestCase,
         devices: [AudioInputDevice] = [TestMicrophones.builtIn, TestMicrophones.airPods, TestMicrophones.usb],
@@ -313,7 +325,8 @@ struct RecordingWindowHarness {
         takesFolder: URL? = nil,
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
-        recovered: [RecoveredTake] = []
+        recovered: [RecoveredTake] = [],
+        offersLevelAnnouncements: Bool = true
     ) throws {
         let backend = FakeCaptureBackend()
         let catalog = FakeRecordingInputCatalog(devices, systemDefault: systemDefault)
@@ -340,7 +353,8 @@ struct RecordingWindowHarness {
             now: { RecordingWindowHarness.opensAt },
             announcementLead: .zero,
             pauseReaders: { readers?.pauseEveryPlayingReader() ?? 0 },
-            recovered: recovered
+            recovered: recovered,
+            offersLevelAnnouncements: offersLevelAnnouncements
         )
         self.backend = backend
         self.catalog = catalog

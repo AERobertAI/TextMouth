@@ -140,6 +140,8 @@ final class RecordingService: ObservableObject {
         let url: URL
         let startedAt: Date
         let device: AudioInputDevice
+        /// The moments marked so far, in seconds into the take, in order.
+        var markers: [TimeInterval] = []
     }
 
     /// The take under way, from its start until it is finished.
@@ -183,10 +185,15 @@ final class RecordingService: ObservableObject {
         Set(everyRecorder.allObjects.compactMap { $0.takeInUse?.standardizedFileURL })
     }
 
-    /// The app's recorder: AVFoundation's capture session and macOS's
-    /// permission.
+    /// The app's recorder, with the system's permission: AVFoundation's
+    /// capture session on the Mac, and on the iPhone, which has none, an
+    /// audio engine's input (`AudioEngineRecordingBackend`).
     static func system() -> RecordingService {
+        #if os(macOS)
         RecordingService(backend: CaptureSessionRecordingBackend(), permission: .system)
+        #else
+        RecordingService(backend: AudioEngineRecordingBackend(source: PhoneRecordingAudioSource.system()), permission: .system)
+        #endif
     }
 
     // MARK: Recording
@@ -220,7 +227,7 @@ final class RecordingService: ObservableObject {
             url = try RecordingTakeFiles.newTakeURL(startedAt: startedAt, in: takesFolder)
             startingTake = url
         } catch {
-            DiagnosticLog.event(.playback, "RECORDING_START_FAILED: the Recordings folder could not be made (\(CaptureSessionRecordingBackend.describe(error)))")
+            DiagnosticLog.event(.playback, "RECORDING_START_FAILED: the Recordings folder could not be made (\(RecordingCaptureFormat.describe(error)))")
             state = .failed(.couldNotStart(device.name), nil)
             return
         }
@@ -260,10 +267,67 @@ final class RecordingService: ObservableObject {
     }
 
     /// Resumes a paused take, into the same file.
-    func resume() async {
-        guard state == .paused else { return }
+    /// - Returns: whether it resumed. When capture cannot go on yet, as
+    ///   during a phone call on the iPhone, the take stays paused with what
+    ///   it holds, and Resume can be tried again.
+    @discardableResult
+    func resume() async -> Bool {
+        guard state == .paused else { return false }
+        do {
+            try await backend.resume()
+        } catch {
+            DiagnosticLog.event(.playback, "RECORDING_RESUME_FAILED: \(Self.describe(error))")
+            return false
+        }
+        // A Stop, or an end of the take, that came while capture started
+        // again wins: only a take still paused resumes.
+        guard state == .paused else { return false }
         state = .recording
-        await backend.resume()
+        return true
+    }
+
+    /// Makes sure a take that counts as recording still captures, after the
+    /// system changed the audio hardware under it, as plugging in headphones
+    /// does on the iPhone, where that stops the audio engine: the backend
+    /// starts capture again when it stopped. A take whose capture cannot
+    /// start again is paused, keeping what it holds.
+    /// - Returns: whether the take is still recording.
+    @discardableResult
+    func recoverCapture() async -> Bool {
+        guard state == .recording else { return false }
+        do {
+            try await backend.resume()
+            return state == .recording
+        } catch {
+            DiagnosticLog.event(.playback, "RECORDING_RECOVERY_FAILED: \(Self.describe(error))")
+            await pause()
+            return false
+        }
+    }
+
+    // MARK: Markers
+
+    /// Marks this moment of the take under way, recording or paused: the
+    /// take's markers become the audiobook's chapters when it is saved, and
+    /// are kept beside the take's file meanwhile, so a take a crash leaves
+    /// behind keeps them (`RecordingTakeFiles.writeMarkers`).
+    /// - Returns: the marker's number, counted from 1, and its time in
+    ///   seconds into the take; nil when no take is under way.
+    func addMarker() async -> (number: Int, time: TimeInterval)? {
+        guard isRecording else { return nil }
+        // The time is read now, not at the last poll.
+        await refresh()
+        guard isRecording, var take = current else { return nil }
+        let time = elapsed
+        take.markers.append(time)
+        current = take
+        RecordingTakeFiles.writeMarkers(take.markers, for: take.url)
+        return (take.markers.count, time)
+    }
+
+    /// How many moments of the take under way are marked.
+    var markerCount: Int {
+        current?.markers.count ?? 0
     }
 
     /// Stops the take and finishes its file. Afterwards `state` is
@@ -399,7 +463,13 @@ final class RecordingService: ObservableObject {
             return nil
         }
         elapsed = duration
-        return RecordedTake(url: url, startedAt: take.startedAt, duration: duration, deviceName: take.device.name)
+        return RecordedTake(
+            url: url,
+            startedAt: take.startedAt,
+            duration: duration,
+            deviceName: take.device.name,
+            markers: take.markers
+        )
     }
 
     /// An error as the debug log names it.
@@ -407,7 +477,7 @@ final class RecordingService: ObservableObject {
         if let capture = error as? RecordingCaptureError {
             return "\(capture)"
         }
-        return CaptureSessionRecordingBackend.describe(error)
+        return RecordingCaptureFormat.describe(error)
     }
 
     /// Seconds to one decimal place, for the debug log.

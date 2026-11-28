@@ -30,10 +30,23 @@ enum RecordingWording {
         // Translators: Label of the pop-up in the Record window that chooses the microphone to record from.
         InterfaceText.line("recording.microphoneLabel", "Microphone")
     }
-    /// The microphone pop-up's hint.
-    static var microphoneHint: String {
+    /// The microphone pop-up's hint. The iPhone's leaves out macOS's own
+    /// input, which it has not.
+    static func microphoneHint(isPhone: Bool = ThisDevice.isPhone) -> String {
+        guard !isPhone else {
+            // Translators: VoiceOver hint of the Microphone picker on the iPhone's New Recording screen. TextMouth is the app's name.
+            return InterfaceText.line("recording.microphoneHint.phone", "The microphone to record from. TextMouth remembers it.")
+        }
         // Translators: VoiceOver hint and tooltip of the Microphone pop-up in the Record window. TextMouth is the app's name.
-        InterfaceText.line("recording.microphoneHint", "The microphone to record from. TextMouth remembers it; the input macOS uses elsewhere is unchanged.")
+        return InterfaceText.line("recording.microphoneHint", "The microphone to record from. TextMouth remembers it; the input macOS uses elsewhere is unchanged.")
+    }
+    /// A Bluetooth headset's microphone on the iPhone when it records only
+    /// in the narrow sound of a phone call (the hands-free profile), named
+    /// plainly so nobody chooses it expecting more: "AirPods Pro, call
+    /// quality".
+    static func callQualityMicrophone(_ name: String) -> String {
+        // Translators: Name of a Bluetooth headset's microphone in the iPhone's Microphone picker when it can only record in the narrow sound quality of a phone call. %@ is the headset's name.
+        InterfaceText.line("recording.callQualityMicrophone", "\(name), call quality")
     }
     /// What the pop-up shows when no microphone is connected.
     static var noMicrophone: String {
@@ -189,10 +202,33 @@ enum RecordingWording {
         // Translators: Title of the button in the Record window that opens the macOS Microphone privacy settings after macOS refused TextMouth the microphone.
         InterfaceText.line("recording.privacySettingsTitle", "Open Privacy Settings")
     }
-    /// Its hint.
-    static var privacySettingsHint: String {
+    /// Its hint. On the iPhone the button opens TextMouth's own page of
+    /// Settings, which holds the Microphone switch.
+    static func privacySettingsHint(isPhone: Bool = ThisDevice.isPhone) -> String {
+        guard !isPhone else {
+            // Translators: VoiceOver hint of the Open Privacy Settings button on the iPhone's New Recording screen. Settings is the iPhone's Settings app, and Microphone the switch on TextMouth's page there, as iOS words them in the language.
+            return InterfaceText.line("recording.privacySettingsHint.phone", "Opens TextMouth's page in Settings, where Microphone can be turned on.")
+        }
         // Translators: VoiceOver hint of the Open Privacy Settings button of the Record window. Privacy & Security and Microphone are the names of places in macOS's System Settings, as macOS words them in the language.
-        InterfaceText.line("recording.privacySettingsHint", "Opens the Microphone privacy settings in System Settings.")
+        return InterfaceText.line("recording.privacySettingsHint", "Opens the Microphone privacy settings in System Settings.")
+    }
+
+    // MARK: - Markers
+
+    /// The button that marks this moment of the take: the audio editor's
+    /// command of the same name, so both say one thing.
+    static var addMarkerTitle: String {
+        ShortcutAction.editorAddMarker.title
+    }
+    /// Its hint.
+    static var addMarkerHint: String {
+        // Translators: VoiceOver hint of the Add Marker button while recording. A marker is a place in the recording that becomes a chapter of the audiobook.
+        InterfaceText.line("recording.addMarkerHint", "Marks this moment. Each marker starts a chapter of the audiobook.")
+    }
+    /// Said as a moment is marked, as the audio editor says it: "Marker 2
+    /// at 1 minute, 4 seconds."
+    static func markerAdded(_ number: Int, at time: TimeInterval) -> String {
+        AudioEditorWording.markerAdded(number, at: time)
     }
 
     // MARK: - Elapsed Time
@@ -407,6 +443,26 @@ enum RecordingWording {
     static var paused: String {
         // Translators: Status line and announcement of the Record window once the recording is paused.
         InterfaceText.line("recording.paused", "Paused.")
+    }
+    /// The status once a call, Siri, or another app took the microphone and
+    /// the take was paused for it, said when the interruption ends: what
+    /// happened, and how much is kept. The take resumes only when asked.
+    static func pausedByInterruption(kept: TimeInterval) -> String {
+        // Translators: Status line and announcement on the iPhone when a phone call or another app interrupted a recording, which is now paused. %@ is how much was recorded, spoken, such as "12 minutes, 4 seconds".
+        InterfaceText.line("recording.pausedByInterruption", "A call or another app interrupted the recording. It's paused with \(TimeFormatting.spoken(kept)) kept.")
+    }
+    /// The status and announcement once the microphone in use went away
+    /// mid-take on the iPhone, as AirPods put in their case do: the take is
+    /// paused and kept, and Resume goes on with another microphone.
+    static func pausedForLostMicrophone(_ name: String, kept: TimeInterval) -> String {
+        // Translators: Status line and announcement on the iPhone when the microphone in use was disconnected while recording, which is now paused. %1$@ is the microphone's name, %2$@ is how much was recorded, spoken, such as "12 minutes, 4 seconds", and %3$@ is the title of the button that continues the recording.
+        InterfaceText.line("recording.pausedForLostMicrophone", "\(name) was disconnected, so the recording is paused with \(TimeFormatting.spoken(kept)) kept. \(resumeTitle) continues with another microphone.")
+    }
+    /// The status and announcement when Resume cannot start capture again
+    /// yet, as during a call: the take stays paused.
+    static var couldNotResume: String {
+        // Translators: Status line and announcement when a paused recording cannot continue yet because a phone call or another app holds the microphone.
+        InterfaceText.line("recording.couldNotResume", "The recording can't continue yet: a call or another app is using the microphone. It stays paused.")
     }
     /// What VoiceOver announces before capture resumes.
     static var resuming: String {
