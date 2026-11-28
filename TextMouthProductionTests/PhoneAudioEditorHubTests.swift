@@ -649,6 +649,48 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(harness.model.punchIn?.isRecording, true)
     }
 
+    // MARK: - The Magic Tap
+
+    /// VoiceOver's magic tap while the editor shows is the editor's
+    /// Play/Pause, and never the book's: with no editor it is left to the
+    /// book; under one of the editor's sheets it is taken and does nothing;
+    /// during a punch-in it ends the take, kept.
+    func testTheMagicTapIsTheEditorsPlayPause() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        let world = try World(for: self)
+        XCTAssertFalse(world.hub.performMagicTap(), "with no editor open the tap is the book's")
+
+        world.hub.present(model)
+        XCTAssertTrue(world.hub.performMagicTap())
+        XCTAssertTrue(model.isPlaying, "the tap did not play the editor's audio")
+        harness.player.tick(to: 1.5)
+        XCTAssertTrue(world.hub.performMagicTap())
+        XCTAssertFalse(model.isPlaying, "the tap did not pause the editor's audio")
+        XCTAssertEqual(model.cursor, 1.5, accuracy: 0.000_1)
+
+        // Under a sheet the tap is taken, so no book plays, and plays nothing.
+        model.sheet = .info
+        XCTAssertTrue(world.hub.performMagicTap())
+        XCTAssertFalse(model.isPlaying)
+        model.sheet = nil
+        world.hub.isAskingAboutUnsavedEdits = true
+        XCTAssertTrue(world.hub.performMagicTap())
+        XCTAssertFalse(model.isPlaying)
+        world.hub.isAskingAboutUnsavedEdits = false
+
+        // During a punch-in it ends the take and keeps it.
+        model.select(AudioTimeRange(start: 2, end: 3))
+        world.hub.perform(.editorPunchIn)
+        let recording = await eventually { model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording)
+        await harness.backend.record(seconds: 1.5)
+        XCTAssertTrue(world.hub.performMagicTap())
+        let kept = await eventually { model.punchIn == nil && !model.isWorking && abs(model.duration - 6.5) < 0.001 }
+        XCTAssertTrue(kept, "the tap did not end the punch-in with its take kept")
+        XCTAssertEqual(world.recordingHolds, ["begin", "end"])
+    }
+
     // MARK: - The Player
 
     /// The phone's player asks the audio session before each play: allowed,

@@ -521,6 +521,25 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         }
     }
 
+    // MARK: - The Magic Tap
+
+    /// VoiceOver's magic tap, the two-finger double tap, while the editor
+    /// shows: the editor's Play/Pause, which ends a punch-in under way and
+    /// keeps its take, as that command does. Under one of the editor's
+    /// sheets or questions it does nothing.
+    /// - Returns: whether the editor took the tap; false with no editor
+    ///   open, so the tap plays or pauses the book as everywhere else. Left
+    ///   to the book with the editor open, it would play a book over the
+    ///   editor, or open the very book being edited in a reader, whose file
+    ///   a save replaces.
+    func performMagicTap() -> Bool {
+        guard let model = screen?.model else { return false }
+        if model.sheet == nil, !model.confirmingRevert, !isAskingAboutUnsavedEdits {
+            perform(.editorPlayPause)
+        }
+        return true
+    }
+
     /// The editor began or ended an edit, a save, or an export: the app is
     /// held running through it, so a save goes on when the phone is locked.
     private func workingChanged(to isWorking: Bool) {

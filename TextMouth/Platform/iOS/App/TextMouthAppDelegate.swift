@@ -111,9 +111,11 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     /// A second home for the magic tap, after the window: the application's
-    /// delegate is the last responder VoiceOver asks.
+    /// delegate is the last responder VoiceOver asks. As at the window, the
+    /// audio editor takes the tap while it shows.
     override func accessibilityPerformMagicTap() -> Bool {
-        Self.model.session.togglePlayPauseFromAnywhere()
+        if PhoneAudioEditorHub.shared.performMagicTap() { return true }
+        return Self.model.session.togglePlayPauseFromAnywhere()
     }
 
     /// Begins a background task named `name`, and returns what ends it, once,
