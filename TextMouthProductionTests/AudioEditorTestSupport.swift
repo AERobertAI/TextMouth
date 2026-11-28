@@ -197,8 +197,13 @@ struct SilentEditorRecorder {
     let recorder: AudioEditorRecorder
 
     /// A recorder for `test`, whose microphones say yes unless `permission`
-    /// says otherwise.
-    init(for test: XCTestCase, permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized)) throws {
+    /// says otherwise, and whose count-in is `countIn`: nothing, unless a
+    /// test holds it open (`HeldCountIn`).
+    init(
+        for test: XCTestCase,
+        permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized),
+        countIn: @escaping @MainActor () async -> Void = {}
+    ) throws {
         backend = FakeCaptureBackend(sampleRate: AudioEditorTestBook.rate)
         catalog = FakeRecordingInputCatalog([TestMicrophones.builtIn, TestMicrophones.airPods])
         let service = RecordingService(
@@ -207,7 +212,40 @@ struct SilentEditorRecorder {
             takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: test),
             pollInterval: nil
         )
-        recorder = AudioEditorRecorder(service: service, catalog: catalog, countIn: {}, announcementLead: .zero)
+        recorder = AudioEditorRecorder(service: service, catalog: catalog, countIn: countIn, announcementLead: .zero)
+    }
+}
+
+/// A count-in a test holds open: a punch-in waits in it, as one waits for
+/// VoiceOver and the tone on the iPhone, until the test ends it. It makes no
+/// sound, and is ended as the test ends, so nothing waits for good.
+@MainActor
+final class HeldCountIn {
+    /// Whether a punch-in waits in the count-in now.
+    private(set) var isWaiting = false
+    /// Whether the count-in has been ended: one begun afterwards ends at once.
+    private var isEnded = false
+    /// What the punch-in waiting goes on by.
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    /// A count-in held until `end()`, or until `test` ends.
+    init(for test: XCTestCase) {
+        test.addTeardownBlock { @MainActor [self] in end() }
+    }
+
+    /// The count-in itself: returns once the test has ended it.
+    func wait() async {
+        guard !isEnded else { return }
+        isWaiting = true
+        await withCheckedContinuation { waiter = $0 }
+        isWaiting = false
+    }
+
+    /// Ends the count-in, now and for every later punch-in.
+    func end() {
+        isEnded = true
+        waiter?.resume()
+        waiter = nil
     }
 }
 

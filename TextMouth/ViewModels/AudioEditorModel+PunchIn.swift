@@ -132,10 +132,14 @@ extension AudioEditorModel {
     /// Records from the chosen microphone, over the selection or at the
     /// cursor: says what and from which microphone, then the count-in, then
     /// capture. A refusal of the microphone's permission, or a failure, is
-    /// said.
+    /// said, and so is a recorder still letting go of the take before.
     func startPunchIn() async {
         guard punchIn == nil else { return }
         guard !isWorking else { return announce(AudioEditorWording.stillWorking) }
+        // A take discarded during its count-in is the recorder's until the
+        // count-in has ended: a punch-in begun meanwhile would never start,
+        // and would count as getting ready for good. It is refused, and said.
+        guard recorder.service.canStart else { return announce(AudioEditorWording.stillWorking) }
         refreshMicrophones()
         guard let device = chosenMicrophone else { return announce(AudioEditorWording.noMicrophone) }
         stopPlayingForEdit()
