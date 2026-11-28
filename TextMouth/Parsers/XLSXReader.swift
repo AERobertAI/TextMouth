@@ -326,7 +326,8 @@ final class XLSXSharedStringsReader: XLSXPartReader {
 
 /// Reads `styles.xml` for the number format of each cell style: the formats
 /// the workbook defines (`numFmts`) and the format id of each style a cell
-/// can name (`cellXfs`).
+/// can name (`cellXfs`). A conditional format's own number format (a
+/// `numFmt` inside `dxfs`) is not one of them, whatever id it is given.
 final class XLSXStylesReader: XLSXPartReader {
     /// The most styles and formats kept; Excel's own limit is 65,490 styles.
     private static let maximumEntries = 100_000
@@ -338,10 +339,17 @@ final class XLSXStylesReader: XLSXPartReader {
     /// Whether the styles read now are the cells' own (`cellXfs`), not the
     /// named styles they are based on (`cellStyleXfs`).
     private var isInCellStyles = false
+    /// Whether the formats read now are the workbook's own (`numFmts`), not
+    /// the format of a conditional format (`dxfs`), which comes after the
+    /// cell styles and may reuse an id for another code: read as a
+    /// definition, it would show plain numbers as dates, or dates as numbers.
+    private var isInNumberFormats = false
 
     override func startElement(_ name: String, attributes: [String: String]) {
         switch Self.local(name) {
-        case "numFmt":
+        case "numFmts":
+            isInNumberFormats = true
+        case "numFmt" where isInNumberFormats:
             if let id = attributes["numFmtId"].flatMap({ Int($0) }), let code = attributes["formatCode"],
                customFormats.count < Self.maximumEntries {
                 customFormats[id] = code
@@ -358,7 +366,11 @@ final class XLSXStylesReader: XLSXPartReader {
     }
 
     override func endElement(_ name: String) {
-        if Self.local(name) == "cellXfs" { isInCellStyles = false }
+        switch Self.local(name) {
+        case "cellXfs": isInCellStyles = false
+        case "numFmts": isInNumberFormats = false
+        default: break
+        }
     }
 
     /// The number format code of the cell style at `index`: the workbook's

@@ -139,6 +139,25 @@ final class XLSXReaderTests: XCTestCase {
         )
     }
 
+    /// A conditional format's number format (a `numFmt` inside `dxfs`) is
+    /// no definition of the workbook's: one that reuses a cell format's id
+    /// for another code leaves the cells' own formats as they are.
+    func testAConditionalFormatsNumberFormatIsNoDefinition() throws {
+        // xlsxStyles gives the custom format of style 0 the id 200, and
+        // style 1 is the built-in date 14.
+        let conditional = """
+            <dxfs count="2"><dxf><numFmt numFmtId="200" formatCode="yyyy/mm/dd"/></dxf>\
+            <dxf><numFmt numFmtId="14" formatCode="0.000"/></dxf></dxfs></styleSheet>
+            """
+        let styles = xlsxStyles([.custom("0.0\" kg\""), .builtIn(14)]).replacingOccurrences(of: "</styleSheet>", with: conditional)
+        XCTAssertTrue(styles.contains("<dxfs"))
+        let rows = "<row r=\"1\">\(xlsxNumber("A1", "12", style: 0))\(xlsxNumber("B1", "45356", style: 1))</row>"
+        XCTAssertEqual(
+            try xlsxLines(sheets: [XLSXTestSheet(name: "S", rows: rows)], styles: styles),
+            ["# S", "12.0 kg, March 5, 2024"]
+        )
+    }
+
     /// A workbook that counts from 1904 reads its serials 1,462 days later.
     func testThe1904DateSystem() throws {
         let styles = xlsxStyles([.builtIn(14)])
