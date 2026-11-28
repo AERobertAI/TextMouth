@@ -303,7 +303,10 @@ final class SpeechWriteTraceTests: XCTestCase {
     /// queue off the main thread, which the writer's callbacks need free.
     private func renderChapter(of trace: SpeechWriteTrace, to url: URL) async throws -> RenderedSpeechChapter {
         try XCTSkipIf(Self.standInVoice() == nil, "No installed voice to stand in for the utterance's voice")
-        let synthesizer = Self.synthesizer(over: ScriptedTraceWriter(trace))
+        // A fresh writer that only the write holds, as the app's is: the
+        // replay stops when its writer is let go of, so the write must keep
+        // it to the end.
+        let synthesizer = Self.synthesizer(making: { ScriptedTraceWriter(trace) })
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
@@ -323,12 +326,20 @@ final class SpeechWriteTraceTests: XCTestCase {
         }
     }
 
-    /// The Mac's synthesizer over `writer`, with short limits, the stand-in
-    /// voice, and no Personal Voice: it never reaches a real voice.
+    /// The Mac's synthesizer over `writer`, which the test holds and watches.
     private nonisolated static func synthesizer(over writer: ScriptedTraceWriter) -> SystemSpeechBufferSynthesizer {
+        synthesizer(making: { writer })
+    }
+
+    /// The Mac's synthesizer over the writers `makeWriter` makes, with short
+    /// limits, the stand-in voice, and no Personal Voice: it never reaches a
+    /// real voice.
+    private nonisolated static func synthesizer(
+        making makeWriter: @escaping @Sendable () -> ScriptedTraceWriter
+    ) -> SystemSpeechBufferSynthesizer {
         SystemSpeechBufferSynthesizer(
             stallLimits: SystemSpeechBufferSynthesizer.StallLimits(firstBufferFloor: 10, firstBufferPerUnit: 0, betweenBuffers: 10),
-            makeWriter: { writer },
+            makeWriter: makeWriter,
             findVoice: { _ in standInVoice() },
             isPersonalVoice: { _ in false }
         )
@@ -361,6 +372,34 @@ final class SpeechWriteTraceTests: XCTestCase {
             XCTAssertEqual(reports.withLock { $0 }, [true], "\(system): the warm-up must report its end once, as finished")
             XCTAssertEqual(writer.framesDelivered, trace.audioFrames)
         }
+    }
+
+    /// The warm-up keeps its writer alive until the word is written, as it
+    /// kept its synthesizer: nothing else holds the writer once
+    /// `writeOneWord` has returned, and a writer nobody holds delivers
+    /// nothing, which would leave every warm-up to its 30-second limit.
+    func testTheWarmUpKeepsItsWriterUntilTheWordIsWritten() {
+        let trace = SpeechWriteTrace.oneWord(system: "macOS 27.2.1")
+        let reports = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        // Watches the writer without holding it.
+        let watched = OSAllocatedUnfairLock<WeakWriter>(initialState: WeakWriter())
+
+        VoiceWarmUp.writeOneWord(
+            in: nil,
+            makeWriter: {
+                let writer = ScriptedTraceWriter(trace)
+                watched.withLock { $0.writer = writer }
+                return writer
+            },
+            finished: { finished in reports.withLock { $0.append(finished) } }
+        )
+
+        XCTAssertNotNil(watched.withLock { $0.writer }, "the warm-up let go of its writer before the word was written")
+        XCTAssertTrue(waitUntil(timeout: 10) { !reports.withLock { $0.isEmpty } }, "the warm-up never reported")
+        XCTAssertEqual(reports.withLock { $0 }, [true])
+        // Once the word is written nothing holds the writer: no cycle of
+        // the callback and the writer is left behind.
+        XCTAssertTrue(waitUntil(timeout: 10) { watched.withLock { $0.writer } == nil }, "the writer outlived its write")
     }
 
     /// A word the engine refuses (`didCancel`, no buffer) is not reported by
@@ -407,6 +446,11 @@ private final class CallbackCounts: Sendable {
     var emptyBuffers: Int { state.withLock { $0.empties } }
     var finishes: Int { state.withLock { $0.finishes } }
     var cancels: Int { state.withLock { $0.cancels } }
+}
+
+/// A writer watched without being held.
+private struct WeakWriter: Sendable {
+    weak var writer: ScriptedTraceWriter?
 }
 
 /// The writers an engine made, in order, kept under a lock.

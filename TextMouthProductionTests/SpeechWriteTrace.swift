@@ -237,7 +237,12 @@ struct SpeechWriteTrace: Codable, Equatable, Sendable {
 /// - the empty buffers and `didFinish` of the trace;
 /// - a **stop** that ends the write only if the trace's system honors it
 ///   (`SpeechWriteTrace.stopIsHonored`): the remaining segments are dropped
-///   and `didCancel` follows. On macOS 27 a stop is counted and ignored.
+///   and `didCancel` follows. On macOS 27 a stop is counted and ignored;
+/// - only while **something else holds it**: the replay holds the writer
+///   weakly, as a synthesizer nobody holds delivers nothing more, so a path
+///   that lets go of its writer before the write's end is seen to lose the
+///   rest. At its end it lets go of the write's callbacks, as they may hold
+///   the writer in turn (the warm-up's does, to keep it alive).
 ///
 /// `@unchecked Sendable`, in this test file only: every variable is read and
 /// written only under `lock`, and the replay runs on the main queue.
@@ -328,7 +333,7 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
         }
         // The first segment comes after `start` returns, as the real
         // synthesizer's first buffer does.
-        DispatchQueue.main.async { self.deliverSegment(0) }
+        DispatchQueue.main.async { [weak self] in self?.deliverSegment(0) }
     }
 
     func stop() {
@@ -345,7 +350,7 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
             isHeld = false
             return deliveredSegments
         }
-        if let next { DispatchQueue.main.async { self.deliverSegment(next) } }
+        if let next { DispatchQueue.main.async { [weak self] in self?.deliverSegment(next) } }
     }
 
     // MARK: Replaying
@@ -358,7 +363,7 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
             return
         }
         guard index < segments.count else {
-            lock.withLock { isDone = true }
+            _ = endReplay()
             return
         }
         for event in segments[index] {
@@ -366,7 +371,7 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
         }
         lock.withLock { deliveredSegments = index + 1 }
         guard index + 1 < segments.count else {
-            lock.withLock { isDone = true }
+            _ = endReplay()
             return
         }
         let next = index + 1
@@ -374,21 +379,39 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
             lock.withLock { isHeld = true }
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + segmentGap) { self.deliverSegment(next) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + segmentGap) { [weak self] in self?.deliverSegment(next) }
     }
 
     /// On the main queue: the end of a write a stop ended.
     private func endWithCancel() {
-        let callback = lock.withLock { () -> (@Sendable () -> Void)? in
+        endReplay().onCancel?()
+    }
+
+    /// What `start` was given: the buffer callback, the finish, the cancel.
+    private typealias Callbacks = (
+        onBuffer: ((AVAudioBuffer) -> Void)?,
+        onFinish: (@Sendable () -> Void)?,
+        onCancel: (@Sendable () -> Void)?
+    )
+
+    /// On the main queue: the replay is over. The writer lets go of the
+    /// write's callbacks and gives them back, so that the caller can make a
+    /// last call, and so that they are released outside the lock: a callback
+    /// may hold this writer.
+    private func endReplay() -> Callbacks {
+        lock.withLock {
+            let callbacks: Callbacks = (onBuffer, onFinish, onCancel)
             isDone = true
-            return onCancel
+            onBuffer = nil
+            onFinish = nil
+            onCancel = nil
+            return callbacks
         }
-        callback?()
     }
 
     /// On the main queue: hand on one event through the callbacks.
     private func deliver(_ event: SpeechWriteTrace.Event) {
-        let callbacks = lock.withLock { () -> (((AVAudioBuffer) -> Void)?, (@Sendable () -> Void)?, (@Sendable () -> Void)?) in
+        let callbacks = lock.withLock { () -> Callbacks in
             if pthread_main_np() == 0 { allOnMainThread = false }
             return (onBuffer, onFinish, onCancel)
         }
@@ -396,19 +419,19 @@ final class ScriptedTraceWriter: SpeechBufferWriting, @unchecked Sendable {
         case .audio(let frames):
             if let buffer = try? Self.makeBuffer(frames: frames, sampleRate: trace.sampleRate) {
                 lock.withLock { deliveredFrames += frames }
-                callbacks.0?(buffer)
+                callbacks.onBuffer?(buffer)
             }
         case .emptyBuffer:
             if let buffer = try? Self.makeBuffer(frames: 0, sampleRate: trace.sampleRate) {
-                callbacks.0?(buffer)
+                callbacks.onBuffer?(buffer)
             }
         case .word(let location, let length):
             lock.withLock { wordCount += 1 }
             onWord?(NSRange(location: location, length: length))
         case .didFinish:
-            callbacks.1?()
+            callbacks.onFinish?()
         case .didCancel:
-            callbacks.2?()
+            callbacks.onCancel?()
         }
     }
 
