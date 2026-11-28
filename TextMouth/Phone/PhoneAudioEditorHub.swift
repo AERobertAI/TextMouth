@@ -407,7 +407,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
 
     /// Runs `action`, a command of the editor's screen, on the open editor:
     /// the Mac's command (`AudioEditorModel.perform`), but for Punch In
-    /// starting a take, which first holds the audio session for
+    /// starting a take. That first pauses a book that plays, since none may
+    /// play into a take, and one can have begun since the editor opened, from
+    /// the lock screen or a headset; then it holds the audio session for
     /// recording, so the microphones can be read. The hold is let go when
     /// the take ends or never begins, and never while the recorder is still
     /// starting (`releaseRecordingHold()`).
@@ -416,6 +418,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         guard action == .editorPunchIn, model.punchIn == nil, model.canPerform(action) else {
             return model.perform(action)
         }
+        pausePlayingBook()
         if !holdsRecording {
             holdsRecording = true
             beginRecordingHold()

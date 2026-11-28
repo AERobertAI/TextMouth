@@ -498,6 +498,29 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(model.duration, 4, accuracy: 0.000_1)
     }
 
+    /// Punch In pauses a book that plays before its take: one can have begun
+    /// since the editor opened, from the lock screen or a headset, and no
+    /// book may play into a take.
+    func testPunchInPausesABookThatPlays() async throws {
+        let harness = try await openRamp(seconds: 4)
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        XCTAssertEqual(world.pauses, 1, "the book is paused once as the editor opens")
+
+        world.hub.perform(.editorWhereAmI)
+        XCTAssertEqual(world.pauses, 1, "a command that records nothing paused the book")
+
+        world.hub.perform(.editorPunchIn)
+        XCTAssertEqual(world.pauses, 2, "a book could play into the take")
+        let recording = await eventually { harness.model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording)
+        // Stop Recording pauses nothing more.
+        world.hub.perform(.editorPunchIn)
+        let ended = await eventually { harness.model.punchIn == nil && !harness.model.isWorking }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(world.pauses, 2)
+    }
+
     // MARK: - The Player
 
     /// The phone's player asks the audio session before each play: allowed,
