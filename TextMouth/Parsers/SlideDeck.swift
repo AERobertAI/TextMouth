@@ -58,8 +58,9 @@ struct SlideParagraph: Equatable {
         case numbered
     }
 
-    /// The paragraph's words. White space is tidied by the writer, so a
-    /// reader may leave line breaks and runs of spaces as they are.
+    /// The paragraph's words. The readers tidy their white space
+    /// (`SlideBookWriter.tidied(_:)`), and the writer tidies it again, so a
+    /// reader that leaves line breaks and runs of spaces loses nothing.
     var text: String
     /// How deep the paragraph is indented, from 0: a list item's level.
     var level = 0

@@ -423,8 +423,9 @@ final class ODPContentReader: ODTXMLReader {
         // its table, or a group's shapes (as a PowerPoint slide's are).
         var produced = shape.paragraphs.map(SlideBlock.paragraph)
         if produced.isEmpty {
-            let description = shape.description.contains { !$0.isWhitespace } ? shape.description : shape.shortTitle
-            if description.contains(where: { !$0.isWhitespace }) { produced = [.picture(description: description)] }
+            let ownDescription = SlideBookWriter.tidied(shape.description)
+            let description = ownDescription.isEmpty ? SlideBookWriter.tidied(shape.shortTitle) : ownDescription
+            if !description.isEmpty { produced = [.picture(description: description)] }
         }
         for block in produced + shape.blocks { add(block) }
     }
@@ -453,7 +454,11 @@ final class ODPContentReader: ODTXMLReader {
     /// The innermost open paragraph ends: its words go to the open cell,
     /// or else to the open shape.
     private func endParagraph() {
-        guard let finished = paragraphs.popLast(), finished.text.contains(where: { !$0.isWhitespace }) else { return }
+        guard var finished = paragraphs.popLast() else { return }
+        // The words as they are read: runs of white space are one space
+        // each, and a paragraph of none is no paragraph.
+        finished.text = SlideBookWriter.tidied(finished.text)
+        guard !finished.text.isEmpty else { return }
         if let cell = cellText {
             // A cell's paragraphs are read as one run of words.
             cellText = cell.isEmpty ? finished.text : cell + " " + finished.text
