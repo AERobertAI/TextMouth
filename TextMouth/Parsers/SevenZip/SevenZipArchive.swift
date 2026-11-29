@@ -278,12 +278,14 @@ final class SevenZipFolderReader {
     }
 
     /// The names of methods this reader does not decode, for the refusal.
+    /// Each is the method's own name, the same in every language.
     private static let unreadMethods: [UInt64: String] = [
-        0x04_0109: "Deflate64", 0x04_0101: "Shrink", 0x04_0106: "Implode", 0x04F7_1101: "Zstandard", 0x04F7_1102: "Brotli",
-        0x04F7_1104: "LZ4", 0x04F7_1105: "LZ5", 0x04F7_1106: "Lizard", 0x05: "PowerPC BCJ", 0x0303_0205: "PowerPC BCJ",
-        0x06: "IA-64 BCJ", 0x0303_0401: "IA-64 BCJ", 0x08: "ARM Thumb BCJ", 0x0303_0701: "ARM Thumb BCJ", 0x09: "SPARC BCJ",
-        0x0303_0805: "SPARC BCJ", 0x0B: "RISC-V BCJ", 0x02_0302: "Swap2", 0x02_0304: "Swap4",
-    ] // l10n: no (methods' own names)
+        0x04_0109: "Deflate64", 0x04_0101: "Shrink", 0x04_0106: "Implode", // l10n: no
+        0x04F7_1101: "Zstandard", 0x04F7_1102: "Brotli", 0x04F7_1104: "LZ4", 0x04F7_1105: "LZ5", 0x04F7_1106: "Lizard", // l10n: no
+        0x05: "PowerPC BCJ", 0x0303_0205: "PowerPC BCJ", 0x06: "IA-64 BCJ", 0x0303_0401: "IA-64 BCJ", // l10n: no
+        0x08: "ARM Thumb BCJ", 0x0303_0701: "ARM Thumb BCJ", 0x09: "SPARC BCJ", 0x0303_0805: "SPARC BCJ", // l10n: no
+        0x0B: "RISC-V BCJ", 0x02_0302: "Swap2", 0x02_0304: "Swap4", // l10n: no
+    ]
 
     /// Chains the coders of `folder` over its packed streams.
     /// - Throws: `passwordRequired` for an encrypted folder with no

@@ -131,6 +131,8 @@ final class SevenZipDecoderTests: XCTestCase {
         // The sample's first chunk, its packed size raised by one: the
         // chunk's bytes then end one short of where the header says.
         var bytes = try SevenZipSamples.bytes("raw/x86-lzma2.bin")
+        XCTAssertGreaterThan(bytes.count, 5)
+        guard bytes.count > 5 else { return }
         XCTAssertEqual(bytes[0] & 0xE0, 0xE0)
         XCTAssertNotEqual(bytes[4], 0xFF)
         bytes[4] += 1

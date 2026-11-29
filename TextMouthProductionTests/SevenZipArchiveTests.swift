@@ -118,6 +118,8 @@ final class SevenZipArchiveTests: XCTestCase {
         assertThrows(.truncated, try SevenZipSamples.open(bytes: Array(bytes.dropLast(5))))
         // A changed byte in the signature header, and one in the header.
         var changed = bytes
+        XCTAssertGreaterThan(changed.count, 32)
+        guard changed.count > 32 else { return }
         changed[13] ^= 1
         assertThrows(.damaged(.signatureHeader), try SevenZipSamples.open(bytes: changed))
         changed = bytes
