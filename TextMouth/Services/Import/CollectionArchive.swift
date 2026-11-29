@@ -184,6 +184,10 @@ final class CollectionArchive {
             var typed = false
             let (archive, passwordGiven) = try openRAR(at: source, questions: questions, typed: &typed)
             guard RARStandIn.fits(archive, limit: standInLimit) else {
+                // An archive its extraction would refuse, past the budget or
+                // the disk's free space, is refused before it asks how it is
+                // to be imported, not after.
+                try ArchiveBudget().admit(ArchiveInspection(of: archive), extractingInto: ArchiveExtractionDirectory.defaultParent)
                 let handling = try handling(of: archive, named: source.lastPathComponent, questions: questions)
                 return Plan(work: .largeRAR(archive, handling), passwordWasTyped: typed)
             }

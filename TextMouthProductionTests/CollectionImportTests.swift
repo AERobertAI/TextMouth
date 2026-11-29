@@ -330,6 +330,22 @@ final class CollectionImportTests: XCTestCase {
         }
     }
 
+    func testALargeRARItsExtractionWouldRefuseIsRefusedBeforeItAsks() throws {
+        let url = try rar(twoBookMembers, named: "Too Many.rar", protected: false)
+        let questions = ScriptedCollectionQuestions(passwords: [], handling: .separateBooks)
+        // A budget of one entry: the extraction would refuse the archive's two.
+        var limits = ArchiveLimits.standard
+        limits.maximumEntries = 1
+        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(limits) {
+            try CollectionArchive(of: url, questions: questions, standInLimit: 64, isCancelled: { false })
+        }) {
+            XCTAssertEqual($0 as? ArchiveBudgetError, .tooManyEntries(count: 2, limit: 1, withNestedArchives: false))
+        }
+        // Never asked a question whose answer could not be kept.
+        XCTAssertTrue(questions.largeQuestions.isEmpty)
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
     func testALargeRARWithNoOneToAskImportsAsItsContentsSuggest() throws {
         let url = try rar(twoBookMembers, named: "Quiet Shelf.rar", protected: false)
         let collection = try CollectionArchive(of: url, questions: nil, standInLimit: 64, isCancelled: { false })
