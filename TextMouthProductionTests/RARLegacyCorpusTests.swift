@@ -153,7 +153,7 @@ final class RARLegacyCorpusTests: XCTestCase {
         for name in ["rar15-solid.rar", "rar250-solid.rar", "solid-rar300.rar", "ppmd-solid-rar300.rar"] {
             let members = try legacyRARMembers(name)
             XCTAssertTrue(members.dropFirst().allSatisfy(\.isSolid), name)
-            XCTAssertFalse(members[0].isSolid, name)
+            XCTAssertEqual(members.first?.isSolid, false, name)
             assertMatchRecords(RARLegacySamples.unpack(members), of: members, in: name)
         }
         let later = try XCTUnwrap(try legacyRARMembers("rar15-solid.rar").last)
@@ -189,8 +189,9 @@ final class RARLegacyCorpusTests: XCTestCase {
     func testAPPMdBlockThatDeclaresMoreMemoryThanTheLimitIsRefused() throws {
         // A block header by hand: the PPMd bit, "reset" with order 2, then
         // the memory in megabytes less one, then bytes for the decoder.
+        let rest = [UInt8](repeating: 0x5A, count: 32)
         var packed: [UInt8] = [0b1010_0001, 16]
-        packed += [UInt8](repeating: 0x5A, count: 32)
+        packed += rest
         let refusing = RARUnpacker(
             decoder: RAR29Decoder(ppmMemoryLimitMegabytes: 16), version: .v29, windowSize: 0, solidArchive: false
         )
@@ -203,7 +204,8 @@ final class RARLegacyCorpusTests: XCTestCase {
         // One megabyte less is within the limit: whatever the model then
         // makes of these bytes, which are no PPMd stream, it is not that
         // refusal.
-        packed[1] = 15
+        packed = [0b1010_0001, 15]
+        packed += rest
         let accepting = RARUnpacker(
             decoder: RAR29Decoder(ppmMemoryLimitMegabytes: 16), version: .v29, windowSize: 0, solidArchive: false
         )

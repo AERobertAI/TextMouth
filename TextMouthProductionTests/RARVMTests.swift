@@ -24,6 +24,12 @@ final class RARVMTests: XCTestCase {
         return machine
     }
 
+    /// A register's value, or nil for a number the machine has no
+    /// register for.
+    private func register(_ index: Int, of machine: RARVM) -> UInt32? {
+        machine.registers.indices.contains(index) ? machine.registers[index] : nil
+    }
+
     // MARK: - Reading a program
 
     func testAProgramReadsBackAsItsCommands() throws {
@@ -112,8 +118,8 @@ final class RARVMTests: XCTestCase {
             program.add(.dec, .register(1))
             program.add(.jnz, .immediate(Assembler.absolute(1)))
         }
-        XCTAssertEqual(machine.registers[0], 55)
-        XCTAssertEqual(machine.registers[1], 0)
+        XCTAssertEqual(register(0, of: machine), 55)
+        XCTAssertEqual(register(1, of: machine), 0)
     }
 
     func testByteModeChangesOneByteOfARegisterOrOfMemory() throws {
@@ -124,9 +130,9 @@ final class RARVMTests: XCTestCase {
             program.add(.add, byteMode: true, .registerIndirect(1), .immediate(0xF0))
             program.add(.mov, .register(2), .registerIndirect(1))
         }
-        XCTAssertEqual(machine.registers[0], 0x1234_5600, "the byte wraps without a carry into the rest")
+        XCTAssertEqual(register(0, of: machine), 0x1234_5600, "the byte wraps without a carry into the rest")
         XCTAssertEqual(Array(machine.memory[0..<4]), [0x10, 0x10, 0x30, 0x40])
-        XCTAssertEqual(machine.registers[2], 0x0040_3010, "a word read spans the bytes from the address up")
+        XCTAssertEqual(register(2, of: machine), 0x0040_3010, "a word read spans the bytes from the address up")
     }
 
     func testCallPushesItsReturnAndRetWithAnEmptyStackEndsTheProgram() throws {
@@ -139,9 +145,9 @@ final class RARVMTests: XCTestCase {
             program.add(.ret)
             program.add(.mov, .register(0), .immediate(1))
         }
-        XCTAssertEqual(machine.registers[0], 99)
-        XCTAssertEqual(machine.registers[1], 7)
-        XCTAssertEqual(machine.registers[7], UInt32(RARVM.memorySize), "the stack is empty again")
+        XCTAssertEqual(register(0, of: machine), 99)
+        XCTAssertEqual(register(1, of: machine), 7)
+        XCTAssertEqual(register(7, of: machine), UInt32(RARVM.memorySize), "the stack is empty again")
     }
 
     func testPushAndPopKeepEveryRegisterAndTheFlags() throws {
@@ -164,11 +170,11 @@ final class RARVMTests: XCTestCase {
             program.add(.mov, .register(3), .immediate(1))
             program.add(.ret)
         }
-        XCTAssertEqual(machine.registers[0], 11)
-        XCTAssertEqual(machine.registers[5], 55)
-        XCTAssertEqual(machine.registers[2], 0x1111)
-        XCTAssertEqual(machine.registers[3], 0, "the restored carry flag took the jump")
-        XCTAssertEqual(machine.registers[7], UInt32(RARVM.memorySize))
+        XCTAssertEqual(register(0, of: machine), 11)
+        XCTAssertEqual(register(5, of: machine), 55)
+        XCTAssertEqual(register(2, of: machine), 0x1111)
+        XCTAssertEqual(register(3, of: machine), 0, "the restored carry flag took the jump")
+        XCTAssertEqual(register(7, of: machine), UInt32(RARVM.memorySize))
     }
 
     func testShiftsMultiplyDivideAndTheCarryArithmetic() throws {
@@ -190,13 +196,13 @@ final class RARVMTests: XCTestCase {
             program.add(.movsx, .register(6), .register(5))
             program.add(.neg, .register(5))
         }
-        XCTAssertEqual(machine.registers[0], 2)
-        XCTAssertEqual(machine.registers[1], 11)
-        XCTAssertEqual(machine.registers[2], 0xFFFF_FFFC, "sar keeps the sign")
-        XCTAssertEqual(machine.registers[3], 0, "a shift past the width leaves nothing")
-        XCTAssertEqual(machine.registers[4], 142_857, "a division by zero is passed over")
-        XCTAssertEqual(machine.registers[6], 0xFFFF_FF80)
-        XCTAssertEqual(machine.registers[5], 0xFFFF_FF80)
+        XCTAssertEqual(register(0, of: machine), 2)
+        XCTAssertEqual(register(1, of: machine), 11)
+        XCTAssertEqual(register(2, of: machine), 0xFFFF_FFFC, "sar keeps the sign")
+        XCTAssertEqual(register(3, of: machine), 0, "a shift past the width leaves nothing")
+        XCTAssertEqual(register(4, of: machine), 142_857, "a division by zero is passed over")
+        XCTAssertEqual(register(6, of: machine), 0xFFFF_FF80)
+        XCTAssertEqual(register(5, of: machine), 0xFFFF_FF80)
     }
 
     // MARK: - Hostile programs
@@ -213,8 +219,8 @@ final class RARVMTests: XCTestCase {
             program.add(.push, .immediate(0x5566_7788))
             program.add(.mov, .register(2), .direct(0x3FFFE))
         }
-        XCTAssertEqual(machine.registers[1], 0xAABB_CCDD)
-        XCTAssertEqual(machine.registers[2], 0x5566_7788, "a push below address 0 wraps to the memory's top")
+        XCTAssertEqual(register(1, of: machine), 0xAABB_CCDD)
+        XCTAssertEqual(register(2, of: machine), 0x5566_7788, "a push below address 0 wraps to the memory's top")
         XCTAssertEqual(machine.memory.count, RARVM.memorySize + 4)
     }
 
@@ -241,7 +247,7 @@ final class RARVMTests: XCTestCase {
         let build: (inout Assembler) -> Void = { program in
             for _ in 0..<10 { program.add(.inc, .register(0)) }
         }
-        XCTAssertEqual(try run(commandLimit: 10, build).registers[0], 10)
+        XCTAssertEqual(register(0, of: try run(commandLimit: 10, build)), 10)
         XCTAssertThrowsError(try run(commandLimit: 9, build)) {
             XCTAssertEqual($0 as? RARError, .damaged(.vmProgram))
         }
@@ -253,6 +259,6 @@ final class RARVMTests: XCTestCase {
             program.add(.jmp, .immediate(Assembler.absolute(4_000_000)))
             program.add(.mov, .register(0), .immediate(2))
         }
-        XCTAssertEqual(machine.registers[0], 1)
+        XCTAssertEqual(register(0, of: machine), 1)
     }
 }
