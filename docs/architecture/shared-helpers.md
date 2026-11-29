@@ -100,7 +100,7 @@ An edit in the user's editor (TranscriptEditing.apply) and a cleanup (Transcript
 ## TranscriptAccuracy
 <!-- id: transcriptaccuracy; keys: word error rate, WER, read-aloud match; src: TextMouthProductionTests/TranscriptAccuracy.swift, TextMouth/Services/TranscriptEditAlignment.swift -->
 
-TranscriptAccuracy (TextMouthProductionTests/TranscriptAccuracy.swift, in the test target only since November 28, 2026): a transcript aligned word by word with the text that was read aloud:
+TranscriptAccuracy (TextMouthProductionTests/TranscriptAccuracy.swift, in the test target only): a transcript aligned word by word with the text that was read aloud:
 - its words compared as the edit alignment compares them (TranscriptEditAlignment.key(of:)), with every apostrophe read as one;
 - the differences sorted into the kinds of mistake a recognizer makes;
 - its confidence weighed against them;
