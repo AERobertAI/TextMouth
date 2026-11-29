@@ -174,6 +174,8 @@ final class RARArchive {
             }
             guard let needsNext else { break }
             guard volumes.count < limits.volumes else { throw RARError.tooLarge(.count) }
+            // Its headers are read: the volume is opened again for its data.
+            volume.releaseHandle()
             if let following = try provider.volume(at: volumes.count, oldNames: reader.usesOldVolumeNames) {
                 let (followingFormat, followingStart) = try Self.findSignature(in: following)
                 guard followingFormat == format else { throw RARError.damaged(.header) }
@@ -461,6 +463,8 @@ final class RARPackedPieces {
     /// The place in the block being read, and the bytes left in it.
     private var cursor: RARVolumeCursor?
     private var left: Int64 = 0
+    /// The index of the volume the cursor reads.
+    private var currentVolume: Int?
     /// Encrypted bytes short of a whole AES block, kept for the next piece.
     private var carried: [UInt8] = []
 
@@ -483,6 +487,9 @@ final class RARPackedPieces {
             let block = blocks[nextBlock]
             nextBlock += 1
             guard volumes.indices.contains(block.volume) else { throw RARError.damaged(.fileBlocks) }
+            // A member that goes on in the next volume is done with this one.
+            if let current = currentVolume, current != block.volume { volumes[current].releaseHandle() }
+            currentVolume = block.volume
             cursor = RARVolumeCursor(volume: volumes[block.volume], offset: block.offset)
             left = block.size
         }
