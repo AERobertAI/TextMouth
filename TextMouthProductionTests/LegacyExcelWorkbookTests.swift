@@ -519,7 +519,12 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     func testMergedBlocksPastTheSheetWritersLimitAreNotKept() throws {
         // A block is 8 bytes in the file and 32 in memory, and the sheet
         // writer keeps no more than its limit of them.
-        let blocks = (0..<5).map { (rows: $0 * 2...$0 * 2 + 1, columns: 0...1) }
+        // Five blocks of two rows and two columns, one under another.
+        var blocks: [(rows: ClosedRange<Int>, columns: ClosedRange<Int>)] = []
+        for block in 0..<5 {
+            let firstRow = block * 2
+            blocks.append((rows: firstRow...firstRow + 1, columns: 0...1))
+        }
         let file = builder(cells: [(0, 0, .number(1))], mergedRanges: blocks).file()
         var limits = SheetLimits()
         limits.mergedRanges = 2
