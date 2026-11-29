@@ -93,8 +93,7 @@ struct FeedNetwork: Sendable {
 
     /// "TextMouth/<version>", naming the app to the servers it asks.
     private static func makeUserAgent() -> String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
-        return "TextMouth/\(version) (Macintosh; podcast and article reader)" // l10n: no (the HTTP user agent, which servers read)
+        return "TextMouth/\(BuildIdentity.current.version) (Macintosh; podcast and article reader)" // l10n: no (the HTTP user agent, which servers read)
     }
 
     /// A GET request for `url` as this network sends it: TextMouth's
