@@ -1,0 +1,79 @@
+# Imports: RAR archives
+<!-- id: imports-rar; keys: FMT58, RAR, .rar, .cbr, comic, rardecode, rars; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Services/Import/RARStandIn.swift -->
+
+Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
+TextMouth reads RAR archives and .cbr comics, with passwords, on the Mac and on the iPhone, in Swift of its own (FMT58).
+It is ported from other authors' readers (see [Third-party code](../../developer/third-party-code.md)), and no RAR program is run.
+Its tests are in [Tests of the RAR reader](../../developer/testing-rar.md).
+
+## The decode seam and the versions
+<!-- id: rar-decode-seam; keys: RARBitReader, RARHuffman, RARWindow, RARUnpacker, unpack version, RAR 2.9, solid; src: TextMouth/Parsers/RAR/RARBitReader.swift, TextMouth/Parsers/RAR/RARHuffman.swift, TextMouth/Parsers/RAR/RARWindow.swift, TextMouth/Parsers/RAR/RARDecoder.swift, TextMouth/Parsers/RAR/RARUnpacker.swift, TextMouth/Parsers/RAR/RAR5Decoder.swift, TextMouth/Parsers/RAR/Legacy/RAR15Decoder.swift, TextMouth/Parsers/RAR/Legacy/RAR20Decoder.swift, TextMouth/Parsers/RAR/Legacy/RAR29Decoder.swift -->
+
+Every version's decoder is built on the same five types:
+- `RARBitReader` reads bits for every decoder, with or without a bit limit (the limit is RAR 5's block end);
+- `RARHuffman` builds a canonical table from code lengths, and a table made from hostile lengths still reads without trapping;
+- `RARWindow` is the sliding dictionary and the queue of filters over its output;
+- `RARDecoder` is the protocol one version's decoder meets, and `RARDecoderVersion` names the version a member's header asks for;
+- `RARUnpacker` drives one decoder over one window and passes the bytes on in order.
+
+One unpacker serves one solid run: the tables and the dictionary carry from a member to the next, so a solid member is decoded to its end even when it is skipped.
+The decoders are `RAR15Decoder` (RAR 1.5), `RAR20Decoder` (2.0 and 2.6, with its sound mode), `RAR29Decoder` (RAR 3 and 4, with PPMd and the virtual machine), and `RAR5Decoder` (RAR 5 and 7).
+Unpack version 36 is refused, as rardecode refuses it.
+A copy cut at the window's end is finished after the wrap, and when a member ends inside its last match the next solid member reads the overrun from the window.
+
+## PPMd, the virtual machine, and filters
+<!-- id: rar-ppmd-vm-filters; keys: PPMd, RARVM, RAR3Filter, RARVMBudget, command limit, E8, delta, ARM; src: TextMouth/Parsers/RAR/Legacy/RARPPMdModel.swift, TextMouth/Parsers/RAR/Legacy/RARPPMdAllocator.swift, TextMouth/Parsers/RAR/Legacy/RARVM.swift, TextMouth/Parsers/RAR/Legacy/RAR3Filter.swift, TextMouth/Parsers/RAR/Legacy/RAR29Decoder.swift, TextMouth/Parsers/RAR/RARDecoder.swift -->
+
+- RAR 3 and 4's text compression is PPMd variant H (`RARPPMdModel`, with its own allocator).
+- RAR 3 and 4 filters are programs for a virtual machine.
+  The six standard programs (E8, E8E9, Itanium, delta, RGB, audio) run as Swift (`RAR3Filter`), and any other program runs in `RARVM`, which bounds memory and commands.
+- Caps against hostile archives:
+  - one run of a program may execute 25,000,000 commands (`RARVM.commandLimit`);
+  - `RARVMBudget` bounds all of a member's runs together: that limit or 512 commands for each byte the member unpacks, whichever is more, since a stream may queue thousands of runs;
+  - the programs a stream holds come to at most 256 KB of code (`RAR29Decoder.maxHeldProgramCode`, past which `tooLarge(.filters)`), and 1,024 programs;
+  - at most `maxQueuedFilters` filters wait in the window.
+- RAR 5 and 7 filters (delta, E8, E8E9, ARM) are Swift too; the ones more than one version uses are in `RARDecoder.swift`.
+- A damaged filter is `damaged(.filter)`, never the member's end.
+
+## Container, passwords, and volumes
+<!-- id: rar-container-crypto-volumes; keys: RARKeys, RARVolume, RARPackedInput, BLAKE2sp, CRC32, .r00, encrypted headers, key budget; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Parsers/RAR/RARHeaders4.swift, TextMouth/Parsers/RAR/RARHeaders5.swift, TextMouth/Parsers/RAR/RARMember.swift, TextMouth/Parsers/RAR/RARCrypto.swift, TextMouth/Parsers/RAR/RARChecksum.swift, TextMouth/Parsers/RAR/RARVolume.swift, TextMouth/Parsers/RAR/RARVolumeNames.swift, TextMouth/Parsers/RAR/RARError.swift -->
+
+- `RARArchive` finds the signature (a self-extracting archive has it behind a program), walks the headers of RAR 1.5 to 4 (`RARHeaders4`) and RAR 5 (`RARHeaders5`), and joins a member's pieces across volumes.
+  A member is checked against its CRC32 or BLAKE2sp.
+- Volumes are named `.part1.rar`, `.part01.rar`, or `.rar` with `.r00`, `.r01` (`RARVolumeNames`), and volumes chosen together are one archive.
+  A volume's file is open only while it is read, so a thousand volumes hold no thousand files.
+  A missing volume is `missingVolume`.
+- A RAR 5 member's packed bytes stream from its volumes through `RARPackedInput`, so a large member is never held whole.
+  RAR 1.5 to 4 decoders read their member whole, so its packed size counts against the memory limit (below).
+- Passwords: AES keys come from `RARKeys`, for RAR 3 and 4 and for RAR 5, with headers encrypted or only files.
+  A password is cut to 128 characters.
+  One archive's keys may cost at most `2^26` hash rounds in all (`standardRoundBudget`), so an archive that names a new salt for each of 100,000 members is refused with `tooLarge(.keyDerivations)` and does not hash for hours.
+  Derived keys are wiped when the archive's keys are freed, a courtesy and not a guarantee.
+- RAR 5 holds a password check value, so a wrong password is `wrongPassword`; RAR 3 and 4 hold none, so a failed checksum is `wrongPasswordOrDamaged`.
+
+## Limits
+<!-- id: rar-limits; keys: RARLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Parsers/RAR/RARHeaders5.swift, TextMouth/Parsers/RAR/RAR5Decoder.swift -->
+
+- `RARLimits.standard`: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
+  A member that asks for a bigger window is `tooLarge(.dictionary)`.
+  The window also bounds the packed bytes a decoder that reads its member whole may hold.
+- RAR 7 is RAR 5's format with a bigger dictionary: the container reads, and `RAR5Decoder` has RAR 7's distance symbols.
+  That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
+
+## In the app: the stand-in
+<!-- id: rar-stand-in; keys: RARStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
+
+No reader of a ZIP needed code of its own: `RARStandIn` writes a plain ZIP of the RAR archive's files and folders, stored and not compressed, and every ZIP reader (a comic's, a batch import's) reads that.
+- `UnlockedSources.openArchive` gives a ZIP reader the stand-in of any file that starts with a RAR signature, whatever its name; `.cbr` is `BookFormat.comic`, and a `.rar` is imported as a ZIP of the same files is (`RARStandIn.Batch`).
+- Each file is checked against the archive's CRC32 or BLAKE2sp as it is written.
+  A file that fails, or does not unpack, becomes an empty entry with a checksum no empty file has, so each reader refuses it in its own words and none of it is shown.
+  What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive in one of six sentences (`RARWording`, translated into every language).
+- The stand-in holds at most `0xFFFF0000` bytes and `0xFFFF` entries, since it has no ZIP64.
+  Links are left out.
+- The library's file stays the RAR archive, so a protected one stays protected on disk and its checksum is the one the library knows.
+- A plain archive's stand-in is a temporary file, kept for 60 seconds after its last use and only one at a time (`RecentStandIn`, told apart by path, file number, size, and date), so a comic's names and then its pages unpack it once.
+  A protected archive's stand-in is made in memory, as a protected ZIP's is.
+- The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.
+- A RAR archive found inside a ZIP batch is unpacked as a ZIP inside is.
+
+See [Password-protected books](protected-books.md) for the unlock panel, and [Imports](imports.md) for the batch and its limits.

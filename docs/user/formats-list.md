@@ -32,7 +32,8 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
 - SSML (.ssml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.
-- Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; .cbr is not read; iPhone: yes; Tested with made samples.
+- Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; iPhone: yes; Tested with made samples.
+- Comic book archive (.cbr, a RAR archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
 
 ## Web pages
 <!-- id: formats-list-web-pages; keys: HTML, XHTML, Safari web archive, webarchive; src: TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift -->
@@ -184,7 +185,7 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 
 - A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
-- For WordPerfect, Compiled HTML Help, DjVu, XPS, and RAR comic and archive files, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
+- For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml file that is not a DTBook, Word 2003 XML, or a PEF file; and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.

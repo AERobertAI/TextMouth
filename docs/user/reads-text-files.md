@@ -16,7 +16,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A TIFF of several pages gives a chapter for each page that has text.
 - A comic book archive (.cbz, a ZIP of pictures) is read the same way, a chapter for each page, in the natural order of the file names ("page2" before "page10").
   Its ComicInfo.xml, when it has one, gives the title (or the series and number), the writer, which pages to leave out as deleted, the titles of cover pages, and bookmarks.
-  A .cbr, which is a RAR archive, is not read.
+  A .cbr, which is a RAR archive, is read the same way, and asks for its password when it has one, as a RAR archive of books does (see RAR archives, below).
 - Text recognition reads the words on a page from top to bottom and left to right.
   It knows nothing of a comic's panels or speech balloons, so the words of a page of panels may come in another order than the story's.
 - Every picture, TIFF page, and archive picture is a page of the book.
@@ -27,6 +27,22 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A comic book archive reads each page from the archive without unpacking it, and refuses a page file of more than 64 MB.
 - Pictures among other files in a ZIP of books, in an audiobook's tracks, or in a DAISY archive are not books, and a ZIP holding only pictures imports nothing: rename it to .cbz to read it as a comic.
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
+
+## RAR archives
+<!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
+
+TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
+  RAR 7 archives use RAR 5's format, but none has been tested yet.
+- A .rar is imported as a ZIP of the same files is: each book in it is added, and the Library window's alert says what was found.
+  A .cbr is read as a .cbz is, a chapter for each page.
+- An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
+  When one is missing, TextMouth tells you to keep the parts in one folder and import the first.
+- An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
+  A RAR 3 or 4 archive cannot tell a wrong password from damage, and says "Wrong password, or the archive is damaged."
+  One that holds several books is refused in a batch with "The RAR archive is protected by a password."
+- A file inside that is damaged is left out, and the archive's other books import.
+  An archive that is damaged, cut short, or too large is refused in a sentence of its own, such as "The RAR archive is damaged or incomplete."
+- A RAR 7 archive packed with a very large dictionary is too large to open: the limit is 1 GB on the Mac and 256 MB on the iPhone.
 
 ## HTML, Markdown, and plain text files
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->

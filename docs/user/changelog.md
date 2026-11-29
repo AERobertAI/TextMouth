@@ -19,6 +19,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A presentation or workbook saved with a password is added locked, as a Word document is.
 - See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
+### RAR archives and .cbr comics
+- TextMouth reads RAR archives (.rar) and .cbr comics, with their passwords.
+  A .cbr is read as a .cbz is, a chapter for each page, and a .rar of books is imported as a ZIP of them is.
+  Before this both were refused with advice to repack them.
+- An archive in several volumes opens from its first volume, with the others beside it.
+- A RAR archive with a password is added locked and asks for it when opened.
+- See [Pictures of pages and comic book archives](reads-text-files.md).
+
 ### Recording and editing audio on the iPhone
 - The iPhone records into a new audiobook: Add to Library, New Recording….
   Microphone lists what iOS offers, a headset that records only in call quality says so, and Level is a button that says the level when pressed.
