@@ -142,3 +142,63 @@ A change applies to the originals already kept too.
 
 Originals whose time is up are deleted when TextMouth starts and after each recording or edit is saved, and nothing is downloaded to do it.
 In a library in the cloud, an original syncs with its book.
+
+## On the iPhone
+<!-- id: new-recording-iphone; keys: iPhone recording, New Recording screen, Add to Library, magic tap, FR53; src: TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->
+
+The iPhone records into the same kind of audiobook as the Mac, in the Mac's words.
+The Library's Add to Library button opens a sheet whose New Recording… row opens the New Recording screen over the Library, saving into the folder the Library showed unless Save in says otherwise.
+One screen is open at a time, the screen stays awake while it is open, and every book playing is paused first, as on the Mac, with the same sentence.
+VoiceOver starts on Microphone, or, when recordings were left behind, on the first of them.
+Its order is the heading New Recording, Close, the recordings left behind under their own heading when there are any, Microphone, Title, Save in, Record, Stop, Add Marker, the elapsed time, the level, the sentence saying what is happening, and, once saved, Open in Reader.
+The two-finger double tap, VoiceOver's magic tap, does what the first button does: Record, then Pause, then Resume.
+
+### Microphone and permission
+<!-- id: new-recording-iphone-microphone; keys: AirPods, call quality, Bluetooth, hands-free, wired headset, USB microphone, Open Privacy Settings, Settings app; src: TextMouth/Phone/PhoneRecordingInputs.swift, TextMouth/Phone/PhoneRecordingInputCatalog.swift, TextMouth/Services/AudioInputPermission.swift, TextMouth/Views/Recording/RecordingWording.swift -->
+
+Microphone opens a list of the microphones iOS offers, under iOS's own names, as in "iPhone Microphone" or "AirPods Pro", and following them as they connect and disconnect; TextMouth remembers the choice, which the audio editor's punch-in uses too.
+A Bluetooth headset that can record only in the narrow sound of a phone call says so, as in "AirPods Pro, call quality"; headsets that offer high-quality recording, recent AirPods, are named plainly.
+The choice can't change while a recording is under way.
+The first recording asks iOS's permission to use the microphone, once.
+After a no, the screen says where to turn it on, Settings, Privacy & Security, Microphone, and Open Privacy Settings opens TextMouth's page in Settings.
+A profile or Screen Time that forbids the microphone says so instead.
+
+### Level, time, and markers
+<!-- id: new-recording-iphone-level-markers; keys: Add Marker, Marker 1, chapters, level button, Announce level; src: TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/RecordingTake.swift -->
+
+Nothing speaks by itself while recording, and the screen has no Announce level setting.
+The elapsed time is read when you move to it, and Level is a button whose value is the level, as in "minus 12 decibels, good"; pressing it says the level as it is then.
+Add Marker, while recording or paused, marks the moment and says "Marker 2 at 1 minute, 4 seconds."
+Saving makes each marker a chapter of the audiobook named "Marker 1", "Marker 2", and so on, and the sound before the first begins a chapter named for the book's title.
+A marker at the very start or at the end marks nothing, and a recording with no marker has no chapters.
+The Mac's window has no Add Marker.
+
+### Calls and interruptions
+<!-- id: new-recording-iphone-interruptions; keys: phone call, Siri, AirPods case, headphones plugged in, media services reset, Resume, pause for system; src: TextMouth/Phone/PhoneRecordingEventPolicy.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
+
+A call never ends a recording: it pauses it and keeps everything recorded, and it resumes only when you press Resume.
+- A call, Siri, or another app taking the microphone pauses the recording; when that ends, the screen says "A call or another app interrupted the recording", that it is paused, and how much is kept, "12 minutes, 4 seconds".
+  If Resume can't start the microphone yet, the screen says "The recording can't continue yet", that a call or another app is using the microphone, and that it stays paused; Resume can be pressed again.
+- The microphone going away, as AirPods put back in their case do, pauses and keeps the recording, and the screen says so at once, as in "AirPods Pro was disconnected, so the recording is paused with 12 minutes, 4 seconds kept", and that Resume continues with another microphone.
+  Resume goes on with the same microphone if it is back, and otherwise with the one iOS gives.
+- Plugging in or removing headphones, with the microphone still there, changes nothing; the recording starts the microphone again if iOS stopped it.
+- If iOS resets its audio services under a recording, the recording is paused and kept, and the screen says so at once.
+While paused, the microphone is not listened to.
+A recording that takes the microphone at another sample rate, as AirPods do, is converted, so one recording holds both.
+
+### Saving, free space, and recovery
+<!-- id: new-recording-iphone-saving-recovery; keys: 200 MB, low disk, force quit, left behind, Save as Audiobook, Discard, Actions rotor, background save; src: TextMouth/Services/AudioEngineRecordingBackend.swift, TextMouth/Services/RecordingTake.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift -->
+
+Stop saves as on the Mac, in the chosen folder, and Open in Reader opens the book; leaving the app or locking the phone meanwhile doesn't stop the save.
+The iPhone stops a recording on its own, keeping and saving what it has, when less than 200 megabytes is free on the phone, where the Mac's limit is 512; an hour of recording takes about 350 megabytes while it is made and about 28 once encoded.
+A recording that iOS cut off, by ending the app, a crash, or a force quit, stays in the Recordings folder with its markers.
+The next launch opens the New Recording screen once, on Recovered recordings, each one element named for when it was recorded and how long it lasts, as on the Mac.
+Pressing one saves it as an audiobook with its markers as chapters; Discard is in its Actions rotor, and a swipe.
+One with no sound can only be discarded, and pressing it does that.
+The recordings are listed again whenever the screen opens, until each is saved or discarded.
+
+### Closing the screen
+<!-- id: new-recording-iphone-closing; keys: Close, swipe down, Stop and Save, unsaved recording; src: TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift, TextMouth/Views/Recording/RecordingCloseQuestion.swift -->
+
+Close asks the Mac's questions while a recording is under way ("Stop and save the recording?") or waiting unsaved ("Save the recording?"), and the screen can't be swiped away then; otherwise Close takes it away.
+Close is dimmed while a recording is starting or being saved.
