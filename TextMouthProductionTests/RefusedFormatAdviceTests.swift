@@ -24,8 +24,9 @@ final class RefusedFormatAdviceTests: XCTestCase {
         XCTAssertEqual(RefusedFormatAdvice.advice(forExtension: "WPD"), RefusedFormatAdvice.wordPerfect)
         XCTAssertEqual(RefusedFormatAdvice.advice(forExtension: ".Wpd"), RefusedFormatAdvice.wordPerfect)
         // The three formats TextMouth reads since November 28, 2026 are no
-        // longer refused, nor are RAR archives and the comics in them (FMT58).
-        for read in ["pages", "key", "numbers", "cbr", "rar"] {
+        // longer refused, nor are RAR archives and the comics in them (FMT58),
+        // nor 7z archives and theirs (FMT60).
+        for read in ["pages", "key", "numbers", "cbr", "rar", "cb7", "7z"] {
             XCTAssertNil(RefusedFormatAdvice.advice(forExtension: read), read)
         }
         // Their sentences are kept, word for word, for a document that cannot be read.
