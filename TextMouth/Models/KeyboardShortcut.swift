@@ -703,12 +703,6 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
         windowKinds.contains(kind)
     }
 
-    /// Whether this scope and `other` share a kind of window, where a key
-    /// held in both would mean two things.
-    func overlaps(_ other: ShortcutScope) -> Bool {
-        !windowKinds.isDisjoint(with: other.windowKinds)
-    }
-
     /// The kinds of window where `action`'s keys act while it works in this
     /// scope: those whose key presses the scope's shortcuts match
     /// (`windowKinds`), and, for an action whose key is a key equivalent
@@ -1399,13 +1393,11 @@ extension KeyBinding {
     /// Enter, and the punctuation marks.
     static let keyNames: [KeyName] = codeNamedKeys + functionKeys + [keypadEnter] + punctuationMarks
 
-    /// The special keys' names, spelled as `from(event:)` records them. Any
-    /// other key is a character.
-    static let namedKeys = codeNamedKeys.map(\.key)
-
     /// The keys matched by their key codes, as `from(event:)` records them,
-    /// each shown as macOS's menus show it.
-    private static let codeNamedKeys: [KeyName] = [
+    /// each shown as macOS's menus show it. Their `key`s are the special
+    /// keys' names, spelled as `from(event:)` records them; any other key is
+    /// a character.
+    static let codeNamedKeys: [KeyName] = [
         KeyName(key: "space", englishWords: "Space", symbol: nil, configName: "space", keyCode: 49), // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         KeyName(key: "tab", englishWords: "Tab", symbol: "\u{21E5}", configName: "tab", keyCode: 48), // ⇥ // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         KeyName(key: "return", englishWords: "Return", symbol: "\u{21A9}", configName: "return", keyCode: 36), // ↩ // l10n: no (English id of the key's name: `KeyName.words` is spoken)

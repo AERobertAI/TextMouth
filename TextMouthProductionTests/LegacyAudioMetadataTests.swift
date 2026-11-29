@@ -195,3 +195,9 @@ final class LegacyAudioMetadataTests: XCTestCase {
         )
     }
 }
+
+extension BookFormat {
+    /// Whether this format exposes format-specific fields in the rich metadata editor.
+    /// Other document formats only support the shared title and author fields.
+    var usesRichMetadataEditor: Bool { self == .epub || isAudio }
+}

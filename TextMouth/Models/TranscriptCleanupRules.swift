@@ -8,7 +8,7 @@ import Foundation
 /// (`TranscriptCleanup`).
 ///
 /// TextMouth's own rules come from measuring the recognizer on speech whose
-/// text was known (`TranscriptAccuracy`,
+/// text was known (`TranscriptAccuracy`, in the tests,
 /// TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md); the user can add their own,
 /// such as the names in a series the recognizer always spells wrong.
 struct TranscriptCleanupRule: Equatable, Sendable {

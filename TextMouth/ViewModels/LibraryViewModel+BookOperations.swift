@@ -917,18 +917,6 @@ extension LibraryViewModel {
         }
     }
 
-    func updateWordCounts(bookID: UUID, wordCount: Int, charCount: Int) {
-        library.updateWordCounts(bookID: bookID, wordCount: wordCount, charCount: charCount)
-        save()
-        if let book = library.books.first(where: { $0.id == bookID }) {
-            LibraryPersistenceService.saveBookInfo(for: book)
-        }
-    }
-
-    func updateAudioDuration(bookID: UUID, duration: TimeInterval) {
-        updateBook(id: bookID) { $0.audioDuration = duration }
-    }
-
     /// Publish only the compact analysis summary to the main-actor library.
     /// The full chapter/heading index is encoded on the package persistence queue.
     /// The row takes the analysis fields alone, through the same helper that

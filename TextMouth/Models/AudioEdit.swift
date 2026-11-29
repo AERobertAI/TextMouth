@@ -87,17 +87,6 @@ enum AudioEdit: Hashable, Sendable {
     /// by `decibels`.
     case gain(decibels: Double, range: AudioTimeRange?)
 
-    /// Whether the edit changes the sound itself rather than only the
-    /// chapter markers laid over it.
-    var changesAudio: Bool {
-        switch self {
-        case .setChapter, .removeChapter:
-            return false
-        case .trimStart, .trimEnd, .cut, .move, .insertSilence, .replace, .insert, .filter, .gain:
-            return true
-        }
-    }
-
     /// The take a punch-in or an insertion uses, or nil for every other
     /// edit: what keeps a take in the package
     /// (`AudioEditHistoryStore.removeUnusedTakes`).

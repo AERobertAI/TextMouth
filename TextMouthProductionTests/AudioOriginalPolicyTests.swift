@@ -618,3 +618,15 @@ private final class SweepOutcome: Sendable {
         stored.withLock { $0 = result }
     }
 }
+
+extension AudioOriginalPolicy {
+    /// Saves `policy` as the global policy in `store`. Choosing keep or
+    /// delete leaves the number of days as it was, for when the user
+    /// chooses to delete after some days again. Only tests save it whole.
+    static func saveGlobal(_ policy: AudioOriginalPolicy, in store: UserDefaults) {
+        choicePreference.write(policy.choice, to: store)
+        if case .deleteAfter(let days) = policy {
+            daysPreference.write(days, to: store)
+        }
+    }
+}

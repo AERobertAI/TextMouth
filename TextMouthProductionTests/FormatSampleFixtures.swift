@@ -55,7 +55,7 @@ extension XCTestCase {
     /// Every chapter's text of `content`, joined by blank lines, for a
     /// test that looks for words wherever they fall.
     func allText(of content: DocumentContent) -> String {
-        content.chapters.map(\.text).joined(separator: "\n\n")
+        content.allText
     }
 
     /// The document type the app's own Info.plist
@@ -163,5 +163,13 @@ extension XCTestCase {
         </manifest:file-entry>
         </manifest:manifest>
         """
+    }
+}
+
+extension DocumentContent {
+    /// Every chapter's text, joined by blank lines, for a test that looks
+    /// for words wherever they fall. Only tests read it, so it is theirs.
+    var allText: String {
+        chapters.map(\.text).joined(separator: "\n\n")
     }
 }

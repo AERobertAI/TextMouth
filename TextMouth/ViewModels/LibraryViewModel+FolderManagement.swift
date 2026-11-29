@@ -348,13 +348,6 @@ extension LibraryViewModel {
         })
     }
 
-    /// Explains a refused folder edit with a message that names the folders
-    /// involved. An unchanged request stays a silent no-op, matching the
-    /// sheets, which simply disable their buttons for it.
-    func presentFolderConflict(_ conflict: FolderOperationConflict, context: String) {
-        presentFailure(of: Self.outcome(refusing: conflict, context: context))
-    }
-
     /// The outcome of a folder edit the library refused: a failure whose
     /// message names the folders involved, or a silent success for an edit
     /// that would leave the folder exactly as it is, which has nothing to
