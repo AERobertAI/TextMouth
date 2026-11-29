@@ -501,10 +501,7 @@ private struct PPTShapeReader {
                 // properties read here. Data that runs past the record ends the table.
                 guard value <= record.nextOffset - dataOffset else { break }
                 if identifier & 0x3FFF == Self.descriptionProperty {
-                    var units: [UInt16] = []
-                    for position in 0..<value / 2 {
-                        units.append(UInt16(bytes.bytes[dataOffset + position * 2]) | UInt16(bytes.bytes[dataOffset + position * 2 + 1]) << 8)
-                    }
+                    let units = (try? bytes.utf16Units(at: dataOffset, count: value / 2)) ?? []
                     text = String(decoding: units.filter { $0 != 0 }, as: UTF16.self)
                 }
                 dataOffset += value

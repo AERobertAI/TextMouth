@@ -70,13 +70,8 @@ enum PPTTextRecords {
                 if record.length >= 4, let type = try? bytes.u32(record.dataOffset) { text.typeNumber = type }
                 texts.append(text)
             case PPTRecordType.textCharsAtom where !texts.isEmpty:
-                var units: [UInt16] = []
-                units.reserveCapacity(record.length / 2)
-                for index in 0..<record.length / 2 {
-                    let offset = record.dataOffset + index * 2
-                    units.append(UInt16(bytes.bytes[offset]) | UInt16(bytes.bytes[offset + 1]) << 8)
-                }
-                texts[texts.count - 1].units = units
+                // The record lies inside the stream, so its characters do.
+                texts[texts.count - 1].units = (try? bytes.utf16Units(at: record.dataOffset, count: record.length / 2)) ?? []
             case PPTRecordType.textBytesAtom where !texts.isEmpty:
                 texts[texts.count - 1].units = bytes.bytes[record.dataRange].map { UInt16($0) }
             case PPTRecordType.styleTextPropAtom where !texts.isEmpty:

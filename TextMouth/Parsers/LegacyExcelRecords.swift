@@ -206,9 +206,11 @@ struct BIFFContinuedData {
             }
             let width = isWide ? 2 : 1
             let step = min(left, leftInSegment / width)
-            for index in 0..<step {
-                let offset = position + index * width
-                units.append(isWide ? UInt16(bytes.bytes[offset]) | UInt16(bytes.bytes[offset + 1]) << 8 : UInt16(bytes.bytes[offset]))
+            if isWide {
+                units += try bytes.utf16Units(at: position, count: step)
+            } else {
+                // One byte a character: the low byte of its code unit.
+                units += bytes.bytes[position..<position + step].map { UInt16($0) }
             }
             position += step * width
             left -= step
