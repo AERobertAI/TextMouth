@@ -8,6 +8,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Models/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
 
 - Pages, which the Page navigation unit and Go to Page… move by (see [Reader windows](reader-pages.md)), are numbered as each format numbers them.
+- A slide is a page, numbered by its place in the deck with hidden slides counted; a Pages, Numbers, spreadsheet, or CSV book has no pages (see [Slides, sheets, and iWork documents](reads-slides-and-sheets.md)).
 - A book already in your library gains pages when its text is read again (see [Where TextMouth keeps your library](book-packages.md)).
 
 ### Pages in EPUB books
@@ -150,6 +151,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## The 64 MB limit
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
 
+- A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
 - A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
 - For a Kindle book the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
@@ -167,4 +169,6 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
+  - "Presentation" for a PowerPoint or OpenDocument deck, "Spreadsheet" for an Excel or OpenDocument workbook, and "CSV" for a .csv or .tsv.
+  - "Pages Document", "Keynote Presentation", and "Numbers Spreadsheet" for those files.
 - A Word template or macro document says "Word Document", and a DTBook says "DAISY".

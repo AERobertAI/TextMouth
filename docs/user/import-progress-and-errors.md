@@ -56,6 +56,7 @@ How books are added is in [Adding books](adding-books.md).
 - A kind with advice adds its sentence once, after the ones that name the files.
   A single refused file gets the same sentence after "Unsupported file format".
   A folder named like a refused kind, such as an old Pages package, gets it too.
+  - Pages, Keynote, and Numbers files that can be read are imported; the advice below follows only those that cannot be.
   - Pages: "Export Pages documents from Pages as Word documents or EPUB books, then import those."
   - Keynote and Numbers: "Export Keynote presentations from Keynote as PDF files, then import those." and "Export Numbers spreadsheets from Numbers as PDF files, then import those."
   - WordPerfect (.wpd, .wp): "Save WordPerfect documents as Word or HTML files in a program that reads them, such as LibreOffice, then import those."

@@ -10,7 +10,7 @@ A book whose own file has a password opens through the person's password, from m
 - Opens: a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries, a PDF with a user password, and a Word document saved with a password (Standard or Agile encryption).
 - Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, 7z, and RAR; and a ZIP of many books that is itself protected (`EncryptedArchiveError`, which names the files it could not read).
 - Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
-- Excel and PowerPoint are not read by TextMouth, so their passwords do not apply.
+- A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
 
 ## Finding a protected book

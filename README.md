@@ -17,6 +17,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [DAISY and braille books](docs/user/reads-daisy-and-braille.md): DAISY, XML, BRF, BRL, PEF, and BARD braille.
   - [Text, HTML, and PDF files](docs/user/reads-text-files.md): encodings, web archives, and SSML.
   - [Pages, tables, and limits](docs/user/reads-pages-and-limits.md): page numbering, and the 64 MB limit.
+  - [Slides, sheets, and iWork documents](docs/user/reads-slides-and-sheets.md): PowerPoint, Excel, CSV, Pages, Keynote.
   - [Audiobooks](docs/user/reads-audiobooks.md): audio formats, conversion, playlists, and ZIPs of tracks.
   - [Transcripts, feeds, and packages](docs/user/reads-transcripts-and-feeds.md): transcribing, subscribing, and TextMouth packages.
 - [The audiobook manifest](docs/user/audiobook-manifest.md): manifest.json, and Edit Manifest.
@@ -85,6 +86,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Reusable test tools](docs/developer/testing-tools.md): the `Scripts/test/` tools.
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
+  - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.
