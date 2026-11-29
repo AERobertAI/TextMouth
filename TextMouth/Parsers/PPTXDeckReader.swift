@@ -411,11 +411,8 @@ final class PPTXSlideReader: PPTXXMLReader {
     private var paragraph: ReadParagraph?
     /// Whether a text run's own text is open (`a:t`, or a formula's `m:t`).
     private var inText = false
-    /// The rows of the table open, the cells of its open row, and the words
-    /// of its open cell.
-    private var tableRows: [[String]]?
-    private var rowCells: [String]?
-    private var cellText: String?
+    /// The table open, its open row, and its open cell.
+    private var table = SlideTableAccumulator()
 
     /// Prepares to read `data`, the part at `file`, as `mode` says.
     init(data: Data, file: String, mode: Mode, budget: SlideReadingBudget) {
@@ -467,15 +464,15 @@ final class PPTXSlideReader: PPTXXMLReader {
                 shapes[shapes.count - 1].items.append(.diagram(relationshipID: id))
             }
         case "a:tbl" where shapes.last?.element == "p:graphicFrame":
-            tableRows = []
-        case "a:tr" where tableRows != nil:
-            rowCells = []
-        case "a:tc" where rowCells != nil:
+            table.begin()
+        case "a:tr" where table.isOpen:
+            table.beginRow()
+        case "a:tc" where table.isInRow:
             // A cell merged into the one before or above it holds nothing of its own.
             if Self.isOn(attributes["hMerge"]) || Self.isOn(attributes["vMerge"]) {
                 skipSubtree()
             } else {
-                cellText = ""
+                table.beginCell()
             }
         case "a:p":
             paragraph = ReadParagraph()
@@ -508,18 +505,16 @@ final class PPTXSlideReader: PPTXXMLReader {
             inText = false
         case "a:p":
             closeParagraph()
-        case "a:tc" where cellText != nil:
+        case "a:tc" where table.isInCell:
             // A cell and a row are kept even when empty, so each is counted.
             chargeDeck { try budget.spendBlock() }
-            rowCells?.append(cellText ?? "")
-            cellText = nil
-        case "a:tr" where rowCells != nil:
+            table.endCell()
+        case "a:tr" where table.isInRow:
             chargeDeck { try budget.spendBlock() }
-            tableRows?.append(rowCells ?? [])
-            rowCells = nil
-        case "a:tbl" where tableRows != nil:
-            if !shapes.isEmpty { shapes[shapes.count - 1].items.append(.block(.table(rows: tableRows ?? []))) }
-            tableRows = nil
+            table.endRow()
+        case "a:tbl" where table.isOpen:
+            let rows = table.end()
+            if !shapes.isEmpty { shapes[shapes.count - 1].items.append(.block(.table(rows: rows))) }
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = false
         case _ where shapes.last?.element == name:
@@ -551,18 +546,13 @@ final class PPTXSlideReader: PPTXXMLReader {
     private func closeParagraph() {
         guard var finished = paragraph else { return }
         paragraph = nil
-        // The words as they are read: a producer's runs of spaces and its
-        // line breaks are one space each, and a paragraph of none is no paragraph.
-        finished.text = SlideBookWriter.tidied(finished.text)
-        guard !finished.text.isEmpty else { return }
-        if cellText != nil {
-            // A cell's paragraphs are read as one run of words.
-            SlideBookWriter.add(finished.text, toCell: &cellText)
-        } else if !shapes.isEmpty {
-            // A paragraph kept is counted, however few its words.
-            chargeDeck { try budget.spendBlock() }
-            shapes[shapes.count - 1].paragraphs.append(finished)
-        }
+        // A cell takes its paragraphs' words as one run, and a paragraph of
+        // no words is no paragraph.
+        guard let words = table.shapeText(ofParagraph: finished.text), !shapes.isEmpty else { return }
+        finished.text = words
+        // A paragraph kept is counted, however few its words.
+        chargeDeck { try budget.spendBlock() }
+        shapes[shapes.count - 1].paragraphs.append(finished)
     }
 
     // MARK: Shapes

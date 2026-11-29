@@ -162,6 +162,65 @@ extension OfficeXMLReader {
     }
 }
 
+// MARK: - A Table Being Read
+
+/// A slide's table as the PowerPoint and OpenDocument readers read it: its
+/// rows, the open row's cells, and the open cell's words, each paragraph of
+/// a cell joined to the one before. Each reader says when a table, row, and
+/// cell begin and end; this holds what they gathered.
+struct SlideTableAccumulator {
+    /// The rows of the table, once `begin()` has opened it.
+    private var rows: [[String]]?
+    /// The cells of the open row.
+    private var rowCells: [String]?
+    /// The words of the open cell.
+    private var cellText: String?
+
+    /// Whether a table, a row, and a cell are open.
+    var isOpen: Bool { rows != nil }
+    var isInRow: Bool { rowCells != nil }
+    var isInCell: Bool { cellText != nil }
+
+    /// A table begins, with no rows yet.
+    mutating func begin() { rows = [] }
+    /// A row of the open table begins.
+    mutating func beginRow() { rowCells = [] }
+    /// A cell of the open row begins.
+    mutating func beginCell() { cellText = "" }
+
+    /// The open cell ends, and joins its row (an empty cell too).
+    mutating func endCell() {
+        if let cellText { rowCells?.append(cellText) }
+        cellText = nil
+    }
+
+    /// The open row ends, and joins the table (an empty row too).
+    mutating func endRow() {
+        if let rowCells { rows?.append(rowCells) }
+        rowCells = nil
+    }
+
+    /// The table ends: its rows, and nothing is left open.
+    mutating func end() -> [[String]] {
+        defer { self = SlideTableAccumulator() }
+        return rows ?? []
+    }
+
+    /// A paragraph of `text` ended: its words as they are read (a
+    /// producer's runs of spaces and line breaks are one space each). In a
+    /// cell they join the cell's words, and nil is returned, as it is for a
+    /// paragraph of no words; elsewhere they are returned for the shape.
+    mutating func shapeText(ofParagraph text: String) -> String? {
+        let words = SlideBookWriter.tidied(text)
+        guard !words.isEmpty else { return nil }
+        guard cellText == nil else {
+            SlideBookWriter.add(words, toCell: &cellText)
+            return nil
+        }
+        return words
+    }
+}
+
 // MARK: - Refusals
 
 /// Why a slide deck could not be read. Each sentence is read to the

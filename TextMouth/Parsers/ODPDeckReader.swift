@@ -188,12 +188,10 @@ final class ODPContentReader: ODTXMLReader {
     /// holds paragraphs of its own), and how many lists are open.
     private var paragraphs: [SlideParagraph] = []
     private var listDepth = 0
-    /// The tables open, the rows of the outermost, its open row's cells,
-    /// and its open cell's words.
+    /// How many tables are open, and the outermost: its rows, its open
+    /// row, and its open cell.
     private var tableDepth = 0
-    private var tableRows: [[String]] = []
-    private var rowCells: [String]?
-    private var cellText: String?
+    private var table = SlideTableAccumulator()
 
     /// Prepares to read `data`, the content at `file`.
     init(data: Data, file: String, budget: SlideReadingBudget, readsNamesOnly: Bool = false) {
@@ -241,11 +239,11 @@ final class ODPContentReader: ODTXMLReader {
             describing = shapes.isEmpty ? nil : name
         case "table:table":
             tableDepth += 1
-            if tableDepth == 1 { tableRows = [] }
+            if tableDepth == 1 { table.begin() }
         case "table:table-row" where tableDepth == 1:
-            rowCells = []
-        case "table:table-cell" where tableDepth == 1 && rowCells != nil:
-            cellText = ""
+            table.beginRow()
+        case "table:table-cell" where tableDepth == 1 && table.isInRow:
+            table.beginCell()
         case "table:covered-table-cell" where tableDepth == 1:
             // A cell another spans holds nothing of its own.
             skipSubtree()
@@ -305,16 +303,14 @@ final class ODPContentReader: ODTXMLReader {
             describing = nil
         case "table:table" where tableDepth > 0:
             tableDepth -= 1
-            if tableDepth == 0 { add(.table(rows: tableRows)) }
+            if tableDepth == 0 { add(.table(rows: table.end())) }
         case "table:table-row" where tableDepth == 1:
             // A row and a cell are kept even when empty, so each is counted.
             chargeDeck { try budget.spendBlock() }
-            if let rowCells { tableRows.append(rowCells) }
-            rowCells = nil
+            table.endRow()
         case "table:table-cell" where tableDepth == 1:
             chargeDeck { try budget.spendBlock() }
-            if let cellText { rowCells?.append(cellText) }
-            cellText = nil
+            table.endCell()
         case "text:list" where listDepth > 0:
             listDepth -= 1
         case "text:p", "text:h":
@@ -376,8 +372,7 @@ final class ODPContentReader: ODTXMLReader {
         paragraphs = []
         listDepth = 0
         tableDepth = 0
-        rowCells = nil
-        cellText = nil
+        table = SlideTableAccumulator()
     }
 
     // MARK: Shapes
@@ -448,17 +443,12 @@ final class ODPContentReader: ODTXMLReader {
     /// or else to the open shape.
     private func endParagraph() {
         guard var finished = paragraphs.popLast() else { return }
-        // The words as they are read: runs of white space are one space
-        // each, and a paragraph of none is no paragraph.
-        finished.text = SlideBookWriter.tidied(finished.text)
-        guard !finished.text.isEmpty else { return }
-        if cellText != nil {
-            // A cell's paragraphs are read as one run of words.
-            SlideBookWriter.add(finished.text, toCell: &cellText)
-        } else if !shapes.isEmpty {
-            // A paragraph kept is counted, however few its words.
-            chargeDeck { try budget.spendBlock() }
-            shapes[shapes.count - 1].paragraphs.append(finished)
-        }
+        // A cell takes its paragraphs' words as one run, and a paragraph of
+        // no words is no paragraph.
+        guard let words = table.shapeText(ofParagraph: finished.text), !shapes.isEmpty else { return }
+        finished.text = words
+        // A paragraph kept is counted, however few its words.
+        chargeDeck { try budget.spendBlock() }
+        shapes[shapes.count - 1].paragraphs.append(finished)
     }
 }
