@@ -339,6 +339,13 @@ final class RAR29Decoder: RARDecoder {
     /// The most programs one stream may define (rardecode's
     /// `maxUniqueFilters`).
     private static let maxPrograms = 1024
+    /// The most code the stream's programs may hold at once: four of the
+    /// longest. RAR's six standard programs, 1,025 of them, fit with room
+    /// to spare; a program for the machine parses to a command of about
+    /// 40 bytes for every 6 bits of its code, so without this cap 1,025
+    /// long ones, which PPMd can code in a few kilobytes, would hold
+    /// gigabytes. RAR itself never wrote a program of its own.
+    static let maxHeldProgramCode = 4 * maxProgramSize
 
     private var reader = RARBitReader([])
     /// Whether the current block's header is read.
@@ -352,6 +359,8 @@ final class RAR29Decoder: RARDecoder {
     private var filters: [RAR3Filter] = []
     private var filterNumber = 0
     private var filterLengths: [Int] = []
+    /// The bytes of code the programs in `filters` hold together.
+    private var heldProgramCode = 0
     /// The machine commands the current member's programs may still run.
     private let budget = RARVMBudget()
 
@@ -440,12 +449,13 @@ final class RAR29Decoder: RARDecoder {
         filters = []
         filterNumber = 0
         filterLengths = []
+        heldProgramCode = 0
     }
 
     /// Parses a filter's data and queues the filter over the output to
     /// come (rardecode's `parseVMFilter`). The data is hostile: whatever
     /// it lacks or overstates is `damaged(.filter)`, never the member's
-    /// end.
+    /// end, and programs past `maxHeldProgramCode` are `tooLarge(.filters)`.
     private func queueFilter(_ data: [UInt8], in window: inout RARWindow) throws {
         guard let flags = data.first else { throw RARError.damaged(.filter) }
         var bits = RARBitReader(Array(data.dropFirst()))
@@ -488,6 +498,8 @@ final class RAR29Decoder: RARDecoder {
             // A new program's code.
             if filterNumber == filters.count {
                 let code = try Self.readProgramCode(&bits)
+                heldProgramCode += code.count
+                guard heldProgramCode <= Self.maxHeldProgramCode else { throw RARError.tooLarge(.filters) }
                 let filter = try RAR3Filter(code: code, recognizingStandard: recognizesStandardFilters)
                 filters.append(filter)
                 definedFilters.append(filter.standard)

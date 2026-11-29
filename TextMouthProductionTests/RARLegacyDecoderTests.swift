@@ -3,7 +3,7 @@ import XCTest
 
 /// The RAR 1.5, 2.0, and 2.9 decoders (FMT58) on streams laid out by hand,
 /// for what no sample archive shows: a member whose last match reaches the
-/// window's end.
+/// window's end, and the memory a stream's filter programs may hold.
 final class RARLegacyDecoderTests: XCTestCase {
 
     // MARK: - Helpers
@@ -63,6 +63,46 @@ final class RARLegacyDecoderTests: XCTestCase {
         return bytes
     }
 
+    /// A RAR 2.9 member: `programs` filter records, each defining a new
+    /// program of `codeSize` zero bytes for the machine (its checksum byte
+    /// is 0, the XOR of the rest), over no bytes; then the literal "A".
+    ///
+    /// Its main table codes 65 as "0" and 257 (a filter) as "1", by a
+    /// length table in which 19 (a long run of zeros) is "0", 1 is "10",
+    /// and 18 (a short run) is "11".
+    private func rar29Member(programs: Int, codeSize: Int) -> [UInt8] {
+        var bits = RARBitWriter()
+        bits.write(pattern: "0 0")
+        for symbol in 0..<20 {
+            bits.write(symbol == 19 ? 1 : (symbol == 1 || symbol == 18 ? 2 : 0), bits: 4)
+        }
+        writeZeroLengths(65, prefix: "0", to: &bits)
+        bits.write(pattern: "10")
+        writeZeroLengths(138, prefix: "0", to: &bits)
+        writeZeroLengths(53, prefix: "0", to: &bits)
+        bits.write(pattern: "10")
+        writeZeroLengths(138, prefix: "0", to: &bits)
+        bits.write(pattern: "11 101")
+        for number in stride(from: 1, through: programs, by: 1) {
+            // The filter's data: a new program's number, offset 0, and the
+            // code, its numbers in the 16-bit form.
+            var data = RARBitWriter()
+            data.write(pattern: "10")
+            data.write(number, bits: 16)
+            data.write(pattern: "00 0000 10")
+            data.write(codeSize, bits: 16)
+            for _ in 0..<codeSize { data.write(0, bits: 8) }
+            // Symbol 257, then flags 0x87: a program number, and two bytes
+            // of length.
+            bits.write(pattern: "1")
+            bits.write(0x87, bits: 8)
+            bits.write(data.bytes.count, bits: 16)
+            for byte in data.bytes { bits.write(Int(byte), bits: 8) }
+        }
+        bits.write(pattern: "0")
+        return bits.bytes
+    }
+
     // MARK: - A member that ends past the window's end
 
     func testARAR20MemberWhoseLastMatchCrossesTheWindowsEndComesOutWhole() throws {
@@ -85,5 +125,20 @@ final class RARLegacyDecoderTests: XCTestCase {
         let output = try unpack(rar15Member(zeroBytes: 130_000), with: RAR15Decoder(), version: .v15, size: Int64(size))
         XCTAssertEqual(output.count, size)
         XCTAssertEqual(Set(output), [0])
+    }
+
+    // MARK: - The programs a stream may hold
+
+    func testFourOfTheLongestProgramsMayBeHeldAtOnce() throws {
+        XCTAssertEqual(RAR29Decoder.maxHeldProgramCode, 4 * 0x10000)
+        let output = try unpack(rar29Member(programs: 4, codeSize: 65_000), with: RAR29Decoder(), version: .v29, size: 1)
+        XCTAssertEqual(output, Array("A".utf8))
+    }
+
+    func testProgramsPastTheCodeCapAreRefusedBeforeTheyAreParsed() {
+        // Without the cap, 1,025 such programs held about 1.6 GB.
+        XCTAssertThrowsError(
+            try unpack(rar29Member(programs: 5, codeSize: 65_000), with: RAR29Decoder(), version: .v29, size: 1)
+        ) { XCTAssertEqual($0 as? RARError, .tooLarge(.filters)) }
     }
 }
