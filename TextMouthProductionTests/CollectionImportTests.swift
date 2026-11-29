@@ -265,6 +265,24 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: locked)), ["hello"])
     }
 
+    func testAPasswordIsProvenByTheFileQuickestToUnpackNotTheSmallest() {
+        let salt = RAREncryption.rar3(salt: [UInt8](1...8))
+        func file(_ size: Int64, solid: Bool = false, packed: Bool = true, encrypted: Bool = true) -> RARMember {
+            RARMember(
+                name: "f\(size)", unpackedSize: size, isSolid: solid,
+                compression: packed ? .packed(.v29) : .stored, encryption: encrypted ? salt : nil)
+        }
+        // The smallest file ends a solid run: unpacking it unpacks the large
+        // one before it too, so the large one alone is quicker.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true)]), 0)
+        // A new run, or a stored file, costs only its own bytes.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true), file(5_000)]), 2)
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true), file(20, packed: false)]), 2)
+        // A plain file proves nothing, though the run counts it.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000, encrypted: false), file(10, solid: true)]), 1)
+        XCTAssertNil(CollectionArchive.quickestProof(among: [file(10, encrypted: false)]))
+    }
+
     // MARK: - A Large RAR Collection (FR66)
 
     func testALargeRARAsksHowToImportItAndIsExtractedStraightToDisk() throws {

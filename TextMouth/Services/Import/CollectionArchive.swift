@@ -263,16 +263,48 @@ final class CollectionArchive {
     }
 
     /// Proves that the password `archive` was opened with fits, by unpacking
-    /// its smallest encrypted file, whose bytes go nowhere: RAR 5 says so by
-    /// a check value before the first byte, RAR 3 and 4 only by a file's
-    /// checksum (`RARError.wrongPasswordOrDamaged`). An archive whose
-    /// headers the password opened, with no encrypted file, is proven.
+    /// the encrypted file that is quickest to unpack (`quickestProof(among:)`),
+    /// whose bytes go nowhere: RAR 5 says so by a check value before the
+    /// first byte, RAR 3 and 4 only by a file's checksum
+    /// (`RARError.wrongPasswordOrDamaged`). An archive whose headers the
+    /// password opened, with no encrypted file, is proven.
     /// - Throws: what `RARArchive.unpack` throws.
     private static func prove(_ password: String, opens archive: RARArchive) throws {
-        let encrypted = archive.members.indices.filter { archive.members[$0].isFile && archive.members[$0].encryption != nil }
-        guard let smallest = encrypted.min(by: { (archive.members[$0].unpackedSize ?? .max) < (archive.members[$1].unpackedSize ?? .max) })
-        else { return }
-        try archive.unpack(memberAt: smallest) { _ in }
+        guard let quickest = quickestProof(among: archive.members) else { return }
+        try archive.unpack(memberAt: quickest) { _ in }
+    }
+
+    /// The index of the encrypted file among `members` that unpacks with the
+    /// fewest bytes, or nil when none can be unpacked. In a solid run a
+    /// compressed file is unpacked only after every compressed file before
+    /// it, back to the one that starts the run (`RARArchive`'s
+    /// `unpacker(for:version:)`), so its cost is their sizes and its own: the
+    /// smallest file at the end of a solid archive of gigabytes would make
+    /// the password panel wait while all of them unpack. One pass, linear.
+    /// A file of no declared size counts as the largest; one refused or of
+    /// an unknown compression cannot prove anything and is passed over.
+    static func quickestProof(among members: [RARMember]) -> Int? {
+        var quickest: (index: Int, cost: Int64)?
+        // What unpacking the compressed files of the current run has cost so far.
+        var run: Int64 = 0
+        for (index, member) in members.enumerated() where member.isFile {
+            let size = member.unpackedSize ?? .max
+            let cost: Int64
+            switch member.compression {
+            case .packed:
+                // A file that is not solid starts a run of its own.
+                run = member.isSolid ? ArchiveInspection.saturatingSum(run, size) : size
+                cost = run
+            case .stored:
+                // A stored file is copied out alone, whatever the run.
+                cost = size
+            case .unknown:
+                continue
+            }
+            guard member.encryption != nil, member.refusal == nil else { continue }
+            if quickest.map({ cost < $0.cost }) ?? true { quickest = (index, cost) }
+        }
+        return quickest?.index
     }
 
     /// How the large RAR archive `archive`, named `name`, is imported: as
