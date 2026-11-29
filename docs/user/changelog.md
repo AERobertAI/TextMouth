@@ -4,6 +4,21 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## Next version (November 29, 2026)
+
+### Presentations, spreadsheets, and Apple's documents
+- TextMouth reads PowerPoint presentations (.pptx, .ppsx, .potx, and .ppt, .pps, .pot from PowerPoint 97-2003) and OpenDocument presentations (.odp).
+  Each slide is a heading and a page, so Go to Page and Next Heading move by slide.
+  Hidden slides are not read, and the speaker's notes follow each slide after "Speaker notes:".
+- TextMouth reads Excel workbooks (.xlsx, and .xls from Excel 97-2003), OpenDocument spreadsheets (.ods), and comma-separated and tab-separated files (.csv, .tsv).
+  Each sheet is a heading and each row a paragraph of its cells, with numbers and dates read as the sheet shows them.
+  A sheet of more than 10,000 rows is cut there, and a sentence says so.
+- TextMouth reads Pages, Keynote, and Numbers documents of 2013 and later, with no Apple app.
+  Before this they were refused with advice to export them.
+- The Library's Format column names these books Presentation, Spreadsheet, CSV, Pages Document, Keynote Presentation, and Numbers Spreadsheet.
+- A presentation or workbook saved with a password is added locked, as a Word document is.
+- See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
+
 ## 0.6.2 (November 28, 2026)
 
 ### Chapters and spoken exports on macOS 27
