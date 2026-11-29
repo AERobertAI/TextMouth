@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// The mark content.md carries after a picture whose words came from the
@@ -95,13 +94,14 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     /// and reading them back may change such spacing and composition, and
     /// must not make a description look edited.
     static func check(of text: String) -> String {
-        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let digest = SHA256.hash(data: Data(words.precomposedStringWithCanonicalMapping.utf8))
-        return String(digest.map { String(format: "%02hhx", $0) }.joined().prefix(checkLength))
+        let words = PictureEvidence.collapsingWhitespace(text).precomposedStringWithCanonicalMapping
+        return String(BookPicture.digest(of: Data(words.utf8)).prefix(checkLength))
     }
 
-    /// Whether `text` holds only lowercase hexadecimal digits.
-    private static func isHexadecimal<Text: StringProtocol>(_ text: Text) -> Bool {
+    /// Whether `text` holds only lowercase hexadecimal digits: the one
+    /// test of a digest's digits, for a marker and for a record
+    /// (`PictureDescriptionRecord.isDigest(_:)`).
+    static func isHexadecimal<Text: StringProtocol>(_ text: Text) -> Bool {
         text.utf8.allSatisfy { byte in
             (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")) || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "f"))
         }

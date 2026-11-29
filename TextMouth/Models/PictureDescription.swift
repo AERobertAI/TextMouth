@@ -238,8 +238,6 @@ struct PictureDescriptionRecord: Equatable, Sendable, Codable {
     /// Whether `text` is a SHA-256 digest as the record writes one: 64
     /// lowercase hexadecimal digits.
     static func isDigest(_ text: String) -> Bool {
-        text.utf8.count == 64 && text.utf8.allSatisfy { byte in
-            (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")) || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "f"))
-        }
+        text.utf8.count == 64 && MarkdownPictureMarker.isHexadecimal(text)
     }
 }

@@ -246,7 +246,7 @@ extension PictureDescriptionRecord {
                 guard let prefix = picture.digest, let known = description(forDigestPrefix: prefix) else { continue }
                 let start = chapter.text.index(atUTF16Offset: picture.range.lowerBound)
                 let end = chapter.text.index(atUTF16Offset: picture.range.upperBound)
-                let words = chapter.text[start..<end].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let words = PictureEvidence.collapsingWhitespace(String(chapter.text[start..<end]))
                 guard !words.isEmpty, known.source != .edited || known.line != words else { continue }
                 var edited = known
                 edited.source = .edited

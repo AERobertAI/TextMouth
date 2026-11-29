@@ -245,7 +245,7 @@ enum PictureMarkdown {
     /// digest names no picture.
     private static func written(_ description: PictureDescription, before rest: ArraySlice<UInt8>) -> String? {
         // One line, since alternative text cannot hold a paragraph break.
-        let line = description.line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let line = PictureEvidence.collapsingWhitespace(description.line)
         guard !line.isEmpty,
               let marker = MarkdownPictureMarker(source: description.source, digest: description.digest, text: line) else {
             return nil
