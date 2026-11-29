@@ -189,13 +189,24 @@ struct RARPPMdAllocator {
     /// The first free block of each size, as a state index; 0 for none.
     private var freeList = [Int](repeating: 0, count: RARPPMdTables.indexCount)
 
-    /// An allocator over a new heap for a model of `megabytes` MB (1...256),
-    /// sized as rardecode's `subAllocator.init`; nil when the memory is not
-    /// to be had.
+    /// The least memory a model works in, and the most this allocator's
+    /// 32-bit offsets reach: RAR declares 1 to 256 MB, and 7z (FMT60) any
+    /// number of bytes from 2 KB up (7-Zip's `PPMD7_MIN_MEM_SIZE`).
+    static let byteRange = (1 << 11)...(1 << 30)
+
+    /// An allocator for a model of `megabytes` MB (1...256), as RAR
+    /// declares its memory; nil outside that range.
     init?(megabytes: Int) {
         guard megabytes >= 1, megabytes <= 256 else { return nil }
+        self.init(bytes: megabytes << 20)
+    }
+
+    /// An allocator over a new heap for a model of `bytes` bytes, sized as
+    /// rardecode's `subAllocator.init`; nil when the size is out of
+    /// `byteRange` or the memory is not to be had.
+    init?(bytes: Int) {
+        guard Self.byteRange.contains(bytes) else { return nil }
         let unitSize = RARPPMdTables.unitSize
-        let bytes = megabytes << 20
         // Seven eighths of the memory is units, the rest is text.
         let unitsAreaUnits = bytes / 8 / unitSize * 7
         textCapacity = bytes - unitsAreaUnits * unitSize
