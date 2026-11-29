@@ -286,6 +286,12 @@ final class LogContentPolicyTests: XCTestCase {
         "RECORDING_CAPTURE_FAILED", "RECORDING_FORMAT_FALLBACK", "RECORDING_INTERRUPTED", "RECORDING_STARTED",
         "RECORDING_START_FAILED", "RECORDING_STOPPED", "RECORDING_STOP_FAILED",
         "RECORDING_SAVED", "RECORDING_WINDOW_REFUSED", "RECORDING_TAKES_RECOVERED",
+        // Recording on the iPhone (FR53): a Resume, or a restart after the audio hardware changed,
+        // whose capture could not start again; a take's markers that could not be kept beside it, or
+        // written into its book as chapters; and what the system did to the audio session while the
+        // Record screen was open, with what the screen did about it.
+        "RECORDING_RESUME_FAILED", "RECORDING_RECOVERY_FAILED", "RECORDING_MARKERS_NOT_KEPT",
+        "RECORDING_CHAPTERS_NOT_WRITTEN", "RECORDING_SESSION",
         // Audio editing (FR04): an edit history that cannot be used, preserved beside itself; edits
         // saved into a book's audio; the originals of recordings and edited audiobooks the policy
         // removed; the filter presets' file, unusable or only in the cloud; the audio editor

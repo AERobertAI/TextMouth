@@ -29,6 +29,8 @@ enum PhoneLibraryOffer {
         case stopKeepingOnAllDevices
         /// Opens the Export sheet for the book.
         case export
+        /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
+        case editAudio
         /// Moves the book one place up the order the list shows.
         case moveUp
         /// Moves the book one place down the order the list shows.
@@ -83,8 +85,9 @@ enum PhoneLibraryOffer {
 
     /// The commands of `book`'s row, each only where it applies, in the
     /// spec's order: Book Info; Add to Reading List or Remove from Reading
-    /// List; Move to Folder...; Export...; Move Up and Move Down, where the
-    /// list shows an order the listener arranges; then the removal.
+    /// List; Move to Folder...; Export...; Edit Audio… for an audiobook whose
+    /// audio can be edited; Move Up and Move Down, where the list shows an
+    /// order the listener arranges; then the removal.
     ///
     /// - Parameters:
     ///   - book: The row's book.
@@ -139,6 +142,11 @@ enum PhoneLibraryOffer {
         // The Mac's own command, in the Mac's place: after Move to Folder...
         // and before the moves and the removal (FR31).
         commands.append(Command(action: .export, title: BookExportWording.commandTitle(count: 1)))
+        // Edit Audio… for an audiobook whose audio can be edited, by the Mac's own rule and in the Mac's place, after
+        // Export… (FR53, phase E1): never a feed's episode, nor a text book.
+        if LibraryAudioCommand.isAudioEditable(book) {
+            commands.append(Command(action: .editAudio, title: AudioEditorWording.editAudioCommand))
+        }
         for move in moves?.offered ?? [] {
             let action: Action = move.direction < 0 ? .moveUp : .moveDown
             commands.append(Command(action: action, title: move.title))

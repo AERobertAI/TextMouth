@@ -37,13 +37,15 @@ struct AudioEditorRecorder {
     /// How long the sentence before the count-in is given to be spoken.
     let announcementLead: Duration
 
-    /// The app's: AVFoundation's capture of the microphone chosen, macOS's
-    /// permission, and a short system sound for the count-in.
-    static func system() -> AudioEditorRecorder {
+    /// The app's: the system's capture of the microphone chosen, its
+    /// permission, and `countIn` for the count-in: the Mac's short system
+    /// sound unless another is given, as the iPhone gives a tone of its own
+    /// that waits for VoiceOver (`PhonePunchInCue`).
+    static func system(countIn: @escaping @MainActor () async -> Void = { await beep() }) -> AudioEditorRecorder {
         AudioEditorRecorder(
             service: .system(),
             catalog: SystemRecordingInputCatalog(),
-            countIn: { await beep() },
+            countIn: countIn,
             announcementLead: .milliseconds(1_500)
         )
     }
@@ -130,10 +132,14 @@ extension AudioEditorModel {
     /// Records from the chosen microphone, over the selection or at the
     /// cursor: says what and from which microphone, then the count-in, then
     /// capture. A refusal of the microphone's permission, or a failure, is
-    /// said.
+    /// said, and so is a recorder still letting go of the take before.
     func startPunchIn() async {
         guard punchIn == nil else { return }
         guard !isWorking else { return announce(AudioEditorWording.stillWorking) }
+        // A take discarded during its count-in is the recorder's until the
+        // count-in has ended: a punch-in begun meanwhile would never start,
+        // and would count as getting ready for good. It is refused, and said.
+        guard recorder.service.canStart else { return announce(AudioEditorWording.stillWorking) }
         refreshMicrophones()
         guard let device = chosenMicrophone else { return announce(AudioEditorWording.noMicrophone) }
         stopPlayingForEdit()

@@ -27,35 +27,10 @@ final class FeedUITests: TextMouthUITestCase {
     /// The Add Feed sheet's address field, by its label.
     private static let addressLabel = "Feed or web page address"
 
-    /// Writes a silent 16-bit mono WAV file of `seconds` seconds, which every episode of the stand-in feed is served as,
-    /// to the test's own temporary folder, and returns its path. Long enough that Play finds it still playing.
+    /// Writes the silent WAV file every episode of the stand-in feed is served as, and returns its path. Long
+    /// enough that Play finds it still playing.
     private func writeSilentEpisode(seconds: Int = 30) throws -> String {
-        let sampleRate = 8_000
-        let bytesPerSecond = sampleRate * 2
-        let dataSize = seconds * bytesPerSecond
-        var header = Data()
-        /// Appends `value` as `bytes` little-endian bytes.
-        func append(_ value: Int, bytes: Int) {
-            for index in 0..<bytes {
-                header.append(UInt8((value >> (8 * index)) & 0xFF))
-            }
-        }
-        header.append(contentsOf: Array("RIFF".utf8))
-        append(36 + dataSize, bytes: 4)
-        header.append(contentsOf: Array("WAVEfmt ".utf8))
-        append(16, bytes: 4)
-        append(1, bytes: 2)
-        append(1, bytes: 2)
-        append(sampleRate, bytes: 4)
-        append(bytesPerSecond, bytes: 4)
-        append(2, bytes: 2)
-        append(16, bytes: 2)
-        header.append(contentsOf: Array("data".utf8))
-        append(dataSize, bytes: 4)
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("feed-episode-\(UUID().uuidString).wav")
-        try (header + Data(count: dataSize)).write(to: file)
-        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-        return file.path
+        try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: seconds)
     }
 
     /// Launches with an empty library and the stand-in feed's episode file.

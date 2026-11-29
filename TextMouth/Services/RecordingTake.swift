@@ -28,6 +28,10 @@ struct RecordedTake: Equatable, Sendable {
     /// The name of the microphone it was recorded from; empty when it is
     /// not known, as for a take left behind (`RecoveredTake`).
     let deviceName: String
+    /// The moments marked while it was recorded (Add Marker), in seconds
+    /// into the take, which become the audiobook's chapters; none for a take
+    /// with no marker.
+    var markers: [TimeInterval] = []
 }
 
 // MARK: - A Take Left Behind
@@ -48,14 +52,24 @@ struct RecoveredTake: Identifiable, Equatable, Sendable {
     /// How long its audio lasts, in seconds; nil when no audio can be read
     /// from it, as from a take cut off before any sound reached its file.
     let duration: TimeInterval?
+    /// The moments marked before it was cut off, read from the file beside
+    /// it (`RecordingTakeFiles.markers(for:)`); none when it has none.
+    var markers: [TimeInterval] = []
 
     var id: URL { url }
 
     /// The take, to save as an audiobook; nil when it holds no audio. Which
-    /// microphone recorded it is not known.
+    /// microphone recorded it is not known. Markers past its end, which a
+    /// cut-off file can have, are left out.
     var take: RecordedTake? {
         guard let duration, duration > 0 else { return nil }
-        return RecordedTake(url: url, startedAt: startedAt, duration: duration, deviceName: "")
+        return RecordedTake(
+            url: url,
+            startedAt: startedAt,
+            duration: duration,
+            deviceName: "",
+            markers: markers.filter { $0 < duration }
+        )
     }
 }
 
@@ -110,6 +124,13 @@ enum RecordingTakeFiles {
         take.deletingPathExtension().appendingPathExtension("m4a")
     }
 
+    /// The file a save writes a take's encoding into once more, with its
+    /// markers as chapters, before it takes the encoding's place
+    /// (`RecordingEncoder.addChapters`).
+    static func chapteredEncodingURL(for take: URL) -> URL {
+        take.deletingPathExtension().appendingPathExtension("chapters.m4a")
+    }
+
     /// How long the audio in the take file at `url` lasts, in seconds, read
     /// from the file itself; nil when it cannot be read as audio.
     static func duration(of url: URL) -> TimeInterval? {
@@ -117,9 +138,46 @@ enum RecordingTakeFiles {
         return Double(file.length) / file.fileFormat.sampleRate
     }
 
-    /// Removes the take file at `url`, if it is there.
+    /// Removes the file at `url`, if it is there: a take, or the encoding a
+    /// save made beside one. With a take go the markers kept beside it; an
+    /// encoding's removal leaves them, since its take may be kept for Save
+    /// Again.
     static func remove(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
+        if url.pathExtension.lowercased() == fileExtension {
+            try? FileManager.default.removeItem(at: markersURL(for: url))
+        }
+    }
+
+    // MARK: Markers
+
+    /// The extension of the file that keeps a take's markers beside it.
+    static let markersFileExtension = "markers"
+
+    /// The file beside the take at `take` that keeps its markers while it is
+    /// recorded: "Take 2026-10-04 06.30.12 1A2B3C4D.markers".
+    static func markersURL(for take: URL) -> URL {
+        take.deletingPathExtension().appendingPathExtension(markersFileExtension)
+    }
+
+    /// Keeps `markers`, the moments marked in the take at `take`, in seconds,
+    /// in the file beside it, written whole each time so a crash never leaves
+    /// half a list. A failure is a log line: the take itself is unharmed.
+    static func writeMarkers(_ markers: [TimeInterval], for take: URL) {
+        do {
+            try JSONEncoder().encode(markers).write(to: markersURL(for: take), options: .atomic)
+        } catch {
+            DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(RecordingCaptureFormat.describe(error))")
+        }
+    }
+
+    /// The markers kept beside the take at `take`, in order: none when the
+    /// file is missing or is not a list of times, and never a time that is
+    /// negative or not a number.
+    static func markers(for take: URL) -> [TimeInterval] {
+        guard let data = try? Data(contentsOf: markersURL(for: take)),
+              let times = try? JSONDecoder().decode([TimeInterval].self, from: data) else { return [] }
+        return times.filter { $0.isFinite && $0 >= 0 }.sorted()
     }
 
     // MARK: Takes Left Behind
@@ -137,7 +195,7 @@ enum RecordingTakeFiles {
             .sortedStably()
             .map { folder.appendingPathComponent($0) }
             .filter { !ownedPaths.contains(path(of: $0)) }
-            .map { RecoveredTake(url: $0, startedAt: startDate(of: $0), duration: duration(of: $0)) }
+            .map { RecoveredTake(url: $0, startedAt: startDate(of: $0), duration: duration(of: $0), markers: markers(for: $0)) }
             .sortedStably { $0.startedAt < $1.startedAt }
     }
 
@@ -145,6 +203,21 @@ enum RecordingTakeFiles {
     /// thread never waits on the files.
     static func readLeftovers(in folder: URL = MachineLocalPaths.recordings) async -> [RecoveredTake] {
         await Task.detached(priority: .utility) { leftovers(in: folder) }.value
+    }
+
+    /// The takes in `folder` that launch offers to save or discard: those
+    /// read from it, less the ones in `inUse`, which a recorder holds, as an
+    /// audio editor recording a punch-in does. What recorders hold is asked
+    /// after the files are read, so a take started meanwhile is never taken
+    /// for one left behind.
+    @MainActor
+    static func readLeftBehind(
+        in folder: URL = MachineLocalPaths.recordings,
+        inUse: @MainActor () -> Set<URL> = { RecordingService.takesInUse }
+    ) async -> [RecoveredTake] {
+        let found = await readLeftovers(in: folder)
+        let held = inUse()
+        return found.filter { !held.contains($0.url.standardizedFileURL) }
     }
 
     /// When the take at `url` started: from its name, or else when its file
