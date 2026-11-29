@@ -21,6 +21,16 @@ final class RARKeys {
     /// How many derived keys are kept: a hostile archive may name a new salt
     /// for every member.
     private static let cacheLimit = 64
+    /// The most hash rounds one archive's keys may cost in all, in RAR 5's
+    /// rounds of HMAC-SHA256: the three keys of one salt at RAR 5's highest
+    /// count, or about 680 salts at WinRAR's usual 2^15, or 1,024 RAR 3
+    /// salts (`rar3RoundCost`). Real archives name one salt, or a few; a
+    /// hostile one that names a new salt for each of 100,000 members is
+    /// refused here instead of hashing for hours.
+    static let standardRoundBudget: Int64 = 1 << 26
+    /// What one RAR 3 key costs of the budget: its 262,144 rounds each hash
+    /// a few dozen bytes with SHA-1, about a quarter of an HMAC-SHA256 round.
+    private static let rar3RoundCost: Int64 = 0x40000 / 4
 
     /// The password, cut to `maxPasswordLength` characters; nil when none
     /// was given.
@@ -29,10 +39,44 @@ final class RARKeys {
     private var rar3: [[UInt8]: (key: [UInt8], iv: [UInt8])] = [:]
     /// RAR 5 keys by salt, iteration exponent, and which of the three.
     private var rar5: [[UInt8]: [UInt8]] = [:]
+    /// The rounds this archive's keys may still cost.
+    private var roundsLeft: Int64
 
-    /// The keys for `password`.
-    init(password: String?) {
+    /// The keys for `password`, which may cost `roundBudget` hash rounds in
+    /// all (tests give a small one).
+    init(password: String?, roundBudget: Int64 = RARKeys.standardRoundBudget) {
         self.password = password.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(Self.maxPasswordLength))) }
+        roundsLeft = roundBudget
+    }
+
+    /// Overwrites every derived key before the keys are freed. Swift may
+    /// hold other copies of a key (a cipher's, a header reader's), so this
+    /// is a courtesy that shortens a key's life in memory, not a guarantee.
+    deinit {
+        // Each key is taken out of its cache first, so that the copy wiped
+        // is the cache's own and not a fresh one.
+        while var (_, (key, iv)) = rar3.popFirst() {
+            Self.wipe(&key)
+            Self.wipe(&iv)
+        }
+        while var (_, key) = rar5.popFirst() {
+            Self.wipe(&key)
+        }
+    }
+
+    /// Overwrites `bytes` with zeros in a way the compiler keeps.
+    static func wipe(_ bytes: inout [UInt8]) {
+        bytes.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+        }
+    }
+
+    /// Takes `rounds` from the budget before they are spent.
+    /// - Throws: `tooLarge(.keyDerivations)` when too few are left.
+    private func spend(_ rounds: Int64) throws {
+        guard rounds <= roundsLeft else { throw RARError.tooLarge(.keyDerivations) }
+        roundsLeft -= rounds
     }
 
     /// Whether a password was given.
@@ -59,7 +103,10 @@ final class RARKeys {
     func rar3KeyAndIV(salt: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
         if let known = rar3[salt] { return known }
         let password = try requirePassword()
+        try spend(Self.rar3RoundCost)
         var seed: [UInt8] = []
+        // The seed holds the password: zeroed once the key is made.
+        defer { Self.wipe(&seed) }
         for unit in password.utf16 {
             seed.append(UInt8(truncatingIfNeeded: unit))
             seed.append(UInt8(truncatingIfNeeded: unit >> 8))
@@ -83,7 +130,8 @@ final class RARKeys {
                 iv.append(Array(hasher.finalize()).last ?? 0)
             }
         }
-        let digest = Array(hasher.finalize())
+        var digest = Array(hasher.finalize())
+        defer { Self.wipe(&digest) }
         var key: [UInt8] = []
         for word in 0..<4 {
             key += digest[(4 * word)..<(4 * word + 4)].reversed()
@@ -119,14 +167,18 @@ final class RARKeys {
         }
         let cacheKey = salt + [UInt8(exponent), which.rawValue]
         if let known = rar5[cacheKey] { return known }
-        let password = Array(try requirePassword().utf8)
+        var password = Array(try requirePassword().utf8)
+        defer { Self.wipe(&password) }
         let rounds = UInt32(1 << exponent) + 16 * UInt32(which.rawValue)
+        try spend(Int64(rounds))
         var key = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         let status = key.withUnsafeMutableBufferPointer { out in
-            CCKeyDerivationPBKDF(
-                CCPBKDFAlgorithm(kCCPBKDF2), password.map { Int8(bitPattern: $0) }, password.count,
-                salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds, out.baseAddress, out.count
-            )
+            password.withUnsafeBytes { typed in
+                CCKeyDerivationPBKDF(
+                    CCPBKDFAlgorithm(kCCPBKDF2), typed.bindMemory(to: CChar.self).baseAddress, typed.count,
+                    salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds, out.baseAddress, out.count
+                )
+            }
         }
         // CommonCrypto refuses only what no password of RAR's can be (an
         // empty one), which therefore opens nothing.

@@ -97,5 +97,8 @@ enum RARError: Error, Equatable {
         case filters
         /// More members or volumes than this reader lists.
         case count
+        /// More password hashing than a sound archive's keys cost: a new
+        /// salt for each of many members, or the highest round counts.
+        case keyDerivations
     }
 }
