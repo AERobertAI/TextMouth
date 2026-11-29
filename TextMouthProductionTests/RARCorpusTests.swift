@@ -254,10 +254,10 @@ final class RARCorpusTests: XCTestCase {
         // encrypted) packed bytes do not, so it unpacks only if they stream.
         let limits = RARLimits(memory: 4_100, members: 10, volumes: 10)
         let plain = try RARSamples.open("multivol.part1.rar", limits: limits)
-        XCTAssertGreaterThan(plain.members[0].packedSize, limits.memory)
+        XCTAssertGreaterThan(try XCTUnwrap(plain.members.first).packedSize, limits.memory)
         XCTAssertEqual(try RARSamples.contents(of: plain)["random_4k.bin"]?.count, 4_096)
         let encrypted = try RARSamples.open("encrypted_multivol.part1.rar", password: "password", limits: limits)
-        XCTAssertGreaterThan(encrypted.members[0].packedSize, limits.memory)
+        XCTAssertGreaterThan(try XCTUnwrap(encrypted.members.first).packedSize, limits.memory)
         XCTAssertEqual(try RARSamples.contents(of: encrypted)["random_4k.bin"]?.count, 4_096)
     }
 
