@@ -156,8 +156,31 @@ enum ODTDocumentReader {
         /// its template (`-template`).
         static let spreadsheetMediaType = "application/vnd.oasis.opendocument.spreadsheet"
 
+        /// The media type every presentation begins with: the document and
+        /// its template (`-template`).
+        static let presentationMediaType = "application/vnd.oasis.opendocument.presentation"
+
         /// What every OpenDocument media type begins with.
         private static let openDocumentMediaTypes = "application/vnd.oasis.opendocument."
+
+        /// Whether `stated`, the media type a package's `mimetype` entry or a
+        /// flat document's root states, lets the file be read as the kind
+        /// whose media types begin with `kind`: only a type that names
+        /// another kind of OpenDocument document (a spreadsheet under a
+        /// deck's name, say) refuses; one that is junk says nothing.
+        static func allows(mediaType stated: String, of kind: String) -> Bool {
+            let text = stated.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.hasPrefix(kind) || !text.hasPrefix(openDocumentMediaTypes)
+        }
+
+        /// Whether the package's own `mimetype` entry lets it be read as
+        /// `kind` (`allows(mediaType:of:)`). Packages written by other tools
+        /// may lack the entry or damage it, and one that cannot be read
+        /// says nothing.
+        func allows(kind: String) -> Bool {
+            guard let stated = try? part(Self.mimetypePath, limit: 256) else { return true }
+            return Self.allows(mediaType: String(decoding: stated, as: UTF8.self), of: kind)
+        }
 
         /// The archive, its entries indexed by path once (`IndexedArchive`):
         /// a slide deck looks up three parts for each of its slides, and a
@@ -199,17 +222,8 @@ enum ODTDocumentReader {
                 throw unreadable
             }
             // The media type is the first entry of a package, stored
-            // uncompressed. Packages written by other tools may lack it or
-            // damage it: only a type that can be read and is not the kind
-            // read refuses.
-            if let mediaType, let stated = try? part(Self.mimetypePath, limit: 256) {
-                let text = String(decoding: stated, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                // Only a type that says another kind of OpenDocument document
-                // than the one read refuses; one that is junk says nothing.
-                guard text.hasPrefix(mediaType) || !text.hasPrefix(Self.openDocumentMediaTypes) else {
-                    throw unreadable
-                }
-            }
+            // uncompressed: only one that names another kind refuses.
+            if let mediaType, !allows(kind: mediaType) { throw unreadable }
         }
 
         /// Whether the package has a part at `path`.

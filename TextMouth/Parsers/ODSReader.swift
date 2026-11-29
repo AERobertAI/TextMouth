@@ -156,7 +156,7 @@ final class ODSContentReader: ODTXMLReader {
             // presentation under a spreadsheet's name is refused, as the
             // package's media type refuses one.
             if let mediaType = attributes["office:mimetype"],
-               !mediaType.hasPrefix(ODTDocumentReader.Package.spreadsheetMediaType) {
+               !ODTDocumentReader.Package.allows(mediaType: mediaType, of: ODTDocumentReader.Package.spreadsheetMediaType) {
                 fail(unreadable)
             }
         case "office:body":

@@ -22,23 +22,6 @@ enum ODPDeckReader {
     private enum Part {
         static let content = "content.xml"
         static let meta = "meta.xml"
-        static let mimetype = "mimetype"
-    }
-
-    /// The media type every presentation begins with: the document and its
-    /// template (`-template`).
-    static let presentationMediaType = "application/vnd.oasis.opendocument.presentation"
-    /// What every OpenDocument media type begins with.
-    private static let openDocumentMediaTypes = "application/vnd.oasis.opendocument."
-
-    /// Whether `mediaType`, which a package's `mimetype` entry or a flat
-    /// document's root states, lets the file be read as a presentation:
-    /// only a type that names another kind of OpenDocument document (a
-    /// spreadsheet with a deck's name, say) refuses; one that is junk, or
-    /// missing, says nothing.
-    static func allows(mediaType: String) -> Bool {
-        let stated = mediaType.trimmingCharacters(in: .whitespacesAndNewlines)
-        return stated.hasPrefix(presentationMediaType) || !stated.hasPrefix(openDocumentMediaTypes)
     }
 
     // MARK: A Package
@@ -54,9 +37,7 @@ enum ODPDeckReader {
         guard let content = try package.part(Part.content) else { return nil }
         // The package was opened as any ZIP package, before its kind was
         // known, so its media type is checked here.
-        if let mediaType = try? package.part(Part.mimetype, limit: 256) {
-            guard allows(mediaType: String(decoding: mediaType, as: UTF8.self)) else { throw SlideDeckError.unreadable }
-        }
+        guard package.allows(kind: ODTDocumentReader.Package.presentationMediaType) else { throw SlideDeckError.unreadable }
         try budget.spend(part: content)
         let reader = ODPContentReader(data: content, file: Part.content, budget: budget)
         try reader.read()
@@ -288,7 +269,7 @@ final class ODPContentReader: ODTXMLReader {
         switch name {
         case "office:document" where depth == 1:
             // A flat document states its kind on its root.
-            if let mediaType = attributes["office:mimetype"], !ODPDeckReader.allows(mediaType: mediaType) {
+            if let mediaType = attributes["office:mimetype"], !ODTDocumentReader.Package.allows(mediaType: mediaType, of: ODTDocumentReader.Package.presentationMediaType) {
                 fail(SlideDeckError.unreadable)
             }
         case "office:body":
