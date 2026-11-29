@@ -12,6 +12,8 @@ final class CollectionAnswer<Value: Sendable>: Sendable {
     private let given = OSAllocatedUnfairLock<Value??>(initialState: nil)
     /// Signalled once, when the answer is given.
     private let ready = DispatchSemaphore(value: 0)
+    /// Whether Cancel was pressed, before the answer or after it.
+    private let cancelled = OSAllocatedUnfairLock(initialState: false)
 
     /// An answer not given yet.
     init() {}
@@ -24,6 +26,19 @@ final class CollectionAnswer<Value: Sendable>: Sendable {
             return true
         }
         if isFirst { ready.signal() }
+    }
+
+    /// Cancel: answers nil when nothing was answered yet, and is kept when
+    /// an answer was, so Cancel pressed while that answer is tried still
+    /// ends the import (`wasCancelled`).
+    func cancel() {
+        cancelled.withLock { $0 = true }
+        give(nil)
+    }
+
+    /// Whether Cancel was pressed for this question.
+    var wasCancelled: Bool {
+        cancelled.withLock { $0 }
     }
 
     /// Waits for the answer; a cancel of `cancellation`, the import
@@ -67,6 +82,9 @@ final class LibraryCollectionQuestions: CollectionQuestions {
     private let cancellation: ImportCancellation
     /// The one panel's identity, for every question of this archive.
     private let id = UUID()
+    /// Whether each question asked so far was cancelled, read on the
+    /// import's thread, the one that asks.
+    private var cancels: [() -> Bool] = []
 
     /// The questions of one archive's import, shown by `library`.
     init(library: LibraryViewModel, cancellation: ImportCancellation) {
@@ -94,13 +112,19 @@ final class LibraryCollectionQuestions: CollectionQuestions {
         }
     }
 
+    var wasCancelledAfterAnswering: Bool {
+        cancels.contains { $0() }
+    }
+
     /// Puts a question on the main thread with `present` and waits for its
     /// answer: nil when the import is cancelled or the library has gone.
     private func ask<Value: Sendable>(
         _ present: @escaping @MainActor @Sendable (LibraryViewModel, CollectionAnswer<Value>) -> Void
     ) -> Value? {
-        guard !cancellation.isCancelled else { return nil }
+        // Nothing more is asked once a question was cancelled.
+        guard !cancellation.isCancelled, !wasCancelledAfterAnswering else { return nil }
         let answer = CollectionAnswer<Value>()
+        cancels.append { answer.wasCancelled }
         DispatchQueue.main.async { [weak library] in
             guard let library else {
                 answer.give(nil)
@@ -159,13 +183,14 @@ extension LibraryViewModel {
         answer.give(handling)
     }
 
-    /// Cancel, in either question: the archive's import ends, adding nothing.
+    /// Cancel, in either question: the archive's import ends, adding
+    /// nothing, even while the password typed is being tried.
     func cancelCollectionQuestion() {
         guard let question = collectionQuestion else { return }
         collectionQuestion = nil
         switch question.kind {
-        case .password(_, let answer): answer.give(nil)
-        case .large(_, _, let answer): answer.give(nil)
+        case .password(_, let answer): answer.cancel()
+        case .large(_, _, let answer): answer.cancel()
         }
     }
 

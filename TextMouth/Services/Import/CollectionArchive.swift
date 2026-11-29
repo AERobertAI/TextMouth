@@ -31,6 +31,12 @@ protocol CollectionQuestions: AnyObject {
     /// Told once the collection asks nothing more: its panel, if any, goes.
     /// `unlocked` says whether a password the person typed opened it.
     func finished(unlocked: Bool)
+
+    /// Whether the person cancelled a question after answering it: Cancel
+    /// pressed while the password they typed was being tried, which no
+    /// answer can take back. The import then ends as if they had cancelled
+    /// before answering.
+    var wasCancelledAfterAnswering: Bool { get }
 }
 
 /// The person cancelled a collection's question: the import ends, adding
@@ -102,6 +108,7 @@ final class CollectionArchive {
         let plan: Plan
         do {
             plan = try Self.plan(for: source, questions: questions, standInLimit: standInLimit)
+            if questions?.wasCancelledAfterAnswering == true { throw CollectionImportDeclined() }
         } catch {
             questions?.finished(unlocked: false)
             throw error

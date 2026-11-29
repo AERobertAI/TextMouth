@@ -182,6 +182,16 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
+    func testCancelPressedWhileThePasswordIsTriedAddsNothing() throws {
+        let zip = try protectedZip(twoBooks, named: "Changed Mind.zip")
+        // The right password, then Cancel while the panel says it is unlocking.
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)], cancelsWhileTrying: true)
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual($0 as? CollectionImportDeclined, CollectionImportDeclined())
+        }
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
     func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
         let zip = try protectedZip(twoBooks, named: "Too Big.zip")
         let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
@@ -448,6 +458,15 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertNotNil(model.collectionQuestion)
         model.endCollectionQuestion(id: id, unlocked: true)
         XCTAssertNil(model.collectionQuestion)
+
+        // Cancel while a password is tried is kept, though the answer was given.
+        let tried = CollectionAnswer<UnlockChoice>()
+        model.askCollectionPassword(id: id, name: "Locked.zip", failure: nil, answer: tried)
+        model.submitCollectionPassword(typed(password))
+        model.cancelCollectionQuestion()
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertEqual(tried.wait(for: ImportCancellation())?.password, Secret(password))
+        XCTAssertTrue(tried.wasCancelled)
     }
 
     @MainActor
@@ -484,10 +503,17 @@ final class ScriptedCollectionQuestions: CollectionQuestions {
     private(set) var largeQuestions: [(size: Int64, suggested: LargeCollectionHandling)] = []
     /// What each `finished(unlocked:)` said.
     private(set) var finishedCalls: [Bool] = []
+    /// Whether Cancel is pressed while the first password given is tried.
+    private let cancelsWhileTrying: Bool
 
-    init(passwords: [UnlockChoice?], handling: LargeCollectionHandling? = nil) {
+    init(passwords: [UnlockChoice?], handling: LargeCollectionHandling? = nil, cancelsWhileTrying: Bool = false) {
         self.passwords = passwords
         handlingAnswer = handling
+        self.cancelsWhileTrying = cancelsWhileTrying
+    }
+
+    var wasCancelledAfterAnswering: Bool {
+        cancelsWhileTrying && !failuresShown.isEmpty
     }
 
     func password(forCollection name: String, failure: String?) -> UnlockChoice? {
