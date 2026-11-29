@@ -41,11 +41,7 @@ extension ReaderViewModel {
     /// then every other. Nothing is asked and nothing is said.
     /// - Returns: Whether the book is now unlocked for this reader, holding it once.
     nonisolated static func openWithRememberedPassword(_ book: Book) -> Bool {
-        let store = CredentialStores.current
-        var candidates: [Secret] = []
-        if let own = store.password(forBook: book.md5Hash) { candidates.append(own) }
-        for secret in store.rememberedPasswords() where !candidates.contains(secret) { candidates.append(secret) }
-        for var candidate in candidates {
+        for var candidate in CredentialStores.current.candidates(forBook: book.md5Hash) {
             defer { candidate.wipe() }
             do {
                 try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)
