@@ -107,7 +107,8 @@ It makes this its last step before the train request: a test file that does not 
 
 **Keeps new code lean.**
 The app ships to an iPhone with a size limit (30 MB, 40 strict), and every new reader or screen adds to it, so new code is held to these, by its builder and by its checker:
-- **Reuse before writing:** a new reader or screen looks first for a shared helper that does the job (the Office package and XML readers, the sheet and slide models and writers, the number formatter, the transcript store) and uses it; two readers that need the same step share one function rather than each keeping a copy.
+- **Reuse before writing:** a new reader or screen first looks for a shared helper that does the job and uses it: the Office package and XML readers, the sheet and slide models and writers, the number formatter, the transcript store.
+- **One copy of each step:** two readers that need the same step share one function rather than each keeping a copy.
 - **No repeated blocks:** the same logic written twice, even with different names, is folded into one place.
 - **Good algorithms:** no work that grows with the square of the input where a linear way exists (copying a growing array per item, searching a list inside a loop over it, re-reading what was already read); stream rather than gather when the input can be large.
 - **Simple and readable over clever:** elegant code with clear names, not compressed or obfuscated code.
