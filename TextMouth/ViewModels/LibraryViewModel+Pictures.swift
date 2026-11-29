@@ -90,7 +90,9 @@ extension LibraryViewModel {
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
         // A book with no description, old or new, has nothing to write.
-        guard changed || !record.pictures.isEmpty else { return PictureWording.nothingToDescribe }
+        guard changed || !record.pictures.isEmpty else {
+            return PictureWording.finished(described: 0, left: outcome.leftCount)
+        }
 
         if changed {
             // The record is written as storage work, in the package where
@@ -132,9 +134,9 @@ extension LibraryViewModel {
         // The descriptions are saved either way; a text that could not be
         // written now takes them when the book's text is next read again.
         guard wasLeft == false else { return PictureWording.failed(Self.tryAgainSentence) }
-        return outcome.describedCount > 0
-            ? PictureWording.described(count: outcome.describedCount)
-            : PictureWording.nothingToDescribe
+        // A run that stopped at its limit says how many pictures it left,
+        // or the user would take a long book for described.
+        return PictureWording.finished(described: outcome.describedCount, left: outcome.leftCount)
     }
 
     /// The sentence that asks the user to try again shortly, as the cloud

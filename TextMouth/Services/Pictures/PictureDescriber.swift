@@ -24,6 +24,9 @@ struct PictureDescriber: Sendable {
     var system: String = PictureDescriber.systemName
     /// The time, as each description records it.
     var now: @Sendable () -> Date = { Date() }
+    /// The most pictures one run describes: `maximumPicturesPerRun`,
+    /// unless a test states a smaller limit.
+    var picturesPerRun = PictureDescriber.maximumPicturesPerRun
 
     /// The most pictures one run describes: a book with more is described
     /// in several runs, each of which the user asks for, so no run goes on
@@ -105,7 +108,7 @@ struct PictureDescriber: Sendable {
         // each picture would read its whole list each time.
         let alreadyDescribed = Set(record.pictures.map(\.digest))
         let waiting = places.filter { !alreadyDescribed.contains($0.digest) }
-        let batch = waiting.prefix(Self.maximumPicturesPerRun)
+        let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
         var reached = 0
         for place in batch {

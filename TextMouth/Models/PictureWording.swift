@@ -182,6 +182,23 @@ enum PictureWording {
         InterfaceText.line("describePictures.done", "Pictures described: \(String(count)).")
     }
 
+    /// Said after the count of pictures described when the run stopped at
+    /// its limit (`PictureDescriber.maximumPicturesPerRun`) with pictures
+    /// still undescribed, so the user knows to choose the command again.
+    static func leftForAnotherRun(count: Int) -> String {
+        // Translators: Announced after "Pictures described: 1000." when the Describe Pictures command stopped at its limit. %@ is how many pictures still have no description, as a number after the colon; choosing the command again describes them.
+        InterfaceText.line("describePictures.left", "Pictures left for another run: \(String(count)).")
+    }
+
+    /// What a run that reached its end says: how many pictures it
+    /// described, then how many it left for another run, when it left any;
+    /// or that there was nothing to describe.
+    static func finished(described: Int, left: Int) -> String {
+        guard described > 0 || left > 0 else { return nothingToDescribe }
+        let said = self.described(count: described)
+        return left > 0 ? said + " " + leftForAnotherRun(count: left) : said
+    }
+
     /// Said when the book has no picture to describe.
     static var nothingToDescribe: String {
         // Translators: Said by the Describe Pictures command when every picture of the book already has a description, or the book has no pictures.

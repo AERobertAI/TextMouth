@@ -281,6 +281,36 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest, pictures[2].digest])
     }
 
+    /// A run stops at its limit and counts what it left; the next run
+    /// goes on from there. What the user is told names the pictures left,
+    /// so a long book is not taken for described.
+    func testARunStopsAtItsLimitAndSaysWhatItLeft() async throws {
+        var describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
+        describer.picturesPerRun = 2
+        let limited = describer
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
+
+        let first = try await value { try await limited.describing(pictures, beside: nil) }
+        let second = try await value { try await limited.describing(pictures, beside: first.record) }
+
+        XCTAssertEqual([first.describedCount, first.leftCount], [2, 1])
+        XCTAssertFalse(first.wasCancelled, "the limit is no cancellation")
+        XCTAssertEqual(first.record.pictures.map(\.digest), pictures.prefix(2).map(\.digest))
+        XCTAssertEqual([second.describedCount, second.leftCount], [1, 0])
+        XCTAssertEqual(second.record.pictures.map(\.digest), pictures.map(\.digest))
+        XCTAssertEqual(PictureDescriber.maximumPicturesPerRun, 1_000)
+        XCTAssertEqual(PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart)).picturesPerRun, 1_000)
+
+        XCTAssertEqual(
+            PictureWording.finished(described: first.describedCount, left: first.leftCount),
+            "Pictures described: 2. Pictures left for another run: 1."
+        )
+        XCTAssertEqual(PictureWording.finished(described: 1_000, left: 240), "Pictures described: 1000. Pictures left for another run: 240.")
+        XCTAssertEqual(PictureWording.finished(described: 1, left: 0), "Pictures described: 1.")
+        XCTAssertEqual(PictureWording.finished(described: 0, left: 3), "Pictures described: 0. Pictures left for another run: 3.")
+        XCTAssertEqual(PictureWording.finished(described: 0, left: 0), "This book has no pictures without a description.")
+    }
+
     /// A second run with nothing new describes nothing and changes nothing.
     func testASecondRunDescribesNothing() async throws {
         let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
