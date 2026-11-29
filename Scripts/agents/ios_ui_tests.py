@@ -86,10 +86,11 @@ SOUND_PATTERN = re.compile(
     r"SpeechEngine|AudioEngine|PhoneAudioSession|PhoneAppModel|ReaderViewModel|" + _SOUND_CALLS
 )
 
-# The second allowance (question 5 of November 28, 2026, built with its recommended answer): a test file that only writes
-# speech into memory, with `AVSpeechSynthesizer.write(_:toBufferCallback:)`, which plays nothing, may name AVFoundation, the
+# The second allowance, the user's answer to question 5 of November 28, 2026 ("writing audio to memory is fine ... if it's
+# not played", on the Mac and on GitHub alike): a test file that only writes speech, with
+# `AVSpeechSynthesizer.write(_:toBufferCallback:)`, into memory or a file, which plays nothing, may name AVFoundation, the
 # speech and audio-buffer types, and the app's render engine (`AudioEngineService`, whose render never builds its audio
-# engine). Only the files named here get it, and they are read with SPEECH_WRITE_PATTERN in place of SOUND_PATTERN: every
+# engine). Only the files named here get it, so each new write-only file is added on purpose and reviewed, and they are read with SPEECH_WRITE_PATTERN in place of SOUND_PATTERN: every
 # call SOUND_PATTERN forbids, and everything that could play what was written (a player, an audio engine or any of its
 # nodes, the audio session, the render engine's graph, the speech service), so the file still may not play, speak, record,
 # or resume anything.
@@ -101,7 +102,7 @@ SPEECH_WRITE_PATTERN = re.compile(
 )
 
 
-# The one allowance in the rule above: a test may name `ReaderViewModel` inside one helper, `func makeReader() -> ReaderViewModel`,
+# The first allowance in the rule above: a test may name `ReaderViewModel` inside one helper, `func makeReader() -> ReaderViewModel`,
 # so that the sheets that take a reader (Go To, Search in Book, Sleep Timer) are hosted as the user meets them. The helper
 # builds a stopped reader, services off and content set directly. `sound_in_source` finds its head and cuts it out by its
 # braces, and the rule still reads the helper (without that one type name) and everything outside it (with it): the helper

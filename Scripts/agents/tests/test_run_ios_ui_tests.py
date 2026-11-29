@@ -836,6 +836,16 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, name), "", name)
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, "OtherTests.swift"), "AVFoundation")
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE), "AVFoundation")
+        # The user's answer covers a write into a file as well as into memory: writing the buffers to an AVAudioFile
+        # plays nothing either.
+        to_file = self.SPEECH_WRITE.replace(
+            "        synthesizer.stopSpeaking",
+            "        let file = try AVAudioFile(forWriting: url, settings: format.settings)\n"
+            "        try file.write(from: buffer)\n"
+            "        synthesizer.stopSpeaking",
+        )
+        for name in allowed:
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
         for name in allowed:
             real = ROOT / "TextMouthProductionTests" / name
             self.assertTrue(real.is_file(), f"{name} is named in the allowance but is not in the tree")
