@@ -183,3 +183,24 @@ struct RARBytes {
         return size
     }
 }
+
+// MARK: - Little-endian words in a buffer
+
+extension Array where Element == UInt8 {
+    /// The little-endian 32-bit word at `index`: the one reader of such
+    /// words in a filter's stretch or in the RAR 3 virtual machine's memory
+    /// (Go's `binary.LittleEndian.Uint32`, as rardecode calls it). The
+    /// caller keeps four bytes at `index`.
+    func rarWord32(at index: Int) -> UInt32 {
+        UInt32(self[index]) | UInt32(self[index + 1]) << 8 | UInt32(self[index + 2]) << 16 | UInt32(self[index + 3]) << 24
+    }
+
+    /// Stores `value` as four little-endian bytes at `index` (Go's
+    /// `binary.LittleEndian.PutUint32`). The caller keeps four bytes there.
+    mutating func setRARWord32(_ value: UInt32, at index: Int) {
+        self[index] = UInt8(truncatingIfNeeded: value)
+        self[index + 1] = UInt8(truncatingIfNeeded: value >> 8)
+        self[index + 2] = UInt8(truncatingIfNeeded: value >> 16)
+        self[index + 3] = UInt8(truncatingIfNeeded: value >> 24)
+    }
+}
