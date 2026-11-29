@@ -91,6 +91,10 @@ extension ConfigService.AppConfig {
         config.libraryViews = customizedLibraryViews
         // Leading articles passed over when typing, unlike the default.
         config.leadingArticles = LeadingArticles.ignoredWhenTyping.rawValue
+        // The computer's picture descriptions unspoken, unlike the default,
+        // and instructions of the user's own for the language model.
+        config.pictureReading = PictureReading.authorOnly.rawValue
+        config.pictureDescriptionInstructions = "Say it plainly."
         config.brailleTable = "en-us-g1.ctb"
         // The braille file characters (braillecodes), unlike the default,
         // North American Braille ASCII.
