@@ -412,6 +412,43 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.undoName, "Insert 1 Second of Audio")
     }
 
+    /// A punch-in discarded during its count-in is the recorder's until the
+    /// count-in has ended. Punch In meanwhile is refused and said: begun, it
+    /// would never start, and would count as getting ready for good, with
+    /// Stop doing nothing and Close refused. Once the count-in has ended, a
+    /// punch-in records as ever.
+    func testAPunchInBegunWhileADiscardedOnesCountInRunsIsRefused() async throws {
+        let countIn = HeldCountIn(for: self)
+        let harness = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 6, for: self), for: self, countIn: { await countIn.hold() }
+        )
+        let model = harness.model
+        addTeardownBlock { @MainActor in model.windowClosed() }
+        model.move(to: 4)
+
+        let first = Task { await model.startPunchIn() }
+        let waiting = await eventually { countIn.isWaiting }
+        XCTAssertTrue(waiting, "the punch-in never reached its count-in")
+        await model.cancelPunchIn()
+        XCTAssertNil(model.punchIn)
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.punchInDiscarded)
+
+        await model.startPunchIn()
+        XCTAssertNil(model.punchIn, "a punch-in began while the recorder was still starting the one before")
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.stillWorking)
+
+        countIn.end()
+        await first.value
+        XCTAssertTrue(model.recorder.service.canStart, "the discarded take was never let go")
+        XCTAssertEqual(model.duration, 6, accuracy: 0.000_1)
+
+        await model.startPunchIn()
+        XCTAssertEqual(model.punchIn?.isRecording, true)
+        await harness.backend.record(seconds: 1)
+        await model.stopPunchIn()
+        XCTAssertEqual(model.duration, 7, accuracy: 0.001)
+    }
+
     /// A microphone lost mid-take ends it, says why, and keeps what was
     /// recorded; a refused permission records nothing and says why.
     func testALostMicrophoneKeepsTheTakeAndARefusalRecordsNothing() async throws {

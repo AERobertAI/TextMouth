@@ -96,6 +96,40 @@ class TextMouthUITestCase: XCTestCase {
         return app
     }
 
+    /// Writes a silent 16-bit mono WAV file of `seconds` seconds, named `name`, to a folder of its own in the test's
+    /// temporary folder, and returns its path: an audiobook to send the app, or a feed's episode, which makes no
+    /// sound when it plays. The folder is removed as the test ends.
+    func writeSilentWAV(named name: String, seconds: Int) throws -> String {
+        let sampleRate = 8_000
+        let bytesPerSecond = sampleRate * 2
+        let dataSize = seconds * bytesPerSecond
+        var header = Data()
+        /// Appends `value` as `bytes` little-endian bytes.
+        func append(_ value: Int, bytes: Int) {
+            for index in 0..<bytes {
+                header.append(UInt8((value >> (8 * index)) & 0xFF))
+            }
+        }
+        header.append(contentsOf: Array("RIFF".utf8))
+        append(36 + dataSize, bytes: 4)
+        header.append(contentsOf: Array("WAVEfmt ".utf8))
+        append(16, bytes: 4)
+        append(1, bytes: 2)
+        append(1, bytes: 2)
+        append(sampleRate, bytes: 4)
+        append(bytesPerSecond, bytes: 4)
+        append(2, bytes: 2)
+        append(16, bytes: 2)
+        header.append(contentsOf: Array("data".utf8))
+        append(dataSize, bytes: 4)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("silent-wav-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(name)
+        try (header + Data(count: dataSize)).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return file.path
+    }
+
     /// The book's path in this test bundle, where project.yml copies it.
     static func bookPath() throws -> String {
         let bundle = Bundle(for: TextMouthUITestCase.self)
@@ -474,7 +508,7 @@ class TextMouthUITestCase: XCTestCase {
         /// reads "unsupported", and `PhoneFontPolicyTests` refuses in the
         /// source) still fails, and so does any other finding on it.
         static let onlyOnTheMacNote = Accepted(
-            type: .dynamicType, label: "Editing audio and transcribing are only on the Mac for now.",
+            type: .dynamicType, label: "Transcribing audio is only on the Mac for now.",
             why: "the Add to Library sheet's note: a plain footnote Text that grows and wraps, flagged as the Library's summary is",
             description: "Dynamic Type font sizes are partially unsupported"
         )
@@ -724,8 +758,11 @@ class TextMouthUITestCase: XCTestCase {
                 let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                 if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
                     acceptedFindings.append("\(said) Accepted: \(match.why).")
-                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped, let frame = snapshot?.frame,
-                          frame.minY < topEdge || frame.maxY > bottomEdge {
+                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
+                          let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {
+                    // The same for contrast: the audit measures what shows of a row, and of a button the screen's bottom
+                    // edge cuts at its first two points (the audio editor's "Next Pause" at 872 of 874, train 1128-1429)
+                    // that is its border, not its words. The rows wholly on the screen are still measured.
                     // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
                     // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
                     // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).

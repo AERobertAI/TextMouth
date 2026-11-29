@@ -418,6 +418,9 @@ final class PhoneReaderModel {
         case .copyReadingPosition: copyReadingPosition()
         case .resetSleepTimer: restartSleepTimer()
         case .cancelSleepTimer: cancelSleepTimer()
+        // The audio editor's commands are on its own screen's controls,
+        // never on the reader's.
+        case .editor: break
         }
     }
 

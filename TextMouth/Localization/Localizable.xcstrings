@@ -536569,6 +536569,474 @@
         }
       }
     },
+    "phoneAudioEditor.stepHint" : {
+      "comment" : "Hint of the Step control of the iPhone's audio editor. \"Position\" is the label of the editor's time display.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يختار مقدار تحرك الموضع."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অবস্থান কতটা সরবে তা বেছে নেয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Legt fest, wie weit sich die Position bewegt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses how far Position moves."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige cuánto se mueve Posición."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعیین می‌کند موقعیت چه اندازه جابه‌جا شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisit de combien Position se déplace."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוחר בכמה המיקום זז."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चुनता है कि स्थिति कितनी दूर खिसके।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memilih seberapa jauh Posisi bergerak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sceglie di quanto si sposta Posizione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「位置」の移動量を選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "위치가 이동하는 간격을 선택합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kiest hoe ver Positie verspringt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybiera, o ile przesuwa się Pozycja."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolhe quanto a Posição se move."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выбирает, на сколько сдвигается позиция."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väljer hur långt Position flyttas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกว่าตำแหน่งจะเลื่อนไปเท่าใด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konumun ne kadar ilerleyeceğini seçer."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вибирає, на скільки зсувається позиція."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "منتخب کرتا ہے کہ پوزیشن کتنی آگے پیچھے ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn khoảng di chuyển của Vị trí."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "选取“位置”每次移动的距离。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選擇「位置」每次移動的距離。"
+          }
+        }
+      }
+    },
+    "phoneAudioEditor.stepLabel" : {
+      "comment" : "Label of the control of the iPhone's audio editor that chooses how far the time display moves at each swipe: 0.1 seconds, 1 second, or 10 seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الخطوة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ধাপ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schritt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paso"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گام"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "צעד"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चरण"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Langkah"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Passo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ステップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "간격"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stap"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Krok"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Passo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Шаг"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Steg"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ระยะก้าว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adım"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Крок"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قدم"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bước"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "步长"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "步長"
+          }
+        }
+      }
+    },
+    "phoneAudioEditor.timeHint" : {
+      "comment" : "Hint of the time display of the iPhone's audio editor. Activating it plays or pauses the audio, and adjusting it moves the cursor. \"The step\" is the length chosen with the Step control after it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يشغّل أو يوقف مؤقتًا. ينتقل للخلف أو للأمام بمقدار الخطوة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "চালায় অথবা বিরতি দেয়। ধাপ অনুযায়ী পিছিয়ে বা এগিয়ে যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gibt wieder oder pausiert. Springt um den Schritt zurück oder vor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays or pauses. Moves back or forward by the step."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reproduce o pausa. Retrocede o avanza según el paso."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پخش می‌کند یا مکث می‌کند. به اندازهٔ گام به عقب یا جلو می‌رود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lit ou met en pause. Avance ou recule selon le pas."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מנגן או משהה. מעביר אחורה או קדימה לפי הצעד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चलाता है या पॉज़ करता है। चरण के अनुसार पीछे या आगे जाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memutar atau menjeda. Bergerak mundur atau maju sejauh langkah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Riproduce o mette in pausa. Si sposta indietro o avanti del passo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "再生または一時停止します。ステップ単位で戻ったり進んだりします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "재생하거나 일시 정지합니다. 간격만큼 뒤로 또는 앞으로 이동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speelt af of pauzeert. Springt terug of vooruit met de stap."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odtwarza albo wstrzymuje. Przesuwa wstecz lub do przodu o krok."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reproduz ou pausa. Retrocede ou avança conforme o passo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Воспроизводит или ставит на паузу. Переходит назад или вперёд на шаг."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spelar upp eller pausar. Flyttar bakåt eller framåt ett steg i taget."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เล่นหรือหยุดชั่วคราว เลื่อนถอยหลังหรือไปข้างหน้าตามระยะก้าว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oynatır veya duraklatır. Adım kadar geri veya ileri gider."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відтворює або призупиняє. Переміщує назад або вперед на крок."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چلاتا ہے یا توقف کرتا ہے۔ قدم کے مطابق پیچھے یا آگے جاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phát hoặc tạm dừng. Tua lui hoặc tua tới theo bước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "播放或暂停。按步长前后移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "播放或暫停。依步長前後移動。"
+          }
+        }
+      }
+    },
     "phoneBookSearch.buttonHint" : {
       "comment" : "Hint of the reader's Search in Book button on the iPhone.",
       "extractionState" : "manual",
@@ -540200,151 +540668,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تحرير الصوت وتفريغ الصوت متاحان على Mac فقط حاليًا."
+            "value" : "تفريغ الصوت متاح على Mac فقط حاليًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অডিও সম্পাদনা ও ট্রান্সক্রাইব করা আপাতত শুধু Mac-এ আছে।"
+            "value" : "অডিও ট্রান্সক্রাইব করা আপাতত শুধু Mac-এ আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio bearbeiten und Transkribieren gibt es vorerst nur auf dem Mac."
+            "value" : "Audio transkribieren gibt es vorerst nur auf dem Mac."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Editing audio and transcribing are only on the Mac for now."
+            "value" : "Transcribing audio is only on the Mac for now."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La edición de audio y la transcripción solo están en el Mac por ahora."
+            "value" : "La transcripción de audio solo está en el Mac por ahora."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ویرایش صدا و رونویسی فعلاً فقط در Mac هستند."
+            "value" : "رونویسی صدا فعلاً فقط در Mac است."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La modification de l’audio et la transcription ne sont pour l’instant disponibles que sur Mac."
+            "value" : "La transcription de l’audio n’est pour l’instant disponible que sur Mac."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "עריכת שמע ותמלול זמינים בינתיים רק ב-Mac."
+            "value" : "תמלול שמע זמין בינתיים רק ב-Mac."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ऑडियो संपादन और ट्रांसक्राइब करना अभी केवल Mac पर हैं।"
+            "value" : "ऑडियो ट्रांसक्राइब करना अभी केवल Mac पर है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pengeditan audio dan transkripsi untuk saat ini hanya ada di Mac."
+            "value" : "Transkripsi audio untuk saat ini hanya ada di Mac."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modifica audio e trascrizione per ora sono solo sul Mac."
+            "value" : "La trascrizione dell’audio per ora è solo sul Mac."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オーディオの編集と文字起こしは、今のところ Mac でのみ使えます。"
+            "value" : "オーディオの文字起こしは、今のところ Mac でのみ使えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오디오 편집과 대본 만들기는 현재 Mac에서만 사용할 수 있습니다."
+            "value" : "오디오 대본 만들기는 현재 Mac에서만 사용할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio wijzigen en transcriberen zijn voorlopig alleen op de Mac beschikbaar."
+            "value" : "Audio transcriberen is voorlopig alleen op de Mac beschikbaar."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Edycja dźwięku i transkrypcja są na razie dostępne tylko na komputerze Mac."
+            "value" : "Transkrypcja dźwięku jest na razie dostępna tylko na komputerze Mac."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Edição de áudio e transcrição, por enquanto, estão só no Mac."
+            "value" : "A transcrição de áudio, por enquanto, está só no Mac."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Изменение аудио и расшифровка пока есть только на Mac."
+            "value" : "Расшифровка аудио пока есть только на Mac."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudredigering och transkribering finns tills vidare bara på Mac."
+            "value" : "Ljudtranskribering finns tills vidare bara på Mac."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การแก้ไขเสียงและการถอดเสียง ตอนนี้มีเฉพาะบน Mac"
+            "value" : "การถอดเสียง ตอนนี้มีเฉพาะบน Mac"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ses düzenleme ve yazıya dökme şimdilik yalnızca Mac'te var."
+            "value" : "Sesi yazıya dökme şimdilik yalnızca Mac'te var."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Редагування аудіо й транскрибування поки є лише на Mac."
+            "value" : "Транскрибування аудіо поки є лише на Mac."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آڈیو میں ترمیم اور ٹرانسکرائب کرنا فی الحال صرف Mac پر ہیں۔"
+            "value" : "آڈیو ٹرانسکرائب کرنا فی الحال صرف Mac پر ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sửa âm thanh và chép lời hiện chỉ có trên Mac."
+            "value" : "Chép lời âm thanh hiện chỉ có trên Mac."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "编辑音频和转录目前仅在 Mac 上提供。"
+            "value" : "转录音频目前仅在 Mac 上提供。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "編輯音訊和轉錄目前僅在 Mac 上提供。"
+            "value" : "轉錄音訊目前僅在 Mac 上提供。"
           }
         }
       }
