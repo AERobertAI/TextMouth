@@ -94,13 +94,14 @@ extension LibraryViewModel {
 
         if changed {
             // The record is written as storage work, in the package where
-            // the book is now, before the text that is written from it.
+            // the book is now, before the text that is written from it,
+            // and with the edits of descriptions taken while the run went on.
             do {
                 try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     try boundary.perform(.textExtraction) { _ in
-                        _ = try PictureDescriptionStore.write(
-                            record, into: boundary.rebasedToCurrent(book).tmbDirectory, keepingPrevious: true
+                        try PictureDescriptionStore.writeDescribed(
+                            record, into: boundary.rebasedToCurrent(book).tmbDirectory
                         )
                     }
                 }

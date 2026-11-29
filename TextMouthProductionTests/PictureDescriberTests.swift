@@ -358,6 +358,44 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(taken.text, "The quay at dusk.")
     }
 
+    /// An edit of a description taken while a run went on is kept when
+    /// the run writes its record: the run read the record before the edit,
+    /// and its own must not write the computer's words back over the
+    /// user's. What the run described, and the record it replaced, stand.
+    func testARunsRecordKeepsAnEditTakenWhileItRan() throws {
+        let package = try makeSandboxDirectory("descriptions-race")
+        let first = PictureFixtures.machine("a1", "A chart.")
+        let second = PictureFixtures.machine("b2", "A table.")
+        let gone = PictureFixtures.machine("c3", "No longer in the book.")
+        // The package as the run found it, and the run's record: the first
+        // picture as it was, and the second newly described.
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [first, gone]), into: package)
+        let described = PictureDescriptionRecord(pictures: [first, second])
+        // Meanwhile the user changed the first description, and one of a
+        // picture the book no longer holds.
+        var edited = first
+        edited.source = .edited
+        edited.mark = ""
+        edited.text = "Sales by quarter, rising."
+        edited.editedAt = PictureFixtures.date
+        var editedGone = gone
+        editedGone.source = .edited
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edited, editedGone]), into: package)
+
+        try PictureDescriptionStore.writeDescribed(described, into: package)
+
+        let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
+        XCTAssertEqual(written.pictures, [edited, second], "the user's words, the new description, and no picture that is gone")
+        XCTAssertEqual(described.keepingEdits(of: PictureDescriptionRecord(pictures: [first])), described, "nothing edited, nothing changed")
+        let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+        XCTAssertEqual(try PictureDescriptionStore.decoded(before).pictures, [edited, editedGone], "the record replaced is kept")
+
+        // A package with no record yet takes the run's as it is.
+        let empty = try makeSandboxDirectory("descriptions-race-empty")
+        try PictureDescriptionStore.writeDescribed(described, into: empty)
+        XCTAssertEqual(PictureDescriptionStore.read(from: empty).record?.pictures, described.pictures)
+    }
+
     // MARK: - An EPUB, End to End
 
     /// An EPUB book with a picture the author described, one they did not

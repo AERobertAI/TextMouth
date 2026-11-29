@@ -260,7 +260,37 @@ extension PictureDescriptionRecord {
     }
 }
 
+extension PictureDescriptionRecord {
+    /// The record with the descriptions the user changed in `current`, the
+    /// record the package holds now, in place of its own of the same
+    /// pictures.
+    ///
+    /// A run of Describe Pictures reads the record as it starts and writes
+    /// its own minutes later. An edit of a description taken in between
+    /// (`takeEdits(in:at:)`) is in the package and not in the run's record,
+    /// which would write the computer's words back over the user's. A
+    /// picture the run's record no longer holds stays out of it.
+    func keepingEdits(of current: PictureDescriptionRecord) -> PictureDescriptionRecord {
+        let edits = current.descriptionsByDigest.filter { $0.value.isEdited }
+        guard !edits.isEmpty else { return self }
+        var kept = self
+        kept.pictures = pictures.map { edits[$0.digest] ?? $0 }
+        return kept
+    }
+}
+
 extension PictureDescriptionStore {
+    /// Writes `record`, the record a run of Describe Pictures made, into
+    /// the package at `tmbDir`, keeping the edits of descriptions taken
+    /// into the package while the run went on
+    /// (`PictureDescriptionRecord.keepingEdits(of:)`) and the record it
+    /// replaces beside it. The caller runs it as storage work.
+    /// - Throws: what `write(_:into:keepingPrevious:)` throws.
+    static func writeDescribed(_ record: PictureDescriptionRecord, into tmbDir: URL) throws {
+        let current = read(from: tmbDir).record
+        try write(current.map(record.keepingEdits(of:)) ?? record, into: tmbDir, keepingPrevious: true)
+    }
+
     /// Takes an edit of a book's text into its picture descriptions
     /// (`PictureDescriptionRecord.takeEdits(in:at:)`), as
     /// `TranscriptStore.takeEdit` takes one into a transcript: `chapters`
