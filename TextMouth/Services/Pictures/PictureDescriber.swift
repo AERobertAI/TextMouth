@@ -1,0 +1,315 @@
+import CoreGraphics
+import Foundation
+
+/// Describes a book's pictures: for each one, the facts found in it
+/// (`PictureEvidenceReader`), the language model's sentence where the
+/// device has a model (`PictureSentenceWriter`), held to those facts
+/// (`PictureEvidenceCheck`), and TextMouth's own words for everything else
+/// (`PictureDescriptionText`).
+///
+/// Everything runs on the device. It describes only on request, never at
+/// import: the sentence takes seconds a picture. It is a value whose parts
+/// tests replace, so no test runs Vision or a model through it.
+struct PictureDescriber: Sendable {
+    /// Finds the facts in a picture.
+    var evidenceReader: any PictureEvidenceReader = VisionPictureEvidenceReader()
+    /// Writes the sentence, or nil to describe from the facts alone.
+    var sentenceWriter: (any PictureSentenceWriter)? = SystemPictureSentenceWriter()
+    /// The interface language, as a BCP 47 tag: the language of the
+    /// template's words, and of the sentence when the model writes it.
+    var language: String
+    /// The user's own instructions to the model, already validated.
+    var userInstructions: String
+    /// The operating system, as each description records it.
+    var system: String = PictureDescriber.systemName
+    /// The time, as each description records it.
+    var now: @Sendable () -> Date = { Date() }
+    /// The most pictures one run describes: `maximumPicturesPerRun`,
+    /// unless a test states a smaller limit.
+    var picturesPerRun = PictureDescriber.maximumPicturesPerRun
+
+    /// The most pictures one run describes: a book with more is described
+    /// in several runs, each of which the user asks for, so no run goes on
+    /// for hours on a battery.
+    static let maximumPicturesPerRun = 1_000
+
+    /// The shortest side, in pixels, of a picture worth describing. A
+    /// smaller one is a rule, a bullet, or a spacer, which reads as nothing
+    /// today and goes on doing so.
+    static let smallestDescribedSide = 32
+
+    /// The operating system's name and version, as "macOS 26.3.1".
+    static var systemName: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        #if os(macOS)
+        let name = "macOS" // l10n: no (a record's field)
+        #else
+        let name = "iOS" // l10n: no (a record's field)
+        #endif
+        return "\(name) \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    /// The describer the app uses now: the interface language in use, and
+    /// the user's instructions as `preferences` hold them.
+    static func current(preferences: UserDefaults) -> PictureDescriber {
+        PictureDescriber(
+            language: InterfaceLanguage.current.language,
+            userInstructions: PicturePreferences.instructions.read(from: preferences)
+        )
+    }
+
+    // MARK: A Book's Pictures
+
+    /// What describing a book's pictures gave.
+    struct Outcome: Equatable, Sendable {
+        /// The record to write: `existing`'s descriptions of pictures the
+        /// book still holds, with the new ones.
+        var record: PictureDescriptionRecord
+        /// How many pictures were described in this run.
+        var describedCount: Int
+        /// How many pictures were left for another run: past the limit, or
+        /// not reached before the run was cancelled.
+        var leftCount: Int
+        /// Whether the run was cancelled before it reached every picture.
+        var wasCancelled: Bool
+    }
+
+    /// Describes the pictures at `places`, a book's pictures that have no
+    /// alternative text, beside the descriptions it already has.
+    ///
+    /// A picture already described is left as it is, whether the computer
+    /// described it or the user changed its words; a description of a
+    /// picture the book no longer holds is dropped, since it has no place
+    /// to be read at. A picture that cannot be loaded or decoded, or is too
+    /// small to be more than decoration, gets no description and reads as
+    /// nothing. Cancelling the task stops the run after the picture in
+    /// hand; what was described until then is kept.
+    ///
+    /// Only the picture in hand is in memory: `load` is asked for each
+    /// picture's bytes as its turn comes, and they are let go before the
+    /// next is asked for, so a book with more pictures than the device has
+    /// memory for is described all the same.
+    /// - Parameters:
+    ///   - load: Gives the picture at a place, with its bytes, or nil when
+    ///     it can no longer be read there.
+    ///   - progress: Told, before each picture is described, how many are
+    ///     done and how many this run describes.
+    /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
+    ///   cannot run on this device at all; nothing is described then.
+    func describing(
+        _ places: [BookPicturePlace],
+        beside existing: PictureDescriptionRecord?,
+        loadingEach load: (BookPicturePlace) -> BookPicture?,
+        progress: @Sendable (_ done: Int, _ total: Int) -> Void = { _, _ in }
+    ) async throws -> Outcome {
+        var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(places.map(\.digest)))
+        record.app = .current
+        // The digests already described, as a set: asking the record for
+        // each picture would read its whole list each time.
+        let alreadyDescribed = Set(record.pictures.map(\.digest))
+        let waiting = places.filter { !alreadyDescribed.contains($0.digest) }
+        let batch = waiting.prefix(max(0, picturesPerRun))
+        var described = 0
+        var reached = 0
+        for place in batch {
+            guard !Task.isCancelled else { break }
+            progress(reached, batch.count)
+            if let picture = load(place), let description = try await description(of: picture) {
+                // A waiting picture has no description, and each place
+                // names another picture, so this one is new to the record.
+                record.pictures.append(description)
+                described += 1
+            }
+            reached += 1
+        }
+        return Outcome(
+            record: record, describedCount: described, leftCount: waiting.count - reached,
+            wasCancelled: reached < batch.count
+        )
+    }
+
+    // MARK: One Picture
+
+    /// The description of `picture`, or nil when it is no picture
+    /// TextMouth decodes, is too small to describe, or could not be read.
+    /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
+    ///   cannot run on this device at all.
+    func description(of picture: BookPicture) async throws -> PictureDescription? {
+        guard let evidence = try await evidence(inPicture: picture.bytes) else { return nil }
+        let written = await sentence(for: evidence, picture: picture)
+        let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
+        return PictureDescription(
+            digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
+            mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
+            text: text,
+            language: written?.language ?? language,
+            tier: written?.tier ?? .facts,
+            engine: written == nil ? "Vision" : "Vision, FoundationModels", // l10n: no (a record's field)
+            system: system,
+            createdAt: Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down)),
+            evidence: evidence
+        )
+    }
+
+    /// The facts in the picture `bytes` hold, decoded within the limits
+    /// every picture from a book is decoded within (`PageImageDecoding`)
+    /// and flattened onto white; read again on black when nothing was found
+    /// in a picture with transparency, where white would hide light print.
+    /// Nil for bytes that are no picture, for a picture too small to
+    /// describe, and for one recognition failed on.
+    /// - Throws: `PDFTextRecognitionError.unavailable`.
+    func evidence(inPicture bytes: Data) async throws -> PictureEvidence? {
+        guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
+              let decoded = try? source.decodedPage(at: index),
+              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide,
+              let onWhite = try? decoded.flattened(onto: .white) else { return nil }
+        do {
+            let evidence = try await evidenceReader.evidence(in: onWhite)
+            guard evidence.saysNothing, decoded.hasAlpha, let onBlack = try? decoded.flattened(onto: .black) else {
+                return evidence
+            }
+            return try await evidenceReader.evidence(in: onBlack)
+        } catch PDFTextRecognitionError.unavailable(let reason) {
+            throw PDFTextRecognitionError.unavailable(reason)
+        } catch {
+            return nil
+        }
+    }
+
+    /// A sentence the model wrote and the facts bear out.
+    struct WrittenSentence: Equatable, Sendable {
+        var sentence: String
+        var language: String
+        var tier: PictureDescriptionTier
+    }
+
+    /// The model's sentence about a picture with `evidence`, or nil when
+    /// the template writes the opening instead: there is no writer, the
+    /// model is unavailable, the facts say nothing (the model is never
+    /// asked to describe nothing), it gave no sentence, or its sentence
+    /// fails the evidence check.
+    ///
+    /// The sentence is asked for in the interface language, and only when
+    /// its words can be held to the facts there
+    /// (`PictureEvidenceCheck.checksWords(in:)`, English for now) and the
+    /// model writes that language. In any other language the model is
+    /// never asked: a sentence that cannot be checked could name what the
+    /// picture does not show, to a reader who cannot check it, and an
+    /// English sentence would stand among words of another language.
+    ///
+    /// On a system whose model takes pictures, its caption of the picture
+    /// itself is asked for first (`PictureSentenceWriter.caption`); every
+    /// writer answers unavailable today, so the sentence from the facts
+    /// follows.
+    func sentence(for evidence: PictureEvidence, picture: BookPicture) async -> WrittenSentence? {
+        guard let sentenceWriter, sentenceWriter.unavailability == nil, !evidence.saysNothing,
+              PictureEvidenceCheck.checksWords(in: language), sentenceWriter.writes(language: language) else {
+            return nil
+        }
+        let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
+        let caption = await sentenceWriter.caption(ofPicture: picture.bytes, for: request)
+        if let sentence = checked(caption, against: evidence, language: language) {
+            return WrittenSentence(sentence: sentence, language: language, tier: .caption)
+        }
+        let outcome = await sentenceWriter.sentence(for: request)
+        return checked(outcome, against: evidence, language: language).map {
+            WrittenSentence(sentence: $0, language: language, tier: .sentence)
+        }
+    }
+
+    /// The sentence `outcome` holds, cleaned, when it passes the evidence
+    /// check; nil for every other outcome.
+    private func checked(
+        _ outcome: PictureSentenceOutcome, against evidence: PictureEvidence, language: String
+    ) -> String? {
+        guard case .sentence(let raw) = outcome else { return nil }
+        let sentence = PictureEvidenceCheck.cleaned(raw)
+        return PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil ? sentence : nil
+    }
+}
+
+// MARK: - Edits
+
+extension PictureDescriptionRecord {
+    /// Takes into the record the descriptions the user changed in Edit
+    /// Text, as `chapters`, the book's text as they saved it, show them: a
+    /// picture whose words no longer match what TextMouth wrote
+    /// (`PictureLine.source` is `edited`) has those words as its
+    /// description from now on, as the user's own, so describing the book
+    /// again leaves them alone and reading the book again writes them back.
+    /// - Returns: Whether anything changed.
+    @discardableResult
+    mutating func takeEdits(in chapters: [Chapter], at date: Date) -> Bool {
+        var changed = false
+        for chapter in chapters {
+            for picture in chapter.pictures where picture.source == .edited {
+                guard let prefix = picture.digest, let known = description(forDigestPrefix: prefix) else { continue }
+                let start = chapter.text.index(atUTF16Offset: picture.range.lowerBound)
+                let end = chapter.text.index(atUTF16Offset: picture.range.upperBound)
+                let words = PictureEvidence.collapsingWhitespace(String(chapter.text[start..<end]))
+                guard !words.isEmpty, known.source != .edited || known.line != words else { continue }
+                var edited = known
+                edited.source = .edited
+                // The user's words are the whole line: no mark of ours
+                // stands before them.
+                edited.mark = ""
+                edited.text = String(words.prefix(PictureDescription.maximumTextLength))
+                edited.editedAt = Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+                set(edited)
+                changed = true
+            }
+        }
+        return changed
+    }
+}
+
+extension PictureDescriptionRecord {
+    /// The record with the descriptions the user changed in `current`, the
+    /// record the package holds now, in place of its own of the same
+    /// pictures.
+    ///
+    /// A run of Describe Pictures reads the record as it starts and writes
+    /// its own minutes later. An edit of a description taken in between
+    /// (`takeEdits(in:at:)`) is in the package and not in the run's record,
+    /// which would write the computer's words back over the user's. A
+    /// picture the run's record no longer holds stays out of it.
+    func keepingEdits(of current: PictureDescriptionRecord) -> PictureDescriptionRecord {
+        let edits = current.descriptionsByDigest.filter { $0.value.isEdited }
+        guard !edits.isEmpty else { return self }
+        var kept = self
+        kept.pictures = pictures.map { edits[$0.digest] ?? $0 }
+        return kept
+    }
+}
+
+extension PictureDescriptionStore {
+    /// Writes `record`, the record a run of Describe Pictures made, into
+    /// the package at `tmbDir`, keeping the edits of descriptions taken
+    /// into the package while the run went on
+    /// (`PictureDescriptionRecord.keepingEdits(of:)`) and the record it
+    /// replaces beside it. The caller runs it as storage work.
+    /// - Throws: what `write(_:into:keepingPrevious:)` throws.
+    static func writeDescribed(_ record: PictureDescriptionRecord, into tmbDir: URL) throws {
+        let current = read(from: tmbDir).record
+        try write(current.map(record.keepingEdits(of:)) ?? record, into: tmbDir, keepingPrevious: true)
+    }
+
+    /// Takes an edit of a book's text into its picture descriptions
+    /// (`PictureDescriptionRecord.takeEdits(in:at:)`), as
+    /// `TranscriptStore.takeEdit` takes one into a transcript: `chapters`
+    /// are the text the user saved, in the package at `tmbDir`. A package
+    /// with no descriptions, or with ones that cannot be read now, is left
+    /// as it is; so is one the edit changes nothing in. A failure to write
+    /// is logged, never thrown: the user's words still stand in their
+    /// text, and the next edit taken tries again.
+    static func takeEdit(of chapters: [Chapter], in tmbDir: URL, at date: Date = Date()) {
+        // Most books have no picture whose words came from a record.
+        guard chapters.contains(where: { $0.pictures.contains { $0.source == .edited } }),
+              var record = read(from: tmbDir).record, record.takeEdits(in: chapters, at: date) else { return }
+        do {
+            try write(record, into: tmbDir)
+        } catch {
+            DiagnosticLog.event(.storage, "\(logTag): could not save edited picture descriptions: \(error.localizedDescription)")
+        }
+    }
+}

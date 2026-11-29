@@ -248,6 +248,14 @@ Transcription, the Playback tab's Transcription group: transcriptionLocale, the 
 An underscore reads as a hyphen, as in "en_GB"; an empty value, or anything that can't be a language identifier, keeps the current language.
 TextMouth writes the language in use, this Mac's English until one is chosen. offerTranscriptionAfterImport, whether TextMouth offers to transcribe each audiobook it imports (false by default).
 
+### Picture settings
+<!-- id: config-picture-settings; keys: pictureReading, pictureDescriptionInstructions, Pictures read, Description instructions; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/PictureReading.swift -->
+
+Pictures, the Playback tab's Pictures group: pictureReading, which descriptions are spoken, "all" (the start), "authorOnly", or "none".
+Anything else reads as "all".
+pictureDescriptionInstructions, your own words for the language model, on one line and at most 500 characters; a longer value is cut, and an empty one means none.
+See [Describing pictures](describing-pictures.md).
+
 ## Two fields about this Mac
 <!-- id: two-fields-about-this-mac; keys: dataDirectoryPath, lastOpenedBookID, move the library, data directory, CONFIG_FILE; src: TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/DataDirectoryMigrator.swift -->
 

@@ -1,7 +1,8 @@
 import Foundation
 
-/// A navigation marker of TextMouth's own that content.md carries as an inert
-/// HTML comment: a heading annotation or a page marker (PG01).
+/// A marker of TextMouth's own that content.md carries as an inert HTML
+/// comment: a heading annotation, a page marker (PG01), or the mark after a
+/// picture whose words came from the book's picture descriptions.
 ///
 /// Everything that reads content.md's markers asks this one type, so the
 /// reader (`MarkdownDocParser`) and the exporters (`ExportDocumentWalker`)
@@ -12,13 +13,18 @@ enum MarkdownMarker {
     case heading(MarkdownHeadingAnnotation)
     /// The start of a page.
     case page(MarkdownPageMarker)
+    /// The mark after a picture that says who wrote its words.
+    case picture(MarkdownPictureMarker)
 
     /// The marker a complete comment holds, or nil for any other text.
     static func decode(_ comment: String) -> MarkdownMarker? {
         if let annotation = MarkdownHeadingAnnotation.decode(comment) {
             return .heading(annotation)
         }
-        return MarkdownPageMarker.decode(comment).map(MarkdownMarker.page)
+        if let page = MarkdownPageMarker.decode(comment) {
+            return .page(page)
+        }
+        return MarkdownPictureMarker.decode(comment).map(MarkdownMarker.picture)
     }
 
     /// The markers of ours that an HTML block begins with, in order, and the

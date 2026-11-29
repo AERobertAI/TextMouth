@@ -62,6 +62,7 @@ final class KeyboardReachabilityTests: XCTestCase {
         "TranscriptionWording.attachCommandTitle": "A Book menu command that attaches a transcript file to an audiobook; it has no shortcut action and is reached from the menu bar.",
         "TranscriptCleanupWording.commandTitle": "A Book menu command that cleans up a transcript; it has no shortcut action and is reached from the menu bar.",
         "TranscriptionWording.deleteCommandTitle": "A Book menu command that deletes a book's transcript; it has no shortcut action and is reached from the menu bar.",
+        "PictureWording.describeCommand": "A Book menu command that describes the book's pictures that have no description; it has no shortcut action and is reached from the menu bar.",
         "AudioEditorWording.editAudioCommand": "A Book menu command that opens the audio editor; it has no shortcut action and is reached from the menu bar.",
         "viewName": "The Library menu's Go to View items, one for each view the key Library window offers, titled by the view's name; the first nine are Go to View 1 to Go to View 9, whose keys they show.",
         "LibraryViewPickerWording.noLibraryWindow": "The Go to View submenu's one dimmed item while no Library window is in front; it does nothing.",

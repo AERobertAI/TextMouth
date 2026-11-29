@@ -203,6 +203,11 @@ struct Chapter {
     /// headings' is; `DocumentContent.pages` holds the book's, with each
     /// chapter's index.
     var pages: [PageBreak]
+    /// The pictures whose words stand in this chapter's text, in reading
+    /// order, as the parse found them: each picture's alternative text, and
+    /// who wrote it (`PictureLine`). A picture that reads as nothing is not
+    /// among them.
+    var pictures: [PictureLine]
 
     /// Character ranges for each heading within this chapter's text
     var headingRanges: [(heading: Heading, range: Range<String.Index>)]
@@ -238,13 +243,15 @@ struct Chapter {
         text: String = "",
         headings: [Heading] = [],
         headingRanges: [(heading: Heading, range: Range<String.Index>)] = [],
-        pages: [PageBreak] = []
+        pages: [PageBreak] = [],
+        pictures: [PictureLine] = []
     ) {
         self.title = title
         self.text = text
         self.headings = headings
         self.headingRanges = headingRanges
         self.pages = pages
+        self.pictures = pictures
     }
 }
 

@@ -2,15 +2,15 @@
 id: FMT58
 title: RAR archives (3, 4, and 5), passwords included, ported from rardecode
 kind: format
-status: open
+status: done
 priority: P2
 platform: both
 assignee:
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-11-29
 found-by: the user, November 26
 branch:
-merged:
+merged: ed7df22d8
 reason:
 related: FR41
 docs:
@@ -38,3 +38,7 @@ User, Nov 29: start the Swift port today (read, decompress, passwords), lean, cl
 ### 2026-11-29, orchestrator, 1 line
 
 User, Nov 29: question 3 ("Comic Book Archive (CBZ)" naming CBR too): no change for now. Questions 1 and 2 became the two new feature issues filed today (protected collections; large RAR collections).
+
+### 2026-11-29, orchestrator, 1 line
+
+Closed as done: merged in ed7df22d8.

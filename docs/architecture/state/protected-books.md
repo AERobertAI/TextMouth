@@ -7,8 +7,8 @@ A book whose own file has a password opens through the person's password, from m
 ## What opens, and what does not
 <!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, OpenDocument; status: incomplete; issues: FR41; src: TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Services/Protection/UnlockedSources.swift -->
 
-- Opens: a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries, a PDF with a user password, and a Word document saved with a password (Standard or Agile encryption).
-- Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, 7z, and RAR; and a ZIP of many books that is itself protected (`EncryptedArchiveError`, which names the files it could not read).
+- Opens: a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries, a RAR archive or .cbr comic with a password on its files or headers, a PDF with a user password, and a Word document saved with a password (Standard or Agile encryption).
+- Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, and 7z; and a ZIP of many books that is itself protected (`EncryptedArchiveError`, which names the files it could not read).
 - Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
@@ -35,6 +35,10 @@ A book whose own file has a password opens through the person's password, from m
   On the Mac the login keychain ignores "this device only"; the item stays this Mac's because it is not synced.
   The data-protection keychain needs a signed build with an access group and is not used.
   Hosted tests always get an in-memory store (`CredentialStores`), and no test calls the Keychain.
+- A RAR archive is `ProtectionScheme.rar`, found by `ProtectionDetector` from its headers.
+  `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`RARStandIn.plainArchive`).
+  RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
+  Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
 - Passwords are `Secret`s: they print "redacted", are never logged or written to a file or record, and are wiped where they are held.
   A copy of a `Secret` keeps its own bytes until it is wiped too.
 

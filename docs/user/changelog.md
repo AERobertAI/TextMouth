@@ -6,6 +6,17 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## Next version (November 29, 2026)
 
+### Describing pictures
+- Describe Pictures… (Book menu on the Mac, Book Actions on the iPhone) writes a description for each picture an EPUB leaves undescribed, on the device.
+  A run describes up to 1,000 pictures, says its progress about once a minute, and says how many are "left for another run".
+  A description is read after "Image, described by the computer:", and shows in the text, braille, search, and exports.
+- With Apple's language model, English books get a sentence checked against what was found in the picture.
+  Other languages get plain facts.
+- The Pictures read setting chooses all descriptions, the author's only, or none, and Description instructions holds up to 500 characters of your own words for the model.
+- Changing a description in Edit Text makes it yours.
+  A book whose text you edited can't be described yet.
+- See [Describing pictures](describing-pictures.md).
+
 ### Presentations, spreadsheets, and Apple's documents
 - TextMouth reads PowerPoint presentations (.pptx, .ppsx, .potx, and .ppt, .pps, .pot from PowerPoint 97-2003) and OpenDocument presentations (.odp).
   Each slide is a heading and a page, so Go to Page and Next Heading move by slide.
@@ -18,6 +29,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - The Library's Format column names these books Presentation, Spreadsheet, CSV, Pages Document, Keynote Presentation, and Numbers Spreadsheet.
 - A presentation or workbook saved with a password is added locked, as a Word document is.
 - See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
+
+### RAR archives and .cbr comics
+- TextMouth reads RAR archives (.rar) and .cbr comics, with their passwords.
+  A .cbr is read as a .cbz is, a chapter for each page, and a .rar of books is imported as a ZIP of them is.
+  Before this both were refused with advice to repack them.
+- An archive in several volumes opens from its first volume, with the others beside it.
+- A RAR archive with a password is added locked and asks for it when opened.
+- See [Pictures of pages and comic book archives](reads-text-files.md).
 
 ### Recording and editing audio on the iPhone
 - The iPhone records into a new audiobook: Add to Library, New Recording….

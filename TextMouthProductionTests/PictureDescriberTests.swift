@@ -1,0 +1,596 @@
+import XCTest
+@testable import TextMouth
+
+/// Describing a book's pictures end to end, with a scripted evidence
+/// reader and a scripted sentence writer in place of Vision and the
+/// language model: what one picture's description holds, when the model's
+/// sentence is used, what a second run and a book read again keep, how an
+/// edit makes a description the user's own, and an EPUB whose described
+/// pictures are written into its text.
+final class PictureDescriberTests: XCTestCase {
+    /// The hosted test root's library index, put back after each test.
+    private var sandbox: LibraryIndexSandbox?
+
+    override func setUpWithError() throws {
+        sandbox = try LibraryIndexSandbox.capture()
+    }
+
+    override func tearDownWithError() throws {
+        // Optional: tear-down also runs when capturing failed in set-up.
+        sandbox?.restore()
+    }
+
+    /// A picture of the book whose file is a plain PNG of gray level
+    /// `gray`, large enough to describe.
+    private func picture(gray: CGFloat, chapter: Int = 0, order: Int = 0) throws -> BookPicture {
+        let bytes = try DrawnPictures.plainPNG(width: 80, height: 60, gray: gray)
+        return BookPicture(digest: BookPicture.digest(of: bytes), bytes: bytes, chapter: chapter, order: order)
+    }
+
+    // MARK: - One Picture
+
+    /// A description from the facts alone holds the template's words, the
+    /// computer's mark, where the picture stands, and what made it.
+    func testADescriptionFromTheFactsAlone() async throws {
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
+        let picture = try picture(gray: 0.4, chapter: 3, order: 2)
+
+        let description = try await value { try await describer.description(of: picture) }
+
+        let made = try XCTUnwrap(description)
+        XCTAssertEqual(made.digest, picture.digest)
+        XCTAssertTrue(PictureDescriptionRecord.isDigest(made.digest))
+        XCTAssertEqual(made.source, .machine)
+        XCTAssertEqual(made.mark, "Image, described by the computer:")
+        XCTAssertEqual(made.text, "A chart or diagram. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.")
+        XCTAssertEqual(made.line, "Image, described by the computer: " + made.text)
+        XCTAssertEqual([made.chapter, made.order], [3, 2])
+        XCTAssertEqual(made.tier, .facts)
+        XCTAssertEqual(made.engine, "Vision")
+        XCTAssertEqual(made.system, "macOS 26.3.1")
+        XCTAssertEqual(made.language, "en")
+        XCTAssertEqual(made.createdAt, PictureFixtures.date)
+        XCTAssertEqual(made.evidence, PictureFixtures.chart)
+        XCTAssertNil(made.editedAt)
+    }
+
+    /// A picture nothing could be said of reads "Image, no description.",
+    /// and the model is never asked to describe nothing.
+    func testAPictureWithNothingFoundReadsNoDescription() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("A view of something."))
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureEvidence()), writer: writer)
+        let picture = try picture(gray: 0.4)
+
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
+
+        XCTAssertEqual(made.text, "")
+        XCTAssertEqual(made.line, "Image, no description.")
+        XCTAssertEqual(made.tier, .facts)
+        XCTAssertEqual(writer.requests, [])
+        XCTAssertEqual(writer.captionCount, 0)
+    }
+
+    /// Bytes that are no picture, and a picture too small to be more than
+    /// decoration, get no description; the reader is not asked about them.
+    func testWhatIsNoPictureOrTooSmallIsNotDescribed() async throws {
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let rule = try DrawnPictures.plainPNG(width: 400, height: 4)
+        let notAPicture = Data("not a picture".utf8)
+
+        for bytes in [rule, notAPicture] {
+            let picture = BookPicture(digest: BookPicture.digest(of: bytes), bytes: bytes, chapter: 0, order: 0)
+            let made = try await value { try await describer.description(of: picture) }
+            XCTAssertNil(made)
+        }
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertEqual(PictureDescriber.smallestDescribedSide, 32)
+    }
+
+    /// Recognition that failed on one picture leaves that picture without
+    /// a description; recognition that cannot run at all stops the run.
+    func testAFailureOnOnePictureIsNotAFailureOfAll() async throws {
+        let failing = PictureFixtures.describer(reader: ScriptedEvidenceReader { _, _ in
+            throw PDFTextRecognitionError.failed("no")
+        })
+        let unavailable = PictureFixtures.describer(reader: ScriptedEvidenceReader { _, _ in
+            throw PDFTextRecognitionError.unavailable("no model")
+        })
+        let picture = try picture(gray: 0.4)
+
+        let made = try await value { try await failing.description(of: picture) }
+        XCTAssertNil(made)
+        do {
+            _ = try await value { try await unavailable.description(of: picture) }
+            XCTFail("recognition that cannot run did not stop the run")
+        } catch {
+            XCTAssertEqual(error as? PDFTextRecognitionError, .unavailable("no model"))
+        }
+    }
+
+    // MARK: - The Model's Sentence
+
+    /// A sentence that the facts bear out takes the opening's place: the
+    /// evidence went in as text, with the language and the user's
+    /// instructions, and one sentence came out.
+    func testACheckedSentenceOpensTheDescription() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("\"A chart titled Quarterly sales.\"\n"))
+        let describer = PictureFixtures.describer(
+            reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer, instructions: "Be brief."
+        )
+        let picture = try picture(gray: 0.4)
+
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
+
+        XCTAssertEqual(made.text, "A chart titled Quarterly sales. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.")
+        XCTAssertEqual(made.mark, "Image, described by the computer:")
+        XCTAssertEqual(made.tier, .sentence)
+        XCTAssertEqual(made.engine, "Vision, FoundationModels")
+        XCTAssertEqual(
+            writer.requests,
+            [PictureSentenceRequest(evidence: PictureFixtures.chart, language: "en", userInstructions: "Be brief.")]
+        )
+    }
+
+    /// A sentence that names what the facts lack is thrown away, and so is
+    /// a refusal, a failure, and an unsupported language: the template
+    /// describes the picture instead, and nothing is lost.
+    func testASentenceThatFailsTheCheckFallsBackToTheTemplate() async throws {
+        let outcomes: [PictureSentenceOutcome] = [
+            .sentence("A chart of rising sales, with a man pointing at it."),
+            .refused, .languageUnsupported, .failed("rateLimited"), .sentence("  "),
+        ]
+        let picture = try picture(gray: 0.4)
+        for outcome in outcomes {
+            let describer = PictureFixtures.describer(
+                reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: ScriptedSentenceWriter(outcome: outcome)
+            )
+
+            let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
+
+            XCTAssertEqual(made.text, "A chart or diagram. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.", "\(outcome)")
+            XCTAssertEqual(made.tier, .facts, "\(outcome)")
+            XCTAssertEqual(made.engine, "Vision", "\(outcome)")
+        }
+    }
+
+    /// Where the device has no model, or Apple Intelligence is off, the
+    /// writer is never asked: the feature is quiet, and the facts describe.
+    func testAnUnavailableModelIsNeverAsked() async throws {
+        let picture = try picture(gray: 0.4)
+        for reason in [PictureSentenceUnavailability.appleIntelligenceOff, .deviceNotEligible, .systemTooOld, .modelNotReady] {
+            let writer = ScriptedSentenceWriter(unavailability: reason, outcome: .sentence("A chart."))
+            let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+            let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
+
+            XCTAssertEqual(made.tier, .facts, reason.rawValue)
+            XCTAssertEqual(writer.requests, [], reason.rawValue)
+            XCTAssertEqual(writer.captionCount, 0, reason.rawValue)
+        }
+    }
+
+    /// The sentence is asked for in the interface language, and only
+    /// where its words can be held to the facts and the model writes the
+    /// language. Elsewhere the model is never asked, even when it writes
+    /// the language and its sentence names only the facts: the template
+    /// describes the picture, in the reader's language.
+    func testNoSentenceIsAskedForInALanguageThatCannotBeChecked() async throws {
+        let picture = try picture(gray: 0.4)
+        let cases: [(interface: String, written: Set<String>, asked: [String])] = [
+            ("en-GB", ["en", "en-GB"], ["en-GB"]),
+            ("en-GB", ["es"], []),
+            ("es", ["en", "es"], []),
+            ("ar", ["en", "es"], []),
+        ]
+        for (interface, written, asked) in cases {
+            let writer = ScriptedSentenceWriter(languages: written, outcome: .sentence("Quarterly sales Q1."))
+            let describer = PictureFixtures.describer(
+                reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer, language: interface
+            )
+
+            let described = try await value { try await describer.description(of: picture) }
+            let made = try XCTUnwrap(described)
+
+            XCTAssertEqual(writer.requests.map(\.language), asked, "\(interface) \(written)")
+            XCTAssertEqual(writer.captionCount, asked.count, "\(interface) \(written)")
+            XCTAssertEqual(made.language, interface, "\(interface) \(written)")
+            XCTAssertEqual(made.tier, asked.isEmpty ? .facts : .sentence, "\(interface) \(written)")
+            XCTAssertEqual(made.engine, asked.isEmpty ? "Vision" : "Vision, FoundationModels", "\(interface) \(written)")
+        }
+    }
+
+    /// The seam for the caption written from the picture itself: a writer
+    /// that gives one is asked first, with the picture's bytes, and its
+    /// checked caption is used with no sentence asked for.
+    func testACaptionOfThePictureItselfIsPreferred() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("Quarterly sales."), captionOutcome: .sentence("A chart titled Quarterly sales."))
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        let picture = try picture(gray: 0.4)
+
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
+
+        XCTAssertEqual(made.tier, .caption)
+        XCTAssertTrue(made.text.hasPrefix("A chart titled Quarterly sales. Text in the image:"))
+        XCTAssertEqual(writer.captionCount, 1)
+        XCTAssertEqual(writer.requests, [])
+    }
+
+    // MARK: - A Book's Pictures
+
+    /// A run describes the pictures that have no description, keeps the
+    /// ones described before, the user's own included, and drops the
+    /// description of a picture the book no longer holds.
+    func testARunKeepsWhatWasDescribedAndDropsWhatIsGone() async throws {
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let first = try picture(gray: 0.2)
+        let second = try picture(gray: 0.5, chapter: 1)
+        let third = try picture(gray: 0.8, chapter: 2)
+        var machine = PictureFixtures.machine("", "Described before.")
+        machine.digest = first.digest
+        var edited = PictureFixtures.machine("", "The user's words.")
+        edited.digest = second.digest
+        edited.source = .edited
+        edited.mark = ""
+        let gone = PictureFixtures.machine("ee", "No longer in the book.")
+        let existing = PictureDescriptionRecord(pictures: [machine, edited, gone])
+
+        let outcome = try await value { try await describer.describing([first, second, third], beside: existing) }
+
+        XCTAssertEqual(outcome.describedCount, 1)
+        XCTAssertEqual(outcome.leftCount, 0)
+        XCTAssertFalse(outcome.wasCancelled)
+        XCTAssertEqual(reader.askedCount, 1, "only the picture with no description is read")
+        XCTAssertEqual(outcome.record.pictures.map(\.digest), [first.digest, second.digest, third.digest])
+        XCTAssertEqual(outcome.record.description(forDigest: first.digest), machine)
+        XCTAssertEqual(outcome.record.description(forDigest: second.digest), edited)
+        XCTAssertEqual(outcome.record.description(forDigest: third.digest)?.chapter, 2)
+        XCTAssertNil(outcome.record.validationFailure())
+    }
+
+    /// A run holds one picture at a time: each is loaded only when the
+    /// pictures before it have been read, never the book's pictures
+    /// together, and one that can no longer be loaded is passed over.
+    func testARunLoadsEachPictureAsItsTurnComes() async throws {
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
+        let places = pictures.map { BookPicturePlace(digest: $0.digest, chapter: 0, order: 0, path: "") }
+
+        let run = try await value {
+            // How many pictures had been read each time one was loaded.
+            var readBeforeEachLoad: [Int] = []
+            let outcome = try await describer.describing(places, beside: nil, loadingEach: { place in
+                readBeforeEachLoad.append(reader.askedCount)
+                // The second picture's file is gone.
+                return place.digest == pictures[1].digest ? nil : pictures.first { $0.digest == place.digest }
+            })
+            return (readBeforeEachLoad: readBeforeEachLoad, outcome: outcome)
+        }
+        let outcome = run.outcome
+
+        XCTAssertEqual(run.readBeforeEachLoad, [0, 1, 1], "each picture is loaded after the one before it was read")
+        XCTAssertEqual(outcome.describedCount, 2)
+        XCTAssertEqual(outcome.leftCount, 0, "a picture that could not be loaded was reached")
+        XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest, pictures[2].digest])
+    }
+
+    /// A run stops at its limit and counts what it left; the next run
+    /// goes on from there. What the user is told names the pictures left,
+    /// so a long book is not taken for described.
+    func testARunStopsAtItsLimitAndSaysWhatItLeft() async throws {
+        var describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
+        describer.picturesPerRun = 2
+        let limited = describer
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
+
+        let first = try await value { try await limited.describing(pictures, beside: nil) }
+        let second = try await value { try await limited.describing(pictures, beside: first.record) }
+
+        XCTAssertEqual([first.describedCount, first.leftCount], [2, 1])
+        XCTAssertFalse(first.wasCancelled, "the limit is no cancellation")
+        XCTAssertEqual(first.record.pictures.map(\.digest), pictures.prefix(2).map(\.digest))
+        XCTAssertEqual([second.describedCount, second.leftCount], [1, 0])
+        XCTAssertEqual(second.record.pictures.map(\.digest), pictures.map(\.digest))
+        XCTAssertEqual(PictureDescriber.maximumPicturesPerRun, 1_000)
+        XCTAssertEqual(PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart)).picturesPerRun, 1_000)
+
+        XCTAssertEqual(
+            PictureWording.finished(described: first.describedCount, left: first.leftCount),
+            "Pictures described: 2. Pictures left for another run: 1."
+        )
+        XCTAssertEqual(PictureWording.finished(described: 1_000, left: 240), "Pictures described: 1000. Pictures left for another run: 240.")
+        XCTAssertEqual(PictureWording.finished(described: 1, left: 0), "Pictures described: 1.")
+        XCTAssertEqual(PictureWording.finished(described: 0, left: 3), "Pictures described: 0. Pictures left for another run: 3.")
+        XCTAssertEqual(PictureWording.finished(described: 0, left: 0), "This book has no pictures without a description.")
+    }
+
+    /// A long run says how far it is once a minute, counted from its
+    /// start, however fast its pictures pass, and in these words.
+    func testALongRunSaysHowFarItIsOnceAMinute() {
+        let start = PictureFixtures.date
+        let pace = PictureProgressPace(start: start)
+
+        XCTAssertEqual(PictureProgressPace.interval, 60)
+        XCTAssertFalse(pace.isDue(at: start), "the command's first words cover the start")
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(59)))
+        XCTAssertTrue(pace.isDue(at: start.addingTimeInterval(60)))
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(61)), "said a second ago")
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(119)))
+        XCTAssertTrue(pace.isDue(at: start.addingTimeInterval(200)))
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(259)))
+        XCTAssertEqual(PictureWording.progress(done: 40, total: 310), "Describing pictures: 40 of 310.")
+    }
+
+    /// A second run with nothing new describes nothing and changes nothing.
+    func testASecondRunDescribesNothing() async throws {
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5)]
+
+        let first = try await value { try await describer.describing(pictures, beside: nil) }
+        let second = try await value { try await describer.describing(pictures, beside: first.record) }
+
+        XCTAssertEqual(first.describedCount, 2)
+        XCTAssertEqual(second.describedCount, 0)
+        XCTAssertEqual(second.record.pictures, first.record.pictures)
+        XCTAssertEqual(reader.askedCount, 2)
+    }
+
+    // MARK: - Edits
+
+    /// A description changed in Edit Text becomes the user's own in the
+    /// record: its source turns from machine to edited, its words are the
+    /// user's whole, and the date of the edit is noted. One left as it was
+    /// stays the computer's.
+    func testAnEditTurnsAMachineDescriptionIntoAnEditedOne() throws {
+        let changedDigest = PictureFixtures.digest("3fa9c1d2e4b60718")
+        let keptDigest = PictureFixtures.digest("00aa00aa00aa00aa")
+        let changed = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let kept = PictureFixtures.machine("00aa00aa00aa00aa", "A table.")
+        var record = PictureDescriptionRecord(pictures: [changed, kept])
+        let changedMarker = try XCTUnwrap(MarkdownPictureMarker(source: .machine, digest: changedDigest, text: changed.line))
+        let keptMarker = try XCTUnwrap(MarkdownPictureMarker(source: .machine, digest: keptDigest, text: kept.line))
+        // The text as the user saved it: the first description rewritten.
+        let markdown = "![Sales by quarter, rising each time\\.](<a.png>)\(changedMarker.markdown)\n\n"
+            + "![" + MarkdownLiteral.escaped(kept.line) + "](<b.png>)\(keptMarker.markdown)"
+        let chapters = [try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)]
+        let later = PictureFixtures.date.addingTimeInterval(3_600.7)
+
+        XCTAssertTrue(record.takeEdits(in: chapters, at: later))
+
+        let edited = try XCTUnwrap(record.description(forDigest: changedDigest))
+        XCTAssertEqual(edited.source, .edited)
+        XCTAssertEqual(edited.mark, "")
+        XCTAssertEqual(edited.text, "Sales by quarter, rising each time.")
+        XCTAssertEqual(edited.line, "Sales by quarter, rising each time.")
+        XCTAssertEqual(edited.editedAt, PictureFixtures.date.addingTimeInterval(3_600))
+        XCTAssertEqual(edited.createdAt, changed.createdAt)
+        XCTAssertEqual(record.description(forDigest: keptDigest), kept)
+        // Taken once: the same text again changes nothing.
+        XCTAssertFalse(record.takeEdits(in: chapters, at: later))
+    }
+
+    /// The store takes an edit into the package's descriptions, and a
+    /// package with none, or a text with no changed description, is left
+    /// as it is.
+    func testTheStoreTakesAnEditIntoThePackage() throws {
+        let package = try makeSandboxDirectory("descriptions-edit")
+        let digest = PictureFixtures.digest("3fa9c1d2e4b60718")
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let marker = try XCTUnwrap(MarkdownPictureMarker(source: .machine, digest: digest, text: description.line))
+        let unchanged = [try MarkdownDocParser.parseChapter(
+            markdown: "![" + MarkdownLiteral.escaped(description.line) + "](<a.png>)\(marker.markdown)", includeNavigationHeadings: true
+        )]
+        let changed = [try MarkdownDocParser.parseChapter(
+            markdown: "![The quay at dusk\\.](<a.png>)\(marker.markdown)", includeNavigationHeadings: true
+        )]
+
+        PictureDescriptionStore.takeEdit(of: changed, in: package)
+        XCTAssertEqual(PictureDescriptionStore.read(from: package), .missing, "no descriptions, so none are made")
+
+        let written = try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: package)
+        PictureDescriptionStore.takeEdit(of: unchanged, in: package)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), written)
+
+        PictureDescriptionStore.takeEdit(of: changed, in: package, at: PictureFixtures.date)
+        let taken = try XCTUnwrap(PictureDescriptionStore.read(from: package).record?.description(forDigest: digest))
+        XCTAssertEqual(taken.source, .edited)
+        XCTAssertEqual(taken.text, "The quay at dusk.")
+    }
+
+    /// An edit of a description taken while a run went on is kept when
+    /// the run writes its record: the run read the record before the edit,
+    /// and its own must not write the computer's words back over the
+    /// user's. What the run described, and the record it replaced, stand.
+    func testARunsRecordKeepsAnEditTakenWhileItRan() throws {
+        let package = try makeSandboxDirectory("descriptions-race")
+        let first = PictureFixtures.machine("a1", "A chart.")
+        let second = PictureFixtures.machine("b2", "A table.")
+        let gone = PictureFixtures.machine("c3", "No longer in the book.")
+        // The package as the run found it, and the run's record: the first
+        // picture as it was, and the second newly described.
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [first, gone]), into: package)
+        let described = PictureDescriptionRecord(pictures: [first, second])
+        // Meanwhile the user changed the first description, and one of a
+        // picture the book no longer holds.
+        var edited = first
+        edited.source = .edited
+        edited.mark = ""
+        edited.text = "Sales by quarter, rising."
+        edited.editedAt = PictureFixtures.date
+        var editedGone = gone
+        editedGone.source = .edited
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edited, editedGone]), into: package)
+
+        try PictureDescriptionStore.writeDescribed(described, into: package)
+
+        let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
+        XCTAssertEqual(written.pictures, [edited, second], "the user's words, the new description, and no picture that is gone")
+        XCTAssertEqual(described.keepingEdits(of: PictureDescriptionRecord(pictures: [first])), described, "nothing edited, nothing changed")
+        let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+        XCTAssertEqual(try PictureDescriptionStore.decoded(before).pictures, [edited, editedGone], "the record replaced is kept")
+
+        // A package with no record yet takes the run's as it is.
+        let empty = try makeSandboxDirectory("descriptions-race-empty")
+        try PictureDescriptionStore.writeDescribed(described, into: empty)
+        XCTAssertEqual(PictureDescriptionStore.read(from: empty).record?.pictures, described.pictures)
+    }
+
+    // MARK: - An EPUB, End to End
+
+    /// An EPUB book with a picture the author described, one they did not
+    /// (shown twice), a decoration, and a picture outside the book.
+    private func makeEPUB() throws -> (url: URL, chart: Data) {
+        let chart = try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.3)
+        let boat = try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.6)
+        let rule = try DrawnPictures.plainPNG(width: 300, height: 3, gray: 0.1)
+        let url = try writePictureEPUB(
+            chapters: [
+                """
+                <h1>Soundings</h1><p>The first reach.</p>
+                <p><img src="../images/boat.png" alt="A small boat"/></p>
+                <p><img src="../images/chart.png" alt=""/></p>
+                <p><img src="../images/rule.png"/></p>
+                """,
+                """
+                <h1>Tides</h1><p>The second reach.</p>
+                <p><img src="../images/chart.png"/></p>
+                <p><img src="https://example.org/far.png"/></p>
+                <p>The end of the reach.</p>
+                """,
+            ],
+            pictures: ["chart.png": chart, "boat.png": boat, "rule.png": rule]
+        )
+        return (url, chart)
+    }
+
+    /// A book in a new package in the test library holding the EPUB at
+    /// `url`, as an import leaves it before its cache is written.
+    private func makeBook(holding url: URL) throws -> Book {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let name = "PictureDescriber-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = package.appendingPathComponent("Pictures.epub")
+        try FileManager.default.copyItem(at: url, to: file)
+        return Book(
+            title: "Described Fixture \(UUID().uuidString)",
+            format: .epub,
+            filePath: file.path,
+            md5Hash: try FileImportService.md5Hash(of: file),
+            tmbDirectoryName: name
+        )
+    }
+
+    /// The text of `book`'s content.md.
+    private func cachedMarkdown(of book: Book) throws -> String {
+        try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+    }
+
+    /// An EPUB's pictures without alternative text are found once each, in
+    /// the book's order, by the bytes the book holds: not the one the
+    /// author described, and not one outside the book.
+    func testAnEPUBsUndescribedPicturesAreFoundOnce() throws {
+        let epub = try makeEPUB()
+
+        let pictures = try EPUBPictures.undescribedPictures(inBookAt: epub.url)
+
+        XCTAssertEqual(pictures.places.count, 2, "the chart, shown twice, and the rule")
+        let place = try XCTUnwrap(pictures.places.first)
+        XCTAssertEqual(place.digest, BookPicture.digest(of: epub.chart))
+        XCTAssertEqual([place.chapter, place.order], [0, 1])
+        XCTAssertEqual(place.path, "OEBPS/images/chart.png", "the picture's file in the archive, not its bytes")
+        // The bytes are read when a picture's turn comes, and only while
+        // the book still holds them there.
+        let chart = try XCTUnwrap(pictures.source.picture(at: place))
+        XCTAssertEqual(chart.bytes, epub.chart)
+        XCTAssertEqual([chart.digest, "\(chart.chapter)", "\(chart.order)"], [place.digest, "0", "1"])
+        var moved = place
+        moved.path = try XCTUnwrap(pictures.places.last).path
+        XCTAssertNil(pictures.source.picture(at: moved), "other bytes than the listing found")
+        var gone = place
+        gone.path = "OEBPS/images/none.png"
+        XCTAssertNil(pictures.source.picture(at: gone))
+        XCTAssertTrue(EPUBPictures.hasScheme("https://example.org/far.png"))
+        XCTAssertTrue(EPUBPictures.hasScheme("data:image/png;base64,AAAA"))
+        XCTAssertFalse(EPUBPictures.hasScheme("../images/chart.png"))
+        XCTAssertFalse(EPUBPictures.hasScheme("images/a:b.png"))
+    }
+
+    /// Described and written into the book's text: each description
+    /// stands at its picture's place, in both chapters, marked as the
+    /// computer's; the author's words and the decoration stay as they
+    /// were; and a book with no descriptions is written byte for byte as
+    /// before, so nothing changes for a book never described.
+    func testADescribedEPUBReadsItsDescriptionsAtEachPicture() async throws {
+        let epub = try makeEPUB()
+        var book = try makeBook(holding: epub.url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let before = try cachedMarkdown(of: book)
+        XCTAssertFalse(before.contains("picture:"))
+        XCTAssertTrue(before.contains("![A small boat]"))
+
+        // Described on request, the rule too small to describe.
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
+        let file = book.bookFileURL
+        let outcome = try await value {
+            let pictures = try EPUBPictures.undescribedPictures(inBookAt: file)
+            return try await describer.describing(
+                pictures.places, beside: nil, loadingEach: pictures.source.picture(at:)
+            )
+        }
+        XCTAssertEqual(outcome.describedCount, 1)
+        try PictureDescriptionStore.write(outcome.record, into: book.tmbDirectory, keepingPrevious: true)
+
+        let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let after = try cachedMarkdown(of: book)
+        let content = try MarkdownCacheService.parseMultiChapterMarkdownRefusing(after, bookTitle: book.title, bookAuthor: book.author)
+
+        let line = "Image, described by the computer: A chart or diagram. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4."
+        XCTAssertEqual(after.components(separatedBy: "<!-- picture: machine ").count - 1, 2, "one marker in each chapter")
+        XCTAssertTrue(after.contains("![A small boat]"), "the author's words are never touched")
+        XCTAssertEqual(content.chapters.count, 2)
+        XCTAssertEqual(content.chapters.map { $0.pictures.map(\.source) }, [[.author, .machine], [.machine]])
+        for chapter in content.chapters {
+            XCTAssertTrue(chapter.text.contains(line), chapter.text)
+        }
+        XCTAssertTrue(content.chapters.last?.text.hasSuffix("The end of the reach.") == true)
+        XCTAssertEqual(index.chapters.count, 2, "the index is the described text's")
+
+        // Read again: the same bytes, the descriptions kept by digest.
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertEqual(try cachedMarkdown(of: book), after)
+        XCTAssertEqual(try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true), after)
+
+        // A record of a picture that is not in the book writes nothing.
+        try PictureDescriptionStore.write(
+            PictureDescriptionRecord(pictures: [PictureFixtures.machine("ab", "Elsewhere.")]), into: book.tmbDirectory
+        )
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertEqual(try cachedMarkdown(of: book), before)
+    }
+
+    /// Describe Pictures… is offered for an EPUB in a package of its own
+    /// and for nothing else yet, and says so for any other book.
+    func testOnlyAnEPUBsPicturesCanBeDescribedForNow() throws {
+        let epub = try makeEPUB()
+        let book = try makeBook(holding: epub.url)
+        var markdown = book
+        markdown.format = .markdown
+        var loose = book
+        loose.tmbDirectoryName = ""
+
+        XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
+        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes the pictures of EPUB books only, for now.")
+    }
+}
