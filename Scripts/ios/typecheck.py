@@ -52,7 +52,11 @@ Usage:
   typecheck.py [--platform ios|macos] [--census | --tests | --tests-census] [--ref REF | --worktree]
                [--agent SLUG] [--wait MINUTES] [--jobs N] [--no-lock] [--quiet]
 Exit status: 0 when the build succeeded, 1 when it found errors, 2 for a
-problem setting it up, 3 when the lock stayed busy for the whole wait.
+problem setting it up, 3 when the lock stayed busy for the whole wait or the Mac stayed short of
+free disk (under 20 GB) or memory (level under 25) for it, 4 when the build was stopped to protect
+the Mac (memory level under 10 or free disk under 5 GB while it ran; see resource_guard.py).
+When the disk is short it prints which of its own work folders under build/typecheck could be
+removed (never results/); it removes nothing itself.
 """
 import argparse
 import datetime
@@ -62,6 +66,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -71,6 +76,7 @@ sys.dont_write_bytecode = True
 # (python3 -I leaves both out of sys.path).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
+import resource_guard  # noqa: E402
 import ios_ui_tests  # noqa: E402  (the iPhone test classes, and what a unit test may not name)
 import repo_paths  # noqa: E402
 
@@ -838,6 +844,39 @@ def run_census(build, src, say, out=None, unavailable=None):
     return {"rounds": rounds, "skipped": skipped, "compiles": compiles, "listed": listed, "ok": ok, "log": log_text}
 
 
+class BuildStopped(Exception):
+    """A build was stopped to protect the Mac; the message says why."""
+
+
+def build_once(command, cwd):
+    """Runs one `swift build` under the resource guard; returns (its log text, the reason it was stopped or None)."""
+    # The log goes to a file, not a pipe, since the guard polls instead of reading.
+    with tempfile.TemporaryFile("w+") as log:
+        _status, reason = resource_guard.run_guarded(
+            command, say=lambda text: print(f"typecheck: {text}", file=sys.stderr), cwd=cwd, stdout=log,
+            stderr=subprocess.STDOUT, text=True, env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
+        log.seek(0)
+        return log.read(), reason
+
+
+def disk_advice(work_root=None, now=None):
+    """What to tell a person whose disk is short: the work folders of this script that could be
+    removed (everything under build/typecheck except results/), or None when the disk is fine.
+    It only names them; it removes nothing."""
+    work_root = WORK_ROOT if work_root is None else work_root
+    now = resource_guard.readings() if now is None else now
+    if not any("disk" in line for line in resource_guard.shortfalls(now, resource_guard.start_limits())):
+        return None
+    try:
+        folders = sorted(p.name for p in work_root.iterdir() if p.is_dir() and p.name != "results")
+    except OSError:
+        folders = []
+    if not folders:
+        return "the disk is short, and typecheck has no work folders of its own to remove"
+    return (f"the disk is short; typecheck's own work folders in {work_root} can be removed to free room "
+            f"(results/ is the one to keep): {', '.join(folders)}")
+
+
 def main(argv):
     """Parses the command line, then copies, builds, and summarizes."""
     parser = argparse.ArgumentParser(prog="typecheck.py", description=__doc__.splitlines()[0])
@@ -910,8 +949,14 @@ def main(argv):
     if not args.no_lock:
         taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting)
         if not taken:
-            print(f"typecheck: the heavy-work lock stayed busy for {args.wait:g} minutes; try again later", file=sys.stderr)
+            why = heavy_lock.REFUSAL or f"the heavy-work lock stayed busy for {args.wait:g} minutes"
+            print(f"typecheck: {why}; try again later", file=sys.stderr)
+            if advice := disk_advice():
+                print(f"typecheck: {advice}", file=sys.stderr)
             return 3
+    if args.no_lock and (advice := disk_advice()):
+        # A caller holding the lock itself (the train) skipped the start guard, so look here.
+        print(f"typecheck: {advice}", file=sys.stderr)
     try:
         say(f"{args.platform} {mode} check of {commit} from {repo}")
         prepare_packages(pkgs, pins, say)
@@ -940,9 +985,10 @@ def main(argv):
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                built = subprocess.run(one, cwd=src, capture_output=True, text=True,
-                                       env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
-                logs.append(built.stdout + built.stderr)
+                log, reason = build_once(one, src)
+                logs.append(log)
+                if reason:
+                    raise BuildStopped(reason)
             return "\n".join(logs)
 
         out.mkdir(parents=True, exist_ok=True)
@@ -964,6 +1010,9 @@ def main(argv):
             _target, listed_folder, project_target = test_names(test_kind(tests))
             origins = {f"{listed_folder}/{Path(path).name}": path for path in listed_test_files(repo, tree, project_target)}
         summary, count, _link_failed, succeeded = summarize(log_text, src, header, out, bool(tests), origins, len(commands))
+    except BuildStopped:
+        # The reason was already printed; the partial build is not summarized.
+        return resource_guard.STOPPED_EXIT_CODE
     finally:
         if taken and not args.no_lock:
             heavy_lock.release()

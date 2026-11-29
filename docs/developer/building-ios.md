@@ -61,10 +61,10 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
-A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, and 3 when the lock stayed busy for the whole wait.
+A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](#the-heavy-work-lock)).
 
 ## The heavy-work lock
-<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py -->
+<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py, free disk, resource_guard.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/resource_guard.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py -->
 
 **The heavy-work lock.**
 The Mac has 8 GB of memory, and several builds at once freeze it, so one heavy job runs on it at a time.
@@ -75,6 +75,17 @@ The waiting jobs are served first come, first served: each takes a ticket (a JSO
 A lock whose owner has ended, from a crash or a killed agent, is taken over.
 So a type-check started while the train builds waits for the train, and the reverse.
 The build train waits first in line: while it waits, no other job takes the lock, even a free one, so the train goes next, and it never runs without the lock.
+
+**Free disk and memory.**
+A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
+So a job that has the lock still waits, within the same wait, while the Mac has under 20 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 25.
+When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
+While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every 5 seconds and stops the job's whole process group when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
+A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
+A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
+A remote train or suite takes no lock, so neither is held back.
+`python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
+
 `Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
 The tests of the GitHub runs add a fake `gh`, a bare throwaway repository as the push target, and a pretend clock, so none reaches GitHub or waits.
