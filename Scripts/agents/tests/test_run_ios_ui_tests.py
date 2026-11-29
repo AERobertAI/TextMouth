@@ -363,8 +363,23 @@ class TheVerdictTests(unittest.TestCase):
         self.assertIn("so it \\(Self.soundSkipMarker)", swift, "requireSound writes the marker in its reason")
 
     def test_the_counts_of_tests_are_read_from_the_swift_files_of_each_class(self):
+        # A tree whose answer is known, so the test does not break when a real class gains a test: two test methods in a
+        # test class, a helper there that is not a test, and a class that is no test class (its "test" method counts nowhere).
+        with tempfile.TemporaryDirectory() as folder:
+            ui = Path(folder) / uitests.ios_ui_tests.UI_FOLDER
+            ui.mkdir()
+            (ui / "ReaderUITests.swift").write_text(
+                "final class ReaderUITests: TextMouthUITestCase {\n"
+                "    func testOne() throws {}\n"
+                "    func testTwo() throws {}\n"
+                "    func helper() {}\n"
+                "}\n"
+                "final class Helper: NSObject {\n"
+                "    func testNotATest() {}\n"
+                "}\n")
+            self.assertEqual(uitests.ios_ui_tests.test_counts(folder), {"ReaderUITests": 2})
+        # The real tree: every interface test class has a count, and together they hold the many interface tests.
         counts = uitests.ios_ui_tests.test_counts(ROOT)
-        self.assertEqual(counts["ReaderUITests"], 4)
         self.assertEqual(set(counts), set(uitests.ios_ui_tests.ui_classes(ROOT)))
         self.assertGreaterEqual(sum(counts.values()), 30)
 
@@ -555,8 +570,8 @@ class TheSoundRuleTests(unittest.TestCase):
     })
     # The exact files that may name it in comments only: the shared workflow and the project file.
     COMMENT_ONLY_FILES = frozenset({".github/workflows/tests.yml", "project.yml"})
-    # Where prose may name it: the documents.
-    DOCUMENT_PREFIXES = ("docs/", "Scripts/agents/briefs/")
+    # Where prose may name it: the documents, the issues and the research notes among them (Markdown, which sets nothing).
+    DOCUMENT_PREFIXES = ("docs/", "Scripts/agents/briefs/", "Issues/", "research/")
     DOCUMENT_FILES = frozenset({"AGENTS.md", "README.md", "ARCHITECTURE.md", "CLAUDE.md"})
     # What a setter looks like in any file: the name (with or without the runner's prefix) followed by ":" or "=" (a YAML or
     # scheme key, an environment assignment), or `setenv`/`export` beside it.
