@@ -53,6 +53,36 @@ final class RARCryptoTests: XCTestCase {
 
     // MARK: - Keys
 
+    func testKeysPastTheArchivesRoundBudgetAreRefusedAndKnownOnesCostNothing() throws {
+        // Three RAR 5 cipher keys of 32 rounds fit a budget of 100; a fourth
+        // salt does not, while a salt already derived costs nothing again.
+        let keys = RARKeys(password: "password", roundBudget: 100)
+        for salt in 1...3 {
+            XCTAssertNoThrow(try keys.rar5Key(.cipher, salt: [UInt8(salt)], exponent: 5))
+        }
+        XCTAssertNoThrow(try keys.rar5Key(.cipher, salt: [1], exponent: 5))
+        XCTAssertThrowsError(try keys.rar5Key(.cipher, salt: [4], exponent: 5)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.keyDerivations))
+        }
+        // A RAR 3 key costs a quarter of its 262,144 rounds.
+        let rar3 = RARKeys(password: "password", roundBudget: 0x10000)
+        XCTAssertNoThrow(try rar3.rar3KeyAndIV(salt: [UInt8](repeating: 1, count: 8)))
+        XCTAssertThrowsError(try rar3.rar3KeyAndIV(salt: [UInt8](repeating: 2, count: 8))) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.keyDerivations))
+        }
+        // The standard budget holds the three keys of a salt at the highest count.
+        XCTAssertGreaterThanOrEqual(RARKeys.standardRoundBudget, 3 * (1 << RARKeys.maxRAR5IterationExponent + 32))
+    }
+
+    func testWipingOverwritesTheBytesInPlace() {
+        var bytes: [UInt8] = [1, 2, 3, 4]
+        RARKeys.wipe(&bytes)
+        XCTAssertEqual(bytes, [0, 0, 0, 0])
+        var empty: [UInt8] = []
+        RARKeys.wipe(&empty)
+        XCTAssertEqual(empty, [])
+    }
+
     func testRAR5sCipherKeyIsPBKDF2AtAPowerOfTwoRounds() throws {
         // The widely published PBKDF2-HMAC-SHA256 vectors for "password"
         // and "salt", at 1 round and at 2.

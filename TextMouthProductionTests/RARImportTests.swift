@@ -291,6 +291,43 @@ final class RARImportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: standIn.url.path))
     }
 
+    func testAComicsNamesAndPagesUnpackItsRARArchiveOnce() throws {
+        let url = try comic(named: "Harbour Notices.cbr")
+        let before = RARStandIn.RecentStandIn.madeCount
+        // An import reads the comic's names, then its pages.
+        _ = PageImageArchive.metadata(ofArchiveAt: url)
+        XCTAssertFalse(try PageImageArchive(url: url).pages.isEmpty)
+        XCTAssertEqual(RARStandIn.RecentStandIn.madeCount, before + 1)
+        // A file changed since is unpacked again.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3_600)], ofItemAtPath: url.path)
+        XCTAssertFalse(try PageImageArchive(url: url).pages.isEmpty)
+        XCTAssertEqual(RARStandIn.RecentStandIn.madeCount, before + 2)
+    }
+
+    func testAStandInsImportNamesTheRARArchiveNotItsStandIn() throws {
+        let rar = try write(RAR5Builder.archive([
+            RAR5Builder.file("first.txt", data: Array("The first book.\n".utf8))
+        ]), named: "One Book.rar")
+        let standIn = try XCTUnwrap(RARStandIn.Batch(of: rar, isCancelled: { false }))
+        defer { standIn.remove() }
+        // A book imported from the stand-in records the RAR archive as its source.
+        let book = try FileImportService.importFileWithReport(
+            from: try write(Array("A book.\n".utf8), named: "inside.txt"), standingInFor: rar).book
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        XCTAssertEqual(book.sourceFilePath, rar.path)
+        // A failure names the RAR archive, whichever import met it.
+        let unreadable = try write(Array("no archive".utf8), named: "One Book.zip")
+        XCTAssertThrowsError(try FileImportService.importZip(from: unreadable, standingInFor: rar)) {
+            XCTAssertEqual(($0 as? ImportFailure)?.fileName, "One Book.rar")
+        }
+        XCTAssertThrowsError(try FileImportService.importAudioZipWithReport(from: unreadable, standingInFor: rar, extraction: nil)) {
+            XCTAssertEqual(($0 as? ImportFailure)?.fileName, "One Book.rar")
+        }
+        XCTAssertThrowsError(try FileImportService.importDAISYAudioZipWithReport(from: unreadable, standingInFor: rar)) {
+            XCTAssertEqual(($0 as? ImportFailure)?.fileName, "One Book.rar")
+        }
+    }
+
     func testAZIPArchiveNeedsNoStandInAndAProtectedRARIsRefusedInWords() throws {
         let zip = try formatSampleURL("cbz/harbour-notices.cbz")
         XCTAssertNil(try RARStandIn.Batch(of: zip, isCancelled: { false }))

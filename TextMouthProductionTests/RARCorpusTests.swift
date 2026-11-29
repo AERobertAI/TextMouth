@@ -247,6 +247,19 @@ final class RARCorpusTests: XCTestCase {
         XCTAssertEqual(try archive.contents(ofMemberAt: 0, limit: 65_536).count, 65_536)
     }
 
+    func testARAR5MembersPackedBytesAreStreamedNotHeldWithinTheMemoryLimit() throws {
+        // random_4k.bin packs to more bytes than it unpacks to, over three
+        // volumes: its 4,096-byte window fits a limit its 4,148 (4,160
+        // encrypted) packed bytes do not, so it unpacks only if they stream.
+        let limits = RARLimits(memory: 4_100, members: 10, volumes: 10)
+        let plain = try RARSamples.open("multivol.part1.rar", limits: limits)
+        XCTAssertGreaterThan(try XCTUnwrap(plain.members.first).packedSize, limits.memory)
+        XCTAssertEqual(try RARSamples.contents(of: plain)["random_4k.bin"]?.count, 4_096)
+        let encrypted = try RARSamples.open("encrypted_multivol.part1.rar", password: "password", limits: limits)
+        XCTAssertGreaterThan(try XCTUnwrap(encrypted.members.first).packedSize, limits.memory)
+        XCTAssertEqual(try RARSamples.contents(of: encrypted)["random_4k.bin"]?.count, 4_096)
+    }
+
     func testAWindowPastTheMemoryLimitIsRefused() throws {
         // The member unpacks to 65,536 bytes, so its window is that large.
         let small = RARLimits(memory: 60_000, members: 10, volumes: 10)

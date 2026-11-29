@@ -46,7 +46,13 @@ final class RAR5Decoder: RARDecoder {
     private var lastLength = 0
 
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
-        bits = RARBitReader(packed)
+        try begin(input: RARPackedInput(bytes: packed), reset: reset, unpackedSize: unpackedSize, version: version)
+    }
+
+    /// Starts a member, reading its packed bytes a piece at a time as the
+    /// symbols need them: a RAR 5 member is never held whole.
+    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+        bits = RARBitReader(input: input)
         // No block is open: the first symbol read finds its header.
         bits.setBitLimit(0)
         isLastBlock = false

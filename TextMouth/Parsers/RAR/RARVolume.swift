@@ -16,6 +16,15 @@ protocol RARVolume {
     /// Up to `count` bytes starting at `offset`: fewer only where the volume
     /// ends, and none past its end.
     func bytes(at offset: Int64, count: Int) throws -> [UInt8]
+
+    /// Lets go of what the volume holds open while it is not read; the next
+    /// read takes it again. An archive of a thousand volumes would otherwise
+    /// hold a thousand files open, past what an app may.
+    func releaseHandle()
+}
+
+extension RARVolume {
+    func releaseHandle() {}
 }
 
 /// A volume held in memory, for tests and for bytes already read.
@@ -32,25 +41,40 @@ struct RARMemoryVolume: RARVolume {
     }
 }
 
-/// A volume read from a file, by offset, through one open descriptor.
+/// A volume read from a file, by offset, through one descriptor, opened
+/// when the volume is read and closed when it is released.
 final class RARFileVolume: RARVolume {
-    /// The open file.
-    private let handle: FileHandle
+    /// The file.
+    private let url: URL
+    /// The file, while it is open.
+    private var handle: FileHandle?
     let byteCount: Int64
 
-    /// Opens the file at `url` for reading.
+    /// Opens the file at `url` for reading, and sizes it.
     /// - Throws: the file system's error when it cannot be opened or sized.
     init(url: URL) throws {
-        handle = try FileHandle(forReadingFrom: url)
+        self.url = url
+        let handle = try FileHandle(forReadingFrom: url)
         byteCount = Int64(clamping: try handle.seekToEnd())
+        self.handle = handle
     }
 
     deinit {
-        try? handle.close()
+        releaseHandle()
+    }
+
+    /// Whether the file is open now, for tests.
+    var isOpen: Bool { handle != nil }
+
+    func releaseHandle() {
+        try? handle?.close()
+        handle = nil
     }
 
     func bytes(at offset: Int64, count: Int) throws -> [UInt8] {
         guard offset >= 0, offset < byteCount, count > 0 else { return [] }
+        let handle = try handle ?? FileHandle(forReadingFrom: url)
+        self.handle = handle
         let wanted = Int(min(Int64(count), byteCount - offset))
         var result = [UInt8](repeating: 0, count: wanted)
         var filled = 0
@@ -181,5 +205,26 @@ struct RARBytes {
     mutating func uvarintSize() throws -> Int {
         guard let size = Int(exactly: uvarint()) else { throw shortError }
         return size
+    }
+}
+
+// MARK: - Little-endian words in a buffer
+
+extension Array where Element == UInt8 {
+    /// The little-endian 32-bit word at `index`: the one reader of such
+    /// words in a filter's stretch or in the RAR 3 virtual machine's memory
+    /// (Go's `binary.LittleEndian.Uint32`, as rardecode calls it). The
+    /// caller keeps four bytes at `index`.
+    func rarWord32(at index: Int) -> UInt32 {
+        UInt32(self[index]) | UInt32(self[index + 1]) << 8 | UInt32(self[index + 2]) << 16 | UInt32(self[index + 3]) << 24
+    }
+
+    /// Stores `value` as four little-endian bytes at `index` (Go's
+    /// `binary.LittleEndian.PutUint32`). The caller keeps four bytes there.
+    mutating func setRARWord32(_ value: UInt32, at index: Int) {
+        self[index] = UInt8(truncatingIfNeeded: value)
+        self[index + 1] = UInt8(truncatingIfNeeded: value >> 8)
+        self[index + 2] = UInt8(truncatingIfNeeded: value >> 16)
+        self[index + 3] = UInt8(truncatingIfNeeded: value >> 24)
     }
 }

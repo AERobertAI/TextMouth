@@ -50,11 +50,27 @@ final class RARUnpacker {
         window = RARWindow(size: windowSize)
     }
 
+    /// Unpacks one member whose packed bytes are given whole, as
+    /// `unpack(input:…)` does.
+    func unpack(
+        packed: [UInt8],
+        version memberVersion: RARDecoderVersion,
+        solid: Bool,
+        unpackedSize: Int64?,
+        limit: Int64,
+        sink: (ArraySlice<UInt8>) throws -> Void
+    ) throws {
+        try unpack(
+            input: RARPackedInput(bytes: packed), version: memberVersion, solid: solid,
+            unpackedSize: unpackedSize, limit: limit, sink: sink)
+    }
+
     /// Unpacks one member, passing its bytes to `sink` in order, a piece at
     /// a time. A piece is valid only during the call.
     ///
     /// - Parameters:
-    ///   - packed: the member's packed bytes, whole and already decrypted.
+    ///   - input: the member's packed bytes, already decrypted, a piece at a
+    ///     time.
     ///   - version: the member's own version.
     ///   - solid: whether the member continues from the one before (the
     ///     member's own flag; the first member of a solid archive has it
@@ -67,7 +83,7 @@ final class RARUnpacker {
     ///   for a version this run's decoder does not read; and the decoder's
     ///   own errors.
     func unpack(
-        packed: [UInt8],
+        input: RARPackedInput,
         version memberVersion: RARDecoderVersion,
         solid: Bool,
         unpackedSize: Int64?,
@@ -81,8 +97,8 @@ final class RARUnpacker {
         inputEnded = false
         position = 0
         // An empty member has nothing to decode and changes no history.
-        if packed.isEmpty, unpackedSize == 0 { return }
-        try decoder.begin(packed: packed, reset: !solid, unpackedSize: unpackedSize ?? -1, version: memberVersion)
+        if input.remaining == 0, unpackedSize == 0 { return }
+        try decoder.begin(input: input, reset: !solid, unpackedSize: unpackedSize ?? -1, version: memberVersion)
 
         let wanted = unpackedSize ?? limit
         while position < wanted {

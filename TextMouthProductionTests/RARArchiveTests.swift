@@ -281,4 +281,27 @@ final class RARArchiveTests: XCTestCase {
         _ = try RARArchive(volumes: single)
         XCTAssertEqual(single.urls.count, 1)
     }
+
+    // MARK: - Open files
+
+    /// How many file descriptors the process holds open.
+    private func openDescriptorCount() -> Int {
+        (0..<Int32(min(getdtablesize(), 4_096))).filter { fcntl($0, F_GETFD) != -1 }.count
+    }
+
+    func testAVolumeIsClosedOnceItsHeadersAndDataAreReadAndOpensAgain() throws {
+        let before = openDescriptorCount()
+        // Six volumes: only the one in use stays open, not all six.
+        let archive = try RARSamples.open("solid_multivol.part01.rar")
+        XCTAssertLessThanOrEqual(openDescriptorCount() - before, 1)
+        _ = try RARSamples.contents(of: archive)
+        XCTAssertLessThanOrEqual(openDescriptorCount() - before, 1)
+        // A released volume reads again.
+        let volume = try RARFileVolume(url: RARSamples.url("stored.rar"))
+        let first = try volume.bytes(at: 0, count: 7)
+        volume.releaseHandle()
+        XCTAssertFalse(volume.isOpen)
+        XCTAssertEqual(try volume.bytes(at: 0, count: 7), first)
+        XCTAssertTrue(volume.isOpen)
+    }
 }

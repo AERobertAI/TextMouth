@@ -1,4 +1,5 @@
 import Foundation
+import os
 import ZIPFoundation
 
 // MARK: - What a Listener Hears
@@ -79,12 +80,13 @@ enum RARWording {
 /// batch as an archive that cannot be read) and none of it is shown. Links
 /// are left out.
 ///
-/// A RAR archive is read anew each time it is opened: its own file stays as
-/// it is in the library, so a protected one stays protected on disk, and its
+/// A RAR archive is read anew when it is opened: its own file stays as it is
+/// in the library, so a protected one stays protected on disk, and its
 /// checksum stays the one the library knows it by. A protected archive's
 /// stand-in is made in memory, as a protected ZIP's plain archive is
-/// (`ZipDecryptor`); any other's is a temporary file with no name, which
-/// frees its space when the archive is closed.
+/// (`ZipDecryptor`); any other's is a temporary file, kept for a minute after
+/// its last use so that the reads of one import (a comic's names, then its
+/// pages) unpack it once (`RecentStandIn`).
 enum RARStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
@@ -147,16 +149,106 @@ enum RARStandIn {
     }
 
     /// The stand-in of the RAR archive at `url`, opened for reading from a
-    /// temporary file that has no name once it is open.
+    /// temporary file: the one made last when it was made from this very
+    /// file (`RecentStandIn`), or a new one.
     /// - Throws: `RARError`, among them `passwordRequired` for a protected
     ///   archive; the file system's error when the file cannot be written.
     static func temporaryArchive(ofFileAt url: URL) throws -> Archive {
+        let source = RecentStandIn.Source(of: url)
+        if let source, let archive = RecentStandIn.reopen(made: source) { return archive }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("rar-\(UUID().uuidString).zip")
-        // Removed on every exit: once the archive is open, it reads through
-        // its own descriptor, and the space is freed when it closes.
-        defer { try? FileManager.default.removeItem(at: file) }
-        try writeStandIn(ofFileAt: url, to: file)
-        return try Archive(url: file, accessMode: .read)
+        do {
+            try writeStandIn(ofFileAt: url, to: file)
+            let archive = try Archive(url: file, accessMode: .read)
+            // A file that cannot be told again (its size or date unread) is
+            // not kept: the open archive reads through its own descriptor.
+            if let source { RecentStandIn.keep(file, madeFrom: source) } else { try? FileManager.default.removeItem(at: file) }
+            return archive
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
+    /// The temporary stand-in made last, kept while it is in use and for a
+    /// minute after, so that a comic's import, which reads its names and
+    /// then its pages, unpacks the RAR archive once and not twice. Only one
+    /// is kept: the next RAR archive's replaces it. An open `Archive` reads
+    /// through its own descriptor, so removing the file never disturbs one.
+    enum RecentStandIn {
+        /// How long the stand-in is kept after its last use.
+        static let keptFor: TimeInterval = 60
+
+        /// What tells a RAR archive's file from another, or from itself
+        /// changed: its path, its file number, its size, and its date.
+        struct Source: Equatable, Sendable {
+            let path: String
+            let fileNumber: Int
+            let size: Int64
+            let modified: Date
+
+            /// The file at `url` as it is now; nil when it cannot be read.
+            init?(of url: URL) {
+                guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
+                      let size = (attributes[.size] as? NSNumber)?.int64Value,
+                      let modified = attributes[.modificationDate] as? Date else { return nil }
+                path = url.resolvingSymlinksInPath().path
+                fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.intValue ?? 0
+                self.size = size
+                self.modified = modified
+            }
+        }
+
+        /// The stand-in kept, what it was made from, and when it was last used.
+        private struct Kept: Sendable {
+            let file: URL
+            let source: Source
+            var lastUsed: Date
+        }
+
+        /// The stand-in kept, if any, and how many stand-ins have been kept
+        /// since launch (for tests).
+        private static let state = OSAllocatedUnfairLock<(kept: Kept?, made: Int)>(initialState: (nil, 0))
+
+        /// How many stand-ins have been kept since launch, for tests.
+        static var madeCount: Int { state.withLock { $0.made } }
+
+        /// The kept stand-in opened again, when it was made from `source`.
+        /// The kept stand-in opened again, when it was made from `source`;
+        /// nil when it was not, or another thread has just replaced it.
+        static func reopen(made source: Source) -> Archive? {
+            let file: URL? = state.withLock { state in
+                guard let kept = state.kept, kept.source == source else { return nil }
+                state.kept?.lastUsed = Date()
+                return kept.file
+            }
+            guard let file, let archive = try? Archive(url: file, accessMode: .read) else { return nil }
+            scheduleExpiry()
+            return archive
+        }
+
+        /// Keeps `file`, the stand-in just made from `source`, in place of the
+        /// one kept before, which is removed.
+        static func keep(_ file: URL, madeFrom source: Source) {
+            let replaced = state.withLock { state -> URL? in
+                defer { state = (Kept(file: file, source: source, lastUsed: Date()), state.made + 1) }
+                return state.kept?.file
+            }
+            if let replaced { try? FileManager.default.removeItem(at: replaced) }
+            scheduleExpiry()
+        }
+
+        /// Removes the stand-in kept once it has gone unused for `keptFor`.
+        private static func scheduleExpiry() {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + keptFor) {
+                let expired = state.withLock { state -> URL? in
+                    guard let kept = state.kept, Date().timeIntervalSince(kept.lastUsed) >= keptFor else { return nil }
+                    state.kept = nil
+                    return kept.file
+                }
+                if let expired { try? FileManager.default.removeItem(at: expired) }
+            }
+        }
     }
 
     /// Writes the stand-in of the RAR archive at `url` to a new file at

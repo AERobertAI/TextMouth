@@ -41,9 +41,10 @@ enum RARDecoderVersion: Equatable {
 ///
 /// A decoder is an object because it keeps its tables and history between
 /// the members of a solid run. `RARUnpacker` owns it and the window, and
-/// calls `begin` once for each member and then `fill` until the member ends.
+/// calls `begin(input:…)` once for each member and then `fill` until the
+/// member ends.
 protocol RARDecoder: AnyObject {
-    /// Starts a member.
+    /// Starts a member whose packed bytes are given whole.
     ///
     /// - Parameters:
     ///   - packed: the member's packed bytes, whole and already decrypted.
@@ -55,6 +56,14 @@ protocol RARDecoder: AnyObject {
     ///   - version: the member's own version, of those the decoder reads.
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws
 
+    /// Starts a member whose packed bytes `input` gives a piece at a time,
+    /// already decrypted; the other parameters are `begin(packed:…)`'s.
+    /// The default gathers them whole, within the archive's memory limit,
+    /// and calls `begin(packed:…)`; a decoder that reads through
+    /// `RARBitReader(input:)` streams them instead, as RAR 5's does.
+    /// - Throws: `tooLarge(.member)` from the default past the limit.
+    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws
+
     /// Decodes into `window` until it is full or the member ends.
     ///
     /// Returning normally means the window is full, or at least that bytes
@@ -64,6 +73,12 @@ protocol RARDecoder: AnyObject {
     /// bytes written before the throw are kept. Any other error refuses the
     /// member.
     func fill(_ window: inout RARWindow) throws
+}
+
+extension RARDecoder {
+    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+        try begin(packed: try input.whole(), reset: reset, unpackedSize: unpackedSize, version: version)
+    }
 }
 
 /// Makes the decoder for a version.
@@ -125,11 +140,11 @@ enum RARFilters {
             current &+= 1
             guard opcode == 0xE8 || (alsoJumps && opcode == 0xE9) else { continue }
             if wrapsPosition { current %= space }
-            let address = Int32(truncatingIfNeeded: littleEndian32(bytes, at: index))
+            let address = Int32(bitPattern: bytes.rarWord32(at: index))
             if address < 0 {
-                if address &+ current >= 0 { storeLittleEndian32(address &+ space, in: &bytes, at: index) }
+                if address &+ current >= 0 { bytes.setRARWord32(UInt32(bitPattern: address &+ space), at: index) }
             } else if address < space {
-                storeLittleEndian32(address &- current, in: &bytes, at: index)
+                bytes.setRARWord32(UInt32(bitPattern: address &- current), at: index)
             }
             current &+= 4
             index += 4
@@ -143,27 +158,13 @@ enum RARFilters {
         var index = 0
         while bytes.count - index > 3 {
             if bytes[index + 3] == 0xEB {
-                var offset = UInt64(bytes[index]) | UInt64(bytes[index + 1]) << 8 | UInt64(bytes[index + 2]) << 16
-                offset &-= (start &+ UInt64(index)) / 4
-                bytes[index] = UInt8(truncatingIfNeeded: offset)
-                bytes[index + 1] = UInt8(truncatingIfNeeded: offset >> 8)
-                bytes[index + 2] = UInt8(truncatingIfNeeded: offset >> 16)
+                // The low 24 bits are the offset; the subtraction borrows
+                // only upwards, so the opcode byte is put back as it was.
+                let instruction = UInt32(truncatingIfNeeded: (start &+ UInt64(index)) / 4)
+                let offset = (bytes.rarWord32(at: index) &- instruction) & 0xFF_FFFF
+                bytes.setRARWord32(offset | 0xEB00_0000, at: index)
             }
             index += 4
-        }
-    }
-
-    /// The little-endian 32-bit number at `index`; the caller has checked
-    /// that four bytes are there.
-    private static func littleEndian32(_ bytes: [UInt8], at index: Int) -> UInt32 {
-        UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8 | UInt32(bytes[index + 2]) << 16 | UInt32(bytes[index + 3]) << 24
-    }
-
-    /// Stores `value` as four little-endian bytes at `index`.
-    private static func storeLittleEndian32(_ value: Int32, in bytes: inout [UInt8], at index: Int) {
-        let bits = UInt32(bitPattern: value)
-        for byte in 0..<4 {
-            bytes[index + byte] = UInt8(truncatingIfNeeded: bits >> UInt32(8 * byte))
         }
     }
 }

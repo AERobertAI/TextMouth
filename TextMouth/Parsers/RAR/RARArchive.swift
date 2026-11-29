@@ -9,7 +9,8 @@ import Foundation
 /// before anything of that size is allocated.
 struct RARLimits: Equatable, Sendable {
     /// The largest dictionary window, and the most packed bytes of one
-    /// compressed member held in memory.
+    /// compressed member held in memory by a decoder that reads its member
+    /// whole (RAR 1.5 to 4); RAR 5's decoder and stored members stream.
     var memory: Int64
     /// The most members an archive may list.
     var members: Int
@@ -173,6 +174,8 @@ final class RARArchive {
             }
             guard let needsNext else { break }
             guard volumes.count < limits.volumes else { throw RARError.tooLarge(.count) }
+            // Its headers are read: the volume is opened again for its data.
+            volume.releaseHandle()
             if let following = try provider.volume(at: volumes.count, oldNames: reader.usesOldVolumeNames) {
                 let (followingFormat, followingStart) = try Self.findSignature(in: following)
                 guard followingFormat == format else { throw RARError.damaged(.header) }
@@ -348,26 +351,26 @@ final class RARArchive {
         }
     }
 
-    /// Reads a compressed member's packed bytes whole, within the memory
-    /// limit, and unpacks them with `unpacker`.
+    /// Unpacks a compressed member with `unpacker`, its packed bytes read
+    /// from the volumes as the decoder asks for them: a decoder that needs
+    /// them whole holds them within the memory limit (`RARPackedInput`).
     private func unpackPacked(
         _ member: RARMember, with unpacker: RARUnpacker, solid: Bool, cipher: Cipher?, limit: Int64,
         sink: (ArraySlice<UInt8>) throws -> Void
     ) throws {
         guard case .packed(let version) = member.compression else { return }
-        guard member.packedSize <= limits.memory else { throw RARError.tooLarge(.member) }
-        var packed: [UInt8] = []
-        packed.reserveCapacity(Int(member.packedSize))
-        try readPacked(member, cipher: cipher) { packed += $0 }
+        let pieces = packedPieces(of: member, cipher: cipher)
+        let input = RARPackedInput(count: member.packedSize, wholeLimit: limits.memory) { try pieces.next() }
         try unpacker.unpack(
-            packed: packed, version: version, solid: solid, unpackedSize: member.unpackedSize, limit: limit, sink: sink)
+            input: input, version: version, solid: solid, unpackedSize: member.unpackedSize, limit: limit, sink: sink)
     }
 
     /// Passes a stored member's bytes to `sink`, cut at its declared size:
     /// an encrypted one is padded to a whole AES block.
     private func copyStored(_ member: RARMember, cipher: Cipher?, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void) throws {
         var left = member.unpackedSize ?? limit
-        try readPacked(member, cipher: cipher) { piece in
+        let pieces = packedPieces(of: member, cipher: cipher)
+        while let piece = try pieces.next() {
             let kept = piece.prefix(Int(min(Int64(piece.count), left)))
             left -= Int64(kept.count)
             // More data than the limit allows a member of no declared size.
@@ -377,32 +380,10 @@ final class RARArchive {
         if member.unpackedSize != nil, left > 0 { throw RARError.truncated }
     }
 
-    /// Reads `member`'s packed data, block after block across its volumes,
-    /// and passes it to `sink` in pieces, decrypted as one CBC stream when
-    /// `cipher` is given.
-    private func readPacked(_ member: RARMember, cipher: Cipher?, sink: (ArraySlice<UInt8>) throws -> Void) throws {
-        var iv = cipher?.iv ?? []
-        // Encrypted bytes short of a whole AES block, kept for the next piece.
-        var carried: [UInt8] = []
-        for block in member.blocks {
-            guard volumes.indices.contains(block.volume) else { throw RARError.damaged(.fileBlocks) }
-            var cursor = RARVolumeCursor(volume: volumes[block.volume], offset: block.offset)
-            var left = block.size
-            while left > 0 {
-                let piece = try cursor.read(Int(min(left, Int64(Self.chunkSize))))
-                left -= Int64(piece.count)
-                guard let cipher else {
-                    try sink(piece[...])
-                    continue
-                }
-                carried += piece
-                let whole = carried.count - carried.count % RARCrypto.blockSize
-                guard whole > 0 else { continue }
-                try sink(try RARCrypto.decryptCBC(carried.prefix(whole), key: cipher.key, iv: iv)[...])
-                iv = Array(carried[(whole - RARCrypto.blockSize)..<whole])
-                carried.removeFirst(whole)
-            }
-        }
+    /// `member`'s packed data, to be read a piece at a time.
+    private func packedPieces(of member: RARMember, cipher: Cipher?) -> RARPackedPieces {
+        RARPackedPieces(
+            blocks: member.blocks, volumes: volumes, cipher: cipher.map { ($0.key, $0.iv) }, chunkSize: Self.chunkSize)
     }
 
     /// The unpacker for the compressed member at `index`: the one that just
@@ -463,5 +444,67 @@ final class RARArchive {
         let window = min(dictionary, total ?? dictionary)
         guard window <= limits.memory else { throw RARError.tooLarge(.dictionary) }
         return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid)
+    }
+}
+
+/// A member's packed data, read a piece at a time: block after block across
+/// its volumes, decrypted as one CBC stream when a key is given.
+final class RARPackedPieces {
+    /// Where the data lies, in order.
+    private let blocks: [RARDataBlock]
+    /// The archive's volumes.
+    private let volumes: [any RARVolume]
+    /// The AES key, and the IV of the next bytes to decrypt.
+    private var cipher: (key: [UInt8], iv: [UInt8])?
+    /// The most bytes read from a volume at a time.
+    private let chunkSize: Int
+    /// The index in `blocks` of the next block to start.
+    private var nextBlock = 0
+    /// The place in the block being read, and the bytes left in it.
+    private var cursor: RARVolumeCursor?
+    private var left: Int64 = 0
+    /// The index of the volume the cursor reads.
+    private var currentVolume: Int?
+    /// Encrypted bytes short of a whole AES block, kept for the next piece.
+    private var carried: [UInt8] = []
+
+    /// The data of `blocks` in `volumes`, decrypted with `cipher` when given.
+    init(blocks: [RARDataBlock], volumes: [any RARVolume], cipher: (key: [UInt8], iv: [UInt8])?, chunkSize: Int) {
+        self.blocks = blocks
+        self.volumes = volumes
+        self.cipher = cipher
+        self.chunkSize = chunkSize
+    }
+
+    /// The next piece, or nil at the end; it may be empty while an encrypted
+    /// piece waits for the rest of its AES block. The bytes past the last
+    /// whole block of encrypted data are dropped, as rardecode drops them.
+    /// - Throws: `truncated` for a volume that ends early;
+    ///   `damaged(.fileBlocks)` for a block in no volume.
+    func next() throws -> [UInt8]? {
+        while left == 0 {
+            guard nextBlock < blocks.count else { return nil }
+            let block = blocks[nextBlock]
+            nextBlock += 1
+            guard volumes.indices.contains(block.volume) else { throw RARError.damaged(.fileBlocks) }
+            // A member that goes on in the next volume is done with this one.
+            if let current = currentVolume, current != block.volume { volumes[current].releaseHandle() }
+            currentVolume = block.volume
+            cursor = RARVolumeCursor(volume: volumes[block.volume], offset: block.offset)
+            left = block.size
+        }
+        guard var reading = cursor else { return nil }
+        let piece = try reading.read(Int(min(left, Int64(chunkSize))))
+        cursor = reading
+        left -= Int64(piece.count)
+        guard let (key, iv) = cipher else { return piece }
+        carried += piece
+        let whole = carried.count - carried.count % RARCrypto.blockSize
+        guard whole > 0 else { return [] }
+        let plain = try RARCrypto.decryptCBC(carried.prefix(whole), key: key, iv: iv)
+        // CBC chains on the encrypted bytes: the next piece's IV.
+        cipher = (key, Array(carried[(whole - RARCrypto.blockSize)..<whole]))
+        carried.removeFirst(whole)
+        return plain
     }
 }
