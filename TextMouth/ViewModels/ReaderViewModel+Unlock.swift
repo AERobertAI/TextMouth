@@ -50,7 +50,7 @@ extension ReaderViewModel {
             do {
                 try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)
                 return true
-            } catch UnlockFailure.wrongPassword {
+            } catch UnlockFailure.wrongPassword, UnlockFailure.wrongPasswordOrDamaged {
                 continue
             } catch {
                 // Damaged, unsupported, or not protected: no password helps.
@@ -117,6 +117,9 @@ extension ReaderViewModel {
             switch failure {
             case .wrongPassword:
                 prompt.failure = ProtectionWording.wrongPassword
+                prompt.wrongAttempts += 1
+            case .wrongPasswordOrDamaged:
+                prompt.failure = RARWording.wrongPasswordOrDamaged
                 prompt.wrongAttempts += 1
             case .unsupported:
                 prompt.failure = ProtectionWording.unsupported

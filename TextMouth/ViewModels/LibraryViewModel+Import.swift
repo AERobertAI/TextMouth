@@ -143,12 +143,13 @@ extension LibraryViewModel {
         }
         // A WebVTT or SubRip file opened with its audio is attached to that
         // audio's book as it is imported, not refused as a book.
-        for url in TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls) {
+        // The volumes of a RAR archive opened together are one archive (FMT58).
+        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
             let ext = url.pathExtension.lowercased()
 
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
-            } else if ext == "zip" {
+            } else if ArchiveInspection.archiveExtensions.contains(ext) {
                 importZipAsync(from: url, toFolder: "", origin: origin)
             } else {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
@@ -586,32 +587,42 @@ extension LibraryViewModel {
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
+                // A RAR archive is unpacked once, into the ZIP archive that
+                // stands in for it, and imported as that archive is (FMT58).
+                let standIn = try RARStandIn.Batch(of: url, isCancelled: cancellation.check)
+                defer { standIn?.remove() }
+                let archiveURL = standIn?.url ?? url
+                // The messages and the books name the RAR archive, not its stand-in.
+                let original = standIn == nil ? nil : url
                 // An archive holding one book, a DAISY book or an audiobook's
                 // tracks, is named in the overlay with each step it begins,
                 // as a single file is (FR10).
-                if DAISYParser.isDAISYZip(url: url) {
+                if DAISYParser.isDAISYZip(url: archiveURL) {
                     let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
-                    if let archive = Archive.openedForReading(at: url),
+                    if let archive = Archive.openedForReading(at: archiveURL),
                        DAISYAudioConverter.hasAudio(in: ArchiveFileProvider(archive: archive)) {
                         imported = try FileImportService.importDAISYAudioZipWithReport(
-                            from: url,
+                            from: archiveURL,
+                            standingInFor: original,
                             toFolder: folderPath,
                             observer: observer
                         )
                     } else {
-                        imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+                        imported = try FileImportService.importFileWithReport(
+                            from: archiveURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer)
                     }
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: url, request: request)
                     }
                     return
                 }
-                if Self.isAudioZip(url: url) {
+                if Self.isAudioZip(url: archiveURL) {
                     // Its extraction's items and bytes show on its line
                     // while it is extracted (FR10).
                     let imported = try FileImportService.importAudioZipWithReport(
-                        from: url,
+                        from: archiveURL,
+                        standingInFor: original,
                         toFolder: folderPath,
                         observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver),
                         extraction: progress.observeExtraction()
@@ -633,7 +644,8 @@ extension LibraryViewModel {
                     existingBookIDs = Set(self.library.books.map(\.id))
                 }
                 let result = try FileImportService.importZip(
-                    from: url,
+                    from: archiveURL,
+                    standingInFor: original,
                     toFolder: folderPath,
                     existingHashes: existingHashes,
                     existingBookIDs: existingBookIDs,
@@ -644,6 +656,14 @@ extension LibraryViewModel {
                 )
                 DispatchQueue.main.sync {
                     self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
+                }
+            } catch is ImportCancelled {
+                // Cancelled while the RAR archive was unpacked: said as a ZIP
+                // batch cancelled while it was extracted is.
+                DispatchQueue.main.sync {
+                    self.completeZIPImport(
+                        ZipImportResult(books: [], failures: [], cancellation: .whileExtracting),
+                        originalURL: url, folderPath: folderPath, request: request)
                 }
             } catch {
                 DispatchQueue.main.async { self.presentImportError(error) }
@@ -933,7 +953,8 @@ extension LibraryViewModel {
         var hasOpenedPackage = false
         // A WebVTT or SubRip file chosen with its audio is attached to that
         // audio's book as it is imported, not refused as a book.
-        for url in TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls) {
+        // The volumes of a RAR archive chosen together are one archive (FMT58).
+        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
             let ext = url.pathExtension.lowercased()
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
@@ -944,7 +965,7 @@ extension LibraryViewModel {
                     opensReader: !hasOpenedPackage
                 )
                 hasOpenedPackage = true
-            } else if ext == "zip" {
+            } else if ArchiveInspection.archiveExtensions.contains(ext) {
                 importZipAsync(from: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
             } else {
                 importBooks(in: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)

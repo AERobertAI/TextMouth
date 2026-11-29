@@ -135,11 +135,21 @@ struct ArchiveInspection: Equatable, Sendable {
             entryCount += 1
             declaredSize = Self.saturatingSum(declaredSize, Int64(clamping: entry.uncompressedSize))
             if !holdsAudioOrArchives, entry.type == .file {
-                holdsAudioOrArchives = ArchiveEntryLimits.isAudio(entry.path)
-                    || (entry.path as NSString).pathExtension.lowercased() == "zip"
+                holdsAudioOrArchives = Self.holdsAudioOrArchive(atPath: entry.path)
             }
         }
         self.init(entryCount: entryCount, declaredSize: declaredSize, holdsAudioOrArchives: holdsAudioOrArchives)
+    }
+
+    /// The extensions of the archives a batch unpacks when it finds them
+    /// inside an archive: ZIP, and RAR (FMT58).
+    static let archiveExtensions: Set<String> = ["zip", "rar"]
+
+    /// Whether the file at `path` inside an archive is an audio file, or
+    /// another archive, which may hold some: either gives its archive the
+    /// larger expansion limit.
+    static func holdsAudioOrArchive(atPath path: String) -> Bool {
+        ArchiveEntryLimits.isAudio(path) || archiveExtensions.contains((path as NSString).pathExtension.lowercased())
     }
 
     /// `first` plus `second`, or the largest size when the sum overflows.

@@ -51,16 +51,6 @@ enum RefusedFormatAdvice {
         // Translators: Advice after the refusal of an XPS document.
         InterfaceText.line("refusedFormatAdvice.xps", "Convert XPS documents to PDF files, then import those.")
     }
-    /// A comic whose pages are in a RAR archive, which TextMouth does not open.
-    static var rarComic: String {
-        // Translators: Advice after the refusal of a comic whose pages are in a RAR archive.
-        InterfaceText.line("refusedFormatAdvice.rarComic", "Repack the pages of RAR comics as CBZ comics, then import those.")
-    }
-    /// A RAR archive that is no comic.
-    static var rarArchive: String {
-        // Translators: Advice after the refusal of a RAR archive that is no comic.
-        InterfaceText.line("refusedFormatAdvice.rarArchive", "TextMouth does not open RAR archives. Unpack them, then import what they hold.")
-    }
     /// Audio that is locked to a store's own player.
     static var copyProtected: String {
         // Translators: Advice after the refusal of audio that is locked to a store's own player, such as Audible's .aa and .aax files.
@@ -75,8 +65,6 @@ enum RefusedFormatAdvice {
             "chm": compiledHelp,
             "djvu": djVu, "djv": djVu,
             "xps": xps, "oxps": xps,
-            "cbr": rarComic,
-            "rar": rarArchive,
             // Audible's .aa and .aax (and .aaxc), and Apple's old protected .m4p.
             "aa": copyProtected, "aax": copyProtected, "aaxc": copyProtected, "m4p": copyProtected,
         ]
