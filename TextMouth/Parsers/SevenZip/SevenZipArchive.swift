@@ -164,14 +164,6 @@ final class SevenZipArchive {
         }
     }
 
-    /// Whether the file at `url` starts with the 7z signature; false for a
-    /// file that cannot be read.
-    static func isSevenZip(fileAt url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? handle.close() }
-        return ((try? handle.read(upToCount: signature.count)) ?? Data()).elementsEqual(signature)
-    }
-
     // MARK: - Unpacking
 
     /// Unpacks the member at `index`, passing its bytes to `sink` in order,

@@ -104,8 +104,8 @@ final class SevenZipImportTests: XCTestCase {
         XCTAssertNil(OwnArchives.kind(ofFileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
         XCTAssertNil(OwnArchives.kind(ofFileAt: URL(fileURLWithPath: "/Users/reader/no-such-file.7z")))
         XCTAssertNil(OwnArchives.kind(ofFileAt: try write([], named: "empty.7z")))
-        XCTAssertTrue(SevenZipArchive.isSevenZip(fileAt: try SevenZipSamples.url("libarchive-copy.7z")))
-        XCTAssertFalse(SevenZipArchive.isSevenZip(fileAt: try RARSamples.url("stored.rar")))
+        // A file that only starts with the signature is a 7z archive by kind, and refused when opened.
+        XCTAssertEqual(OwnArchives.kind(ofFileAt: try write(SevenZipArchive.signature, named: "start.7z")), .sevenZip)
         // The names the library goes by.
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Notices.cb7")), .comic)
         XCTAssertTrue(ArchiveInspection.archiveExtensions.contains("7z"))
