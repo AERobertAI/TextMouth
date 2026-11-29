@@ -5,14 +5,15 @@ Part of [TextMouth's documentation](../../README.md).
 
 TextMouth itself is under the MIT License, in LICENSE at the top of the repository.
 It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, and uses two Swift packages, ZIPFoundation and swift-cmark.
-The licence files of all ten ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
+The licence files of all twelve ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
 - Licenses/LAME holds COPYING and LICENSE;
 - Licenses/liblouis holds COPYING.LESSER and README;
 - Licenses/foliate-js and Licenses/SwiftSoup hold LICENSE;
 - Licenses/ZIPFoundation holds LICENSE;
 - Licenses/FFmpeg holds LICENSE.md, COPYING.LGPLv2.1, and a README that names the release, its patches, and its configure lines;
 - Licenses/swift-cmark holds COPYING;
-- Licenses/TrueAudio holds COPYRIGHT and README, Licenses/WavPack holds COPYING, and Licenses/MonkeysAudio holds License.txt: the notices of the decoders TextMouth's own TTA, WavPack, and Monkey's Audio readers are ported from.
+- Licenses/TrueAudio holds COPYRIGHT and README, Licenses/WavPack holds COPYING, and Licenses/MonkeysAudio holds License.txt: the notices of the decoders TextMouth's own TTA, WavPack, and Monkey's Audio readers are ported from;
+- Licenses/rardecode holds LICENSE and Licenses/rars holds COPYING: the notices of the decoders the RAR reader is ported from.
 
 Both apps ship the same folders.
 The file project.yml copies them from Vendor, never into the repository a second time, so each stays its author's own text.
@@ -75,6 +76,20 @@ TextMouth reads and writes braille with it (see [What TextMouth reads: DAISY and
 - The licence asks that a copy of the app given to anyone else carry the licence's text, which the app carries in Licenses/liblouis (above).
 - TextMouth also reads, but does not include, VoiceOver's own liblouis tables on the Mac (liblouis 3.34.0 on macOS 26.3, which the Mac records as LGPL 2.1).
   It reads them where they are on the system volume and never copies, changes, or downloads them, so the app does not grow (see the Braille tab, under [Settings: the Braille tab](../user/settings-braille.md)).
+
+## rardecode and rars, the RAR readers it is ported from
+<!-- id: rar-ported-code; keys: rardecode, rars, RAR, BSD 2-clause, Apache 2.0, FMT58, ported, unrar; src: Vendor/package-licenses/rardecode/LICENSE, Vendor/package-licenses/rars/COPYING, TextMouth/Parsers/RAR/RARUnpacker.swift, TextMouth/Parsers/RAR/Legacy/RAR15Decoder.swift, Scripts/ios/check-licenses.py, project.yml -->
+
+TextMouth's RAR reader (FMT58; see [Imports: RAR archives](../architecture/state/imports-rar.md)) is Swift ported from two readers of other authors.
+Nothing of RARLAB's unrar is read or used.
+- rardecode v2.4.6, by Nicholas Waples (https://github.com/nwaples/rardecode), under the BSD 2-Clause License, whose text is Vendor/package-licenses/rardecode/LICENSE.
+  The container, the bit reader, the Huffman tables, the window, the unpacker, the filters, the RAR 5 decoder, the RAR 2.0 and 2.9 decoders, PPMd, and the RAR 3 virtual machine follow it; each file's head names the Go file it follows.
+  Its checks of BLAKE2sp are TextMouth's own, written from the BLAKE2 specification.
+- rars (https://github.com/bitplane/rars), under the Apache License 2.0, whose text is Vendor/package-licenses/rars/COPYING.
+  Only the RAR 1.5 decoder (`RAR15Decoder`) follows it, since rardecode does not read RAR 1.5; some of its test archives are among the samples (see [Tests of the RAR reader](testing-rar.md)).
+- Both apps carry the two texts in Licenses/rardecode and Licenses/rars.
+  `make check-ios-licenses` and BundledLicenseTests check them like the others.
+- No other RAR code is in the repository, and TextMouth never runs a RAR program.
 
 ## foliate-js's mobi.js, the Kindle reader it follows
 <!-- id: foliate-js-mobi-js-kindle; keys: mobi.js, foliate-js, Kindle reader, PalmDOC, HUFF/CDIC, NCX, KF8; src: Vendor/foliate-js/LICENSE, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIPalmDatabase.swift -->
