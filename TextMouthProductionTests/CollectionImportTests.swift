@@ -179,6 +179,21 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
+    func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
+        let zip = try protectedZip(twoBooks, named: "Too Big.zip")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        // Entries larger than a collection's entry may hold: the decryptor calls that unsupported.
+        let tiny = ArchiveEntryLimits(audio: 4, text: 4)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(tiny) {
+            try CollectionArchive(of: zip, questions: questions, isCancelled: { false })
+        }) {
+            // Said as the archive refused for its password, never as a bare error code.
+            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names.sorted(), ["Books/first.txt", "Books/second.md"])
+            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+        }
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
     func testAProtectedZIPWithNoOneToAskIsRefusedInWordsAsBefore() throws {
         let zip = try protectedZip(twoBooks, named: "Unasked.zip")
         let collection = try CollectionArchive(of: zip, questions: nil, isCancelled: { false })
@@ -216,8 +231,8 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: url)), ["first", "second"])
     }
 
-    func testARARSampleWithEncryptedHeadersOpensWithItsPassword() throws {
-        // The sample's headers are encrypted, so nothing is known before the password.
+    func testAProtectedRARSampleOpensWithItsPassword() throws {
+        // A sample written by RAR itself, with AES and its password "password".
         let locked = try copyOfFormatSample("rar/password_aes.rar")
         let questions = ScriptedCollectionQuestions(passwords: [typed("password")])
         let collection = try CollectionArchive(of: locked, questions: questions, isCancelled: { false })
