@@ -370,9 +370,15 @@ final class SheetCellFormatter {
             formatter = known
         } else {
             formatter = DateFormatter()
+            // The pattern comes from the locale, so the locale names the
+            // Gregorian calendar too: a language whose own calendar is
+            // another ("en_US@calendar=japanese", Arabic's Islamic one)
+            // otherwise gets a pattern with an era, and "May 9, AD 2026".
+            var gregorian = Locale.Components(locale: locale)
+            gregorian.calendar = .gregorian
+            formatter.locale = Locale(components: gregorian)
             formatter.calendar = Self.calendar
             formatter.timeZone = Self.calendar.timeZone
-            formatter.locale = locale
             formatter.setLocalizedDateFormatFromTemplate(template)
             dateFormatters[template] = formatter
         }

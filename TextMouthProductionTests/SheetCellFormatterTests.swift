@@ -262,6 +262,13 @@ final class SheetCellFormatterTests: XCTestCase {
         XCTAssertEqual(spanish.text(of: 45356, formatCode: "m/d/yyyy"), "5 de marzo de 2024")
     }
 
+    /// A locale whose own calendar is another still writes a Gregorian date
+    /// with no era: the pattern is the Gregorian calendar's, not "G y".
+    func testADateNamesNoEraInALocaleWithAnotherCalendar() {
+        let japaneseCalendar = SheetCellFormatter(locale: Locale(identifier: "en_US@calendar=japanese"))
+        XCTAssertEqual(japaneseCalendar.text(of: 45356, formatCode: "m/d/yyyy"), "March 5, 2024")
+    }
+
     // MARK: - Format codes
 
     /// A code's letters in quotes, after a backslash, or in "General" are
