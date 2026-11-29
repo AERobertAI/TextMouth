@@ -129,6 +129,20 @@ enum RARStandIn {
     ///   when no form of the password opens it, `tooLarge` past what a
     ///   protected archive may hold in memory (`ZipDecryptor.largestArchive`).
     static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
+        try withEachForm(of: password) { form in
+            let archive = try RARArchive(volumes: RARFileVolumes(first: url), password: form)
+            var output = MemoryArchiveOutput()
+            try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
+            return output.data
+        }
+    }
+
+    /// What `body` makes with `password` as it was typed, and then with each
+    /// Unicode form of it, the first that is not refused as the wrong
+    /// password: a RAR archive's password was composed or not by its writer.
+    /// - Throws: `wrongPassword` or `wrongPasswordOrDamaged` when no form
+    ///   fits; any other error of `body` at once.
+    static func withEachForm<Made>(of password: Secret, _ body: (String) throws -> Made) throws -> Made {
         let typed = password.text
         var forms = [typed]
         for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
@@ -137,15 +151,29 @@ enum RARStandIn {
         var refusal = RARError.wrongPassword
         for form in forms {
             do {
-                let archive = try RARArchive(volumes: RARFileVolumes(first: url), password: form)
-                var output = MemoryOutput()
-                try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
-                return output.data
+                return try body(form)
             } catch let error as RARError where error == .wrongPassword || error == .wrongPasswordOrDamaged {
                 refusal = error
             }
         }
         throw refusal
+    }
+
+    /// Whether the stand-in of `archive` fits what a stand-in may hold: its
+    /// entries, and the bytes its files declare with every entry's headers
+    /// (`largestArchive`, or `limit` in a test). A RAR archive that does not
+    /// fit is extracted straight to disk instead (FR66,
+    /// `ArchiveExtractor.extract(rar:into:budget:isCancelled:progress:)`).
+    static func fits(_ archive: RARArchive, limit: Int64 = largestArchive) -> Bool {
+        guard archive.members.count <= largestEntryCount else { return false }
+        var total: Int64 = Int64(endRecordSize)
+        for member in archive.members {
+            // Each entry's two headers and descriptor, its name twice, and its bytes.
+            let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * member.name.utf8.count + 1)
+            total = ArchiveInspection.saturatingSum(total, ArchiveInspection.saturatingSum(headers, member.unpackedSize ?? 0))
+            if total > limit { return false }
+        }
+        return true
     }
 
     /// The stand-in of the RAR archive at `url`, opened for reading from a
@@ -262,19 +290,19 @@ enum RARStandIn {
     /// - Throws: `RARError`; `ArchiveBudgetError` past a limit;
     ///   `ImportCancelled` when `isCancelled` says to stop.
     static func writeStandIn(ofFileAt url: URL, to file: URL, isCancelled: ImportCancellationCheck = { false }) throws {
-        let archive = try RARArchive(volumes: RARFileVolumes(first: url))
-        let files = archive.members.filter(\.isFile)
-        let declared = files.reduce(Int64(0)) { ArchiveInspection.saturatingSum($0, $1.unpackedSize ?? 0) }
-        let holdsAudioOrArchives = files.contains { ArchiveInspection.holdsAudioOrArchive(atPath: $0.name) }
-        try ArchiveBudget().admit(
-            ArchiveInspection(entryCount: archive.members.count, declaredSize: declared, holdsAudioOrArchives: holdsAudioOrArchives),
-            extractingInto: file.deletingLastPathComponent())
-        guard FileManager.default.createFile(atPath: file.path, contents: nil) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path])
-        }
-        var output = FileOutput(handle: try FileHandle(forWritingTo: file))
-        defer { try? output.handle.close() }
-        try write(archive, to: &output, limit: largestArchive, passwordGiven: false, isCancelled: isCancelled)
+        try writeStandIn(of: RARArchive(volumes: RARFileVolumes(first: url)), passwordGiven: false, to: file, isCancelled: isCancelled)
+    }
+
+    /// Writes the stand-in of `archive`, opened with a password when
+    /// `passwordGiven` (FR65), to a new file at `file`, within the limits
+    /// a batch import keeps, as `writeStandIn(ofFileAt:to:isCancelled:)` does.
+    static func writeStandIn(
+        of archive: RARArchive, passwordGiven: Bool, to file: URL, isCancelled: ImportCancellationCheck = { false }
+    ) throws {
+        try ArchiveBudget().admit(ArchiveInspection(of: archive), extractingInto: file.deletingLastPathComponent())
+        var output = try FileArchiveOutput(creatingFileAt: file)
+        defer { output.close() }
+        try write(archive, to: &output, limit: largestArchive, passwordGiven: passwordGiven, isCancelled: isCancelled)
     }
 
     /// The stand-in of a RAR archive that is imported as a batch of books:
@@ -311,40 +339,6 @@ enum RARStandIn {
 
     // MARK: Writing
 
-    /// Where a stand-in is written: memory, or a file.
-    private protocol Output {
-        /// How many bytes have been written.
-        var count: Int64 { get }
-        /// Appends `bytes`.
-        mutating func append(_ bytes: ArraySlice<UInt8>) throws
-        /// Drops everything after the first `count` bytes.
-        mutating func truncate(to count: Int64) throws
-    }
-
-    /// A stand-in held in memory.
-    private struct MemoryOutput: Output {
-        /// The bytes written.
-        var data = Data()
-        var count: Int64 { Int64(data.count) }
-        mutating func append(_ bytes: ArraySlice<UInt8>) { data.append(contentsOf: bytes) }
-        mutating func truncate(to count: Int64) { data.removeSubrange(Int(count)...) }
-    }
-
-    /// A stand-in written to a file.
-    private struct FileOutput: Output {
-        /// The file, open for writing.
-        let handle: FileHandle
-        var count: Int64 = 0
-        mutating func append(_ bytes: ArraySlice<UInt8>) throws {
-            try handle.write(contentsOf: Data(bytes))
-            count += Int64(bytes.count)
-        }
-        mutating func truncate(to count: Int64) throws {
-            try handle.truncate(atOffset: UInt64(count))
-            self.count = count
-        }
-    }
-
     /// What the central directory records of one entry.
     private struct Entry {
         /// The entry's path, in UTF-8.
@@ -366,7 +360,7 @@ enum RARStandIn {
     ///   - limit: the most bytes the stand-in may hold.
     ///   - passwordGiven: whether a password was given, which a file that
     ///     does not open then judges.
-    private static func write<Target: Output>(
+    private static func write<Target: ArchiveOutput>(
         _ archive: RARArchive, to output: inout Target, limit: Int64, passwordGiven: Bool,
         isCancelled: ImportCancellationCheck = { false }
     ) throws {
@@ -427,6 +421,12 @@ enum RARStandIn {
 
     /// The size of a local header before its name.
     private static let localHeaderSize = 30
+    /// The size of a central directory record before its name.
+    private static let centralHeaderSize = 46
+    /// The size of the record after an entry's data.
+    private static let dataDescriptorSize = 16
+    /// The size of the record that ends the archive.
+    private static let endRecordSize = 22
     /// The flags of every entry: sizes follow the data (bit 3), and the
     /// name is UTF-8 (bit 11).
     private static let flags: UInt16 = 0x0808

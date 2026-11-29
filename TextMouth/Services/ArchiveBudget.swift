@@ -141,6 +141,19 @@ struct ArchiveInspection: Equatable, Sendable {
         self.init(entryCount: entryCount, declaredSize: declaredSize, holdsAudioOrArchives: holdsAudioOrArchives)
     }
 
+    /// Inspects the RAR archive `archive` from its headers: every member
+    /// counts as an entry, and its files' declared sizes as the size (FMT58).
+    /// A file that declares no size counts as none here; its unpacking is
+    /// held to the budget as it is written.
+    init(of archive: RARArchive) {
+        let files = archive.members.filter(\.isFile)
+        self.init(
+            entryCount: archive.members.count,
+            declaredSize: files.reduce(Int64(0)) { Self.saturatingSum($0, $1.unpackedSize ?? 0) },
+            holdsAudioOrArchives: files.contains { Self.holdsAudioOrArchive(atPath: $0.name) }
+        )
+    }
+
     /// The extensions of the archives a batch unpacks when it finds them
     /// inside an archive: ZIP, and RAR (FMT58).
     static let archiveExtensions: Set<String> = ["zip", "rar"]
