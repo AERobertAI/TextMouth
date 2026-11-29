@@ -243,6 +243,7 @@ def _wait_for_resources(name, deadline):
     while True:
         said = resource_guard.shortfalls(resource_guard.readings(), resource_guard.start_limits())
         if not said:
+            REFUSAL = None  # It waited and the Mac recovered: nothing was refused.
             return True
         REFUSAL = f"the Mac is short of resources: {'; '.join(said)}"
         if not told:

@@ -848,6 +848,17 @@ class BuildStopped(Exception):
     """A build was stopped to protect the Mac; the message says why."""
 
 
+def build_once(command, cwd):
+    """Runs one `swift build` under the resource guard; returns (its log text, the reason it was stopped or None)."""
+    # The log goes to a file, not a pipe, since the guard polls instead of reading.
+    with tempfile.TemporaryFile("w+") as log:
+        _status, reason = resource_guard.run_guarded(
+            command, say=lambda text: print(f"typecheck: {text}", file=sys.stderr), cwd=cwd, stdout=log,
+            stderr=subprocess.STDOUT, text=True, env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
+        log.seek(0)
+        return log.read(), reason
+
+
 def disk_advice(work_root=None, now=None):
     """What to tell a person whose disk is short: the work folders of this script that could be
     removed (everything under build/typecheck except results/), or None when the disk is fine.
@@ -974,13 +985,8 @@ def main(argv):
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                # The log goes to a file, not a pipe, since the guard polls instead of reading.
-                with tempfile.TemporaryFile("w+") as log:
-                    status, reason = resource_guard.run_guarded(
-                        one, say=lambda text: print(f"typecheck: {text}", file=sys.stderr), cwd=src, stdout=log,
-                        stderr=subprocess.STDOUT, text=True, env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
-                    log.seek(0)
-                    logs.append(log.read())
+                log, reason = build_once(one, src)
+                logs.append(log)
                 if reason:
                     raise BuildStopped(reason)
             return "\n".join(logs)

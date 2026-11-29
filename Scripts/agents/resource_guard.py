@@ -148,7 +148,7 @@ def _end_group(child):
             continue
 
 
-def guard_process(child, read=readings, say=None):
+def guard_process(child, read=None, say=None):
     """Waits for `child` (a Popen started with start_new_session=True, so it leads its own group),
     looking at the readings every POLL_SECONDS.
 
@@ -156,7 +156,7 @@ def guard_process(child, read=readings, say=None):
     reading was missing UNKNOWN_LOOKS looks in a row), the child's group is stopped and the result is
     (STOPPED_EXIT_CODE, "stopped to protect the Mac: <reason>")."""
     try:
-        return _watch(child, read, say)
+        return _watch(child, read or readings, say)
     except BaseException:
         # An interrupt must not leave the child's group running on its own (it has its own session).
         if child.poll() is None:
