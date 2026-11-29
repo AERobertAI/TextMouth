@@ -413,7 +413,9 @@ struct LZMADecoder {
 // MARK: - Stages
 
 /// An LZMA coder's output: one stream of a known size, with no chunks.
-final class LZMAStream: SevenZipStream {
+final class LZMAStream: SevenZipMemoryHolder {
+    /// The most memory it may hold: its dictionary window.
+    let reservedMemory: Int64
     private var decoder: LZMADecoder
     private var input: SevenZipByteReader
     /// The bytes still to decode.
@@ -429,9 +431,9 @@ final class LZMAStream: SevenZipStream {
         guard properties.count >= 5 else { throw SevenZipError.damaged(.coderProperties) }
         // A stream may name distances up to 4,096 whatever it declares (C/LzmaDec.c's LZMA_DIC_MIN).
         let declared = max(Int64(properties.rarWord32(at: 1)), 1 << 12)
-        decoder = LZMADecoder(
-            dictionarySize: Int(declared),
-            windowSize: try Self.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit))
+        let window = try Self.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit)
+        decoder = LZMADecoder(dictionarySize: Int(declared), windowSize: window)
+        reservedMemory = Int64(window)
         try decoder.setProperties(properties[0])
         input = SevenZipByteReader(source)
         left = unpackedSize
@@ -462,7 +464,9 @@ final class LZMAStream: SevenZipStream {
 
 /// An LZMA2 coder's output: chunks, each uncompressed or LZMA, that may
 /// reset the dictionary, the state, or the properties (C/Lzma2Dec.c).
-final class LZMA2Stream: SevenZipStream {
+final class LZMA2Stream: SevenZipMemoryHolder {
+    /// The most memory it may hold: its dictionary window.
+    let reservedMemory: Int64
     private var decoder: LZMADecoder
     private var input: SevenZipByteReader
     /// The bytes left in the chunk being read.
@@ -479,9 +483,9 @@ final class LZMA2Stream: SevenZipStream {
     init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
         guard let byte = properties.first, byte <= 40 else { throw SevenZipError.damaged(.coderProperties) }
         let declared: Int64 = byte == 40 ? Int64(UInt32.max) : Int64(2 | (byte & 1)) << Int64(byte / 2 + 11)
-        decoder = LZMADecoder(
-            dictionarySize: Int(declared),
-            windowSize: try LZMAStream.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit))
+        let window = try LZMAStream.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit)
+        decoder = LZMADecoder(dictionarySize: Int(declared), windowSize: window)
+        reservedMemory = Int64(window)
         input = SevenZipByteReader(source)
     }
 

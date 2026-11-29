@@ -61,7 +61,9 @@ struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
 }
 
 /// A PPMd coder's output.
-final class SevenZipPPMdStream: SevenZipStream {
+final class SevenZipPPMdStream: SevenZipMemoryHolder {
+    /// The most memory it may hold: its model's memory.
+    let reservedMemory: Int64
     private var model = RARPPMdModel()
     private var input: SevenZipByteReader
     /// The model's longest context, and its memory in bytes.
@@ -88,6 +90,7 @@ final class SevenZipPPMdStream: SevenZipStream {
             throw SevenZipError.tooLarge(.dictionary)
         }
         memoryBytes = Int(memory)
+        reservedMemory = memory
         input = SevenZipByteReader(source)
         left = unpackedSize
     }

@@ -282,7 +282,8 @@ final class SevenZipFolderReader {
     /// Chains the coders of `folder` over its packed streams.
     /// - Throws: `passwordRequired` for an encrypted folder with no
     ///   password; `unsupported(.method)` naming a method with no decoder
-    ///   here; `tooLarge(.dictionary)`; `damaged` for coders bound in a
+    ///   here; `tooLarge(.dictionary)` for coders whose memory together
+    ///   passes `limits.memory`; `damaged` for coders bound in a
     ///   ring, or properties no stream has.
     init(
         folder: SevenZipFolder, packedSizes: [Int64], packedOffsets: [Int64], volume: any RARVolume,
@@ -296,6 +297,16 @@ final class SevenZipFolderReader {
             inputCount += coder.inputCount
         }
         var isChained = [Bool](repeating: false, count: folder.coders.count)
+        // One cap for the folder's whole chain: BCJ2's three LZMA coders, or
+        // eight coders in a row, hold no more between them than one may alone.
+        var memoryLeft = limits.memory
+
+        /// `stage`, its memory taken from what the folder has left; its
+        /// coder refused more than that already.
+        func reserving(_ stage: any SevenZipMemoryHolder) -> any SevenZipStream {
+            memoryLeft -= stage.reservedMemory
+            return stage
+        }
 
         /// The stage that input stream `input` reads: a coder's output, or
         /// a packed stream.
@@ -330,11 +341,11 @@ final class SevenZipFolderReader {
             case Method.copy:
                 return input
             case Method.lzma:
-                return try LZMAStream(source: input, properties: properties, unpackedSize: size, memoryLimit: limits.memory)
+                return try reserving(LZMAStream(source: input, properties: properties, unpackedSize: size, memoryLimit: memoryLeft))
             case Method.lzma2:
-                return try LZMA2Stream(source: input, properties: properties, unpackedSize: size, memoryLimit: limits.memory)
+                return try reserving(LZMA2Stream(source: input, properties: properties, unpackedSize: size, memoryLimit: memoryLeft))
             case Method.ppmd:
-                return try SevenZipPPMdStream(source: input, properties: properties, unpackedSize: size, memoryLimit: limits.memory)
+                return try reserving(SevenZipPPMdStream(source: input, properties: properties, unpackedSize: size, memoryLimit: memoryLeft))
             case Method.deflate:
                 return try SevenZipLibraryStream<SevenZipInflater>(source: input)
             case Method.bzip2:

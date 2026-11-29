@@ -221,6 +221,14 @@ final class SevenZipArchiveTests: XCTestCase {
         let limits = RARLimits(memory: 1 << 20, members: 100, volumes: 1)
         let medium = archiveBytes(withHeader: header(coders: [.lzma2(24)], sizes: [1 << 30]))
         assertThrows(.tooLarge(.dictionary), try contents(0, of: SevenZipSamples.open(bytes: medium, limits: limits)))
+        // The coders of one folder share the limit: a dictionary of 6 MB
+        // fits in 8 MB alone (its packed bytes are then no LZMA2), and two
+        // chained do not, as BCJ2's three LZMA coders would not.
+        let eight = RARLimits(memory: 8 << 20, members: 100, volumes: 1)
+        let one = archiveBytes(withHeader: header(coders: [.lzma2(22)], sizes: [6 << 20]))
+        assertThrows(.damaged(.lzma2), try contents(0, of: SevenZipSamples.open(bytes: one, limits: eight)))
+        let two = archiveBytes(withHeader: header(coders: [.lzma2(22), .lzma2(22)], sizes: [6 << 20, 6 << 20]))
+        assertThrows(.tooLarge(.dictionary), try contents(0, of: SevenZipSamples.open(bytes: two, limits: eight)))
     }
 
     func testCountsNoArchiveCouldHoldAreRefusedBeforeAnythingIsMade() throws {

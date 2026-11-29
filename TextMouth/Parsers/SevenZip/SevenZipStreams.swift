@@ -16,6 +16,13 @@ protocol SevenZipStream: AnyObject {
     func read() throws -> [UInt8]
 }
 
+/// A stage that holds memory of the size its coder's properties declare:
+/// a dictionary window, or a PPMd model's.
+protocol SevenZipMemoryHolder: SevenZipStream {
+    /// The most memory the stage may come to hold.
+    var reservedMemory: Int64 { get }
+}
+
 /// How many bytes a stage reads or makes at a time.
 let sevenZipChunkSize = 1 << 16
 
