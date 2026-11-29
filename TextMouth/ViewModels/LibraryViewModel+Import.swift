@@ -592,6 +592,8 @@ extension LibraryViewModel {
                 let standIn = try RARStandIn.Batch(of: url, isCancelled: cancellation.check)
                 defer { standIn?.remove() }
                 let archiveURL = standIn?.url ?? url
+                // The messages and the books name the RAR archive, not its stand-in.
+                let original = standIn == nil ? nil : url
                 // An archive holding one book, a DAISY book or an audiobook's
                 // tracks, is named in the overlay with each step it begins,
                 // as a single file is (FR10).
@@ -602,11 +604,13 @@ extension LibraryViewModel {
                        DAISYAudioConverter.hasAudio(in: ArchiveFileProvider(archive: archive)) {
                         imported = try FileImportService.importDAISYAudioZipWithReport(
                             from: archiveURL,
+                            standingInFor: original,
                             toFolder: folderPath,
                             observer: observer
                         )
                     } else {
-                        imported = try FileImportService.importFileWithReport(from: archiveURL, toFolder: folderPath, observer: observer)
+                        imported = try FileImportService.importFileWithReport(
+                            from: archiveURL, standingInFor: original, toFolder: folderPath, observer: observer)
                     }
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: url, request: request)
@@ -618,6 +622,7 @@ extension LibraryViewModel {
                     // while it is extracted (FR10).
                     let imported = try FileImportService.importAudioZipWithReport(
                         from: archiveURL,
+                        standingInFor: original,
                         toFolder: folderPath,
                         observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver),
                         extraction: progress.observeExtraction()
@@ -640,6 +645,7 @@ extension LibraryViewModel {
                 }
                 let result = try FileImportService.importZip(
                     from: archiveURL,
+                    standingInFor: original,
                     toFolder: folderPath,
                     existingHashes: existingHashes,
                     existingBookIDs: existingBookIDs,
