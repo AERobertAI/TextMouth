@@ -7,8 +7,8 @@ import FoundationModels
 /// (Foundation Models), on macOS and iOS 26 and later.
 ///
 /// It uses the model on the device only: `SystemLanguageModel`, never the
-/// cloud model (Private Cloud Compute), which this file must never name
-/// (`PictureDescriptionPolicyTests`). Nothing is sent anywhere, and no model
+/// cloud model (Private Cloud Compute), which the description code must
+/// never name (a test reads its sources for that). Nothing is sent anywhere, and no model
 /// is downloaded by TextMouth. Where the system has no model, the device
 /// cannot run one, or Apple Intelligence is off, it says so
 /// (`unavailability`) and is never asked, so the feature is quiet there: no

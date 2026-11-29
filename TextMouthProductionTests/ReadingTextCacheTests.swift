@@ -58,6 +58,31 @@ final class ReadingTextCacheTests: XCTestCase {
         XCTAssertEqual(read.first?.pages.last?.characterOffset, 9)
     }
 
+    /// Pictures kept are read back exactly: where each one's words stand,
+    /// who wrote them, and the digits of its digest, so a book opened from
+    /// the kept reading text leaves the same words unspoken as one parsed.
+    func testKeptPicturesReadBackExactly() throws {
+        let cache = try makeCache()
+        let book = UUID()
+        let key = Self.key()
+        let chapters = [
+            Chapter(title: "One", text: "😀 A small boat. Image, described by the computer: A chart.", pictures: [
+                PictureLine(characterOffset: 3, length: 13, source: .author, digest: nil),
+                PictureLine(characterOffset: 17, length: 42, source: .machine, digest: "3fa9c1d2e4b60718"),
+            ]),
+            Chapter(title: "Two", text: "The harbour.", pictures: [
+                PictureLine(characterOffset: 0, length: 12, source: .edited, digest: "00ff00ff00ff00ff"),
+            ]),
+            Chapter(title: "Three", text: "No pictures here."),
+        ]
+
+        try cache.store(chapters, for: book, key: key)
+
+        let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
+        XCTAssertEqual(read.map(\.pictures), chapters.map(\.pictures))
+        XCTAssertEqual(ReadingTextCache.formatVersion, 3)
+    }
+
     /// A book is read back as often as it is asked for, and each store
     /// replaces what was kept for the book before.
     func testStoreReplacesWhatWasKept() throws {

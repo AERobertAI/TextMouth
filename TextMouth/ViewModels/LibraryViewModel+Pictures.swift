@@ -40,10 +40,13 @@ extension LibraryViewModel {
     nonisolated static let picturesDescribedLogTag = "PICTURES_DESCRIBED"
 
     /// Whether Describe Pictures… can describe `book`'s pictures: an EPUB
-    /// in a package of its own, with no password. The other formats'
-    /// pictures are the design's third phase.
+    /// in a package of its own that is not known to be locked. The other
+    /// formats' pictures are the design's third phase. It reads no file
+    /// (`Book.isLockedForDisplay`), since the Book menu asks it as it is
+    /// drawn; a locked book it does not know of yet is refused by the
+    /// reading itself, in its own words.
     nonisolated static func canDescribePictures(of book: Book) -> Bool {
-        book.format == .epub && !book.tmbDirectoryName.isEmpty && !book.isPasswordProtected
+        book.format == .epub && !book.tmbDirectoryName.isEmpty && !book.isLockedForDisplay
     }
 
     /// Describes the pictures of `book` that have no description (Describe
