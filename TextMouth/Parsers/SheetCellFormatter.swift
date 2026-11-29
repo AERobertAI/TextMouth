@@ -35,8 +35,9 @@ final class SheetCellFormatter {
 
     /// The Gregorian calendar in Greenwich time: a serial number is a wall
     /// clock's date and time, in no time zone, so it is turned into a date
-    /// and written back in one and the same zone.
-    private static let calendar: Calendar = {
+    /// and written back in one and the same zone. `SheetISODate` reads its
+    /// dates in it too.
+    static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
         return calendar
@@ -345,10 +346,12 @@ final class SheetCellFormatter {
             seconds = 0
         }
         var shown = parts
-        let start: DateComponents
+        // The first day counted, in seconds since 1970 (Greenwich time has
+        // no daylight saving, so a day is always 86,400 seconds).
+        let start: TimeInterval
         switch epoch {
         case .year1904:
-            start = DateComponents(year: 1904, month: 1, day: 1)
+            start = Self.january1st1904
         case .year1900:
             // Day 0 of the 1900 system is no day: only its time is read.
             if days < 1 {
@@ -358,12 +361,19 @@ final class SheetCellFormatter {
                 shown.weekday = false
                 guard shown.showsTime else { return nil }
             }
-            start = days < 61 ? DateComponents(year: 1899, month: 12, day: 31) : DateComponents(year: 1899, month: 12, day: 30)
+            start = days < 61 ? Self.december31st1899 : Self.december30th1899
         }
-        guard let first = Self.calendar.date(from: start),
-              let day = Self.calendar.date(byAdding: .day, value: Int(days), to: first) else { return nil }
-        return dateText(day.addingTimeInterval(seconds), showing: shown)
+        return dateText(Date(timeIntervalSince1970: start + days * 86_400 + seconds), showing: shown)
     }
+
+    /// January 1, 1904, midnight in Greenwich time, in seconds since 1970:
+    /// day 0 of the 1904 system.
+    private static let january1st1904: TimeInterval = -2_082_844_800
+    /// December 31, 1899, which the 1900 system's days before its
+    /// February 29, 1900 count from.
+    private static let december31st1899: TimeInterval = -2_209_075_200
+    /// December 30, 1899, which the 1900 system's later days count from.
+    private static let december30th1899: TimeInterval = -2_209_161_600
 
     /// `date`, a wall clock's date and time held in Greenwich time, written
     /// in the locale with the parts `parts` names: the month by its name,

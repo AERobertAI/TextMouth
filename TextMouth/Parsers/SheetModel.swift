@@ -278,9 +278,8 @@ struct SheetISODate: Equatable {
                 parts.second = second != 0
             }
         }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        guard let date = calendar.date(from: components) else { return nil }
+        // The formatter's own Greenwich calendar, made once, not per cell.
+        guard let date = SheetCellFormatter.calendar.date(from: components) else { return nil }
         self.date = date
         self.parts = parts
     }
