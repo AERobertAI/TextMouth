@@ -76,7 +76,7 @@ enum RARDecoders {
         case .v15: return RAR15Decoder()
         case .v20: return RAR20Decoder()
         case .v29: return RAR29Decoder()
-        default: throw RARError.unsupported(.compression(version: version.headerNumber))
+        case .v50, .v70: return RAR5Decoder()
         }
     }
 }

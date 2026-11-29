@@ -400,6 +400,20 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/MonkeysAudio
+      # rardecode (FMT58), which TextMouth's RAR reader follows: its LICENSE,
+      # the BSD 2-Clause text.
+      - path: Vendor/package-licenses/rardecode/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/rardecode
+      # rars, which the reader of RAR 1.5 members follows: its COPYING, the
+      # Apache License 2.0.
+      - path: Vendor/package-licenses/rars/COPYING
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/rars
       - path: Vendor/foliate-js/LICENSE
         buildPhase:
           copyFiles:
@@ -722,6 +736,20 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/MonkeysAudio
+      # rardecode (FMT58), which TextMouth's RAR reader follows: its LICENSE,
+      # the BSD 2-Clause text.
+      - path: Vendor/package-licenses/rardecode/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/rardecode
+      # rars, which the reader of RAR 1.5 members follows: its COPYING, the
+      # Apache License 2.0.
+      - path: Vendor/package-licenses/rars/COPYING
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/rars
       - path: Vendor/SwiftSoup/LICENSE
         buildPhase:
           copyFiles:
