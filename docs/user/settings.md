@@ -19,6 +19,11 @@ Four tabs have pages of their own, and this page holds the rest:
 - [Settings: the Library tab](settings-library.md), with its views, titles, and the view editor.
 - [Settings: the Storage tab](settings-storage.md), with the library folder, imports, duplicates, and maintenance.
 
+## Pictures
+<!-- id: settings-pictures; keys: pictureReading, Pictures read, Description instructions, Describe Pictures; src: TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Models/PictureWording.swift -->
+
+The Playback tab's Pictures group, and Pictures on the iPhone's Settings page, chooses which picture descriptions are spoken and holds your instructions for writing them (see [Describing pictures](describing-pictures.md)).
+
 ## The language of the interface
 <!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FR34; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Localization/InterfaceText/InterfaceLanguage.swift -->
 

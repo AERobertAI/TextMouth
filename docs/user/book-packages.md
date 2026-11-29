@@ -188,6 +188,14 @@ The transcript itself changes only when the book is transcribed again, Edit Text
 - one written by a later version of TextMouth, as on another Mac sharing the library, is left as it is, unread;
 - and one that can't be read is kept beside itself as transcript.json.unreadable- followed by a date and time.
 
+## descriptions.json, a book's picture descriptions
+<!-- id: descriptions-json-picture-descriptions; keys: Describe Pictures, picture description, alt text, FR42; src: TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Models/PictureDescription.swift, TextMouth/Services/TextMouthPaths.swift -->
+
+descriptions.json: the descriptions the computer wrote for the book's pictures, present once Describe Pictures has run on it (see [Describing pictures](describing-pictures.md)).
+Each picture is found again by its bytes, so a rebuilt text keeps its descriptions.
+It travels with the package, as transcript.json does.
+The book's own file is never changed, and an author's description is never copied here.
+
 ## transcript.json.before-cleanup
 <!-- id: transcript-json-before-cleanup; keys: Undo Cleanup, Clean Up Transcript, previous transcript; src: TextMouth/Services/TranscriptCleanupStore.swift -->
 
