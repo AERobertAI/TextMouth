@@ -31,6 +31,7 @@ An import in progress.
   The EPUB reader's lookups and the DAISY reader's use the rule, since a badly made book may name a member in another case than its ZIP spells it.
   DAISY audio conversion copies each audio file through DAISYFileProvider.copyFile(at:to:): out of a ZIP a megabyte at a time (ArchiveEntryReader.stream), never whole, and from a folder as a clone.
   A RAR archive is read through the ZIP that stands in for it (`RARStandIn`), so every line here about a ZIP holds for a .rar and a .cbr (see [Imports: RAR archives](imports-rar.md)).
+  A collection, protected or too large for a stand-in, is made ready by `CollectionArchive` first (see [Password-protected books](protected-books.md#protected-and-large-collections)).
   A ZIP batch reads each book's checksum once, for its duplicate check, and hands it to the book's import (importFileWithReport(from:checksum:toFolder:observer:)).
 - How others observe it: LibraryViewModel adds the published book to the library, unless the library already holds a copy, and the overlay shows how far the import has got (import progress, below); every question an import raises waits its turn in one queue (import questions, below).
 - The manifest's check (FR15): an archive whose manifest.json is found (AudioManifestLocation.find(in:)) is checked in a step of its own, Reading its manifest (ImportStep.readingManifest), after extraction and before the book is read.

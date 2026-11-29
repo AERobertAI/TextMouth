@@ -69,8 +69,10 @@ No reader of a ZIP needed code of its own: `RARStandIn` writes a plain ZIP of th
   A file that fails, or does not unpack, becomes an empty entry with a checksum no empty file has, so each reader refuses it in its own words and none of it is shown.
   What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive in one of six sentences (`RARWording`, translated into every language).
 - The stand-in holds at most `0xFFFF0000` bytes and `0xFFFF` entries, since it has no ZIP64.
+  A batch past that is not refused: it is extracted straight into the library after the Large Archive question (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
   Links are left out.
 - The library's file stays the RAR archive, so a protected one stays protected on disk and its checksum is the one the library knows.
+- A protected archive of a collection is asked for its password once, before its stand-in is written to a file (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
 - A plain archive's stand-in is a temporary file, kept for 60 seconds after its last use and only one at a time (`RecentStandIn`, told apart by path, file number, size, and date), so a comic's names and then its pages unpack it once.
   A protected archive's stand-in is made in memory, as a protected ZIP's is.
 - The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.

@@ -8,7 +8,8 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, OpenDocument; status: incomplete; issues: FR41; src: TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Services/Protection/UnlockedSources.swift -->
 
 - Opens: a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries, a RAR archive or .cbr comic with a password on its files or headers, a PDF with a user password, and a Word document saved with a password (Standard or Agile encryption).
-- Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, and 7z; and a ZIP of many books that is itself protected (`EncryptedArchiveError`, which names the files it could not read).
+- Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, and 7z; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
+- A protected ZIP or RAR collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
 - Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
@@ -49,6 +50,23 @@ A book whose own file has a password opens through the person's password, from m
   A password is tried against each book still waiting, remembered under the checksum the import will know the book by, and a password that fits only some says so.
   The iPhone adds the books locked and asks in the reader.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
+
+## Protected and large collections
+<!-- id: protected-large-collections; keys: FR65, FR66, CollectionArchive, CollectionQuestions, LargeCollectionHandling, ArchiveOutput, large RAR, Large Archive; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift, TextMouth/Models/CollectionWording.swift, TextMouth/Parsers/ArchiveOutput.swift, TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Protection/CredentialStore.swift -->
+
+A ZIP or RAR archive of books or tracks (a collection) is made ready by `CollectionArchive`, and then `FileImportService.importCollection` detects and imports it as it does a plain ZIP: a DAISY book, a BARD package, a batch of books, or tracks for one audiobook.
+`CollectionArchive.Form` is what the import reads: `.zip(URL)` (the file, a RAR stand-in, or a protected ZIP's plain copy) or `.largeRAR`.
+- The import asks through `CollectionQuestions` on its own thread and waits; the library answers with panels (`LibraryCollectionQuestions`), and a test answers itself.
+  With no questions object a protected archive is refused in words and a large RAR imports as its contents suggest.
+- A protected ZIP is tried against every remembered password first (`CredentialStore.candidates`), then asked for in one panel that stays up between attempts.
+  A password typed with Remember on is kept under the archive's checksum.
+  The plain copy is written to an extraction directory by `ZipDecryptor.writePlainArchive`, an entry at a time, through an `ArchiveOutput` (the same writers fill memory or a file).
+  It holds at most `ZipDecryptor.largestFileArchive`, 4 GB (no ZIP64) and 10,000 entries; a larger protected ZIP is not opened, and extracting it straight to disk is the follow-up (FR66 comments).
+- A protected RAR goes the same way, through `RARStandIn.writeStandIn` in place of the plain copy.
+- A RAR that does not fit a stand-in (`RARStandIn.fits`: past 4 GB or 65,535 members) is never copied.
+  The person is asked "Large Archive" (`LargeCollectionHandling`: `separateBooks` or `oneAudiobook`, the one the contents suggest being the default button), and `extract(rar:into:budget:)` of `ArchiveExtraction` unpacks it once into the directory the books or tracks are read from.
+  The import limits (`ArchiveBudget`) still apply, and a member that fails its checksum refuses the archive.
+- Cancel at any question, or while a typed password is tried, ends the import without a word (`CollectionImportDeclined`).
 
 ## What a protected book never writes
 <!-- id: protected-books-no-copies; keys: content.md, contentIndex.json, anchors, skipped headings, Edit Text, sync backup, cache; src: TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/StoreBackup.swift -->

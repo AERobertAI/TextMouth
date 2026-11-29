@@ -29,7 +29,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
 
 ## RAR archives
-<!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
+<!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1, Large Archive; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
 
 TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   RAR 7 archives use RAR 5's format, but none has been tested yet.
@@ -39,9 +39,16 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   When one is missing, TextMouth tells you to keep the parts in one folder and import the first.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   A RAR 3 or 4 archive cannot tell a wrong password from damage, and says "Wrong password, or the archive is damaged."
-  One that holds several books is refused in a batch with "The RAR archive is protected by a password."
+  One that holds several books or tracks asks for its password once, as a protected ZIP archive does, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+- An archive that unpacks to more than 4 GB asks first, in a dialog titled Large Archive:
+  "“NAME” unpacks to 5.2 GB.
+  Import it as separate books, or its tracks as one audiobook?"
+  Its buttons are Separate Books, One Audiobook, and Cancel (Escape).
+  Return presses the one its contents suggest: One Audiobook for tracks, Separate Books otherwise.
+  It is extracted straight into the library, and no copy of the archive is kept, so it needs room for its unpacked size only.
+  The usual limits still hold: 8 GB with audio, 2 GB of books only, and 10,000 files.
 - A file inside that is damaged is left out, and the archive's other books import.
-  An archive that is damaged, cut short, or too large is refused in a sentence of its own, such as "The RAR archive is damaged or incomplete."
+  An archive that is damaged, cut short, or past those limits is refused in a sentence of its own, such as "The RAR archive is damaged or incomplete."
 - A RAR 7 archive packed with a very large dictionary is too large to open: the limit is 1 GB on the Mac and 256 MB on the iPhone.
 
 ## HTML, Markdown, and plain text files
