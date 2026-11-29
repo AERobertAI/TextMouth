@@ -251,7 +251,8 @@ struct PhoneReaderView: View {
     ///
     /// Describe Pictures… comes last, for a book whose pictures TextMouth
     /// can describe (`LibraryViewModel.canDescribePictures(of:)`): it opens
-    /// no sheet, and VoiceOver says that the work began and what it did.
+    /// no sheet, and VoiceOver says that the work began, about once a
+    /// minute how far a long run is, and what it did.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
@@ -277,7 +278,11 @@ struct PhoneReaderView: View {
                     let library = reader.libraryViewModel
                     let book = library.bookByID(reader.book.id) ?? reader.book
                     VoiceOverAnnouncer.announce(PictureWording.describing)
-                    VoiceOverAnnouncer.announce(await library.describePictures(of: book))
+                    let said = await library.describePictures(of: book) { progress in
+                        // At low priority: it waits for whatever VoiceOver reads.
+                        VoiceOverAnnouncer.announce(progress, priority: .low)
+                    }
+                    VoiceOverAnnouncer.announce(said)
                 }
             })
         }

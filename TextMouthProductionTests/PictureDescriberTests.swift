@@ -311,6 +311,23 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureWording.finished(described: 0, left: 0), "This book has no pictures without a description.")
     }
 
+    /// A long run says how far it is once a minute, counted from its
+    /// start, however fast its pictures pass, and in these words.
+    func testALongRunSaysHowFarItIsOnceAMinute() {
+        let start = PictureFixtures.date
+        let pace = PictureProgressPace(start: start)
+
+        XCTAssertEqual(PictureProgressPace.interval, 60)
+        XCTAssertFalse(pace.isDue(at: start), "the command's first words cover the start")
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(59)))
+        XCTAssertTrue(pace.isDue(at: start.addingTimeInterval(60)))
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(61)), "said a second ago")
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(119)))
+        XCTAssertTrue(pace.isDue(at: start.addingTimeInterval(200)))
+        XCTAssertFalse(pace.isDue(at: start.addingTimeInterval(259)))
+        XCTAssertEqual(PictureWording.progress(done: 40, total: 310), "Describing pictures: 40 of 310.")
+    }
+
     /// A second run with nothing new describes nothing and changes nothing.
     func testASecondRunDescribesNothing() async throws {
         let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)

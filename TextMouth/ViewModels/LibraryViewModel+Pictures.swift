@@ -1,4 +1,36 @@
 import Foundation
+import os
+
+/// Says when a long run of Describe Pictures is due to say how far it is:
+/// once each `interval`, counted from the run's start, however fast the
+/// pictures pass.
+///
+/// A run has no window of its own yet, and a book of hundreds of pictures
+/// takes many minutes: without a word now and then, a listener cannot
+/// tell a run at work from one that hung. The words are spoken at low
+/// priority, so they wait for whatever VoiceOver is reading.
+struct PictureProgressPace: Sendable {
+    /// How long passes between two announcements, in seconds.
+    static let interval: TimeInterval = 60
+
+    /// When the run began, or last said how far it was.
+    private let lastSaid: OSAllocatedUnfairLock<Date>
+
+    /// A pace whose first announcement is due `interval` after `start`.
+    init(start: Date = Date()) {
+        lastSaid = OSAllocatedUnfairLock(initialState: start)
+    }
+
+    /// Whether an announcement is due at `now`; when it is, the next is
+    /// due `interval` after `now`.
+    func isDue(at now: Date = Date()) -> Bool {
+        lastSaid.withLock { last in
+            guard now.timeIntervalSince(last) >= Self.interval else { return false }
+            last = now
+            return true
+        }
+    }
+}
 
 /// The books whose pictures are being described now, so a second Describe
 /// Pictures on the same book is refused while the first runs.
@@ -59,10 +91,16 @@ extension LibraryViewModel {
     /// description stands at its picture's place, the book's saved places
     /// following their words. Nothing is described at import or without
     /// this being asked for.
-    /// - Parameter describer: The describer; the app's own unless a test
-    ///   gives one.
+    /// - Parameters:
+    ///   - describer: The describer; the app's own unless a test gives one.
+    ///   - announce: Given, about once a minute while a long run goes on,
+    ///     how far it is (`PictureWording.progress(done:total:)`), for the
+    ///     caller to have VoiceOver say from its own window.
     /// - Returns: What to tell the user, as VoiceOver says it.
-    func describePictures(of book: Book, describer: PictureDescriber? = nil) async -> String {
+    func describePictures(
+        of book: Book, describer: PictureDescriber? = nil,
+        announcingProgress announce: (@MainActor (String) -> Void)? = nil
+    ) async -> String {
         guard Self.canDescribePictures(of: book) else { return PictureWording.unsupportedFormat }
         // Refused in the words every command waits in while a book's text
         // is read again, and while a text extraction runs.
@@ -82,8 +120,12 @@ extension LibraryViewModel {
         }
 
         let outcome: PictureDescriber.Outcome
+        let pace = PictureProgressPace()
         do {
-            outcome = try await Self.describing(places, of: book, beside: existing, with: describer)
+            outcome = try await Self.describing(places, of: book, beside: existing, with: describer) { done, total in
+                guard let announce, pace.isDue() else { return }
+                Task { @MainActor in announce(PictureWording.progress(done: done, total: total)) }
+            }
         } catch {
             return PictureWording.failed(error.localizedDescription)
         }
@@ -162,15 +204,18 @@ extension LibraryViewModel {
     /// Describes the pictures at `places` in `book`'s file, off the main
     /// actor, reading each picture from the file as its turn comes
     /// (`PictureDescriber.describing(_:beside:loadingEach:progress:)`): the
-    /// book's pictures are never all in memory.
+    /// book's pictures are never all in memory. `progress` is told, before
+    /// each picture, how many are done and how many the run describes.
     /// - Throws: `EPUBParserError` when the book's file cannot be opened,
     ///   and what the describer throws.
     private nonisolated static func describing(
         _ places: [BookPicturePlace], of book: Book, beside existing: PictureDescriptionRecord?,
-        with describer: PictureDescriber
+        with describer: PictureDescriber, progress: @Sendable (_ done: Int, _ total: Int) -> Void
     ) async throws -> PictureDescriber.Outcome {
         let source = try EPUBPictures(url: book.bookFileURL)
-        return try await describer.describing(places, beside: existing, loadingEach: source.picture(at:))
+        return try await describer.describing(
+            places, beside: existing, loadingEach: source.picture(at:), progress: progress
+        )
     }
 
     /// Reads, off the main actor, what describing `book`'s pictures starts

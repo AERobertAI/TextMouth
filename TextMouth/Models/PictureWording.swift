@@ -175,6 +175,13 @@ enum PictureWording {
         InterfaceText.line("describePictures.describing", "Describing pictures…")
     }
 
+    /// Announced from time to time while a long run goes on
+    /// (`PictureProgressPace`), so a listener knows it is still at work.
+    static func progress(done: Int, total: Int) -> String {
+        // Translators: Announced by VoiceOver about once a minute while the Describe Pictures command works through a long book. The first %@ is how many pictures are done and the second is how many this run describes, both as numbers.
+        InterfaceText.line("describePictures.progress", "Describing pictures: \(String(done)) of \(String(total)).")
+    }
+
     /// Announced when the work is done. The count stands after a colon, so
     /// no language has to agree a noun with it.
     static func described(count: Int) -> String {

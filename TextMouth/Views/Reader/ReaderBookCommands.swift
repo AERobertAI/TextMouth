@@ -254,15 +254,19 @@ struct ReaderBookCommandsSupport: ViewModifier {
 
     /// Describes the pictures of the reader's book that have no
     /// description, as the library holds the book now (Describe Pictures…).
-    /// VoiceOver hears that the work began and, once it is done, what it
-    /// did; the reader is given the book's new text as it is written.
+    /// VoiceOver hears that the work began, about once a minute how far a
+    /// long run is, and, once it is done, what it did; the reader is given
+    /// the book's new text as it is written.
     private func describePictures() {
         let library = viewModel.libraryViewModel
         let book = library.bookByID(viewModel.book.id) ?? viewModel.book
         let window = viewModel.hostWindow
         VoiceOverAnnouncer.announce(PictureWording.describing, from: window)
         Task {
-            let said = await library.describePictures(of: book)
+            let said = await library.describePictures(of: book) { progress in
+                // At low priority: it waits for whatever VoiceOver reads.
+                VoiceOverAnnouncer.announce(progress, from: window, priority: .low)
+            }
             VoiceOverAnnouncer.announce(said, from: window)
         }
     }
