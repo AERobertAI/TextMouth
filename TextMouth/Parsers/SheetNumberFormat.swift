@@ -193,10 +193,82 @@ struct SheetNumberFormat: Equatable, Sendable {
         var pieces: [Piece] = []
         /// The section's condition, if it states one.
         var condition: Condition?
+        /// The layout of `pieces`, for `Kind.number`: worked out once when
+        /// the code is read, not again for every cell.
+        var picture = Picture()
+    }
+
+    /// Where the digit places of a picture are, and what its commas and
+    /// percent signs do to the number (`SheetCellFormatter.pictured`).
+    struct Picture: Equatable, Sendable {
+        /// Whether the picture is a fraction (`# ?/?`) or scientific
+        /// notation (`0.00E+00`), which are written as `General` writes the number.
+        var showsAsGeneral = false
+        /// The first digit place; nil for a picture of text alone.
+        var firstPlace: Int?
+        /// Where the decimal point is, or the pieces' count with none.
+        var pointIndex = 0
+        /// The digit places before the point, and those after it.
+        var wholePlaces: [Int] = []
+        var fractionPlaces: [Int] = []
+        /// The last digit place before the point, or -1 with none.
+        var lastWholePlace = -1
+        /// What the number is divided by: 1,000 for each comma that leaves
+        /// thousands out ("0.0,," is millions).
+        var scale = 1.0
+        /// Whether a comma between two whole places groups the thousands.
+        var groups = false
+        /// What the number is multiplied by: 100 for each percent sign.
+        var percentScale = 1.0
+        /// How many decimals are always written: up to the last `0` place.
+        var requiredDecimals = 0
+        /// Whether text between two whole places ("000-00-0000") keeps the
+        /// digits apart (never in a grouped picture).
+        var hasInnerText = false
+        /// The first whole place that is a `0`, counted among the whole
+        /// places; their count when none is.
+        var leftmostRequired = 0
+
+        /// No picture: a section that is not `Kind.number`.
+        init() {}
+
+        /// The layout of `pieces`.
+        init(_ pieces: [Piece]) {
+            showsAsGeneral = pieces.contains(.fraction) || pieces.contains(.exponent)
+            let places = pieces.indices.filter { pieces[$0].isDigit }
+            pointIndex = pieces.firstIndex(of: .decimalPoint) ?? pieces.count
+            guard let firstPlace = places.first else { return }
+            self.firstPlace = firstPlace
+            wholePlaces = places.filter { $0 < pointIndex }
+            fractionPlaces = places.filter { $0 > pointIndex }
+            lastWholePlace = wholePlaces.last ?? -1
+
+            // Each comma right after the digit places, before the point or
+            // after the last decimal, leaves out thousands; one between two
+            // whole places groups them.
+            let lastPlace = places.last ?? firstPlace
+            for index in pieces.indices where pieces[index] == .comma {
+                if (index > lastWholePlace && index < pointIndex && !wholePlaces.isEmpty) || index > lastPlace {
+                    scale *= 1_000
+                } else if index > firstPlace, index < lastWholePlace {
+                    groups = true
+                }
+            }
+            percentScale = pow(100, Double(pieces.filter { $0 == .percent }.count))
+            requiredDecimals = (fractionPlaces.lastIndex { pieces[$0] == .digit(required: true) } ?? -1) + 1
+            hasInnerText = !groups && pieces.indices.contains { index in
+                index > firstPlace && index < lastWholePlace && pieces[index].isLiteral
+            }
+            leftmostRequired = wholePlaces.firstIndex { pieces[$0] == .digit(required: true) } ?? wholePlaces.count
+        }
     }
 
     /// The sections, in the code's order: at least one.
     let sections: [Section]
+    /// The sections a number may be shown by: the first three.
+    private let numericSections: [Section]
+    /// Whether any of them states a condition.
+    private let hasConditions: Bool
 
     // MARK: Reading a Code
 
@@ -210,7 +282,12 @@ struct SheetNumberFormat: Equatable, Sendable {
         if sections.count == 1, sections[0].kind == .number, sections[0].pieces.isEmpty {
             sections = [Section(kind: .general)]
         }
+        for index in sections.indices where sections[index].kind == .number {
+            sections[index].picture = Picture(sections[index].pieces)
+        }
         self.sections = sections
+        numericSections = Array(sections.prefix(3))
+        hasConditions = numericSections.contains { $0.condition != nil }
     }
 
     /// The section a number is shown by.
@@ -226,9 +303,9 @@ struct SheetNumberFormat: Equatable, Sendable {
     ///   by its condition for a number below zero, such as `[<0]-0.0`),
     ///   whose picture then shows the number without its sign.
     func section(for number: Double) -> (section: Section, isForNegatives: Bool) {
-        let numeric = Array(sections.prefix(3))
+        let numeric = numericSections
         guard let first = numeric.first else { return (Section(kind: .general), false) }
-        if numeric.contains(where: { $0.condition != nil }) {
+        if hasConditions {
             let chosen = numeric.first { $0.condition?.holds(for: number) == true }
                 ?? numeric.last { $0.condition == nil } ?? first
             // A section chosen for a negative number may write a minus

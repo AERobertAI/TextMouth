@@ -196,52 +196,29 @@ final class SheetCellFormatter {
     /// and a colour is nothing to hear, so its own sign and brackets are
     /// left out and one minus sign is written first.
     private func pictured(_ value: Double, by section: SheetNumberFormat.Section, isForNegatives: Bool) -> String {
+        // The picture's layout was worked out when its code was read.
         let pieces = section.pieces
-        guard !pieces.contains(.fraction), !pieces.contains(.exponent),
-              abs(value) < Self.largestPicturedNumber else { return general(value) }
-        let places = pieces.indices.filter { pieces[$0].isDigit }
+        let picture = section.picture
+        guard !picture.showsAsGeneral, abs(value) < Self.largestPicturedNumber else { return general(value) }
         // A picture with no digit place is text alone, shown as it stands.
-        guard let firstPlace = places.first else { return literals(of: pieces) }
+        guard let firstPlace = picture.firstPlace else { return literals(of: pieces) }
+        let (pointIndex, wholePlaces, fractionPlaces) = (picture.pointIndex, picture.wholePlaces, picture.fractionPlaces)
+        let (lastWholePlace, groups, hasInnerText) = (picture.lastWholePlace, picture.groups, picture.hasInnerText)
 
-        // The whole part's places end at the decimal point.
-        let pointIndex = pieces.firstIndex(of: .decimalPoint) ?? pieces.count
-        let wholePlaces = places.filter { $0 < pointIndex }
-        let fractionPlaces = places.filter { $0 > pointIndex }
-        let lastWholePlace = wholePlaces.last ?? -1
-
-        // Each comma right after the digit places, before the point or
-        // after the last decimal, leaves out thousands ("0.0,," is
-        // millions); one between two whole places groups them.
-        let lastPlace = places.last ?? firstPlace
-        var scale = 1.0
-        var groups = false
-        for index in pieces.indices where pieces[index] == .comma {
-            if (index > lastWholePlace && index < pointIndex && !wholePlaces.isEmpty) || index > lastPlace {
-                scale *= 1_000
-            } else if index > firstPlace, index < lastWholePlace {
-                groups = true
-            }
-        }
-        let percents = pieces.filter { $0 == .percent }.count
-        let shown = abs(value) * pow(100, Double(percents)) / scale
+        let shown = abs(value) * picture.percentScale / picture.scale
         // A picture of hundreds of percent signs shows no number at all.
         guard shown.isFinite, shown < Self.largestPicturedNumber else { return general(value) }
 
         // The decimals: every `0` place, and the others up to the last digit
         // that is not a closing zero.
-        let requiredDecimals = (fractionPlaces.lastIndex { pieces[$0] == .digit(required: true) } ?? -1) + 1
         let digits = Self.decimalDigits(of: shown, places: fractionPlaces.count, significant: 15)
-        let fraction = Self.trimmingZeros(digits.fraction, keeping: requiredDecimals)
+        let fraction = Self.trimmingZeros(digits.fraction, keeping: picture.requiredDecimals)
         let roundsToZero = digits.integer == "0" && digits.fraction.allSatisfy { $0 == "0" }
 
         // The whole part's digits, without the lone zero of a number below
-        // one: a `0` place writes it back.
+        // one: a `0` place writes it back. Text between two whole places
+        // ("000-00-0000") keeps them apart, unless the picture groups them.
         var whole = Array(digits.integer == "0" ? "" : digits.integer)
-        // Text between two whole places ("000-00-0000") keeps the digits
-        // apart, unless the picture groups them.
-        let hasInnerText = !groups && pieces.indices.contains { index in
-            index > firstPlace && index < lastWholePlace && pieces[index].isLiteral
-        }
         var wholePlacesLeft = wholePlaces.count
         var wroteFraction = false
         var output = ""
@@ -270,9 +247,8 @@ final class SheetCellFormatter {
                 // The whole part in one piece at the first place: padded with
                 // zeros back to the leftmost `0` place, and grouped.
                 guard index == firstPlace else { continue }
-                let leftmostRequired = wholePlaces.firstIndex { pieces[$0] == .digit(required: true) } ?? wholePlaces.count
                 var text = String(whole)
-                let requiredDigits = wholePlaces.count - leftmostRequired
+                let requiredDigits = wholePlaces.count - picture.leftmostRequired
                 if text.count < requiredDigits {
                     text = String(repeating: "0", count: requiredDigits - text.count) + text
                 }
