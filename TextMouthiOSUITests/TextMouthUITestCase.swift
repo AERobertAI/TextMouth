@@ -752,6 +752,17 @@ class TextMouthUITestCase: XCTestCase {
     /// With `acceptingTextCutByTheScroll`, a clipped-text finding on a row whose frame crosses the top (the navigation bar's
     /// bottom) or the bottom edge of the screen is accepted, kept with the results: it is what scrolling does to a row.
     ///
+    /// With `acceptingMeasuredText`, a clipped-text or Dynamic Type finding on a static text whose frame measures right
+    /// against its words, in the font the app draws them in, is accepted, kept with the results (`measuredTextReason`).
+    ///
+    /// With `attempts` above one, the audit runs again (the screen still first) while it has findings, and only a finding that
+    /// every attempt makes fails. Apple's Dynamic Type and clipped-text checks named a different row, or none, in each of the
+    /// trains that failed `LargeTextUITests.testSettingsHoldsAtTheLargestText` (1125-0148, 1127-1844, 1128-0147, 1128-1036,
+    /// 1128-1206: captions, switch labels, and an unnamed finding), on rows the same screen passed in other trains; a text
+    /// that truly clips clips in every attempt, so is still found. A finding is the same in two attempts when its kind, its
+    /// element's type and label, and Apple's short description are (`findingKey`): not its frame, which a row may move by a
+    /// fraction of a point between attempts, and which would let a real clip escape. Only the audits of that test use it.
+    ///
     /// Each finding names its element with its type, label, value, identifier,
     /// and frame in points (`trace(of:named:)`), so that a finding can be found on
     /// the screenshot kept with the results. When any finding is not accepted,
@@ -764,43 +775,72 @@ class TextMouthUITestCase: XCTestCase {
         informing informed: XCUIAccessibilityAuditType = [],
         accepting accepted: [Accepted] = [],
         acceptingTextCutByTheScroll: Bool = false,
+        attempts: Int = 1,
+        acceptingMeasuredText: Bool = false,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         // Where a scrolled screen's rows are cut: under the navigation bar at the top, and at the screen's bottom edge.
         let topEdge = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : app.frame.minY
         let bottomEdge = app.frame.maxY
-        var findings: [String] = []
+        var findings: [(key: String, said: String)] = []
         var acceptedFindings: [String] = []
         var informingFindings: [String] = []
-        for (kind, _) in Self.auditKinds where !types.intersection(kind).isEmpty {
-            try app.performAccessibilityAudit(for: kind) { issue in
-                // One snapshot of the element, taken only if it still exists
-                // (reading a missing element's properties fails the test),
-                // serves the match and the trace.
-                let snapshot = Self.snapshot(of: issue.element)
-                let label = snapshot?.label ?? ""
-                let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
-                if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
-                    acceptedFindings.append("\(said) Accepted: \(match.why).")
-                } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
-                          let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {
-                    // The same for contrast: the audit measures what shows of a row, and of a button the screen's bottom
-                    // edge cuts at its first two points (the audio editor's "Next Pause" at 872 of 874, train 1128-1429)
-                    // that is its border, not its words. The rows wholly on the screen are still measured.
-                    // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
-                    // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
-                    // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).
-                    acceptedFindings.append("\(said) Accepted: the row crosses the edge of a scrolled screen (top \(topEdge), bottom \(bottomEdge)).")
-                } else if !informed.isDisjoint(with: issue.auditType) {
-                    // Kept with the results, and not failed.
-                    informingFindings.append(said)
-                } else {
-                    findings.append(said)
+        // The failing findings of each attempt, so that those every attempt made can be told from those that came and went.
+        var attemptsFindings: [[(key: String, said: String)]] = []
+        let attempts = max(1, attempts)
+        for attempt in 1...attempts {
+            // Each attempt reads the screen afresh: what an earlier one said is dropped, and the last attempt's lists are kept.
+            findings = []
+            acceptedFindings = []
+            informingFindings = []
+            for (kind, _) in Self.auditKinds where !types.intersection(kind).isEmpty {
+                try app.performAccessibilityAudit(for: kind) { issue in
+                    // One snapshot of the element, taken only if it still exists
+                    // (reading a missing element's properties fails the test),
+                    // serves the match and the trace.
+                    let snapshot = Self.snapshot(of: issue.element)
+                    let label = snapshot?.label ?? ""
+                    let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
+                    let key = Self.findingKey(of: issue, snapshot: snapshot)
+                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                        acceptedFindings.append("\(said) Accepted: \(match.why).")
+                    } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
+                              let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {
+                        // The same for contrast: the audit measures what shows of a row, and of a button the screen's bottom
+                        // edge cuts at its first two points (the audio editor's "Next Pause" at 872 of 874, train 1128-1429)
+                        // that is its border, not its words. The rows wholly on the screen are still measured.
+                        // A named row the scroll cuts at an edge (a caption's top 5 points under the bar, in train 1124-2049): the
+                        // audit cannot tell a cut by the edge from a cut of the text. The same screen audited as it first
+                        // appears, unscrolled, holds every row whole, and each caption wraps to its words (`fixedSize`).
+                        acceptedFindings.append("\(said) Accepted: the row crosses the edge of a scrolled screen (top \(topEdge), bottom \(bottomEdge)).")
+                    } else if acceptingMeasuredText, let reason = Self.measuredTextReason(for: issue.auditType, snapshot: snapshot) {
+                        acceptedFindings.append("\(said) Accepted: \(reason).")
+                    } else if !informed.isDisjoint(with: issue.auditType) {
+                        // Kept with the results, and not failed.
+                        informingFindings.append(said)
+                    } else {
+                        findings.append((key, said))
+                    }
+                    // Handled here, listed below.
+                    return true
                 }
-                // Handled here, listed below.
-                return true
             }
+            attemptsFindings.append(findings)
+            // A clean attempt ends the audit; so does the last. Otherwise the screen is waited still, and read again.
+            if findings.isEmpty || attempt == attempts { break }
+            try waitUntilStill(app)
+        }
+        // With more than one attempt, only a finding that every attempt made fails: one that came and went is Apple's check
+        // being unsteady, and is kept with the results, not failed. Matched by key, so a finding whose frame moved still counts.
+        if attemptsFindings.count > 1 {
+            let keysOfEach = attemptsFindings.map { Set($0.map(\.key)) }
+            let always = keysOfEach.dropFirst().reduce(keysOfEach[0]) { $0.intersection($1) }
+            // Those that came and went, each once (in the words it was first seen with), in the order they were seen.
+            var seen = Set<String>()
+            let transient = attemptsFindings.joined().filter { !always.contains($0.key) && seen.insert($0.key).inserted }
+            informingFindings.append(contentsOf: transient.map { "\($0.said) (not in every one of \(attemptsFindings.count) attempts)" })
+            findings = findings.filter { always.contains($0.key) }
         }
         keepScreenshot(of: app, named: "\(screen) audited")
         if !findings.isEmpty || !informingFindings.isEmpty {
@@ -823,9 +863,79 @@ class TextMouthUITestCase: XCTestCase {
         }
         XCTAssertTrue(
             findings.isEmpty,
-            "The \(screen)'s audit found \(findings.count):\n" + findings.joined(separator: "\n"),
+            "The \(screen)'s audit found \(findings.count):\n" + findings.map(\.said).joined(separator: "\n"),
             file: file, line: line
         )
+    }
+
+    /// The accessibility identifier of every caption the phone draws (`PhoneReadableCaption.accessibilityIdentifier` in the
+    /// app, which this test bundle cannot import): the texts `measuredTextReason` measures in the caption font.
+    static let captionIdentifier = "phoneCaption"
+
+    /// How far a frame in the accessibility tree may be from the laid-out text, in points: frames come rounded to the
+    /// screen's pixels (a third of a point on the iPhone the tests run on).
+    private static let frameRounding: CGFloat = 0.5
+
+    /// Why a clipped-text or Dynamic Type finding on a static text is false, proven by measuring its words, or none. Apple's
+    /// two checks named a different caption or switch label in each of the trains that failed
+    /// `testSettingsHoldsAtTheLargestText`, and the screenshot of 1128-1339 shows its named caption whole.
+    ///
+    /// The words are measured in the font the app draws them in, at the frame's width, as `PhoneWholeWordsTests` measures the
+    /// same texts hosted: the caption font for a text the app marks a caption (`captionIdentifier`), and the body font for
+    /// any other. The body is the largest font of a Settings row, so measuring an unmarked text in it can only ask for more
+    /// height than it needs. Measured in the caption font, a body label cut by more than a line would pass ("Guess the braille
+    /// code of new books", 4 lines in its 252-point frame, needs about 249 points in the body font and 153 in the caption's),
+    /// which is why only marked captions use it.
+    /// - **Clipped text** is false when the frame is at least as tall as the words need at the largest size: a cut text has a
+    ///   frame shorter than its words. A wrapped `phoneWholeWords` text keeps a point a line over its words.
+    /// - **Dynamic Type** ("unsupported" or "partially unsupported") is false when the frame is at least twice as tall as the
+    ///   words need at the default size: a font that did not grow gives a frame about as tall as at the default size. A fixed
+    ///   font set at twice the default size would also pass; `PhoneFontPolicyTests` refuses fixed fonts in the phone's source.
+    /// Any other element type (a switch's or slider's own label can differ from the words drawn), an element with no label,
+    /// and any other kind of finding is not accepted here.
+    static func measuredTextReason(for kind: XCUIAccessibilityAuditType, snapshot: (any XCUIElementSnapshot)?) -> String? {
+        guard let snapshot, snapshot.elementType == .staticText, !snapshot.label.isEmpty else { return nil }
+        let isCaption = snapshot.identifier == captionIdentifier
+        let style: UIFont.TextStyle = isCaption ? .caption1 : .body
+        let fontName = isCaption ? "caption" : "body"
+        let height = snapshot.frame.height
+        // Wider by the rounding, so that a frame rounded down a fraction of a point does not wrap a line the app did not wrap.
+        let width = snapshot.frame.width + frameRounding
+        /// The height the words need at `width` in the row's font at `category`.
+        func needed(at category: UIContentSizeCategory) -> CGFloat {
+            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            return (snapshot.label as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+            ).height
+        }
+        if kind == .textClipped {
+            let largest = needed(at: .accessibilityExtraExtraExtraLarge)
+            guard height + frameRounding >= largest else { return nil }
+            return "the frame (\(height) points) holds its words measured in the \(fontName) font at the largest size (\(largest) points), so nothing is cut"
+        }
+        if kind == .dynamicType {
+            let normal = needed(at: .large)
+            guard height >= 2 * normal else { return nil }
+            return "the frame (\(height) points) is at least twice the words' height in the \(fontName) font at the default size (\(normal) points), so the text grew"
+        }
+        return nil
+    }
+
+    /// What makes an audit finding the same finding in another attempt (`audit`'s `attempts`): its kind, its element's type
+    /// and label ("no element" when it names none, "gone" when the element was gone before it was read), and Apple's short
+    /// description. The frame is left out: a row may move by a fraction of a point between attempts, and a real clip must
+    /// still count as made by every attempt. Two elements of one type and label count as one, which can only fail more.
+    static func findingKey(of issue: XCUIAccessibilityAuditIssue, snapshot: (any XCUIElementSnapshot)?) -> String {
+        let element: String
+        if issue.element == nil {
+            element = "no element"
+        } else if let snapshot {
+            element = "\(snapshot.elementType.rawValue) \"\(snapshot.label)\""
+        } else {
+            element = "gone"
+        }
+        return "[\(name(of: issue.auditType))] \(element): \(issue.compactDescription)"
     }
 
     /// A snapshot of an audit finding's `element`, or none when the finding
