@@ -58,7 +58,13 @@ final class AudioContentTests: XCTestCase {
 
     /// An MP4 `ftyp` box with `brand`.
     private func ftyp(_ brand: String) -> [UInt8] {
-        [0, 0, 0, 0x14] + Array("ftyp".utf8) + Array(brand.utf8) + [0, 0, 0, 0] + Array("isom".utf8)
+        // Built step by step: GitHub's Xcode 26 gave up type-checking this as one `+` chain.
+        var box: [UInt8] = [0, 0, 0, 0x14]
+        box += Array("ftyp".utf8)
+        box += Array(brand.utf8)
+        box += [0, 0, 0, 0]
+        box += Array("isom".utf8)
+        return box
     }
 
     private func bytes(_ text: String, then more: [UInt8] = [UInt8](repeating: 0, count: 16)) -> [UInt8] {
