@@ -49,7 +49,7 @@ KIND_OF_FAMILY = {
     "B": "bug", "FR": "feature", "FMT": "format", "FU": "follow-up", "Q": "test", "PG": "feature",
     "V": "feature", "DR": "feature", "A11Y": "bug", "TL": "tooling", "DOC": "docs", "QN": "question",
     "A": "bug", "P": "bug", "T": "bug", "S": "bug", "I": "bug", "C": "bug", "ST": "bug",
-    "PERF": "feature", "REV": "follow-up",
+    "PERF": "feature", "REV": "follow-up", "R": "refactor",
 }
 _MANUAL = re.compile(r"· Manual\b")
 # The label an item the audit marks Manual gets: a check by hand, with VoiceOver or hardware.

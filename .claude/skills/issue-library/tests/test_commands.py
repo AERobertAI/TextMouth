@@ -25,6 +25,7 @@ class FilingTests(IssueCase):
     def test_each_kind_starts_its_own_family_and_mentions_count(self) -> None:
         self.assertIn("FR01", self.new_issue("A wish", "feature")[1])
         self.assertIn("TL01", self.new_issue("A tool", "tooling")[1])
+        self.assertIn("R01", self.new_issue("Two copies of a formatter", "refactor")[1])
         # The TODO's prose names C18 (another list's item), so C goes on from C19.
         self.assertIn("C19", self.new_issue("A setting", "bug", "mac", "--family", "C")[1])
         self.assertIn("PG01", self.new_issue("A page", "feature", "both", "--family", "PG")[1])
