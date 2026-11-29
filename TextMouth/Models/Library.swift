@@ -1088,12 +1088,6 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         !book.isFeedItem && Self.isPath(book.folderPath, inTreeAt: path)
     }
 
-    mutating func updateWordCounts(bookID: UUID, wordCount: Int, charCount: Int) {
-        guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
-        books[index].totalWordCount = wordCount
-        books[index].totalCharacterCount = charCount
-    }
-
     // MARK: - Query
 
     /// The library's own books in the folder at `path` ("" for the top
@@ -1102,15 +1096,6 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// (`LibraryViewModel.feedItems(listedIn:)`).
     func booksInFolder(_ path: String) -> [Book] {
         books.filter { !$0.isFeedItem && $0.folderPath == path }
-    }
-
-    /// All books never opened, from the root and every folder: what the
-    /// Unopened category lists. A book is unopened while it has no
-    /// `lastOpened`, which is what `BookState.isNew` reads too. A feed's
-    /// items are left out (FR11): their feed's row stands for them, as the
-    /// user asked on October 7.
-    func unopenedBooks() -> [Book] {
-        books.filter { !$0.isFeedItem && $0.isUnopened }
     }
 
     func subfolders(of parentPath: String) -> [BookFolder] {

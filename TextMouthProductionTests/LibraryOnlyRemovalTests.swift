@@ -325,7 +325,6 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         model.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 40, label: "Late")
         model.updateLocalVoiceAndSpeed(bookID: book.id, voiceID: nil, wpm: 190)
         model.markBookOpened(book.id)
-        model.updateWordCounts(bookID: book.id, wordCount: 9, charCount: 60)
         model.updateContentIndex(bookID: book.id, index: index, cacheFormatVersion: parsed.cacheFormatVersion)
         LibraryPersistenceService.flushPendingSave()
 

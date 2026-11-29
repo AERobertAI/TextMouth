@@ -346,8 +346,13 @@ final class MOBIBookStructureTests: XCTestCase {
         var fixture = MOBIFixture()
         fixture.encoding = 1252
         // "Café “quoted” –" with 0xE9, the curly quotes 0x93 and 0x94, and an en dash 0x96.
-        fixture.textBytes = Array("<html><body><p>Caf".utf8) + [0xE9, 0x20, 0x93] + Array("quoted".utf8) + [0x94, 0x20, 0x96]
-            + Array("</p></body></html>".utf8)
+        // Built step by step: GitHub's Xcode 26 gave up type-checking this as one `+` chain.
+        var bytes: [UInt8] = Array("<html><body><p>Caf".utf8)
+        bytes += [0xE9, 0x20, 0x93]
+        bytes += Array("quoted".utf8)
+        bytes += [0x94, 0x20, 0x96]
+        bytes += Array("</p></body></html>".utf8)
+        fixture.textBytes = bytes
         let chapter = try XCTUnwrap(try prepared(fixture).chapters.first).chapter
         XCTAssertEqual(spaced(chapter.text), "Café “quoted” –")
     }

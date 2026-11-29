@@ -49,14 +49,6 @@ enum PatienceDiff {
         var leftForSize: [Bool]
     }
 
-    /// For each word of `old`, the index in `new` of the word it lines up
-    /// with, or -1 when it lines up with none (the new text removed or
-    /// replaced it, or its stretch was too large to line up). The rules are
-    /// the type's.
-    static func partners(of old: [UInt64], in new: [UInt64]) -> [Int] {
-        alignment(of: old, in: new).partners
-    }
-
     /// How `old` lines up with `new`: each old word's partner, as
     /// `partners(of:in:)` gives it, and which old words were left unmatched
     /// for their stretch's size.

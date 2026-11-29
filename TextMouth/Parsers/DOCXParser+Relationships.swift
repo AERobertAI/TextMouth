@@ -2,9 +2,20 @@ import Foundation
 
 // MARK: - Relationships
 
-/// SAX parser for word/_rels/document.xml.rels to extract hyperlink targets
+/// SAX parser for word/_rels/document.xml.rels to extract hyperlink targets,
+/// and for the relationships part of any part of an Office Open XML package
+/// (a presentation's and a slide's, FMT33).
 class DOCXRelationshipsParser: DOCXSAXParser {
     private var relationships: [String: String] = [:]
+
+    /// The kind of each relationship that names one, by its ID: the URI of
+    /// its `Type` (".../relationships/notesSlide"). Filled by `parse()`.
+    private(set) var types: [String: String] = [:]
+
+    /// The IDs of the relationships whose target is outside the package
+    /// (`TargetMode="External"`: a hyperlink, a linked file), which name no
+    /// part. Filled by `parse()`.
+    private(set) var externalIDs: Set<String> = []
 
     /// Read every relationship's ID and target.
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
@@ -22,6 +33,8 @@ class DOCXRelationshipsParser: DOCXSAXParser {
         if localName == "Relationship" { // l10n: no (an XML element name, not interface text)
             if let id = attributes["Id"], let target = attributes["Target"] { // l10n: no (an XML element name, not interface text)
                 relationships[id] = target
+                if let type = attributes["Type"] { types[id] = type } // l10n: no (an XML attribute name, not interface text)
+                if attributes["TargetMode"] == "External" { externalIDs.insert(id) } // l10n: no (an XML attribute name, not interface text)
             }
         }
     }

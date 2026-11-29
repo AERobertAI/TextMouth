@@ -394,17 +394,6 @@ extension LibraryViewModel {
         return result
     }
 
-    /// Check if a book can be moved up or down in manual sort order.
-    func canMoveBookInManualOrder(bookID: UUID, direction: Int, folderPath: String) -> Bool {
-        ManualBookOrder.canMove(
-            in: library,
-            bookID: bookID,
-            direction: direction,
-            folderPath: folderPath,
-            articles: leadingArticles
-        )
-    }
-
     // MARK: - Rearranging Where the List Shows an Arranged Order
 
     /// Moves a book one place up (-1) or down (+1) in `target`: a folder's

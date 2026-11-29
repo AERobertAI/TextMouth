@@ -130,12 +130,9 @@ final class FeedUIDeleteFeedTests: XCTestCase {
         )
     }
 
-    /// A removal's outcome agrees with one thing or several, and the files
-    /// clause built on it reads as it always did.
+    /// A removal's files clause agrees with one book or several, and reads
+    /// as it always did.
     func testTheRemovalOutcomeAgreesWithItsSubject() {
-        XCTAssertEqual(RemovalMode.moveToTrash.outcomePhrase(plural: false), "goes to the Trash, where you can recover it until the Trash is emptied")
-        XCTAssertEqual(RemovalMode.deletePermanently.outcomePhrase(plural: true), "are deleted permanently and cannot be recovered")
-        XCTAssertEqual(RemovalMode.keepFiles.outcomePhrase(plural: false), "stays in the TextMouth library folder")
         XCTAssertEqual(
             RemovalMode.moveToTrash.filesClause(plural: false),
             "its files go to the Trash, where you can recover them until the Trash is emptied"

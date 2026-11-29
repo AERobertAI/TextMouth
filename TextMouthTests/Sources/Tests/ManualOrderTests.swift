@@ -20,7 +20,7 @@ func simulateMoveBookInManualOrder(
     )
 }
 
-/// Mirrors the app's canMoveBookInManualOrder logic.
+/// Whether the app's own rule (`ManualBookOrder.canMove`) lets `bookID` move by `direction`.
 func simulateCanMove(library: Library, bookID: UUID, direction: Int, folderPath: String) -> Bool {
     ManualBookOrder.canMove(
         in: library,

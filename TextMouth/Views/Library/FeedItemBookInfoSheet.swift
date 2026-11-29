@@ -161,27 +161,38 @@ enum FeedItemBookInfoWording {
         feedTitle: String?,
         transcriptLine: String? = nil
     ) -> [BookInfoDetail] {
-        var details = [BookInfoDetail(label: "Title", value: book.title)]
+        // Every label is the line the library's own Book Info sheet, or the
+        // feed rows, already use (B35), so it reads in the interface language.
+        // Translators: Label of a feed episode's or article's title in its read-only Book Information sheet.
+        var details = [BookInfoDetail(label: InterfaceText.line("common.title", "Title"), value: book.title)]
+        // Translators: Label of the feed an episode or article came from, in its read-only Book Information sheet.
+        let feedDetail = BookInfoDetail(label: InterfaceText.line("feed.feedNote", "Feed"), value: feedTitle ?? "")
         switch info {
         case .audio(let metadata, _):
-            details.append(BookInfoDetail(label: "Artist", value: metadata.artist))
-            details.append(BookInfoDetail(label: "Feed", value: feedTitle ?? ""))
-            details.append(BookInfoDetail(label: "Album", value: metadata.album))
-            details.append(BookInfoDetail(label: "Genre", value: metadata.genre))
-            details.append(BookInfoDetail(label: "Year", value: metadata.year))
+            // Translators: Label of a feed episode's artist in its read-only Book Information sheet.
+            details.append(BookInfoDetail(label: InterfaceText.line("metadataEditor.artistField", "Artist"), value: metadata.artist))
+            details.append(feedDetail)
+            // Translators: Label of a feed episode's album in its read-only Book Information sheet.
+            details.append(BookInfoDetail(label: InterfaceText.line("metadataEditor.albumField", "Album"), value: metadata.album))
+            // Translators: Label of a feed episode's genre in its read-only Book Information sheet.
+            details.append(BookInfoDetail(label: InterfaceText.line("metadataEditor.genreField", "Genre"), value: metadata.genre))
+            // Translators: Label of a feed episode's year in its read-only Book Information sheet.
+            details.append(BookInfoDetail(label: InterfaceText.line("metadataEditor.yearField", "Year"), value: metadata.year))
             details.append(duration(of: book, read: metadata.duration))
-            details.append(BookInfoDetail(label: "Format", value: metadata.fileFormat))
+            details.append(BookInfoDetail(label: formatLabel, value: metadata.fileFormat))
             details.append(BookInfoDetail(label: TranscriptionWording.bookInfoLabel, value: transcriptLine ?? ""))
         case .epub, .simple:
-            details.append(BookInfoDetail(label: "Author", value: book.author))
-            details.append(BookInfoDetail(label: "Feed", value: feedTitle ?? ""))
-            details.append(BookInfoDetail(label: "Format", value: book.format.displayName))
+            // Translators: Label of a feed article's author in its read-only Book Information sheet.
+            details.append(BookInfoDetail(label: InterfaceText.line("common.author", "Author"), value: book.author))
+            details.append(feedDetail)
+            details.append(BookInfoDetail(label: formatLabel, value: book.format.displayName))
             if let words = book.totalWordCount {
                 // Translators: Label of a book's number of words in its read-only Book Information sheet.
                 details.append(BookInfoDetail(label: InterfaceText.line("feedItemBookInfo.wordCount", "Word count"), value: "\(words)"))
             }
         }
-        details.append(BookInfoDetail(label: "Added", value: FeedWording.itemDate(book.dateAdded)))
+        // Translators: Label of when a feed episode or article was added to the library, in its read-only Book Information sheet.
+        details.append(BookInfoDetail(label: InterfaceText.line("librarySheet.addedRow", "Added"), value: FeedWording.itemDate(book.dateAdded)))
         if let lastOpened = book.lastOpened {
             // Translators: Label of when a book was last opened, in its read-only Book Information sheet.
             details.append(BookInfoDetail(label: InterfaceText.line("feedItemBookInfo.lastOpened", "Last opened"), value: FeedWording.itemDate(lastOpened)))
@@ -189,13 +200,22 @@ enum FeedItemBookInfoWording {
         return details.filter { !$0.value.isEmpty }
     }
 
+    /// The label of an episode's or article's file format, which both kinds
+    /// of details show.
+    private static var formatLabel: String {
+        // Translators: Label of a feed episode's or article's file format in its read-only Book Information sheet.
+        InterfaceText.line("common.format", "Format")
+    }
+
     /// An episode's duration: the one the library measured, shown as the
     /// clock shows it and spoken in words, or else `read`, the one its tags
     /// gave, as given.
     private static func duration(of book: Book, read: String) -> BookInfoDetail {
+        // Translators: Label of a feed episode's length in its read-only Book Information sheet.
+        let label = InterfaceText.line("common.duration", "Duration")
         guard let measured = book.audioDuration, measured.isFinite, measured > 0 else {
-            return BookInfoDetail(label: "Duration", value: read)
+            return BookInfoDetail(label: label, value: read)
         }
-        return BookInfoDetail(label: "Duration", value: TimeFormatting.format(measured), spokenValue: TimeFormatting.spoken(measured))
+        return BookInfoDetail(label: label, value: TimeFormatting.format(measured), spokenValue: TimeFormatting.spoken(measured))
     }
 }

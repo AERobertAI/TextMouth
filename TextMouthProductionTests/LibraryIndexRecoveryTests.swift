@@ -435,12 +435,11 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         model.loadLibraryIndex()
 
         XCTAssertThrowsError(try model.ensureLibraryIndexIsReadable())
-        await model.rebuildDirectory().value
+        let outcome = await model.rebuildDirectoryReturningOutcome()
 
-        XCTAssertTrue(model.showError)
         XCTAssertEqual(
-            model.errorMessage,
-            "Failed to rebuild directory: \(LibraryIndexRecoveryError.indexUnreadable.localizedDescription)"
+            outcome,
+            .failure("Failed to rebuild directory: \(LibraryIndexRecoveryError.indexUnreadable.localizedDescription)")
         )
         XCTAssertNotNil(model.indexRecovery)
         XCTAssertFalse(model.isExtracting, "no maintenance may start")

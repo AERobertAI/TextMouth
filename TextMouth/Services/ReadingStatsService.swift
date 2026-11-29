@@ -681,12 +681,14 @@ final class ReadingStatsService: ObservableObject {
         finishedBooks(inYearOf: now).count
     }
 
-    /// The books finished in the year containing `now`, in the system's
-    /// calendar: the year each counted finish falls in, whatever its kind.
+    /// The books finished in the year containing `now`, in the user's
+    /// calendar and its time zone now (`userCalendar`), read once: the year
+    /// each counted finish falls in, whatever its kind.
     private func finishedBooks(inYearOf now: Date) -> [FinishedBookEntry] {
-        let year = Calendar.current.component(.year, from: now)
+        let calendar = userCalendar()
+        let year = calendar.component(.year, from: now)
         return stats.countedFinishes.filter {
-            Calendar.current.component(.year, from: $0.dateFinished) == year
+            calendar.component(.year, from: $0.dateFinished) == year
         }
     }
 

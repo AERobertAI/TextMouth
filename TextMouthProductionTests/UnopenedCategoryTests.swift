@@ -293,7 +293,7 @@ final class UnopenedCategoryTests: XCTestCase {
         )
         let unopened = LibraryLocation(category: .unopened, folderPath: "Essays")
 
-        XCTAssertEqual(model.library.unopenedBooks().map(\.title), ["Loose Pages", "Filed Pages", "Travel Notes"])
+        XCTAssertEqual(model.booksForCategory(.unopened, folderPath: "").map(\.title), ["Loose Pages", "Filed Pages", "Travel Notes"])
         XCTAssertEqual(model.displayedBooks(at: unopened).map(\.title), ["Travel Notes", "Filed Pages", "Loose Pages"])
         XCTAssertEqual(model.displayedBooks(at: unopened, matching: "pages").map(\.title), ["Filed Pages", "Loose Pages"])
         // The root's books are what Folders lists at the root.

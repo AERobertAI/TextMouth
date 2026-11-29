@@ -75,6 +75,19 @@ struct OLEBytes: Sendable {
     }
 
     /// The `length` bytes at `offset`.
+    /// The `count` UTF-16 code units stored little-endian from `offset`
+    /// on: the text of every legacy Office reader (a slide's characters, a
+    /// cell's string, a stream's name, a document's title).
+    /// - Throws: `OLEDamage` when they run past the end.
+    func utf16Units(at offset: Int, count: Int) throws -> [UInt16] {
+        guard count >= 0, count <= Int.max / 2, contains(offset: offset, length: count * 2) else {
+            throw OLEDamage(reason: "\(count) characters at \(offset) are past the end")
+        }
+        return (0..<count).map { index in
+            UInt16(bytes[offset + index * 2]) | UInt16(bytes[offset + index * 2 + 1]) << 8
+        }
+    }
+
     func slice(offset: Int, length: Int) throws -> ArraySlice<UInt8> {
         guard contains(offset: offset, length: length) else {
             throw OLEDamage(reason: "\(length) bytes at \(offset) are past the end")
@@ -104,6 +117,11 @@ struct OLEBytes: Sendable {
 /// - a chain is followed only as far as the stream's declared size needs,
 ///   and a sector reached twice is a loop, which ends the read;
 /// - a stream's declared size is held to the size of the file;
+/// - a file may end inside its last sector (some programs write no more than
+///   the last stream's last byte): that sector is read as far as it goes,
+///   with zeros after, when it holds a stream's data, and is damage when it
+///   holds a table the structure depends on (the FAT, the DIFAT, the mini
+///   FAT, the directory);
 /// - the DIFAT chain and the directory's tree are walked with a set of what
 ///   was seen, and the tree with a stack of its own, so a loop in either
 ///   ends the read.
@@ -151,7 +169,8 @@ struct CompoundFile: Sendable {
 
     private let bytes: OLEBytes
     private let sectorSize: Int
-    /// How many sectors the file holds after its header.
+    /// How many sectors the file holds after its header, a last one that
+    /// the file ends inside counted with the whole ones.
     private let sectorCount: Int
     /// The FAT: for each sector, the next sector of its chain.
     private let fat: [Int]
@@ -191,7 +210,7 @@ struct CompoundFile: Sendable {
         self.sectorSize = sectorSize
         // The header fills the first sector; a version 4 file's is 4096 bytes.
         guard bytes.count >= sectorSize else { throw OLEDamage(reason: "the file ends inside its header") }
-        let sectorCount = (bytes.count - sectorSize) / sectorSize
+        let sectorCount = (bytes.count - 1) / sectorSize
         self.sectorCount = sectorCount
 
         // The FAT.
@@ -288,7 +307,12 @@ struct CompoundFile: Sendable {
         var result: [UInt8] = []
         result.reserveCapacity(needed * sectorSize)
         for sector in chain {
-            result += try bytes.slice(offset: (sector + 1) * sectorSize, length: sectorSize)
+            // Every sector is whole but, in some files, the file's last one:
+            // what it lacks reads as zeros.
+            let offset = (sector + 1) * sectorSize
+            let held = min(sectorSize, bytes.count - offset)
+            result += try bytes.slice(offset: offset, length: held)
+            if held < sectorSize { result += [UInt8](repeating: 0, count: sectorSize - held) }
         }
         return Array(result.prefix(size))
     }
@@ -387,10 +411,7 @@ struct CompoundFile: Sendable {
         // The name: UTF-16LE with a terminating null, 64 bytes at most.
         let nameLength = try directory.u16(base + 64)
         guard nameLength <= 64, nameLength % 2 == 0 else { throw OLEDamage(reason: "a directory name is \(nameLength) bytes long") }
-        var units: [UInt16] = []
-        for position in 0..<max(nameLength / 2 - 1, 0) {
-            units.append(UInt16(try directory.u16(base + position * 2)))
-        }
+        let units = try directory.utf16Units(at: base, count: max(nameLength / 2 - 1, 0))
         return RawEntry(
             name: String(decoding: units, as: UTF16.self),
             type: try directory.u8(base + 66),
