@@ -154,11 +154,17 @@ final class PageImageArchiveTests: XCTestCase {
 
     // MARK: - Refusals
 
-    /// A file that is no ZIP archive, an archive without pictures, and one
+    /// A file that is no archive, an archive without pictures, and one
     /// whose every picture ComicInfo.xml deletes are refused, each in its
-    /// words.
+    /// words; a RAR archive cut off after its signature is read as RAR
+    /// (FMT58) and refused as damaged.
     func testArchivesThatHoldNoPagesAreRefused() throws {
-        let notZip = try PageImageFixtures.write(Data("Rar!\u{1A}\u{07}\u{00}".utf8), named: "rar.cbz", for: self)
+        let rarSignatureOnly = try PageImageFixtures.write(Data("Rar!\u{1A}\u{07}\u{00}".utf8), named: "rar.cbz", for: self)
+        XCTAssertThrowsError(try PageImageArchive(url: rarSignatureOnly)) { error in
+            XCTAssertEqual(error as? RARError, .damaged(.header))
+            XCTAssertEqual((error as? LocalizedError)?.errorDescription, RARWording.damaged)
+        }
+        let notZip = try PageImageFixtures.write(Data("no archive at all".utf8), named: "plain.cbz", for: self)
         let empty = try PageImageFixtures.comicArchive([TestZIPEntry("readme.txt", Data("no pictures".utf8))], for: self)
         let deleted = try PageImageFixtures.comicArchive([
             TestZIPEntry("ComicInfo.xml", PageImageFixtures.comicInfo(#"<Pages><Page Image="0" Type="Deleted"/></Pages>"#)),
