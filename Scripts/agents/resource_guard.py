@@ -26,7 +26,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 # Start lines: a heavy job waits (and then refuses) while free disk is below
@@ -149,17 +148,29 @@ def _end_group(child):
             continue
 
 
-def guard_process(child, read=readings, sleep=time.sleep, say=None):
+def guard_process(child, read=readings, say=None):
     """Waits for `child` (a Popen started with start_new_session=True, so it leads its own group),
     looking at the readings every POLL_SECONDS.
 
     Returns (status, reason): the child's own status and None, or, when a stop line was crossed (or a
     reading was missing UNKNOWN_LOOKS looks in a row), the child's group is stopped and the result is
     (STOPPED_EXIT_CODE, "stopped to protect the Mac: <reason>")."""
+    try:
+        return _watch(child, read, say)
+    except BaseException:
+        # An interrupt must not leave the child's group running on its own (it has its own session).
+        if child.poll() is None:
+            _end_group(child)
+        raise
+
+
+def _watch(child, read, say):
+    """The loop of guard_process."""
     unknown_looks = 0
     while True:
         try:
-            return child.wait(timeout=0), None
+            # Waits up to a poll, so a child that ends at once is not held up.
+            return child.wait(timeout=POLL_SECONDS), None
         except subprocess.TimeoutExpired:
             pass
         limits, now = stop_limits(), read()
@@ -174,7 +185,6 @@ def guard_process(child, read=readings, sleep=time.sleep, say=None):
             if say:
                 say(reason)
             return STOPPED_EXIT_CODE, reason
-        sleep(POLL_SECONDS)
 
 
 def run_guarded(command, say=None, **popen_options):

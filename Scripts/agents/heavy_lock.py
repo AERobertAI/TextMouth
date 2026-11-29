@@ -49,6 +49,7 @@ sys.dont_write_bytecode = True
 # repo_paths.py is beside this script; python3 -I leaves its folder out of sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import repo_paths  # noqa: E402  (imported by path, after sys.path is set)
+import resource_guard  # noqa: E402
 
 # The main checkout, where the lock lives whichever worktree calls.
 ROOT = repo_paths.main_checkout()
@@ -61,6 +62,9 @@ POLL_SECONDS = 10
 # The folder of waiting callers' tickets, beside the lock (so a test that points
 # LOCK at a temporary folder moves the line with it).
 LINE_NAME = "heavy-lock-line"
+# The sentence naming why the last acquire() refused for want of disk or memory, else None (a busy
+# lock leaves it None), so a caller can say more than "the lock stayed busy".
+REFUSAL = None
 ORDINALS = ["next", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
 
@@ -227,6 +231,28 @@ def _waited_for(record, ticket):
     return {**record, "place": count + 1, "behind": [record.get("name", "?")] + names}
 
 
+def _wait_for_resources(name, deadline):
+    """With the lock already taken, waits until the Mac has the free disk and memory a heavy job
+    needs (resource_guard's start lines); True when it has them.
+
+    It says why it waits (once, on stderr). When `deadline` passes first it returns False, with the
+    sentence naming the shortfall left in REFUSAL."""
+    global REFUSAL
+    REFUSAL = None
+    told = False
+    while True:
+        said = resource_guard.shortfalls(resource_guard.readings(), resource_guard.start_limits())
+        if not said:
+            return True
+        REFUSAL = f"the Mac is short of resources: {'; '.join(said)}"
+        if not told:
+            print(f"heavy-work lock: {name} holds the lock but waits: {REFUSAL}", file=sys.stderr, flush=True)
+            told = True
+        if time.time() >= deadline:
+            return False
+        time.sleep(POLL_SECONDS)
+
+
 def acquire(name, wait_seconds, on_wait=None, first=False):
     """Takes the lock for `name`, waiting up to `wait_seconds`; True when taken.
 
@@ -241,9 +267,16 @@ def acquire(name, wait_seconds, on_wait=None, first=False):
 
     With `first`, the caller takes no ticket: it marks itself first in line while
     it waits, so no other caller takes the lock before it, and removes the mark
-    when its wait ends, with the lock or without it. A caller that looked just
-    before the mark was made can still take the lock first; the mark only stops
-    the rest."""
+    when its wait ends, with the lock or without it.
+
+    Once the lock is taken, the caller still waits (within the same `wait_seconds`) while the Mac is
+    short of free disk or memory (resource_guard); if that outlasts the wait, the lock is released
+    and False is returned with REFUSAL naming the shortfall.
+
+    A caller that looked just before the mark was made can still take the lock
+    first; the mark only stops the rest."""
+    global REFUSAL
+    REFUSAL = None
     LOCK.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + wait_seconds
     if first:
@@ -267,7 +300,6 @@ def acquire(name, wait_seconds, on_wait=None, first=False):
                 try:
                     LOCK.mkdir()
                     (LOCK / "owner.json").write_text(json.dumps(_record(name)))
-                    return True
                 except FileExistsError:
                     if not _owner_alive(LOCK):
                         # Seen stale twice in a row (POLL_SECONDS apart), so it is not
@@ -281,6 +313,13 @@ def acquire(name, wait_seconds, on_wait=None, first=False):
                     else:
                         stale_seen = False
                         waiting_for = owner()
+                else:
+                    # The lock is ours; the Mac must also have the disk and memory for the job, or the
+                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL).
+                    if _wait_for_resources(name, deadline):
+                        return True
+                    shutil.rmtree(LOCK, ignore_errors=True)
+                    return False
             if waiting_for is not None and not first and (ticket is None or not ticket.exists()):
                 # The caller has to wait: it takes its place at the back of the line.
                 ticket = _take_ticket(name, deadline)
