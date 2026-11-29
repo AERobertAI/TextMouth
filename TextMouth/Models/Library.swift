@@ -1088,12 +1088,6 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         !book.isFeedItem && Self.isPath(book.folderPath, inTreeAt: path)
     }
 
-    mutating func updateWordCounts(bookID: UUID, wordCount: Int, charCount: Int) {
-        guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
-        books[index].totalWordCount = wordCount
-        books[index].totalCharacterCount = charCount
-    }
-
     // MARK: - Query
 
     /// The library's own books in the folder at `path` ("" for the top
