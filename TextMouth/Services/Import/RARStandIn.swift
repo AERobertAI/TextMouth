@@ -222,9 +222,14 @@ enum RARStandIn {
                 state.kept?.lastUsed = Date()
                 return kept.file
             }
-            guard let file, let archive = try? Archive(url: file, accessMode: .read) else { return nil }
-            scheduleExpiry()
-            return archive
+            guard let file else { return nil }
+            do {
+                let archive = try Archive(url: file, accessMode: .read)
+                scheduleExpiry()
+                return archive
+            } catch {
+                return nil
+            }
         }
 
         /// Keeps `file`, the stand-in just made from `source`, in place of the

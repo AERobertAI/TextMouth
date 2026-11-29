@@ -610,7 +610,7 @@ extension LibraryViewModel {
                         )
                     } else {
                         imported = try FileImportService.importFileWithReport(
-                            from: archiveURL, standingInFor: original, toFolder: folderPath, observer: observer)
+                            from: archiveURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer)
                     }
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: url, request: request)

@@ -58,6 +58,9 @@ final class ScriptedRARDecoder: RARDecoder {
         case stall
         /// An error thrown from `fill`.
         case fail(RARError)
+        /// The member's end, said at once even with the window full, as a
+        /// decoder that ends by size may say it.
+        case endAtOnce
     }
 
     /// The scripts of the members still to come, first member first.
@@ -84,7 +87,9 @@ final class ScriptedRARDecoder: RARDecoder {
     }
 
     func fill(_ window: inout RARWindow) throws {
-        while !window.isFull {
+        while true {
+            if next < steps.count, case .endAtOnce = steps[next] { throw RARError.endOfInput }
+            guard !window.isFull else { return }
             guard next < steps.count else { throw RARError.endOfInput }
             switch steps[next] {
             case .literal(let bytes):
@@ -103,6 +108,8 @@ final class ScriptedRARDecoder: RARDecoder {
                 return
             case .fail(let error):
                 throw error
+            case .endAtOnce:
+                throw RARError.endOfInput
             }
             next += 1
         }
@@ -125,7 +132,7 @@ enum RARScript {
                     let source = output.count - distance
                     output.append(output.indices.contains(source) ? output[source] : 0)
                 }
-            case .filter, .stall, .fail:
+            case .filter, .stall, .fail, .endAtOnce:
                 break
             }
         }

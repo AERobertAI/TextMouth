@@ -98,7 +98,7 @@ private struct Blake2s {
         0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A, 0x510E_527F, 0x9B05_688C, 0x1F83_D9AB, 0x5BE0_CD19
     ]
     /// Which message word each step of each round takes (RFC 7693, 2.7).
-    private static let sigma: [[Int]] = [
+    private static let sigmaRows: [[Int]] = [
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
         [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
         [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
@@ -110,6 +110,8 @@ private struct Blake2s {
         [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
         [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0]
     ]
+    /// The same, ten rounds of sixteen as one flat table.
+    private static let sigma: [Int] = Array(sigmaRows.joined())
     /// The block size in bytes.
     static let blockSize = 64
     /// The digest size in bytes.
@@ -122,6 +124,10 @@ private struct Blake2s {
     /// The bytes waiting for a block: the last block is kept back until
     /// `finalize`, which marks it.
     private var buffer: [UInt8] = []
+    /// The message words and the working state of `compress`, kept so that
+    /// no block allocates.
+    private var message = [UInt32](repeating: 0, count: 16)
+    private var work = [UInt32](repeating: 0, count: 16)
     /// Whether this node is the last of its layer of the tree.
     private let isLastNode: Bool
 
@@ -137,13 +143,15 @@ private struct Blake2s {
         state[3] ^= nodeDepth << 16 | UInt32(Self.digestSize) << 24
     }
 
-    /// Adds `bytes`.
+    /// Adds `bytes`, a block's worth at a time.
     mutating func update(_ bytes: ArraySlice<UInt8>) {
-        for byte in bytes {
-            if buffer.count == Self.blockSize {
-                compress(isLastBlock: false)
-            }
-            buffer.append(byte)
+        var rest = bytes
+        while !rest.isEmpty {
+            // A full block is compressed only once more bytes follow it.
+            if buffer.count == Self.blockSize { compress(isLastBlock: false) }
+            let piece = rest.prefix(Self.blockSize - buffer.count)
+            buffer.append(contentsOf: piece)
+            rest = rest.dropFirst(piece.count)
         }
     }
 
@@ -156,43 +164,49 @@ private struct Blake2s {
     /// Compresses the buffered block, padded with zeros, into the state.
     private mutating func compress(isLastBlock: Bool) {
         byteCount &+= UInt64(buffer.count)
-        var message = [UInt32](repeating: 0, count: 16)
+        for index in 0..<16 { message[index] = 0 }
         for (index, byte) in buffer.enumerated() {
             message[index / 4] |= UInt32(byte) << UInt32(8 * (index % 4))
         }
         buffer.removeAll(keepingCapacity: true)
 
-        var work = state + Self.iv
+        for index in 0..<8 {
+            work[index] = state[index]
+            work[index + 8] = Self.iv[index]
+        }
         work[12] ^= UInt32(truncatingIfNeeded: byteCount)
         work[13] ^= UInt32(truncatingIfNeeded: byteCount >> 32)
         if isLastBlock {
             work[14] = ~work[14]
             if isLastNode { work[15] = ~work[15] }
         }
-        /// The mixing function G over four words and two message words.
-        func mix(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ x: UInt32, _ y: UInt32) {
-            work[a] = work[a] &+ work[b] &+ x
-            work[d] = Self.rotated(work[d] ^ work[a], by: 16)
-            work[c] = work[c] &+ work[d]
-            work[b] = Self.rotated(work[b] ^ work[c], by: 12)
-            work[a] = work[a] &+ work[b] &+ y
-            work[d] = Self.rotated(work[d] ^ work[a], by: 8)
-            work[c] = work[c] &+ work[d]
-            work[b] = Self.rotated(work[b] ^ work[c], by: 7)
-        }
-        for round in Self.sigma {
-            mix(0, 4, 8, 12, message[round[0]], message[round[1]])
-            mix(1, 5, 9, 13, message[round[2]], message[round[3]])
-            mix(2, 6, 10, 14, message[round[4]], message[round[5]])
-            mix(3, 7, 11, 15, message[round[6]], message[round[7]])
-            mix(0, 5, 10, 15, message[round[8]], message[round[9]])
-            mix(1, 6, 11, 12, message[round[10]], message[round[11]])
-            mix(2, 7, 8, 13, message[round[12]], message[round[13]])
-            mix(3, 4, 9, 14, message[round[14]], message[round[15]])
+        for round in stride(from: 0, to: Self.sigma.count, by: 16) {
+            /// The message word the round's step `step` takes.
+            func word(_ step: Int) -> UInt32 { message[Self.sigma[round + step]] }
+            Self.mix(&work, 0, 4, 8, 12, word(0), word(1))
+            Self.mix(&work, 1, 5, 9, 13, word(2), word(3))
+            Self.mix(&work, 2, 6, 10, 14, word(4), word(5))
+            Self.mix(&work, 3, 7, 11, 15, word(6), word(7))
+            Self.mix(&work, 0, 5, 10, 15, word(8), word(9))
+            Self.mix(&work, 1, 6, 11, 12, word(10), word(11))
+            Self.mix(&work, 2, 7, 8, 13, word(12), word(13))
+            Self.mix(&work, 3, 4, 9, 14, word(14), word(15))
         }
         for index in 0..<8 {
             state[index] ^= work[index] ^ work[index + 8]
         }
+    }
+
+    /// The mixing function G over four words of `work` and two message words.
+    private static func mix(_ work: inout [UInt32], _ a: Int, _ b: Int, _ c: Int, _ d: Int, _ x: UInt32, _ y: UInt32) {
+        work[a] = work[a] &+ work[b] &+ x
+        work[d] = rotated(work[d] ^ work[a], by: 16)
+        work[c] = work[c] &+ work[d]
+        work[b] = rotated(work[b] ^ work[c], by: 12)
+        work[a] = work[a] &+ work[b] &+ y
+        work[d] = rotated(work[d] ^ work[a], by: 8)
+        work[c] = work[c] &+ work[d]
+        work[b] = rotated(work[b] ^ work[c], by: 7)
     }
 
     /// `word` rotated right by `count` bits.

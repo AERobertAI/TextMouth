@@ -152,10 +152,12 @@ final class RARUnpacker {
 
     /// Asks the decoder for more, after wrapping a full window (rardecode's
     /// `fill`). A decoder that returns without writing would loop for ever,
-    /// so that is damage.
+    /// so that is damage. The wrap comes first even once the decoder has
+    /// said the member ended: a copy cut at the window's end is still the
+    /// member's, and the wrap writes the rest of it.
     private func fillWindow() throws {
-        guard !inputEnded else { return }
         window.wrapIfFull()
+        guard !inputEnded else { return }
         let before = window.unreadCount
         do {
             try decoder.fill(&window)

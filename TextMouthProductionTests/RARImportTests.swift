@@ -312,7 +312,7 @@ final class RARImportTests: XCTestCase {
         defer { standIn.remove() }
         // A book imported from the stand-in records the RAR archive as its source.
         let book = try FileImportService.importFileWithReport(
-            from: try write(Array("A book.\n".utf8), named: "inside.txt"), standingInFor: rar).book
+            from: try write(Array("A book.\n".utf8), named: "inside.txt"), checksum: nil, standingInFor: rar).book
         addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         XCTAssertEqual(book.sourceFilePath, rar.path)
         // A failure names the RAR archive, whichever import met it.
