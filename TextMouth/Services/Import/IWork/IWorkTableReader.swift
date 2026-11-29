@@ -378,7 +378,8 @@ struct IWorkCellFormatter {
     let locale: Locale
     /// The formatters made so far, by what each is for.
     private var numberFormatters: [String: NumberFormatter] = [:]
-    private var dateFormatters: [Bool: DateFormatter] = [:]
+    /// The spreadsheet reader's writer of dates, made at the first date.
+    private var dateFormatter: SheetCellFormatter?
     private var durationFormatter: DateComponentsFormatter?
 
     /// A writer in `locale`.
@@ -431,25 +432,28 @@ struct IWorkCellFormatter {
         return formatter.string(from: value as NSDecimalNumber) ?? "\(value)"
     }
 
-    /// The date `seconds` after the start of 2001, as a long date, with the
-    /// time when it is not midnight. The apps keep a date as the wall
-    /// clock's time, so it is written in no time zone of its own.
+    /// The date `seconds` after the start of 2001, as a long date (the year,
+    /// the month by its name, and the day), with the hour and minute when it
+    /// is not midnight. The apps keep a date as the wall clock's time, so it
+    /// is written in no time zone of its own.
+    ///
+    /// The words are the spreadsheet reader's (`SheetCellFormatter.dateText`),
+    /// so a Numbers date reads as an Excel or OpenDocument one does: in the
+    /// Gregorian calendar whatever the language's own, and with a plain
+    /// space where a locale puts a narrow no-break one before "AM".
     mutating func date(secondsSince2001 seconds: Double) -> String {
         // About 3,000 years either way: anything further is no date.
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
         let hasTime = seconds.truncatingRemainder(dividingBy: 86_400) != 0
-        let formatter: DateFormatter
-        if let made = dateFormatters[hasTime] {
+        let parts = SheetNumberFormat.DateParts(year: true, month: true, day: true, hour: hasTime, minute: hasTime)
+        let formatter: SheetCellFormatter
+        if let made = dateFormatter {
             formatter = made
         } else {
-            formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.timeZone = TimeZone(secondsFromGMT: 0)
-            formatter.dateStyle = .long
-            formatter.timeStyle = hasTime ? .short : .none
-            dateFormatters[hasTime] = formatter
+            formatter = SheetCellFormatter(locale: locale)
+            dateFormatter = formatter
         }
-        return formatter.string(from: Date(timeIntervalSinceReferenceDate: seconds))
+        return formatter.dateText(Date(timeIntervalSinceReferenceDate: seconds), showing: parts)
     }
 
     /// A duration of `seconds`, as Numbers itself shows one ("1h 30m"): the

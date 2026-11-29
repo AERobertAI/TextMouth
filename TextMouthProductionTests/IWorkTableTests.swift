@@ -146,6 +146,28 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertEqual(german.number(Decimal(string: "12.5") ?? 0, format: nil), "12,5")
     }
 
+    /// A Numbers date reads as the spreadsheet reader writes an Excel or
+    /// OpenDocument one: in the Gregorian calendar whatever the language's
+    /// own, with a plain space where the locale puts a narrow no-break one.
+    func testDatesAreWrittenAsTheSpreadsheetReaderWritesThem() {
+        // May 9, 2026, at 8:30 in the morning.
+        let day = 9_259.0 * 86_400
+        let withTime = day + 8.5 * 3_600
+        // A language whose own calendar is the Japanese one still reads 2026.
+        var japaneseCalendar = IWorkCellFormatter(locale: Locale(identifier: "en_US@calendar=japanese"))
+        XCTAssertEqual(japaneseCalendar.date(secondsSince2001: day), "May 9, 2026")
+        var english = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
+        let written = english.date(secondsSince2001: withTime)
+        XCTAssertFalse(written.contains("\u{202F}"), written)
+        // The very words of the spreadsheet reader, with and without a time.
+        let sheets = SheetCellFormatter(locale: Locale(identifier: "en_US"))
+        var parts = SheetNumberFormat.DateParts(year: true, month: true, day: true)
+        XCTAssertEqual(english.date(secondsSince2001: day), sheets.dateText(Date(timeIntervalSinceReferenceDate: day), showing: parts))
+        parts.hour = true
+        parts.minute = true
+        XCTAssertEqual(written, sheets.dateText(Date(timeIntervalSinceReferenceDate: withTime), showing: parts))
+    }
+
     /// A rich text cell reads as its text's words on one line, and a text
     /// cell whose string the list does not hold reads as nothing.
     func testRichTextAndMissingStrings() throws {
