@@ -94,9 +94,10 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
     /// million, which nobody listens to and no iPhone holds in memory; a
     /// sheet with more is read that far and marked `isCutShort`.
     static let maximumCells = 2_000_000
-    /// The most sheets read from one workbook; Excel itself is bounded only
-    /// by memory, and a real workbook has a handful.
-    static let maximumSheets = 1024
+    /// The most sheets read from one workbook: the limit every sheet reader
+    /// writes to. Excel itself is bounded only by memory, and a real
+    /// workbook has a handful.
+    static var maximumSheets: Int { SheetLimits.current.sheets }
     /// The last column of a legacy sheet (IV), counted from 0.
     static let lastColumn = 255
     /// The most shared strings kept. An empty string is 3 bytes in the file

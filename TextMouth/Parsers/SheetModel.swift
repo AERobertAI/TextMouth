@@ -100,9 +100,6 @@ struct SheetMergedRanges: Equatable, Sendable {
     /// each row.
     private var coveredColumns = IndexSet()
 
-    /// Whether no range was added.
-    var isEmpty: Bool { ranges.isEmpty }
-
     /// How many ranges were added.
     var count: Int { ranges.count }
 

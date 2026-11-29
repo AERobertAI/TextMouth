@@ -114,7 +114,7 @@ final class SheetCellFormatter {
             // "%.10G" writes "1.5E+20"; the mantissa's zeros are dropped by %G.
             return localized(String(format: "%.10G", locale: Self.posix, value))
         }
-        if value == value.rounded(), magnitude < Self.largestPicturedNumber {
+        if value == value.rounded() {
             return String(format: "%.0f", locale: Self.posix, value)
         }
         let digits = Self.decimalDigits(of: value, places: nil, significant: 10)
