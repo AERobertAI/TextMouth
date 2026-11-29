@@ -66,6 +66,13 @@ struct SlideParagraph: Equatable {
     var level = 0
     /// Whether it is a list item.
     var list = ListKind.none
+
+    /// Whether paragraphs at `levels` that say nothing of bullets read as a
+    /// list where bullets are the default (a body placeholder): two or more
+    /// of them, or an indented one. Every slide reader asks this.
+    static func looksLikeList(levels: some Collection<Int>) -> Bool {
+        levels.count > 1 || levels.contains { $0 > 0 }
+    }
 }
 
 // MARK: - Limits

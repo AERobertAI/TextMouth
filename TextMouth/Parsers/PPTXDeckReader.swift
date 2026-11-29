@@ -621,15 +621,9 @@ final class PPTXSlideReader: PPTXXMLReader {
             }
         }
         let bulleted = shape.placeholder.map(Self.bulletedPlaceholders.contains) ?? false
-        let text = paragraphs(of: shape, bulletedByDefault: bulleted && looksLikeList(shape.paragraphs))
+        let text = paragraphs(of: shape, bulletedByDefault: bulleted && SlideParagraph.looksLikeList(levels: shape.paragraphs.lazy.map(\.level)))
         // A shape with words is read by them; one without, by its description.
         return text.isEmpty ? picture : text
-    }
-
-    /// Whether paragraphs that say nothing of bullets read as a list where
-    /// bullets are the default: two or more of them, or an indented one.
-    private func looksLikeList(_ paragraphs: [ReadParagraph]) -> Bool {
-        paragraphs.count > 1 || paragraphs.contains { $0.level > 0 }
     }
 
     /// The paragraphs of `shape` as blocks, each a list item as it says

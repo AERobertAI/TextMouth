@@ -76,7 +76,7 @@ enum LegacyPowerPointSlides {
         case .text(let kind, let paragraphs):
             // Where bullets are the default, paragraphs that say nothing of
             // bullets read as a list when they look like one.
-            let looksLikeList = paragraphs.count > 1 || paragraphs.contains { $0.level > 0 }
+            let looksLikeList = SlideParagraph.looksLikeList(levels: paragraphs.lazy.map(\.level))
             return try paragraphs.map { try paragraph($0, bulletedByDefault: kind == .body && looksLikeList, budget: budget) }
         case .table(let rows):
             for row in rows { try row.forEach(budget.spend(text:)) }
