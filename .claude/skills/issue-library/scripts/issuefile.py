@@ -61,7 +61,7 @@ REQUIRED = ("id", "title", "kind", "status", "priority", "platform", "created", 
 LIST_FIELDS = ("related", "docs", "labels")
 
 # The allowed values of the fields that have a fixed set, in the order lists and summaries use.
-KINDS = ("bug", "feature", "format", "follow-up", "test", "tooling", "docs", "question")
+KINDS = ("bug", "feature", "format", "follow-up", "test", "tooling", "docs", "question", "refactor")
 STATUSES = ("in-progress", "blocked", "open", "done", "wontfix", "duplicate")
 PRIORITIES = ("P1", "P2", "P3")
 PLATFORMS = ("mac", "iphone", "both")

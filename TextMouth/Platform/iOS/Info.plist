@@ -893,6 +893,8 @@
 	<string>$(TEXTMOUTH_BUILD_DATE)</string>
 	<key>TextMouthGitCommit</key>
 	<string>$(TEXTMOUTH_GIT_COMMIT)</string>
+	<key>TextMouthVersionSuffix</key>
+	<string>$(TEXTMOUTH_VERSION_SUFFIX)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

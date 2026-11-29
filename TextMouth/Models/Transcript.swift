@@ -106,7 +106,9 @@ struct TranscriptSpeechModel: Codable, Equatable, Sendable {
 
 /// The build of TextMouth that made a transcript (`BuildIdentity`).
 struct TranscriptAppBuild: Codable, Equatable, Sendable {
-    /// The marketing version, such as "1.0".
+    /// The version as TextMouth shows it (`BuildIdentity.version`), such as
+    /// "0.6.0", or "0.6.0A" for a hotfix. Kept for the record; nothing
+    /// compares it.
     var version: String
     /// The build number.
     var build: String
