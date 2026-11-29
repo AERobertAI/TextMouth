@@ -26,3 +26,7 @@ research/RARDECODE-2026-11-26.md: rardecode (BSD 2-clause, Go) is the only optio
 ### 2026-11-28, orchestrator, 1 line
 
 User, Nov 28: wait on RAR for now; when it starts, port rardecode to Swift as planned, combining it with bitplane/rars as a reference for what rardecode lacks (RAR 1.5, BLAKE2sp, the wrong-password signal) and using rars' freely licensed sample archives as the test corpus (not SFXSRC.EXE). Never link the rars crate. Research: research/RARS-2026-11-28.md.
+
+### 2026-11-29, orchestrator, 1 line
+
+User, Nov 29 (question 43): yes, ship UnRAR's licence paragraph rather than drop RAR if a source derives from UnRAR, with a lawyer's read before 0.7.0.
