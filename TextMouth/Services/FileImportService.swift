@@ -1120,16 +1120,12 @@ enum FileImportService {
     ///   cannot be extracted, or a DAISY book referring to a file outside
     ///   its folder. Whatever was staged is removed first, and the source
     ///   file is never touched.
-    /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
-    ///   FMT58): the messages and the book's source name it.
     static func importFileWithReport(
         from sourceURL: URL,
-        standingInFor original: URL? = nil,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
-        try importFileWithReport(from: sourceURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer)
+        try importFileWithReport(from: sourceURL, checksum: nil, toFolder: folderPath, observer: observer)
     }
 
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
