@@ -1572,21 +1572,6 @@ extension LibraryViewModel {
         StorageSettingsWording.moveFailureContext
     }
 
-    /// Rebuild the .TextMouth directory structure, migrate all books,
-    /// adopt orphaned .tmb packages, and extract missing content caches.
-    /// Problems are explained through the library's alerts. Returns the
-    /// task doing the work, which first waits for the storage work under
-    /// way (TODO S04); callers need not wait for it.
-    @discardableResult
-    func rebuildDirectory() -> Task<Void, Never> {
-        Task {
-            presentThroughAlerts(
-                await runDirectoryRebuild(waiting: { _ in }),
-                failureContext: Self.rebuildFailureContext
-            )
-        }
-    }
-
     /// Rebuild Directory, returning its outcome and presenting nothing. It
     /// succeeds with "Done. N books in library.", followed by any legacy
     /// books that could not move into packages, or fails with the reason
@@ -1643,20 +1628,6 @@ extension LibraryViewModel {
             return .success(migration)
         } catch {
             return .failure(error)
-        }
-    }
-
-    /// Rebuild to the default location (~/.TextMouth), moving data there.
-    /// Problems are explained through the library's alerts, and VoiceOver
-    /// hears how a move ended (`presentMove`). Returns the task doing the
-    /// work, which first waits for the storage work under way (TODO S04);
-    /// callers need not wait for it.
-    @discardableResult
-    func rebuildToDefault() -> Task<Void, Never> {
-        Task {
-            let previousRoot = DataDirectoryLocation(TextMouthPaths.root)
-            let run = await runRebuildToDefault(access: .live, waiting: { _ in })
-            presentMove(run, failureContext: Self.resetFailureContext, since: previousRoot)
         }
     }
 
@@ -2415,23 +2386,6 @@ extension LibraryViewModel {
             return nil
         }
         return end
-    }
-
-    // MARK: - Time Estimation
-
-    func totalTimeRemaining(books: [Book], wpm: Double) -> (time: TimeInterval, knownCount: Int, unknownCount: Int) {
-        var total: TimeInterval = 0
-        var known = 0
-        var unknown = 0
-        for book in books {
-            if let remaining = book.estimatedTimeRemaining(wpm: wpm) {
-                total += remaining
-                known += 1
-            } else {
-                unknown += 1
-            }
-        }
-        return (total, known, unknown)
     }
 }
 

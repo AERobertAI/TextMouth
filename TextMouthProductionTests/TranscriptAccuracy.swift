@@ -1,4 +1,5 @@
 import Foundation
+@testable import TextMouth
 
 /// How closely a transcript follows the text that was read aloud (FR05): the
 /// recognizer's words aligned with the known text word by word, the
@@ -34,17 +35,8 @@ enum TranscriptAccuracy {
     /// symbols at either end (`TranscriptEditAlignment.key(of:)`), with every
     /// apostrophe read as a straight one.
     static func key(of word: String) -> String {
-        TranscriptEditAlignment.key(of: foldingApostrophes(word))
+        TranscriptEditAlignment.key(of: word.foldingApostrophes())
     }
-
-    /// `text` with each curly or modifier apostrophe written straight.
-    static func foldingApostrophes(_ text: String) -> String {
-        guard text.contains(where: { curlyApostrophes.contains($0) }) else { return text }
-        return String(text.map { curlyApostrophes.contains($0) ? "'" : $0 })
-    }
-
-    /// The apostrophes books and recognizers write in place of a straight one.
-    private static let curlyApostrophes: Set<Character> = ["\u{2019}", "\u{2018}", "\u{02BC}"]
 
     /// The words of `text`, the known text read aloud, in order: each run of
     /// characters between white space or dashes (`runs(of:)`). A run of
@@ -340,7 +332,7 @@ enum TranscriptAccuracy {
         if !heard.isEmpty, !written.isEmpty, joined(heard) == joined(written) {
             return .hyphenation
         }
-        if !heard.isEmpty, !written.isEmpty, !words.allSatisfy({ smallWords.contains($0.key) }),
+        if !heard.isEmpty, !written.isEmpty, !words.allSatisfy({ TranscriptCleanup.smallWords.contains($0.key) }),
            areSpellingVariants(joined(heard), joined(written)) {
             return .spelling
         }
@@ -350,7 +342,7 @@ enum TranscriptAccuracy {
         if heard.count == 1, written.count == 1, areHomophones(heard[0].key, written[0].key) {
             return .homophone
         }
-        if (heard + written).allSatisfy({ smallWords.contains($0.key) }) {
+        if (heard + written).allSatisfy({ TranscriptCleanup.smallWords.contains($0.key) }) {
             return .smallWords
         }
         return .other
@@ -469,20 +461,6 @@ enum TranscriptAccuracy {
         ["real", "reel"], ["seam", "seem"], ["sight", "site", "cite"], ["soar", "sore"], ["suite", "sweet"],
         ["tea", "tee"], ["than", "then"], ["throne", "thrown"], ["toe", "tow"], ["vary", "very"],
         ["wade", "weighed"], ["warn", "worn"], ["we'd", "weed"], ["we'll", "wheel"], ["yoke", "yolk"],
-    ]
-
-    /// Short, common words: the articles, pronouns, prepositions,
-    /// conjunctions, and auxiliary verbs a recognizer drops, adds, or swaps
-    /// most.
-    static let smallWords: Set<String> = [
-        "a", "an", "the", "and", "or", "but", "nor", "of", "to", "in", "on", "at", "by", "for", "with", "from",
-        "as", "into", "upon", "up", "out", "off", "over", "is", "are", "was", "were", "be", "been", "being",
-        "am", "it", "its", "it's", "he", "she", "they", "we", "you", "i", "me", "him", "her", "them", "us", "my",
-        "his", "their", "our", "your", "this", "that", "these", "those", "there", "here", "so", "not", "no",
-        "do", "did", "does", "had", "has", "have", "will", "would", "shall", "should", "can", "could", "may",
-        "might", "must", "if", "then", "than", "when", "what", "who", "whom", "which", "all", "any", "some",
-        "oh", "o", "ah", "well", "now", "just", "very", "too", "i'm", "i've", "i'll", "i'd", "don't", "didn't",
-        "can't", "won't", "isn't", "wasn't", "that's", "there's", "he's", "she's", "you're", "we're", "they're",
     ]
 
     // MARK: - Words Matched, Written Differently

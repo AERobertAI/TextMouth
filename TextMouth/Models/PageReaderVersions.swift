@@ -207,6 +207,19 @@ enum PageReaderVersions {
             // a comic book archive is a page of the book. Each format has its
             // own case and version.
             return "1.0.0"
+        case .slides:
+            // A slide deck (FMT33, FMT36) has its pages from its first
+            // reading: each slide that is shown is a page, labelled with its
+            // number in the deck (`SlideBookWriter`). Raise this when either
+            // slide reader or the writer changes what a deck's book holds.
+            return "1.0.0"
+        case .iworkKeynote:
+            // A Keynote presentation's pages are its slides, from its first
+            // reading. Pages keeps no pages in its file, and a Numbers
+            // sheet is a heading, so neither format writes any; a Pages
+            // document of iWork '09, read from the PDF it carries, is the
+            // one exception, and is not read again for a version.
+            return "1.0.0"
         default:
             return nil
         }

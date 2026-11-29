@@ -63,6 +63,7 @@ Tests that act as a person does find what tests of the parts miss.
 - `TextMouthiOSTests` is a unit-test bundle hosted in the iPhone app.
   It has 46 tests of its own, and also compiles 189 of the Mac's test files, listed by path under its `sources` in `project.yml`, so that one file serves both bundles: about 2,330 tests in all.
   Neither the Mac's nor the iPhone's tests play, speak, or record anything (`test_run_ios_ui_tests.py` reads every file the target compiles, its own folder and the shared files, and fails if one names an audio framework, a player, or a recorder), so they need no sound variable.
+  Writing speech into memory or a file plays nothing, so a file named in `SPEECH_WRITE_FILES` is read with `SPEECH_WRITE_PATTERN`: speech and buffer types and `AudioEngineService` pass, a player, audio engine or node, audio session, `prepareGraph`, or `SpeechService` does not.
   The check reads names (`SOUND_PATTERN` in `Scripts/agents/ios_ui_tests.py`), so it does not see a call whose name starts with another word, such as `startSpeaking(` or `startPlayback(`.
   A bare `record(` (the feed store's and the log's), `continuation.resume(`, and `resumeIndexWrites(` are not sound.
   Neither is a call on a `…Wording` type (`PhoneReaderWording.playHint(movingBy:)`), which only returns the text a control says; the same name on anything else still counts.
@@ -108,6 +109,28 @@ The reader's round 2 (FR54, FR55):
 - `PhoneReaderControlsTests`: the order, the skips hidden or not, Play's adjustment, and the timer's actions.
 - `PhoneReaderModelTests`: Reset Timer, Cancel Timer, the shake, and focus.
 - `SleepTimerServiceTests` (`endedByItselfAt`), and `PhoneSettingsDefaultsTests` and `PhoneSettingsModelTests` (the three rows).
+
+## Tests of recording and the audio editor
+<!-- id: iphone-recording-editor-tests; keys: FR53, R1, E1, scrollToTheRun, writeSilentWAV, stand-in microphone, RecordingUITests, AudioEditorUITests; src: TextMouthProductionTests/AudioEngineRecordingBackendTests.swift, TextMouthProductionTests/RecordingSystemPauseTests.swift, TextMouthProductionTests/PhoneRecordingEventPolicyTests.swift, TextMouthProductionTests/PhoneAudioEditorTests.swift, TextMouthProductionTests/PhoneAudioEditorHubTests.swift, TextMouthiOSTests/PhoneRecordingTests.swift, TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/AudioEditorUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
+
+Recording and editing audio on the iPhone (FR53, see [Recording and the audio editor on the iPhone](../architecture/platforms-phone-recording-editing.md)):
+- What a take does is tested on the Mac's host with stand-ins for the microphone, which deliver buffers the test made.
+  `AudioEngineRecordingBackendTests` covers the backend and its writer and the free-space floor, `RecordingSystemPauseTests` calls, a lost microphone, and a media-services reset, and `RecordingMarkerTests` markers and chapters.
+  `PhoneRecordingEventPolicyTests`, `PhoneRecordingInputsTests`, and `PhoneRecordingSourceTests` cover the policy, the Microphone list, and the source.
+- `PhoneAudioEditorTests` (the step, VoiceOver's words, the rotors, the buttons) and `PhoneAudioEditorHubTests` (opening, the questions, closing, punch-ins the system interrupts) are the editor's, on the same host.
+- `PhoneRecordingTests` (`TextMouthiOSTests`) tests what only the iPhone compiles of the screen's opening and closing, counting the audio session's holds in place of touching it.
+- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, and an export into a folder the launch names.
+  Neither presses Record, Pause, Resume, Stop, Add Marker, or Punch In, so no microphone opens and iOS's permission question never appears; the editor's tests that move the cursor play half a second and run only where sound is allowed (`requireSound`).
+  `writeSilentWAV(named:seconds:)` makes the audiobook they edit, and removes it as the test ends.
+
+### Scrolling to a run of rows
+<!-- id: scroll-to-the-run; keys: scrollToTheRun, lazy list, swipeUp, momentum, waitUntilStill, elementsInOrder, isHittable; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift, TextMouthiOSUITests/SyncSettingsUITests.swift -->
+
+`scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
+A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
+- It swipes up, at most twenty times, until `first` exists and is hittable, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
+- It waits for the screen to be still (`waitUntilStill`) after each move, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
+- Use it before reading an order across rows in a long list (`BrailleSettingsUITests`, `SyncSettingsUITests`); a bare swipe up there can miss the rows between.
 
 ## In the simulator, sound tests run on GitHub only
 <!-- id: simulator-sound-tests-run-github; keys: UI sound, no audio on the Mac, keyboard clicks, GitHub runner, requireSound; src: TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, project.yml, .github/workflows/tests.yml, TestData/alice.epub -->
@@ -168,12 +191,12 @@ The rule:
   Do not take a clean `make typecheck-mac` or `make typecheck-ios` as a sign that its tests compile.
 
 ## Mac tests the iPhone shares
-<!-- id: mac-tests-iphone-shares; keys: shared test files, fence, os(macOS), census, RunLoopWaiting, typecheck-ios-tests, typecheck-tests-census, unit bundle; src: project.yml, Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/AudioTestFixtures.swift, TextMouthProductionTests/BrailleFileCodeTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/LeadingArticlesSortTests.swift, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/FolderDuplicateRepairTests.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthProductionTests/LanguagePackTests.swift -->
+<!-- id: mac-tests-iphone-shares; keys: shared test files, fence, os(macOS), census, RunLoopWaiting, typecheck-ios-tests, typecheck-tests-census, unit bundle; src: project.yml, Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/AudioTestFixtures.swift, TextMouthProductionTests/BrailleFileCodeTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/LeadingArticlesSortTests.swift, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/FolderDuplicateRepairTests.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthProductionTests/SpeechRenderCompletenessTests.swift, TextMouthProductionTests/RealSpeechTestSupport.swift -->
 
 A Mac test file the iPhone can run is listed by path in the `sources` of `TextMouthiOSTests` in `project.yml`, so one file serves both bundles and the Mac suite compiles and runs the same classes.
 Its helpers are listed beside it (`DOCXTestPackages`, `CollectionTestSupport`, `ImportDecisionTestSupport`, `LibraryIndexTestSupport`, `ImportRefusalTestSupport`, `DamagedFileTestSupport`, and `RunLoopWaiting.swift`).
 `RunLoopWaiting.swift` holds `spinMainRunLoop(for:)` and `eventually(within:_:)`, split out of `AudioTestFixtures`, whose other waits name an `AVPlayerItem` and so cannot be shared.
-A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py` fails on one, and has a break test with a shared file that plays.
+A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py` fails on one, and has a break test with a shared file that plays; [Speech render completeness tests](testing-goldens.md#speech-render-completeness-tests), which only write speech, are shared.
 
 - **A fence** is `#if os(macOS)` around a test the iPhone really differs on, so the Mac still runs it.
   Eight tests are fenced, in `LeadingArticlesSortTests`, `TextEncodingCatalogTests`, `EPUBStructureFailureTests`, `FolderDuplicateRepairTests`, and `PhoneLaunchRequestTests`.
@@ -184,7 +207,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   - `ExportDocumentWalker*Tests`, `ExportDeepChapterWalkerTests`, `BrailleExportWriterTests`, and `BookExportDeliveryTests`, which runs the iPhone's coordinated copy on both;
   - their helpers, `MarkdownMarkerSupport`, `WordsInOrderSupport`, `EPUBRoundTripSupport`, `DeepMarkdown`, and `StackProbe`;
   - `PhoneExportFolderTests`, `PhoneExportMemoryCheckTests`, `PhoneExportOfferTests`, `PhoneExportQuestionTests`, and `PhoneExportSpeechTests` (the spoken audio rows, the bar, the card, the task's mirror, Share…) are shared too;
-  - the speech export's own suites and the session's tests (`SpeechExportDialogTests`) are Mac-only: their fakes make audio buffers, and the iPhone's unit bundle takes no file that names `AVAudio` or `AVSpeech`;
+  - the speech export's own suites and the session's tests (`SpeechExportDialogTests`) are Mac-only: their fakes make audio buffers, and the iPhone's unit bundle takes a file that names `AVAudio` or `AVSpeech` only when it is in `SPEECH_WRITE_FILES` (above);
   - the Mac-only parts of a shared class are fenced with `#if os(macOS)` (the RTF tests' textutil reads, the braille tests' Mac-table halves).
   - Not shared, because they build a library with `makeIntegrationWorld`: `PhoneExportModelTests`, `BookExportServiceTests`, `BookExportConversionTests`, `BookExportConvertToTests`, and `BookExportNestingTests`.
   - The iPhone's own: `PhoneExportSheetTests` (the real sheet hosted over a book, no export run), `PhoneBrailleExportOptionsTests`, and `PhoneExportPeakMemoryTests`.

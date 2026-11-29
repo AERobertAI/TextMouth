@@ -133,16 +133,6 @@ extension AudioOriginalPolicy {
     static func global(in store: UserDefaults) -> AudioOriginalPolicy {
         AudioOriginalPolicy(choice: choicePreference.read(from: store), days: daysPreference.read(from: store))
     }
-
-    /// Saves `policy` as the global policy in `store`. Choosing keep or
-    /// delete leaves the number of days as it was, for when the user
-    /// chooses to delete after some days again.
-    static func saveGlobal(_ policy: AudioOriginalPolicy, in store: UserDefaults) {
-        choicePreference.write(policy.choice, to: store)
-        if case .deleteAfter(let days) = policy {
-            daysPreference.write(days, to: store)
-        }
-    }
 }
 
 // MARK: - A Book's Own Policy

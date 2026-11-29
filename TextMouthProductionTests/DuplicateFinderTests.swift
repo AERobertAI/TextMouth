@@ -291,6 +291,37 @@ final class DuplicateFinderTests: XCTestCase {
         ]
     }
 
+    /// The ISBN cache reads each EPUB once, again only when its row changes
+    /// or it is new, and forgets a book that is gone (B36): until November
+    /// 28, 2026 the sheet read the ISBNs once and matched later books
+    /// against that first read.
+    func testTheISBNCacheFollowsTheLibrary() {
+        var first = makeBook(title: "First", author: "One")
+        first.tmbDirectoryName = "First.tmb"
+        var second = makeBook(title: "Second", author: "Two")
+        second.tmbDirectoryName = "Second.tmb"
+        var unpacked = makeBook(title: "Unpacked", author: "Three")
+        unpacked.tmbDirectoryName = ""
+        var cache = DuplicateISBNCache()
+
+        XCTAssertEqual(cache.booksToRead(in: [first, unpacked]).map(\.id), [first.id])
+        cache.update(keeping: [first, unpacked], read: [first], isbns: [first.id: "978-0"])
+        XCTAssertEqual(cache.booksToRead(in: [first, unpacked]), [], "an unchanged library read again")
+        XCTAssertEqual(cache.isbns, [first.id: "978-0"])
+
+        // A book added while the sheet is open is read; one read without an
+        // ISBN is not read again.
+        XCTAssertEqual(cache.booksToRead(in: [first, second]).map(\.id), [second.id])
+        cache.update(keeping: [first, second], read: [second], isbns: [:])
+        XCTAssertEqual(cache.booksToRead(in: [first, second]), [])
+
+        // A changed row is read again, and a book that is gone is dropped.
+        second.title = "Second, edited"
+        XCTAssertEqual(cache.booksToRead(in: [first, second]).map(\.id), [second.id])
+        cache.update(keeping: [second], read: [second], isbns: [second.id: "978-1"])
+        XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+    }
+
     private func makeBook(
         title: String,
         author: String,

@@ -25,7 +25,7 @@ final class FeedItemIndexListTests: FeedItemIndexTestCase {
 
         XCTAssertEqual(Set(model.displayedBooks(at: Self.allItems).map(\.id)), [unopened.id, opened.id])
         XCTAssertEqual(model.displayedBooks(at: Self.unopened).map(\.id), [unopened.id])
-        XCTAssertEqual(model.library.unopenedBooks().map(\.id), [unopened.id])
+        XCTAssertEqual(model.booksForCategory(.unopened, folderPath: "").map(\.id), [unopened.id])
         XCTAssertEqual(model.displayedBooks(at: Self.allItems, matching: "Lemmings"), [])
         XCTAssertEqual(model.displayedBooks(at: Self.unopened, matching: "Lemmings"), [])
     }

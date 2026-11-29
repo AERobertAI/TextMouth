@@ -75,7 +75,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   LibraryViewModel.completeZIPImport raises the library's alert instead, which waits on screen and which VoiceOver reads, since an announcement made while TextMouth has no window in front is never spoken.
   The alert is titled ImportProgressWording.nothingImportedTitle ("Nothing Imported", set in LibraryViewModel.errorTitle, which goes back to nil, "Error", whenever showError turns false).
   It says nothingImported(from:result:): the duplicates sentence, noNewBooks(in:alreadyInLibrary:), or, for an archive with no book, noBooksFound(in:holding:).
-  After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, Numbers, WordPerfect, Compiled HTML Help, DjVu, XPS, RAR, copy-protected audio).
+  After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, RAR, copy-protected audio).
   The one table also serves FileImportError.unsupportedFormat, so a single refused file reads the same.
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
   A batch with failures or an incomplete book raises the alert under ImportProgressWording.zipAlertTitle(for:addedBooks:), set through presentImportMessage(_:title:), where addedBooks counts the books the library took (completeZIPImport's acceptedBooks, not result.books):

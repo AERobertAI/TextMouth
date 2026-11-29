@@ -22,6 +22,15 @@ enum DocumentByteLimit {
     /// it hands any work to one.
     @TaskLocal static var current: Int64 = standard
 
+    /// `limit` (the limit in force, by default) times `multiple`, or
+    /// `Int64.max` when the product would overflow: the larger limit of a
+    /// reader whose files hold more than their words (a deck's pictures,
+    /// a package's markup).
+    static func scaled(_ limit: Int64 = DocumentByteLimit.current, by multiple: Int64) -> Int64 {
+        let product = limit.multipliedReportingOverflow(by: multiple)
+        return product.overflow ? Int64.max : product.partialValue
+    }
+
     /// Refuses `byteCount` bytes when they pass the limit in force.
     /// - Throws: `DocumentTooLargeError` naming that limit.
     static func check(byteCount: Int64) throws {

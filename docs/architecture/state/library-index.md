@@ -120,7 +120,7 @@ The lists Library windows show: each location's books in its sort, narrowed by a
   Before sorting, a location lists LibraryViewModel.booksForCategory's books:
   - a folder's in Folders, with its feed's items for a feed's folder (feedItems(listedIn:));
   - every book of the library's own in All Items (Library.libraryBooks);
-  - in Unopened every book of its own never opened, from every folder (Library.unopenedBooks(), the books Book.isUnopened names, those whose lastOpened is nil, as a record's BookState.isNew says too);
+  - in Unopened every book of its own never opened, from every folder (LibraryViewModel.booksForCategory(.unopened, folderPath:), the books Book.isUnopened names, those whose lastOpened is nil, as a record's BookState.isNew says too);
   - in Recently Opened the ten rows opened last, books and feed items alike, of each feed's items only the one opened last, which takes one of the ten places (LibraryBookSorter.recent(_:limit:));
   - and at the Reading List the list's books in its order (readingListBooks), which displayedBooks(at:matching:) never sorts, a search narrowing that order.
 

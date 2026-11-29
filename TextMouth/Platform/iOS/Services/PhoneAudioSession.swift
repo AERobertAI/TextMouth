@@ -50,6 +50,23 @@ final class PhoneAudioSession {
     /// then is no refusal of the text (`SpeechService`).
     var isInterrupted: Bool { policy.isInterrupted }
 
+    /// How many parts of the app hold the session for recording: the Record
+    /// screen, from when it opens until it closes (`beginRecordingHold()`).
+    private var recordingHolds = 0
+    /// Whether the session is held for recording: its category is then the
+    /// record-and-play one, no book may start, and nothing lets it go.
+    var isHeldForRecording: Bool { recordingHolds > 0 }
+    /// Hears every event the system sends while the session is held for
+    /// recording, after the reader's own policy: the Record screen's, which
+    /// pauses and keeps its take (`PhoneRecordingEventPolicy`).
+    var recordingEventHandler: (@MainActor (PhoneAudioEvent) -> Void)?
+    /// Hears the same events for the audio editor, whose punch-in holds the
+    /// session as the Record screen does (`PhoneAudioEditorHub.heard(_:)`):
+    /// a punch-in's take the system stops is ended and kept.
+    var punchInEventHandler: (@MainActor (PhoneAudioEvent) -> Void)?
+    /// Sets the record-and-play category; the system's in the app.
+    var recordingSession: any PhoneRecordingSessioning = PhoneSystemRecordingSession()
+
     private init() {}
 
     // MARK: - Launch
@@ -178,7 +195,14 @@ final class PhoneAudioSession {
     ///
     /// Safe at launch: setting a category activates nothing and interrupts no
     /// other app's audio.
+    ///
+    /// While the session is held for recording, the record-and-play category
+    /// is set instead, as after a media reset with the Record screen open.
     func configure() {
+        guard !isHeldForRecording else {
+            setRecordingCategory()
+            return
+        }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
             isConfigured = true
@@ -222,7 +246,10 @@ final class PhoneAudioSession {
     /// call ("!int", `AudioSessionTypes.h:50-52`), the book stays as it was and
     /// Play tries again.
     func audioMayStart() -> Bool {
-        guard activateForPlayback() else {
+        // No book plays into a recording: the Record screen pauses every
+        // book as it opens, and none starts until it has closed, whether
+        // from the lock screen, a headset's button, or a magic tap.
+        guard !isHeldForRecording, activateForPlayback() else {
             PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
             return false
         }
@@ -244,6 +271,12 @@ final class PhoneAudioSession {
     /// activated the session itself is reported to refuse this (thread 759553).
     func deactivateIfIdle() {
         let nowPlaying = NowPlayingService.shared
+        // A take goes on with the screen locked: the recorder lets the
+        // session go itself once the take has ended.
+        guard !isHeldForRecording else {
+            DiagnosticLog.trace(.playback, "audio session kept: held for recording")
+            return
+        }
         guard !aBookPlaysOrWaits() else {
             DiagnosticLog.trace(.playback, "audio session kept: a book plays or waits to")
             return
@@ -287,6 +320,42 @@ final class PhoneAudioSession {
     /// interruption's end leaves the book paused.
     func listenerPaused() {
         policy.listenerPaused()
+    }
+
+    // MARK: - Recording
+
+    /// Holds the session for recording (FR53, phase R1): its category
+    /// becomes record-and-play, which is the only kind that lists the
+    /// microphones (`AVAudioSession.h`: with the playback category "there
+    /// will be no available inputs"). Nothing is activated: the recorder
+    /// activates the session as a take starts. The caller pauses every book
+    /// first, so the category never changes under one that plays, and ends
+    /// the hold with `endRecordingHold()`.
+    func beginRecordingHold() {
+        recordingHolds += 1
+        guard recordingHolds == 1 else { return }
+        setRecordingCategory()
+    }
+
+    /// Ends one hold for recording. With the last, the reader's category is
+    /// set again, so a book plays as it did before.
+    func endRecordingHold() {
+        guard recordingHolds > 0 else { return }
+        recordingHolds -= 1
+        guard recordingHolds == 0 else { return }
+        configure()
+    }
+
+    /// Sets the record-and-play category, logging a failure, which leaves
+    /// the Microphone list empty and Record saying why it cannot start.
+    private func setRecordingCategory() {
+        do {
+            try recordingSession.setRecordingCategory()
+            isConfigured = false
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_CONFIGURED: category=playAndRecord mode=default for recording")
+        } catch {
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_CONFIGURE_FAILED: for recording, \(Self.describe(error))")
+        }
     }
 
     // MARK: - The System's Events
@@ -349,6 +418,10 @@ final class PhoneAudioSession {
             reopenBookAfterMediaServicesReset?()
         }
         carryOut?(response)
+        if isHeldForRecording {
+            recordingEventHandler?(event)
+            punchInEventHandler?(event)
+        }
     }
 
     /// An interruption's notification as an event, or nil when it says

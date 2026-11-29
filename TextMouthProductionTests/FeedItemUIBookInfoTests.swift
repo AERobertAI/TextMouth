@@ -90,6 +90,31 @@ final class FeedItemUIBookInfoTests: XCTestCase {
         ])
     }
 
+    /// Under a Spanish interface every label of an episode's and an
+    /// article's details reads in Spanish: none is its English text (B35).
+    func testTheDetailsLabelsFollowTheInterfaceLanguage() {
+        var episode = Self.episode
+        episode.audioDuration = 3_840
+        episode.lastOpened = Self.opened
+        var article = Self.article
+        article.totalWordCount = 1_240
+        let metadata = AudioMetadata(
+            title: "Ep. 368", artist: "Small Hours Audio", album: "Finish It!", genre: "Podcast", year: "2026",
+            duration: "1:04:00", fileFormat: "MP3"
+        )
+        let english: Set = ["Title", "Artist", "Feed", "Album", "Genre", "Year", "Duration", "Format", "Author", "Added",
+                            "Word count", "Last opened"]
+
+        let labels = InterfaceLanguage.$scopedLanguage.withValue("es") {
+            (FeedItemBookInfoWording.details(of: episode, info: .audio(metadata, isCloudOnly: false), feedTitle: "Finish It!")
+                + FeedItemBookInfoWording.details(of: article, info: .simple, feedTitle: "City Notes")).map(\.label)
+        }
+
+        XCTAssertEqual(labels.count, 16, "a detail was left out: \(labels)")
+        XCTAssertEqual(labels.filter(english.contains), [])
+        XCTAssertEqual(Array(labels.prefix(3)), ["Título", "Artista", "Canal"])
+    }
+
     // MARK: - The Sheets as Drawn
 
     /// No field of a feed item's Book Info takes typing, where the editor of

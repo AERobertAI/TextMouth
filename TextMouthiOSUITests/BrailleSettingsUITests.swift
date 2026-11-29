@@ -13,6 +13,8 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     private static let row = "Braille code"
     /// The default table's words, which are the row's value and the label of its choice until another is chosen.
     private static let defaultTable = "Unified English Braille, contracted (Grade 2), in English"
+    /// The section's last row: the switch that guesses a new book's braille code.
+    private static let guess = "Guess the braille code of new books"
 
     /// Opens Settings from the library and scrolls to the Braille code row, which waits among the later sections.
     private func openSettingsAtTheBrailleRow() throws -> XCUIApplication {
@@ -21,14 +23,11 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         return app
     }
 
-    /// Opens Settings from the library of `app`, and scrolls to the Braille code row.
+    /// Opens Settings from the library of `app`, and scrolls until the section shows whole, from the Braille code row through
+    /// the guess switch: a list stopped as soon as the row could be touched had not yet made the switch (train 1128-2138).
     private func scrollToTheBrailleRow(afterOpeningSettingsIn app: XCUIApplication) throws {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let button = app.buttons[Self.row]
-        for _ in 0..<10 where !(button.exists && button.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(button.exists && button.isHittable, "No \"\(Self.row)\" row in Settings:\n\(app.debugDescription)")
+        try scrollToTheRun(from: app.buttons[Self.row], through: app.switches[Self.guess], in: app)
     }
 
     /// The section reads in order: its heading, the Braille code row with the table in use as its value, the caption, the braille
@@ -36,12 +35,12 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     func testTheBrailleSectionReadsRight() throws {
         let app = try openSettingsAtTheBrailleRow()
         let elements = try elementsInOrder(of: app)
-        assertOrder(["Braille", Self.row, "TextMouth reads braille files you add from now on…", "Braille file characters", "Guess the braille code of new books"], in: elements)
+        assertOrder(["Braille", Self.row, "TextMouth reads braille files you add from now on…", "Braille file characters", Self.guess], in: elements)
         let row = try XCTUnwrap(elements.first { $0.label == Self.row && $0.type == .button }, Self.describe(elements))
         XCTAssertEqual(row.value, Self.defaultTable, "The row says the table in use as its value")
         let characters = try XCTUnwrap(elements.first { $0.label == "Braille file characters" && $0.type == .button }, Self.describe(elements))
         XCTAssertFalse((characters.value ?? "").isEmpty, "The braille file characters row has no value")
-        XCTAssertTrue(elements.contains { $0.label == "Guess the braille code of new books" }, Self.describe(elements))
+        XCTAssertTrue(elements.contains { $0.label == Self.guess }, Self.describe(elements))
         keepScreenshot(of: app, named: "Settings, Braille")
     }
 

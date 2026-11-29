@@ -402,6 +402,9 @@ final class SpeechBufferDelivery {
     /// synthesizer's segments, while no buffer with audio has come since;
     /// nil otherwise.
     private var segmentEndedAt: TimeInterval?
+    /// How many empty buffers, each the end of one of the synthesizer's
+    /// segments, came before the write ended.
+    private var segmentEnds = 0
 
     /// The quiet after a segment's end, in seconds, after which a write
     /// counts as finished although its synthesizer never said so
@@ -429,6 +432,14 @@ final class SpeechBufferDelivery {
         lock.withLock { keptFailure }
     }
 
+    /// How many of the synthesizer's segments had ended, each with an empty
+    /// buffer, before the write ended: one on macOS 26 and before, where a
+    /// write sends one empty buffer at its end, and one about every sentence
+    /// on macOS 27 (B31).
+    var segmentEndCount: Int {
+        lock.withLock { segmentEnds }
+    }
+
     /// On the synthesizer's delivering thread: hand `buffer` on, unless the
     /// write has ended. A zero-length buffer ends one of the synthesizer's
     /// segments, not the write: it is not handed on, and only its time is
@@ -441,6 +452,7 @@ final class SpeechBufferDelivery {
             guard !hasEnded else { return }
             guard pcm.frameLength > 0 else {
                 segmentEndedAt = clock.now()
+                segmentEnds += 1
                 return
             }
             do {

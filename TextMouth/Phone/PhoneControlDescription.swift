@@ -29,6 +29,9 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
     case resetSleepTimer
     /// The running sleep timer's Cancel Timer, the Mac's (FR55).
     case cancelSleepTimer
+    /// One of the audio editor's commands, on its time display (FR53, phase
+    /// E1), under the title its button has now: "Undo Cut 2.5 Seconds".
+    case editor(ShortcutAction, title: String)
 
     /// The action's name, as VoiceOver reads it: the Mac's command names.
     @MainActor
@@ -38,6 +41,7 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
         case .copyReadingPosition: return ShortcutAction.copyReadingPosition.title
         case .resetSleepTimer: return PhoneSleepTimerVocabulary.resetTimer
         case .cancelSleepTimer: return PhoneSleepTimerVocabulary.cancelTimer
+        case .editor(_, let title): return title
         }
     }
 }

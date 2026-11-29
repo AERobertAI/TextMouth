@@ -101,7 +101,7 @@ struct AudioEditorFilterSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 480)
+        .audioEditorSheetFrame(minWidth: 480)
         .onDisappear {
             // Closing the sheet stops a preview, and the edited audio comes
             // back.

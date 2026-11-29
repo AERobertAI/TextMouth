@@ -648,6 +648,23 @@ final class ReadingStatsServiceTests: XCTestCase {
         XCTAssertEqual(service.booksFinishedThisYear(at: sameDayLastYear), 1)
     }
 
+    /// The year of a finish is the user's calendar's, in its time zone now,
+    /// not the cached `Calendar.current`'s (B34): at UTC+14 a book finished
+    /// at 10:30 UTC on December 31 was finished on New Year's Day, which
+    /// every zone from UTC-12 to UTC+13 still counts as the year before.
+    @MainActor
+    func testBooksFinishedThisYearReadsTheUsersCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        let service = makeService(userCalendar: { calendar })
+        let finished = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T10:30:00Z"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-01T12:00:00Z"))
+        service.stats.finishedBooks = [FinishedBookEntry(bookID: UUID().uuidString, title: "At the date line", dateFinished: finished, kind: .text)]
+
+        XCTAssertEqual(service.booksFinishedThisYear(at: now), 1)
+        XCTAssertEqual(service.booksFinishedThisYearByKind(at: now).textBooks, 1)
+    }
+
     // MARK: - Books Finished by Kind
 
     /// A finished book is saved with the kind the library tells as it
@@ -715,19 +732,23 @@ final class ReadingStatsServiceTests: XCTestCase {
     // MARK: - Helpers
 
     /// A service over this test's file, checkpointing every
-    /// `checkpointInterval`, reading the awake clock `awakeClock`, and
-    /// hearing the Mac go to sleep and wake on `workspace`: the system's
-    /// clock and the shared workspace's center unless a test gives its own.
+    /// `checkpointInterval`, reading the awake clock `awakeClock`, hearing
+    /// the Mac go to sleep and wake on `workspace`, and reading the user's
+    /// calendar from `userCalendar`: the system's clock, the shared
+    /// workspace's center, and the system's calendar unless a test gives its
+    /// own.
     /// Its timer stops when the test ends.
     @MainActor
     private func makeService(
         checkpointInterval: TimeInterval = ReadingStatsService.defaultCheckpointInterval,
         awakeClock: @escaping () -> TimeInterval = ReadingStatsService.systemAwakeTime,
-        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter
+        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        userCalendar: @escaping () -> Calendar = ReadingStatsService.systemCalendar
     ) -> ReadingStatsService {
         let service = ReadingStatsService(
             fileURL: fileURL,
             checkpointInterval: checkpointInterval,
+            userCalendar: userCalendar,
             awakeClock: awakeClock,
             workspaceNotifications: workspace
         )

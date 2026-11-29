@@ -13,6 +13,7 @@ Each part below is a page of its own under docs/architecture, so an agent can re
   - [The iPhone interface: announcements, text, sheets, and search](docs/architecture/platforms-phone-interface.md)
   - [The iPhone reader's controls: Book Actions, the timer, and the skips](docs/architecture/platforms-phone-reader.md)
   - [Feeds on the iPhone: rows, the hub, and focus](docs/architecture/platforms-phone-feeds.md)
+  - [Recording and the audio editor on the iPhone](docs/architecture/platforms-phone-recording-editing.md)
 - [Launch](docs/architecture/launch.md)
 
 ## Who owns each kind of state
@@ -57,6 +58,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Documents textutil reads](docs/architecture/state/imports-textutil.md): web archives, SSML, and DTBooks.
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
+  - [Slides, sheets, and iWork](docs/architecture/state/imports-slides-sheets.md): the slide, sheet, compound-file, and iWork readers.
   - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
   - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.

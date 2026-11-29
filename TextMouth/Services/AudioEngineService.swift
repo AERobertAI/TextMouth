@@ -1061,6 +1061,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // test hands it something else. Chosen here, on the main thread,
         // where the hook is set; applied on the render queue, off it.
         let spokenText = _spokenTextForTesting ?? { text, guarding in guarding.apply(to: text) }
+        // Whom to tell how each write ended, read here for the same reason.
+        let reportWrite = _writeEndedForTesting
         isRendering = true
         wordFrameMap = []
         renderedAudio = nil
@@ -1088,6 +1090,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
             let ticket = RenderTicket()
 
             var written = self.write(spokenText(text, .markup), voice: request.voice, for: ticket, asRetry: false)
+            reportWrite?(written.report)
             // A cancel that was not this engine's own is the speech engine's
             // refusal of the text: once more with every bracket silent.
             if written.wasRefused {
@@ -1098,6 +1101,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
                     in: .speechTransitions
                 )
                 written = self.write(spokenText(text, .everyBracket), voice: request.voice, for: ticket, asRetry: true)
+                reportWrite?(written.report)
                 if written.wasRefused {
                     // Nothing is installed, and speech, which began
                     // directly, goes on directly, with the text guarded.
@@ -1183,19 +1187,71 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// How the wait for one write of a render ended (`waitForWrite`).
+    enum WriteWaitEnd: Equatable, Sendable {
+        /// The synthesizer said the write was over: its finish, or its
+        /// cancel (`RenderWriteReport.synthesizerCancelled` tells which).
+        case signalled
+        /// Nothing followed a segment's end for
+        /// `SpeechBufferDelivery.quietAfterSegmentEnd` seconds: the fallback
+        /// for a synthesizer that never reports its finish.
+        case quietAfterSegmentEnd
+        /// The engine let go of the render, by cancelling it or beginning
+        /// another.
+        case letGo
+        /// The write's time limit (`renderWriteLimit`) passed.
+        case timedOut
+
+        /// Whether the synthesizer had delivered its last piece: it said
+        /// so, or its quiet after a segment's end says so.
+        var deliveredItsLastPiece: Bool { self == .signalled || self == .quietAfterSegmentEnd }
+    }
+
+    /// How one write of a render ended, for the debug log's fallback line
+    /// and for tests (`_writeEndedForTesting`): counts and times alone,
+    /// never the text.
+    struct RenderWriteReport: Equatable, Sendable {
+        /// How the wait for the write ended.
+        let waitEnd: WriteWaitEnd
+        /// Whether the synthesizer cancelled the utterance.
+        let synthesizerCancelled: Bool
+        /// The frames of audio the write delivered.
+        let frames: Int
+        /// The segments the synthesizer ended with an empty buffer.
+        let segmentEnds: Int
+        /// The seconds from the write's start to the end of its wait.
+        let seconds: TimeInterval
+
+        /// Whether the synthesizer's finish (`didFinish`) ended the write,
+        /// rather than a cancel, the quiet fallback, a let-go, or the limit.
+        var endedAtFinish: Bool { waitEnd == .signalled && !synthesizerCancelled }
+
+        /// The report of a retry not written (`RenderWrite.notWritten`).
+        static let notWritten = RenderWriteReport(
+            waitEnd: .letGo,
+            synthesizerCancelled: false,
+            frames: 0,
+            segmentEnds: 0,
+            seconds: 0
+        )
+    }
+
     /// What one write of a render's text came to.
     private struct RenderWrite {
         /// The audio the synthesizer delivered: all of the speech only when
         /// the write is complete (`isComplete`).
         let builder: RenderedSpeechAudio.Builder
-        /// Whether the synthesizer delivered its last piece within the time
-        /// limit.
-        let deliveredItsLastPiece: Bool
+        /// How the write ended.
+        let report: RenderWriteReport
         /// Whether the engine let go of the render meanwhile, by cancelling
         /// it or beginning another.
         let wasLetGo: Bool
+
+        /// Whether the synthesizer delivered its last piece within the time
+        /// limit.
+        var deliveredItsLastPiece: Bool { report.waitEnd.deliveredItsLastPiece }
         /// Whether the synthesizer cancelled the utterance.
-        let synthesizerCancelled: Bool
+        var synthesizerCancelled: Bool { report.synthesizerCancelled }
 
         /// Whether the synthesizer cancelled the utterance on its own while
         /// the engine still held the render: the speech engine refused the
@@ -1209,12 +1265,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// A retry not written because the engine had let go of its render
         /// already.
         static var notWritten: RenderWrite {
-            RenderWrite(
-                builder: RenderedSpeechAudio.Builder(),
-                deliveredItsLastPiece: false,
-                wasLetGo: true,
-                synthesizerCancelled: false
-            )
+            RenderWrite(builder: RenderedSpeechAudio.Builder(), report: .notWritten, wasLetGo: true)
         }
     }
 
@@ -1259,6 +1310,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // empty buffer ends only one of its segments, about a sentence
         // (`SpeechWriteRelay`). A cancel wakes the wait too.
         let cancelled = OSAllocatedUnfairLock(initialState: false)
+        let startedAt = DispatchTime.now()
         writer.start(
             utterance,
             onBuffer: { buffer in delivery.deliver(buffer) },
@@ -1274,7 +1326,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // the buffers go on to the utterance's end), so neither a cancel nor
         // a finish would come before the whole chapter was written, and the
         // render coordinator's queue would hold the next render meanwhile.
-        let delivered = Self.waitForWrite(
+        let waitEnd = Self.waitForWrite(
             waking: semaphore,
             delivery: delivery,
             limit: Self.renderWriteLimit,
@@ -1287,12 +1339,29 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // would never come.
         withExtendedLifetime(writer) {}
 
+        let report = RenderWriteReport(
+            waitEnd: waitEnd,
+            synthesizerCancelled: cancelled.withLock { $0 },
+            frames: builder.frameCount,
+            segmentEnds: delivery.segmentEndCount,
+            seconds: Double(DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds) / 1_000_000_000
+        )
+        if waitEnd == .quietAfterSegmentEnd {
+            // A synthesizer that never says it finished costs each render
+            // the quiet's seconds: worth knowing on any system that does so.
+            DiagnosticLog.event(
+                .playback,
+                "RENDER_QUIET_END: no finish from the synthesizer; the write ended \(Int(SpeechBufferDelivery.quietAfterSegmentEnd)) s "
+                    + "after its last segment's end, \(report.frames) frames, \(report.segmentEnds) segment ends, "
+                    + "\(String(format: "%.1f", report.seconds)) s in all",
+                in: .speechTransitions
+            )
+        }
         return RenderWrite(
             builder: builder,
-            deliveredItsLastPiece: delivered,
+            report: report,
             // Whether this render was let go of while the write was waited for.
-            wasLetGo: hasLetGo(of: ticket),
-            synthesizerCancelled: cancelled.withLock { $0 }
+            wasLetGo: hasLetGo(of: ticket)
         )
     }
 
@@ -1312,13 +1381,14 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// and at whether the engine let go of the render, in seconds.
     private static let renderWaitSlice: TimeInterval = 0.25
 
-    /// On the render queue: wait for a write's end, and say whether the
-    /// synthesizer delivered its last piece: `semaphore` signalled (the
-    /// synthesizer's finish or cancel), or `quietAfterSegmentEnd` seconds
-    /// with nothing after a segment's end, the fallback for a synthesizer
-    /// that never reports its finish. False after `limit` seconds, and
-    /// within a slice of `isLetGo` turning true: the synthesizer goes on
-    /// writing a render it was told to stop, so only this ends its wait.
+    /// On the render queue: wait for a write's end, and say how it ended:
+    /// `semaphore` signalled (the synthesizer's finish or cancel), or
+    /// `quietAfterSegmentEnd` seconds with nothing after a segment's end,
+    /// the fallback for a synthesizer that never reports its finish; either
+    /// means the synthesizer delivered its last piece. It ends `timedOut`
+    /// after `limit` seconds, and `letGo` within a slice of `isLetGo`
+    /// turning true: the synthesizer goes on writing a render it was told
+    /// to stop, so only this ends its wait.
     ///
     /// - Parameters:
     ///   - semaphore: Signalled at the synthesizer's finish and its cancel.
@@ -1328,22 +1398,21 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     ///   - quietAfterSegmentEnd: The quiet after a segment's end that counts
     ///     as the write's end, in seconds.
     ///   - isLetGo: Whether the engine has let go of the render.
-    /// - Returns: Whether the write ended within `limit`, its engine still
-    ///   holding it.
+    /// - Returns: How the wait ended.
     static func waitForWrite(
         waking semaphore: DispatchSemaphore,
         delivery: SpeechBufferDelivery,
         limit: TimeInterval,
         quietAfterSegmentEnd: TimeInterval,
         isLetGo: () -> Bool
-    ) -> Bool {
+    ) -> WriteWaitEnd {
         let deadline = DispatchTime.now() + limit
         while semaphore.wait(timeout: min(deadline, .now() + renderWaitSlice)) == .timedOut {
-            if isLetGo() { return false }
-            if delivery.endIfQuietAfterSegmentEnd(limit: quietAfterSegmentEnd) { return true }
-            if DispatchTime.now() >= deadline { return false }
+            if isLetGo() { return .letGo }
+            if delivery.endIfQuietAfterSegmentEnd(limit: quietAfterSegmentEnd) { return .quietAfterSegmentEnd }
+            if DispatchTime.now() >= deadline { return .timedOut }
         }
-        return true
+        return .signalled
     }
 
     /// The map from offsets into a text `charCount` UTF-16 units long to
@@ -2100,6 +2169,13 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// guarded retry, and see what the render does; nil, as in the app,
     /// guards the text.
     var _spokenTextForTesting: (@Sendable (String, RenderGuard) -> String)?
+
+    /// Called on the render queue with how each write of a render ended,
+    /// the strictly guarded retry's too, so that a test of a real voice can
+    /// tell a write the synthesizer's finish ended from one the quiet
+    /// fallback ended, and time it; nil, as in the app, tells no one. Read
+    /// as a render begins, on the main thread, where it is set.
+    var _writeEndedForTesting: (@Sendable (RenderWriteReport) -> Void)?
 
     /// Called with this engine, on the player node's own thread, each time
     /// the node reports a scheduled segment played back, just before the

@@ -598,6 +598,16 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(AudioEditWording.actionName(.setChapter(at: 3, title: "One")), "Set Chapter Marker")
     }
 
+    /// An edit's name follows the interface language, not the system's: in
+    /// Spanish a title keeps its ordinary case (B32), whatever `Locale.current`
+    /// says. A scope formats with the United States as the region, so the
+    /// decimal point is "." (es_US).
+    func testActionNamesFollowTheInterfaceLanguage() {
+        InterfaceLanguage.$scopedLanguage.withValue("es") {
+            XCTAssertEqual(AudioEditWording.actionName(.cut(AudioTimeRange(start: 1, end: 3.5))), "Cortar 2.5 segundos")
+        }
+    }
+
     // MARK: - Helpers
 
     /// A book's package in a folder of this test's own, removed when the test

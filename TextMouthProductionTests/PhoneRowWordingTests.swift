@@ -93,7 +93,7 @@ final class PhoneRowWordingTests: XCTestCase {
         XCTAssertEqual(PhoneRowWording.sortHint, "Chooses the order of the books.")
         XCTAssertEqual(
             PhoneRowWording.addToLibraryHint,
-            "Opens options to open a book, import a folder, or add a feed."
+            "Opens options to open a book, import a folder, record audio, or add a feed."
         )
     }
 
