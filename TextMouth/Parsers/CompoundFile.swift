@@ -104,6 +104,11 @@ struct OLEBytes: Sendable {
 /// - a chain is followed only as far as the stream's declared size needs,
 ///   and a sector reached twice is a loop, which ends the read;
 /// - a stream's declared size is held to the size of the file;
+/// - a file may end inside its last sector (some programs write no more than
+///   the last stream's last byte): that sector is read as far as it goes,
+///   with zeros after, when it holds a stream's data, and is damage when it
+///   holds a table the structure depends on (the FAT, the DIFAT, the mini
+///   FAT, the directory);
 /// - the DIFAT chain and the directory's tree are walked with a set of what
 ///   was seen, and the tree with a stack of its own, so a loop in either
 ///   ends the read.
@@ -151,7 +156,8 @@ struct CompoundFile: Sendable {
 
     private let bytes: OLEBytes
     private let sectorSize: Int
-    /// How many sectors the file holds after its header.
+    /// How many sectors the file holds after its header, a last one that
+    /// the file ends inside counted with the whole ones.
     private let sectorCount: Int
     /// The FAT: for each sector, the next sector of its chain.
     private let fat: [Int]
@@ -191,7 +197,7 @@ struct CompoundFile: Sendable {
         self.sectorSize = sectorSize
         // The header fills the first sector; a version 4 file's is 4096 bytes.
         guard bytes.count >= sectorSize else { throw OLEDamage(reason: "the file ends inside its header") }
-        let sectorCount = (bytes.count - sectorSize) / sectorSize
+        let sectorCount = (bytes.count - 1) / sectorSize
         self.sectorCount = sectorCount
 
         // The FAT.
@@ -288,7 +294,12 @@ struct CompoundFile: Sendable {
         var result: [UInt8] = []
         result.reserveCapacity(needed * sectorSize)
         for sector in chain {
-            result += try bytes.slice(offset: (sector + 1) * sectorSize, length: sectorSize)
+            // Every sector is whole but, in some files, the file's last one:
+            // what it lacks reads as zeros.
+            let offset = (sector + 1) * sectorSize
+            let held = min(sectorSize, bytes.count - offset)
+            result += try bytes.slice(offset: offset, length: held)
+            if held < sectorSize { result += [UInt8](repeating: 0, count: sectorSize - held) }
         }
         return Array(result.prefix(size))
     }

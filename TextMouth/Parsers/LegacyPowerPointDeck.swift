@@ -1,0 +1,460 @@
+import Foundation
+
+// MARK: - The Presentation's Values
+
+/// What a legacy PowerPoint presentation (.ppt, .pps, .pot: PowerPoint 97
+/// to 2003) holds that a listener can hear: its slides in the order of the
+/// show, each with its title, its text boxes, tables, and described
+/// pictures in the author's order, and its speaker notes.
+/// `LegacyPowerPointDeck.read(_:)` fills it from the file's bytes; the slide
+/// reader shared with .pptx turns it into the book.
+struct LegacyPowerPointDeck: Equatable, Sendable {
+
+    /// What a text is on its slide.
+    enum TextKind: Equatable, Sendable {
+        /// The slide's title.
+        case title
+        /// A body placeholder: the slide's outline, whose paragraphs have
+        /// bullets unless they say otherwise.
+        case body
+        /// A centred body placeholder: a title slide's subtitle, without bullets.
+        case centerBody
+        /// The notes page's notes.
+        case notes
+        /// A text box or a shape with words in it.
+        case other
+    }
+
+    /// One paragraph that holds words.
+    struct Paragraph: Equatable, Sendable {
+        /// The words, with single spaces.
+        var text: String
+        /// The indent level, 0 to 4.
+        var level = 0
+        /// Whether the paragraph has a bullet, when the file says so on the
+        /// slide itself; nil when it follows the master's style.
+        var hasBullet: Bool?
+    }
+
+    /// One thing on a slide, in the author's order.
+    enum Element: Equatable, Sendable {
+        /// A text box's or a placeholder's paragraphs.
+        case text(kind: TextKind, paragraphs: [Paragraph])
+        /// A table: its rows from the top, each row's cells from the left.
+        case table(rows: [[String]])
+        /// The description (the alternative text) of a picture or of any
+        /// other shape that holds no words of its own.
+        case picture(description: String)
+    }
+
+    /// One slide.
+    struct Slide: Equatable, Sendable {
+        /// The slide's place in the show, counted from 1 with the hidden
+        /// slides among them, as the .pptx reader counts.
+        var number: Int
+        /// Whether the slide is hidden in the show.
+        var isHidden = false
+        /// The title placeholder's words, or nil for a slide without them.
+        var title: String?
+        /// Everything else on the slide, in order.
+        var elements: [Element] = []
+        /// The speaker notes.
+        var notes: [Paragraph] = []
+    }
+
+    /// The slides, in the order of the show.
+    var slides: [Slide] = []
+
+    // MARK: Limits
+
+    /// How deep groups of shapes are followed.
+    static let maximumGroupDepth = 32
+}
+
+// MARK: - Reading
+
+extension LegacyPowerPointDeck {
+
+    /// The presentation in the compound file `data`.
+    ///
+    /// The steps, from [MS-PPT] 2.1.1 and 2.1.2:
+    /// 1. open the compound file and take its `PowerPoint Document` stream,
+    ///    and its `Current User` stream, which names the newest edit;
+    /// 2. follow the edits to the persist directory (`PPTPersistDirectory`),
+    ///    which says where the document record and each slide are;
+    /// 3. read the document record's slide list: one entry for each slide,
+    ///    in the order of the show, followed by the texts of its title and
+    ///    body placeholders;
+    /// 4. read each slide's own record: whether it is hidden, its notes
+    ///    page, and its drawing, whose shapes in order hold a text box of
+    ///    their own or point into the slide list's texts.
+    ///
+    /// - Parameter checkCancellation: asked at the start and before each
+    ///   slide; it throws to stop the reading.
+    /// - Throws: `PasswordProtectedDocument` for an encrypted presentation,
+    ///   `OLEDamage` for a file that is not a readable one, and
+    ///   `SlideDeckError.tooManySlides` for one with more slides than any
+    ///   slide reader takes (`SlideDeckLimits.maximumSlides`); what
+    ///   `checkCancellation` throws.
+    static func read(
+        _ data: Data, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+    ) throws -> LegacyPowerPointDeck {
+        try checkCancellation()
+        let file = try CompoundFile(data)
+        guard let streamData = try file.stream(named: "PowerPoint Document") else { // l10n: no (a stream's name in the file)
+            throw OLEDamage(reason: "the file has no PowerPoint Document stream")
+        }
+        let stream = PPTRecordStream(bytes: OLEBytes(streamData))
+        let currentUser = try file.stream(named: "Current User").map { OLEBytes($0) } // l10n: no (a stream's name in the file)
+        let directory = try PPTPersistDirectory.read(from: stream, currentUser: currentUser)
+        guard let documentOffset = directory.offsets[directory.documentIdentifier],
+              let document = stream.record(at: documentOffset, ofType: PPTRecordType.document) else {
+            throw OLEDamage(reason: "the presentation has no document record")
+        }
+        let reader = LegacyPowerPointReader(stream: stream, directory: directory)
+        return try reader.deck(of: document, checkCancellation: checkCancellation)
+    }
+}
+
+// MARK: - The Reader
+
+/// Reads a presentation's document record and slides into a
+/// `LegacyPowerPointDeck`. The stream is untrusted: every record is held to
+/// its container, groups are followed to a fixed depth, and each slide's
+/// record and each of the slide list's texts is read once, so what is read
+/// is never more than the file holds.
+private struct LegacyPowerPointReader {
+    let stream: PPTRecordStream
+    let directory: PPTPersistDirectory
+
+    /// One entry of a slide list: a slide or a notes page.
+    private struct ListEntry {
+        /// The persist identifier of the slide's own record.
+        let persistIdentifier: Int
+        /// The slide's identifier, which a slide names its notes page by.
+        let slideIdentifier: Int
+        /// The texts that follow the entry: the slide's placeholders' texts.
+        var textRecords: [PPTRecord] = []
+    }
+
+    /// The instances of the document's slide lists ([MS-PPT] 2.4.14.3).
+    private static let slidesInstance = 0
+    private static let notesInstance = 2
+
+    /// The whole presentation, from its document record.
+    func deck(of document: PPTRecord, checkCancellation: () throws -> Void) throws -> LegacyPowerPointDeck {
+        let children = stream.records(in: document.dataRange)
+        let slideEntries = entries(ofListWithInstance: Self.slidesInstance, in: children)
+        let notesEntries = entries(ofListWithInstance: Self.notesInstance, in: children)
+
+        var deck = LegacyPowerPointDeck()
+        // A slide's record is read once, however many entries name it.
+        var offsetsRead: Set<Int> = []
+        var notesOffsetsRead: Set<Int> = []
+        guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
+        for (position, entry) in slideEntries.enumerated() {
+            try checkCancellation()
+            var slide = LegacyPowerPointDeck.Slide(number: position + 1)
+            let listTexts = PPTTextRecords.texts(in: entry.textRecords, of: stream)
+            if let offset = directory.offsets[entry.persistIdentifier], offsetsRead.insert(offset).inserted,
+               let record = stream.record(at: offset, ofType: PPTRecordType.slide) {
+                read(record, listTexts: listTexts, notesEntries: notesEntries, notesOffsetsRead: &notesOffsetsRead, into: &slide)
+            } else {
+                // No slide record: the list's own texts are all there is.
+                slide.elements = listTexts.compactMap { element(of: $0) }
+            }
+            Self.liftTitle(of: &slide)
+            deck.slides.append(slide)
+        }
+        return deck
+    }
+
+    /// The entries of the document's slide list with instance `instance`:
+    /// each SlidePersistAtom, with the text records up to the next one.
+    private func entries(ofListWithInstance instance: Int, in documentChildren: [PPTRecord]) -> [ListEntry] {
+        var entries: [ListEntry] = []
+        for list in documentChildren where list.type == PPTRecordType.slideListWithText && list.instance == instance {
+            for record in stream.records(in: list.dataRange) {
+                if record.type == PPTRecordType.slidePersistAtom {
+                    // The atom: the persist identifier, flags, a count of
+                    // texts, and the slide's identifier.
+                    guard record.length >= 16, let persist = try? stream.bytes.u32(record.dataOffset),
+                          let identifier = try? stream.bytes.u32(record.dataOffset + 12) else { continue }
+                    entries.append(ListEntry(persistIdentifier: persist, slideIdentifier: identifier))
+                } else if !entries.isEmpty {
+                    entries[entries.count - 1].textRecords.append(record)
+                }
+            }
+        }
+        return entries
+    }
+
+    // MARK: A Slide
+
+    /// Reads a slide's own record into `slide`: whether it is hidden, its
+    /// shapes, and the notes of its notes page. `notesOffsetsRead` holds the
+    /// notes pages already read: a page is one slide's, and is read once.
+    private func read(
+        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [ListEntry], notesOffsetsRead: inout Set<Int>,
+        into slide: inout LegacyPowerPointDeck.Slide
+    ) {
+        var shapes = PPTShapeReader(stream: stream, listTexts: listTexts)
+        for child in stream.records(in: record.dataRange) {
+            switch child.type {
+            case PPTRecordType.slideShowSlideInfoAtom where child.length >= 12:
+                // Bit 2 of the flags after the timing and the effect: hidden.
+                if let flags = try? stream.bytes.u16(child.dataOffset + 10) { slide.isHidden = flags & 0x0004 != 0 }
+            case PPTRecordType.slideAtom where child.length >= 20:
+                // After the layout (12 bytes) and the master: the notes page's identifier.
+                if let notesIdentifier = try? stream.bytes.u32(child.dataOffset + 16), notesIdentifier != 0 {
+                    slide.notes = notes(withIdentifier: notesIdentifier, in: notesEntries, offsetsRead: &notesOffsetsRead)
+                }
+            case PPTRecordType.drawing:
+                slide.elements += shapes.elements(inDrawing: child)
+            default:
+                break
+            }
+        }
+    }
+
+    /// The notes of the notes page whose identifier is `identifier`: the
+    /// paragraphs of its notes texts. The page's picture of the slide and
+    /// its page number are not notes.
+    private func notes(
+        withIdentifier identifier: Int, in notesEntries: [ListEntry], offsetsRead: inout Set<Int>
+    ) -> [LegacyPowerPointDeck.Paragraph] {
+        guard let entry = notesEntries.first(where: { $0.slideIdentifier == identifier }),
+              let offset = directory.offsets[entry.persistIdentifier], offsetsRead.insert(offset).inserted,
+              let record = stream.record(at: offset, ofType: PPTRecordType.notes) else { return [] }
+        var shapes = PPTShapeReader(stream: stream, listTexts: PPTTextRecords.texts(in: entry.textRecords, of: stream))
+        var paragraphs: [LegacyPowerPointDeck.Paragraph] = []
+        for child in stream.records(in: record.dataRange) where child.type == PPTRecordType.drawing {
+            for case .text(kind: .notes, paragraphs: let found) in shapes.elements(inDrawing: child) { paragraphs += found }
+        }
+        return paragraphs
+    }
+
+    /// The element a slide list's text makes with no shape to hold it.
+    private func element(of text: PPTRawText) -> LegacyPowerPointDeck.Element? {
+        let paragraphs = PPTTextRecords.paragraphs(of: text, in: stream)
+        return paragraphs.isEmpty ? nil : .text(kind: text.kind, paragraphs: paragraphs)
+    }
+
+    /// Moves the slide's first title text out of its elements and into its
+    /// title, so the title is read first wherever the author's order has it.
+    private static func liftTitle(of slide: inout LegacyPowerPointDeck.Slide) {
+        for (index, element) in slide.elements.enumerated() {
+            guard case .text(kind: .title, paragraphs: let paragraphs) = element else { continue }
+            slide.title = paragraphs.map(\.text).joined(separator: " ")
+            slide.elements.remove(at: index)
+            return
+        }
+    }
+}
+
+// MARK: - Shapes
+
+/// Reads the shapes of one slide's drawing ([MS-ODRAW] 2.2.13 and after) in
+/// the order the file holds them, which is back to front and the order a
+/// screen reader follows in PowerPoint.
+private struct PPTShapeReader {
+    let stream: PPTRecordStream
+    /// The slide's placeholder texts from the document's slide list, which a
+    /// shape points into by position.
+    let listTexts: [PPTRawText]
+    /// The positions already pointed at: each text is read once.
+    private var listTextsUsed: Set<Int> = []
+
+    init(stream: PPTRecordStream, listTexts: [PPTRawText]) {
+        self.stream = stream
+        self.listTexts = listTexts
+    }
+
+    /// The placeholders that repeat on every slide and are not read: the
+    /// date, the slide number, the footer, and the header ([MS-PPT] 2.13.21).
+    private static let furniturePlaceholders: Set<Int> = [0x07, 0x08, 0x09, 0x0A]
+
+    /// The shape properties read ([MS-ODRAW] 2.3): a shape's description,
+    /// whether a group is a table, and the flags that hide a shape.
+    private static let descriptionProperty = 0x0381
+    private static let tableProperty = 0x039F
+    private static let groupFlagsProperty = 0x03BF
+    /// In the group flags: the shape is hidden (bit 1), and the bit that
+    /// says this shape sets that flag itself (bit 17).
+    private static let hiddenFlags = 0x0002_0002
+
+    /// What one shape holds.
+    private struct Shape {
+        var element: LegacyPowerPointDeck.Element?
+        /// Whether the shape has a text box, with or without words in it: a
+        /// table's cell has one, and the lines drawn between its cells have none.
+        var hasTextbox = false
+        /// The shape's left and top inside its group, when it says.
+        var left: Int?
+        var top: Int?
+    }
+
+    /// The elements of the drawing record `drawing`, in order.
+    mutating func elements(inDrawing drawing: PPTRecord) -> [LegacyPowerPointDeck.Element] {
+        var elements: [LegacyPowerPointDeck.Element] = []
+        for container in stream.records(in: drawing.dataRange) where container.type == PPTRecordType.drawingContainer {
+            for child in stream.records(in: container.dataRange) {
+                elements += self.elements(in: child, depth: 0)
+            }
+        }
+        return elements
+    }
+
+    /// The elements of a group of shapes or of one shape.
+    private mutating func elements(in record: PPTRecord, depth: Int) -> [LegacyPowerPointDeck.Element] {
+        switch record.type {
+        case PPTRecordType.shapeContainer:
+            return shape(in: record).element.map { [$0] } ?? []
+        case PPTRecordType.groupContainer where depth < LegacyPowerPointDeck.maximumGroupDepth:
+            let children = stream.records(in: record.dataRange)
+            // A group's first shape is the group itself; a table is a group
+            // whose first shape says so, with a shape for each cell.
+            if let first = children.first, first.type == PPTRecordType.shapeContainer, isTable(first) {
+                return table(of: children.dropFirst()).map { [$0] } ?? []
+            }
+            var elements: [LegacyPowerPointDeck.Element] = []
+            for child in children { elements += self.elements(in: child, depth: depth + 1) }
+            return elements
+        default:
+            return []
+        }
+    }
+
+    /// The table whose cells are the shapes `cells`: the cells are put in
+    /// rows by their top edge and in each row by their left edge. A cell
+    /// reads as its paragraphs joined by spaces. An empty cell keeps its
+    /// place, so the cells after it stay in their columns; the empty cells
+    /// that end a row are dropped, and so is a row with no words at all. A
+    /// shape without a text box is one of the table's border lines, not a cell.
+    private mutating func table(of cells: ArraySlice<PPTRecord>) -> LegacyPowerPointDeck.Element? {
+        var placed: [(top: Int, left: Int, order: Int, text: String)] = []
+        for (order, record) in cells.enumerated() where record.type == PPTRecordType.shapeContainer {
+            let shape = self.shape(in: record)
+            guard shape.hasTextbox else { continue }
+            var text = ""
+            if case .text(kind: _, paragraphs: let paragraphs) = shape.element { text = paragraphs.map(\.text).joined(separator: " ") }
+            // A cell without a place keeps the file's order, after the others.
+            placed.append((shape.top ?? Int.max, shape.left ?? Int.max, order, text))
+        }
+        placed.sort { ($0.top, $0.left, $0.order) < ($1.top, $1.left, $1.order) }
+        var rows: [[String]] = []
+        var rowTop: Int?
+        for cell in placed {
+            if cell.top != rowTop || rows.isEmpty {
+                rows.append([])
+                rowTop = cell.top
+            }
+            rows[rows.count - 1].append(cell.text)
+        }
+        rows = rows.map { row in Array(row[..<(row.lastIndex { !$0.isEmpty }.map { $0 + 1 } ?? 0)]) }.filter { !$0.isEmpty }
+        return rows.isEmpty ? nil : .table(rows: rows)
+    }
+
+    /// Whether the shape record `record`, a group's own, marks its group as
+    /// a table: bit 0 of the table property, which PowerPoint keeps in the
+    /// shape's third set of properties.
+    private func isTable(_ record: PPTRecord) -> Bool {
+        stream.records(in: record.dataRange).contains { child in
+            (child.type == PPTRecordType.tertiaryShapeProperties || child.type == PPTRecordType.shapeProperties)
+                && (properties(of: child)[Self.tableProperty].map { $0.value & 0x01 != 0 } ?? false)
+        }
+    }
+
+    /// What the shape record `record` holds: its text, or without words its
+    /// description, and where it is in its group.
+    private mutating func shape(in record: PPTRecord) -> Shape {
+        var shape = Shape()
+        var text: PPTRawText?
+        var description: String?
+        // A shape left out: a placeholder that repeats on every slide, or a
+        // shape its author hid, which the .pptx reader leaves out too.
+        var isLeftOut = false
+        for child in stream.records(in: record.dataRange) {
+            switch child.type {
+            case PPTRecordType.childAnchor where child.length >= 8:
+                // Left, top, right, bottom, in the group's own coordinates.
+                shape.left = (try? stream.bytes.u32(child.dataOffset)).map { Int(Int32(truncatingIfNeeded: $0)) }
+                shape.top = (try? stream.bytes.u32(child.dataOffset + 4)).map { Int(Int32(truncatingIfNeeded: $0)) }
+            case PPTRecordType.shapeProperties:
+                let properties = self.properties(of: child)
+                description = properties[Self.descriptionProperty]?.text ?? description
+                if let flags = properties[Self.groupFlagsProperty]?.value, flags & Self.hiddenFlags == Self.hiddenFlags { isLeftOut = true }
+            case PPTRecordType.clientData:
+                // A placeholder's atom: its position, then what it is for.
+                for atom in stream.records(in: child.dataRange) where atom.type == PPTRecordType.placeholderAtom && atom.length >= 5 {
+                    if let kind = try? stream.bytes.u8(atom.dataOffset + 4), Self.furniturePlaceholders.contains(kind) { isLeftOut = true }
+                }
+            case PPTRecordType.clientTextbox:
+                shape.hasTextbox = true
+                text = self.text(inTextbox: child) ?? text
+            default:
+                break
+            }
+        }
+        guard !isLeftOut else { return shape }
+        // A shape with words is read by them; one without, by its description.
+        let paragraphs = text.map { PPTTextRecords.paragraphs(of: $0, in: stream) } ?? []
+        if let text, !paragraphs.isEmpty {
+            shape.element = .text(kind: text.kind, paragraphs: paragraphs)
+        } else if let description {
+            let words = description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if !words.isEmpty { shape.element = .picture(description: words) }
+        }
+        return shape
+    }
+
+    /// The text of a shape's text box: its own text records, or the slide
+    /// list's text it points at, which is then not read again.
+    private mutating func text(inTextbox textbox: PPTRecord) -> PPTRawText? {
+        let records = stream.records(in: textbox.dataRange)
+        if let reference = records.first(where: { $0.type == PPTRecordType.outlineTextRefAtom }), reference.length >= 4,
+           let index = try? stream.bytes.u32(reference.dataOffset) {
+            guard index < listTexts.count, listTextsUsed.insert(index).inserted else { return nil }
+            return listTexts[index]
+        }
+        return PPTTextRecords.texts(in: records, of: stream).first
+    }
+
+    /// One shape property: its number's value, and for a property with data
+    /// after the table (a string), that data as text.
+    private struct Property {
+        let value: Int
+        let text: String?
+    }
+
+    /// The properties in the record `record`: a table of 6-byte entries (as
+    /// many as the record's instance says), each a property's number with
+    /// two flag bits and a value, then the data of the entries flagged as
+    /// complex, in the table's order, each as long as its entry's value.
+    private func properties(of record: PPTRecord) -> [Int: Property] {
+        var properties: [Int: Property] = [:]
+        let bytes = stream.bytes
+        let count = min(record.instance, record.length / 6)
+        var dataOffset = record.dataOffset + count * 6
+        for index in 0..<count {
+            let entry = record.dataOffset + index * 6
+            guard let identifier = try? bytes.u16(entry), let value = try? bytes.u32(entry + 2) else { break }
+            var text: String?
+            if identifier & 0x8000 != 0 {
+                // Complex: `value` bytes of data, a UTF-16 string for the
+                // properties read here. Data that runs past the record ends the table.
+                guard value <= record.nextOffset - dataOffset else { break }
+                if identifier & 0x3FFF == Self.descriptionProperty {
+                    var units: [UInt16] = []
+                    for position in 0..<value / 2 {
+                        units.append(UInt16(bytes.bytes[dataOffset + position * 2]) | UInt16(bytes.bytes[dataOffset + position * 2 + 1]) << 8)
+                    }
+                    text = String(decoding: units.filter { $0 != 0 }, as: UTF16.self)
+                }
+                dataOffset += value
+            }
+            properties[identifier & 0x3FFF] = Property(value: value, text: text)
+        }
+        return properties
+    }
+}
