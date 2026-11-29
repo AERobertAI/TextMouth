@@ -30,6 +30,7 @@ An import in progress.
   Archive.file(at:) is the same rule for an archive not indexed.
   The EPUB reader's lookups and the DAISY reader's use the rule, since a badly made book may name a member in another case than its ZIP spells it.
   DAISY audio conversion copies each audio file through DAISYFileProvider.copyFile(at:to:): out of a ZIP a megabyte at a time (ArchiveEntryReader.stream), never whole, and from a folder as a clone.
+  A RAR archive is read through the ZIP that stands in for it (`RARStandIn`), so every line here about a ZIP holds for a .rar and a .cbr (see [Imports: RAR archives](imports-rar.md)).
   A ZIP batch reads each book's checksum once, for its duplicate check, and hands it to the book's import (importFileWithReport(from:checksum:toFolder:observer:)).
 - How others observe it: LibraryViewModel adds the published book to the library, unless the library already holds a copy, and the overlay shows how far the import has got (import progress, below); every question an import raises waits its turn in one queue (import questions, below).
 - The manifest's check (FR15): an archive whose manifest.json is found (AudioManifestLocation.find(in:)) is checked in a step of its own, Reading its manifest (ImportStep.readingManifest), after extraction and before the book is read.
@@ -75,7 +76,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   LibraryViewModel.completeZIPImport raises the library's alert instead, which waits on screen and which VoiceOver reads, since an announcement made while TextMouth has no window in front is never spoken.
   The alert is titled ImportProgressWording.nothingImportedTitle ("Nothing Imported", set in LibraryViewModel.errorTitle, which goes back to nil, "Error", whenever showError turns false).
   It says nothingImported(from:result:): the duplicates sentence, noNewBooks(in:alreadyInLibrary:), or, for an archive with no book, noBooksFound(in:holding:).
-  After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, RAR, copy-protected audio).
+  After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, copy-protected audio).
   The one table also serves FileImportError.unsupportedFormat, so a single refused file reads the same.
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
   A batch with failures or an incomplete book raises the alert under ImportProgressWording.zipAlertTitle(for:addedBooks:), set through presentImportMessage(_:title:), where addedBooks counts the books the library took (completeZIPImport's acceptedBooks, not result.books):
