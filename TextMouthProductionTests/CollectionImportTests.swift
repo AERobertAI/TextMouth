@@ -482,6 +482,12 @@ final class CollectionImportTests: XCTestCase {
         model.askLargeCollection(id: UUID(), name: "Big.rar", unpackedSize: 5_000_000_000, suggested: .oneAudiobook, answer: declined)
         model.cancelCollectionQuestion()
         XCTAssertNil(declined.wait(for: ImportCancellation()))
+        // VoiceOver's escape in the sheet is the Cancel of the question it shows.
+        let escaped = CollectionAnswer<LargeCollectionHandling>()
+        model.askLargeCollection(id: UUID(), name: "Big.rar", unpackedSize: 5_000_000_000, suggested: .oneAudiobook, answer: escaped)
+        model.cancelImportSheet()
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertTrue(escaped.wasCancelled)
         XCTAssertEqual(
             CollectionWording.largeQuestion(name: "Big.rar", size: 5_000_000_000),
             "“Big.rar” unpacks to 5 GB. Import it as separate books, or its tracks as one audiobook?")
