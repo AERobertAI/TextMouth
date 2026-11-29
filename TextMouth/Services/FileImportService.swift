@@ -329,8 +329,13 @@ struct ImportedFileMetadata {
     /// does a picture, which is listed by its file's name.
     static func readsFile(of format: BookFormat) -> Bool {
         switch format {
-        case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic: return true
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture: return false
+        case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
+             .spreadsheet: return true
+        case .slides: return true
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
+        // A Pages, Keynote, or Numbers document names no title or author
+        // that this reader reads.
+        case .iworkPages, .iworkKeynote, .iworkNumbers: return false
         }
     }
 
@@ -444,12 +449,23 @@ struct ImportedFileMetadata {
             if let named = try? KFXParser.readMetadata(url: url) {
                 adopt(title: named.title, author: named.author)
             }
+        case .spreadsheet:
+            // Title and author from the workbook's properties (FMT35, FMT36).
+            let named = SpreadsheetReader.readMetadata(from: url)
+            adopt(title: named.title ?? "", author: named.author ?? "")
         case .comic:
             // Title and writer from the archive's ComicInfo.xml (FMT34), when
             // it names them; an archive without one keeps its file's name.
             if let named = PageImageArchive.metadata(ofArchiveAt: url) {
                 adopt(title: named.title ?? "", author: named.author ?? "")
             }
+        case .slides:
+            // Title and author from the deck's own properties (FMT33, FMT36),
+            // read without its slides. A deck that names none, or that
+            // cannot be read, keeps the defaults, and the import's own
+            // reading of the slides fails with its sentence.
+            let named = SlideBookReader.readMetadata(from: url)
+            adopt(title: named.title, author: named.author)
         case .daisy:
             // Title and author from the OPF or ncc.html.
             if let daisy = try? DAISYParser.readMetadata(from: url) {
@@ -461,7 +477,8 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture:
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
+             .iworkPages, .iworkKeynote, .iworkNumbers:
             break
         }
         return metadata
@@ -1144,6 +1161,13 @@ enum FileImportService {
         return try ImportRun.perform(importing: sourceURL.lastPathComponent, observer: observer) { run in
             guard let format = BookFormat.detect(from: sourceURL) else {
                 throw unsupportedSourceError(for: sourceURL)
+            }
+            // A Pages, Keynote, or Numbers document kept as a package is a
+            // folder, which this import neither copies nor checks as one
+            // file: it is refused before anything is read, with how to get
+            // the book out of its app.
+            if let kind = IWorkKind(format), isFolder(sourceURL) {
+                throw IWorkUnreadableError(kind: kind)
             }
 
             try run.begin(.readingSource)
@@ -2000,9 +2024,12 @@ enum FileImportService {
     /// OpenDocument file whose text is only white space (a few empty
     /// paragraphs) converts without error, so without this it would be added
     /// as a silent book. EPUB, DAISY, and PDF have their own refusals or
-    /// none.
+    /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
+    /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
         .txt, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .slides,
+        .spreadsheet, .csv,
     ]
 
     /// Whether an import of `book` is refused when the book holds no text:
@@ -2364,7 +2391,11 @@ enum FileImportService {
                 // record: each is the book, never what is inside it (an
                 // RTFD's TXT.rtf and attachments; a package's book file,
                 // text cache, and tracks).
-                if BookFormat.detect(from: url) == .rtfd || isTMBPackageFolder(url) {
+                // A Pages, Keynote, or Numbers package is one document too:
+                // its import says why a folder of one is not read, where
+                // walking into it would only list its object files.
+                let format = BookFormat.detect(from: url)
+                if format == .rtfd || format?.isIWork == true || isTMBPackageFolder(url) {
                     entries.skipDescendants()
                     found.books.append(url)
                     continue
@@ -3248,6 +3279,63 @@ enum FileImportService {
         types.append(contentsOf: [
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
+        ].compactMap { UTType($0) })
+        // Slide decks, read by TextMouth's own readers (FMT33, FMT36):
+        // PowerPoint's presentations, shows, and templates with their
+        // macro-enabled kinds, OpenDocument's presentations and templates,
+        // and its flat XML form (.fodp), for which macOS declares no type;
+        // the app imports one in Info.plist.
+        types.append(contentsOf: [
+            "org.openxmlformats.presentationml.presentation",
+            "org.openxmlformats.presentationml.slideshow",
+            "org.openxmlformats.presentationml.template",
+            "org.openxmlformats.presentationml.presentation.macroenabled",
+            "org.openxmlformats.presentationml.slideshow.macroenabled",
+            "org.openxmlformats.presentationml.template.macroenabled",
+            "org.oasis-open.opendocument.presentation",
+            "org.oasis-open.opendocument.presentation-template",
+        ].compactMap { UTType($0) })
+        types.append(UTType(importedAs: "com.textmouth.fodp", conformingTo: .xml))
+        // PowerPoint 97-2003 presentations, shows, and templates, read by
+        // TextMouth's own reader of their compound files (FMT57).
+        types.append(contentsOf: [
+            "com.microsoft.powerpoint.ppt",
+            "com.microsoft.powerpoint.pps",
+            "com.microsoft.powerpoint.pot",
+        ].compactMap { UTType($0) })
+        // Spreadsheets (FMT35, FMT36): Excel workbooks, templates, and
+        // their macro-enabled forms, and OpenDocument spreadsheets and
+        // templates, by the system's types; the flat .fods, for which macOS
+        // declares no type, by the one the app imports in Info.plist. Then
+        // comma-separated and tab-separated values (FMT15).
+        types.append(contentsOf: [
+            "org.openxmlformats.spreadsheetml.sheet",
+            "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+            "org.openxmlformats.spreadsheetml.template",
+            "org.openxmlformats.spreadsheetml.template.macroenabled",
+            "org.oasis-open.opendocument.spreadsheet",
+            "org.oasis-open.opendocument.spreadsheet-template",
+        ].compactMap { UTType($0) })
+        let flatSpreadsheet = UTType(importedAs: "com.textmouth.fods", conformingTo: .xml)
+        types.append(flatSpreadsheet)
+        // Whatever type the system gives a .fods (an office suite installed
+        // here may declare its own), so one can be chosen.
+        if let systemType = UTType(filenameExtension: "fods"), systemType != flatSpreadsheet {
+            types.append(systemType)
+        }
+        types.append(contentsOf: [.commaSeparatedText, .tabSeparatedText])
+        // Excel 97-2003 workbooks and templates, read by TextMouth's own
+        // reader of their compound files (FMT57).
+        types.append(contentsOf: ["com.microsoft.excel.xls", "com.microsoft.excel.xlt"].compactMap { UTType($0) })
+        // Pages documents, Keynote presentations, and Numbers spreadsheets,
+        // read by TextMouth's own reader (`IWorkDocumentReader`). macOS
+        // declares two types for each: the single file every current
+        // document is, and the package an old or very large one is, which
+        // can be chosen and is then refused with advice.
+        types.append(contentsOf: [
+            "com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages",
+            "com.apple.iwork.keynote.sffkey", "com.apple.iwork.keynote.key",
+            "com.apple.iwork.numbers.sffnumbers", "com.apple.iwork.numbers.numbers",
         ].compactMap { UTType($0) })
         // XML files: Word 2003 XML (WordML) documents and DTBook files,
         // which the import tells apart by their root element

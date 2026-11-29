@@ -74,10 +74,7 @@ enum WordSummaryInformation {
             let raw = try bytes.slice(offset: offset + 8, length: min(length, maximumNameLength))
             return decode(Data(raw), codePage: codePage)
         case wideStringType:
-            let raw = try bytes.slice(offset: offset + 8, length: min(length, maximumNameLength) * 2)
-            let units = stride(from: raw.startIndex, to: raw.endIndex - 1, by: 2).map {
-                UInt16(raw[$0]) | UInt16(raw[$0 + 1]) << 8
-            }
+            let units = try bytes.utf16Units(at: offset + 8, count: min(length, maximumNameLength))
             return String(decoding: units, as: UTF16.self)
         default:
             return ""

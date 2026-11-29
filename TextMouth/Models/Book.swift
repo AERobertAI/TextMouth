@@ -72,6 +72,31 @@ enum BookFormat: String, Codable, CaseIterable {
     // A comic book archive (FMT34): a ZIP of pictures named .cbz, read as a
     // book of pages by the same reader. The same holds for older builds.
     case comic
+    // A slide deck (FMT33, FMT36): a PowerPoint or an OpenDocument
+    // presentation, read by TextMouth's own readers (`SlideDeckReader`) on
+    // the Mac and on iOS as a book of its slides. One case serves every
+    // kind of deck, as `.audio` serves every kind of audio file: the file's
+    // bytes say which reader reads it. Added after V03 (see above):
+    // TextMouth 0.2.1 to 0.6.2 opens a library that holds one without it,
+    // and one before 0.2.1 refuses the library.
+    case slides
+    // A spreadsheet (FMT35, FMT36): an Excel workbook or an OpenDocument
+    // spreadsheet, read by TextMouth's own readers (`SpreadsheetReader`) as
+    // a heading for each sheet and a paragraph for each row. Added after V03
+    // (see above): TextMouth 0.2.1 to 0.6.2 opens a library that holds one
+    // without it, and one before 0.2.1 refuses the library.
+    case spreadsheet
+    // Comma-separated or tab-separated values (FMT15), read as one table
+    // the same way (`DelimitedTextReader`). The same holds for older builds.
+    case csv
+    // A Pages document, a Keynote presentation, and a Numbers spreadsheet,
+    // read by TextMouth's own reader (`IWorkDocumentReader`) on the Mac and
+    // on iOS. Added after V03 (see above): TextMouth 0.2.1 to 0.6.2 opens a
+    // library that holds one without it, and one before 0.2.1 refuses the
+    // library.
+    case iworkPages
+    case iworkKeynote
+    case iworkNumbers
 
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
@@ -113,6 +138,17 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return InterfaceText.line("bookFormat.displayName.picture", "Picture")
         // Translators: Name of the book format of a comic book archive (.cbz), a ZIP of pictures (CBZ is a format name), shown in a book's information, the format column, and the duplicate finder.
         case .comic: return InterfaceText.line("bookFormat.displayName.comic", "Comic Book Archive (CBZ)")
+        // Translators: Name of the book format of a presentation, a slide deck (a PowerPoint .pptx or an OpenDocument .odp file), shown in a book's information, the format column, and the duplicate finder.
+        case .slides: return InterfaceText.line("bookFormat.displayName.slides", "Presentation")
+        // Translators: Name of the book format of a spreadsheet (an Excel workbook or an OpenDocument spreadsheet), shown in a book's information, the format column, and the duplicate finder.
+        case .spreadsheet: return InterfaceText.line("bookFormat.displayName.spreadsheet", "Spreadsheet")
+        case .csv: return "CSV"
+        // Translators: Name of the book format of a document made with Apple's Pages app (Pages is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkPages: return InterfaceText.line("bookFormat.displayName.iworkPages", "Pages Document")
+        // Translators: Name of the book format of a presentation made with Apple's Keynote app (Keynote is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkKeynote: return InterfaceText.line("bookFormat.displayName.iworkKeynote", "Keynote Presentation")
+        // Translators: Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        case .iworkNumbers: return InterfaceText.line("bookFormat.displayName.iworkNumbers", "Numbers Spreadsheet")
         }
     }
 
@@ -135,8 +171,13 @@ enum BookFormat: String, Codable, CaseIterable {
         case .kfx: return "Kindle Book (KFX)"
         case .picture: return "Picture"
         case .comic: return "Comic Book Archive (CBZ)"
+        case .slides: return "Presentation"
+        case .spreadsheet: return "Spreadsheet"
+        case .iworkPages: return "Pages Document"
+        case .iworkKeynote: return "Keynote Presentation"
+        case .iworkNumbers: return "Numbers Spreadsheet"
         // The names that read the same in every language.
-        case .epub, .html, .ssml, .daisy, .pdf: return displayName
+        case .epub, .html, .ssml, .daisy, .pdf, .csv: return displayName
         }
     }
 
@@ -212,8 +253,32 @@ enum BookFormat: String, Codable, CaseIterable {
         case .picture: return ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff"]
         // A real RAR comic (.cbr) is not read: its advice is FMT02's.
         case .comic: return ["cbz"]
+        // PowerPoint's presentation, show, and template, each with its
+        // macro-enabled kind (whose macros are never opened), and
+        // OpenDocument's presentation, template, and flat XML form, and
+        // PowerPoint 97-2003's presentation, show, and template. The
+        // bytes decide in the end (`SlideDeckReader`).
+        case .slides: return ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "odp", "otp", "fodp", "ppt", "pps", "pot"]
+        // Excel's workbook, macro-enabled workbook, template, and
+        // macro-enabled template are one Office Open XML package, and an
+        // OpenDocument spreadsheet, its template, and its flat form one
+        // markup; the bytes say which a file is (`SpreadsheetReader`). A
+        // macro project is never opened, so no macro can run. Excel
+        // 97-2003's workbook and template are a compound file.
+        case .spreadsheet: return ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods", "xls", "xlt"]
+        // The delimiter is found in the file, whichever name it has.
+        case .csv: return ["csv", "tsv"]
+        // Apple's three apps' documents (`IWorkDocumentReader`). The bytes
+        // decide which app wrote one, whatever its name says.
+        case .iworkPages: return ["pages"]
+        case .iworkKeynote: return ["key"]
+        case .iworkNumbers: return ["numbers"]
         }
     }
+
+    /// Whether a book of this format is a Pages, Keynote, or Numbers
+    /// document, read by `IWorkDocumentReader`.
+    var isIWork: Bool { IWorkKind(self) != nil }
 
     /// Whether a file of this format found among other files, in a ZIP
     /// archive of books or in a DAISY book's archive, is a book of its own
@@ -237,8 +302,13 @@ enum BookFormat: String, Codable, CaseIterable {
     /// any other files, and neither does a comic book archive: such an
     /// archive imported as one audiobook, its comic passed over, before
     /// TextMouth read comic book archives (FMT34), and so it still does.
-    /// Every other format TextMouth reads does.
-    var isBookBesideTracks: Bool { isBookAmongOtherFiles && self != .comic }
+    /// The same holds for a spreadsheet and for delimited text (FMT35,
+    /// FMT36, FMT15): a track list kept as a .csv beside the tracks never
+    /// made an archive a batch, and does not now. Every other format
+    /// TextMouth reads does.
+    var isBookBesideTracks: Bool {
+        isBookAmongOtherFiles && self != .comic && self != .spreadsheet && self != .csv
+    }
 
     /// The extensions, in lowercase, that a package's track scan takes as
     /// tracks: the audio list without the formats added on October 18, 2026
@@ -272,10 +342,11 @@ enum BookFormat: String, Codable, CaseIterable {
     var isAudio: Bool { self == .audio }
 
     /// Whether the book's file is plain text that `TextFileDecoder` reads in
-    /// an encoding the file may not name (FMT16): plain text, Markdown, and
-    /// HTML. The other formats are read through their own readers, which
-    /// know their encodings, so a recorded text encoding means nothing to them.
-    var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html }
+    /// an encoding the file may not name (FMT16): plain text, Markdown,
+    /// HTML, and delimited text (FMT15). The other formats are read through
+    /// their own readers, which know their encodings, so a recorded text
+    /// encoding means nothing to them.
+    var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
 
     /// The format a book imported from `url` has: from its extension, or
     /// for a DAISY book kept as loose files, from its navigation file's
@@ -294,6 +365,12 @@ enum BookFormat: String, Codable, CaseIterable {
         // through to the folder check below.
         if ext == "xml", let format = XMLDocumentSniffer.bookFormat(ofFileAt: url) {
             return format
+        }
+        // A private key and a licence are named .key too: such a file,
+        // which plainly is no archive, is no Keynote presentation, and is
+        // passed over as any file TextMouth does not read.
+        if BookFormat.iworkKeynote.fileExtensions.contains(ext), IWorkPackage.isPlainlyNoArchive(fileAt: url) {
+            return nil
         }
         for format in BookFormat.allCases {
             if format.fileExtensions.contains(ext) {

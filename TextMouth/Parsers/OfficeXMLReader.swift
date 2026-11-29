@@ -122,11 +122,14 @@ struct OfficeNameScope {
 /// - skipping an element's whole subtree (`skipSubtree()`), as hidden text
 ///   and the parts that are not text are skipped;
 /// - a way for a subclass to end the read with an error of its own
-///   (`fail(_:)`), since a delegate method cannot throw.
+///   (`fail(_:)`), since a delegate method cannot throw, and to end it early
+///   with none (`finishEarly()`), when it has all it needs of the part.
 ///
-/// A part that is damaged ends the read with
+/// A part that is damaged ends the read with the error its reader was made
+/// with (`unreadable`): for the formats textutil read once, it is
 /// `TextutilConverter.Failure.unreadable`, the sentence TextMouth has always
-/// given for a document it cannot read, naming the format it was read as.
+/// given for a document it cannot read, naming the format it was read as;
+/// a spreadsheet's reader gives its own.
 class OfficeXMLReader: PackageSAXParser {
     /// The deepest nesting of elements read. Office text nests a dozen
     /// levels in a long table of lists. The parser itself reads far deeper
@@ -142,9 +145,10 @@ class OfficeXMLReader: PackageSAXParser {
     /// The names in force.
     private var names: OfficeNameScope
 
-    /// The format the part is read as, for the sentence of a part that is
-    /// damaged.
-    let format: TextutilInputFormat
+    /// The error of a part that is damaged, declares a document type, or
+    /// nests too deeply: the sentence of a document of its format that
+    /// cannot be read.
+    let unreadable: Error
 
     /// The error a subclass ended the read with, if any.
     private var failure: Error?
@@ -152,21 +156,31 @@ class OfficeXMLReader: PackageSAXParser {
     /// The parser that is running, so that `fail(_:)` can stop it.
     private var running: XMLParser?
 
-    /// Prepares to read `data`, the part at `file` in the package, as a
-    /// document of `format` whose names have the prefixes `usualPrefixes`
-    /// (namespace to prefix).
-    init(data: Data, file: String, format: TextutilInputFormat, usualPrefixes: [String: String]) {
-        self.format = format
+    /// Prepares to read `data`, the part at `file` in the package, whose
+    /// names have the prefixes `usualPrefixes` (namespace to prefix), ending
+    /// the read of a part that cannot be read with `unreadable`.
+    init(data: Data, file: String, unreadable: Error, usualPrefixes: [String: String]) {
+        self.unreadable = unreadable
         names = OfficeNameScope(usualPrefixes: usualPrefixes)
-        super.init(data: data, file: file) { _, _ in TextutilConverter.Failure.unreadable(format) }
+        super.init(data: data, file: file) { _, _ in unreadable }
+    }
+
+    /// Prepares to read `data`, the part at `file` in the package, as a
+    /// document of `format`, one of the formats textutil read once, whose
+    /// sentence for a document that cannot be read names that format.
+    init(data: Data, file: String, format: TextutilInputFormat, usualPrefixes: [String: String]) {
+        let unreadable = TextutilConverter.Failure.unreadable(format)
+        self.unreadable = unreadable
+        names = OfficeNameScope(usualPrefixes: usualPrefixes)
+        super.init(data: data, file: file) { _, _ in unreadable }
     }
 
     // MARK: Reading
 
     /// Reads the part.
-    /// - Throws: `TextutilConverter.Failure.unreadable` for markup
-    ///   that is damaged, declares a document type, or nests too deeply, and
-    ///   whatever error a subclass ended the read with.
+    /// - Throws: `unreadable` for markup that is damaged, declares a
+    ///   document type, or nests too deeply, and whatever error a subclass
+    ///   ended the read with.
     final func read() throws {
         // No part has a document type declaration (entities declared there
         // can expand into gigabytes). It is found in the raw bytes, in any
@@ -174,16 +188,18 @@ class OfficeXMLReader: PackageSAXParser {
         // (its time grows with the square of the tag's attributes) is refused
         // by `parseDocument()`, which every part goes through.
         if XMLInputGuard.declaresDocumentType(data) {
-            throw TextutilConverter.Failure.unreadable(format)
+            throw unreadable
         }
         do {
             try parseDocument()
         } catch {
             // A stop the subclass asked for, then the parser's own report of
-            // it, which only says that it was stopped.
+            // it, which only says that it was stopped. An early finish is no
+            // failure at all.
+            if failure is FinishedEarly { return }
             throw failure ?? error
         }
-        if let failure { throw failure }
+        if let failure, !(failure is FinishedEarly) { throw failure }
     }
 
     /// Ends the read with `ImportCancelled` if the import running on this
@@ -199,6 +215,17 @@ class OfficeXMLReader: PackageSAXParser {
         guard failure == nil else { return }
         failure = error
         running?.abortParsing()
+    }
+
+    /// What `failure` holds after `finishEarly()`.
+    private struct FinishedEarly: Error {}
+
+    /// Ends the read here with no failure: the subclass has all it needs of
+    /// the part (a sheet cut at its row limit, a title that comes before the
+    /// text), and `read()` returns as if the part had ended there. What
+    /// follows in the part is neither parsed nor checked for damage.
+    final func finishEarly() {
+        fail(FinishedEarly())
     }
 
     /// Skips the element being started and everything inside it: the
@@ -238,7 +265,7 @@ class OfficeXMLReader: PackageSAXParser {
         stopIfCancelled()
         names.enter(attributeDict)
         guard depth <= Self.deepestNesting else {
-            fail(TextutilConverter.Failure.unreadable(format))
+            fail(unreadable)
             return
         }
         guard skippedDepth == nil else { return }

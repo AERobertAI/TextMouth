@@ -14,7 +14,12 @@ enum RTFHTMLWriter {
     ///   are not written for a document with more breaks than
     ///   `TextutilPageBreaks.maximumPages` allows, nor, as for textutil's,
     ///   for one that holds no letter or digit.
-    static func html(of document: RTFDocument, includesPages: Bool) -> String {
+    /// - Parameter firstPageNumber: the number of the page that begins at
+    ///   the start of the body: 1 for a document, whose pages are counted,
+    ///   and the first slide's own number for a slide deck, whose pages are
+    ///   its slides (`SlideBookWriter`) and whose first slide read may not
+    ///   be its first.
+    static func html(of document: RTFDocument, includesPages: Bool, firstPageNumber: Int = 1) -> String {
         var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n" // l10n: no (generated markup, not interface text)
         if !document.title.isEmpty {
             output += "<title>\(XMLEscaping.text(document.title))</title>\n"
@@ -24,13 +29,14 @@ enum RTFHTMLWriter {
         }
         output += "</head>\n<body>\n"
 
-        // Page 1 begins at the start of the body of a document with words;
-        // the later pages' spans are already among the paragraphs' content.
+        // The first page begins at the start of the body of a document with
+        // words; the later pages' spans are already among the paragraphs'
+        // content.
         let writesPages = includesPages && document.pageBreaks < TextutilPageBreaks.maximumPages
         // The notes follow the body and begin no page of their own.
         let allBlocks = document.blocks + document.notes
         if writesPages, hasLetterOrDigit(allBlocks) {
-            output += pageBreakSpan(1)
+            output += pageBreakSpan(firstPageNumber)
         }
         var writer = BlockWriter(writesPages: writesPages)
         for block in allBlocks {

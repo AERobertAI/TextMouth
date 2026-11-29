@@ -1,0 +1,134 @@
+import Foundation
+
+// MARK: - Spreadsheets as Books
+
+/// Reads a spreadsheet as a book (`BookFormat.spreadsheet`): an Excel
+/// workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, FMT35) or an OpenDocument
+/// spreadsheet (`.ods`, `.ots`, and the flat `.fods`, FMT36). The file's
+/// bytes say which it is, never its name, so a workbook saved under the
+/// other's extension is still read.
+///
+/// Each kind's reader hands its rows to one `SheetBookWriter`, which writes
+/// the book the same way for all of them: a heading for each sheet and a
+/// paragraph for each row. The Markdown goes to the cache
+/// (`MarkdownCacheService`) and, parsed, to a direct reading
+/// (`BookParser`), as a Word document's does.
+///
+/// An Excel 97-2003 workbook (`.xls` and the template `.xlt`, FMT57) is a
+/// compound file, read by `LegacyExcelSheets` into the same writer.
+enum SpreadsheetReader {
+
+    /// What a spreadsheet file is, opened far enough to tell.
+    private enum Source {
+        /// An Office Open XML package holding a workbook.
+        case excel(ODTDocumentReader.Package)
+        /// An OpenDocument package holding a spreadsheet.
+        case openDocument(ODTDocumentReader.Package)
+        /// A flat OpenDocument spreadsheet: one XML file, read whole.
+        case flatOpenDocument(Data)
+        /// A compound file that holds no encrypted package, read whole: an
+        /// Excel 97-2003 workbook, if it is a workbook at all.
+        case excel97(Data)
+    }
+
+    /// The first bytes of a ZIP archive.
+    private static let zipSignature: [UInt8] = [0x50, 0x4B]
+    /// The first bytes of a compound file: Excel 97-2003, or a workbook
+    /// protected by a password.
+    private static let compoundFileSignature: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+
+    // MARK: Reading
+
+    /// The Markdown of the spreadsheet at `url`: what the cache holds.
+    /// - Throws: `FileImportError.noTextToRead` for an empty file,
+    ///   `DocumentTooLargeError` for a file, a part, or a text past
+    ///   `DocumentByteLimit`, `PasswordProtectedDocument` for a workbook
+    ///   locked with a password (Excel's or OpenDocument's own encryption,
+    ///   or a ZIP password), `SheetReadError` for a file that is no
+    ///   spreadsheet or is damaged, the file system's error for a file that
+    ///   cannot be read, and `ImportCancelled` when the import was cancelled.
+    static func extractMarkdown(from url: URL) throws -> String {
+        let writer = SheetBookWriter()
+        switch try source(of: url) {
+        case .excel(let package): try XLSXReader.write(package, into: writer)
+        case .openDocument(let package): try ODSReader.write(package, into: writer)
+        case .flatOpenDocument(let data): try ODSReader.write(flat: data, into: writer)
+        case .excel97(let data): try LegacyExcelSheets.write(data, into: writer)
+        }
+        return try writer.finish()
+    }
+
+    /// The spreadsheet at `url` as a book's content, read from the same
+    /// Markdown the cache holds, under the title and author the file names
+    /// (its file's name and the unknown author when it names none).
+    /// - Throws: As `extractMarkdown(from:)`.
+    static func parse(url: URL) throws -> DocumentContent {
+        let markdown = try extractMarkdown(from: url)
+        let named = readMetadata(from: url)
+        let title = named.title ?? url.deletingPathExtension().lastPathComponent
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
+        return DocumentContent(title: title, author: named.author ?? Book.unknownAuthor, chapters: content.chapters)
+    }
+
+    /// The title and author the spreadsheet at `url` names in its
+    /// properties, each nil when it names none. Reading them never fails: a
+    /// file that cannot be read names nothing, and the reading of its text
+    /// gives the refusal.
+    static func readMetadata(from url: URL) -> (title: String?, author: String?) {
+        switch try? source(of: url) {
+        case .excel(let package): return XLSXReader.metadata(of: package)
+        case .openDocument(let package): return ODSReader.metadata(of: package)
+        case .flatOpenDocument(let data): return ODSReader.metadata(ofFlat: data)
+        case .excel97(let data):
+            // A compound file names its title and author in its summary information.
+            let named = LegacyOfficeNames.names(in: data)
+            return (named.title.isEmpty ? nil : named.title, named.author.isEmpty ? nil : named.author)
+        case nil: return (nil, nil)
+        }
+    }
+
+    // MARK: Telling the Kinds Apart
+
+    /// Opens the file at `url` as the kind of spreadsheet its bytes show.
+    /// - Throws: As `extractMarkdown(from:)`, but for what reading the sheets throws.
+    private static func source(of url: URL) throws -> Source {
+        _ = try DocumentByteLimit.size(ofFileAt: url)
+        let unreadable = SheetReadError()
+        let head = try firstBytes(of: url, count: compoundFileSignature.count)
+
+        // A workbook unlocked for now is read from its plain package, held
+        // in memory, whatever the file on disk begins with.
+        if head.starts(with: zipSignature) || UnlockedSources.isUnlocked(url) {
+            let package = try ODTDocumentReader.Package(at: url, mediaType: nil, unreadable: unreadable)
+            if XLSXReader.isWorkbook(package) { return .excel(package) }
+            guard package.contains(ODTDocumentReader.Package.contentPath) else { throw unreadable }
+            // An OpenDocument spreadsheet saved with a password keeps its
+            // ZIP plain and encrypts each part, which its manifest says:
+            // refused as locked, as a text document is, and never as
+            // damaged, which is what its encrypted content would read as.
+            if TextutilSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
+            // Opened again as a spreadsheet, which refuses a text document
+            // or a presentation under a spreadsheet's name.
+            return .openDocument(try ODTDocumentReader.Package(
+                at: url, mediaType: ODTDocumentReader.Package.spreadsheetMediaType, unreadable: unreadable
+            ))
+        }
+        if head.elementsEqual(compoundFileSignature) {
+            // A workbook with a password is an encrypted package inside a
+            // compound file; any other compound file is read as an Excel
+            // 97-2003 workbook, whose reader refuses what is none.
+            let file = try Data(contentsOf: url, options: .mappedIfSafe)
+            if OfficeCryptoDecryptor.isEncryptedPackage(file) { throw PasswordProtectedDocument() }
+            return .excel97(file)
+        }
+        // Anything else can only be a flat spreadsheet, which is XML.
+        return .flatOpenDocument(try DocumentByteLimit.contents(of: url))
+    }
+
+    /// The first `count` bytes of the file at `url`, or as many as it has.
+    private static func firstBytes(of url: URL, count: Int) throws -> [UInt8] {
+        let handle = try FileHandle(forReadingFrom: url.resolvingSymlinksInPath())
+        defer { try? handle.close() }
+        return Array(try handle.read(upToCount: count) ?? Data())
+    }
+}

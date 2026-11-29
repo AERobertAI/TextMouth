@@ -47,6 +47,46 @@ final class DocumentTypeDeclarationTests: XCTestCase {
             contentTypes: ["public.png", "public.jpeg", "public.heic", "public.heif", "public.tiff"]
         ),
         Declaration(name: "Comic Book Archive (CBZ)", extensions: ["cbz"], contentTypes: ["com.textmouth.cbz"]),
+        // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
+        // flat XML form the system declares no type for, so the app imports one.
+        Declaration(
+            name: "PowerPoint Presentation (PPTX)", extensions: ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm"],
+            contentTypes: [
+                "org.openxmlformats.presentationml.presentation", "org.openxmlformats.presentationml.slideshow",
+                "org.openxmlformats.presentationml.template", "org.openxmlformats.presentationml.presentation.macroenabled",
+                "org.openxmlformats.presentationml.slideshow.macroenabled",
+                "org.openxmlformats.presentationml.template.macroenabled",
+            ]
+        ),
+        Declaration(
+            name: "OpenDocument Presentation (ODP)", extensions: ["odp", "otp", "fodp"],
+            contentTypes: [
+                "org.oasis-open.opendocument.presentation", "org.oasis-open.opendocument.presentation-template",
+                "com.textmouth.fodp",
+            ]
+        ),
+        // Spreadsheets (FMT35, FMT36) and delimited text (FMT15): a Viewer at rank Alternate, so a workbook
+        // still opens in the spreadsheet program.
+        Declaration(
+            name: "Spreadsheet (Excel or OpenDocument)", extensions: ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods"],
+            contentTypes: [
+                "org.openxmlformats.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+                "org.openxmlformats.spreadsheetml.template", "org.openxmlformats.spreadsheetml.template.macroenabled",
+                "org.oasis-open.opendocument.spreadsheet", "org.oasis-open.opendocument.spreadsheet-template",
+                "com.textmouth.fods",
+            ]
+        ),
+        Declaration(
+            name: "Comma-Separated or Tab-Separated Values (CSV, TSV)", extensions: ["csv", "tsv"],
+            contentTypes: ["public.comma-separated-values-text", "public.tab-separated-values-text"]
+        ),
+        // Pages, Keynote, and Numbers documents: macOS's own two types for each, the single file and the package.
+        Declaration(name: "Pages Document", extensions: ["pages"],
+                    contentTypes: ["com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages"]),
+        Declaration(name: "Keynote Presentation", extensions: ["key"],
+                    contentTypes: ["com.apple.iwork.keynote.sffkey", "com.apple.iwork.keynote.key"]),
+        Declaration(name: "Numbers Spreadsheet", extensions: ["numbers"],
+                    contentTypes: ["com.apple.iwork.numbers.sffnumbers", "com.apple.iwork.numbers.numbers"]),
         // Video files whose audio is the book (an audio-only .mp4, .m4v, or .mov is read as an audiobook). A Viewer at
         // rank Alternate puts TextMouth in Open With without ever making it the default app for a video.
         Declaration(name: "MP4 / QuickTime Video", extensions: ["mp4", "m4v", "mov"],
