@@ -72,7 +72,12 @@ enum RARDecoders {
     ///
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
     static func make(for version: RARDecoderVersion) throws -> any RARDecoder {
-        throw RARError.unsupported(.compression(version: version.headerNumber))
+        switch version {
+        case .v50, .v70:
+            return RAR5Decoder()
+        case .v15, .v20, .v29:
+            throw RARError.unsupported(.compression(version: version.headerNumber))
+        }
     }
 }
 

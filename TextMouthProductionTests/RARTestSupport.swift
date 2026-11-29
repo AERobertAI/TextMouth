@@ -157,3 +157,114 @@ enum RARScript {
         }
     }
 }
+
+/// The RAR samples of `TestData/format-samples/rar` (its README names each
+/// one's source, licence, password, and contents).
+enum RARSamples {
+    /// The file of the sample named `name`.
+    static func url(_ name: String) throws -> URL {
+        try requireFile("format-samples/rar/\(name)")
+    }
+
+    /// The bytes of the sample named `name`.
+    static func bytes(_ name: String) throws -> [UInt8] {
+        Array(try Data(contentsOf: url(name)))
+    }
+
+    /// The archive that starts with the sample file `name`, its later
+    /// volumes found beside it.
+    static func open(_ name: String, password: String? = nil, limits: RARLimits = .standard) throws -> RARArchive {
+        try RARArchive(volumes: RARFileVolumes(first: url(name)), password: password, limits: limits)
+    }
+
+    /// The archive whose volumes are exactly the sample files `names`, held
+    /// in memory.
+    static func open(volumes names: [String], password: String? = nil) throws -> RARArchive {
+        try open(volumeBytes: names.map(bytes), password: password)
+    }
+
+    /// The archive whose volumes hold exactly `volumeBytes`.
+    static func open(volumeBytes: [[UInt8]], password: String? = nil, limits: RARLimits = .standard) throws -> RARArchive {
+        try RARArchive(volumes: RARVolumeList(volumes: volumeBytes.map { RARMemoryVolume(data: $0) }), password: password, limits: limits)
+    }
+
+    /// Every file member of `archive`, unpacked and checked against the
+    /// archive's own record, by name, with each one's size compared with
+    /// the size its header declares.
+    static func contents(of archive: RARArchive, file: StaticString = #filePath, line: UInt = #line) throws -> [String: [UInt8]] {
+        var contents: [String: [UInt8]] = [:]
+        for (index, member) in archive.members.enumerated() where member.isFile {
+            let bytes = try archive.contents(ofMemberAt: index, limit: 1 << 24)
+            XCTAssertEqual(member.unpackedSize, Int64(bytes.count), "the declared size of \(member.name)", file: file, line: line)
+            contents[member.name] = bytes
+        }
+        return contents
+    }
+}
+
+/// Builds small RAR 5 archives by hand, header by header, for the cases no
+/// sample holds: sizes and counts a hostile archive declares.
+enum RAR5Builder {
+    /// The eight bytes every RAR 5 archive starts with.
+    static let signature: [UInt8] = Array("Rar!".utf8) + [0x1A, 0x07, 0x01, 0x00]
+
+    /// `value` as RAR 5's variable-length number.
+    static func vint(_ value: UInt64) -> [UInt8] {
+        var bytes: [UInt8] = []
+        var rest = value
+        repeat {
+            let low = UInt8(rest & 0x7F)
+            rest >>= 7
+            bytes.append(rest == 0 ? low : low | 0x80)
+        } while rest != 0
+        return bytes
+    }
+
+    /// One block header with its checksum: a type, flags, its own fields,
+    /// extra records, and the size of the data that follows it.
+    static func header(type: UInt64, flags: UInt64 = 0, fields: [UInt8], extra: [UInt8] = [], dataSize: UInt64? = nil) -> [UInt8] {
+        var body = vint(type)
+        body += vint(flags | (extra.isEmpty ? 0 : 1) | (dataSize == nil ? 0 : 2))
+        if !extra.isEmpty { body += vint(UInt64(extra.count)) }
+        if let dataSize { body += vint(dataSize) }
+        body += fields
+        body += extra
+        var checked = vint(UInt64(body.count))
+        checked += body
+        let crc = RARCRC32.checksum(checked[...])
+        var bytes: [UInt8] = (0..<4).map { UInt8(truncatingIfNeeded: crc >> (8 * $0)) }
+        bytes += checked
+        return bytes
+    }
+
+    /// A file header and its data: a stored member unless `compression`
+    /// says otherwise, with the CRC32 of `data` unless `declaredSize` lies.
+    static func file(
+        _ name: String, data: [UInt8], declaredSize: UInt64? = nil, compression: UInt64 = 0, dataSize: UInt64? = nil,
+        flags: UInt64 = 0, extra: [UInt8] = []
+    ) -> [UInt8] {
+        // File flags 0x0004: a CRC32 follows the attributes.
+        var fields = vint(0x0004)
+        fields += vint(declaredSize ?? UInt64(data.count))
+        fields += vint(0)
+        let crc = RARCRC32.checksum(data[...])
+        fields += (0..<4).map { UInt8(truncatingIfNeeded: crc >> (8 * $0)) }
+        fields += vint(compression)
+        fields += vint(1)
+        fields += vint(UInt64(name.utf8.count))
+        fields += Array(name.utf8)
+        var bytes = header(type: 2, flags: flags, fields: fields, extra: extra, dataSize: dataSize ?? UInt64(data.count))
+        bytes += data
+        return bytes
+    }
+
+    /// A whole archive: the signature, the archive header, `blocks`, and
+    /// the end block.
+    static func archive(_ blocks: [[UInt8]], archiveFlags: UInt64 = 0) -> [UInt8] {
+        var bytes = signature
+        bytes += header(type: 1, fields: vint(archiveFlags))
+        for block in blocks { bytes += block }
+        bytes += header(type: 5, fields: vint(0))
+        return bytes
+    }
+}
