@@ -3,13 +3,15 @@ import UniformTypeIdentifiers
 
 /// The iPhone's Add to Library sheet (the spec's "Adding a book"), rebuilt
 /// for the phone over the Mac's words: its title, a Cancel button, then
-/// "Open Book…", "Import Folder…", and "Add Feed…", each with the Mac's summary
-/// as its hint, and last a note naming what only the Mac has for now (FR53).
-/// Focus lands on Open Book.
+/// "Open Book…", "Import Folder…", "New Recording…", and "Add Feed…", in the
+/// Mac's order and each with the Mac's summary as its hint, and last a note
+/// naming what only the Mac has for now (FR53). Focus lands on Open Book.
 ///
 /// Add Feed… closes the sheet and then opens the Add Feed sheet, as the Mac's
 /// does, since a sheet the choice opens would be refused while this one is
-/// still closing (`PhoneFeedsHub.requestAddFeed(parentPath:)`).
+/// still closing (`PhoneFeedsHub.requestAddFeed(parentPath:)`). New
+/// Recording… opens the New Recording screen the same way
+/// (`RecordingWindowController.requestNewRecording(inFolder:)`).
 ///
 /// One `fileImporter` serves both rows, set by which row was chosen: books,
 /// several at once, or one folder. Two on one view are reported not to work.
@@ -59,6 +61,7 @@ struct PhoneAddToLibrarySheet: View {
                     row(for: .openBook, mode: .books)
                         .accessibilityFocused($isOpenBookFocused)
                     row(for: .importFolder, mode: .folder)
+                    newRecordingRow
                     addFeedRow
                 } footer: {
                     onlyOnTheMacNote
@@ -96,6 +99,15 @@ struct PhoneAddToLibrarySheet: View {
         }
     }
 
+    /// New Recording…: the sheet closes, and the New Recording screen opens in its place once it has (FR53, phase R1),
+    /// saving into the folder the Library showed unless the listener picks another.
+    private var newRecordingRow: some View {
+        row(for: .newRecording) {
+            RecordingWindowController.shared.requestNewRecording(inFolder: folderPath)
+            dismiss()
+        }
+    }
+
     /// Add Feed…: the sheet closes, and the Add Feed sheet opens in its place once it has (FR53).
     private var addFeedRow: some View {
         row(for: .addFeed) {
@@ -120,9 +132,8 @@ struct PhoneAddToLibrarySheet: View {
         .accessibilityHint(summary)
     }
 
-    /// The note under the two rows (FR53): the Mac's sheet also offers New
-    /// Recording… and Add Feed…, so this says which features are the Mac's
-    /// for now. Plain static text after Import Folder… in VoiceOver's order,
+    /// The note under the rows (FR53): it says which of the Mac's features
+    /// the phone has not yet. Plain static text after the rows in VoiceOver's order,
     /// drawn in the phone's full-contrast secondary color, since a footer's
     /// default gray fails the accessibility audit.
     private var onlyOnTheMacNote: some View {

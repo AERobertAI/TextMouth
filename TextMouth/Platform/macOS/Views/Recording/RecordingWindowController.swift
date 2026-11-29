@@ -70,11 +70,9 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
         guard !hasLookedForRecoveredTakes, !TextMouthRuntime.current.isHostedTest else { return }
         hasLookedForRecoveredTakes = true
         Task { [weak self] in
-            let found = await RecordingTakeFiles.readLeftovers()
             // A take a recorder holds, as an audio editor's punch-in, is no
-            // recording left behind.
-            let inUse = RecordingService.takesInUse
-            let recovered = found.filter { !inUse.contains($0.url.standardizedFileURL) }
+            // recording left behind (`readLeftBehind`).
+            let recovered = await RecordingTakeFiles.readLeftBehind()
             guard !recovered.isEmpty, let self, self.window == nil else { return }
             DiagnosticLog.event(.playback, "RECORDING_TAKES_RECOVERED: \(recovered.count) take(s) left in the Recordings folder")
             self.show(recovered: recovered)
@@ -281,32 +279,6 @@ enum CloseAnswer: Equatable, Sendable {
         case .alertFirstButtonReturn: self = .save
         case .alertSecondButtonReturn: self = .discard
         default: self = .cancel
-        }
-    }
-}
-
-/// The question asked before the Record window closes, or TextMouth quits.
-struct CloseQuestion: Equatable {
-    /// The question.
-    let title: String
-    /// What each answer does.
-    let explanation: String
-    /// The first, default answer: save.
-    let saveButton: String
-
-    /// The question for `need`, or nil when closing needs none.
-    init?(need: RecordingWindowModel.CloseNeed) {
-        switch need {
-        case .nothing:
-            return nil
-        case .stopOrDiscard:
-            title = RecordingWording.closeWhileRecordingQuestion
-            explanation = RecordingWording.closeWhileRecordingExplanation
-            saveButton = RecordingWording.stopAndSaveButton
-        case .saveOrDiscard:
-            title = RecordingWording.closeWithUnsavedQuestion
-            explanation = RecordingWording.closeWithUnsavedExplanation
-            saveButton = RecordingWording.saveButton
         }
     }
 }

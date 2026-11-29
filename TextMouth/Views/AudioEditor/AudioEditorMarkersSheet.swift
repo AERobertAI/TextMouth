@@ -64,7 +64,8 @@ struct AudioEditorMarkersSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 560, minHeight: 440)
+        // The list scrolls by itself, so a phone's sheet adds no scrolling around it.
+        .audioEditorSheetFrame(minWidth: 560, minHeight: 440, scrollsOnPhone: false)
     }
 
     /// Whether a marker's or a chapter marker's name is being typed.
@@ -207,13 +208,14 @@ struct AudioEditorMarkersSheet: View {
     /// their titles. The words drawn are hidden from VoiceOver, which has
     /// them in the label, so it reads a row's words once, then its buttons.
     private func row(_ label: String, subject: String, commands: [RowCommand]) -> some View {
-        HStack {
+        AudioEditorRowLayout {
             Text(label)
                 .accessibilityHidden(true)
-            Spacer()
+        } buttons: {
             ForEach(commands) { command in
                 Button(command.title, role: command.isDestructive ? .destructive : nil, action: command.perform)
                     .accessibilityLabel(AudioEditorWording.rowButton(command.title, subject))
+                    .listRowButtonStyle()
             }
         }
         .accessibilityElement(children: .contain)

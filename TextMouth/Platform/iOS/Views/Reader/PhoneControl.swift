@@ -46,6 +46,10 @@ struct PhoneControl: UIViewRepresentable {
     /// Whether VoiceOver passes over the control while it runs (FR49); it
     /// stays on screen and in the tree without VoiceOver.
     var hiddenFromVoiceOver = false
+    /// Told the control's view each time it is made or updated, for a screen
+    /// that is not the reader's and so sends focus to its controls itself,
+    /// as the audio editor does (FR53); nil for none.
+    var viewChanged: (@MainActor (UIView) -> Void)?
 
     func makeUIView(context: Context) -> PhoneControlButton {
         let button = PhoneControlButton()
@@ -73,6 +77,7 @@ struct PhoneControl: UIViewRepresentable {
         if let focusKind {
             PhoneFocusRegistry.shared.register(button, as: focusKind)
         }
+        viewChanged?(button)
         button.refreshTitle()
     }
 

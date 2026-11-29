@@ -108,8 +108,8 @@ struct RecordingWindowView: View {
         .pickerStyle(.menu)
         .disabled(model.devices.isEmpty || service.isRecording || service.state == .starting || model.isSaving)
         .accessibilityLabel(RecordingWording.microphoneLabel)
-        .accessibilityHint(RecordingWording.microphoneHint)
-        .help(RecordingWording.microphoneHint)
+        .accessibilityHint(RecordingWording.microphoneHint())
+        .help(RecordingWording.microphoneHint())
         .modifier(InitialVoiceOverFocusModifier(isTarget: model.recoveredTakeFocusedAtOpen == nil))
     }
 
@@ -229,7 +229,7 @@ struct RecordingWindowView: View {
             Button(RecordingWording.privacySettingsTitle) {
                 model.openPrivacySettings()
             }
-            .accessibilityHint(RecordingWording.privacySettingsHint)
+            .accessibilityHint(RecordingWording.privacySettingsHint())
         }
     }
 

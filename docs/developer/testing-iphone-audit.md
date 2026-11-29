@@ -65,6 +65,20 @@ Part of [TextMouth's documentation](../../README.md).
 - Any other finding fails its test.
   To accept a new kind, add an `Accepted` value with its reason to `TextMouthUITestCase`, and add its reason here.
 
+### Measured text and repeated attempts
+<!-- id: measured-text-attempts; keys: acceptingMeasuredText, measuredTextReason, attempts, findingKey, phoneCaption, flaky audit; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
+
+- Only `testSettingsHoldsAtTheLargestText` uses these two `audit` options.
+  Its clipped-text and Dynamic Type findings named a different caption or switch label in each failing train, on texts the screenshots show whole.
+- **`acceptingMeasuredText`** accepts such a finding on a static text when `measuredTextReason` measures its frame right against its words, at the frame's width.
+  - Clipped text: the frame holds the words at the largest size.
+    Dynamic Type: the frame is at least twice the words' height at the default size.
+  - The words are measured in the font the app draws them in.
+    A `PhoneReadableCaption` carries the identifier `phoneCaption` and is measured in the caption font; any other text in the body font, Settings' largest.
+    Measuring every text in the caption font would pass a body label cut by more than a line.
+- **`attempts: 3`** runs the audit again while it has findings, and fails only on a finding that every attempt makes.
+  A finding is matched by `findingKey` (its kind, its element's type and label, and Apple's short description), not by its frame, so a real clip whose row moves still fails.
+
 ## The text fields' accepted finding
 <!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, TextMouthProductionTests/PhoneFontPolicyTests.swift -->
 

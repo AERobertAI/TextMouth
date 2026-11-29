@@ -217,6 +217,10 @@ struct PhoneLibraryView: View {
         }
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
         .onReceive(PhoneExportSession.shared.cardEvents) { exportCardChanged($0) }
+        // The audio editor closing returns VoiceOver's focus to the row of the book it edited, where this screen lists it.
+        .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
+            if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
+        }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
             sheetView(shown)
         }
@@ -723,6 +727,10 @@ struct PhoneLibraryView: View {
             open(.folder(.moveBook(bookID)), from: .row(.book(bookID)))
         case .export:
             open(.export(bookID), from: .row(.book(bookID)))
+        case .editAudio:
+            // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
+            // this row as it closes.
+            AudioEditorLauncher.edit(book, in: library, from: nil)
         case .moveUp, .moveDown:
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:

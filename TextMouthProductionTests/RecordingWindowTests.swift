@@ -555,7 +555,7 @@ final class RecordingWindowTests: XCTestCase {
         }) { hosting in
             let controls = accessibleControls(in: hosting)
             let microphone = try XCTUnwrap(controls.first { $0.label == "Microphone" }, "\(controls.map(\.label))")
-            XCTAssertEqual(microphone.hint, RecordingWording.microphoneHint)
+            XCTAssertEqual(microphone.hint, RecordingWording.microphoneHint())
             XCTAssertEqual(microphone.element.accessibilityValue() as? String, "AirPods Pro")
             let folder = try XCTUnwrap(controls.first { $0.label == "Save in" }, "\(controls.map(\.label))")
             XCTAssertEqual(folder.hint, RecordingWording.folderHint)

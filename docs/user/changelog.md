@@ -19,6 +19,18 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A presentation or workbook saved with a password is added locked, as a Word document is.
 - See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
+### Recording and editing audio on the iPhone
+- The iPhone records into a new audiobook: Add to Library, New Recording….
+  Microphone lists what iOS offers, a headset that records only in call quality says so, and Level is a button that says the level when pressed.
+  Pause and Resume, and the magic tap, do the first button's work.
+- Add Marker marks a moment, saying "Marker 1 at" its time, and saving makes the markers chapters of the audiobook.
+- A call, Siri, or a microphone that goes away pauses a recording and keeps it, and it resumes only when you press Resume.
+  The iPhone stops a recording on its own, saving it, when less than 200 megabytes is free.
+- A recording that iOS cut off is listed the next time TextMouth opens, with its markers, to save or discard.
+- The iPhone edits an audiobook's audio: Edit Audio… among a book's actions opens the Mac's editor, with Position and Step to move by, rotors for chapters, markers, and pauses, cuts, silence, punch-in, undo, saving, and export into a folder.
+  A book that is playing is paused and its reader closed first.
+- See [Recording from a microphone](recording.md#on-the-iphone) and [Editing audio](editing-audio.md#on-the-iphone).
+
 ## 0.6.2 (November 28, 2026)
 
 ### Chapters and spoken exports on macOS 27
