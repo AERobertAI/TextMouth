@@ -2,15 +2,15 @@
 id: FMT57
 title: PowerPoint, Excel, OpenDocument slides and sheets, CSV, and TSV
 kind: format
-status: open
+status: done
 priority: P2
 platform: both
 assignee:
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-11-29
 found-by: the user
 branch:
-merged:
+merged: 766a90151
 reason:
 related: B26, DR35
 docs:
@@ -28,3 +28,7 @@ Samples: 25 private exports of the user's own Google Slides and Sheets in HumanF
 Open: the questions in humanQuestions/2026-11-24.md. Related: B26 (a table's cells joined by one space), DR35 (a picture's description in Word and rich text).
 
 ## Comments
+
+### 2026-11-29, orchestrator, 1 line
+
+Closed as done: merged in 766a90151.

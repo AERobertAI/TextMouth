@@ -2,15 +2,15 @@
 id: FMT15
 title: CSV and TSV
 kind: format
-status: open
+status: done
 priority: P2
 platform: mac
 assignee:
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-11-29
 found-by: the research of 2026-10-17
 branch:
-merged:
+merged: 766a90151
 reason:
 related:
 docs:
@@ -26,3 +26,7 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5848 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2026-11-29, orchestrator, 1 line
+
+Closed as done: merged in 766a90151.
