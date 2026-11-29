@@ -128,7 +128,7 @@ final class ODTContentReader: ODTXMLReader {
         guard inBody else {
             collector.end(name)
             // A style is added where it ends, so this is where the limit is met.
-            if sheet.count > ODTStyleSheet.maximumStyles { fail(TextutilConverter.Failure.unreadable(format)) }
+            if sheet.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
             return
         }
         do {

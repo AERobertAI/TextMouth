@@ -91,14 +91,20 @@ enum TextutilConverter {
         var errorDescription: String? {
             switch self {
             case let .unreadable(format):
-                // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
-                let damaged = InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
-                return SentenceWording.joined([format.unreadableSentence, damaged])
+                return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
             case let .stopped(reason):
                 // The reason is a clause in English (`KillReason.words`), which the debug log writes too.
                 // Translators: Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause in English that follows "because".
                 return InterfaceText.line("failure.stopped.document", "TextMouth stopped reading this document because \(reason).")
             }
+        }
+
+        /// The second sentence of the refusal of a document that could not
+        /// be read, after the one that names what it was read as: this
+        /// enum's, and a spreadsheet's (`SheetReadError`).
+        static var damagedOrAnotherKind: String {
+            // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
+            InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
         }
 
         /// The failure in English for the debug log (FR34).

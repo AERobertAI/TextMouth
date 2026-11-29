@@ -64,6 +64,8 @@ final class OnDiskContractTests: XCTestCase {
             [
                 "epub", "txt", "markdown", "html", "webarchive", "ssml", "docx", "rtf", "rtfd", "doc", "odt",
                 "wordml", "braille", "daisy", "pdf", "audio", "mobi", "kfx", "picture", "comic",
+                // A slide deck (FMT33, FMT36, November 28, 2026), which 0.2.1 to 0.6.2 open without.
+                "slides",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -598,6 +600,8 @@ final class OnDiskContractTests: XCTestCase {
         let withPages = [
             "epub", "html", "pdf", "docx", "daisy", "rtf", "rtfd", "doc", "odt", "wordml", "braille", "txt", "kfx", "mobi",
             "picture", "comic",
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
+            "slides",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]

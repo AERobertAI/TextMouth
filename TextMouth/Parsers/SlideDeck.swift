@@ -1,0 +1,219 @@
+import Foundation
+
+// MARK: - The Slide Model
+
+/// A slide deck as TextMouth reads it aloud (FMT33, FMT36): the one model
+/// every slide reader fills, whatever its file's format (a PowerPoint
+/// package, an OpenDocument presentation, and, when their readers come, a
+/// PowerPoint 97-2003 file or a Keynote one), and the one `SlideBookWriter`
+/// makes a book of. A reader says only what the deck holds, in reading
+/// order; what a listener hears of it is the writer's business.
+struct SlideDeck: Equatable {
+    /// The title the file's own properties name, empty when they name none.
+    var title = ""
+    /// The author the file's own properties name, empty when they name none.
+    var author = ""
+    /// Every slide in the order they are shown, the hidden ones among them.
+    var slides: [Slide] = []
+}
+
+/// One slide of a deck.
+struct Slide: Equatable {
+    /// The slide's place in the deck, from 1, hidden slides counted, as the
+    /// program that made the deck numbers it: "slide 12" is the same slide
+    /// to the listener and to the lecturer.
+    var number: Int
+    /// Whether the slide is hidden from the show; a hidden slide is not read.
+    var isHidden = false
+    /// The words of the slide's title placeholder, empty when it has none.
+    var title = ""
+    /// What the slide holds besides its title, in reading order.
+    var blocks: [SlideBlock] = []
+    /// The speaker's notes for the slide, in reading order.
+    var notes: [SlideBlock] = []
+}
+
+/// One thing a slide holds.
+enum SlideBlock: Equatable {
+    /// A paragraph of a text box or shape.
+    case paragraph(SlideParagraph)
+    /// A table: its rows, each a list of its cells' words. An empty cell is
+    /// an empty string; a cell merged into another is left out.
+    case table(rows: [[String]])
+    /// A picture, chart, or drawn shape that holds no words of its own, by
+    /// the description its author gave it (its alternative text).
+    case picture(description: String)
+}
+
+/// A paragraph of a slide's text. Its words are plain: a slide's bold and
+/// italic are layout, not emphasis, and are not read.
+struct SlideParagraph: Equatable {
+    /// Whether the paragraph is an item of a list, and of which kind.
+    enum ListKind: Equatable {
+        /// An ordinary paragraph.
+        case none
+        /// An item with a bullet.
+        case bulleted
+        /// An item with a number or letter.
+        case numbered
+    }
+
+    /// The paragraph's words. The readers tidy their white space
+    /// (`SlideBookWriter.tidied(_:)`), and the writer tidies it again, so a
+    /// reader that leaves line breaks and runs of spaces loses nothing.
+    var text: String
+    /// How deep the paragraph is indented, from 0: a list item's level.
+    var level = 0
+    /// Whether it is a list item.
+    var list = ListKind.none
+}
+
+// MARK: - Limits
+
+/// The most a slide reader takes from one deck, which is untrusted input.
+enum SlideDeckLimits {
+    /// The most slides a deck may have. A long course's deck has a few
+    /// hundred; a file that claims more than this is not a real deck, and
+    /// reading it would only keep the import busy.
+    static let maximumSlides = 10_000
+
+    /// The most parts, besides its notes, that one slide's reading opens:
+    /// the diagrams (SmartArt) and charts whose words are kept outside the
+    /// slide's own part.
+    static let maximumLinkedPartsPerSlide = 32
+}
+
+/// Counts the bytes of text a deck's reading has gathered, and the bytes of
+/// the parts it has unpacked, against the most TextMouth reads from one
+/// document (`DocumentByteLimit`). Every part is already held to that limit
+/// alone; this holds the whole deck to it, so ten thousand slides of the
+/// largest size are refused long before they fill memory.
+///
+/// The text counted is what the model keeps: the words of its paragraphs
+/// and cells, the descriptions of its pictures, and a fixed cost for each
+/// thing kept (`blockCost`). Without that cost a part of millions of
+/// one-letter paragraphs or empty cells, a few hundred kilobytes once
+/// zipped, would spend almost nothing and still fill the memory of an
+/// iPhone with the model, and then with the book written from it.
+final class SlideReadingBudget {
+    /// What one thing the model keeps (a paragraph, a table's row or cell, a
+    /// description, a diagram or chart to open) is counted as, besides its
+    /// words: about what it takes in memory as a block of the model and
+    /// again as a block of the book. A real deck holds a few thousand
+    /// things, so this refuses none: the limit is past a million of them.
+    static let blockCost: Int64 = 64
+
+    /// The most bytes of text the deck may hold.
+    private let textLimit: Int64
+    /// The most bytes of parts the reading may unpack: four times the text
+    /// limit, since markup outweighs the words it holds several times over.
+    private let partsLimit: Int64
+    /// What has been spent of each.
+    private var text: Int64 = 0
+    private var parts: Int64 = 0
+
+    /// A budget of `limit` bytes of text; by default the limit in force
+    /// where the reading starts, read on the caller's thread.
+    init(limit: Int64 = DocumentByteLimit.current) {
+        textLimit = limit
+        partsLimit = limit.multipliedReportingOverflow(by: 4).overflow ? Int64.max : limit * 4
+    }
+
+    /// Notes `words` as read.
+    /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
+    func spend(text words: String) throws {
+        try spend(textBytes: Int64(words.utf8.count))
+    }
+
+    /// Notes one thing the model keeps, with `words` when they are words no
+    /// paragraph counted: a picture's description.
+    /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
+    func spendBlock(describedBy words: String = "") throws {
+        try spend(textBytes: Self.blockCost + Int64(words.utf8.count))
+    }
+
+    /// Counts `bytes` against the text limit.
+    /// - Throws: `DocumentTooLargeError` once the deck's text passes the limit.
+    private func spend(textBytes bytes: Int64) throws {
+        text += bytes
+        guard text <= textLimit else { throw DocumentTooLargeError(limit: textLimit) }
+    }
+
+    /// Notes the part `data` as unpacked.
+    /// - Throws: `DocumentTooLargeError` once the parts pass their limit.
+    func spend(part data: Data) throws {
+        parts += Int64(data.count)
+        guard parts <= partsLimit else { throw DocumentTooLargeError(limit: textLimit) }
+    }
+}
+
+extension OfficeXMLReader {
+    /// Does `spending`, which counts against a deck's budget, and ends the
+    /// read with what it throws: a parser's delegate method cannot throw.
+    func chargeDeck(_ spending: () throws -> Void) {
+        do { try spending() } catch { fail(error) }
+    }
+}
+
+// MARK: - Refusals
+
+/// Why a slide deck could not be read. Each sentence is read to the
+/// listener after the import's own ("Could not import … failed: "), so none
+/// names the file.
+enum SlideDeckError: LocalizedError, LogDescribing, Equatable {
+    /// The file is not a presentation TextMouth reads, or is damaged.
+    case unreadable
+    /// The deck claims more slides than `SlideDeckLimits.maximumSlides`.
+    case tooManySlides
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable:
+            return SentenceWording.joined([SlideWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
+        case .tooManySlides:
+            return SlideWording.tooManySlides(limit: SlideDeckLimits.maximumSlides)
+        }
+    }
+
+    /// The failure in English for the debug log (FR34).
+    var logDescription: String {
+        switch self {
+        case .unreadable:
+            return "This file could not be read as a presentation. It may be damaged, or another kind of file." // l10n: no (debug log)
+        case .tooManySlides:
+            return "This presentation has more than \(SlideDeckLimits.maximumSlides) slides, the most TextMouth reads from one presentation." // l10n: no (debug log)
+        }
+    }
+}
+
+// MARK: - Wording
+
+/// Every line of a slide deck's book that TextMouth writes itself, and the
+/// sentences of its refusals. The lines of a book are written into its text
+/// when it is imported, in the interface language of that moment, as a
+/// picture book's "Page 3" is.
+enum SlideWording {
+    /// The heading of a slide that has no title: "Slide 12".
+    static func slide(number: Int) -> String {
+        // Translators: Heading, read aloud, of a presentation's slide that has no title of its own. %@ is the slide's number in the presentation.
+        InterfaceText.line("slideWording.slideNumber", "Slide \(String(number))")
+    }
+
+    /// The line read between a slide's own text and its speaker's notes.
+    static var speakerNotes: String {
+        // Translators: A line read aloud in a presentation's book, after a slide's own text and before the notes the presenter wrote for that slide.
+        InterfaceText.line("slideWording.speakerNotes", "Speaker notes:")
+    }
+
+    /// The refusal of a file that could not be read as a presentation.
+    static var unreadable: String {
+        // Translators: Why a file was refused at import: it could not be read as a presentation (a slide deck: PowerPoint or OpenDocument). A sentence saying it may be damaged follows.
+        InterfaceText.line("slideWording.unreadable", "This file could not be read as a presentation.")
+    }
+
+    /// The refusal of a deck that claims more slides than TextMouth reads.
+    static func tooManySlides(limit: Int) -> String {
+        // Translators: Why a presentation was refused at import: it has too many slides. %@ is the largest number of slides TextMouth reads, such as "10,000".
+        InterfaceText.line("slideWording.tooManySlides", "This presentation has more than \(limit.interfaceFormatted()) slides, the most TextMouth reads from one presentation.")
+    }
+}

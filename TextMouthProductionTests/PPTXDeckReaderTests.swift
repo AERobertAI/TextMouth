@@ -1,0 +1,557 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+
+/// TextMouth's own reader of PowerPoint presentations (FMT33): what it makes
+/// of the samples (`pptx/harbour.pptx`, written by
+/// `Scripts/make-slide-samples.py`, and `pptx/tides.pptx`, which pandoc
+/// wrote), of small decks built here for one rule at a time, and of files
+/// built to hurt it. A deck is untrusted input: every read here runs on a
+/// thread of its own with a time limit, and must end with a deck or with an
+/// error the reader names.
+final class PPTXDeckReaderTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// The deck of the package at `url`, or nil with the test failed.
+    private func deck(at url: URL, file: StaticString = #filePath, line: UInt = #line) -> SlideDeck? {
+        guard let outcome = readDeck(at: url, file: file, line: line) else { return nil }
+        do {
+            return try outcome.get()
+        } catch {
+            XCTFail("\(url.lastPathComponent) was refused: \(error)", file: file, line: line)
+            return nil
+        }
+    }
+
+    /// The deck of a package whose slides are `slides`.
+    private func deck(
+        slides: [String], notes: [Int: String] = [:], overrides: [String: String?] = [:],
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws -> SlideDeck? {
+        deck(at: try makePPTXPackage(slides: slides, notes: notes, overrides: overrides), file: file, line: line)
+    }
+
+    /// The blocks of the one slide whose shape tree holds `shapes`.
+    private func blocks(ofSlideHolding shapes: String, file: StaticString = #filePath, line: UInt = #line) throws -> [SlideBlock]? {
+        try deck(slides: [pptxSlideXML(shapes)], file: file, line: line)?.slides.first?.blocks
+    }
+
+    // MARK: - The Samples
+
+    /// The whole of the sample deck, as its author ordered it: slides in the
+    /// order presentation.xml lists them (not their files' names), the title
+    /// wherever its placeholder stands, the rest in the shape tree's order.
+    func testTheHarbourSampleReadsWhole() throws {
+        let expected = SlideDeck(title: "Harbour Pilot Briefing", author: "A. Sample", slides: [
+            // The date, footer, and slide number placeholders are not read.
+            Slide(number: 1, title: "Harbour Pilot Briefing", blocks: [slideParagraph("Morning tide, berth nine")]),
+            Slide(
+                number: 2,
+                title: "Tide Windows",
+                blocks: [
+                    slideParagraph("High water at 06:40", list: .bulleted),
+                    slideParagraph("Slack lasts twenty minutes", level: 1, list: .bulleted),
+                    slideParagraph("Low water at 12:55", list: .bulleted),
+                    slideParagraph("Check the gauge before leaving the quay."),
+                    // The decorative picture and the hidden text box are passed over.
+                    .picture(description: "Chart of the channel with the dredged lane marked"),
+                ],
+                notes: [slideParagraph("Remind the crew that the gauge reads in metres.")]
+            ),
+            // A hidden slide keeps its number and title; its text is not read.
+            Slide(number: 3, isHidden: true, title: "Old Schedule"),
+            Slide(number: 4, title: "Berths", blocks: [
+                .picture(description: "Berth table"),
+                .table(rows: [
+                    ["Berth", "Depth", "Crane"], ["Nine", "11 metres", "Yes"], ["Twelve", "8 metres", ""],
+                    ["Closed for dredging"],
+                ]),
+                slideParagraph("North quay"),
+                slideParagraph("South quay"),
+                // The diagram's words, from its own data part; a transition's are not read.
+                slideParagraph("Signal", list: .bulleted),
+                slideParagraph("Approach", list: .bulleted),
+                slideParagraph("Moor", list: .bulleted),
+                // The choice of the alternate content, and not its fallback as well.
+                slideParagraph("Wind limit: 25 knots"),
+            ]),
+            Slide(number: 5, blocks: [
+                slideParagraph("Questions for the harbour master"),
+                slideParagraph("Radio channel", list: .numbered),
+                slideParagraph("Pilot ladder side", list: .numbered),
+            ]),
+        ])
+        XCTAssertEqual(deck(at: try copyOfFormatSample("pptx/harbour.pptx")), expected)
+    }
+
+    /// A deck pandoc wrote, with its layouts, masters, and theme: the title
+    /// slide, a bulleted list, a table in a placeholder frame, and notes.
+    func testThePandocSampleReads() throws {
+        let read = try XCTUnwrap(deck(at: try copyOfFormatSample("pptx/tides.pptx")))
+        XCTAssertEqual(read.title, "Tide Tables for Beginners")
+        XCTAssertEqual(read.author, "Odile Banerjee")
+        XCTAssertEqual(read.slides.map(\.number), [1, 2, 3, 4])
+        XCTAssertEqual(read.slides.map(\.isHidden), [false, false, false, false])
+        XCTAssertEqual(
+            read.slides.map(\.title), ["Tide Tables for Beginners", "Welcome to the tide tables", "Reading the chart", "Questions"]
+        )
+        XCTAssertEqual(read.slides[0].blocks, [slideParagraph("Odile Banerjee")])
+        XCTAssertEqual(read.slides[1].blocks, [
+            slideParagraph("Tides follow the moon", list: .bulleted),
+            slideParagraph("Two highs and two lows a day", list: .bulleted),
+            slideParagraph("Café opens at nine", list: .bulleted),
+        ])
+        XCTAssertEqual(read.slides[2].blocks, [
+            slideParagraph("Heights are in metres above chart datum."),
+            .table(rows: [["Port", "High", "Low"], ["Alder Quay", "4.2", "0.6"], ["Dunmere", "3.8", "0.4"]]),
+        ])
+        XCTAssertEqual(read.slides[2].notes, [
+            slideParagraph("Say that chart datum is not sea level. Mention the Dunmere row has the smaller range."),
+        ])
+        XCTAssertEqual(read.slides[3].blocks, [slideParagraph("Ask now, or write to the harbour office.")])
+        XCTAssertEqual(read.slides.map(\.notes.isEmpty), [true, true, false, true])
+    }
+
+    /// A show, a template, and their macro-enabled kinds are the same
+    /// package under another name: the bytes are read, whatever the name.
+    func testEveryPowerPointNameReadsTheSamePackage() throws {
+        let expected = deck(at: try copyOfFormatSample("pptx/harbour.pptx"))
+        XCTAssertNotNil(expected)
+        for name in ["show.ppsx", "template.potx", "macros.pptm", "show.ppsm", "template.potm", "misnamed.odp"] {
+            XCTAssertEqual(deck(at: try copyOfFormatSample("pptx/harbour.pptx", named: name)), expected, name)
+        }
+    }
+
+    // MARK: - Slide Order and Numbers
+
+    /// The order is the slide list's, through the relationships: slide
+    /// parts named against it are read in the list's order.
+    func testSlidesAreReadInTheOrderThePresentationListsThem() throws {
+        let slides = [pptxSlideXML(pptxTitle("File One")), pptxSlideXML(pptxTitle("File Two")), pptxSlideXML(pptxTitle("File Three"))]
+        let presentation = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <p:presentation \(Self.pptxNamespaces)><p:sldIdLst><p:sldId id="256" r:id="rId3"/>\
+            <p:sldId id="257" r:id="rId1"/><p:sldId id="258" r:id="rId2"/></p:sldIdLst></p:presentation>
+            """
+        let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/presentation.xml": presentation]))
+        XCTAssertEqual(read.slides.map(\.title), ["File Three", "File One", "File Two"])
+        XCTAssertEqual(read.slides.map(\.number), [1, 2, 3])
+    }
+
+    /// A slide the list names but the package does not hold is passed over,
+    /// and the slides after it keep their numbers.
+    func testAMissingSlideKeepsItsNumber() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two")), pptxSlideXML(pptxTitle("Three"))]
+        let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/slides/slide2.xml": nil]))
+        XCTAssertEqual(read.slides.map(\.number), [1, 3])
+        XCTAssertEqual(read.slides.map(\.title), ["One", "Three"])
+    }
+
+    /// The presentation part is the one the root relationships name, even
+    /// under another path; a package without root relationships is read at
+    /// the usual path.
+    func testThePresentationPartIsFoundThroughTheRootRelationships() throws {
+        var parts = pptxParts(slides: [pptxSlideXML(pptxTitle("Moved"))])
+        let presentation = parts.removeValue(forKey: "ppt/presentation.xml")
+        parts["deck/main.xml"] = presentation
+        parts["deck/_rels/main.xml.rels"] = Data(
+            pptxRelationshipsXML([(id: "rId1", kind: "slide", target: "/ppt/slides/slide1.xml")]).utf8)
+        parts["ppt/_rels/presentation.xml.rels"] = nil
+        parts["_rels/.rels"] = Data(pptxRelationshipsXML([(id: "rId7", kind: "officeDocument", target: "deck/main.xml")]).utf8)
+        XCTAssertEqual(deck(at: try makeSlidePackage(parts: parts, named: "Moved.pptx"))?.slides.map(\.title), ["Moved"])
+
+        let usual = try deck(slides: [pptxSlideXML(pptxTitle("Usual"))], overrides: ["_rels/.rels": nil, "[Content_Types].xml": nil])
+        XCTAssertEqual(usual?.slides.map(\.title), ["Usual"])
+    }
+
+    /// The strict form of the format binds other namespaces to the same
+    /// names, and a producer may choose any prefixes: both read the same.
+    func testStrictNamespacesAndOtherPrefixesReadTheSame() throws {
+        let slide = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <pres:sld xmlns:d="http://purl.oclc.org/ooxml/drawingml/main" \
+            xmlns:pres="http://purl.oclc.org/ooxml/presentationml/main"><pres:cSld><pres:spTree>\
+            <pres:sp><pres:nvSpPr><pres:cNvPr id="2" name="T"/><pres:cNvSpPr/><pres:nvPr><pres:ph type="title"/></pres:nvPr>\
+            </pres:nvSpPr><pres:txBody><d:bodyPr/><d:p><d:r><d:t>Strict title</d:t></d:r></d:p></pres:txBody></pres:sp>\
+            <pres:sp><pres:nvSpPr><pres:cNvPr id="3" name="B"/><pres:cNvSpPr/><pres:nvPr/></pres:nvSpPr>\
+            <pres:txBody><d:bodyPr/><d:p><d:r><d:t>Strict text</d:t></d:r></d:p></pres:txBody></pres:sp>\
+            </pres:spTree></pres:cSld></pres:sld>
+            """
+        let read = try XCTUnwrap(deck(slides: [slide]))
+        XCTAssertEqual(read.slides, [Slide(number: 1, title: "Strict title", blocks: [slideParagraph("Strict text")])])
+    }
+
+    // MARK: - Text
+
+    /// A paragraph says itself whether it is a list item; one that says
+    /// nothing is an item only in a body or content placeholder that holds
+    /// two or more paragraphs or an indented one.
+    func testListItemsAreDecidedByTheParagraphAndThenThePlaceholder() throws {
+        let explicit = pptxShape(
+            pptxParagraph("Plain") + pptxParagraph("Dot", properties: "<a:buChar char=\"•\"/>")
+                + pptxParagraph("Step", level: 2, properties: "<a:buAutoNum type=\"arabicPeriod\"/>")
+        )
+        XCTAssertEqual(try blocks(ofSlideHolding: explicit), [
+            slideParagraph("Plain"), slideParagraph("Dot", list: .bulleted), slideParagraph("Step", level: 2, list: .numbered),
+        ])
+
+        let body = pptxShape(
+            pptxParagraph("First") + pptxParagraph("Prose", properties: "<a:buNone/>") + pptxParagraph("Third"),
+            placeholder: "type=\"body\" idx=\"1\""
+        )
+        XCTAssertEqual(try blocks(ofSlideHolding: body), [
+            slideParagraph("First", list: .bulleted), slideParagraph("Prose"), slideParagraph("Third", list: .bulleted),
+        ])
+
+        // One paragraph in a body placeholder is a paragraph, unless it is indented.
+        let single = pptxShape(pptxParagraph("A sentence on its own."), placeholder: "idx=\"1\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: single), [slideParagraph("A sentence on its own.")])
+        let indented = pptxShape(pptxParagraph("Indented", level: 1), placeholder: "idx=\"1\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: indented), [slideParagraph("Indented", level: 1, list: .bulleted)])
+
+        // A subtitle's paragraphs have no bullets.
+        let subtitle = pptxShape(pptxParagraph("One") + pptxParagraph("Two"), placeholder: "type=\"subTitle\" idx=\"1\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: subtitle), [slideParagraph("One"), slideParagraph("Two")])
+    }
+
+    /// Runs join without a space of their own, a line break is a space, a
+    /// date field reads the text it last showed, a slide-number field is
+    /// not read, and a level past the format's deepest is held to it.
+    func testRunsBreaksAndFields() throws {
+        let paragraph = "<a:p><a:pPr lvl=\"99\"><a:buChar char=\"-\"/></a:pPr><a:r><a:t>Low wa</a:t></a:r><a:r><a:t>ter</a:t></a:r><a:br/>"
+            + "<a:fld id=\"{1}\" type=\"datetime1\"><a:t>1 March</a:t></a:fld>"
+            + "<a:fld id=\"{2}\" type=\"slidenum\"><a:t>12</a:t></a:fld><a:endParaRPr/></a:p>"
+        XCTAssertEqual(try blocks(ofSlideHolding: pptxShape(paragraph)), [
+            slideParagraph("Low water 1 March", level: 8, list: .bulleted),
+        ])
+    }
+
+    /// Only the first title placeholder is the slide's title; a second is
+    /// read as text, and a title with no words leaves the slide untitled.
+    func testOnlyTheFirstTitleIsTheTitle() throws {
+        let two = try XCTUnwrap(deck(slides: [pptxSlideXML(
+            pptxShape(pptxParagraph("Body first")) + pptxTitle("The Title")
+                + pptxShape(pptxParagraph("Second title"), placeholder: "type=\"ctrTitle\"")
+        )]))
+        XCTAssertEqual(two.slides, [
+            Slide(number: 1, title: "The Title", blocks: [slideParagraph("Body first"), slideParagraph("Second title")]),
+        ])
+        let empty = try XCTUnwrap(deck(slides: [pptxSlideXML(pptxShape("<a:p><a:endParaRPr/></a:p>", placeholder: "type=\"title\""))]))
+        XCTAssertEqual(empty.slides, [Slide(number: 1)])
+    }
+
+    // MARK: - Shapes
+
+    /// A picture is read by its alternative text; one without any, a
+    /// decorative one, and a hidden one say nothing. A shape with words is
+    /// read by them and not by its alternative text; one without, by it.
+    func testAlternativeTextIsReadForWordlessShapes() throws {
+        let decorative = "<p:pic><p:nvPicPr><p:cNvPr id=\"4\" name=\"P\" descr=\"Swirl\"><a:extLst><a:ext uri=\"{X}\">"
+            + "<adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/>"
+            + "</a:ext></a:extLst></p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
+        let hidden = "<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"P\" descr=\"Hidden chart\" hidden=\"1\"/><p:cNvPicPr/><p:nvPr/>"
+            + "</p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
+        let shapes = pptxPicture(description: "A tug beside the quay") + pptxPicture(description: "") + decorative + hidden
+            + pptxShape(pptxParagraph("Words win"), attributes: " descr=\"Not read\"")
+            + pptxShape("<a:p><a:endParaRPr/></a:p>", attributes: " descr=\"An arrow to berth nine\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: shapes), [
+            .picture(description: "A tug beside the quay"), slideParagraph("Words win"),
+            .picture(description: "An arrow to berth nine"),
+        ])
+    }
+
+    /// A group's shapes are read in the group's place, after its own
+    /// alternative text, and a hidden group hides everything in it.
+    func testGroupsAreReadInPlace() throws {
+        /// A group of `shapes` with `attributes` on its `p:cNvPr`.
+        func group(_ shapes: String, attributes: String = "") -> String {
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"9\" name=\"G\"\(attributes)/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"
+                + shapes + "</p:grpSp>"
+        }
+        let shapes = pptxShape(pptxParagraph("Before"))
+            + group(
+                pptxShape(pptxParagraph("Inner one")) + group(pptxShape(pptxParagraph("Nested"))),
+                attributes: " descr=\"Two quays\""
+            )
+            + group(pptxShape(pptxParagraph("Unseen")), attributes: " hidden=\"1\"")
+            + pptxShape(pptxParagraph("After"))
+        XCTAssertEqual(try blocks(ofSlideHolding: shapes), [
+            slideParagraph("Before"), .picture(description: "Two quays"), slideParagraph("Inner one"), slideParagraph("Nested"),
+            slideParagraph("After"),
+        ])
+    }
+
+    /// A table's cell holds its paragraphs' words as one run, and a cell
+    /// merged into the one before or above it is left out.
+    func testATablesCellsAndMergedCells() throws {
+        /// A cell of `paragraphs` with `attributes`.
+        func cell(_ paragraphs: String, _ attributes: String = "") -> String {
+            "<a:tc\(attributes)><a:txBody><a:bodyPr/>\(paragraphs)</a:txBody><a:tcPr/></a:tc>"
+        }
+        let table = ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/>",
+            "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">",
+            "<a:tbl><a:tr>" + cell(pptxParagraph("Two") + pptxParagraph("lines")),
+            cell(pptxParagraph("Wide"), " gridSpan=\"2\"") + cell("<a:p/>", " hMerge=\"true\"") + "</a:tr>",
+            "<a:tr>" + cell("<a:p/>", " vMerge=\"1\"") + cell("<a:p/>") + cell(pptxParagraph("Last")) + "</a:tr>",
+            "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+        ].joined()
+        XCTAssertEqual(try blocks(ofSlideHolding: table), [.table(rows: [["Two lines", "Wide"], ["", "Last"]])])
+    }
+
+    /// A chart is read by its own title, from its own part, unless its
+    /// author gave it alternative text; the titles of its axes are not read.
+    func testAChartIsReadByItsTitle() throws {
+        /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
+        func chartFrame(_ id: String, attributes: String = "") -> String {
+            ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart\"\(attributes)/><p:cNvGraphicFramePr/><p:nvPr/>",
+                "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">",
+                "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"\(id)\"/>",
+                "</a:graphicData></a:graphic></p:graphicFrame>",
+            ].joined()
+        }
+        /// A title element holding `text` in two runs of one paragraph.
+        func title(_ text: String) -> String {
+            "<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>\(text)</a:t></a:r><a:r><a:t> by quay</a:t></a:r></a:p></c:rich></c:tx></c:title>"
+        }
+        let chart = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" \
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>\(title("Berth depths"))\
+            <c:plotArea><c:valAx>\(title("Metres"))</c:valAx><c:barChart><c:ser><c:tx><c:strRef><c:strCache>\
+            <c:pt idx="0"><c:v>Depth</c:v></c:pt></c:strCache></c:strRef></c:tx></c:ser></c:barChart></c:plotArea>\
+            </c:chart></c:chartSpace>
+            """
+        let relationships = pptxRelationshipsXML([
+            (id: "rId1", kind: "chart", target: "../charts/chart1.xml"), (id: "rId2", kind: "chart", target: "../charts/missing.xml"),
+        ])
+        let shapes = pptxTitle("Depths") + chartFrame("rId1") + chartFrame("rId1", attributes: " descr=\"The author's own words\"")
+            + chartFrame("rId2") + chartFrame("rId9")
+        let read = try XCTUnwrap(deck(
+            slides: [pptxSlideXML(shapes)],
+            overrides: ["ppt/charts/chart1.xml": chart, "ppt/slides/_rels/slide1.xml.rels": relationships]
+        ))
+        XCTAssertEqual(read.slides, [
+            Slide(number: 1, title: "Depths", blocks: [
+                .picture(description: "Berth depths by quay"), .picture(description: "The author's own words"),
+            ]),
+        ])
+    }
+
+    // MARK: - Notes
+
+    /// The notes are the notes slide's body placeholder alone, and a slide
+    /// whose notes slide is missing or damaged is read without them.
+    func testNotesAreTheBodyPlaceholderOfTheNotesSlide() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two")), pptxSlideXML(pptxTitle("Three"))]
+        let notes = [
+            1: pptxNotesXML(pptxParagraph("First note.") + pptxParagraph("Second note.")),
+            2: "<p:notes \(Self.pptxNamespaces)><p:cSld><p:spTree><p:sp>",
+        ]
+        // The third slide names a notes slide the package does not hold.
+        let missing = pptxRelationshipsXML([(id: "rId1", kind: "notesSlide", target: "../notesSlides/notesSlide9.xml")])
+        let read = try XCTUnwrap(deck(slides: slides, notes: notes, overrides: ["ppt/slides/_rels/slide3.xml.rels": missing]))
+        XCTAssertEqual(read.slides.map(\.title), ["One", "Two", "Three"])
+        XCTAssertEqual(read.slides[0].notes, [slideParagraph("First note."), slideParagraph("Second note.")])
+        XCTAssertEqual(read.slides[1].notes, [])
+        XCTAssertEqual(read.slides[2].notes, [])
+    }
+
+    // MARK: - Refusals
+
+    /// A Word document, a workbook, or any other package under a deck's
+    /// name is no deck, and neither is an archive with nothing of a deck's.
+    func testAnotherKindOfPackageIsRefused() throws {
+        let word = pptxParts(slides: []).merging([
+            "ppt/presentation.xml": Data("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>".utf8),
+        ]) { _, new in new }
+        assertDeckRefused(try makeSlidePackage(parts: word, named: "Word.pptx"), with: SlideDeckError.unreadable, "a Word root")
+        let stray = try makeSlidePackage(parts: ["notes.txt": Data("not a deck".utf8)], named: "Stray.pptx")
+        assertDeckRefused(stray, with: SlideDeckError.unreadable, "an archive of other files")
+        assertDeckRefused(try makeSlideFile("PK is not enough", named: "Broken.pptx"), with: SlideDeckError.unreadable, "a broken archive")
+    }
+
+    /// A damaged presentation part, slide, or relationships part refuses the
+    /// deck: one read in part would pass for the whole.
+    func testADamagedRequiredPartRefusesTheDeck() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two"))]
+        let truncatedSlide = String(pptxSlideXML(pptxTitle("Two")).dropLast(30))
+        for (label, overrides) in [
+            ("a truncated slide", ["ppt/slides/slide2.xml": truncatedSlide]),
+            ("a presentation part that is not XML", ["ppt/presentation.xml": "not markup at all"]),
+            ("damaged presentation relationships", ["ppt/_rels/presentation.xml.rels": "<Relationships><Relationship"]),
+            ("damaged root relationships", ["_rels/.rels": "<Relationships"]),
+            ("damaged slide relationships", ["ppt/slides/_rels/slide1.xml.rels": "<Relationships><"]),
+        ] as [(String, [String: String?])] {
+            assertDeckRefused(
+                try makePPTXPackage(slides: slides, overrides: overrides), with: SlideDeckError.unreadable, label
+            )
+        }
+    }
+
+    /// An empty file names no text to read, and a compound file (PowerPoint
+    /// 97-2003's container) that holds no encrypted package is unreadable.
+    func testAnEmptyFileAndACompoundFile() throws {
+        assertEmptyDeckFileRefused(try makeSlideFile("", named: "Empty.pptx"))
+        let compound = try makeSandboxDirectory("SlideFile").appendingPathComponent("Old.pptx")
+        try Data(CompoundFile.signature + [UInt8](repeating: 0, count: 600)).write(to: compound)
+        assertDeckRefused(compound, with: SlideDeckError.unreadable, "a compound file")
+    }
+
+    // MARK: - Hostile Files
+
+    /// A relationship that climbs out of the package, or leads outside it,
+    /// names no part: the slide it would name is passed over, and nothing
+    /// outside the archive is looked for.
+    func testARelationshipOutOfThePackageNamesNoPart() throws {
+        XCTAssertNil(OfficePartPaths.resolve("../../etc/passwd", relativeTo: "ppt/presentation.xml"))
+        XCTAssertNil(OfficePartPaths.resolve("../..", relativeTo: "ppt/slides/slide1.xml"))
+        XCTAssertNil(OfficePartPaths.resolve("", relativeTo: "ppt/presentation.xml"))
+        XCTAssertNil(OfficePartPaths.resolve("slides/", relativeTo: "ppt/presentation.xml"))
+        XCTAssertEqual(OfficePartPaths.resolve("../notesSlides/n%201.xml#top", relativeTo: "ppt/slides/slide1.xml"), "ppt/notesSlides/n 1.xml")
+        XCTAssertEqual(OfficePartPaths.resolve("/ppt/./slides//slide1.xml", relativeTo: "x/y.xml"), "ppt/slides/slide1.xml")
+        XCTAssertEqual(OfficePartPaths.relationshipsPath(ofPartAt: "ppt/slides/slide1.xml"), "ppt/slides/_rels/slide1.xml.rels")
+        XCTAssertEqual(OfficePartPaths.relationshipsPath(ofPartAt: ""), "_rels/.rels")
+
+        let relationships = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\
+            <Relationship Id="rId1" Type="\(Self.pptxRelationshipKinds)/slide" Target="../../../outside/slide1.xml"/>\
+            <Relationship Id="rId2" Type="\(Self.pptxRelationshipKinds)/slide" Target="slides/slide2.xml" TargetMode="External"/>\
+            <Relationship Id="rId3" Type="\(Self.pptxRelationshipKinds)/slide" Target="slides/slide3.xml"/></Relationships>
+            """
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two")), pptxSlideXML(pptxTitle("Three"))]
+        let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/_rels/presentation.xml.rels": relationships]))
+        XCTAssertEqual(read.slides.map(\.title), ["Three"])
+        XCTAssertEqual(read.slides.map(\.number), [3])
+    }
+
+    /// A deck that lists more slides than TextMouth reads is refused by
+    /// name, however small its file: the list is not followed at all.
+    func testADeckOfTooManySlidesIsRefused() throws {
+        let ids = (0...SlideDeckLimits.maximumSlides).map { "<p:sldId id=\"\(256 + $0)\" r:id=\"rId1\"/>" }.joined()
+        let presentation = "<p:presentation \(Self.pptxNamespaces)><p:sldIdLst>\(ids)</p:sldIdLst></p:presentation>"
+        let package = try makePPTXPackage(slides: [pptxSlideXML(pptxTitle("Again"))], overrides: ["ppt/presentation.xml": presentation])
+        assertDeckRefused(package, with: SlideDeckError.tooManySlides, "10,001 slides")
+        XCTAssertEqual(
+            SlideDeckError.tooManySlides.localizedDescription,
+            "This presentation has more than 10,000 slides, the most TextMouth reads from one presentation."
+        )
+    }
+
+    /// One slide listed many times is read as many times, until the whole
+    /// deck passes what TextMouth reads from one document: the budget is the
+    /// deck's, not each part's.
+    func testTheDecksTextAndPartsAreHeldToOneBudget() throws {
+        let words = String(repeating: "tide ", count: 400)
+        let ids = (0..<200).map { "<p:sldId id=\"\(256 + $0)\" r:id=\"rId1\"/>" }.joined()
+        let presentation = "<p:presentation \(Self.pptxNamespaces)><p:sldIdLst>\(ids)</p:sldIdLst></p:presentation>"
+        let package = try makePPTXPackage(
+            slides: [pptxSlideXML(pptxShape(pptxParagraph(words)))], overrides: ["ppt/presentation.xml": presentation]
+        )
+        // 200 slides of 2,000 bytes of text: within 1 MB, past 100,000 bytes.
+        for (limit, fits) in [(Int64(1_000_000), true), (Int64(100_000), false)] {
+            let outcome = finishing(within: 20, "a budget of \(limit)") {
+                try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+            }
+            switch try XCTUnwrap(outcome) {
+            case .success(let deck):
+                XCTAssertTrue(fits, "a deck past \(limit) bytes was read")
+                XCTAssertEqual(deck.slides.count, 200)
+            case .failure(let error):
+                XCTAssertFalse(fits, "a deck within \(limit) bytes was refused: \(error)")
+                XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit))
+            }
+        }
+    }
+
+    /// What the model keeps is counted against the budget, and not only the
+    /// words of its paragraphs: thousands of one-letter paragraphs, of empty
+    /// cells, and of pictures' descriptions each spend it, so a small part
+    /// of very many small things cannot fill memory with the model.
+    func testEveryThingTheModelKeepsCountsAgainstTheBudget() throws {
+        /// A table of one row of `cells`, in its frame.
+        func table(_ cells: String) -> String {
+            ["<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/>",
+                "</p:nvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">",
+                "<a:tbl><a:tr>\(cells)</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+            ].joined()
+        }
+        // Each deck's parts are well within 100,000 bytes, and so are its
+        // paragraphs' words; what it makes the model keep is not.
+        let letters = String(repeating: "<a:p><a:r><a:t>x</a:t></a:r></a:p>", count: 2_000)
+        let pictures = String(repeating: pptxPicture(description: String(repeating: "quay ", count: 400)), count: 30)
+        let decks: [(label: String, slides: [String], blocks: Int)] = [
+            ("2,000 one-letter paragraphs", [pptxSlideXML(pptxShape(letters))], 2_000),
+            ("2,000 empty cells", [pptxSlideXML(table(String(repeating: "<a:tc/>", count: 2_000)))], 1),
+            ("60 descriptions of 2,000 bytes", [pptxSlideXML(pictures), pptxSlideXML(pictures)], 60),
+        ]
+        for deck in decks {
+            let package = try makePPTXPackage(slides: deck.slides)
+            for (limit, fits) in [(Int64(1_000_000), true), (Int64(100_000), false)] {
+                let outcome = finishing(within: 20, "\(deck.label) in a budget of \(limit)") {
+                    try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+                }
+                switch try XCTUnwrap(outcome) {
+                case .success(let read):
+                    XCTAssertTrue(fits, "\(deck.label) were read within \(limit) bytes")
+                    XCTAssertEqual(read.slides.map(\.blocks.count).reduce(0, +), deck.blocks, deck.label)
+                case .failure(let error):
+                    XCTAssertFalse(fits, "\(deck.label) were refused within \(limit) bytes: \(error)")
+                    XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit), deck.label)
+                }
+            }
+        }
+    }
+
+    /// A part that declares a document type could define entities that
+    /// expand without end, so it is refused before the parser reads it, and
+    /// so is markup nested deeper than any slide's.
+    func testEntitiesAndDeepNestingAreRefused() throws {
+        let bomb = """
+            <?xml version="1.0"?><!DOCTYPE p:sld [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>
+            <p:sld \(Self.pptxNamespaces)><p:cSld><p:spTree>\(pptxShape("<a:p><a:r><a:t>&b;&b;&b;</a:t></a:r></a:p>"))</p:spTree></p:cSld></p:sld>
+            """
+        assertDeckRefused(try makePPTXPackage(slides: [bomb]), with: SlideDeckError.unreadable, "a part with entities")
+        let deep = pptxSlideXML(String(repeating: "<p:grpSp>", count: 400) + String(repeating: "</p:grpSp>", count: 400))
+        assertDeckRefused(try makePPTXPackage(slides: [deep]), with: SlideDeckError.unreadable, "400 nested groups")
+    }
+
+    /// Markup that ends things it never began, or begins a table or a cell
+    /// in the wrong place, is read without a trap: what is well formed and
+    /// in place is read.
+    func testMisplacedMarkupIsReadWithoutATrap() throws {
+        let shapes = ["<a:tc><a:txBody><a:p><a:r><a:t>Loose cell</a:t></a:r></a:p></a:txBody></a:tc>",
+            "<a:tr/><a:tbl/><a:t>Loose text</a:t><p:cNvPr id=\"1\" name=\"x\" descr=\"Loose\"/><p:ph type=\"title\"/>",
+            "<a:p><a:r><a:t>A paragraph in no shape</a:t></a:r></a:p>",
+            pptxShape(pptxParagraph("Kept") + "<a:tbl><a:tr><a:tc><a:txBody>" + pptxParagraph("In a shape's table") + "</a:txBody></a:tc></a:tr></a:tbl>"),
+        ].joined()
+        XCTAssertEqual(try blocks(ofSlideHolding: shapes), [slideParagraph("Kept"), slideParagraph("In a shape's table")])
+    }
+
+    /// Every sample part damaged in turn, a byte at a time: each read ends
+    /// with a deck or an error the reader names, in good time, and never
+    /// with a trap.
+    func testDamagedCopiesOfTheSampleNeverTrap() throws {
+        let sample = try Data(contentsOf: try formatSampleURL("pptx/harbour.pptx"))
+        let folder = try makeSandboxDirectory("SlideFuzz")
+        // Seeded, so the damage of one run is the damage of every run.
+        var generator = SplitMix64(seed: 0x51DE_DECC)
+        for round in 0..<60 {
+            var damaged = sample
+            // A few bytes changed anywhere: an entry's name, its size, its data.
+            for _ in 0..<(1 + round % 4) {
+                let index = Int.random(in: 0..<damaged.count, using: &generator)
+                damaged[index] = UInt8.random(in: 0...255, using: &generator)
+            }
+            let file = folder.appendingPathComponent("damaged-\(round).pptx")
+            try damaged.write(to: file)
+            guard let outcome = readDeck(at: file, within: 20) else { continue }
+            if case .failure(let error) = outcome {
+                let named = error is SlideDeckError || error is DocumentTooLargeError || error is PasswordProtectedDocument
+                    || error is FileImportError
+                XCTAssertTrue(named, "round \(round) threw an error the reader does not name: \(error)")
+            }
+        }
+    }
+}
