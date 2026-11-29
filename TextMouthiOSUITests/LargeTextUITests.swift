@@ -50,10 +50,13 @@ final class LargeTextUITests: TextMouthUITestCase {
         // Every row made once and the screen still, so that the audit reads settled layout, not rows being laid out.
         try scrollThroughTheList(of: app)
         try waitUntilStill(app)
-        // The captions the audits measure in the caption font, by their identifier (`measuredTextReason`), said in the log:
-        // whether the captions VoiceOver hears as a control's hint, hidden from it, carry the identifier too.
-        let captions = app.staticTexts.matching(identifier: Self.captionIdentifier).allElementsBoundByIndex.map(\.label)
-        print("LargeTextUITests captions with the identifier on Settings (\(captions.count)): \(captions.joined(separator: " | "))")
+        // The audits measure a caption in the caption font only by its identifier (`measuredTextReason`). The first screen's
+        // caption is the Default speed slider's, which VoiceOver hears as the slider's hint and which is hidden from it: it
+        // carries the identifier as well (train 1128-1829). Without it, every caption would be measured in the body font.
+        XCTAssertTrue(
+            app.staticTexts.matching(identifier: Self.captionIdentifier).firstMatch.exists,
+            "No caption on Settings carries the identifier \(Self.captionIdentifier) (PhoneReadableCaption)"
+        )
         try audit(app, screen: "Settings at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Settings"), .brailleCaption, .unnamedUnsupported], attempts: Self.settingsAuditAttempts, acceptingMeasuredText: true)
         // Two screens down, where the sliders' captions and the switches are.
         app.swipeUp()
