@@ -140,6 +140,37 @@ final class RARBitReaderTests: XCTestCase {
         XCTAssertEqual(try reader.readRAR3UInt32(), 0x8000_0001)
     }
 
+    // MARK: - Bytes a piece at a time
+
+    /// An input that gives `pieces` in turn, empty ones among them.
+    private func input(_ pieces: [[UInt8]]) -> RARPackedInput {
+        var left = pieces[...]
+        return RARPackedInput(count: Int64(pieces.joined().count), wholeLimit: 6) { left.popFirst() }
+    }
+
+    func testPiecesReadAsOneStreamAcrossTheirSeams() throws {
+        var reader = RARBitReader(input: input([[0b1011_0010], [], [0b0100_0001, 0xAB], [0xCD]]))
+        XCTAssertEqual(reader.unloadedByteCount, 4)
+        // Twelve bits across the first seam, then bytes across the next.
+        XCTAssertEqual(try reader.readBits(12), 0b1011_0010_0100)
+        XCTAssertEqual(try reader.readBits(4), 0b0001)
+        XCTAssertEqual(try reader.readByte(), 0xAB)
+        XCTAssertEqual(try reader.readByte(), 0xCD)
+        XCTAssertEqual(reader.unloadedByteCount, 0)
+        XCTAssertThrowsError(try reader.readByte()) { XCTAssertEqual($0 as? RARError, .endOfInput) }
+    }
+
+    func testAWholeReadStopsAtItsLimitAndThePiecesEndOnce() throws {
+        XCTAssertEqual(try input([[1, 2], [], [3]]).whole(), [1, 2, 3])
+        XCTAssertThrowsError(try input([[1, 2, 3], [4, 5, 6, 7]]).whole()) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.member))
+        }
+        let single = RARPackedInput(bytes: [9])
+        XCTAssertEqual(try single.next(), [9])
+        XCTAssertNil(try single.next())
+        XCTAssertEqual(single.remaining, 0)
+    }
+
     // MARK: - Arguments no valid stream gives
 
     func testCountsOutsideTheRangeThrowAndNeverTrap() {

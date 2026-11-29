@@ -41,9 +41,10 @@ enum RARDecoderVersion: Equatable {
 ///
 /// A decoder is an object because it keeps its tables and history between
 /// the members of a solid run. `RARUnpacker` owns it and the window, and
-/// calls `begin` once for each member and then `fill` until the member ends.
+/// calls `begin(input:…)` once for each member and then `fill` until the
+/// member ends.
 protocol RARDecoder: AnyObject {
-    /// Starts a member.
+    /// Starts a member whose packed bytes are given whole.
     ///
     /// - Parameters:
     ///   - packed: the member's packed bytes, whole and already decrypted.
@@ -55,6 +56,14 @@ protocol RARDecoder: AnyObject {
     ///   - version: the member's own version, of those the decoder reads.
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws
 
+    /// Starts a member whose packed bytes `input` gives a piece at a time,
+    /// already decrypted; the other parameters are `begin(packed:…)`'s.
+    /// The default gathers them whole, within the archive's memory limit,
+    /// and calls `begin(packed:…)`; a decoder that reads through
+    /// `RARBitReader(input:)` streams them instead, as RAR 5's does.
+    /// - Throws: `tooLarge(.member)` from the default past the limit.
+    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws
+
     /// Decodes into `window` until it is full or the member ends.
     ///
     /// Returning normally means the window is full, or at least that bytes
@@ -64,6 +73,12 @@ protocol RARDecoder: AnyObject {
     /// bytes written before the throw are kept. Any other error refuses the
     /// member.
     func fill(_ window: inout RARWindow) throws
+}
+
+extension RARDecoder {
+    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+        try begin(packed: try input.whole(), reset: reset, unpackedSize: unpackedSize, version: version)
+    }
 }
 
 /// Makes the decoder for a version.
