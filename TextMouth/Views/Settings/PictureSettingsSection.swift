@@ -100,9 +100,10 @@ struct PictureSettingsRows: View {
     }
 }
 
-#if os(macOS)
-/// The Playback tab's Pictures section: `PictureSettingsRows` under their
-/// heading, for the settings window's form.
+/// The Playback tab's Pictures section on the Mac: `PictureSettingsRows`
+/// under their heading, for the settings window's form. The iPhone shows
+/// the rows in a section of its own screen, but compiles this view with
+/// the Mac's Playback settings, which it shares.
 struct PictureSettingsSection: View {
     /// The settings, which keep the choices.
     @EnvironmentObject private var settingsViewModel: SettingsViewModel
@@ -115,4 +116,3 @@ struct PictureSettingsSection: View {
         }
     }
 }
-#endif
