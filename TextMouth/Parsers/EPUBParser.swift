@@ -168,7 +168,7 @@ enum EPUBParser {
     ///   first so a missing file is not reported as `.invalidArchive`, which
     ///   is thrown when the file cannot be opened as a ZIP archive, and
     ///   `EncryptedArchiveError` when an entry is protected by a password.
-    private static func openArchive(at url: URL) throws -> Archive {
+    static func openArchive(at url: URL) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw EPUBParserError.fileNotFound(url.path)
         }

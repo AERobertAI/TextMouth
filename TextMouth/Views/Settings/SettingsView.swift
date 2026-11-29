@@ -601,6 +601,10 @@ struct PlaybackSettingsView: View {
             // Transcribing audiobooks (FR05): the language and the offer
             // after an import.
             TranscriptionSettingsSection()
+
+            // Pictures: which descriptions are spoken, and the user's own
+            // instructions to the language model that describes them.
+            PictureSettingsSection()
         }
         .padding()
     }

@@ -290,7 +290,18 @@ enum SkippedSectionFilter {
             skippedIDs: skippedIDs
         )
 
-        guard !excludeRanges.isEmpty else { return (text, .identity) }
+        return removing(excludeRanges, from: text)
+    }
+
+    /// `text` without `ranges`, UTF-16 ranges of it, and the map between
+    /// the two texts: what speech leaves out of a chapter, whether a
+    /// skipped section or a picture's words the Pictures setting silences
+    /// (`PictureLineFilter`). Ranges that do not overlap, as skipped
+    /// sections never do, are each removed whole, in order; where two
+    /// overlap, as a picture inside a skipped section does, the part
+    /// already removed is not removed again.
+    static func removing(_ ranges: [Range<Int>], from text: String) -> (text: String, offsetMap: OffsetMap) {
+        guard !ranges.isEmpty else { return (text, .identity) }
 
         // Build filtered text and offset map by tracking deletions.
         // Each excluded range shifts all subsequent target positions by the range's length.
@@ -298,8 +309,15 @@ enum SkippedSectionFilter {
         var pos = 0
         var cumulativeDelta = 0
         var points: [(targetPos: Int, cumulativeDelta: Int)] = []
+        let textLength = text.utf16Length
 
-        for range in excludeRanges.sortedStably(by: { $0.lowerBound < $1.lowerBound }) {
+        for given in ranges.sortedStably(by: { $0.lowerBound < $1.lowerBound }) {
+            // Only what lies after the text already removed, and inside the
+            // text, is left to remove.
+            let lower = min(max(given.lowerBound, pos), textLength)
+            let upper = min(max(given.upperBound, lower), textLength)
+            guard lower < upper else { continue }
+            let range = lower..<upper
             if pos < range.lowerBound {
                 let startIdx = text.index(atUTF16Offset: pos)
                 let endIdx = text.index(atUTF16Offset: min(range.lowerBound, text.utf16Length))

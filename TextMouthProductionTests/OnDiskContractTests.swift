@@ -270,7 +270,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshIntervalHours", "feedItems", "feedNewestCount", "feedDeleteDownloadsDaysAfterPlayed",
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
-            "leadingArticles",
+            "leadingArticles", "pictureReading", "pictureDescriptionInstructions",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -674,9 +674,12 @@ final class OnDiskContractTests: XCTestCase {
     /// a newer TextMouth could write, and an older one would refuse or
     /// ignore.
     func testTheLayoutVersions() {
+        // 3 since each chapter's pictures (`PictureLine`), raised on purpose
+        // by the picture descriptions: a kept reading text of layout 2 is
+        // not read, and the book's text is parsed again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            2,
+            3,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"
@@ -752,6 +755,7 @@ final class OnDiskContractTests: XCTestCase {
         config.feedRefreshAlert = true
         config.feedNotifications = true
         config.offerTranscriptionAfterImport = true
+        config.pictureDescriptionInstructions = "Keep it short."
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
     }

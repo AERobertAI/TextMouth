@@ -19,6 +19,9 @@ struct SpeechPreparationSettings: Equatable, Sendable {
     var punctuationPauseLevel: Double
     /// The substitution rules in force.
     var substitutions: SubstitutionPass
+    /// Which descriptions of pictures are spoken (the Pictures setting), so
+    /// a spoken export says of a picture what the reader would say.
+    var pictureReading: PictureReading = .all
 
     /// The settings in force now, read as the reader reads them
     /// (`ReaderViewModel.speechInputs(forChapterAt:)`): the repeated-symbol
@@ -40,7 +43,8 @@ struct SpeechPreparationSettings: Equatable, Sendable {
         SpeechPreparationSettings(
             repeatedSymbolRule: service.repeatedSymbolRule,
             punctuationPauseLevel: SettingsPolicy.punctuationPauseLevel.storedValue(in: defaults),
-            substitutions: service.substitutionPass
+            substitutions: service.substitutionPass,
+            pictureReading: PicturePreferences.reading.read(from: defaults)
         )
     }
 
@@ -69,6 +73,8 @@ struct SpeechPreparationSettings: Equatable, Sendable {
             text: content.chapters[index].text,
             chapterHeadings: chapterHeadings,
             bookSkippedHeadingIDs: skippedHeadingIDs,
+            pictures: content.chapters[index].pictures,
+            pictureReading: pictureReading,
             repeatedSymbolRule: repeatedSymbolRule,
             punctuationPauseLevel: punctuationPauseLevel,
             substitutions: substitutions

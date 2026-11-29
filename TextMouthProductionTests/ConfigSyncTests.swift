@@ -1225,6 +1225,10 @@ final class ConfigSyncTests: XCTestCase {
             LibraryViewDefinitionList.fileKey: try JSONEncoder().encode(ConfigService.AppConfig.customizedLibraryViews),
             // And what a title's leading article does in its lists.
             SettingsPolicy.leadingArticles.key: LeadingArticles.ignoredWhenTypingAndSorting.rawValue,
+            // Pictures: which descriptions are spoken, and the user's own
+            // instructions to the language model.
+            PicturePreferences.reading.key: PictureReading.authorOnly.rawValue,
+            PicturePreferences.instructions.key: "Say it plainly.",
             // Braille: the table braille files are read and written with, and
             // the braille file characters an import reads a BRF or BRL file
             // with (braillecodes).

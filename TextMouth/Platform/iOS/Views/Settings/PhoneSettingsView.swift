@@ -197,6 +197,9 @@ struct PhoneSettingsView: View {
         case .pages:
             switchRow(.showPageInReader, isOn: noted($settings.showsPageInReader))
             switchRow(.sayPageInWhereAmI, isOn: noted($settings.saysPageInWhereAmI))
+        case .pictures:
+            // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
+            PictureSettingsRows(settings: settings)
         case .reading:
             switchRow(.followInBraille, isOn: followsInBraille)
             choiceRow(.bookContentHeight, value: bookContentHeight.title)

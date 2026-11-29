@@ -377,6 +377,37 @@ enum TextMouthPaths {
         tmbDir.appendingPathComponent(transcriptBeforeCleanupFileName)
     }
 
+    /// Name of a book's picture descriptions inside its package. See
+    /// `PictureDescriptionRecord` and `PictureDescriptionStore`.
+    static let pictureDescriptionsFileName = "descriptions.json"
+
+    /// Path to the picture descriptions inside a .tmb package
+    static func pictureDescriptionsPath(in tmbDir: URL) -> URL {
+        tmbDir.appendingPathComponent(pictureDescriptionsFileName)
+    }
+
+    /// Name of the picture descriptions that describing a book again
+    /// replaced, kept beside them so that it can be undone
+    /// (`PictureDescriptionStore.write(_:into:keepingPrevious:)`).
+    static let pictureDescriptionsBeforeDescribingFileName = pictureDescriptionsFileName + ".before-describing"
+
+    /// Path to the picture descriptions kept before the book was described
+    /// again inside a .tmb package
+    static func pictureDescriptionsBeforeDescribingPath(in tmbDir: URL) -> URL {
+        tmbDir.appendingPathComponent(pictureDescriptionsBeforeDescribingFileName)
+    }
+
+    /// Whether `name`, an entry at the top of a package, is the book's
+    /// picture descriptions, the descriptions kept before it was described
+    /// again, or a copy kept beside them of ones that could not be used
+    /// (`PictureDescriptionStore`, as in
+    /// "descriptions.json.unreadable-20261128T101500Z"): TextMouth's own
+    /// files, never part of the book (`FileImportService.isPackageContentName`).
+    static func isPictureDescriptionsFile(_ name: String) -> Bool {
+        name == pictureDescriptionsFileName || name == pictureDescriptionsBeforeDescribingFileName
+            || name.hasPrefix(pictureDescriptionsFileName + LibraryIndexQuarantine.nameMarker)
+    }
+
     /// Whether `name`, an entry at the top of a package, is the audiobook's
     /// transcript, the transcript kept before its cleanup, or a copy kept
     /// beside it of one that could not be used (`TranscriptStore`, as in

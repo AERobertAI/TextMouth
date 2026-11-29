@@ -536,6 +536,10 @@ private struct Walk {
             targetCount += 1
             let level = min(max(annotation.level, 1), 6)
             run.navigationTarget = ExportNavigationTarget(level: level, text: annotation.text, id: "target_\(targetCount)")
+        case .picture:
+            // A picture's marker marks no place: the picture's words are
+            // exported as the image's alternative text, where they stand.
+            return nil
         }
         return run
     }
