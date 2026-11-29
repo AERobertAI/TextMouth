@@ -120,9 +120,10 @@ extension LegacyPowerPointDeck {
 
 /// Reads a presentation's document record and slides into a
 /// `LegacyPowerPointDeck`. The stream is untrusted: every record is held to
-/// its container, groups are followed to a fixed depth, and each slide's
-/// record and each of the slide list's texts is read once, so what is read
-/// is never more than the file holds.
+/// its container, groups are followed to a fixed depth, each slide's
+/// record and each of the slide list's texts is read once, and the slides'
+/// and notes pages' records together are held to the stream's length
+/// (`PPTObjectClaims`), so what is read is never more than the file holds.
 private struct LegacyPowerPointReader {
     let stream: PPTRecordStream
     let directory: PPTPersistDirectory
@@ -133,8 +134,9 @@ private struct LegacyPowerPointReader {
         let persistIdentifier: Int
         /// The slide's identifier, which a slide names its notes page by.
         let slideIdentifier: Int
-        /// The texts that follow the entry: the slide's placeholders' texts.
-        var textRecords: [PPTRecord] = []
+        /// Where the records that follow the entry lie, up to the next
+        /// entry or the list's end: the slide's placeholders' texts.
+        var textRange: Range<Int>
     }
 
     /// The instances of the document's slide lists ([MS-PPT] 2.4.14.3).
@@ -148,17 +150,17 @@ private struct LegacyPowerPointReader {
         let notesEntries = entries(ofListWithInstance: Self.notesInstance, in: children)
 
         var deck = LegacyPowerPointDeck()
-        // A slide's record is read once, however many entries name it.
-        var offsetsRead: Set<Int> = []
-        var notesOffsetsRead: Set<Int> = []
+        // A slide's record is read once, however many entries name it, and
+        // the records together are no longer than the stream.
+        var claims = PPTObjectClaims(streamLength: stream.bytes.count)
         guard slideEntries.count <= SlideDeckLimits.maximumSlides else { throw SlideDeckError.tooManySlides }
         for (position, entry) in slideEntries.enumerated() {
             try checkCancellation()
             var slide = LegacyPowerPointDeck.Slide(number: position + 1)
-            let listTexts = PPTTextRecords.texts(in: entry.textRecords, of: stream)
-            if let offset = directory.offsets[entry.persistIdentifier], offsetsRead.insert(offset).inserted,
-               let record = stream.record(at: offset, ofType: PPTRecordType.slide) {
-                read(record, listTexts: listTexts, notesEntries: notesEntries, notesOffsetsRead: &notesOffsetsRead, into: &slide)
+            let listTexts = PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
+            if let offset = directory.offsets[entry.persistIdentifier],
+               let record = stream.record(at: offset, ofType: PPTRecordType.slide), claims.claim(record) {
+                read(record, listTexts: listTexts, notesEntries: notesEntries, claims: &claims, into: &slide)
             } else {
                 // No slide record: the list's own texts are all there is.
                 slide.elements = listTexts.compactMap { element(of: $0) }
@@ -170,20 +172,32 @@ private struct LegacyPowerPointReader {
     }
 
     /// The entries of the document's slide list with instance `instance`:
-    /// each SlidePersistAtom, with the text records up to the next one.
-    private func entries(ofListWithInstance instance: Int, in documentChildren: [PPTRecord]) -> [ListEntry] {
+    /// each SlidePersistAtom, with the place of the text records up to the
+    /// next one. No more than one entry past `SlideDeckLimits.maximumSlides`
+    /// is kept: a deck with more slides is refused, and the notes pages past
+    /// that many belong to no slide that is read.
+    private func entries(ofListWithInstance instance: Int, in documentChildren: PPTRecordSequence) -> [ListEntry] {
         var entries: [ListEntry] = []
         for list in documentChildren where list.type == PPTRecordType.slideListWithText && list.instance == instance {
-            for record in stream.records(in: list.dataRange) {
-                if record.type == PPTRecordType.slidePersistAtom {
-                    // The atom: the persist identifier, flags, a count of
-                    // texts, and the slide's identifier.
-                    guard record.length >= 16, let persist = try? stream.bytes.u32(record.dataOffset),
-                          let identifier = try? stream.bytes.u32(record.dataOffset + 12) else { continue }
-                    entries.append(ListEntry(persistIdentifier: persist, slideIdentifier: identifier))
-                } else if !entries.isEmpty {
-                    entries[entries.count - 1].textRecords.append(record)
+            // The place in `entries` of the entry whose texts are being
+            // passed over, when that entry was kept.
+            var openEntry: Int?
+            for record in stream.records(in: list.dataRange) where record.type == PPTRecordType.slidePersistAtom {
+                // The texts of the entry before this one end where this one's header begins.
+                if let openEntry {
+                    entries[openEntry].textRange = entries[openEntry].textRange.lowerBound..<record.dataOffset - PPTRecordStream.headerLength
                 }
+                openEntry = nil
+                // The atom: the persist identifier, flags, a count of
+                // texts, and the slide's identifier.
+                guard record.length >= 16, let persist = try? stream.bytes.u32(record.dataOffset),
+                      let identifier = try? stream.bytes.u32(record.dataOffset + 12) else { continue }
+                guard entries.count <= SlideDeckLimits.maximumSlides else { return entries }
+                // Until the next entry is met, the texts run to the list's end.
+                entries.append(ListEntry(
+                    persistIdentifier: persist, slideIdentifier: identifier, textRange: record.nextOffset..<list.nextOffset
+                ))
+                openEntry = entries.count - 1
             }
         }
         return entries
@@ -192,10 +206,10 @@ private struct LegacyPowerPointReader {
     // MARK: A Slide
 
     /// Reads a slide's own record into `slide`: whether it is hidden, its
-    /// shapes, and the notes of its notes page. `notesOffsetsRead` holds the
-    /// notes pages already read: a page is one slide's, and is read once.
+    /// shapes, and the notes of its notes page. `claims` holds the records
+    /// already read: a notes page is one slide's, and is read once.
     private func read(
-        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [ListEntry], notesOffsetsRead: inout Set<Int>,
+        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [ListEntry], claims: inout PPTObjectClaims,
         into slide: inout LegacyPowerPointDeck.Slide
     ) {
         var shapes = PPTShapeReader(stream: stream, listTexts: listTexts)
@@ -207,7 +221,7 @@ private struct LegacyPowerPointReader {
             case PPTRecordType.slideAtom where child.length >= 20:
                 // After the layout (12 bytes) and the master: the notes page's identifier.
                 if let notesIdentifier = try? stream.bytes.u32(child.dataOffset + 16), notesIdentifier != 0 {
-                    slide.notes = notes(withIdentifier: notesIdentifier, in: notesEntries, offsetsRead: &notesOffsetsRead)
+                    slide.notes = notes(withIdentifier: notesIdentifier, in: notesEntries, claims: &claims)
                 }
             case PPTRecordType.drawing:
                 slide.elements += shapes.elements(inDrawing: child)
@@ -221,12 +235,14 @@ private struct LegacyPowerPointReader {
     /// paragraphs of its notes texts. The page's picture of the slide and
     /// its page number are not notes.
     private func notes(
-        withIdentifier identifier: Int, in notesEntries: [ListEntry], offsetsRead: inout Set<Int>
+        withIdentifier identifier: Int, in notesEntries: [ListEntry], claims: inout PPTObjectClaims
     ) -> [LegacyPowerPointDeck.Paragraph] {
         guard let entry = notesEntries.first(where: { $0.slideIdentifier == identifier }),
-              let offset = directory.offsets[entry.persistIdentifier], offsetsRead.insert(offset).inserted,
-              let record = stream.record(at: offset, ofType: PPTRecordType.notes) else { return [] }
-        var shapes = PPTShapeReader(stream: stream, listTexts: PPTTextRecords.texts(in: entry.textRecords, of: stream))
+              let offset = directory.offsets[entry.persistIdentifier],
+              let record = stream.record(at: offset, ofType: PPTRecordType.notes), claims.claim(record) else { return [] }
+        var shapes = PPTShapeReader(
+            stream: stream, listTexts: PPTTextRecords.texts(in: stream.records(in: entry.textRange), of: stream)
+        )
         var paragraphs: [LegacyPowerPointDeck.Paragraph] = []
         for child in stream.records(in: record.dataRange) where child.type == PPTRecordType.drawing {
             for case .text(kind: .notes, paragraphs: let found) in shapes.elements(inDrawing: child) { paragraphs += found }
@@ -249,6 +265,40 @@ private struct LegacyPowerPointReader {
             slide.elements.remove(at: index)
             return
         }
+    }
+}
+
+// MARK: - The Records Already Read
+
+/// Which slides' and notes pages' records were read, and how much of the
+/// stream they may still take.
+///
+/// In a file PowerPoint wrote, every slide and notes page has a record of
+/// its own, so their lengths together are less than the stream's. A hostile
+/// file can give ten thousand slides records that lie inside one another
+/// (each a header of its own, then a record that jumps to the same shapes):
+/// each would read those shapes again, and a file of a megabyte would fill
+/// the memory. So a record is read once, and only while the lengths of the
+/// records read stay within the stream's; a slide refused here reads as one
+/// without a record of its own.
+private struct PPTObjectClaims {
+    /// The offsets of the records read.
+    private var offsets: Set<Int> = []
+    /// How many bytes of records may still be read.
+    private var bytesLeft: Int
+
+    /// Claims for a stream of `streamLength` bytes.
+    init(streamLength: Int) {
+        bytesLeft = streamLength
+    }
+
+    /// Whether `record`, a slide's or a notes page's, may be read: it was
+    /// not read before, and its length is within what is left. A record
+    /// that may be read is counted as read.
+    mutating func claim(_ record: PPTRecord) -> Bool {
+        guard record.length <= bytesLeft, offsets.insert(record.dataOffset).inserted else { return false }
+        bytesLeft -= record.length
+        return true
     }
 }
 
@@ -331,7 +381,7 @@ private struct PPTShapeReader {
     /// place, so the cells after it stay in their columns; the empty cells
     /// that end a row are dropped, and so is a row with no words at all. A
     /// shape without a text box is one of the table's border lines, not a cell.
-    private mutating func table(of cells: ArraySlice<PPTRecord>) -> LegacyPowerPointDeck.Element? {
+    private mutating func table(of cells: some Sequence<PPTRecord>) -> LegacyPowerPointDeck.Element? {
         var placed: [(top: Int, left: Int, order: Int, text: String)] = []
         for (order, record) in cells.enumerated() where record.type == PPTRecordType.shapeContainer {
             let shape = self.shape(in: record)

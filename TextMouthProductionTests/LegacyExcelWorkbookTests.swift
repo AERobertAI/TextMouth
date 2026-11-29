@@ -6,7 +6,7 @@ import XCTest
 /// edges of the format (strings broken over CONTINUE records, RK numbers,
 /// formulas' cached results, both date systems, BIFF5's byte strings), and
 /// hostile files, each of which must end with a workbook, `OLEDamage`, or
-/// `PasswordProtectedDocument`, never a crash, and in well under a second.
+/// `PasswordProtectedDocument`, never a crash, and never a reading without end.
 final class LegacyExcelWorkbookTests: XCTestCase {
 
     // MARK: - Helpers
@@ -33,13 +33,14 @@ final class LegacyExcelWorkbookTests: XCTestCase {
     }
 
     /// Asserts that reading `data` ends with a workbook or one of the
-    /// reader's two refusals, in under a second: the contract for any file.
+    /// reader's two refusals, and in no more than
+    /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = Date()
         do { _ = try LegacyExcelWorkbook.read(data) } catch {
             XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.
@@ -459,6 +460,86 @@ final class LegacyExcelWorkbookTests: XCTestCase {
         let patched = Data(built.bytes).patched(at: second + 4, to: first)
         let workbook = try LegacyExcelWorkbook.read(BIFFWorkbookBuilder.file(holding: patched.map { $0 }, named: "Workbook"))
         XCTAssertEqual(workbook.sheets.map(\.rows.count), [1, 0])
+    }
+
+    func testSheetsThatAllRunIntoTheSameCellsDoNotEachReadThemWhole() throws {
+        // Forty sheets, each beginning at a BOF record of its own that is
+        // followed by a record that jumps over the other sheets' beginnings,
+        // so that every sheet goes on into the same 200 cells: read by each
+        // sheet, a thousand sheets would cost a thousand times the file.
+        let sheetCount = 40
+        let cellCount = 200
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = (0..<sheetCount).map { BIFFWorkbookBuilder.Sheet(name: "Sheet \($0)") }
+        let built = builder.stream()
+        let beginning = BIFFWorkbookBuilder.beginning(version: .biff8, kind: 0x0010)
+        // A beginning and the 4-byte header of its jump.
+        let pairLength = beginning.count + 4
+        var added: [UInt8] = []
+        for position in 0..<sheetCount {
+            added += beginning
+            // A record no reader knows, as long as the beginnings after it.
+            added += LegacyOfficeBytes.u16(0x0FFF) + LegacyOfficeBytes.u16((sheetCount - 1 - position) * pairLength)
+        }
+        var cellBytes = 0
+        for row in 0..<cellCount {
+            let cell = BIFFWorkbookBuilder.record(BIFFRecordType.number, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(row), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.double(Double(row))
+            ))
+            cellBytes += cell.count
+            added += cell
+        }
+        added += BIFFWorkbookBuilder.record(BIFFRecordType.endOfSubstream)
+        var stream = Data(built.bytes + added)
+        for (position, boundSheet) in built.layout.boundSheetOffsets.enumerated() {
+            stream = stream.patched(at: boundSheet + 4, to: built.bytes.count + position * pairLength)
+        }
+
+        let workbook = try LegacyExcelWorkbook.read(BIFFWorkbookBuilder.file(holding: stream.map { $0 }, named: "Workbook"))
+        XCTAssertEqual(workbook.sheets.count, sheetCount)
+        XCTAssertEqual(workbook.sheets.first?.rows.count, cellCount, "the first sheet is read whole")
+        // The sheets together walk no more than twice the stream.
+        let cellsRead = workbook.sheets.map(\.rows.count).reduce(0, +)
+        XCTAssertLessThanOrEqual(cellsRead * (cellBytes / cellCount), 2 * stream.count)
+        XCTAssertLessThan(cellsRead, sheetCount * cellCount / 4)
+        // The sheets the allowance did not reach are empty, and say they were cut.
+        XCTAssertTrue(workbook.sheets.suffix(sheetCount / 2).allSatisfy { $0.rows.isEmpty && $0.isCutShort })
+    }
+
+    func testSharedStringsPastTheMostAreNotKeptAndTheirCellsAreEmpty() throws {
+        // An empty string is 3 bytes in the file and 16 in memory: a 64 MB
+        // file could claim 21 million of them.
+        let file = builder(cells: [(0, 0, .text("one")), (0, 1, .text("two")), (0, 2, .text("three"))]).file()
+        XCTAssertEqual(
+            sheet(try LegacyExcelWorkbook.read(file, maximumSharedStrings: 2), 0)?.rows.first?.cells.map(\.value), [.text("one"), .text("two")]
+        )
+        XCTAssertEqual(sheet(try LegacyExcelWorkbook.read(file), 0)?.rows.first?.cells.count, 3, "under the limit, every string is kept")
+    }
+
+    func testMergedBlocksPastTheSheetWritersLimitAreNotKept() throws {
+        // A block is 8 bytes in the file and 32 in memory, and the sheet
+        // writer keeps no more than its limit of them.
+        // Five blocks of two rows and two columns, one under another.
+        var blocks: [(rows: ClosedRange<Int>, columns: ClosedRange<Int>)] = []
+        for block in 0..<5 {
+            let firstRow = block * 2
+            blocks.append((rows: firstRow...firstRow + 1, columns: 0...1))
+        }
+        let file = builder(cells: [(0, 0, .number(1))], mergedRanges: blocks).file()
+        var limits = SheetLimits()
+        limits.mergedRanges = 2
+        let limited = try SheetLimits.$current.withValue(limits) { try LegacyExcelWorkbook.read(file) }
+        XCTAssertEqual(sheet(limited, 0)?.mergedRanges.map(\.rows), [0...1, 2...3])
+        XCTAssertEqual(sheet(try LegacyExcelWorkbook.read(file), 0)?.mergedRanges.count, 5)
+    }
+
+    func testRunsOfHiddenColumnsPastOneForEachColumnAreNotKept() throws {
+        // Three hundred records that hide column D again and again.
+        var builder = BIFFWorkbookBuilder()
+        builder.sheets = [BIFFWorkbookBuilder.Sheet(name: "Tides", cells: [(0, 0, .number(1))], hiddenColumns: (0..<300).map { _ in 3...3 })]
+        let workbook = try LegacyExcelWorkbook.read(builder.file())
+        XCTAssertEqual(sheet(workbook, 0)?.hiddenColumns.count, LegacyExcelWorkbook.maximumHiddenColumnRuns)
+        XCTAssertEqual(sheet(workbook, 0)?.hiddenColumns.first, 3...3)
     }
 
     func testASharedStringCountThatClaimsBillionsReadsTheStringsThereAre() throws {

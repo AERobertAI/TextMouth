@@ -6,7 +6,7 @@ import XCTest
 /// edits and their persist directories, the slide list, placeholders' and
 /// text boxes' texts, tables, pictures' descriptions, notes pages), and
 /// hostile files, each of which must end with a deck, `OLEDamage`, or
-/// `PasswordProtectedDocument`, never a crash, and in well under a second.
+/// `PasswordProtectedDocument`, never a crash, and never a reading without end.
 final class LegacyPowerPointDeckTests: XCTestCase {
 
     // MARK: - Helpers
@@ -44,13 +44,14 @@ final class LegacyPowerPointDeckTests: XCTestCase {
     }
 
     /// Asserts that reading `data` ends with a deck or one of the reader's
-    /// two refusals, in under a second: the contract for any file.
+    /// two refusals, and in no more than
+    /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = Date()
         do { _ = try LegacyPowerPointDeck.read(data) } catch {
             XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.
@@ -418,6 +419,172 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         }
         XCTAssertEqual(try LegacyPowerPointDeck.read(try fileWithEntriesNamingOneSlide(count: SlideDeckLimits.maximumSlides)).slides.count,
                        SlideDeckLimits.maximumSlides)
+    }
+
+    // MARK: - Records Inside One Another
+
+    /// A presentation of `count` slides whose records lie inside one
+    /// another: each is a header of its own, then a record with no meaning
+    /// that reaches over the headers after it, so that every slide's next
+    /// record is the one drawing they share, which says `words`.
+    private func fileOfSlidesThatShareOneDrawing(count: Int, words: String) -> Data {
+        let drawing = PPTDeckBuilder.drawing([.textbox(Text(PPTRawText.otherType, words))])
+        // A slide's header and its jump are 8 bytes each.
+        let headersLength = count * 16
+        var bytes: [UInt8] = []
+        for position in 0..<count {
+            let afterHeader = position * 16 + 8
+            // The slide's record runs to the drawing's end; its first child
+            // runs to the drawing's start.
+            bytes += LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(0x000F), LegacyOfficeBytes.u16(PPTRecordType.slide),
+                LegacyOfficeBytes.u32(headersLength + drawing.count - afterHeader)
+            )
+            bytes += LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(0x0001), LegacyOfficeBytes.u32(headersLength - afterHeader - 8)
+            )
+        }
+        bytes += drawing
+
+        // The document record: a slide list with an entry for each slide.
+        var slideList: [UInt8] = []
+        for position in 0..<count {
+            slideList += PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+                LegacyOfficeBytes.u32(2 + position), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0),
+                LegacyOfficeBytes.u32(0x100 + position), LegacyOfficeBytes.u32(0)
+            ))
+        }
+        let documentOffset = bytes.count
+        bytes += PPTDeckBuilder.container(PPTRecordType.document, PPTDeckBuilder.container(PPTRecordType.slideListWithText, slideList))
+
+        // The directory: identifier 1 is the document, and the slides follow.
+        let directoryOffset = bytes.count
+        var directory = LegacyOfficeBytes.u32(1 | (count + 1) << 20) + LegacyOfficeBytes.u32(documentOffset)
+        for position in 0..<count { directory += LegacyOfficeBytes.u32(position * 16) }
+        bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, directory)
+        bytes += PPTDeckBuilder.record(PPTRecordType.userEditAtom, Self.editData(directoryOffset: directoryOffset, previousEditOffset: 0))
+        return PPTDeckBuilder.file(document: bytes, currentUser: nil)
+    }
+
+    /// The data of an edit record: the last slide, the version, the edit
+    /// before it, its directory, the document's identifier (1), the next
+    /// free identifier, and the view.
+    private static func editData(directoryOffset: Int, previousEditOffset: Int) -> [UInt8] {
+        LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(0), [0, 0, 0, 3], LegacyOfficeBytes.u32(previousEditOffset), LegacyOfficeBytes.u32(directoryOffset),
+            LegacyOfficeBytes.u32(1), LegacyOfficeBytes.u32(1000), [0, 0, 0, 0]
+        )
+    }
+
+    func testSlidesWhoseRecordsLieInsideOneAnotherDoNotEachReadTheSameShapes() throws {
+        // Fifty slides, one drawing of 4,000 characters: read by every
+        // slide, a small file would make a book fifty times its size (and
+        // ten thousand slides one ten thousand times). The first slide's
+        // record takes nearly the whole stream, so no other is read.
+        let words = String(repeating: "Heard once. ", count: 333) + "Done"
+        let deck = try LegacyPowerPointDeck.read(fileOfSlidesThatShareOneDrawing(count: 50, words: words))
+        XCTAssertEqual(deck.slides.count, 50)
+        XCTAssertEqual(deck.slides.filter { !$0.elements.isEmpty }.map(\.number), [1])
+        XCTAssertEqual(self.words(of: slide(deck, 0)), [words])
+    }
+
+    /// A presentation of one slide that says "Kept", whose oldest edit
+    /// alone says where the slide is. Between that edit and the newest lie
+    /// `repeats` edits that all name one directory of 4,000 bytes that says
+    /// nothing, more than half the stream.
+    private func fileWithEditsThatNameOneLongDirectory(repeats: Int) -> Data {
+        var bytes = PPTDeckBuilder.slideRecord(
+            PPTDeckBuilder.Slide(shapes: [.textbox(Text(PPTRawText.otherType, "Kept"))]), notesIdentifier: 0
+        )
+        let documentOffset = bytes.count
+        let entry = PPTDeckBuilder.record(PPTRecordType.slidePersistAtom, LegacyOfficeBytes.joined(
+            LegacyOfficeBytes.u32(2), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0x100), LegacyOfficeBytes.u32(0)
+        ))
+        bytes += PPTDeckBuilder.container(PPTRecordType.document, PPTDeckBuilder.container(PPTRecordType.slideListWithText, entry))
+
+        /// Appends a directory with `data` and an edit that names it and
+        /// the edit at `previousEditOffset`; returns the edit's offset.
+        func appendEdit(directory data: [UInt8]?, at knownDirectoryOffset: Int? = nil, previousEditOffset: Int) -> Int {
+            var directoryOffset = knownDirectoryOffset ?? bytes.count
+            if let data {
+                directoryOffset = bytes.count
+                bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, data)
+            }
+            let editOffset = bytes.count
+            bytes += PPTDeckBuilder.record(
+                PPTRecordType.userEditAtom, Self.editData(directoryOffset: directoryOffset, previousEditOffset: previousEditOffset)
+            )
+            return editOffset
+        }
+
+        // The oldest edit: the slide (identifier 2) is at the stream's start.
+        var editOffset = appendEdit(directory: LegacyOfficeBytes.u32(2 | 1 << 20) + LegacyOfficeBytes.u32(0), previousEditOffset: 0)
+        // The long directory: a thousand entries that each list no offset.
+        let longDirectoryOffset = bytes.count
+        bytes += PPTDeckBuilder.record(PPTRecordType.persistDirectoryAtom, [UInt8](repeating: 0, count: 4000))
+        for _ in 0..<repeats {
+            editOffset = appendEdit(directory: nil, at: longDirectoryOffset, previousEditOffset: editOffset)
+        }
+        // The newest edit: the document (identifier 1).
+        _ = appendEdit(directory: LegacyOfficeBytes.u32(1 | 1 << 20) + LegacyOfficeBytes.u32(documentOffset), previousEditOffset: editOffset)
+        return PPTDeckBuilder.file(document: bytes, currentUser: nil)
+    }
+
+    func testEditsThatNameOneDirectoryAgainAndAgainEndTheChainOfEdits() throws {
+        // One edit names the long directory: the chain is followed to the
+        // oldest edit, which says where the slide is.
+        let once = try LegacyPowerPointDeck.read(fileWithEditsThatNameOneLongDirectory(repeats: 1))
+        XCTAssertEqual(once.slides.map { words(of: $0) }, [["Kept"]])
+        // Two edits name it: read twice it is longer than the stream, as no
+        // real file's directories are, so the chain ends there and the
+        // oldest edit is never reached. (A hundred thousand such edits over
+        // a directory of megabytes would otherwise be read for hours.)
+        let twice = try LegacyPowerPointDeck.read(fileWithEditsThatNameOneLongDirectory(repeats: 2))
+        XCTAssertEqual(twice.slides.map { words(of: $0) }, [[]])
+    }
+
+    // MARK: - Memory
+
+    /// Whether `value` is an array of records.
+    private func isArrayOfRecords<Value>(_ value: Value) -> Bool { value is [PPTRecord] }
+
+    func testAContainersRecordsAreWalkedAndNeverGatheredInAList() throws {
+        // A record with no data is 8 bytes in the file and 40 in a list, so
+        // a list of a 256 MB stream's records could pass a gigabyte.
+        let bytes = PPTDeckBuilder.record(0x0001) + PPTDeckBuilder.record(0x0002, [7, 7]) + PPTDeckBuilder.record(0x0003)
+        let stream = PPTRecordStream(bytes: OLEBytes(bytes))
+        let records = stream.records(in: 0..<bytes.count)
+        XCTAssertFalse(isArrayOfRecords(records), "the records are read one at a time")
+        XCTAssertEqual(records.map(\.type), [1, 2, 3])
+        XCTAssertEqual(records.map(\.type), [1, 2, 3], "a second walk starts again")
+        XCTAssertEqual(records.first?.type, 1)
+        XCTAssertNil(stream.records(in: 0..<4).first, "no room for a header")
+        // A record that runs past the range ends the walk before it.
+        XCTAssertEqual(stream.records(in: 0..<bytes.count - 1).map(\.type), [1, 2])
+    }
+
+    func testASlidesListTextsPastTheMostAreNotRead() throws {
+        // More text headers than any slide has: those past the most are
+        // dropped, so a list of empty headers cannot grow without end.
+        let count = PPTTextRecords.maximumTexts + 100
+        let slide = PPTDeckBuilder.Slide(
+            listTexts: (0..<count).map { Text(PPTRawText.otherType, "Text \($0)") },
+            shapes: [.listText(index: 3), .listText(index: PPTTextRecords.maximumTexts - 1), .listText(index: PPTTextRecords.maximumTexts + 50)]
+        )
+        let deck = try LegacyPowerPointDeck.read(builder([slide]).file())
+        XCTAssertEqual(words(of: self.slide(deck, 0)), ["Text 3", "Text \(PPTTextRecords.maximumTexts - 1)"])
+    }
+
+    func testAFieldsPositionPastItsTextIsNotKept() throws {
+        // A field record names one character of its text; positions past
+        // the text's end would only fill memory.
+        var text = Text(PPTRawText.otherType, "Page x")
+        text.fieldPositions = [5, 6, 500, 0x7FFF_FFFF]
+        let bytes = PPTDeckBuilder.textRecords(text)
+        let stream = PPTRecordStream(bytes: OLEBytes(bytes))
+        let texts = PPTTextRecords.texts(in: stream.records(in: 0..<bytes.count), of: stream)
+        XCTAssertEqual(texts.map(\.fieldPositions), [[5]])
+        XCTAssertEqual(texts.first.map { PPTTextRecords.paragraphs(of: $0, in: stream).map(\.text) }, ["Page"])
     }
 
     // MARK: - Cancelling
