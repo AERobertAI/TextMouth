@@ -40,6 +40,28 @@ final class RARVMBudget {
     }
 }
 
+/// The rule by which RAR's sound predictors learn, in RAR 2.0's sound mode
+/// and in RAR 3's sound filter alike.
+enum RARSoundPredictor {
+    /// Makes the one change to a weight that would have predicted the last
+    /// 32 samples best, if any change beats none, and starts the count of
+    /// errors again. `errors[0]` is the error with no change; after it
+    /// come two for each weight, for one less and for one more. A weight
+    /// stays within -17...16.
+    static func adapt(_ weights: inout [Int], by errors: inout [Int]) {
+        var best = 0
+        for candidate in errors.indices.dropFirst() where errors[candidate] < errors[best] { best = candidate }
+        for candidate in errors.indices { errors[candidate] = 0 }
+        let weight = (best - 1) / 2
+        guard best > 0, weight < weights.count else { return }
+        if (best - 1) % 2 == 0 {
+            if weights[weight] >= -16 { weights[weight] -= 1 }
+        } else if weights[weight] < 16 {
+            weights[weight] += 1
+        }
+    }
+}
+
 /// One filter program of a RAR 3 stream, kept for as long as the stream
 /// may use it again.
 ///
@@ -335,21 +357,7 @@ final class RAR3Filter {
                 deltas[1] = delta - deltas[0]
                 deltas[0] = delta
 
-                if sampleCount & 0x1F == 0 {
-                    // Make the one change that predicted best, if any beat
-                    // no change.
-                    var best = 0
-                    for candidate in 1..<errors.count where errors[candidate] < errors[best] { best = candidate }
-                    for candidate in errors.indices { errors[candidate] = 0 }
-                    if best > 0 {
-                        let weight = (best - 1) / 2
-                        if (best - 1) % 2 == 0 {
-                            if weights[weight] >= -16 { weights[weight] -= 1 }
-                        } else if weights[weight] < 16 {
-                            weights[weight] += 1
-                        }
-                    }
-                }
+                if sampleCount & 0x1F == 0 { RARSoundPredictor.adapt(&weights, by: &errors) }
                 sampleCount += 1
             }
         }

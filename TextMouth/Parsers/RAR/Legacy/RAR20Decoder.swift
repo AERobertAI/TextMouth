@@ -225,23 +225,7 @@ private struct RAR20Audio {
         channel.lastDelta = channelDelta
         channel.lastByte = byte
 
-        if channel.byteCount & 0x1F == 0 {
-            // Make the one change that predicted best, if any beat no
-            // change.
-            var best = 0
-            for candidate in 1..<channel.errors.count where channel.errors[candidate] < channel.errors[best] {
-                best = candidate
-            }
-            for candidate in channel.errors.indices { channel.errors[candidate] = 0 }
-            if best > 0 {
-                let weight = (best - 1) / 2
-                if (best - 1) % 2 == 0 {
-                    if channel.weights[weight] >= -16 { channel.weights[weight] -= 1 }
-                } else if channel.weights[weight] < 16 {
-                    channel.weights[weight] += 1
-                }
-            }
-        }
+        if channel.byteCount & 0x1F == 0 { RARSoundPredictor.adapt(&channel.weights, by: &channel.errors) }
         return UInt8(truncatingIfNeeded: byte)
     }
 }
