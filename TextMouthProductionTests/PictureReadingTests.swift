@@ -245,6 +245,25 @@ final class PictureReadingTests: XCTestCase {
         XCTAssertEqual(PictureInstructions.validated(kept), kept, "a kept text is kept as it is")
     }
 
+    /// The field takes no more than the limit, and says when the limit
+    /// stopped a key or a paste, in the words of its count.
+    func testTypingPastTheLimitIsCutAndSaid() {
+        let limit = PictureInstructions.maximumLength
+        let full = String(repeating: "a", count: limit)
+
+        XCTAssertEqual(limit, 500)
+        XCTAssertEqual(PictureInstructions.fitted("Say it plainly.").text, "Say it plainly.")
+        XCTAssertFalse(PictureInstructions.fitted("Say it plainly.").wasCut)
+        XCTAssertFalse(PictureInstructions.fitted(full).wasCut, "exactly the limit is no cut")
+        let typed = PictureInstructions.fitted(full + "b")
+        XCTAssertEqual(typed.text, full)
+        XCTAssertTrue(typed.wasCut)
+        let pasted = PictureInstructions.fitted(String(repeating: "é\u{301}", count: limit + 40))
+        XCTAssertEqual(pasted.text.count, limit, "counted in characters, as the count shows them")
+        XCTAssertTrue(pasted.wasCut)
+        XCTAssertEqual(PictureWording.instructionsFull, "Characters: 500 of 500")
+    }
+
     // MARK: - The Words
 
     /// The words of the settings and of a described picture, as VoiceOver

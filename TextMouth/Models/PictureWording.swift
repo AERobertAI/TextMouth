@@ -143,6 +143,12 @@ enum PictureWording {
         InterfaceText.line("pictureSettings.instructionsCount", "Characters: \(String(used)) of \(String(limit))")
     }
 
+    /// Announced when typing or pasting was stopped at the field's limit:
+    /// the count, full, as "Characters: 500 of 500".
+    static var instructionsFull: String {
+        instructionsCount(used: PictureInstructions.maximumLength, limit: PictureInstructions.maximumLength)
+    }
+
     /// The button that empties the field.
     static var resetInstructions: String {
         // Translators: A button that puts a setting back to the value TextMouth starts with.

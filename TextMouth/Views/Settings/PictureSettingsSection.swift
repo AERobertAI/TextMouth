@@ -10,8 +10,9 @@ import SwiftUI
 /// stand, so a braille display shows them and a listener with hints turned
 /// off still hears what the field is for. Nothing is told by sight alone.
 ///
-/// The field is typed into a draft, which is cut to the limit as it grows
-/// and saved when editing ends (the field loses focus, Return is pressed,
+/// The field is typed into a draft, which is cut to the limit as it grows,
+/// VoiceOver saying that the limit is reached each time it stops a key or
+/// a paste, and saved when editing ends (the field loses focus, Return is pressed,
 /// or the settings close). Saving at each key would trim a space the moment
 /// it is typed, since the saved form has no space at its ends.
 struct PictureSettingsRows: View {
@@ -45,10 +46,13 @@ struct PictureSettingsRows: View {
             .accessibilityHint(Wording.instructionsHint)
             .onSubmit(save)
             // No more than the limit is ever in the field, so what is typed
-            // is what is kept.
+            // is what is kept; what the limit stops is said, since a
+            // listener heard the key and cannot see that it was not taken.
             .onChange(of: draft) { _, typed in
-                if typed.count > PictureInstructions.maximumLength {
-                    draft = String(typed.prefix(PictureInstructions.maximumLength))
+                let fitted = PictureInstructions.fitted(typed)
+                if fitted.wasCut {
+                    draft = fitted.text
+                    VoiceOverAnnouncer.announce(Wording.instructionsFull)
                 }
             }
             .onChange(of: isEditing) { _, editing in

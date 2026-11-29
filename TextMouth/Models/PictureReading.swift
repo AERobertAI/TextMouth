@@ -84,6 +84,16 @@ enum PictureInstructions {
     /// The most Characters kept.
     static let maximumLength = 500
 
+    /// What the field holds once `typed` was typed or pasted into it: its
+    /// first `maximumLength` Characters, and whether any were cut. The
+    /// field says so when they were (`PictureWording.instructionsFull`): a
+    /// listener hears each key they press, and must not find later that
+    /// nothing past the limit was taken.
+    static func fitted(_ typed: String) -> (text: String, wasCut: Bool) {
+        guard typed.count > maximumLength else { return (typed, false) }
+        return (String(typed.prefix(maximumLength)), true)
+    }
+
     /// `text` as it is kept: on one line, each run of whitespace and line
     /// breaks as one space, control characters left out, trimmed, and cut
     /// to `maximumLength` Characters and trimmed again. Format characters
