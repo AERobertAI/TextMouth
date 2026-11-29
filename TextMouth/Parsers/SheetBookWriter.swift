@@ -184,13 +184,13 @@ final class SheetBookWriter {
 
     /// Adds a row of the open sheet whose cells, from its first column on,
     /// are `texts`: for a reader whose sheets have no hidden columns and no
-    /// merged ranges of their own to leave out (delimited text). The caller
-    /// gives no more than `SheetLimits.columnsPerRow` texts: the delimited
-    /// reader drops the fields past them as it reads.
+    /// merged ranges of their own to leave out (delimited text). The texts
+    /// past `SheetLimits.columnsPerRow` are left out here, the writer's own
+    /// limit, whatever the caller already dropped.
     /// - Throws: As `addRow(index:cells:)`.
     func addRow(_ texts: [String]) throws {
         guard wantsMoreRows else { return }
-        try write(texts)
+        try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 
     /// Writes one row's paragraph, or nothing for a row with no words.
