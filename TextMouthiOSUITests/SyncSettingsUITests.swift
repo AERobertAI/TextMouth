@@ -12,15 +12,13 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// The second.
     private static let join = "Join Sync Folder…"
 
-    /// Opens Settings from the library and scrolls to the Set Up Sync… button, which waits at the end of the screen.
+    /// Opens Settings from the library and scrolls until both of the section's buttons show, Set Up Sync… through Join Sync
+    /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
+    /// the second (train 1128-2138).
     private func openSettingsAtTheSyncSection() throws -> XCUIApplication {
         let app = try launch(sendingTheBook: false)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let button = app.buttons[Self.setUp]
-        for _ in 0..<20 where !(button.exists && button.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(button.exists && button.isHittable, "No \"\(Self.setUp)\" button in Settings:\n\(app.debugDescription)")
+        try scrollToTheRun(from: app.buttons[Self.setUp], through: app.buttons[Self.join], in: app)
         return app
     }
 

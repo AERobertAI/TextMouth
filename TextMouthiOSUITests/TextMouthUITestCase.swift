@@ -280,6 +280,31 @@ class TextMouthUITestCase: XCTestCase {
         }
     }
 
+    /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole, so that one snapshot
+    /// (`elementsInOrder`) holds every row between them. A list makes its rows lazily: one swipe stopped as soon as `first`
+    /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
+    /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
+    /// So the screen swipes up until `first` can be touched, then moves on a quarter of the screen at a time, by drags
+    /// that carry no momentum, until `last` can be touched too. It waits for the screen to be still after each move and
+    /// fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names the two
+    /// elements by their queries, since reading the label of one that is not there fails on its own.
+    func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
+        /// Whether `element` is on the screen and can be touched.
+        func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+        for _ in 0..<20 where !showing(first) {
+            app.swipeUp()
+            try waitUntilStill(app)
+        }
+        // From 70% of the screen's height to 45%: the press before the drag keeps it from flinging the list on.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        for _ in 0..<10 where !showing(last) {
+            from.press(forDuration: 0.1, thenDragTo: to)
+            try waitUntilStill(app)
+        }
+        XCTAssertTrue(showing(first) && showing(last), "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)")
+    }
+
     /// Taps `element` until `expected` shows, at most three times, five
     /// seconds apart: at the largest text size the first tap after a launch
     /// was seen to do nothing (a Back, an Add to Library; November 9, 2026), so
