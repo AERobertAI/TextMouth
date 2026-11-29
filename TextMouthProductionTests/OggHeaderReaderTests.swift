@@ -397,8 +397,12 @@ final class OggHeaderReaderTests: XCTestCase {
     /// the real last page.
     func testAStrayOggSBeforeTheRealLastPageCostsNothing() throws {
         let stream = Builder.vorbisStream()
-        let garbage = [UInt8](repeating: 0x4F, count: 50) + Array("OggS".utf8) + [0, 0, 5, 1, 2]
-            + Array("OggS".utf8) + [UInt8](repeating: 0x33, count: 400)
+        // Built step by step: GitHub's Xcode 26 gave up type-checking this as one `+` chain.
+        var garbage = [UInt8](repeating: 0x4F, count: 50)
+        garbage += Array("OggS".utf8)
+        garbage += [0, 0, 5, 1, 2]
+        garbage += Array("OggS".utf8)
+        garbage += [UInt8](repeating: 0x33, count: 400)
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: garbage + endPages()))
         XCTAssertEqual(header.duration, 2.0, accuracy: 0.0001)
     }

@@ -22,3 +22,7 @@ labels: release-0-7-0
 research/RARDECODE-2026-11-26.md: rardecode (BSD 2-clause, Go) is the only option that opens encrypted RAR 3/4 and 5; libarchive's RAR readers refuse encryption. Its commit messages cite UnRAR's source, so it was written with UnRAR in view (question 4 of humanQuestions/2026-11-26.md). Recommended: its choice B, RAR 3, 4, and 5 with the standard filters and passwords, about 3,100 lines of Swift and 95 to 185 KB in each app; PPMd and the VM only if real books need them; a corpus from libarchive's and SharpCompress's encrypted samples. The user put RAR in 0.7.0, with the sheets and decks formats.
 
 ## Comments
+
+### 2026-11-28, orchestrator, 1 line
+
+User, Nov 28: wait on RAR for now; when it starts, port rardecode to Swift as planned, combining it with bitplane/rars as a reference for what rardecode lacks (RAR 1.5, BLAKE2sp, the wrong-password signal) and using rars' freely licensed sample archives as the test corpus (not SFXSRC.EXE). Never link the rars crate. Research: research/RARS-2026-11-28.md.
