@@ -323,6 +323,9 @@ extension XCTestCase {
         of work: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
         let finished = expectation(description: "the work finishes")
+        // Fulfilled once, by the one task below; a second fulfilment could
+        // never abort the host either.
+        finished.assertForOverFulfill = false
         let box = PictureResultBox<Value>()
         let task = Task {
             do {

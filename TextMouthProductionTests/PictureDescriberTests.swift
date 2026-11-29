@@ -9,7 +9,7 @@ import XCTest
 /// pictures are written into its text.
 final class PictureDescriberTests: XCTestCase {
     /// The hosted test root's library index, put back after each test.
-    private var sandbox: LibraryIndexSandbox!
+    private var sandbox: LibraryIndexSandbox?
 
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
