@@ -1,0 +1,10 @@
+file	coders	properties	size	crc32
+lzma-text.bin	lzma	5d00000100	29999	9b3815fc
+lzma-lc0-lp2-pb0.bin	lzma	1200100000	18598	9de47f85
+lzma-far-match.bin	lzma	5d00000100	12000	d1e59870
+lzma-lc1-lp3-pb4.bin	lzma	d000001000	24000	be6c69e7
+lzma2-every-chunk.bin	lzma2	08	2813779	d941e9d6
+lzma2-stored-first.bin	lzma2	08	90000	7a3f572e
+x86-lzma2.bin	x86+lzma2	08	40000	550603d2
+arm-lzma2.bin	arm+lzma2	08	40000	dca53259
+delta3-lzma2.bin	delta3+lzma2	08	30000	43c5f055
