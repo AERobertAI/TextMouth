@@ -119780,7 +119780,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Archivo grande"
+            "value" : "Archivo comprimido grande"
           }
         },
         "fa" : {
@@ -120248,7 +120248,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Este archivo está protegido con una contraseña."
+            "value" : "Este archivo comprimido está protegido con una contraseña."
           }
         },
         "fa" : {
