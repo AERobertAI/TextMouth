@@ -154,7 +154,7 @@ struct FilingTitle: Equatable, Sendable {
 
     /// Whether the article joins the next word, as "L'" does.
     var isElided: Bool {
-        article.map { Self.plainApostrophes($0).hasSuffix("'") } ?? false
+        article.map { $0.foldingApostrophes().hasSuffix("'") } ?? false
     }
 
     /// The title as an index shows it, its article after the words it
@@ -281,7 +281,7 @@ struct FilingTitle: Equatable, Sendable {
         for candidate in articles {
             guard let end = title.index(index, offsetBy: candidate.count, limitedBy: title.endIndex) else { continue }
             let written = title[index..<end]
-            guard plainApostrophes(written).lowercased() == candidate else { continue }
+            guard written.foldingApostrophes().lowercased() == candidate else { continue }
             var restStart = end
             if candidate.hasSuffix("'") {
                 // An elided article joins the word after it, which begins
@@ -351,12 +351,6 @@ struct FilingTitle: Equatable, Sendable {
         case "¿": return ["?"]
         default: return [opener]
         }
-    }
-
-    /// `text` with every apostrophe typists use written as the plain one,
-    /// so "L’" and "L'" are one article.
-    static func plainApostrophes<Text: StringProtocol>(_ text: Text) -> String {
-        String(text.map { "’ʼ‘".contains($0) ? "'" : $0 })
     }
 }
 
