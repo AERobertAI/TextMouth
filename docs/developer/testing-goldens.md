@@ -161,6 +161,16 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
   No test reads the MP3 line, "Reading the book's headings…", or the unreadable-text line from the drawn sheet.
 - The shared helper `debugLogLines(writtenWhile:)` (ConfigTestSupport.swift) reads the bytes the debug log gained while an export ran, since a log line's time is to the second only and an older line could look the same.
 
+## Speech render completeness tests
+<!-- id: speech-render-completeness-tests; keys: B31, didFinish, quiet fallback, segment ends, compact Samantha, OfflineRenderProbe, RenderWriteReport; src: TextMouthProductionTests/SpeechRenderCompletenessTests.swift, TextMouthProductionTests/RealSpeechTestSupport.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, Scripts/test/areas.conf -->
+
+`SpeechRenderCompletenessTests` (area `speech`) writes six sentences, 728 UTF-16 units, through the app's two write paths, the engine's render (`AudioEngineService`) and the speech export's write (`SystemSpeechBufferSynthesizer`), and checks each kept the whole text (B31).
+- The reference is the same text written by `OfflineRenderProbe` (`RealSpeechTestSupport.swift`), which ends only at the synthesizer's `didFinish`, in the same voice at the same rate; the app's frames must be within 3% of it.
+- The render must end at the synthesizer's finish in one write (its `RenderWriteReport`, through `_writeEndedForTesting`) and never build the audio engine; the export's write must end at `finished` sooner than the 10-second quiet fallback.
+- Each test prints a line beginning `SpeechRenderCompleteness:` with the system's version, how the write ended, the seconds, the frames, the segment ends, and the reference's figures, so a train's log shows what each macOS and the iPhone simulator did.
+- Every write is `write(_:toBufferCallback:)`, so nothing is heard, and the class runs in both the Mac's and the iPhone's unit bundles (see Mac tests the iPhone shares in [Testing the iPhone app](testing-iphone.md)).
+- It skips where the compact Samantha voice (`com.apple.voice.compact.en-US.Samantha`) is not installed; GitHub's macOS runner has it.
+
 ## Rich text follow-up tests
 <!-- id: rich-text-follow-up-tests; keys: tracked changes, cancel import, list number, undo plain; src: TextMouthProductionTests/RTFTrackedChangesTests.swift, TextMouthProductionTests/RTFNotesTests.swift, TextMouthProductionTests/RTFTableListTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouth/Services/ArchiveExtraction.swift -->
 
