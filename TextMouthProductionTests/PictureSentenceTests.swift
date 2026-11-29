@@ -131,6 +131,43 @@ final class PictureSentenceTests: XCTestCase {
         }
     }
 
+    /// What a picture is belongs to the facts: a sentence that calls a
+    /// picture a chart, a table, a screenshot, a barcode, or a web page is
+    /// thrown away unless the facts say it is one, and the words of a
+    /// table's parts stand only where a table was read.
+    func testASentenceNamesNoKindTheFactsLack() {
+        let bicycle = PictureEvidence(
+            kind: .picture, labels: [PictureLabel(identifier: "bicycle", confidence: 0.8)], textLines: ["Sales"]
+        )
+        let claims: [(String, String)] = [
+            ("A chart that shows a bicycle.", "chart"),
+            ("A table with the text Sales.", "table"),
+            ("A screenshot with the text Sales.", "screenshot"),
+            ("A bicycle with a barcode.", "barcode"),
+            ("A website that shows a bicycle.", "website"),
+            ("A printed page with the text Sales.", "printed"),
+            ("The text Sales in columns.", "columns"),
+            ("The text Sales in the header row.", "header"),
+        ]
+        for (sentence, word) in claims {
+            XCTAssertEqual(
+                PictureEvidenceCheck.failure(of: sentence, against: bicycle, language: "en"), .unknownWord(word), sentence
+            )
+        }
+        XCTAssertNil(PictureEvidenceCheck.failure(of: "A picture that shows a bicycle and the text Sales.", against: bicycle, language: "en"))
+
+        // The same words stand where the facts hold them.
+        let table = PictureEvidence(kind: .table, tables: [PictureTable(rows: [["Item", "Qty"], ["Lantern", "12"]])])
+        XCTAssertNil(PictureEvidenceCheck.failure(of: "A table with a header row and the columns Item and Qty.", against: table, language: "en"))
+        let code = PictureEvidence(kind: .code, codes: [PictureCode(symbology: "VNBarcodeSymbologyCode128", payload: "TM-0042")])
+        XCTAssertNil(PictureEvidenceCheck.failure(of: "A barcode that reads TM-0042.", against: code, language: "en"))
+        let page = PictureEvidence(kind: .printedPage, textLines: ["Chapter"])
+        XCTAssertNil(PictureEvidenceCheck.failure(of: "A printed page with the heading Chapter.", against: page, language: "en"))
+        XCTAssertEqual(
+            PictureEvidenceCheck.failure(of: "A printed page with a table.", against: page, language: "en"), .unknownWord("table")
+        )
+    }
+
     /// A runaway answer is thrown away for its length alone.
     func testALongAnswerIsThrownAway() {
         let evidence = PictureEvidence(kind: .figure, textLines: ["chart"])
@@ -169,7 +206,11 @@ final class PictureSentenceTests: XCTestCase {
     /// The plain words name nothing in a picture: no colour, size, or
     /// count is among them, and each is lower case, as the check compares.
     func testThePlainWordsNameNothing() {
-        for word in ["red", "blue", "large", "small", "three", "four", "man", "woman", "dog", "smiling"] {
+        let claims = [
+            "red", "blue", "large", "small", "three", "four", "man", "woman", "dog", "smiling",
+            "chart", "diagram", "table", "screenshot", "document", "barcode", "code", "page", "website", "link", "row", "column",
+        ]
+        for word in claims {
             XCTAssertFalse(PictureEvidenceCheck.plainWords.contains(word), word)
         }
         XCTAssertTrue(PictureEvidenceCheck.plainWords.allSatisfy { $0 == $0.lowercased() && !$0.contains(" ") })

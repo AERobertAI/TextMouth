@@ -275,7 +275,12 @@ enum PictureEvidenceCheck {
     }
 
     /// Every word the facts hold: the kind's words, the labels', and those
-    /// of the text, the tables, and the codes.
+    /// of the text, the tables, and the codes; and, for a picture in which
+    /// a table was read, the words of a table's parts (`tableWords`).
+    ///
+    /// What a picture is belongs to the facts, not to the plain words: a
+    /// sentence may say "chart", "table", "screenshot", or "barcode" only
+    /// of a picture the facts say is one.
     static func knownWords(of evidence: PictureEvidence) -> Set<String> {
         var text = [PicturePrompt.kindWords(evidence.kind)]
         text += evidence.labels.map(\.words)
@@ -283,8 +288,15 @@ enum PictureEvidenceCheck {
         text += evidence.tables.flatMap { $0.rows.flatMap { $0 } }
         text += evidence.codes.map(\.payload)
         text += evidence.codes.map { $0.isQRCode ? "QR code" : "barcode" } // l10n: no (words the check knows, not interface text)
-        return Set(text.flatMap(words(of:)))
+        let known = Set(text.flatMap(words(of:)))
+        return evidence.tables.isEmpty ? known : known.union(tableWords)
     }
+
+    /// The English words of a table's parts, which a sentence may use only
+    /// of a picture in which a table was read.
+    static let tableWords: Set<String> = [
+        "cell", "cells", "column", "columns", "header", "headers", "row", "rows",
+    ]
 
     /// Whether `word` is a word of the facts, or a form of one: one begins
     /// the other and the shorter has `shortestStem` letters or more, so
@@ -299,23 +311,26 @@ enum PictureEvidenceCheck {
 
     /// The English words a sentence may use that name nothing in a
     /// picture: the words of saying that a picture holds or shows
-    /// something, and of text and tables. No colour, size, count, object,
-    /// or action is among them.
+    /// something, and of the text in it. No colour, size, count, object,
+    /// or action is among them, and no kind of picture either: "chart",
+    /// "table", "screenshot", "barcode", "document", "page", and "website"
+    /// are claims about the picture, which only the facts may make
+    /// (`knownWords(of:)`).
     static let plainWords: Set<String> = [
         "all", "and", "any", "are", "but", "can", "for", "has", "its", "may", "not", "the", "was",
-        "about", "above", "across", "address", "along", "also", "among", "another", "appear", "appearing", "appears",
-        "arranged", "barcode", "been", "being", "below", "beside", "between", "both", "bottom", "called", "caption",
-        "captioned", "cell", "cells", "chart", "charts", "code", "codes", "column", "columns", "contain", "containing",
-        "contains", "content", "contents", "data", "depicting", "depicts", "described", "diagram", "diagrams",
-        "display", "displayed", "displaying", "displays", "document", "documents", "each", "entries", "entry",
-        "every", "feature", "features", "featuring", "following", "from", "have", "having", "header",
-        "headers", "heading", "headings", "image", "include", "included", "includes", "including", "information",
-        "into", "item", "items", "label", "labeled", "labelled", "labels", "line", "lines", "link", "list", "listed",
-        "listing", "lists", "more", "name", "named", "names", "number", "numbers", "other", "over", "page", "pages",
-        "picture", "pictures", "present", "presenting", "presents", "printed", "read", "reading", "reads", "row",
-        "rows", "says", "screenshot", "section", "sections", "several", "show", "showing", "shown", "shows", "some",
-        "such", "table", "tables", "text", "that", "their", "them", "there", "these", "they", "this", "those",
-        "through", "title", "titled", "titles", "under", "value", "values", "various", "website", "which",
+        "about", "above", "across", "along", "also", "among", "another", "appear", "appearing", "appears",
+        "arranged", "been", "being", "below", "beside", "between", "both", "bottom", "called", "caption",
+        "captioned", "contain", "containing",
+        "contains", "content", "contents", "data", "depicting", "depicts", "described",
+        "display", "displayed", "displaying", "displays", "each", "entries", "entry",
+        "every", "feature", "features", "featuring", "following", "from", "have", "having",
+        "heading", "headings", "image", "include", "included", "includes", "including", "information",
+        "into", "item", "items", "label", "labeled", "labelled", "labels", "line", "lines", "list", "listed",
+        "listing", "lists", "more", "name", "named", "names", "number", "numbers", "other", "over",
+        "picture", "pictures", "present", "presenting", "presents", "read", "reading", "reads",
+        "says", "section", "sections", "several", "show", "showing", "shown", "shows", "some",
+        "such", "text", "that", "their", "them", "there", "these", "they", "this", "those",
+        "through", "title", "titled", "titles", "under", "value", "values", "various", "which",
         "with", "within", "word", "words", "written",
     ]
 }
