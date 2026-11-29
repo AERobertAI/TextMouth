@@ -27,6 +27,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Package records](docs/architecture/state/package-records.md)
   - [Package records: places, transcripts, origin, manifests](docs/architecture/state/package-records-places-and-files.md)
 - [Audio edits](docs/architecture/state/audio-edits.md)
+- [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
   - [Kept texts, re-reads, and edited text](docs/architecture/state/text-caches-rereads-edits.md)
 - [The data directory](docs/architecture/state/data-directory.md)
