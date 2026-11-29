@@ -130,6 +130,23 @@ enum DrawnPictures {
     }
 }
 
+// MARK: - Pictures in Hand
+
+extension PictureDescriber {
+    /// Describes `pictures`, which a test already holds with their bytes,
+    /// as a run describes a book's: each is listed by its place and loaded
+    /// when its turn comes.
+    func describing(
+        _ pictures: [BookPicture], beside existing: PictureDescriptionRecord?
+    ) async throws -> Outcome {
+        let held = Dictionary(pictures.map { ($0.digest, $0) }, uniquingKeysWith: { first, _ in first })
+        let places = pictures.map {
+            BookPicturePlace(digest: $0.digest, chapter: $0.chapter, order: $0.order, path: "")
+        }
+        return try await describing(places, beside: existing, loadingEach: { held[$0.digest] })
+    }
+}
+
 // MARK: - Fakes
 
 /// An evidence reader that answers from a script instead of running

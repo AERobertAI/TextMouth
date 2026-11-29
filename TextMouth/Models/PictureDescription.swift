@@ -172,6 +172,14 @@ struct PictureDescriptionRecord: Equatable, Sendable, Codable {
         pictures.first { $0.digest == digest }
     }
 
+    /// Every description by its picture's digest, for a caller that looks
+    /// up many: one pass, where `description(forDigest:)` reads the list
+    /// each time. Of two with one digest, which no valid record holds, the
+    /// first stands, as `description(forDigest:)` answers.
+    var descriptionsByDigest: [String: PictureDescription] {
+        Dictionary(pictures.map { ($0.digest, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// The description of the picture whose digest begins with `prefix`, as
     /// a marker in content.md names it (`MarkdownPictureMarker.digest`); nil
     /// for an empty prefix, and when several pictures share it.

@@ -24,9 +24,9 @@ final class PictureDescriptionJobs {
 /// What the files of a book said about describing its pictures, read off
 /// the main actor.
 private enum PictureDescriptionReadiness: Sendable {
-    /// The pictures that have no alternative text, and the descriptions
-    /// the book already has.
-    case ready(pictures: [BookPicture], existing: PictureDescriptionRecord?)
+    /// Where the pictures that have no alternative text stand, without
+    /// their bytes, and the descriptions the book already has.
+    case ready(places: [BookPicturePlace], existing: PictureDescriptionRecord?)
     /// The book's text holds an edit of the user's, which writing the
     /// descriptions into the text would replace.
     case textEdited
@@ -73,17 +73,17 @@ extension LibraryViewModel {
         defer { PictureDescriptionJobs.shared.end(book.id) }
 
         let describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
-        let pictures: [BookPicture]
+        let places: [BookPicturePlace]
         let existing: PictureDescriptionRecord?
         switch await Self.pictureDescriptionReadiness(of: book) {
         case .textEdited: return PictureWording.textEdited
         case .failed(let reason): return PictureWording.failed(reason)
-        case .ready(let found, let record): (pictures, existing) = (found, record)
+        case .ready(let found, let record): (places, existing) = (found, record)
         }
 
         let outcome: PictureDescriber.Outcome
         do {
-            outcome = try await describer.describing(pictures, beside: existing)
+            outcome = try await Self.describing(places, of: book, beside: existing, with: describer)
         } catch {
             return PictureWording.failed(error.localizedDescription)
         }
@@ -156,19 +156,33 @@ extension LibraryViewModel {
         return sessions.isEditing(book.id) || BookTextEditSessions.holdsTakenEdit(book, access: sessions.access)
     }
 
+    /// Describes the pictures at `places` in `book`'s file, off the main
+    /// actor, reading each picture from the file as its turn comes
+    /// (`PictureDescriber.describing(_:beside:loadingEach:progress:)`): the
+    /// book's pictures are never all in memory.
+    /// - Throws: `EPUBParserError` when the book's file cannot be opened,
+    ///   and what the describer throws.
+    private nonisolated static func describing(
+        _ places: [BookPicturePlace], of book: Book, beside existing: PictureDescriptionRecord?,
+        with describer: PictureDescriber
+    ) async throws -> PictureDescriber.Outcome {
+        let source = try EPUBPictures(url: book.bookFileURL)
+        return try await describer.describing(places, beside: existing, loadingEach: source.picture(at:))
+    }
+
     /// Reads, off the main actor, what describing `book`'s pictures starts
-    /// from: whether its text holds an edit, its pictures without
-    /// alternative text, and the descriptions it has.
+    /// from: whether its text holds an edit, where its pictures without
+    /// alternative text stand, and the descriptions it has.
     private nonisolated static func pictureDescriptionReadiness(of book: Book) async -> PictureDescriptionReadiness {
         await OffMainWork.run {
             if holdsAnEdit(book) {
                 return .textEdited
             }
             do {
-                let pictures = try EPUBPictures.picturesWithoutAlternativeText(inBookAt: book.bookFileURL)
+                let places = try EPUBPictures.undescribedPictures(inBookAt: book.bookFileURL).places
                 switch PictureDescriptionStore.read(from: book.tmbDirectory) {
-                case .found(let record): return .ready(pictures: pictures, existing: record)
-                case .missing, .unusable: return .ready(pictures: pictures, existing: nil)
+                case .found(let record): return .ready(places: places, existing: record)
+                case .missing, .unusable: return .ready(places: places, existing: nil)
                 // Descriptions only in the cloud, or written by a later
                 // TextMouth, are never written over.
                 case .inCloud: return .failed(tryAgainSentence)

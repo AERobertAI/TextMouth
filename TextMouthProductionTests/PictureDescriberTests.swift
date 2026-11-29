@@ -247,6 +247,33 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertNil(outcome.record.validationFailure())
     }
 
+    /// A run holds one picture at a time: each is loaded only when the
+    /// pictures before it have been read, never the book's pictures
+    /// together, and one that can no longer be loaded is passed over.
+    func testARunLoadsEachPictureAsItsTurnComes() async throws {
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
+        let places = pictures.map { BookPicturePlace(digest: $0.digest, chapter: 0, order: 0, path: "") }
+
+        let run = try await value {
+            // How many pictures had been read each time one was loaded.
+            var readBeforeEachLoad: [Int] = []
+            let outcome = try await describer.describing(places, beside: nil, loadingEach: { place in
+                readBeforeEachLoad.append(reader.askedCount)
+                // The second picture's file is gone.
+                return place.digest == pictures[1].digest ? nil : pictures.first { $0.digest == place.digest }
+            })
+            return (readBeforeEachLoad: readBeforeEachLoad, outcome: outcome)
+        }
+        let outcome = run.outcome
+
+        XCTAssertEqual(run.readBeforeEachLoad, [0, 1, 1], "each picture is loaded after the one before it was read")
+        XCTAssertEqual(outcome.describedCount, 2)
+        XCTAssertEqual(outcome.leftCount, 0, "a picture that could not be loaded was reached")
+        XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest, pictures[2].digest])
+    }
+
     /// A second run with nothing new describes nothing and changes nothing.
     func testASecondRunDescribesNothing() async throws {
         let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
@@ -382,13 +409,24 @@ final class PictureDescriberTests: XCTestCase {
     func testAnEPUBsUndescribedPicturesAreFoundOnce() throws {
         let epub = try makeEPUB()
 
-        let pictures = try EPUBPictures.picturesWithoutAlternativeText(inBookAt: epub.url)
+        let pictures = try EPUBPictures.undescribedPictures(inBookAt: epub.url)
 
-        XCTAssertEqual(pictures.count, 2, "the chart, shown twice, and the rule")
-        let chart = try XCTUnwrap(pictures.first)
+        XCTAssertEqual(pictures.places.count, 2, "the chart, shown twice, and the rule")
+        let place = try XCTUnwrap(pictures.places.first)
+        XCTAssertEqual(place.digest, BookPicture.digest(of: epub.chart))
+        XCTAssertEqual([place.chapter, place.order], [0, 1])
+        XCTAssertEqual(place.path, "OEBPS/images/chart.png", "the picture's file in the archive, not its bytes")
+        // The bytes are read when a picture's turn comes, and only while
+        // the book still holds them there.
+        let chart = try XCTUnwrap(pictures.source.picture(at: place))
         XCTAssertEqual(chart.bytes, epub.chart)
-        XCTAssertEqual(chart.digest, BookPicture.digest(of: epub.chart))
-        XCTAssertEqual([chart.chapter, chart.order], [0, 1])
+        XCTAssertEqual([chart.digest, "\(chart.chapter)", "\(chart.order)"], [place.digest, "0", "1"])
+        var moved = place
+        moved.path = try XCTUnwrap(pictures.places.last).path
+        XCTAssertNil(pictures.source.picture(at: moved), "other bytes than the listing found")
+        var gone = place
+        gone.path = "OEBPS/images/none.png"
+        XCTAssertNil(pictures.source.picture(at: gone))
         XCTAssertTrue(EPUBPictures.hasScheme("https://example.org/far.png"))
         XCTAssertTrue(EPUBPictures.hasScheme("data:image/png;base64,AAAA"))
         XCTAssertFalse(EPUBPictures.hasScheme("../images/chart.png"))
@@ -410,8 +448,13 @@ final class PictureDescriberTests: XCTestCase {
 
         // Described on request, the rule too small to describe.
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
-        let pictures = try EPUBPictures.picturesWithoutAlternativeText(inBookAt: book.bookFileURL)
-        let outcome = try await value { try await describer.describing(pictures, beside: nil) }
+        let file = book.bookFileURL
+        let outcome = try await value {
+            let pictures = try EPUBPictures.undescribedPictures(inBookAt: file)
+            return try await describer.describing(
+                pictures.places, beside: nil, loadingEach: pictures.source.picture(at:)
+            )
+        }
         XCTAssertEqual(outcome.describedCount, 1)
         try PictureDescriptionStore.write(outcome.record, into: book.tmbDirectory, keepingPrevious: true)
 

@@ -71,36 +71,50 @@ struct PictureDescriber: Sendable {
         var wasCancelled: Bool
     }
 
-    /// Describes `pictures`, a book's pictures that have no alternative
-    /// text, beside the descriptions it already has.
+    /// Describes the pictures at `places`, a book's pictures that have no
+    /// alternative text, beside the descriptions it already has.
     ///
     /// A picture already described is left as it is, whether the computer
     /// described it or the user changed its words; a description of a
     /// picture the book no longer holds is dropped, since it has no place
-    /// to be read at. A picture that cannot be decoded, or is too small to
-    /// be more than decoration, gets no description and reads as nothing.
-    /// Cancelling the task stops the run after the picture in hand; what
-    /// was described until then is kept.
-    /// - Parameter progress: Told, before each picture is described, how
-    ///   many are done and how many this run describes.
+    /// to be read at. A picture that cannot be loaded or decoded, or is too
+    /// small to be more than decoration, gets no description and reads as
+    /// nothing. Cancelling the task stops the run after the picture in
+    /// hand; what was described until then is kept.
+    ///
+    /// Only the picture in hand is in memory: `load` is asked for each
+    /// picture's bytes as its turn comes, and they are let go before the
+    /// next is asked for, so a book with more pictures than the device has
+    /// memory for is described all the same.
+    /// - Parameters:
+    ///   - load: Gives the picture at a place, with its bytes, or nil when
+    ///     it can no longer be read there.
+    ///   - progress: Told, before each picture is described, how many are
+    ///     done and how many this run describes.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run on this device at all; nothing is described then.
     func describing(
-        _ pictures: [BookPicture],
+        _ places: [BookPicturePlace],
         beside existing: PictureDescriptionRecord?,
+        loadingEach load: (BookPicturePlace) -> BookPicture?,
         progress: @Sendable (_ done: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> Outcome {
-        var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(pictures.map(\.digest)))
+        var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(places.map(\.digest)))
         record.app = .current
-        let waiting = pictures.filter { record.description(forDigest: $0.digest) == nil }
-        let batch = Array(waiting.prefix(Self.maximumPicturesPerRun))
+        // The digests already described, as a set: asking the record for
+        // each picture would read its whole list each time.
+        let alreadyDescribed = Set(record.pictures.map(\.digest))
+        let waiting = places.filter { !alreadyDescribed.contains($0.digest) }
+        let batch = waiting.prefix(Self.maximumPicturesPerRun)
         var described = 0
         var reached = 0
-        for picture in batch {
+        for place in batch {
             guard !Task.isCancelled else { break }
             progress(reached, batch.count)
-            if let description = try await description(of: picture) {
-                record.set(description)
+            if let picture = load(place), let description = try await description(of: picture) {
+                // A waiting picture has no description, and each place
+                // names another picture, so this one is new to the record.
+                record.pictures.append(description)
                 described += 1
             }
             reached += 1

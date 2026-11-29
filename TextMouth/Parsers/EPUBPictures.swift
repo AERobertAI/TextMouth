@@ -22,6 +22,24 @@ struct BookPicture: Equatable, Sendable {
     }
 }
 
+/// Where one picture that the author gave no alternative text stands in a
+/// book, without its bytes: what a run of Describe Pictures lists for the
+/// whole book before it describes anything.
+///
+/// A book may hold hundreds of megabytes of pictures, so a run never holds
+/// them together: it lists these, and loads one picture's bytes at a time
+/// (`EPUBPictures.picture(at:)`), which matters most on an iPhone.
+struct BookPicturePlace: Equatable, Sendable {
+    /// The SHA-256 of the picture's bytes, as lowercase hexadecimal digits.
+    var digest: String
+    /// The chapter the picture first stands in, among the book's chapters,
+    /// and its number among that chapter's pictures, both from 0.
+    var chapter: Int
+    var order: Int
+    /// The picture's path inside the book's archive.
+    var path: String
+}
+
 // MARK: - An EPUB's Pictures
 
 /// Reads the pictures of an EPUB book: the first source of pictures the
@@ -46,18 +64,33 @@ struct EPUBPictures {
         archive = IndexedArchive(try EPUBParser.openArchive(at: url))
     }
 
-    /// The bytes of the picture that the document at `documentPath` names
-    /// as `source`, or nil when the book holds no such file, the source
-    /// points outside the book, or the file is damaged or too large.
-    func bytes(ofPictureAt source: String, inDocument documentPath: String) -> Data? {
+    /// The path, inside the archive, of the picture that the document at
+    /// `documentPath` names as `source`, or nil when the source names
+    /// nothing inside the book: it is empty, or has a scheme.
+    static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !Self.hasScheme(trimmed) else { return nil }
-        let path = ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
+        guard !trimmed.isEmpty, !hasScheme(trimmed) else { return nil }
+        return ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
+    }
+
+    /// The bytes of the picture at `path` in the archive, or nil when the
+    /// book holds no such file, or the file is damaged or too large.
+    func bytes(atPath path: String) -> Data? {
         guard let entry = archive.file(at: path), entry.type == .file,
               let read = try? ArchiveEntryReader.read(entry, in: archive.archive, limit: Self.maximumPictureBytes),
               // A checksum of 0 cannot judge the data (see `EPUBParser.text(of:in:)`).
               entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
         return read.data
+    }
+
+    /// The digest of the picture at `path`, read once however often the
+    /// book shows it: `known` keeps each path's answer, nil for a path
+    /// that holds no readable picture.
+    private func digest(atPath path: String, known: inout [String: String?]) -> String? {
+        if let answer = known[path] { return answer }
+        let digest = bytes(atPath: path).map(BookPicture.digest(of:))
+        known[path] = digest
+        return digest
     }
 
     /// Whether `source` begins with a URL scheme ("https:", "data:"), and
@@ -74,29 +107,40 @@ struct EPUBPictures {
 
     // MARK: Listing
 
-    /// The pictures of `chapters` that have no alternative text, each once
-    /// (a picture shown twice is one picture), in the order the book shows
-    /// them first.
-    func picturesWithoutAlternativeText(in chapters: [EPUBParser.PreparedChapter]) -> [BookPicture] {
-        var pictures: [BookPicture] = []
+    /// The places of the pictures of `chapters` that have no alternative
+    /// text, each picture once (a picture shown twice is one picture), in
+    /// the order the book shows them first. Each picture's file is read
+    /// once for its digest and let go, so the list holds no picture.
+    func placesOfPicturesWithoutAlternativeText(in chapters: [EPUBParser.PreparedChapter]) -> [BookPicturePlace] {
+        var places: [BookPicturePlace] = []
         var seen = Set<String>()
+        var digests: [String: String?] = [:]
         for (chapterIndex, chapter) in chapters.enumerated() {
             let images = PictureMarkdown.images(in: chapter.markdown)
             for (order, image) in images.enumerated() where !image.hasAlternativeText {
-                guard let bytes = bytes(ofPictureAt: image.destination, inDocument: chapter.path) else { continue }
-                let digest = BookPicture.digest(of: bytes)
-                guard seen.insert(digest).inserted else { continue }
-                pictures.append(BookPicture(digest: digest, bytes: bytes, chapter: chapterIndex, order: order))
+                guard let path = Self.path(ofPictureAt: image.destination, inDocument: chapter.path),
+                      let digest = digest(atPath: path, known: &digests),
+                      seen.insert(digest).inserted else { continue }
+                places.append(BookPicturePlace(digest: digest, chapter: chapterIndex, order: order, path: path))
             }
         }
-        return pictures
+        return places
     }
 
-    /// The pictures of the EPUB at `url` that have no alternative text.
+    /// The picture at `place`, with its bytes, or nil when the book no
+    /// longer holds those bytes there (its file changed since the listing).
+    func picture(at place: BookPicturePlace) -> BookPicture? {
+        guard let bytes = bytes(atPath: place.path), BookPicture.digest(of: bytes) == place.digest else { return nil }
+        return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
+    }
+
+    /// The pictures of the EPUB at `url`, and the places of those that
+    /// have no alternative text.
     /// - Throws: `EPUBParserError`, as reading the book does.
-    static func picturesWithoutAlternativeText(inBookAt url: URL) throws -> [BookPicture] {
+    static func undescribedPictures(inBookAt url: URL) throws -> (source: EPUBPictures, places: [BookPicturePlace]) {
         let book = try EPUBParser.prepareBook(url: url)
-        return try EPUBPictures(url: url).picturesWithoutAlternativeText(in: book.chapters)
+        let source = try EPUBPictures(url: url)
+        return (source, source.placesOfPicturesWithoutAlternativeText(in: book.chapters))
     }
 
     // MARK: Writing Descriptions
@@ -105,23 +149,20 @@ struct EPUBPictures {
     /// the pictures they describe (`PictureMarkdown.weaving`), one string
     /// for each chapter, and whether any description was written at all.
     ///
-    /// A picture's digest is taken once however often the book shows it.
+    /// A picture's digest is taken once however often the book shows it,
+    /// and the record is indexed once, so the work grows with the book's
+    /// pictures and not with their product.
     func markdown(
         of chapters: [EPUBParser.PreparedChapter], describedBy record: PictureDescriptionRecord
     ) -> (markdown: [String], wroteAny: Bool) {
+        let descriptions = record.descriptionsByDigest
         var digests: [String: String?] = [:]
         var wroteAny = false
         let woven = chapters.map { chapter -> String in
             let markdown = PictureMarkdown.weaving(chapter.markdown) { source in
-                let path = ParserUtilities.resolvedPackagePath(source, relativeTo: chapter.path, preserveFragment: false)
-                let digest: String?
-                if let known = digests[path] {
-                    digest = known
-                } else {
-                    digest = bytes(ofPictureAt: source, inDocument: chapter.path).map(BookPicture.digest(of:))
-                    digests[path] = digest
-                }
-                return digest.flatMap(record.description(forDigest:))
+                guard let path = Self.path(ofPictureAt: source, inDocument: chapter.path),
+                      let digest = digest(atPath: path, known: &digests) else { return nil }
+                return descriptions[digest]
             }
             if markdown != chapter.markdown { wroteAny = true }
             return markdown
