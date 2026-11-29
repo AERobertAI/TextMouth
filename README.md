@@ -46,6 +46,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT and SubRip files.
   - [Exporting text as spoken audio](docs/user/exporting-spoken-audio.md): M4B, M4A, and MP3 files.
 - [Editing a book's text](docs/user/editing-book-text.md): Edit Text in your own editor.
+- [Describing pictures](docs/user/describing-pictures.md): Describe Pictures, the Pictures read setting, and editing a description.
 - [Transcribing an audiobook](docs/user/transcribing.md): Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Attach Transcript.
 
 ### Settings, recording, and feeds
@@ -87,6 +88,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
+  - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
