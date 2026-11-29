@@ -302,7 +302,7 @@ final class SevenZipImportTests: XCTestCase {
         XCTAssertEqual(try batchTitles(importing: collection, chosen: url), ["first", "second"])
     }
 
-    func testAStandInFitsByItsDeclaredSizesAndThePasswordIsProvenByTheCheapestFile() throws {
+    func testAStandInFitsByItsDeclaredSizesAndThePasswordIsProvenByTheQuickestFile() throws {
         let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(twoBooks)]))
         // Every entry costs its bytes, two headers, a descriptor, and its name twice plus one; the end record 22 bytes.
         let exact = twoBooks.reduce(Int64(22)) { $0 + Int64($1.data.count) + 30 + 46 + 16 + 2 * Int64($1.name.utf8.count) + 1 }
@@ -310,10 +310,17 @@ final class SevenZipImportTests: XCTestCase {
         XCTAssertFalse(RARStandIn.fits(archive, limit: exact - 1))
         XCTAssertEqual(archive.inspection, ArchiveInspection(
             entryCount: 2, declaredSize: Int64(twoBooks[0].data.count + twoBooks[1].data.count), holdsAudioOrArchives: false))
-        // In one folder, a file costs the files before it too: the first is the cheapest to prove a password by.
-        XCTAssertEqual(archive.unpackCost(ofMemberAt: 0), Int64(twoBooks[0].data.count))
-        XCTAssertEqual(archive.unpackCost(ofMemberAt: 1), Int64(twoBooks[0].data.count + twoBooks[1].data.count))
-        XCTAssertEqual(archive.unpackCost(ofMemberAt: 9), .max)
+        // Nothing encrypted, nothing to prove a password by.
+        XCTAssertNil(archive.quickestProof)
+        // In one folder a file costs the files before it too: of a large
+        // file alone (500 bytes), and a file of 10 bytes followed by one of
+        // 2 (12 to reach), the file of 10 is the quickest, not the smallest.
+        let long = [UInt8](repeating: 7, count: 500)
+        let mixed = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([
+            try .encrypted([("long.bin", long)], password: password),
+            try .encrypted([("ten.bin", Array(long.prefix(10))), ("two.bin", Array(long.prefix(2)))], password: password)
+        ]), password: password)
+        XCTAssertEqual(mixed.quickestProof, 1)
         let locked = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([try .encrypted(twoBooks, password: password)]), password: "not it")
         XCTAssertThrowsError(try locked.provePassword()) { XCTAssertEqual($0 as? SevenZipError, .wrongPasswordOrDamaged) }
         XCTAssertNoThrow(try SevenZipSamples.open(bytes: SevenZipBuilder.archive([try .encrypted(twoBooks, password: password)]), password: password).provePassword())

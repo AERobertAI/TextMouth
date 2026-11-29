@@ -1,4 +1,5 @@
 #if os(macOS)
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -46,16 +47,18 @@ final class CollectionImportTests: XCTestCase {
         "Books/second.md": "# The second book\n\nIt has a heading.\n"
     ]
 
-    /// A ZIP archive named `name` of `files`, protected by `password` with
-    /// ZipCrypto, written by `zip -P`; skips the test when `zip` cannot run.
-    private func protectedZip(_ files: [String: String], named name: String) throws -> URL {
+    /// A ZIP archive named `name` of `files`, protected by `password` (the
+    /// fixtures' own unless another is given) with ZipCrypto, written by
+    /// `zip -P`, which adds them to an archive of that name made before;
+    /// skips the test when `zip` cannot run.
+    private func protectedZip(_ files: [String: String], named name: String, password: String? = nil) throws -> URL {
         let source = try DAISYPackageFixtures.writeFolder(files, named: "src-\(UUID().uuidString)", in: folder)
         let url = folder.appendingPathComponent(name)
         let zip = "/usr/bin/zip"
         guard FileManager.default.isExecutableFile(atPath: zip) else { throw XCTSkip("\(zip) is not here") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: zip)
-        process.arguments = ["-q", "-r", "-P", password, url.path, "."]
+        process.arguments = ["-q", "-r", "-P", password ?? self.password, url.path, "."]
         process.currentDirectoryURL = source
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -179,6 +182,16 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
+    func testCancelPressedWhileThePasswordIsTriedAddsNothing() throws {
+        let zip = try protectedZip(twoBooks, named: "Changed Mind.zip")
+        // The right password, then Cancel while the panel says it is unlocking.
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)], cancelsWhileTrying: true)
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual($0 as? CollectionImportDeclined, CollectionImportDeclined())
+        }
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
     func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
         let zip = try protectedZip(twoBooks, named: "Too Big.zip")
         let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
@@ -192,6 +205,42 @@ final class CollectionImportTests: XCTestCase {
             XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
         }
         XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
+    func testCancelStopsAPlainCopyBetweenItsEntries() throws {
+        let zip = try protectedZip(twoBooks, named: "Stopped.zip")
+        // Cancel is pressed once the copy has begun: the check before it passes.
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let cancelledOnceBegun: ImportCancellationCheck = {
+            checks.withLock { count in
+                count += 1
+                return count > 1
+            }
+        }
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: cancelledOnceBegun)) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+        // The decryptor asks before each entry, the first included.
+        let file = folder.appendingPathComponent("stopped.zip")
+        XCTAssertThrowsError(
+            try ZipDecryptor.writePlainArchive(ofFileAt: zip, password: Secret(password), to: file, isCancelled: { true })
+        ) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+    }
+
+    func testAFileUnderASecondPasswordIsRefusedInWordsNotAsAnError() throws {
+        // The first file is under the fixtures' password, a later one under another.
+        _ = try protectedZip(["Books/first.txt": "The first book.\n"], named: "Two Keys.zip")
+        let zip = try protectedZip(["Books/second.md": "# The second book\n"], named: "Two Keys.zip", password: "another key")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names, ["Books/first.txt", "Books/second.md"])
+            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+        }
+        // The password fit the file it was checked on: asked once.
+        XCTAssertEqual(questions.failuresShown, [nil])
     }
 
     func testAProtectedZIPWithNoOneToAskIsRefusedInWordsAsBefore() throws {
@@ -241,6 +290,24 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: locked)), ["hello"])
     }
 
+    func testAPasswordIsProvenByTheFileQuickestToUnpackNotTheSmallest() {
+        let salt = RAREncryption.rar3(salt: [UInt8](1...8))
+        func file(_ size: Int64, solid: Bool = false, packed: Bool = true, encrypted: Bool = true) -> RARMember {
+            RARMember(
+                name: "f\(size)", unpackedSize: size, isSolid: solid,
+                compression: packed ? .packed(.v29) : .stored, encryption: encrypted ? salt : nil)
+        }
+        // The smallest file ends a solid run: unpacking it unpacks the large
+        // one before it too, so the large one alone is quicker.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true)]), 0)
+        // A new run, or a stored file, costs only its own bytes.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true), file(5_000)]), 2)
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000), file(10, solid: true), file(20, packed: false)]), 2)
+        // A plain file proves nothing, though the run counts it.
+        XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000, encrypted: false), file(10, solid: true)]), 1)
+        XCTAssertNil(CollectionArchive.quickestProof(among: [file(10, encrypted: false)]))
+    }
+
     // MARK: - A Large RAR Collection (FR66)
 
     func testALargeRARAsksHowToImportItAndIsExtractedStraightToDisk() throws {
@@ -286,6 +353,22 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertThrowsError(try CollectionArchive(of: url, questions: questions, standInLimit: 64, isCancelled: { false })) {
             XCTAssertEqual($0 as? CollectionImportDeclined, CollectionImportDeclined())
         }
+    }
+
+    func testALargeRARItsExtractionWouldRefuseIsRefusedBeforeItAsks() throws {
+        let url = try rar(twoBookMembers, named: "Too Many.rar", protected: false)
+        let questions = ScriptedCollectionQuestions(passwords: [], handling: .separateBooks)
+        // A budget of one entry: the extraction would refuse the archive's two.
+        var limits = ArchiveLimits.standard
+        limits.maximumEntries = 1
+        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(limits) {
+            try CollectionArchive(of: url, questions: questions, standInLimit: 64, isCancelled: { false })
+        }) {
+            XCTAssertEqual($0 as? ArchiveBudgetError, .tooManyEntries(count: 2, limit: 1, withNestedArchives: false))
+        }
+        // Never asked a question whose answer could not be kept.
+        XCTAssertTrue(questions.largeQuestions.isEmpty)
+        XCTAssertEqual(questions.finishedCalls, [false])
     }
 
     func testALargeRARWithNoOneToAskImportsAsItsContentsSuggest() throws {
@@ -375,6 +458,15 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertNotNil(model.collectionQuestion)
         model.endCollectionQuestion(id: id, unlocked: true)
         XCTAssertNil(model.collectionQuestion)
+
+        // Cancel while a password is tried is kept, though the answer was given.
+        let tried = CollectionAnswer<UnlockChoice>()
+        model.askCollectionPassword(id: id, name: "Locked.zip", failure: nil, answer: tried)
+        model.submitCollectionPassword(typed(password))
+        model.cancelCollectionQuestion()
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertEqual(tried.wait(for: ImportCancellation())?.password, Secret(password))
+        XCTAssertTrue(tried.wasCancelled)
     }
 
     @MainActor
@@ -390,6 +482,12 @@ final class CollectionImportTests: XCTestCase {
         model.askLargeCollection(id: UUID(), name: "Big.rar", unpackedSize: 5_000_000_000, suggested: .oneAudiobook, answer: declined)
         model.cancelCollectionQuestion()
         XCTAssertNil(declined.wait(for: ImportCancellation()))
+        // VoiceOver's escape in the sheet is the Cancel of the question it shows.
+        let escaped = CollectionAnswer<LargeCollectionHandling>()
+        model.askLargeCollection(id: UUID(), name: "Big.rar", unpackedSize: 5_000_000_000, suggested: .oneAudiobook, answer: escaped)
+        model.cancelImportSheet()
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertTrue(escaped.wasCancelled)
         XCTAssertEqual(
             CollectionWording.largeQuestion(name: "Big.rar", size: 5_000_000_000),
             "“Big.rar” unpacks to 5 GB. Import it as separate books, or its tracks as one audiobook?")
@@ -411,10 +509,17 @@ final class ScriptedCollectionQuestions: CollectionQuestions {
     private(set) var largeQuestions: [(size: Int64, suggested: LargeCollectionHandling)] = []
     /// What each `finished(unlocked:)` said.
     private(set) var finishedCalls: [Bool] = []
+    /// Whether Cancel is pressed while the first password given is tried.
+    private let cancelsWhileTrying: Bool
 
-    init(passwords: [UnlockChoice?], handling: LargeCollectionHandling? = nil) {
+    init(passwords: [UnlockChoice?], handling: LargeCollectionHandling? = nil, cancelsWhileTrying: Bool = false) {
         self.passwords = passwords
         handlingAnswer = handling
+        self.cancelsWhileTrying = cancelsWhileTrying
+    }
+
+    var wasCancelledAfterAnswering: Bool {
+        cancelsWhileTrying && !failuresShown.isEmpty
     }
 
     func password(forCollection name: String, failure: String?) -> UnlockChoice? {

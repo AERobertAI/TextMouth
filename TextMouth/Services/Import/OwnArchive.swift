@@ -75,10 +75,10 @@ protocol OwnArchive: AnyObject {
     /// are passed on. `limit` is the most bytes the member may hold.
     func unpack(memberAt index: Int, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void) throws
 
-    /// How many bytes are unpacked to read the member at `index` alone: its
-    /// own, and in a format that packs files together, those of the files
-    /// before it.
-    func unpackCost(ofMemberAt index: Int) -> Int64
+    /// The index of the encrypted file that unpacks with the fewest bytes,
+    /// its own and those of the files packed before it that are unpacked on
+    /// the way; nil when no encrypted file can be unpacked.
+    var quickestProof: Int? { get }
 }
 
 extension OwnArchive {
@@ -91,23 +91,16 @@ extension OwnArchive {
     /// What its headers declare, for a budget (`ArchiveInspection`).
     var inspection: ArchiveInspection { ArchiveInspection(of: self) }
 
-    /// The cost of a member read alone, in a format that packs each file
-    /// on its own: its size.
-    func unpackCost(ofMemberAt index: Int) -> Int64 {
-        members.indices.contains(index) ? members[index].unpackedSize ?? .max : .max
-    }
-
     /// Proves that the password it was opened with fits, by unpacking the
-    /// encrypted file that costs least to reach, whose bytes go nowhere:
-    /// RAR 5 says so by a check value before the first byte, and RAR 3,
-    /// RAR 4, and 7z only by a file's checksum
+    /// encrypted file that is quickest to unpack (`quickestProof`), whose
+    /// bytes go nowhere: RAR 5 says so by a check value before the first
+    /// byte, and RAR 3, RAR 4, and 7z only by a file's checksum
     /// (`OwnArchiveRefusal.wrongPasswordOrDamaged`). An archive whose
     /// headers the password opened, with no encrypted file, is proven.
     /// - Throws: what `unpack` throws.
     func provePassword() throws {
-        let encrypted = members.indices.filter { members[$0].isFile && members[$0].isEncrypted }
-        guard let cheapest = encrypted.min(by: { unpackCost(ofMemberAt: $0) < unpackCost(ofMemberAt: $1) }) else { return }
-        try unpack(memberAt: cheapest, limit: .max) { _ in }
+        guard let quickest = quickestProof else { return }
+        try unpack(memberAt: quickest, limit: .max) { _ in }
     }
 }
 
@@ -159,6 +152,8 @@ extension RARMember: OwnArchiveMember {
 
 extension RARArchive: OwnArchive {
     typealias Failure = RARError
+
+    var quickestProof: Int? { CollectionArchive.quickestProof(among: members) }
 }
 
 extension RARError: OwnArchiveError {
@@ -188,11 +183,15 @@ extension SevenZipMember: OwnArchiveMember {
 extension SevenZipArchive: OwnArchive {
     typealias Failure = SevenZipError
 
-    /// A folder's files are packed as one stream: the files before this
-    /// one in its folder are unpacked on the way to it.
-    func unpackCost(ofMemberAt index: Int) -> Int64 {
-        guard members.indices.contains(index) else { return .max }
-        return ArchiveInspection.saturatingSum(members[index].offsetInFolder, members[index].size)
+    /// A folder's files are packed as one stream, so a file costs the
+    /// files before it in its folder and its own. One pass, linear.
+    var quickestProof: Int? {
+        var quickest: (index: Int, cost: Int64)?
+        for (index, member) in members.enumerated() where member.isFile && member.isEncrypted && member.folder != nil {
+            let cost = ArchiveInspection.saturatingSum(member.offsetInFolder, member.size)
+            if quickest.map({ cost < $0.cost }) ?? true { quickest = (index, cost) }
+        }
+        return quickest?.index
     }
 }
 

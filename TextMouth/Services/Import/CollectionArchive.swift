@@ -31,6 +31,12 @@ protocol CollectionQuestions: AnyObject {
     /// Told once the collection asks nothing more: its panel, if any, goes.
     /// `unlocked` says whether a password the person typed opened it.
     func finished(unlocked: Bool)
+
+    /// Whether the person cancelled a question after answering it: Cancel
+    /// pressed while the password they typed was being tried, which no
+    /// answer can take back. The import then ends as if they had cancelled
+    /// before answering.
+    var wasCancelledAfterAnswering: Bool { get }
 }
 
 /// The person cancelled a collection's question: the import ends, adding
@@ -102,6 +108,7 @@ final class CollectionArchive {
         let plan: Plan
         do {
             plan = try Self.plan(for: source, questions: questions, standInLimit: standInLimit)
+            if questions?.wasCancelledAfterAnswering == true { throw CollectionImportDeclined() }
         } catch {
             questions?.finished(unlocked: false)
             throw error
@@ -123,9 +130,9 @@ final class CollectionArchive {
             made = try Self.inScratchFolder(standingInFor: source) { file in
                 // Held to the budget a stand-in is, before a byte of it is written.
                 try ArchiveBudget().admit(Self.inspection(ofZipAt: source), extractingInto: file.deletingLastPathComponent())
-                if isCancelled() { throw ImportCancelled() }
-                try Self.sayingWhy(of: source) {
-                    try ZipDecryptor.writePlainArchive(ofFileAt: source, password: password, to: file)
+                // Cancel is asked before each entry is written.
+                try Self.sayingWhy(of: source, afterItsPasswordFit: true) {
+                    try ZipDecryptor.writePlainArchive(ofFileAt: source, password: password, to: file, isCancelled: isCancelled)
                 }
             }
         }
@@ -186,6 +193,10 @@ final class CollectionArchive {
             var typed = false
             let (archive, passwordGiven) = try openRAR(at: source, questions: questions, typed: &typed)
             guard RARStandIn.fits(archive, limit: standInLimit) else {
+                // An archive its extraction would refuse, past the budget or
+                // the disk's free space, is refused before it asks how it is
+                // to be imported, not after.
+                try ArchiveBudget().admit(archive.inspection, extractingInto: ArchiveExtractionDirectory.defaultParent)
                 let handling = try handling(of: archive, named: source.lastPathComponent, questions: questions)
                 return Plan(work: .largeRAR(archive, handling), passwordWasTyped: typed)
             }
@@ -225,11 +236,16 @@ final class CollectionArchive {
     /// kind of protection or a size TextMouth does not open, as the archive
     /// refused for its password (`EncryptedArchiveError`, B27), and damage
     /// as a damaged archive. `ZipDecryptor.Failure` has no words of its own,
-    /// since a book's unlock says them (`UnlockFailure`).
-    private static func sayingWhy(of source: URL, _ body: () throws -> Void) throws {
+    /// since a book's unlock says them (`UnlockFailure`). With
+    /// `afterItsPasswordFit`, once the password has opened the archive's
+    /// first protected file, a wrong password is a later file protected by
+    /// another, which no one is asked for: it is refused in those words too.
+    private static func sayingWhy(of source: URL, afterItsPasswordFit: Bool = false, _ body: () throws -> Void) throws {
         do {
             try body()
         } catch ZipDecryptor.Failure.unsupported {
+            throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
+        } catch ZipDecryptor.Failure.wrongPassword where afterItsPasswordFit {
             throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
         } catch ZipDecryptor.Failure.damaged {
             throw FileImportError.unreadableArchive
@@ -262,6 +278,39 @@ final class CollectionArchive {
             }
         }
         return (archive, true)
+    }
+
+    /// The index of the encrypted file among `members` that unpacks with the
+    /// fewest bytes, or nil when none can be unpacked. In a solid run a
+    /// compressed file is unpacked only after every compressed file before
+    /// it, back to the one that starts the run (`RARArchive`'s
+    /// `unpacker(for:version:)`), so its cost is their sizes and its own: the
+    /// smallest file at the end of a solid archive of gigabytes would make
+    /// the password panel wait while all of them unpack. One pass, linear.
+    /// A file of no declared size counts as the largest; one refused or of
+    /// an unknown compression cannot prove anything and is passed over.
+    static func quickestProof(among members: [RARMember]) -> Int? {
+        var quickest: (index: Int, cost: Int64)?
+        // What unpacking the compressed files of the current run has cost so far.
+        var run: Int64 = 0
+        for (index, member) in members.enumerated() where member.isFile {
+            let size = member.unpackedSize ?? .max
+            let cost: Int64
+            switch member.compression {
+            case .packed:
+                // A file that is not solid starts a run of its own.
+                run = member.isSolid ? ArchiveInspection.saturatingSum(run, size) : size
+                cost = run
+            case .stored:
+                // A stored file is copied out alone, whatever the run.
+                cost = size
+            case .unknown:
+                continue
+            }
+            guard member.encryption != nil, member.refusal == nil else { continue }
+            if quickest.map({ cost < $0.cost }) ?? true { quickest = (index, cost) }
+        }
+        return quickest?.index
     }
 
     /// How the large RAR archive `archive`, named `name`, is imported: as
