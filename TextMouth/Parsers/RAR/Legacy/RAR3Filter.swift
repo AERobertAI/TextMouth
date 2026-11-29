@@ -1,5 +1,4 @@
 import Foundation
-import zlib
 
 // RAR 3 and 4's filters: programs for the RAR virtual machine that undo a
 // transform over a stretch of unpacked bytes. Ported from rardecode
@@ -123,9 +122,7 @@ final class RAR3Filter {
     ///   the programs RAR really wrote.
     /// - Throws: `damaged(.vmProgram)` for code the machine cannot run.
     init(code: [UInt8], recognizingStandard: Bool = true) throws {
-        let checksum = code.withUnsafeBufferPointer { buffer in
-            UInt32(truncatingIfNeeded: crc32(0, buffer.baseAddress, uInt(buffer.count)))
-        }
+        let checksum = RARCRC32.checksum(code[...])
         let known = Standard.allCases.first { $0.signature == (checksum, code.count) }
         if let known, recognizingStandard {
             kind = .standard(known)

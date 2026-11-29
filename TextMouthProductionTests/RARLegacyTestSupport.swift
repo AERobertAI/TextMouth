@@ -39,10 +39,13 @@ struct RARLegacySampleMember {
 /// Reads the samples in `TestData/format-samples/rar-legacy`.
 ///
 /// The walk below is the tests' own, and knows only what these samples
-/// need: the marker, the main header's solid flag, and file headers. It is
-/// independent of the app's RAR container on purpose, so the decoders are
-/// checked against the archives' own records by a second reading of the
-/// headers. No offset in it is trusted: a short or odd file ends the walk.
+/// need: the marker, the main header's solid flag, and file headers. It
+/// hands a test each member's packed bytes, which `RARArchive` keeps to
+/// itself, so a test can choose the decoder, or cut and change the bytes;
+/// and it checks the decoders against the archives' records by a second
+/// reading of the headers. `RARLegacyCorpusTests` also opens every sample
+/// through `RARArchive`. No offset here is trusted: a short or odd file
+/// ends the walk.
 enum RARLegacySamples {
     /// Every file member of the archive in `bytes`, in order.
     static func members(of bytes: [UInt8]) -> [RARLegacySampleMember] {
@@ -107,7 +110,7 @@ enum RARLegacySamples {
 
     /// The CRC32 of `bytes`.
     static func checksum(_ bytes: [UInt8]) -> UInt32 {
-        OwnAudioCRC32.checksum(bytes, in: 0..<bytes.count)
+        RARCRC32.checksum(bytes[...])
     }
 
     /// Unpacks every file member of `members` in order, one unpacker for
@@ -156,6 +159,12 @@ enum RARLegacySamples {
 }
 
 extension XCTestCase {
+    /// The sample archive `name` in `TestData/format-samples/rar-legacy`,
+    /// opened as the app opens a RAR file.
+    func legacyRARArchive(_ name: String) throws -> RARArchive {
+        try RARArchive(volumes: RARFileVolumes(first: formatSampleURL("rar-legacy/\(name)")))
+    }
+
     /// The file members of the sample archive `name` in
     /// `TestData/format-samples/rar-legacy`.
     func legacyRARMembers(_ name: String) throws -> [RARLegacySampleMember] {

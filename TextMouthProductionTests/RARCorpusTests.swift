@@ -168,11 +168,10 @@ final class RARCorpusTests: XCTestCase {
         XCTAssertEqual(archive.members.map(\.name), ["hello.txt"])
         XCTAssertEqual(archive.members.first?.unpackedSize, 30)
         XCTAssertEqual(archive.members.first?.checksum, .crc32(0xA538_535E))
-        // Its member is compressed as RAR 2.9 to 4 compress, whose decoder is
-        // on the branch formats/rar-legacy: until that joins, the member is
-        // refused in words, and this line then gives way to its contents.
+        // Its member is compressed as RAR 2.9 to 4 compress.
         XCTAssertEqual(archive.members.first?.compression, .packed(.v29))
-        assertThrows(.unsupported(.compression(version: 29)), try archive.contents(ofMemberAt: 0, limit: 100))
+        let contents = try archive.contents(ofMemberAt: 0, limit: 100)
+        XCTAssertEqual(String(decoding: contents, as: UTF8.self), "Hello, RAR 3.x fixture world.\n")
     }
 
     func testRAR4NamesInUnicodeAndMembersEncryptedOneByOne() throws {

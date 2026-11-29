@@ -141,6 +141,28 @@ final class RARLegacyCorpusTests: XCTestCase {
         XCTAssertEqual(versions, [15, 20, 29], "the samples use every legacy version")
     }
 
+    func testEverySampleOpensThroughTheContainerWithItsRecordsChecked() throws {
+        // `RARArchive` reads the headers, picks the decoder, carries a
+        // solid run, and refuses a member whose CRC32 fails; so a member
+        // that comes back is whole.
+        for sample in Self.samples {
+            let archive = try legacyRARArchive(sample.name)
+            XCTAssertEqual(archive.format, .rar4, sample.name)
+            // Everything but folders. One sample holds a link, which the
+            // container lists and does not unpack.
+            let entries = archive.members.indices.filter { !archive.members[$0].isDirectory }
+            XCTAssertEqual(entries.count, sample.memberCount, sample.name)
+            for (order, index) in entries.enumerated() where archive.members[index].isFile {
+                let member = archive.members[index]
+                let bytes = try archive.contents(ofMemberAt: index, limit: 1 << 25)
+                XCTAssertEqual(Int64(bytes.count), member.unpackedSize, "\(sample.name), \(member.name)")
+                if order == sample.knownMember {
+                    XCTAssertEqual(Array(bytes.prefix(sample.start.count)), sample.start, sample.name)
+                }
+            }
+        }
+    }
+
     func testTheFactoryMakesEachLegacyVersionsDecoder() throws {
         XCTAssertTrue(try RARDecoders.make(for: .v15) is RAR15Decoder)
         XCTAssertTrue(try RARDecoders.make(for: .v20) is RAR20Decoder)
@@ -252,6 +274,20 @@ final class RARLegacyCorpusTests: XCTestCase {
                 return false
             }
             XCTAssertEqual(refused.count, members.count, name)
+        }
+    }
+
+    func testDamagedSamplesThroughTheContainerEndInAnErrorOfItsOwn() throws {
+        try TestMachine.skipUnlessGitHubRunner("A damaged RAR archive may trap a broken reader")
+        for name in Self.damaged {
+            do {
+                let archive = try legacyRARArchive(name)
+                for index in archive.members.indices where archive.members[index].isFile {
+                    _ = try archive.contents(ofMemberAt: index, limit: 1 << 20)
+                }
+            } catch {
+                XCTAssertNotNil(error as? RARError, "\(name): \(error)")
+            }
         }
     }
 
