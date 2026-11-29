@@ -5,6 +5,7 @@ Mac's real lock in build/orchestrator/ is never read, taken, or removed. The
 tests of heavy_lock.py, run_locked.py, and run_suite.py share it.
 """
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,12 @@ from pathlib import Path
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
+
+
+# The resource guard's lines (resource_guard.py) are off for every test that takes the lock, so the
+# state of the Mac running the tests never decides their outcome; test_resource_guard.py sets its own.
+for _line in ("MIN_FREE_DISK_GB", "MIN_MEMORY_LEVEL", "STOP_FREE_DISK_GB", "STOP_MEMORY_LEVEL"):
+    os.environ.setdefault(f"TEXTMOUTH_GUARD_{_line}", "0")
 
 
 class HeavyLockTestCase(unittest.TestCase):
