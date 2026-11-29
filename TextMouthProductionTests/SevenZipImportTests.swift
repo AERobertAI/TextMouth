@@ -305,7 +305,13 @@ final class SevenZipImportTests: XCTestCase {
     func testAStandInFitsByItsDeclaredSizesAndThePasswordIsProvenByTheQuickestFile() throws {
         let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(twoBooks)]))
         // Every entry costs its bytes, two headers, a descriptor, and its name twice plus one; the end record 22 bytes.
-        let exact = twoBooks.reduce(Int64(22)) { $0 + Int64($1.data.count) + 30 + 46 + 16 + 2 * Int64($1.name.utf8.count) + 1 }
+        // In steps: Xcode 26.0.1 on GitHub times out type-checking it as one expression.
+        var exact: Int64 = 22
+        for book in twoBooks {
+            let headers: Int = 30 + 46 + 16 + 1
+            let names: Int = 2 * book.name.utf8.count
+            exact += Int64(headers + names + book.data.count)
+        }
         XCTAssertTrue(RARStandIn.fits(archive, limit: exact))
         XCTAssertFalse(RARStandIn.fits(archive, limit: exact - 1))
         XCTAssertEqual(archive.inspection, ArchiveInspection(
