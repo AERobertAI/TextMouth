@@ -124,7 +124,7 @@ final class CollectionArchive {
                 // Held to the budget a stand-in is, before a byte of it is written.
                 try ArchiveBudget().admit(Self.inspection(ofZipAt: source), extractingInto: file.deletingLastPathComponent())
                 // Cancel is asked before each entry is written.
-                try Self.sayingWhy(of: source) {
+                try Self.sayingWhy(of: source, afterItsPasswordFit: true) {
                     try ZipDecryptor.writePlainArchive(ofFileAt: source, password: password, to: file, isCancelled: isCancelled)
                 }
             }
@@ -227,11 +227,16 @@ final class CollectionArchive {
     /// kind of protection or a size TextMouth does not open, as the archive
     /// refused for its password (`EncryptedArchiveError`, B27), and damage
     /// as a damaged archive. `ZipDecryptor.Failure` has no words of its own,
-    /// since a book's unlock says them (`UnlockFailure`).
-    private static func sayingWhy(of source: URL, _ body: () throws -> Void) throws {
+    /// since a book's unlock says them (`UnlockFailure`). With
+    /// `afterItsPasswordFit`, once the password has opened the archive's
+    /// first protected file, a wrong password is a later file protected by
+    /// another, which no one is asked for: it is refused in those words too.
+    private static func sayingWhy(of source: URL, afterItsPasswordFit: Bool = false, _ body: () throws -> Void) throws {
         do {
             try body()
         } catch ZipDecryptor.Failure.unsupported {
+            throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
+        } catch ZipDecryptor.Failure.wrongPassword where afterItsPasswordFit {
             throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
         } catch ZipDecryptor.Failure.damaged {
             throw FileImportError.unreadableArchive

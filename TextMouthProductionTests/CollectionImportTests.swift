@@ -47,16 +47,18 @@ final class CollectionImportTests: XCTestCase {
         "Books/second.md": "# The second book\n\nIt has a heading.\n"
     ]
 
-    /// A ZIP archive named `name` of `files`, protected by `password` with
-    /// ZipCrypto, written by `zip -P`; skips the test when `zip` cannot run.
-    private func protectedZip(_ files: [String: String], named name: String) throws -> URL {
+    /// A ZIP archive named `name` of `files`, protected by `password` (the
+    /// fixtures' own unless another is given) with ZipCrypto, written by
+    /// `zip -P`, which adds them to an archive of that name made before;
+    /// skips the test when `zip` cannot run.
+    private func protectedZip(_ files: [String: String], named name: String, password: String? = nil) throws -> URL {
         let source = try DAISYPackageFixtures.writeFolder(files, named: "src-\(UUID().uuidString)", in: folder)
         let url = folder.appendingPathComponent(name)
         let zip = "/usr/bin/zip"
         guard FileManager.default.isExecutableFile(atPath: zip) else { throw XCTSkip("\(zip) is not here") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: zip)
-        process.arguments = ["-q", "-r", "-P", password, url.path, "."]
+        process.arguments = ["-q", "-r", "-P", password ?? self.password, url.path, "."]
         process.currentDirectoryURL = source
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -216,6 +218,19 @@ final class CollectionImportTests: XCTestCase {
         ) {
             XCTAssertTrue($0 is ImportCancelled, "\($0)")
         }
+    }
+
+    func testAFileUnderASecondPasswordIsRefusedInWordsNotAsAnError() throws {
+        // The first file is under the fixtures' password, a later one under another.
+        _ = try protectedZip(["Books/first.txt": "The first book.\n"], named: "Two Keys.zip")
+        let zip = try protectedZip(["Books/second.md": "# The second book\n"], named: "Two Keys.zip", password: "another key")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names, ["Books/first.txt", "Books/second.md"])
+            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+        }
+        // The password fit the file it was checked on: asked once.
+        XCTAssertEqual(questions.failuresShown, [nil])
     }
 
     func testAProtectedZIPWithNoOneToAskIsRefusedInWordsAsBefore() throws {
