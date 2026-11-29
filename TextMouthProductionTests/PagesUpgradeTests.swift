@@ -68,6 +68,8 @@ final class PagesUpgradeTests: XCTestCase {
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
             // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
             .slides,
+            // A Keynote presentation's slides are its pages, at 1.0.0; Pages and Numbers documents have none.
+            .iworkKeynote,
         ]
         for format in BookFormat.allCases {
             XCTAssertEqual(

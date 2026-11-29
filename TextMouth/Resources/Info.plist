@@ -729,6 +729,57 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Pages Document</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>pages</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.iwork.pages.sffpages</string>
+				<string>com.apple.iwork.pages.pages</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Keynote Presentation</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>key</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.iwork.keynote.sffkey</string>
+				<string>com.apple.iwork.keynote.key</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Numbers Spreadsheet</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>numbers</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.iwork.numbers.sffnumbers</string>
+				<string>com.apple.iwork.numbers.numbers</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>XML Document (DTBook, Word 2003 XML, or PEF)</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>

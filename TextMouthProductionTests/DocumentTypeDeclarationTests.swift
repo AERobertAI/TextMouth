@@ -80,6 +80,13 @@ final class DocumentTypeDeclarationTests: XCTestCase {
             name: "Comma-Separated or Tab-Separated Values (CSV, TSV)", extensions: ["csv", "tsv"],
             contentTypes: ["public.comma-separated-values-text", "public.tab-separated-values-text"]
         ),
+        // Pages, Keynote, and Numbers documents: macOS's own two types for each, the single file and the package.
+        Declaration(name: "Pages Document", extensions: ["pages"],
+                    contentTypes: ["com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages"]),
+        Declaration(name: "Keynote Presentation", extensions: ["key"],
+                    contentTypes: ["com.apple.iwork.keynote.sffkey", "com.apple.iwork.keynote.key"]),
+        Declaration(name: "Numbers Spreadsheet", extensions: ["numbers"],
+                    contentTypes: ["com.apple.iwork.numbers.sffnumbers", "com.apple.iwork.numbers.numbers"]),
         // Video files whose audio is the book (an audio-only .mp4, .m4v, or .mov is read as an audiobook). A Viewer at
         // rank Alternate puts TextMouth in Open With without ever making it the default app for a video.
         Declaration(name: "MP4 / QuickTime Video", extensions: ["mp4", "m4v", "mov"],

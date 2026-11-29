@@ -1,0 +1,267 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+
+/// The reader of Keynote, Numbers, and Pages documents on files built to
+/// hurt it. A book's file is untrusted input: every one of these must end
+/// in a document or a clean refusal, quickly, whatever the file claims.
+final class IWorkHostileFileTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// The longest any one hostile read may take. A read takes a fraction
+    /// of a second even in a debug build; the margin is for a busy machine.
+    private let allowedSeconds = 5.0
+
+    /// Reads the file at `url` as `format` and returns its Markdown, or nil
+    /// when the reader refused it with an error it names; fails the test if
+    /// the read took too long or threw any other error. Reaching the return
+    /// at all is the test that nothing trapped.
+    @discardableResult
+    private func read(_ url: URL, as format: BookFormat, _ label: String, file: StaticString = #filePath, line: UInt = #line) -> String? {
+        // On another thread, so that a read that hangs fails the test.
+        guard let outcome = finishing(within: allowedSeconds, label, file: file, line: line, {
+            try IWorkDocumentReader.extract(from: url, format: format).markdown
+        }) else { return nil }
+        do {
+            return try outcome.get()
+        } catch {
+            let known = error is IWorkUnreadableError || error is DocumentTooLargeError || error is FileImportError
+                || error is PasswordProtectedDocument
+            XCTAssertTrue(known, "\(label) threw an error the reader does not name: \(error)", file: file, line: line)
+            return nil
+        }
+    }
+
+    /// Reads `objects` as a document of `kind` on another thread and
+    /// returns its lines, or nil for a refusal; fails the test if the read
+    /// took too long.
+    @discardableResult
+    private func lines(
+        _ objects: [IWorkFixtureObject], expecting kind: IWorkKind, _ label: String, file: StaticString = #filePath, line: UInt = #line
+    ) -> [String]? {
+        guard let outcome = finishing(within: allowedSeconds, label, file: file, line: line, {
+            try IWorkFixture.lines(objects, expecting: kind)
+        }) else { return nil }
+        return try? outcome.get()
+    }
+
+    /// The samples the hostile tests cut and change, with their formats.
+    private let samples: [(path: String, format: BookFormat)] = [
+        ("pages/allotment-minutes.pages", .iworkPages),
+        ("keynote/tide-table-talk.key", .iworkKeynote),
+        ("keynote/tide-table-talk-package.key", .iworkKeynote),
+        ("numbers/plant-sale.numbers", .iworkNumbers),
+        ("pages/Pages_5.pages", .iworkPages),
+    ]
+
+    /// A small deterministic random number generator, so the changes of one
+    /// run are the changes of every run.
+    private struct SeededGenerator: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var value = state
+            value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+            return value ^ (value >> 31)
+        }
+    }
+
+    /// The unpacked object bytes of each object file of the sample at
+    /// `path`, by the entry's path: what a change is made to, so that the
+    /// change reaches the reader of objects and not only the ZIP's checksum.
+    private func unpackedObjectFiles(ofSample path: String) throws -> [(path: String, bytes: [UInt8])] {
+        let archive = try Archive(url: formatSampleURL(path), accessMode: .read)
+        var files: [(path: String, bytes: [UInt8])] = []
+        for entry in archive where entry.type == .file && entry.path.hasSuffix(".iwa") {
+            let file = [UInt8](try ArchiveEntryReader.read(entry, in: archive).data)
+            var unpacked: [UInt8] = []
+            var position = 0
+            // Each chunk: a 4-byte header and a Snappy block.
+            while file.count - position >= 4 {
+                let length = Int(IWorkWire.littleEndian(file[...], at: position + 1, count: 3))
+                position += 4
+                guard length <= file.count - position else { break }
+                try IWorkSnappy.unpack(file[position..<(position + length)], onto: &unpacked, limit: 1 << 24)
+                position += length
+            }
+            files.append((entry.path, unpacked))
+        }
+        return files
+    }
+
+    // MARK: - Cut and Changed Files
+
+    /// A sample cut off at many lengths ends in a refusal or a document.
+    func testDocumentsTruncatedAtManyLengths() throws {
+        for sample in samples {
+            let whole = try Data(contentsOf: formatSampleURL(sample.path))
+            let folder = try makeSandboxDirectory("IWorkTruncated")
+            let step = max(whole.count / 60, 1)
+            for length in stride(from: 0, to: whole.count, by: step) {
+                let cut = folder.appendingPathComponent("cut-\(length).\(URL(fileURLWithPath: sample.path).pathExtension)")
+                try whole.prefix(length).write(to: cut)
+                read(cut, as: sample.format, "\(sample.path) cut at \(length)")
+            }
+        }
+    }
+
+    /// The object bytes of each sample, changed a byte at a time at places
+    /// drawn from a seeded generator, are read without a trap or a hang:
+    /// every changed length, type, reference, offset, and record lands
+    /// somewhere in these runs.
+    ///
+    /// A change that made the reader trap would end the test host, so this
+    /// test runs on GitHub's runner only, never on the development Mac.
+    func testObjectBytesChangedAtRandomAreReadWithoutATrap() throws {
+        try TestMachine.skipUnlessGitHubRunner("A byte change that found a trap in the reader would crash the test host")
+        var generator = SeededGenerator(state: 0x1A2B_3C4D_5E6F_7081)
+        for sample in samples.filter({ !$0.path.contains("package") }) {
+            let files = try unpackedObjectFiles(ofSample: sample.path).filter { !$0.bytes.isEmpty }
+            guard !files.isEmpty else {
+                XCTFail("\(sample.path) holds no object file")
+                continue
+            }
+            for round in 0..<400 {
+                // One to three bytes of one object file are changed.
+                let target = Int.random(in: 0..<files.count, using: &generator)
+                let changes = Int.random(in: 1...3, using: &generator)
+                let changed = files.enumerated().map { index, file -> (path: String, bytes: [UInt8]) in
+                    guard index == target else { return file }
+                    var bytes = file.bytes
+                    for _ in 0..<changes {
+                        let place = Int.random(in: 0..<bytes.count, using: &generator)
+                        bytes.replaceSubrange(place..<(place + 1), with: [UInt8.random(in: 0...255, using: &generator)])
+                    }
+                    return (file.path, bytes)
+                }
+
+                guard let outcome = finishing(within: allowedSeconds, "\(sample.path), round \(round)", { () throws -> Int in
+                    var store = IWorkObjectStore()
+                    for file in changed {
+                        // The app refuses a document with a broken object file. Here the file is left
+                        // out and the rest is read, so that the walk also meets objects that are missing.
+                        _ = try? store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(file.bytes)))
+                    }
+                    var reader = IWorkContentReader(store: store, labels: IWorkFixture.labels)
+                    return try reader.read(expecting: IWorkKind(sample.format) ?? .pages).blocks.count
+                }) else { continue }
+                // A document or damage: nothing else is thrown.
+                if case .failure(let error) = outcome {
+                    XCTAssertTrue(error is IWorkDamage, "\(sample.path), round \(round): \(error)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Files That Lie About Their Size
+
+    /// A chunk that announces far more than it holds, and a file of many
+    /// chunks that each unpack to their limit, are refused by the limits
+    /// before the memory is taken.
+    func testChunksThatAnnounceMoreThanTheyHold() throws {
+        // One chunk announcing 4 GB, holding nothing.
+        let liar = IWorkFixture.chunk([0xFF, 0xFF, 0xFF, 0xFF, 0x0F])
+        let lying = try makeIWorkFile(named: "liar.pages", entries: [TestZIPEntry("Index/Document.iwa", Data(liar))])
+        XCTAssertNil(read(lying, as: .iworkPages, "a chunk announcing 4 GB"))
+
+        // A block of one byte copied a million times over: 1 MB from 20 bytes.
+        var bomb = IWorkFixture.varint(1 << 20) + [0, 0x61]
+        var remaining = (1 << 20) - 1
+        while remaining > 0 {
+            let count = min(remaining, 64)
+            bomb += [UInt8(count - 1) << 2 | 2, 1, 0]
+            remaining -= count
+        }
+        let chunk = IWorkFixture.chunk(bomb)
+        var limits = IWorkLimits.standard
+        limits.totalBytes = 4 << 20
+        let file = try makeIWorkFile(named: "bomb.pages", entries: [
+            TestZIPEntry("Index/Document.iwa", Data((0..<16).flatMap { _ in chunk })),
+        ])
+        try IWorkLimits.$current.withValue(limits) {
+            XCTAssertThrowsError(try IWorkDocumentReader.extract(from: file, format: .iworkPages)) { error in
+                XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 4 << 20))
+            }
+        }
+    }
+
+    // MARK: - Objects That Lead in Circles
+
+    /// References that lead back to where they began end: a text box whose
+    /// text holds itself, groups that hold each other, a table whose rich
+    /// text names a text holding the table, and a show whose slides are
+    /// one slide many times.
+    func testReferencesThatLeadInCirclesEnd() throws {
+        // A text anchoring a box whose text is the same text.
+        let selfHolding: [IWorkFixtureObject] = [
+            IWorkFixture.pagesDocument(body: 100),
+            IWorkFixture.storage(100, "Round\u{FFFC}", attachments: [(5, 300)]),
+            IWorkFixtureObject(300, 2003, [.reference(1, 310)]),
+            IWorkFixture.shape(310, storage: 100),
+        ]
+        XCTAssertEqual(lines(selfHolding, expecting: .pages, "a text that holds itself")?.first, "P: Round")
+
+        // Two groups that hold each other, and a footnote that is its own text.
+        let groups: [IWorkFixtureObject] = [
+            IWorkFixture.pagesDocument(body: 100),
+            IWorkFixture.storage(100, "Groups\u{FFFC} and a note\u{FFFC}", attachments: [(6, 300), (18, 400)]),
+            IWorkFixtureObject(300, 2003, [.reference(1, 320)]),
+            IWorkFixtureObject(320, 3008, [.reference(2, 321)]),
+            IWorkFixtureObject(321, 3008, [.reference(2, 320)]),
+            IWorkFixtureObject(400, 2008, [.reference(2, 100)]),
+        ]
+        XCTAssertNotNil(lines(groups, expecting: .pages, "groups that hold each other"))
+
+        // The same slide a thousand times is a thousand short pages, not a hang.
+        var show: [IWorkFixtureObject] = [
+            IWorkFixtureObject(1, 1, [.reference(2, 2)]),
+            IWorkFixtureObject(2, 2, [.message(3, (0..<1_000).map { _ in IWorkField.reference(2, 11) })]),
+            IWorkFixtureObject(11, 4, [.reference(2, 21)]),
+            IWorkFixtureObject(21, 5, [.reference(7, 300)]),
+            IWorkFixture.shape(300, storage: 301),
+            IWorkFixture.storage(301, "Said once."),
+        ]
+        let pages = lines(show, expecting: .keynote, "one slide a thousand times")
+        XCTAssertEqual(pages?.filter { $0.hasPrefix("page ") }.count, 1_000)
+        XCTAssertEqual(pages?.filter { $0 == "P: Said once." }.count, 1, "a drawable is read once")
+        // A slide tree whose every node lists every node.
+        show = [
+            IWorkFixtureObject(1, 1, [.reference(2, 2)]),
+            IWorkFixtureObject(2, 2, [.message(3, [.reference(1, 10)])]),
+        ] + (10..<60).map { node in IWorkFixtureObject(UInt64(node), 4, (10..<60).map { IWorkField.reference(1, UInt64($0)) }) }
+        XCTAssertNotNil(lines(show, expecting: .keynote, "a slide tree of circles"))
+    }
+
+    // MARK: - Tables That Claim Too Much
+
+    /// A table that claims a million columns and rows at the top of the
+    /// index range reads the cells it holds and allocates nothing for the
+    /// rest; a row whose offsets all point at one record reads it for
+    /// each column the table has, and no further.
+    func testTablesThatClaimMoreThanTheyHold() throws {
+        // 2,000 offsets of two bytes each, all zero: every column points at the row's one record.
+        let offsets = [UInt8](repeating: 0, count: 4_000)
+        let rowInfo = IWorkField.message(5, [.int(1, 4_294_967_295), .bytes(6, IWorkFixture.cell(3, string: 1)), .bytes(7, offsets)])
+        let table = IWorkFixture.table(
+            base: 500, columns: 1_000_000, rows: 4_000_000_000,
+            tiles: [(Int(Int32.max), [rowInfo]), (0, [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])],
+            tileSize: 1_000_000, strings: [1: "cell"]
+        )
+        let rows = lines(IWorkFixture.numbersDocument(drawables: [500]) + table, expecting: .numbers, "a table of claims")
+        XCTAssertEqual(rows?.count, 3)
+        XCTAssertEqual(rows?.dropFirst().first, "P: cell")
+        // The row of 2,000 offsets is read to the limit on columns, 1,000.
+        XCTAssertEqual(rows?.last?.components(separatedBy: ", ").count, 1_000)
+    }
+
+    /// A text of a million empty paragraphs, and one of a million anchors
+    /// that name nothing, read as nothing, quickly.
+    func testTextsOfManyEmptyParagraphsAndAnchors() throws {
+        let empty = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, String(repeating: "\n", count: 1_000_000))]
+        XCTAssertEqual(lines(empty, expecting: .pages, "a million empty paragraphs"), [])
+        let anchors = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, String(repeating: "\u{FFFC}", count: 300_000) + "End")]
+        XCTAssertEqual(lines(anchors, expecting: .pages, "anchors that name nothing"), ["P: End"])
+    }
+}

@@ -102,6 +102,10 @@ enum BookParser {
             // A slide deck, read by TextMouth's own readers as a book of its
             // slides (FMT33, FMT36), as the Markdown cache reads it.
             return try SlideBookReader.parse(url: url)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // A Pages, Keynote, or Numbers document, read by TextMouth's own
+            // reader as the Markdown cache reads it.
+            return try IWorkDocumentReader.parse(url: url, format: format)
         case .audio:
             // Audio parsing is async, so wait for it through the shared bridge.
             return try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {

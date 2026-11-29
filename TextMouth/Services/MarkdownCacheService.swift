@@ -746,6 +746,12 @@ enum MarkdownCacheService {
         case .slides:
             // A slide deck as a book of its slides (FMT33, FMT36).
             markdown = try SlideBookReader.extractMarkdown(from: url, includesPages: includesPages)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // Apple's three apps' documents, read from their own objects, or
+            // from the PDF an old one carries, whose report names any page
+            // that could not be read.
+            let document = try IWorkDocumentReader.extract(from: url, format: format, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .audio:
             // Audio books don't get text caching
             markdown = ""

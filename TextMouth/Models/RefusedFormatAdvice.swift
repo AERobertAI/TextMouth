@@ -6,17 +6,22 @@ import Foundation
 /// archive or folder that held no book (`ImportProgressWording
 /// .noBooksFound(in:holding:)`), so the two never differ.
 ///
+/// Pages, Keynote, and Numbers documents are read now (`IWorkDocumentReader`)
+/// and have left the table; their sentences stay, for the one of them that
+/// cannot be read (`IWorkUnreadableError`).
+///
 /// Each sentence names the kind of file in the plural and uses no pronoun,
 /// so it reads the same after one file and after a list of kinds. VoiceOver
 /// speaks it, so it holds no symbols and no letter-by-letter abbreviations
 /// beyond those people say aloud (PDF, EPUB, HTML, CBZ).
 enum RefusedFormatAdvice {
-    /// Pages documents, whose newer form is a ZIP of undocumented files.
+    /// Pages documents: for one that cannot be read (an old one without a
+    /// PDF of its pages, a package folder, a damaged file).
     static var pages: String {
         // Translators: Advice after the refusal of a Pages document: how to get the book out of Pages.
         InterfaceText.line("refusedFormatAdvice.pages", "Export Pages documents from Pages as Word documents or EPUB books, then import those.")
     }
-    /// Keynote presentations. TextMouth reads no slide format, so a PDF is the way.
+    /// Keynote presentations that cannot be read, in the same way.
     static var keynote: String {
         // Translators: Advice after the refusal of a Keynote presentation, which TextMouth reads in no slide format.
         InterfaceText.line("refusedFormatAdvice.keynote", "Export Keynote presentations from Keynote as PDF files, then import those.")
@@ -66,9 +71,6 @@ enum RefusedFormatAdvice {
     /// table behind `advice(forExtension:)` and `advice(for:)`.
     static var sentencesByExtension: [String: String] {
         [
-            "pages": pages,
-            "key": keynote,
-            "numbers": numbers,
             "wpd": wordPerfect, "wp": wordPerfect,
             "chm": compiledHelp,
             "djvu": djVu, "djv": djVu,
