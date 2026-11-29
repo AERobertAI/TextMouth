@@ -54,6 +54,17 @@ final class RARUnpackerTests: XCTestCase {
         XCTAssertTrue(output == expected, "the wrapped output matches a plain array's")
     }
 
+    func testACopyCutAtTheWindowsEndIsFinishedWhenTheMemberEndsThere() throws {
+        // The decoder says the member ended with the window full and the
+        // last copy's last 8 bytes waiting for the wrap.
+        let steps: [Step] = [
+            .literal(RARScript.noise(RARWindow.minimumSize - 2)), .copy(length: 10, distance: 1), .endAtOnce
+        ]
+        let expected = RARScript.expected(steps)
+        let output = try RARScript.unpack(unpacker(steps), unpackedSize: Int64(expected.count))
+        XCTAssertTrue(output == expected, "\(output.count) bytes of \(expected.count)")
+    }
+
     func testTheSinkReceivesTheBytesInPieces() throws {
         let steps: [Step] = [.literal(RARScript.noise(RARWindow.minimumSize + 10))]
         var pieces: [Int] = []
