@@ -36,6 +36,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Before this both were refused with advice to repack them.
 - An archive in several volumes opens from its first volume, with the others beside it.
 - A RAR archive with a password is added locked and asks for it when opened.
+- A ZIP or RAR archive of several books, or of an audiobook's tracks, that a password protects asks for its password once.
+  With Remember this password on, a later archive with the same password opens without asking.
+  Before this a protected ZIP archive of books was refused.
+  A protected ZIP archive that unpacks to more than 4 GB is not opened yet.
+- A RAR archive that unpacks to more than 4 GB asks, in a Large Archive dialog, whether to import separate books or one audiobook, and is extracted straight into the library with no copy kept.
+  Before this it was refused as too large.
 - See [Pictures of pages and comic book archives](reads-text-files.md).
 
 ### Recording and editing audio on the iPhone

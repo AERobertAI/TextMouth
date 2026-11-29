@@ -166,7 +166,7 @@ How books are added is in [Adding books](adding-books.md).
 - Every other kind of document, Word 6 and Word 95 since version 0.4.1 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password; src: TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/EncryptedArchive.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/EncryptedArchive.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
@@ -176,8 +176,11 @@ How books are added is in [Adding books](adding-books.md).
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
-- A ZIP archive whose files a password protects, when it holds several books, is refused with "This ZIP archive is protected by a password." and the names of the files it could not read.
-  A protected RAR archive that holds several books is refused in the same way, with "The RAR archive is protected by a password."
+- A ZIP or RAR archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
+  Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
+  Once opened, the archive imports as an unprotected one does.
+  Cancel ends the import and adds nothing.
+- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
   7z archives and protected audiobooks are not opened.
 
 ### A Word document's title and author
