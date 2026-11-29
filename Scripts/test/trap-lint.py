@@ -237,6 +237,8 @@ SELFTEST_CASES = [
     ("real-sound", "let p = AVAudioPlayer(contentsOf: url)", "let p = FakeAVAudioPlayer()"),
     ("real-sound", "let p = AVPlayer(url: u)", "let p = AVPlayerItem(url: u)"),
     ("real-sound", "synthesizer.speak(utterance)", "fakeEngine.speak(utterance)"),
+    # Writing speech into memory or a file plays nothing, so it is allowed (the user's answer of November 29, 2026).
+    ("real-sound", "synthesizer.speak(utterance)", "synthesizer.write(utterance) { buffer in buffers.append(buffer) }"),
     ("real-sound", "let e = AVAudioEngine()\ntry e.start()", "let e = AVAudioEngine()\nlet n = e.mainMixerNode"),
     ("real-sound", "let e = AVAudioEngine()\ntry e.start()",
      "let e = AVAudioEngine()\ntry e.enableManualRenderingMode(.offline, format: f, maximumFrameCount: 512)\ntry e.start()"),
