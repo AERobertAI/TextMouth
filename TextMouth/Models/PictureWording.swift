@@ -121,7 +121,7 @@ enum PictureWording {
     /// What VoiceOver says the pop-up does.
     static var readingHint: String {
         // Translators: VoiceOver hint of the "Pictures read" pop-up in Settings.
-        InterfaceText.line("pictureSettings.readingHint", "Chooses which descriptions of pictures are spoken. The computer's are always said to be the computer's.")
+        InterfaceText.line("pictureSettings.readingHint", "Chooses which picture descriptions are spoken. The computer's are always said to be the computer's.")
     }
 
     /// The label of the field for the user's own instructions to the
@@ -134,7 +134,7 @@ enum PictureWording {
     /// What VoiceOver says the field does.
     static var instructionsHint: String {
         // Translators: VoiceOver hint of the "Description instructions" text field in Settings.
-        InterfaceText.line("pictureSettings.instructionsHint", "Extra instructions for the language model that describes pictures. TextMouth's own rules still apply: a description says only what was found in the picture.")
+        InterfaceText.line("pictureSettings.instructionsHint", "Extra instructions for the language model that describes pictures. A description still says only what was found in the picture.")
     }
 
     /// How much of the field's room is used, as "Characters: 120 of 500".
@@ -157,8 +157,8 @@ enum PictureWording {
 
     /// The note that says when a sentence is written at all.
     static var modelNote: String {
-        // Translators: A note in Settings under the picture settings. "Apple Intelligence" is Apple's name and stays in English.
-        InterfaceText.line("pictureSettings.modelNote", "The instructions are used only on a device with Apple Intelligence turned on. Without it, a description lists what was found: the kind of picture, its text, tables, and codes.")
+        // Translators: A note in Settings under the "Description instructions" text field, saying when those instructions are used. "Apple Intelligence" is Apple's name and stays in English.
+        InterfaceText.line("pictureSettings.modelNote", "Used only where Apple Intelligence is on. Without it, a description lists what was found: the kind of picture, its text, tables, and codes.")
     }
 
     // MARK: - Describe Pictures
@@ -167,12 +167,6 @@ enum PictureWording {
     static var describeCommand: String {
         // Translators: A menu command and button that has the computer describe the pictures of the open book that have no description from the author.
         InterfaceText.line("describePictures.command", "Describe Pictures…")
-    }
-
-    /// What VoiceOver says the command does.
-    static var describeHint: String {
-        // Translators: VoiceOver hint of the Describe Pictures command.
-        InterfaceText.line("describePictures.hint", "Has the computer describe this book's pictures that have no description. Nothing leaves this device.")
     }
 
     /// Announced as the work begins.
@@ -203,8 +197,8 @@ enum PictureWording {
     /// Said for a book whose text the user changed in Edit Text, which
     /// writing the descriptions into the text would replace.
     static var textEdited: String {
-        // Translators: Said by the Describe Pictures command for a book whose text the person changed with the Edit Text command. "Edit Text" is that command's name.
-        InterfaceText.line("describePictures.textEdited", "This book's text was changed in Edit Text, so its pictures can't be described now.")
+        // Translators: Said by the Describe Pictures command for a book whose text the person edited themselves, which describing its pictures would replace.
+        InterfaceText.line("describePictures.textEdited", "This book's text was edited, so its pictures can't be described now.")
     }
 
     /// The reason given when the book's descriptions were written by a

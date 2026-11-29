@@ -61,7 +61,8 @@ final class PictureDescriberTests: XCTestCase {
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureEvidence()), writer: writer)
         let picture = try picture(gray: 0.4)
 
-        let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
         XCTAssertEqual(made.text, "")
         XCTAssertEqual(made.line, "Image, no description.")
@@ -120,7 +121,8 @@ final class PictureDescriberTests: XCTestCase {
         )
         let picture = try picture(gray: 0.4)
 
-        let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
         XCTAssertEqual(made.text, "A chart titled Quarterly sales. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.")
         XCTAssertEqual(made.mark, "Image, described by the computer:")
@@ -146,7 +148,8 @@ final class PictureDescriberTests: XCTestCase {
                 reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: ScriptedSentenceWriter(outcome: outcome)
             )
 
-            let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+            let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
             XCTAssertEqual(made.text, "A chart or diagram. Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.", "\(outcome)")
             XCTAssertEqual(made.tier, .facts, "\(outcome)")
@@ -162,7 +165,8 @@ final class PictureDescriberTests: XCTestCase {
             let writer = ScriptedSentenceWriter(unavailability: reason, outcome: .sentence("A chart."))
             let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
 
-            let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+            let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
             XCTAssertEqual(made.tier, .facts, reason.rawValue)
             XCTAssertEqual(writer.requests, [], reason.rawValue)
@@ -184,7 +188,8 @@ final class PictureDescriberTests: XCTestCase {
                 reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer, language: interface
             )
 
-            let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+            let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
             XCTAssertEqual(writer.requests.map(\.language), [asked], interface)
             XCTAssertEqual(made.language, asked, interface)
@@ -200,7 +205,8 @@ final class PictureDescriberTests: XCTestCase {
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
         let picture = try picture(gray: 0.4)
 
-        let made = try XCTUnwrap(try await value { try await describer.description(of: picture) })
+        let described = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(described)
 
         XCTAssertEqual(made.tier, .caption)
         XCTAssertTrue(made.text.hasPrefix("A chart titled Quarterly sales. Text in the image:"))

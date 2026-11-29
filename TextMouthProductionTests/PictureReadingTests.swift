@@ -184,6 +184,7 @@ final class PictureReadingTests: XCTestCase {
 
     /// The settings model shows and changes both, and keeps the
     /// instructions in their validated form.
+    @MainActor
     func testTheSettingsModelKeepsBoth() {
         let store = makeSandboxedPreferences("picture-settings-model")
         let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store)
@@ -203,6 +204,7 @@ final class PictureReadingTests: XCTestCase {
     /// config.json takes a Pictures choice and instructions, leaves both
     /// alone when it names neither, and empties the instructions when it
     /// holds them empty.
+    @MainActor
     func testConfigChangesBothAndAFileWithoutThemChangesNeither() throws {
         let store = makeSandboxedPreferences("picture-config")
         let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store)
@@ -261,7 +263,7 @@ final class PictureReadingTests: XCTestCase {
         XCTAssertEqual(PictureWording.noDescription, "Image, no description.")
         XCTAssertEqual(PictureWording.describeCommand, "Describe Pictures…")
         XCTAssertEqual(PictureWording.described(count: 12), "Pictures described: 12.")
-        for hint in [PictureWording.readingHint, PictureWording.instructionsHint, PictureWording.resetInstructionsHint, PictureWording.describeHint] {
+        for hint in [PictureWording.readingHint, PictureWording.instructionsHint, PictureWording.resetInstructionsHint] {
             XCTAssertFalse(hint.isEmpty)
         }
     }
