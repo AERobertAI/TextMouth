@@ -3,3 +3,4 @@ phoneSync.otherDeviceName
 phoneSync.announce.stoppedKeeping
 encryptedArchive.namesMore
 phoneReader.sleepTimerAdjustHint
+iWork.tableContinues

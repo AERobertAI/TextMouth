@@ -41,8 +41,9 @@ struct IWorkLabels: Sendable {
     var notes: @Sendable (String) -> String
     /// A picture's description, led by a word that says so.
     var picture: @Sendable (String) -> String
-    /// The sentence after the last row read of a table with more rows.
-    var tableContinues: String
+    /// The sentence after the last row read of a table with more rows,
+    /// given how many rows were read.
+    var tableContinues: @Sendable (Int) -> String
     /// A checkbox cell that is ticked, and one that is not.
     var trueValue: String
     var falseValue: String
@@ -246,12 +247,6 @@ struct IWorkContentReader {
         guard bytes <= limits.outputBytes - outputBytes else { throw IWorkDamage.tooLarge }
     }
 
-    /// `text` on one line, as a heading is: its lines joined by a space,
-    /// with no white space at either end.
-    static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-    }
-
     // MARK: Text
 
     /// Adds the text `identifier` names: its paragraphs, each followed by
@@ -279,7 +274,7 @@ struct IWorkContentReader {
                 var level: Int?
                 if let style = styleInForce { level = headingLevel(ofStyle: style) }
                 if let level {
-                    try append(.heading(Self.oneLine(paragraph.text), level: level))
+                    try append(.heading(SheetBookWriter.singleLine(paragraph.text), level: level))
                 } else {
                     try append(.paragraph(paragraph.text))
                 }

@@ -24,7 +24,7 @@ extension IWorkContentReader {
         guard let model = store.message(info.reference(2), of: IWorkType.tableModel),
               let dataStore = model.message(4) else { return }
         // `table_name` (8), shown when `table_name_enabled` (22).
-        if model.flag(22), let name = model.string(8).map(Self.oneLine), !name.isEmpty {
+        if model.flag(22), let name = model.string(8).map(SheetBookWriter.singleLine), !name.isEmpty {
             try append(nameLevel.map { .heading(name, level: $0) } ?? .paragraph(name))
         }
         let table = TableData(model: model, dataStore: dataStore, texts: texts)
@@ -38,7 +38,7 @@ extension IWorkContentReader {
             try checkCancellation()
             for row in table.rows(of: tile) where !table.hiddenRows.contains(row.index) {
                 guard rowsRead < limits.rows else {
-                    try append(.paragraph(labels.tableContinues))
+                    try append(.paragraph(labels.tableContinues(rowsRead)))
                     break tiles
                 }
                 var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
@@ -97,7 +97,7 @@ extension IWorkContentReader {
             // `stringTable` (4), `rich_text_table` (17), `format_table` (22).
             // A string is made one line here, once, not once for each cell
             // that names it: a row's cells then share the string.
-            strings = Self.listEntries(dataStore.reference(4), store: store) { $0.string(3).map(IWorkContentReader.oneLine) }
+            strings = Self.listEntries(dataStore.reference(4), store: store) { $0.string(3).map(SheetBookWriter.singleLine) }
             richTexts = Self.listEntries(dataStore.reference(17), store: store) { entry in
                 // `rich_text_payload` (9) names a payload whose `storage` (1) is the text.
                 store.message(entry.reference(9), of: IWorkType.richTextPayload)?.reference(1)
@@ -220,7 +220,7 @@ extension IWorkContentReader {
             case .text:
                 return record.stringKey.flatMap { strings[$0] } ?? ""
             case .richText:
-                return IWorkContentReader.oneLine(texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] }))
+                return SheetBookWriter.singleLine(texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] }))
             case .number, .currency:
                 return record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
             case .date:

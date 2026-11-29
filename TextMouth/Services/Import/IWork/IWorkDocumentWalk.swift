@@ -127,7 +127,7 @@ extension IWorkContentReader {
         var title = ""
         if let placeholder = slide.reference(5), drawables.contains(placeholder),
            let shape = store.message(placeholder, of: IWorkType.placeholder)?.message(1) {
-            title = Self.oneLine(texts.plainText(ofStorage: storage(ofShape: shape)))
+            title = SheetBookWriter.singleLine(texts.plainText(ofStorage: storage(ofShape: shape)))
             // The title is the heading, and is not read again in its place.
             markRead(placeholder)
         }
@@ -160,7 +160,7 @@ extension IWorkContentReader {
             // `is_hidden` (25).
             guard let sheet = store.message(identifier, of: IWorkType.showOrSheet), !sheet.flag(25),
                   let name = sheet.string(1) else { continue }
-            let title = Self.oneLine(name)
+            let title = SheetBookWriter.singleLine(name)
             if !title.isEmpty { try append(.heading(title, level: 1)) }
             for drawable in sheet.references(2).prefix(limits.drawables) {
                 try appendDrawable(drawable, depth: 1, tableNameLevel: 2)
