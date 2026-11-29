@@ -122,6 +122,17 @@ final class SevenZipDecoderTests: XCTestCase {
         // An LZMA chunk before any properties: 0x80 resets nothing.
         let nothingReset: [UInt8] = [0x80, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0]
         assertThrows(.damaged(.lzma2), try lzma2([storedChunk(data, reset: true), nothingReset]))
+        // After a stored chunk resets the dictionary, an LZMA chunk must set
+        // new properties: 0xA0 resets the state only. The first chunk sets
+        // properties 0 and codes one zero byte in six packed bytes, as the
+        // last would if it were let through.
+        let sixZeros = [UInt8](repeating: 0, count: 6)
+        var everythingReset: [UInt8] = [0xE0, 0, 0, 0, 5, 0]
+        everythingReset += sixZeros
+        var stateReset: [UInt8] = [0xA0, 0, 0, 0, 5]
+        stateReset += sixZeros
+        XCTAssertEqual(try lzma2([everythingReset]), [0])
+        assertThrows(.damaged(.lzma2), try lzma2([everythingReset, storedChunk(data, reset: true), stateReset]))
         // Properties with lc + lp over 4 (byte 0x6F is lc 3, lp 2, pb 2).
         let wideLiterals: [UInt8] = [0xE0, 0, 0, 0, 5, 0x6F, 0, 0, 0, 0, 0, 0]
         assertThrows(.damaged(.coderProperties), try lzma2([wideLiterals]))

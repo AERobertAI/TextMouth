@@ -521,6 +521,10 @@ final class LZMA2Stream: SevenZipStream {
             if control == 1 {
                 decoder.resetDictionary()
                 needsDictionaryReset = false
+                // After a dictionary reset, the next LZMA chunk must set new
+                // properties and reset the state (control 0xC0 or more), as
+                // C/Lzma2Dec.c's `needInitLevel` and xz's lzma2_decoder ask.
+                needsProperties = true
             }
             guard !needsDictionaryReset else { throw SevenZipError.damaged(.lzma2) }
             let size = try input.read(2)
