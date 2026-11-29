@@ -77,7 +77,7 @@ enum XLSXReader {
         guard let workbookData = try package.part(workbookPath) else { throw SheetReadError() }
         let workbook = XLSXWorkbookReader(data: workbookData, file: workbookPath)
         try workbook.read()
-        let relationships = try Relationships(of: workbookPath, in: package)
+        let relationships = try Self.relationships(ofPartAt: workbookPath, in: package)
 
         // The strings and styles every sheet shares. A workbook of numbers
         // alone has no shared strings, and one with no formats no styles.
@@ -96,7 +96,7 @@ enum XLSXReader {
         for sheet in workbook.sheets where !sheet.isHidden && writer.wantsMoreSheets {
             // A chart sheet, a dialog sheet, and a macro sheet have no cells,
             // and a relationship that leads outside the package names no part.
-            guard let path = relationships.path(ofID: sheet.relationshipID, type: RelationshipType.worksheet),
+            guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet),
                   let data = try package.part(path) else { continue }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
@@ -118,74 +118,29 @@ enum XLSXReader {
 
     // MARK: Parts
 
-    /// The relationships of one part: what it points at, and as what. They
-    /// are read by the parser every Office Open XML reader shares
-    /// (`DOCXRelationshipsParser`), and each target is the path
-    /// `OfficePartPaths` makes of it, so one that climbs out of the package
-    /// names no part.
-    private struct Relationships {
-        /// The part whose relationships these are.
-        let partPath: String
-        /// Each relationship's target as written, by its id.
-        private var targets: [String: String] = [:]
-        /// Each relationship's type, a URI whose end says what the target is.
-        private var types: [String: String] = [:]
-        /// The ids whose targets are outside the package.
-        private var externalIDs: Set<String> = []
-
-        /// Reads the relationships of the part at `partPath`: those in the
-        /// `_rels` folder beside it. A part without that file has none.
-        /// - Throws: `SheetReadError` for a relationships part that is
-        ///   damaged, and `ImportCancelled`.
-        init(of partPath: String, in package: ODTDocumentReader.Package) throws {
-            self.partPath = partPath
-            let file = OfficePartPaths.relationshipsPath(ofPartAt: partPath)
-            guard let data = try package.part(file) else { return }
-            let parser = DOCXRelationshipsParser(data: data, file: file)
-            do {
-                targets = try parser.parse()
-            } catch let cancelled as ImportCancelled {
-                throw cancelled
-            } catch {
-                // The parser's own error names a Word document.
-                throw SheetReadError()
-            }
-            types = parser.types
-            externalIDs = parser.externalIDs
-        }
-
-        /// The path in the package of the part the relationship `id` names,
-        /// when its type ends in `type`; nil for another type, a target
-        /// outside the package, and an id that names nothing.
-        func path(ofID id: String, type: String) -> String? {
-            guard let target = targets[id], types[id]?.hasSuffix(type) == true, !externalIDs.contains(id) else {
-                return nil
-            }
-            return OfficePartPaths.resolve(target, relativeTo: partPath)
-        }
-
-        /// The path of the part the first relationship of a type ending in
-        /// `type` names (the first by id, so the choice is the same at every
-        /// reading); nil when none is of that type.
-        func path(ofType type: String) -> String? {
-            targets.keys.sorted().lazy.compactMap { path(ofID: $0, type: type) }.first
-        }
+    /// The relationships of the part at `path` (`OfficeRelationships`).
+    /// - Throws: `SheetReadError` for a relationships part that is
+    ///   damaged, and `ImportCancelled`.
+    private static func relationships(
+        ofPartAt path: String, in package: ODTDocumentReader.Package
+    ) throws -> OfficeRelationships {
+        try OfficeRelationships(of: path, in: package, damaged: { SheetReadError() })
     }
 
     /// The path of the workbook part the package's relationships name, or
     /// nil when they name none, or are damaged (the usual path is then tried).
     private static func workbookPath(in package: ODTDocumentReader.Package) -> String? {
         // The package's own relationships are those of the empty path.
-        guard let relationships = try? Relationships(of: "", in: package) else { return nil }
-        return relationships.path(ofType: RelationshipType.workbook).flatMap { package.contains($0) ? $0 : nil }
+        guard let relationships = try? Self.relationships(ofPartAt: "", in: package) else { return nil }
+        return relationships.firstPart(ofKind: RelationshipType.workbook).flatMap { package.contains($0) ? $0 : nil }
     }
 
     /// The bytes of the part `relationships` names with a type ending in
     /// `type`; empty when none is named or the part is not in the package.
     private static func part(
-        ofType type: String, in relationships: Relationships, package: ODTDocumentReader.Package
+        ofType type: String, in relationships: OfficeRelationships, package: ODTDocumentReader.Package
     ) throws -> Data {
-        guard let path = relationships.path(ofType: type) else { return Data() }
+        guard let path = relationships.firstPart(ofKind: type) else { return Data() }
         return try package.part(path) ?? Data()
     }
 }

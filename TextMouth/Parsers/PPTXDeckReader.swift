@@ -35,8 +35,6 @@ import Foundation
 enum PPTXDeckReader {
     /// The parts found by a fixed path.
     private enum Part {
-        /// The package's root relationships, which name the presentation part.
-        static let rootRelationships = "_rels/.rels"
         /// Where the presentation part is when the root relationships name none.
         static let presentation = "ppt/presentation.xml"
         /// Core properties: the deck's title and author.
@@ -91,8 +89,8 @@ enum PPTXDeckReader {
     /// The path of the presentation part: the root relationships' office
     /// document, or the usual path when they name none.
     private static func presentationPath(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> String {
-        // The root's relationships are those of a part with no name.
-        let root = try relationships(at: Part.rootRelationships, ofPartAt: "", in: package, budget: budget)
+        // The root's relationships (`_rels/.rels`) are those of a part with no name.
+        let root = try relationships(ofPartAt: "", in: package, budget: budget)
         return root.firstPart(ofKind: RelationshipKind.officeDocument) ?? Part.presentation
     }
 
@@ -169,59 +167,18 @@ enum PPTXDeckReader {
 
     // MARK: Relationships
 
-    /// The relationships of one part: where each ID leads inside the package.
-    private struct Relationships {
-        /// The part the relationships belong to, which their targets are relative to.
-        var source = ""
-        /// Each relationship's target, by its ID.
-        var targets: [String: String] = [:]
-        /// Each relationship's kind, by its ID.
-        var types: [String: String] = [:]
-        /// The relationships that lead outside the package.
-        var externalIDs: Set<String> = []
-
-        /// The path of the part the relationship `id` names; nil for one
-        /// that is missing, leads outside the package, or climbs out of it.
-        func part(for id: String) -> String? {
-            guard !externalIDs.contains(id), let target = targets[id] else { return nil }
-            return OfficePartPaths.resolve(target, relativeTo: source)
-        }
-
-        /// The part of the first relationship, by ID, whose kind ends with
-        /// `suffix`. A part has one of each kind read here; the order makes
-        /// a damaged package's choice the same at every reading.
-        func firstPart(ofKind suffix: String) -> String? {
-            types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().lazy.compactMap(part(for:)).first
-        }
-    }
-
-    /// The relationships of the part at `path`; none when it has no
-    /// relationships part.
-    private static func relationships(
-        ofPartAt path: String, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
-    ) throws -> Relationships {
-        try relationships(at: OfficePartPaths.relationshipsPath(ofPartAt: path), ofPartAt: path, in: package, budget: budget)
-    }
-
-    /// The relationships held in the part at `relationshipsPath`, which
-    /// belong to the part at `source`.
+    /// The relationships of the part at `path` (`OfficeRelationships`),
+    /// counted against `budget`; none when it has no relationships part.
+    /// The package's own are those of the empty path.
     /// - Throws: `SlideDeckError.unreadable` when the part is damaged: a
     ///   deck read without them would lose its slides or their notes
     ///   silently.
     private static func relationships(
-        at relationshipsPath: String, ofPartAt source: String, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
-    ) throws -> Relationships {
-        guard let data = try package.part(relationshipsPath) else { return Relationships(source: source) }
-        try budget.spend(part: data)
-        let parser = DOCXRelationshipsParser(data: data, file: relationshipsPath)
-        do {
-            let targets = try parser.parse()
-            return Relationships(source: source, targets: targets, types: parser.types, externalIDs: parser.externalIDs)
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            throw SlideDeckError.unreadable
-        }
+        ofPartAt path: String, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
+    ) throws -> OfficeRelationships {
+        try OfficeRelationships(
+            of: path, in: package, examine: { try budget.spend(part: $0) }, damaged: { SlideDeckError.unreadable }
+        )
     }
 
     // MARK: The Title and Author

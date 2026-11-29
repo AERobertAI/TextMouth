@@ -53,3 +53,71 @@ enum OfficePartPaths {
         return (components.dropLast() + ["_rels", "\(name).rels"]).joined(separator: "/")
     }
 }
+
+// MARK: - The Relationships of One Part
+
+/// The relationships of one part of an Office Open XML package (a workbook,
+/// FMT35, or a presentation, FMT33): where each ID leads inside the package,
+/// and as what. They are read by the parser every Office Open XML reader
+/// shares (`DOCXRelationshipsParser`), and each target is the path
+/// `OfficePartPaths` makes of it, so one that climbs out of the package
+/// names no part.
+struct OfficeRelationships {
+    /// The part the relationships belong to, which their targets are relative to.
+    let source: String
+    /// Each relationship's target as written, by its ID.
+    private var targets: [String: String] = [:]
+    /// Each relationship's kind, a URI whose end says what the target is, by its ID.
+    private var types: [String: String] = [:]
+    /// The IDs of the relationships that lead outside the package.
+    private var externalIDs: Set<String> = []
+
+    /// Reads the relationships of the part at `source`: those in the
+    /// `_rels` folder beside it (the package's own `_rels/.rels` for the
+    /// empty path). A part without that file has none.
+    /// - Parameters:
+    ///   - examine: called with the relationships part's bytes before they
+    ///     are parsed, so a reader can count them against its budget.
+    ///   - damaged: makes the error thrown for a damaged relationships
+    ///     part, since the parser's own error names a Word document.
+    /// - Throws: `damaged()`, whatever `examine` throws, and `ImportCancelled`.
+    init(
+        of source: String, in package: ODTDocumentReader.Package,
+        examine: (Data) throws -> Void = { _ in }, damaged: () -> Error
+    ) throws {
+        self.source = source
+        let file = OfficePartPaths.relationshipsPath(ofPartAt: source)
+        guard let data = try package.part(file) else { return }
+        try examine(data)
+        let parser = DOCXRelationshipsParser(data: data, file: file)
+        do {
+            targets = try parser.parse()
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            throw damaged()
+        }
+        types = parser.types
+        externalIDs = parser.externalIDs
+    }
+
+    /// The path of the part the relationship `id` names; nil for one that
+    /// is missing, leads outside the package, or climbs out of it.
+    func part(for id: String) -> String? {
+        guard !externalIDs.contains(id), let target = targets[id] else { return nil }
+        return OfficePartPaths.resolve(target, relativeTo: source)
+    }
+
+    /// The path of the part the relationship `id` names when its kind ends
+    /// with `suffix`; nil for another kind, and wherever `part(for:)` is nil.
+    func part(for id: String, ofKind suffix: String) -> String? {
+        types[id]?.hasSuffix(suffix) == true ? part(for: id) : nil
+    }
+
+    /// The part of the first relationship, by ID, whose kind ends with
+    /// `suffix`; nil when none is of that kind. The order makes a damaged
+    /// package's choice the same at every reading.
+    func firstPart(ofKind suffix: String) -> String? {
+        types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().lazy.compactMap(part(for:)).first
+    }
+}
