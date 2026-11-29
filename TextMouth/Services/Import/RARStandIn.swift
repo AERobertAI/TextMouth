@@ -305,38 +305,6 @@ enum RARStandIn {
         try write(archive, to: &output, limit: largestArchive, passwordGiven: passwordGiven, isCancelled: isCancelled)
     }
 
-    /// The stand-in of a RAR archive that is imported as a batch of books:
-    /// one file, written once, in a scratch folder of its own, for the
-    /// archive checks and the extraction of a ZIP batch to read
-    /// (`LibraryViewModel.importZipAsync`), and removed when the import ends.
-    final class Batch {
-        /// The stand-in: a ZIP archive named as the RAR archive is.
-        let url: URL
-        /// The scratch folder that holds it, swept at launch if a crash leaves it.
-        private let directory: ArchiveExtractionDirectory
-
-        /// The stand-in of the archive at `source`, or nil when it is no
-        /// RAR archive (a ZIP archive, which is read as it is).
-        /// - Throws: what `writeStandIn(ofFileAt:to:isCancelled:)` throws.
-        init?(of source: URL, isCancelled: ImportCancellationCheck) throws {
-            let namedRAR = source.pathExtension.lowercased() == "rar"
-            guard RARStandIn.isRAR(fileAt: source) || (namedRAR && RARArchive.isRAR(fileAt: source)) else { return nil }
-            directory = try ArchiveExtractionDirectory.make()
-            url = directory.directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".zip")
-            do {
-                try RARStandIn.writeStandIn(ofFileAt: source, to: url, isCancelled: isCancelled)
-            } catch {
-                directory.remove()
-                throw error
-            }
-        }
-
-        /// Removes the stand-in and its folder.
-        func remove() {
-            directory.remove()
-        }
-    }
-
     // MARK: Writing
 
     /// What the central directory records of one entry.

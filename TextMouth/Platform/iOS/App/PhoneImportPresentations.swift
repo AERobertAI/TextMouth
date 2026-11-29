@@ -2,7 +2,8 @@ import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
 /// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(inFolder:)`),
-/// and the import question waiting, which can't be swiped away. The progress
+/// the import question waiting, which can't be swiped away, and the question
+/// of a protected or large archive being imported. The progress
 /// card isn't here: it sits at the top of the Library's list
 /// (`PhoneImportProgressCard`), as the spec places it.
 ///
@@ -37,6 +38,9 @@ struct PhoneImportPresentations: ViewModifier {
                     await copier.answer(question, with: answer)
                 }
             }
+            // A protected or large archive's question, which its import
+            // waits on (FR65, FR66), in the panel the Mac shows.
+            .importPasswordSheet(for: model.library)
             .onAppear {
                 copier.rootAppeared()
             }

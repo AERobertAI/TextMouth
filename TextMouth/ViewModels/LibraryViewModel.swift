@@ -249,6 +249,12 @@ final class LibraryViewModel: ObservableObject {
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
     @Published var importPasswordRequest: ImportPasswordRequest?
 
+    /// The question a protected or large archive being imported asks, while
+    /// its import waits for the answer (FR65, FR66, `CollectionQuestion`);
+    /// shown in the same sheet as `importPasswordRequest`, on the Mac and
+    /// the iPhone.
+    @Published var collectionQuestion: CollectionQuestion?
+
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
     @Published var pendingRemoveBooks: [Book] = []

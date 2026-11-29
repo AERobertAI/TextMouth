@@ -181,20 +181,23 @@ extension LibraryViewModel {
 // MARK: - The Panel in the Library Window
 
 extension View {
-    /// Shows the question about protected books being added, as a sheet.
+    /// Shows the question about protected books being added, and the
+    /// questions of an archive being imported, as a sheet.
     func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
         modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
     }
 }
 
 /// Presents `LibraryViewModel.importPasswordRequest` as a sheet over the
-/// Library window, with Import Locked beside Unlock.
+/// Library window, with Import Locked beside Unlock, and, in the same sheet
+/// on the Mac and the iPhone, the question an archive being imported asks
+/// (`collectionQuestion`, FR65, FR66) once no such request is waiting.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
-            get: { libraryViewModel.importPasswordRequest != nil },
+            get: { libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
         )) {
@@ -209,6 +212,9 @@ private struct ImportPasswordPresenter: ViewModifier {
                     onCancel: { libraryViewModel.cancelProtectedImport() }
                 )
                 .id(request.id)
+            } else if let question = libraryViewModel.collectionQuestion {
+                CollectionQuestionPanel(question: question, libraryViewModel: libraryViewModel)
+                    .id(question.id)
             }
         }
     }
