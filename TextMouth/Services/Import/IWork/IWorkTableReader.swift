@@ -28,18 +28,28 @@ extension IWorkContentReader {
             try append(nameLevel.map { .heading(name, level: $0) } ?? .paragraph(name))
         }
         let table = TableData(model: model, dataStore: dataStore, texts: texts)
-        // Rows in order; a tile's rows are told by their place in the tile.
+        // Rows in order, a tile at a time: a tile is looked up only when
+        // the rows before it are read, so a table past its limit on rows,
+        // and one of a million rows, never has all its rows in memory.
         var rowsRead = 0
-        for row in table.sortedRows() where !table.hiddenRows.contains(row.index) {
-            guard rowsRead < limits.rows else {
-                try append(.paragraph(labels.tableContinues))
-                break
+        tiles: for tile in table.tiles {
+            // A tile that could not be found for want of work ends the document.
+            try checkWork()
+            try checkCancellation()
+            for row in table.rows(of: tile) where !table.hiddenRows.contains(row.index) {
+                guard rowsRead < limits.rows else {
+                    try append(.paragraph(labels.tableContinues))
+                    break tiles
+                }
+                var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
+                while cells.last?.isEmpty == true { cells.removeLast() }
+                guard !cells.isEmpty else { continue }
+                // Every cell of a row may name one long string: the row is
+                // measured before its cells are joined into one text.
+                try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
+                try append(.paragraph(cells.joined(separator: ", ")))
+                rowsRead += 1
             }
-            var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)
-            while cells.last?.isEmpty == true { cells.removeLast() }
-            guard !cells.isEmpty else { continue }
-            try append(.paragraph(cells.joined(separator: ", ")))
-            rowsRead += 1
         }
     }
 
@@ -50,16 +60,27 @@ extension IWorkContentReader {
         /// The hidden rows' and columns' indexes.
         let hiddenRows: Set<Int>
         let hiddenColumns: Set<Int>
-        /// The table's strings, by key.
+        /// The table's strings, by key, each on one line as a cell is.
         let strings: [UInt64: String]
         /// The storages of the table's rich texts, by key.
         let richTexts: [UInt64: UInt64]
         /// The table's number and currency formats, by key.
         let formats: [UInt64: IWorkMessage]
-        /// The tiles: each one's number and the rows it holds.
-        private let tiles: [(number: Int, rows: [IWorkMessage])]
+        /// One tile of the table: its number, which says where its rows
+        /// stand in the table, and the identifier of the object that holds
+        /// them.
+        typealias TileEntry = (number: Int, tile: UInt64)
+        /// The table's tiles in the table's order, each number once: a
+        /// number listed again is not read again. Only named here; a
+        /// tile's rows are read when they are wanted (`rows(of:)`).
+        let tiles: [TileEntry]
         /// How many rows a tile stands for.
         private let tileSize: Int
+        /// The most rows one tile may stand for, and the most that are
+        /// read from one tile. An old document keeps all of a table's rows
+        /// in one tile and states no tile size, and its tables had up to
+        /// 65,535 rows.
+        static let maximumRowsOfOneTile = 65_536
         /// The reader of the cells' rich texts.
         private let texts: IWorkTexts
 
@@ -74,22 +95,27 @@ extension IWorkContentReader {
             hiddenRows = Self.hiddenIndexes(inBuckets: dataStore.message(1)?.references(2) ?? [], store: store)
             hiddenColumns = Self.hiddenIndexes(inBuckets: [dataStore.reference(2)].compactMap { $0 }, store: store)
             // `stringTable` (4), `rich_text_table` (17), `format_table` (22).
-            let stringEntries = Self.listEntries(dataStore.reference(4), store: store)
-            strings = stringEntries.compactMapValues { $0.string(3) }
-            richTexts = Self.listEntries(dataStore.reference(17), store: store).compactMapValues { entry in
+            // A string is made one line here, once, not once for each cell
+            // that names it: a row's cells then share the string.
+            strings = Self.listEntries(dataStore.reference(4), store: store) { $0.string(3).map(IWorkContentReader.oneLine) }
+            richTexts = Self.listEntries(dataStore.reference(17), store: store) { entry in
                 // `rich_text_payload` (9) names a payload whose `storage` (1) is the text.
                 store.message(entry.reference(9), of: IWorkType.richTextPayload)?.reference(1)
             }
-            formats = Self.listEntries(dataStore.reference(22), store: store).compactMapValues { $0.message(6) }
+            formats = Self.listEntries(dataStore.reference(22), store: store) { $0.message(6) }
             // `tiles` (3): `tiles` (1), each a `tileid` (1) and a reference
             // (2), and `tile_size` (2), 256 rows unless it says otherwise.
             let tileStorage = dataStore.message(3)
-            tileSize = min(max(Int(clamping: tileStorage?.integer(2) ?? 256), 1), 65_536)
-            tiles = (tileStorage?.messages(1) ?? []).compactMap { entry -> (number: Int, rows: [IWorkMessage])? in
-                guard let tile = store.message(entry.reference(2), of: IWorkType.tile) else { return nil }
-                // `rowInfos` (5).
-                return (Int(clamping: entry.integer(1) ?? 0), tile.messages(5))
+            tileSize = min(max(Int(clamping: tileStorage?.integer(2) ?? 256), 1), Self.maximumRowsOfOneTile)
+            let listed = tileStorage?.messages(1, limit: texts.limits.tiles) ?? []
+            var numbers: Set<Int> = []
+            var entries: [TileEntry] = []
+            for entry in listed {
+                guard let tile = entry.reference(2) else { continue }
+                let number = Int(clamping: entry.integer(1) ?? 0)
+                if numbers.insert(number).inserted { entries.append((number, tile)) }
             }
+            tiles = entries.sorted { $0.number < $1.number }
         }
 
         /// The indexes whose header says the row or column is hidden: in a
@@ -106,33 +132,46 @@ extension IWorkContentReader {
             return hidden
         }
 
-        /// The entries of the list `identifier` names (`TST.TableDataList`),
-        /// by key: its own `entries` (3), each with a `key` (1), and those
-        /// of its `segments` (4), which a long list is cut into.
-        private static func listEntries(_ identifier: UInt64?, store: IWorkObjectStore) -> [UInt64: IWorkMessage] {
+        /// What `value` makes of each entry of the list `identifier` names
+        /// (`TST.TableDataList`), by the entry's key: the list's own
+        /// `entries` (3), each with a `key` (1), and those of its
+        /// `segments` (4), which a long list is cut into. An entry `value`
+        /// makes nothing of is left out.
+        ///
+        /// One segment is read at a time and only what `value` gives is
+        /// kept: a list that names one large segment thousands of times
+        /// never has more than one of them read in memory.
+        private static func listEntries<Value>(
+            _ identifier: UInt64?, store: IWorkObjectStore, _ value: (IWorkMessage) -> Value?
+        ) -> [UInt64: Value] {
             guard let list = store.message(identifier, of: IWorkType.dataList) else { return [:] }
-            var entries: [UInt64: IWorkMessage] = [:]
-            let segments = list.references(4).compactMap { store.message($0, of: IWorkType.dataListSegment) }
-            for part in [list] + segments {
+            var values: [UInt64: Value] = [:]
+            /// Takes the entries of one part of the list.
+            func take(_ part: IWorkMessage) {
                 for entry in part.messages(3) {
-                    if let key = entry.integer(1) { entries[key] = entry }
+                    if let key = entry.integer(1), let made = value(entry) { values[key] = made }
                 }
             }
-            return entries
+            take(list)
+            for segment in list.references(4) {
+                if let part = store.message(segment, of: IWorkType.dataListSegment) { take(part) }
+            }
+            return values
         }
 
-        /// Every row the tiles hold, with its index in the table, in the
-        /// table's order: a row's index is its tile's number times the
-        /// tile size, plus its `tile_row_index` (1) in the tile.
-        func sortedRows() -> [(index: Int, info: IWorkMessage)] {
+        /// The rows the tile `entry` holds, with each one's index in the
+        /// table, in order: a row's index is its tile's number times the
+        /// tile size, plus its `tile_row_index` (1) in the tile. A tile
+        /// gives at most `maximumRowsOfOneTile` rows, whatever tile size
+        /// the table states: an old document's one tile holds every row.
+        func rows(of entry: TileEntry) -> [(index: Int, info: IWorkMessage)] {
+            let (base, overflow) = entry.number.multipliedReportingOverflow(by: tileSize)
+            guard !overflow, let tile = texts.store.message(entry.tile, of: IWorkType.tile) else { return [] }
             var rows: [(index: Int, info: IWorkMessage)] = []
-            for tile in tiles {
-                let (base, overflow) = tile.number.multipliedReportingOverflow(by: tileSize)
-                guard !overflow else { continue }
-                for info in tile.rows {
-                    let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
-                    if !overflow { rows.append((index, info)) }
-                }
+            // `rowInfos` (5).
+            for info in tile.messages(5, limit: Self.maximumRowsOfOneTile) {
+                let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
+                if !overflow { rows.append((index, info)) }
             }
             return rows.sorted { $0.index < $1.index }
         }
@@ -173,25 +212,26 @@ extension IWorkContentReader {
         /// cell, an error, and a record that could not be read.
         private func text(of record: IWorkCellRecord?, formatter: inout IWorkCellFormatter, labels: IWorkLabels) -> String {
             guard let record else { return "" }
-            let text: String
+            // A cell is one place in its row's paragraph, so its text is on
+            // one line: a string was made so when the table was read, and
+            // a number, a date, a duration, and a checkbox's word are so
+            // as they are written.
             switch record.kind {
             case .text:
-                text = record.stringKey.flatMap { strings[$0] } ?? ""
+                return record.stringKey.flatMap { strings[$0] } ?? ""
             case .richText:
-                text = texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] })
+                return IWorkContentReader.oneLine(texts.plainText(ofStorage: record.richTextKey.flatMap { richTexts[$0] }))
             case .number, .currency:
-                text = record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
+                return record.number.map { formatter.number($0, format: record.formatKey.flatMap { formats[$0] }) } ?? ""
             case .date:
-                text = record.seconds.map { formatter.date(secondsSince2001: $0) } ?? ""
+                return record.seconds.map { formatter.date(secondsSince2001: $0) } ?? ""
             case .duration:
-                text = record.double.map { formatter.duration(seconds: $0) } ?? ""
+                return record.double.map { formatter.duration(seconds: $0) } ?? ""
             case .boolean:
-                text = record.double.map { $0 > 0 ? labels.trueValue : labels.falseValue } ?? ""
+                return record.double.map { $0 > 0 ? labels.trueValue : labels.falseValue } ?? ""
             case .empty:
-                text = ""
+                return ""
             }
-            // A cell is one place in its row's paragraph.
-            return IWorkContentReader.oneLine(text)
         }
     }
 }
@@ -380,11 +420,34 @@ struct IWorkCellFormatter {
     private var numberFormatters: [String: NumberFormatter] = [:]
     /// The spreadsheet reader's writer of dates, made at the first date.
     private var dateFormatter: SheetCellFormatter?
+    /// The currency codes met so far, at most `currencyLimit` of them.
+    private var currencies: Set<String> = []
     private var durationFormatter: DateComponentsFormatter?
 
     /// A writer in `locale`.
     init(locale: Locale) {
         self.locale = locale
+    }
+
+    /// The most currencies one document's numbers are written in; a number
+    /// in a currency past these is written plainly. A real document has a
+    /// few; a crafted one can name a different currency in every cell, and
+    /// a formatter for each is a costly thing to make and to keep. With
+    /// this limit the formatters are at most a few thousand (a kind, a
+    /// count of decimal places, and a currency each).
+    static let currencyLimit = 32
+
+    /// How many number formatters are kept now.
+    var formatterCount: Int { numberFormatters.count }
+
+    /// `code` when it has the form of a currency's code (ISO 4217: three
+    /// letters of the Latin alphabet), else nil. The code comes from the
+    /// file, and anything else in its place would be written out before
+    /// the number as if it were the currency's sign.
+    static func currencyCode(_ code: String?) -> String? {
+        guard let code, code.utf8.count == 3,
+              code.utf8.allSatisfy({ (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) else { return nil }
+        return code
     }
 
     /// `value` in `format` (`TSK.FormatStructArchive`): `format_type` (1)
@@ -396,7 +459,15 @@ struct IWorkCellFormatter {
     mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
         let places = format?.integer(2).flatMap { $0 <= 30 ? Int($0) : nil }
-        let currency = type == 257 ? format?.string(3).flatMap { $0.isEmpty ? nil : $0 } : nil
+        var currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
+        // A currency past the limit on currencies is none.
+        if let code = currency, !currencies.contains(code) {
+            if currencies.count < Self.currencyLimit {
+                currencies.insert(code)
+            } else {
+                currency = nil
+            }
+        }
         let isPercent = type == 258
         // One formatter for each kind, count of places, and currency.
         let key = "\(isPercent)|\(places.map(String.init) ?? "")|\(currency ?? "")"
@@ -440,7 +511,9 @@ struct IWorkCellFormatter {
     /// The words are the spreadsheet reader's (`SheetCellFormatter.dateText`),
     /// so a Numbers date reads as an Excel or OpenDocument one does: in the
     /// Gregorian calendar whatever the language's own, and with a plain
-    /// space where a locale puts a narrow no-break one before "AM".
+    /// space where a locale puts a narrow no-break one before "AM" (a
+    /// language's own calendar may be another: Thai's counts the year 2026
+    /// as 2569, Persian's as 1405).
     mutating func date(secondsSince2001 seconds: Double) -> String {
         // About 3,000 years either way: anything further is no date.
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }

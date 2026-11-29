@@ -12,6 +12,14 @@ enum IWorkBlock: Equatable {
     case paragraph(String)
     /// The beginning of page `number`: a slide of a presentation.
     case page(Int)
+
+    /// How many bytes (UTF-8) of text the block holds.
+    var textBytes: Int {
+        switch self {
+        case .heading(let text, _), .paragraph(let text): return text.utf8.count
+        case .page: return 0
+        }
+    }
 }
 
 /// Which of Apple's three apps wrote a document.
@@ -181,6 +189,9 @@ struct IWorkContentReader {
 
     /// The blocks read so far.
     private(set) var blocks: [IWorkBlock] = []
+    /// The bytes of text (UTF-8) the blocks read so far hold, held to
+    /// `IWorkLimits.outputBytes`.
+    private(set) var outputBytes = 0
     /// The drawables already read, so that none is read twice (a table
     /// anchored in the text and listed among a page's drawables) and a
     /// group that holds itself ends.
@@ -206,13 +217,33 @@ struct IWorkContentReader {
     // MARK: Blocks
 
     /// Adds one block.
-    /// - Throws: `IWorkDamage.tooLarge` past the limit on blocks, and what
+    /// - Throws: `IWorkDamage.tooLarge` past the limit on blocks, on the
+    ///   text they hold, or on the work of following references, and what
     ///   `checkCancellation` throws.
     mutating func append(_ block: IWorkBlock) throws {
         guard blocks.count < limits.blocks else { throw IWorkDamage.tooLarge }
+        try checkWork()
+        try checkRoom(forBytes: block.textBytes)
+        outputBytes += block.textBytes
         // A check for each block would cost more than the reading.
         if blocks.count % 512 == 0 { try checkCancellation() }
         blocks.append(block)
+    }
+
+    /// Refuses the document once following its references has cost all it
+    /// may (`IWorkObjectStore.workIsSpent`). From that moment the store
+    /// finds no object, so what was read after it is not the document: the
+    /// reading ends here rather than give a part as the whole.
+    /// - Throws: `IWorkDamage.tooLarge`.
+    func checkWork() throws {
+        if store.workIsSpent { throw IWorkDamage.tooLarge }
+    }
+
+    /// Refuses the document when `bytes` more bytes of text would take what
+    /// it reads as past `IWorkLimits.outputBytes`.
+    /// - Throws: `IWorkDamage.tooLarge`.
+    func checkRoom(forBytes bytes: Int) throws {
+        guard bytes <= limits.outputBytes - outputBytes else { throw IWorkDamage.tooLarge }
     }
 
     /// `text` on one line, as a heading is: its lines joined by a space,

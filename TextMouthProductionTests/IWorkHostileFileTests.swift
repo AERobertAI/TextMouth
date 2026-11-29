@@ -155,6 +155,165 @@ final class IWorkHostileFileTests: XCTestCase {
         }
     }
 
+    // MARK: - Random Bytes
+
+    /// Gives `bytes` to every byte-level reader: the Snappy decoder, the
+    /// varint and field readers and every way a message is asked for a
+    /// field, the object file's chunks and objects, a cell's record with
+    /// the writers of its number, date, and duration, and, when the bytes
+    /// made objects, the walk of each of the three apps. Reaching the end
+    /// is the test: nothing here may trap, whatever the bytes are.
+    /// - Returns: a count of what was read, so that nothing is optimized away.
+    private func readEveryWay(_ bytes: [UInt8]) -> Int {
+        var read = 0
+        // As a slice that does not begin at index 0, which is how the readers meet their bytes.
+        let slice = ([0xAA] + bytes)[1...]
+
+        // Snappy, held to 64 KiB so that a block of copies stays small.
+        var output: [UInt8] = [1, 2, 3]
+        if (try? IWorkSnappy.unpack(slice, onto: &output, limit: 1 << 16)) != nil { read += output.count }
+
+        // A varint at every one of the first places.
+        for start in slice.indices.prefix(12) {
+            var position = start
+            if let value = try? IWorkWire.varint(in: slice, at: &position) { read &+= Int(truncatingIfNeeded: value) }
+        }
+
+        // A message, asked for its fields in every way, and its messages three deep.
+        var messages = [IWorkMessage(slice)]
+        for _ in 0..<3 {
+            var nested: [IWorkMessage] = []
+            for message in messages.prefix(40) {
+                read += message.fields.count
+                for number in 1...9 {
+                    read &+= Int(truncatingIfNeeded: message.integer(number) ?? 0)
+                    read += message.flag(number) ? 1 : 0
+                    read += message.bytes(number)?.count ?? 0
+                    read += message.string(number)?.count ?? 0
+                    read += message.strings(number).count
+                    read += message.references(number).count
+                    read &+= Int(truncatingIfNeeded: message.reference(number) ?? 0)
+                    nested += message.messages(number, limit: 8)
+                }
+            }
+            messages = nested
+        }
+
+        // An object file: the bytes as they are, and as the unpacked bytes of one chunk.
+        var store = IWorkObjectStore()
+        _ = try? store.add(iwa: bytes)
+        _ = try? store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(bytes)))
+        read += store.objects.count
+        if !store.objects.isEmpty {
+            for kind in [IWorkKind.pages, .keynote, .numbers] {
+                var reader = IWorkContentReader(store: store, labels: IWorkFixture.labels)
+                read += (try? reader.read(expecting: kind).blocks.count) ?? 0
+            }
+        }
+
+        // A cell's record, and the writers of what it holds, with the bytes as a format too.
+        var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
+        if let record = IWorkCellRecord(slice) {
+            if let number = record.number { read += formatter.number(number, format: IWorkMessage(slice)).count }
+            if let seconds = record.seconds { read += formatter.date(secondsSince2001: seconds).count }
+            if let double = record.double { read += formatter.duration(seconds: double).count }
+        }
+        if let decimal = IWorkCellRecord.decimal(slice.prefix(16)) { read += formatter.number(decimal, format: nil).count }
+        return read
+    }
+
+    /// Random bytes, and well-formed bytes with a few changed, cut, or
+    /// repeated, are read by every byte-level reader without a trap or a
+    /// hang: 6,000 inputs from a seeded generator, the same in every run.
+    ///
+    /// The well-formed seeds are a Snappy block with each kind of element,
+    /// a message with each wire type, an object file with a table, and
+    /// cell records of the newer and the older form, so that a change
+    /// lands in a length, a tag, an offset, a mask, or a key.
+    ///
+    /// An input that made a reader trap would end the test host, so this
+    /// test runs on GitHub's runner only, never on the development Mac.
+    func testRandomAndChangedBytesNeverTrapTheByteReaders() throws {
+        try TestMachine.skipUnlessGitHubRunner("A byte string that found a trap in a reader would crash the test host")
+        let table = IWorkFixture.table(
+            base: 500, columns: 3,
+            tiles: [(0, [IWorkFixture.row(0, [
+                0: IWorkFixture.cell(3, string: 1),
+                1: IWorkFixture.cell(2, decimal: IWorkFixture.decimal128(125, exponent: -1), numberFormat: 1),
+                2: IWorkFixture.cell(5, seconds: 800_000_000),
+            ], columns: 3)])],
+            strings: [1: "cell"], formats: [1: [.int(1, 257), .int(2, 2), .string(3, "EUR")]]
+        )
+        // A block: a literal, a long literal, and a copy of each kind.
+        // Built step by step: the compiler of GitHub's Xcode cannot type-check a long sum of arrays.
+        var snappy: [UInt8] = [78, 3 << 2]
+        snappy += Array("abcd".utf8)
+        snappy += [60 << 2, 61]
+        snappy += [UInt8](repeating: 0x62, count: 62)
+        snappy += [0b000_000_01, 4]
+        snappy += [3 << 2 | 2, 8, 0]
+        snappy += [3 << 2 | 3, 12, 0, 0, 0]
+        let message = IWorkFixture.message([
+            .int(1, 300), .string(2, "text"), .double(3, 2.5), .message(4, [.int(1, 7), .reference(2, 9)]),
+            .bytes(5, [0x2D, 1, 2, 3, 4]), .int(6, UInt64.max),
+        ])
+        // An older record (version 3): a number, with a string's key and a double.
+        var older: [UInt8] = [3, 0, 2, 0, 0x30, 0, 0, 0, 0, 0, 0, 0]
+        older += IWorkFixture.littleEndian(1, count: 4)
+        older += IWorkFixture.littleEndian(Double(2.5).bitPattern, count: 8)
+        let newer = IWorkFixture.cell(
+            10, decimal: IWorkFixture.decimal128(1250, exponent: -2), double: 1.5, seconds: 86_400, string: 1, rich: 2, currencyFormat: 3
+        )
+        let sheet = IWorkFixture.numbersDocument(drawables: [500]) + table
+        let pages = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "One\nTwo\u{FFFC}", attachments: [(7, 100)])]
+        let seeds: [[UInt8]] = [
+            snappy,
+            message,
+            IWorkFixture.iwa(sheet),
+            IWorkFixture.archives(sheet),
+            IWorkFixture.archives(pages),
+            newer,
+            older,
+            IWorkFixture.decimal128(UInt64.max, exponent: 90, negative: true),
+        ]
+
+        // One run for all the inputs, on a thread that a hang cannot keep the suite behind.
+        let outcome = finishing(within: 120, "6,000 random and changed byte strings") { () -> Int in
+            var generator = SeededGenerator(state: 0x0F1E_2D3C_4B5A_6978)
+            var read = 0
+            for round in 0..<6_000 {
+                var bytes: [UInt8]
+                if round % 3 == 0 {
+                    // Random bytes of a random length, short ones most often.
+                    let length = Int.random(in: 0...(round % 30 == 0 ? 600 : 48), using: &generator)
+                    bytes = (0..<length).map { _ in UInt8.random(in: 0...255, using: &generator) }
+                } else {
+                    bytes = seeds[Int.random(in: 0..<seeds.count, using: &generator)]
+                    for _ in 0..<Int.random(in: 1...4, using: &generator) where !bytes.isEmpty {
+                        let place = Int.random(in: 0..<bytes.count, using: &generator)
+                        switch Int.random(in: 0..<6, using: &generator) {
+                        case 0:
+                            // Cut short.
+                            bytes.removeSubrange(place...)
+                        case 1:
+                            // A run of the bytes that end no varint.
+                            bytes.insert(contentsOf: [UInt8](repeating: 0xFF, count: Int.random(in: 1...12, using: &generator)), at: place)
+                        case 2:
+                            // A part said twice.
+                            bytes.insert(contentsOf: bytes[place..<min(place + 9, bytes.count)], at: place)
+                        default:
+                            bytes.replaceSubrange(place..<(place + 1), with: [UInt8.random(in: 0...255, using: &generator)])
+                        }
+                    }
+                }
+                read &+= self.readEveryWay(bytes)
+            }
+            return read
+        }
+        // The run ended, with something read: no reader trapped, and none hung.
+        XCTAssertGreaterThan((try? outcome?.get()) ?? 0, 0)
+    }
+
     // MARK: - Files That Lie About Their Size
 
     /// A chunk that announces far more than it holds, and a file of many
@@ -234,7 +393,133 @@ final class IWorkHostileFileTests: XCTestCase {
         XCTAssertNotNil(lines(show, expecting: .keynote, "a slide tree of circles"))
     }
 
+    // MARK: - Objects Named Over and Over
+
+    /// Asserts that reading `objects` under `limits` is refused as too
+    /// large, and nothing else.
+    private func assertTooLarge(
+        _ objects: [IWorkFixtureObject], expecting kind: IWorkKind, under limits: IWorkLimits, _ label: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        // The reading is done under the limits; its outcome is judged outside them.
+        let outcome = IWorkLimits.$current.withValue(limits) {
+            Result { try IWorkFixture.lines(objects, expecting: kind) }
+        }
+        XCTAssertThrowsError(try outcome.get(), label, file: file, line: line) { error in
+            XCTAssertEqual(error as? IWorkDamage, .tooLarge, label, file: file, line: line)
+        }
+    }
+
+    /// One footnote named by two hundred marks is read two hundred times,
+    /// as the file says, and what all of it comes to is held to the limit
+    /// on a document's text: a small file cannot ask for one long text
+    /// until the memory is gone.
+    func testOneTextNamedManyTimesIsHeldToTheOutputLimit() throws {
+        let marks = 200
+        let note = String(repeating: "word ", count: 20)
+        let objects: [IWorkFixtureObject] = [
+            IWorkFixture.pagesDocument(body: 100),
+            IWorkFixture.storage(100, String(repeating: "\u{FFFC}", count: marks) + "End", attachments: (0..<marks).map { ($0, 400) }),
+            IWorkFixtureObject(400, 2008, [.reference(2, 500)]),
+            IWorkFixture.storage(500, note),
+        ]
+        // 200 notes of 99 bytes are nothing to the standard limit.
+        XCTAssertEqual(lines(objects, expecting: .pages, "a footnote named 200 times")?.count, marks + 1)
+        var limits = IWorkLimits.standard
+        limits.outputBytes = 2_000
+        assertTooLarge(objects, expecting: .pages, under: limits, "200 notes of 99 bytes, with room for 2,000 bytes")
+        // Exactly what the document reads as is room enough.
+        limits.outputBytes = marks * 99 + 3
+        let exact = IWorkLimits.$current.withValue(limits) { try? IWorkFixture.lines(objects, expecting: .pages) }
+        XCTAssertEqual(exact?.count, marks + 1)
+    }
+
+    /// A show whose five hundred slides are one slide with long notes is
+    /// read while the work of following its references is within what its
+    /// size allows, and refused past that: the limits on slides, on
+    /// footnotes, and on drawables multiply, and the allowance is what
+    /// holds their product.
+    func testOneObjectNamedManyTimesIsHeldToTheWorkAllowed() throws {
+        let notes = String(repeating: "A long aside. ", count: 300)
+        let show: [IWorkFixtureObject] = [
+            IWorkFixtureObject(1, 1, [.reference(2, 2)]),
+            IWorkFixtureObject(2, 2, [.message(3, (0..<500).map { _ in IWorkField.reference(2, 11) })]),
+            IWorkFixtureObject(11, 4, [.reference(2, 21)]),
+            IWorkFixtureObject(21, 5, [.reference(27, 30)]),
+            IWorkFixtureObject(30, 15, [.reference(1, 31)]),
+            IWorkFixture.storage(31, notes),
+        ]
+        // About 2 MB of looking up: within the standard allowance.
+        let pages = lines(show, expecting: .keynote, "one slide with notes, 500 times")
+        XCTAssertEqual(pages?.filter { $0.hasPrefix("P: Notes: ") }.count, 500)
+        // The same show with an allowance of about 130,000 bytes.
+        var limits = IWorkLimits.standard
+        limits.workFloor = 100_000
+        limits.workFactor = 2
+        assertTooLarge(show, expecting: .keynote, under: limits, "500 readings of 4,200 bytes of notes")
+    }
+
+    /// A row whose thousand cells all name one string of 5,000 bytes is
+    /// measured before its cells are joined, and refused when the row is
+    /// more than a document may read as.
+    func testARowWhoseCellsAllNameOneLongString() throws {
+        let long = String(repeating: "tide ", count: 1_000)
+        // 2,000 offsets of zero: every column points at the row's one record.
+        let rowInfo = IWorkField.message(5, [
+            .int(1, 0), .bytes(6, IWorkFixture.cell(3, string: 1)), .bytes(7, [UInt8](repeating: 0, count: 4_000)),
+        ])
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1_000, tiles: [(0, [rowInfo])], strings: [1: long])
+        // 5 MB of one row is within the standard limit.
+        XCTAssertEqual(lines(objects, expecting: .numbers, "a row of one long string")?.last?.utf8.count, 1_000 * 4_999 + 999 * 2 + 3)
+        var limits = IWorkLimits.standard
+        limits.outputBytes = 100_000
+        assertTooLarge(objects, expecting: .numbers, under: limits, "a row of 5 MB, with room for 100,000 bytes")
+    }
+
     // MARK: - Tables That Claim Too Much
+
+    /// A table of 400 tiles, read with a limit of two rows, looks up the
+    /// tiles those rows are in and no tile after them: the rows of a long
+    /// table are never all in memory. The work allowed here is enough for
+    /// the first tiles and far too little for all 400.
+    func testATablePastItsRowLimitReadsNoFurtherTile() throws {
+        let tiles = (0..<400).map { number in
+            (number: number, rows: [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])
+        }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: tiles, tileSize: 1, strings: [1: "cell"])
+        var limits = IWorkLimits.standard
+        limits.rows = 2
+        limits.workFactor = 0
+        limits.workFloor = 16_000
+        let read = IWorkLimits.$current.withValue(limits) { Result { try IWorkFixture.lines(objects, expecting: .numbers) } }
+        XCTAssertEqual(try read.get(), ["H1: Sheet", "P: cell", "P: cell", "P: The table continues."])
+        // With no limit on rows, the same allowance is spent long before the last tile.
+        limits.rows = 100_000
+        assertTooLarge(objects, expecting: .numbers, under: limits, "400 tiles with work for a few")
+    }
+
+    /// A tile's number listed three hundred times is one tile, read once:
+    /// its rows are not three hundred times in the table.
+    func testATileListedAgainIsReadOnce() throws {
+        let tiles = (0..<300).map { _ in
+            (number: 0, rows: [IWorkFixture.row(0, [0: IWorkFixture.cell(3, string: 1)], columns: 1)])
+        }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: tiles, strings: [1: "cell"])
+        XCTAssertEqual(lines(objects, expecting: .numbers, "one tile listed 300 times"), ["H1: Sheet", "P: cell"])
+    }
+
+    /// One tile that holds 600 rows, in a table that states no tile size
+    /// (256 is assumed), gives all 600: an old document keeps every row of
+    /// a table in one tile, so a tile is not cut at the size assumed.
+    func testOneTileOfManyRowsGivesThemAll() throws {
+        let rows = (0..<600).map { IWorkFixture.row($0, [0: IWorkFixture.cell(3, string: 1)], columns: 1) }
+        let objects = IWorkFixture.numbersDocument(drawables: [500])
+            + IWorkFixture.table(base: 500, columns: 1, tiles: [(0, rows)], strings: [1: "cell"])
+        XCTAssertEqual(lines(objects, expecting: .numbers, "one tile of 600 rows")?.count, 601)
+    }
 
     /// A table that claims a million columns and rows at the top of the
     /// index range reads the cells it holds and allocates nothing for the

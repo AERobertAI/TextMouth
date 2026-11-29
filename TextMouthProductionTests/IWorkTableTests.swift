@@ -124,6 +124,38 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertNil(IWorkCellRecord.decimal([1, 2, 3][...]))
     }
 
+    /// A currency format whose code is no currency's (not three letters)
+    /// writes its number plainly, and a table that names a different
+    /// currency in each of a thousand cells has a formatter made for the
+    /// first of them only, up to the limit on currencies; the numbers in
+    /// the rest are written plainly.
+    func testCurrencyCodesFromAFileAreCheckedAndFormattersAreFew() throws {
+        var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
+        /// A currency format (257) of two decimal places with `code`.
+        func currency(_ code: String) -> IWorkMessage {
+            IWorkMessage(IWorkFixture.message([.int(1, 257), .int(2, 2), .string(3, code)])[...])
+        }
+        XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("Pieces of eight: ")), "5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("E1")), "5.00")
+        XCTAssertEqual(formatter.number(5, format: currency("€€€")), "5.00")
+        XCTAssertEqual(IWorkCellFormatter.currencyCode("gbp"), "gbp")
+        XCTAssertNil(IWorkCellFormatter.currencyCode(nil))
+
+        // A thousand codes of three letters, each different.
+        let letters = Array("ABCDEFGHIJ")
+        var plain = 0
+        for number in 0..<1_000 {
+            let code = String([letters[number / 100], letters[number / 10 % 10], letters[number % 10]])
+            if formatter.number(5, format: currency(code)) == "5.00" { plain += 1 }
+        }
+        // EUR was the first currency; 31 more had a formatter each, and one formatter writes the plain numbers.
+        XCTAssertEqual(formatter.formatterCount, IWorkCellFormatter.currencyLimit + 1)
+        XCTAssertEqual(plain, 1_000 - (IWorkCellFormatter.currencyLimit - 1))
+        // A currency met before the limit still reads as it did.
+        XCTAssertEqual(formatter.number(5, format: currency("EUR")), "€5.00")
+    }
+
     /// A date is a long date, with the time when it has one; a date far
     /// out of range, and a duration that is no number, read as nothing.
     func testDatesAndDurations() throws {
@@ -134,6 +166,8 @@ final class IWorkTableTests: XCTestCase {
         let withTime = formatter.date(secondsSince2001: day + 8.5 * 3_600)
         XCTAssertTrue(withTime.hasPrefix("May 9, 2026"), withTime)
         XCTAssertTrue(withTime.contains("8:30"), withTime)
+        // The space before "AM" is a plain one, whatever the system writes there.
+        XCTAssertTrue(withTime.hasSuffix("8:30 AM"), withTime)
         XCTAssertEqual(formatter.date(secondsSince2001: -86_400), "December 31, 2000")
         XCTAssertEqual(formatter.date(secondsSince2001: 1e15), "")
         XCTAssertEqual(formatter.date(secondsSince2001: .nan), "")
@@ -166,6 +200,25 @@ final class IWorkTableTests: XCTestCase {
         parts.hour = true
         parts.minute = true
         XCTAssertEqual(written, sheets.dateText(Date(timeIntervalSinceReferenceDate: withTime), showing: parts))
+    }
+
+    /// A date is written in the Gregorian calendar in every language, as
+    /// the sheet readers write theirs: a language whose own calendar is
+    /// another (Thai's Buddhist years, Persian's and Arabic's own) still
+    /// reads the year the document's author saw.
+    func testDatesAreGregorianInEveryLanguage() throws {
+        // May 9, 2026 is 9,259 days after January 1, 2001.
+        let day = 9_259.0 * 86_400
+        for identifier in ["th_TH", "th", "ja_JP@calendar=japanese", "en_US@calendar=buddhist"] {
+            var formatter = IWorkCellFormatter(locale: Locale(identifier: identifier))
+            let date = formatter.date(secondsSince2001: day)
+            XCTAssertTrue(date.contains("2026"), "\(identifier) wrote \(date)")
+            XCTAssertFalse(date.contains("2569"), "\(identifier) wrote \(date)")
+        }
+        // Persian writes its own digits: 2026, and not the year 1405.
+        var persian = IWorkCellFormatter(locale: Locale(identifier: "fa_IR"))
+        let date = persian.date(secondsSince2001: day)
+        XCTAssertTrue(date.contains("۲۰۲۶"), date)
     }
 
     /// A rich text cell reads as its text's words on one line, and a text
