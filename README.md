@@ -87,6 +87,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
+  - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.

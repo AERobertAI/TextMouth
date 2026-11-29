@@ -63,9 +63,6 @@ How books are added is in [Adding books](adding-books.md).
   - Compiled HTML Help (.chm): "Convert Compiled HTML Help files to HTML files or PDF files, then import those."
   - DjVu (.djvu, .djv): "Convert DjVu documents to PDF files, then import those."
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
-  - RAR comics (.cbr): "Repack the pages of RAR comics as CBZ comics, then import those."
-  - Other RAR archives (.rar): "TextMouth does not open RAR archives.
-    Unpack them, then import what they hold."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
 - The alert waits on screen, and VoiceOver reads it as it appears, so it is never missed as an announcement made while you were in another app could be.
 - One with a failure says so in its alert instead.
@@ -180,7 +177,8 @@ How books are added is in [Adding books](adding-books.md).
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
 - A ZIP archive whose files a password protects, when it holds several books, is refused with "This ZIP archive is protected by a password." and the names of the files it could not read.
-  7z and RAR archives, and protected audiobooks, are not opened.
+  A protected RAR archive that holds several books is refused in the same way, with "The RAR archive is protected by a password."
+  7z archives and protected audiobooks are not opened.
 
 ### A Word document's title and author
 <!-- id: word-document-title-author; keys: .docx, core properties, dc:title, dc:creator, Unknown; src: TextMouth/Parsers/DOCXParser+Metadata.swift -->
