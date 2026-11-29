@@ -332,7 +332,6 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   [The audit and its accepted findings](../developer/testing-iphone-audit.md) lists the audit findings that are still open.
 - Phase 1 left these places empty or approximate, and the first run has not settled them:
   - the Shortcuts recorder, hardware keys, and menus, which compile but are untested on iOS;
-  - a recording backend, if recording comes to iOS;
   - a writer for the EPUB metadata, which needs a serializer and a decision on whether to match Foundation's output;
   - the window passed through shared code, which is nil on iOS, since `PlatformApplication` names no key or main window.
 - The iOS app has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`, so the question phase 0 left open is settled.
