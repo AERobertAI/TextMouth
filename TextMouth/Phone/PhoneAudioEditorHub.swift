@@ -500,7 +500,14 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
             break
         case .pauseForInterruption, .pauseAndSayInterrupted, .pauseForLostMicrophone:
             Task { await model.stopPunchIn() }
-        case .recoverCapture:
+        // A punch-in has no Resume, so an interruption or a media-services reset
+        // that comes while it starts, or an interruption that ends under it, is
+        // met as a hardware change: once the take has started its capture is
+        // started again, and a take whose capture can't start (a call still in
+        // force, say) is paused by the recorder and then ended here, kept
+        // (`recoverCapture(of:)`).
+        case .recoverCapture, .recoverAfterInterruption,
+             .pauseOnceStartedIfStillInterrupted, .pauseOnceStartedIfCaptureStopped:
             if take == .starting {
                 hardwareChangedWhileStarting = true
             } else {
