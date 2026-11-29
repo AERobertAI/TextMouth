@@ -103,10 +103,7 @@ enum RARStandIn {
     /// nothing; a self-extracting RAR archive, whose signature lies behind a
     /// program, answers false here and is found by `RARArchive.isRAR(fileAt:)`.
     static func isRAR(fileAt url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? handle.close() }
-        let signature = RARArchive.signature
-        return ((try? handle.read(upToCount: signature.count)) ?? Data()).elementsEqual(signature)
+        OwnArchives.kind(ofFileAt: url) == .rar
     }
 
     /// Whether the RAR archive at `url` needs a password: its headers are
