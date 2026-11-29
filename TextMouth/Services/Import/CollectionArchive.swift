@@ -67,7 +67,7 @@ final class CollectionArchive {
         /// A RAR archive too large for a stand-in, opened (with its
         /// password, when it has one), to be extracted straight to disk as
         /// the person chose.
-        case largeRAR(RARArchive, LargeCollectionHandling)
+        case largeRAR(any OwnArchive, LargeCollectionHandling)
     }
 
     /// What the import reads.
@@ -165,9 +165,9 @@ final class CollectionArchive {
             /// A protected ZIP archive written plain with this password.
             case plainCopy(Secret)
             /// A RAR archive unpacked into its stand-in.
-            case standIn(RARArchive, passwordGiven: Bool)
+            case standIn(any OwnArchive, passwordGiven: Bool)
             /// A RAR archive too large for a stand-in.
-            case largeRAR(RARArchive, LargeCollectionHandling)
+            case largeRAR(any OwnArchive, LargeCollectionHandling)
         }
         var work: Work
         /// Whether a password the person typed opened the archive.
@@ -179,8 +179,10 @@ final class CollectionArchive {
     private static func plan(
         for source: URL, questions: (any CollectionQuestions)?, standInLimit: Int64
     ) throws -> Plan {
+        // A RAR or 7z archive by its first bytes (FMT58, FMT60), or a
+        // self-extracting RAR archive by its name.
         let namedRAR = source.pathExtension.lowercased() == "rar"
-        if RARStandIn.isRAR(fileAt: source) || (namedRAR && RARArchive.isRAR(fileAt: source)) {
+        if OwnArchives.kind(ofFileAt: source) != nil || (namedRAR && RARArchive.isRAR(fileAt: source)) {
             var typed = false
             let (archive, passwordGiven) = try openRAR(at: source, questions: questions, typed: &typed)
             guard RARStandIn.fits(archive, limit: standInLimit) else {
@@ -244,48 +246,34 @@ final class CollectionArchive {
     ///   no one to ask, and what `unlock` throws.
     private static func openRAR(
         at source: URL, questions: (any CollectionQuestions)?, typed: inout Bool
-    ) throws -> (RARArchive, Bool) {
+    ) throws -> (any OwnArchive, Bool) {
         do {
-            let archive = try RARArchive(volumes: RARFileVolumes(first: source))
-            guard archive.members.contains(where: { $0.isFile && $0.encryption != nil }) else { return (archive, false) }
-        } catch RARError.passwordRequired {
+            let archive = try OwnArchives.open(at: source)
+            guard archive.hasEncryptedFile else { return (archive, false) }
+        } catch let error as any OwnArchiveError where error.refusal == .passwordRequired {
             // Its headers are encrypted: nothing is known until a password opens them.
         }
-        guard let questions else { throw RARError.passwordRequired }
+        guard let questions else { throw OwnArchives.passwordRequired(forFileAt: source) }
         let archive = try unlock(source, questions: questions, typed: &typed) { password in
             try RARStandIn.withEachForm(of: password) { form in
-                let archive = try RARArchive(volumes: RARFileVolumes(first: source), password: form)
-                try prove(form, opens: archive)
+                let archive = try OwnArchives.open(at: source, password: form)
+                try archive.provePassword()
                 return archive
             }
         }
         return (archive, true)
     }
 
-    /// Proves that the password `archive` was opened with fits, by unpacking
-    /// its smallest encrypted file, whose bytes go nowhere: RAR 5 says so by
-    /// a check value before the first byte, RAR 3 and 4 only by a file's
-    /// checksum (`RARError.wrongPasswordOrDamaged`). An archive whose
-    /// headers the password opened, with no encrypted file, is proven.
-    /// - Throws: what `RARArchive.unpack` throws.
-    private static func prove(_ password: String, opens archive: RARArchive) throws {
-        let encrypted = archive.members.indices.filter { archive.members[$0].isFile && archive.members[$0].encryption != nil }
-        guard let smallest = encrypted.min(by: { (archive.members[$0].unpackedSize ?? .max) < (archive.members[$1].unpackedSize ?? .max) })
-        else { return }
-        try archive.unpack(memberAt: smallest) { _ in }
-    }
-
     /// How the large RAR archive `archive`, named `name`, is imported: as
     /// the person answers, or, with no one to ask, as its contents suggest.
     /// - Throws: `CollectionImportDeclined` when the person cancels.
     private static func handling(
-        of archive: RARArchive, named name: String, questions: (any CollectionQuestions)?
+        of archive: any OwnArchive, named name: String, questions: (any CollectionQuestions)?
     ) throws -> LargeCollectionHandling {
-        let paths = archive.members.lazy.filter(\.isFile).map(\.name)
-        let suggested: LargeCollectionHandling = LibraryViewModel.holdsOnlyTracks(paths) ? .oneAudiobook : .separateBooks
+        let suggested: LargeCollectionHandling = LibraryViewModel.holdsOnlyTracks(archive.filePaths) ? .oneAudiobook : .separateBooks
         guard let questions else { return suggested }
         guard let chosen = questions.handling(
-            ofLargeCollection: name, unpackedSize: ArchiveInspection(of: archive).declaredSize, suggested: suggested)
+            ofLargeCollection: name, unpackedSize: archive.inspection.declaredSize, suggested: suggested)
         else { throw CollectionImportDeclined() }
         return chosen
     }
@@ -341,10 +329,11 @@ final class CollectionArchive {
     /// The words for `error` when it says the password does not fit, and
     /// nil for any other error, which no password can help.
     static func wrongPasswordWording(for error: any Error) -> String? {
-        switch error {
-        case ZipDecryptor.Failure.wrongPassword, RARError.wrongPassword, RARError.passwordRequired:
+        if case ZipDecryptor.Failure.wrongPassword = error { return ProtectionWording.wrongPassword }
+        switch (error as? any OwnArchiveError)?.refusal {
+        case .wrongPassword, .passwordRequired:
             return ProtectionWording.wrongPassword
-        case RARError.wrongPasswordOrDamaged:
+        case .wrongPasswordOrDamaged:
             return RARWording.wrongPasswordOrDamaged
         default:
             return nil

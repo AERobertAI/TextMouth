@@ -309,8 +309,13 @@ struct SevenZipStreamsInfo: Equatable {
             if count == 1 { substreams[index][0].checksum = folders[index].checksum }
         }
         if hasSizes { id = try cursor.number() }
+        var hasDigests = false
         while id != SevenZipProperty.end {
             if id == SevenZipProperty.crc {
+                // Read once: a header that repeats them would have every
+                // file looked over again for each few of its bytes.
+                guard !hasDigests else { throw SevenZipError.damaged(.header) }
+                hasDigests = true
                 // One digest for each file whose checksum is not known yet.
                 let unknown = substreams.indices.flatMap { folder in
                     substreams[folder].indices.filter { substreams[folder][$0].checksum == nil }.map { (folder, $0) }
@@ -407,6 +412,9 @@ struct SevenZipMember: Equatable {
     /// for a member with none.
     var folder: Int?
     var substream = 0
+    /// The bytes of the files before it in its folder, which are unpacked
+    /// on the way to it.
+    var offsetInFolder: Int64 = 0
     /// Whether its bytes are encrypted.
     var isEncrypted = false
 }
@@ -445,6 +453,8 @@ struct SevenZipListing {
         let count = try cursor.count(atMost: limits.members)
         var names: [String] = []
         var isEmptyStream = [Bool](repeating: false, count: count)
+        // How many members have no bytes, counted when they are marked.
+        var emptyCount = 0
         var isEmptyFile: [Bool] = []
         var isAnti: [Bool] = []
         var attributes = [UInt32?](repeating: nil, count: count)
@@ -454,10 +464,10 @@ struct SevenZipListing {
             let size = try cursor.number()
             guard size <= UInt64(cursor.remaining) else { throw SevenZipError.damaged(.header) }
             let end = cursor.index + Int(size)
-            let emptyCount = isEmptyStream.reduce(0) { $0 + ($1 ? 1 : 0) }
             switch id {
             case SevenZipProperty.emptyStream:
                 isEmptyStream = try cursor.bits(count)
+                emptyCount = isEmptyStream.reduce(0) { $0 + ($1 ? 1 : 0) }
             case SevenZipProperty.emptyFile:
                 isEmptyFile = try cursor.bits(emptyCount)
             case SevenZipProperty.anti:
@@ -483,6 +493,8 @@ struct SevenZipListing {
         }
         var nextPlace = 0
         var emptyIndex = 0
+        // The bytes of the folder in hand that its files so far hold.
+        var folderOffset: Int64 = 0
         for index in 0..<count {
             var member = SevenZipMember(name: names[index])
             if let attribute = attributes[index] {
@@ -502,8 +514,12 @@ struct SevenZipListing {
                 let place = places[nextPlace]
                 nextPlace += 1
                 let file = streams.substreams[place.folder][place.substream]
+                if place.substream == 0 { folderOffset = 0 }
                 member.folder = place.folder
                 member.substream = place.substream
+                member.offsetInFolder = folderOffset
+                // The sizes of one folder's files sum to its own size, which fits.
+                folderOffset += file.size
                 member.size = file.size
                 member.checksum = file.checksum
                 member.isEncrypted = streams.folders[place.folder].isEncrypted

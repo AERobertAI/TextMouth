@@ -70,7 +70,9 @@ enum RARWording {
 
 /// Stands a plain ZIP archive in for a RAR archive (FMT58), so every reader
 /// of a ZIP, a comic book archive's and a batch import's among them, reads a
-/// RAR archive with no code of its own.
+/// RAR archive with no code of its own. A 7z archive (FMT60) is stood in
+/// for in the same way: everything here is written against `OwnArchive`,
+/// and "RAR archive" below means either.
 ///
 /// The stand-in holds the RAR archive's files and folders stored, not
 /// compressed, each file checked against the RAR archive's own CRC32 or
@@ -111,11 +113,11 @@ enum RARStandIn {
     /// encrypted, or any of its files is. False for a file that is no RAR
     /// archive or cannot be read.
     static func isProtected(fileAt url: URL) -> Bool {
-        guard isRAR(fileAt: url) else { return false }
+        guard OwnArchives.kind(ofFileAt: url) != nil else { return false }
         do {
-            return try RARArchive(volumes: RARFileVolumes(first: url)).members.contains { $0.isFile && $0.encryption != nil }
-        } catch RARError.passwordRequired {
-            return true
+            return try OwnArchives.open(at: url).hasEncryptedFile
+        } catch let error as any OwnArchiveError {
+            return error.refusal == .passwordRequired
         } catch {
             return false
         }
@@ -125,16 +127,20 @@ enum RARStandIn {
 
     /// The stand-in of the protected RAR archive at `url`, made in memory
     /// with `password`, as it was typed and then in each Unicode form.
-    /// - Throws: `RARError`: `wrongPassword` or `wrongPasswordOrDamaged`
-    ///   when no form of the password opens it, `tooLarge` past what a
-    ///   protected archive may hold in memory (`ZipDecryptor.largestArchive`).
+    /// - Throws: the archive's own error (`OwnArchiveError`): a wrong
+    ///   password when no form of the password opens it, too large past what
+    ///   a protected archive may hold in memory (`ZipDecryptor.largestArchive`).
     static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
         try withEachForm(of: password) { form in
-            let archive = try RARArchive(volumes: RARFileVolumes(first: url), password: form)
-            var output = MemoryArchiveOutput()
-            try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
-            return output.data
+            try plainArchive(of: OwnArchives.open(at: url, password: form))
         }
+    }
+
+    /// The stand-in of `archive`, opened with its password, made in memory.
+    private static func plainArchive<Source: OwnArchive>(of archive: Source) throws -> Data {
+        var output = MemoryArchiveOutput()
+        try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
+        return output.data
     }
 
     /// What `body` makes with `password` as it was typed, and then with each
@@ -148,11 +154,12 @@ enum RARStandIn {
         for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
             forms.append(form)
         }
-        var refusal = RARError.wrongPassword
+        var refusal: any Error = RARError.wrongPassword
         for form in forms {
             do {
                 return try body(form)
-            } catch let error as RARError where error == .wrongPassword || error == .wrongPasswordOrDamaged {
+            } catch let error as any OwnArchiveError
+                where error.refusal == .wrongPassword || error.refusal == .wrongPasswordOrDamaged {
                 refusal = error
             }
         }
@@ -164,7 +171,7 @@ enum RARStandIn {
     /// (`largestArchive`, or `limit` in a test). A RAR archive that does not
     /// fit is extracted straight to disk instead (FR66,
     /// `ArchiveExtractor.extract(rar:into:budget:isCancelled:progress:)`).
-    static func fits(_ archive: RARArchive, limit: Int64 = largestArchive) -> Bool {
+    static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
         guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
         for member in archive.members {
@@ -290,14 +297,14 @@ enum RARStandIn {
     /// - Throws: `RARError`; `ArchiveBudgetError` past a limit;
     ///   `ImportCancelled` when `isCancelled` says to stop.
     static func writeStandIn(ofFileAt url: URL, to file: URL, isCancelled: ImportCancellationCheck = { false }) throws {
-        try writeStandIn(of: RARArchive(volumes: RARFileVolumes(first: url)), passwordGiven: false, to: file, isCancelled: isCancelled)
+        try writeStandIn(of: OwnArchives.open(at: url), passwordGiven: false, to: file, isCancelled: isCancelled)
     }
 
     /// Writes the stand-in of `archive`, opened with a password when
     /// `passwordGiven` (FR65), to a new file at `file`, within the limits
     /// a batch import keeps, as `writeStandIn(ofFileAt:to:isCancelled:)` does.
-    static func writeStandIn(
-        of archive: RARArchive, passwordGiven: Bool, to file: URL, isCancelled: ImportCancellationCheck = { false }
+    static func writeStandIn<Source: OwnArchive>(
+        of archive: Source, passwordGiven: Bool, to file: URL, isCancelled: ImportCancellationCheck = { false }
     ) throws {
         try ArchiveBudget().admit(ArchiveInspection(of: archive), extractingInto: file.deletingLastPathComponent())
         var output = try FileArchiveOutput(creatingFileAt: file)
@@ -328,18 +335,18 @@ enum RARStandIn {
     ///   - limit: the most bytes the stand-in may hold.
     ///   - passwordGiven: whether a password was given, which a file that
     ///     does not open then judges.
-    private static func write<Target: ArchiveOutput>(
-        _ archive: RARArchive, to output: inout Target, limit: Int64, passwordGiven: Bool,
+    private static func write<Source: OwnArchive, Target: ArchiveOutput>(
+        _ archive: Source, to output: inout Target, limit: Int64, passwordGiven: Bool,
         isCancelled: ImportCancellationCheck = { false }
     ) throws {
-        guard archive.members.count <= largestEntryCount else { throw RARError.tooLarge(.count) }
+        guard archive.members.count <= largestEntryCount else { throw Source.Failure.tooManyMembers }
         var entries: [Entry] = []
         // Whether an encrypted file has unpacked soundly, which proves the password.
         var passwordIsProven = archive.headersAreEncrypted
         for (index, member) in archive.members.enumerated() where !member.isLink {
             if isCancelled() { throw ImportCancelled() }
             let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
-            guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw RARError.damaged(.fileHeader) }
+            guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw Source.Failure.unusableName }
             let start = output.count
             try output.append(localHeader(name: name)[...])
             var checksum: UInt32 = 0
@@ -349,25 +356,26 @@ enum RARStandIn {
                     var crc = RARCRC32()
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
-                        guard output.count + Int64(piece.count) <= limit else { throw RARError.tooLarge(.member) }
+                        guard output.count + Int64(piece.count) <= limit else { throw Source.Failure.memberTooLarge }
                         try output.append(piece)
                         crc.update(piece)
                     }
                     checksum = crc.value
                     size = output.count - start - Int64(localHeaderSize + name.count)
-                    if member.encryption != nil { passwordIsProven = true }
-                } catch let error as RARError where isOneFilesFailure(error, passwordIsProven: passwordIsProven || member.encryption == nil) {
+                    if member.isEncrypted { passwordIsProven = true }
+                } catch let error as Source.Failure
+                    where isOneFilesFailure(error.refusal, passwordIsProven: passwordIsProven || !member.isEncrypted) {
                     // Nothing of a file that failed is kept: its entry holds
                     // no bytes, and a checksum that says so.
                     try output.truncate(to: start + Int64(localHeaderSize + name.count))
                     checksum = failedEntryChecksum
                 }
             }
-            guard start <= limit, size <= limit else { throw RARError.tooLarge(.member) }
+            guard start <= limit, size <= limit else { throw Source.Failure.memberTooLarge }
             try output.append(dataDescriptor(checksum: checksum, size: UInt32(size))[...])
             entries.append(Entry(name: name, checksum: checksum, size: UInt32(size), offset: UInt32(start)))
         }
-        guard output.count <= limit else { throw RARError.tooLarge(.member) }
+        guard output.count <= limit else { throw Source.Failure.memberTooLarge }
         try output.append(centralDirectory(of: entries, at: UInt32(output.count))[...])
     }
 
@@ -377,9 +385,9 @@ enum RARStandIn {
     /// the limits refuse the whole archive. While no file has proven the
     /// password, a file that cannot say whether its password or its data is
     /// at fault refuses the archive too, in those words.
-    private static func isOneFilesFailure(_ error: RARError, passwordIsProven: Bool) -> Bool {
-        switch error {
-        case .checksumMismatch, .damaged, .truncated: return true
+    private static func isOneFilesFailure(_ refusal: OwnArchiveRefusal, passwordIsProven: Bool) -> Bool {
+        switch refusal {
+        case .damaged: return true
         case .wrongPasswordOrDamaged: return passwordIsProven
         default: return false
         }

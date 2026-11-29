@@ -313,8 +313,10 @@ final class SevenZipFolderReader {
             return SevenZipPackStream(volume: volume, offset: packedOffsets[index], size: packedSizes[index])
         }
 
-        /// The stage that is the output of the coder at `index`. Each coder
-        /// is chained once, so a ring of bindings is refused.
+        /// The stage that is the output of the coder at `index`. The header
+        /// reader binds each output once, so no folder it read chains a
+        /// coder twice; the check keeps a folder made any other way from
+        /// chaining without end.
         func output(ofCoder index: Int) throws -> any SevenZipStream {
             guard !isChained[index] else { throw SevenZipError.damaged(.folder) }
             isChained[index] = true
