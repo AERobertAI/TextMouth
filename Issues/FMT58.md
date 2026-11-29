@@ -30,3 +30,7 @@ User, Nov 28: wait on RAR for now; when it starts, port rardecode to Swift as pl
 ### 2026-11-29, orchestrator, 1 line
 
 User, Nov 29 (question 43): yes, ship UnRAR's licence paragraph rather than drop RAR if a source derives from UnRAR, with a lawyer's read before 0.7.0.
+
+### 2026-11-29, orchestrator, 1 line
+
+User, Nov 29: start the Swift port today (read, decompress, passwords), lean, clean, and safe. Fable agents rarcore (formats/rar: container, crypto, BLAKE2sp, RAR 5, import and password flow) and rarlegacy (formats/rar-legacy: PPMd, RAR 3 VM and filters, RAR 2.9/2.x/1.5 LZ) build it; Opus and Sonnet agents then wait on GitHub, test, and fix.
