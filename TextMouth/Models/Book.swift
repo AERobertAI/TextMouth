@@ -277,10 +277,6 @@ enum BookFormat: String, Codable, CaseIterable {
     /// know their encodings, so a recorded text encoding means nothing to them.
     var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html }
 
-    /// Whether this format exposes format-specific fields in the rich metadata editor.
-    /// Other document formats only support the shared title and author fields.
-    var usesRichMetadataEditor: Bool { self == .epub || isAudio }
-
     /// The format a book imported from `url` has: from its extension, or
     /// for a DAISY book kept as loose files, from its navigation file's
     /// name or its folder's contents (TODO I02).

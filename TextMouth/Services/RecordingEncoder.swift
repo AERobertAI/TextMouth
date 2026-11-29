@@ -128,13 +128,18 @@ enum RecordingEncoder {
         }
         writer.startSession(atSourceTime: .zero)
         while let buffer = output.copyNextSampleBuffer() {
-            while !input.isReadyForMoreMediaData {
-                try await Task.sleep(for: .milliseconds(1))
-            }
-            guard input.append(buffer) else {
+            do {
+                // The editor's shared append waits for the writer and stops
+                // as soon as it fails (a full disk), where a bare wait for
+                // `isReadyForMoreMediaData` polled forever (B33).
+                try await AudioEditRenderer.append(buffer, to: input, of: writer)
+            } catch {
                 reader.cancelReading()
                 writer.cancelWriting()
-                throw RecordingEncodingError.encodingFailed(writer.error.map(describe) ?? "a sample was refused") // l10n: no (debug log text)
+                if case AudioEditError.renderFailed(let reason) = error {
+                    throw RecordingEncodingError.encodingFailed(reason)
+                }
+                throw error
             }
         }
         guard reader.status == .completed else {

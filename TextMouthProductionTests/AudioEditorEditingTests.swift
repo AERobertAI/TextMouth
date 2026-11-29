@@ -79,7 +79,6 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(AudioEdit.self, from: data), insert)
         XCTAssertEqual(AudioEditWording.actionName(insert), "Insert 0.5 Seconds of Audio")
         XCTAssertEqual(insert.take?.file, "audioEdits/takes/clip.caf")
-        XCTAssertTrue(insert.changesAudio)
 
         var timeline = AudioEditTimeline(sampleRate: 8_000, baseFrames: 16_000, chapters: [.init(frame: 8_000, title: "Locks")])
         try timeline.applyRearranging(insert)

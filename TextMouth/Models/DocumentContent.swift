@@ -137,10 +137,6 @@ struct DocumentContent {
         return text[lower..<upper].contains { !$0.isWhitespace }
     }
 
-    var allText: String {
-        chapters.map { $0.text }.joined(separator: "\n\n")
-    }
-
     var totalWordCount: Int {
         contentIndex.totalWordCount
     }

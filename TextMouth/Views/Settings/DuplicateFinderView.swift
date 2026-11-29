@@ -204,6 +204,48 @@ enum DuplicateRemoval {
     }
 }
 
+/// The ISBNs the Duplicate Finder matches by, read from each EPUB's
+/// bookInfo.json and kept while the sheet stays open. Before each scan by
+/// ISBN it is brought up to date (B36): an EPUB added since, or whose row
+/// changed since its read (an edit of its metadata), is read again, and a
+/// book that is gone is dropped, so a scan never matches stale ISBNs and an
+/// unchanged library reads nothing.
+struct DuplicateISBNCache {
+    /// What one read found: the book's row as it was then, by which a
+    /// change is told, and its ISBN, nil when it has none.
+    private struct Entry {
+        let book: Book
+        let isbn: String?
+    }
+
+    /// The reads so far, by book.
+    private var entries: [UUID: Entry] = [:]
+
+    /// The ISBN of each book that has one, as the engine matches them.
+    var isbns: [UUID: String] {
+        entries.compactMapValues(\.isbn)
+    }
+
+    /// The EPUBs of `books` whose ISBN must be read: those never read, and
+    /// those whose row changed since. Only an EPUB with a package has one.
+    func booksToRead(in books: [Book]) -> [Book] {
+        books.filter { book in
+            book.format == .epub && !book.tmbDirectoryName.isEmpty && entries[book.id]?.book != book
+        }
+    }
+
+    /// Keeps what `read` found (`isbns`, by book; a book read without one
+    /// is remembered as having none) and drops every book no longer among
+    /// `books`, the library the reads were chosen from.
+    mutating func update(keeping books: [Book], read: [Book], isbns: [UUID: String]) {
+        let present = Set(books.map(\.id))
+        entries = entries.filter { present.contains($0.key) }
+        for book in read {
+            entries[book.id] = Entry(book: book, isbn: isbns[book.id])
+        }
+    }
+}
+
 /// The Duplicate Finder's removal button, which says what it does: "Move 2
 /// Selected to Trash" or "Delete 2 Selected Permanently", spoken in full.
 struct DuplicateRemovalButton: View {
@@ -491,7 +533,7 @@ struct DuplicateFinderView: View {
     /// Whether the scan has been performed
     @State private var hasScanned = false
     /// ISBN cache: loaded on demand from bookInfo.json for EPUB books
-    @State private var isbnCache: [UUID: String] = [:]
+    @State private var isbnCache = DuplicateISBNCache()
     /// Whether ISBN loading is in progress
     @State private var isLoadingISBNs = false
     /// Whether removing asks first and where deleted files go, kept current
@@ -628,20 +670,29 @@ struct DuplicateFinderView: View {
 
     // MARK: - Scan Logic
 
-    /// Start a scan, loading ISBNs first if needed, and say what it found
+    /// Start a scan and say what it found. A scan by ISBN first brings the
+    /// ISBN cache up to date with the library: it reads the EPUBs added or
+    /// changed since the last scan, and only those (B36).
     private func performScan() {
-        if activeFilters.contains(.isbn) && isbnCache.isEmpty {
-            isLoadingISBNs = true
-            Task {
-                let cache = await loadISBNs(from: libraryViewModel.booksForDuplicateScan)
-                await MainActor.run {
-                    isbnCache = cache
-                    isLoadingISBNs = false
-                    runScan()
-                }
-            }
-        } else {
+        guard activeFilters.contains(.isbn) else {
             runScan()
+            return
+        }
+        let books = libraryViewModel.booksForDuplicateScan
+        let toRead = isbnCache.booksToRead(in: books)
+        guard !toRead.isEmpty else {
+            isbnCache.update(keeping: books, read: [], isbns: [:])
+            runScan()
+            return
+        }
+        isLoadingISBNs = true
+        Task {
+            let isbns = await loadISBNs(from: toRead)
+            await MainActor.run {
+                isbnCache.update(keeping: books, read: toRead, isbns: isbns)
+                isLoadingISBNs = false
+                runScan()
+            }
         }
     }
 
@@ -655,7 +706,7 @@ struct DuplicateFinderView: View {
         scanResults = DuplicateFinderEngine.findDuplicates(
             books: libraryViewModel.booksForDuplicateScan,
             filters: activeFilters,
-            isbnCache: isbnCache
+            isbnCache: isbnCache.isbns
         )
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
@@ -749,7 +800,7 @@ struct DuplicateFinderView: View {
                     activeFilters.insert(filter)
                 } else {
                     activeFilters.remove(filter)
-                    if filter == .isbn { isbnCache = [:] }
+                    if filter == .isbn { isbnCache = DuplicateISBNCache() }
                 }
                 hasScanned = false
                 scanResults = []
@@ -759,10 +810,11 @@ struct DuplicateFinderView: View {
         )
     }
 
-    /// Load ISBN values from bookInfo.json for all EPUB books
+    /// Load the ISBN values of `books`, EPUBs with a package
+    /// (`DuplicateISBNCache.booksToRead`), from their bookInfo.json
     private func loadISBNs(from books: [Book]) async -> [UUID: String] {
         await withTaskGroup(of: (UUID, String)?.self) { group in
-            for book in books where book.format == .epub && !book.tmbDirectoryName.isEmpty {
+            for book in books {
                 group.addTask {
                     let tmbDir = book.tmbDirectory
                     guard let info = try? BookInfo.load(from: tmbDir),

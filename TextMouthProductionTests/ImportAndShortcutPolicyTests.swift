@@ -281,7 +281,7 @@ final class ImportAndShortcutPolicyTests: XCTestCase {
     /// modifiers, reads back from its config.json text unchanged.
     func testEveryShortcutReadsBackFromItsConfigText() {
         var bindings = ShortcutAction.defaultBindings.values.flatMap { $0 }
-        for key in KeyBinding.namedKeys + ["k", "+", "-", "[", "é"] {
+        for key in KeyBinding.codeNamedKeys.map(\.key) + ["k", "+", "-", "[", "é"] {
             for modifiers in 0..<16 {
                 bindings.append(KeyBinding(
                     key: key,
