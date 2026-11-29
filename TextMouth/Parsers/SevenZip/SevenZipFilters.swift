@@ -74,7 +74,8 @@ struct SevenZipX86Filter: SevenZipFilter {
                 }
             }
             // The top byte is all ones or all zeros, by bit 24.
-            destination = destination & 0x00FF_FFFF | (destination & 0x0100_0000 != 0 ? 0xFF00_0000 : 0)
+            let topByte: UInt32 = destination & 0x0100_0000 != 0 ? 0xFF00_0000 : 0
+            destination = destination & 0x00FF_FFFF | topByte
             bytes.setRARWord32(destination, at: index + 1)
             index += 5
         }
@@ -133,8 +134,10 @@ struct SevenZipARM64Filter: SevenZipFilter {
             guard word & mask == 0 else { continue }
             var pages = (word & 0xFFFF_FFE0) | (word >> 26)
             pages &-= (pc >> 9) & ~7
-            var made = word & 0x1F | 0x9000_0000 | pages << 26
-            made |= 0x00FF_FFE0 & ((pages & ((flag << 1) - 1)) &- flag)
+            var made: UInt32 = word & 0x1F | 0x9000_0000
+            made |= pages << 26
+            let low: UInt32 = (pages & ((flag << 1) - 1)) &- flag
+            made |= low & 0x00FF_FFE0
             bytes.setRARWord32(made, at: index)
         }
         position &+= UInt32(truncatingIfNeeded: done)

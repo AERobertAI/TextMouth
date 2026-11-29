@@ -207,7 +207,10 @@ enum SevenZipBuilder {
             var bytes = number(UInt64(coders.count))
             for coder in coders {
                 let isComplex = coder.isComplex || coder.inputs != 1 || coder.outputs != 1
-                bytes.append(UInt8(coder.method.count) | (isComplex ? 0x10 : 0) | (coder.properties.isEmpty ? 0 : 0x20))
+                var flags = UInt8(coder.method.count)
+                if isComplex { flags |= 0x10 }
+                if !coder.properties.isEmpty { flags |= 0x20 }
+                bytes.append(flags)
                 bytes += coder.method
                 if isComplex {
                     bytes += number(UInt64(coder.inputs))
@@ -234,8 +237,12 @@ enum SevenZipBuilder {
 
     /// 7zAES's properties: the cost, the sizes of the salt and IV, and both.
     static func aesProperties(power: UInt8, salt: [UInt8], iv: [UInt8]) -> [UInt8] {
-        var bytes: [UInt8] = [power | (salt.isEmpty ? 0 : 0x80) | (iv.isEmpty ? 0 : 0x40)]
-        bytes.append(UInt8(max(salt.count - 1, 0)) << 4 | UInt8(max(iv.count - 1, 0)))
+        var first = power
+        if !salt.isEmpty { first |= 0x80 }
+        if !iv.isEmpty { first |= 0x40 }
+        let saltSize = UInt8(max(salt.count - 1, 0))
+        let ivSize = UInt8(max(iv.count - 1, 0))
+        var bytes: [UInt8] = [first, saltSize << 4 | ivSize]
         bytes += salt
         bytes += iv
         return bytes

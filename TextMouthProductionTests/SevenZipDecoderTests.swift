@@ -117,11 +117,14 @@ final class SevenZipDecoderTests: XCTestCase {
         // The first chunk must reset the dictionary.
         assertThrows(.damaged(.lzma2), try lzma2([storedChunk(data, reset: false)]))
         // Control bytes 3 to 0x7F mean nothing.
-        assertThrows(.damaged(.lzma2), try lzma2([[0x03, 0, 0, 0]]))
+        let unknownControl: [UInt8] = [0x03, 0, 0, 0]
+        assertThrows(.damaged(.lzma2), try lzma2([unknownControl]))
         // An LZMA chunk before any properties: 0x80 resets nothing.
-        assertThrows(.damaged(.lzma2), try lzma2([storedChunk(data, reset: true), [0x80, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0]]))
-        // Properties with lc + lp over 4 (byte 0x5D + 9 * 2 is lc 3, lp 2).
-        assertThrows(.damaged(.coderProperties), try lzma2([[0xE0, 0, 0, 0, 5, 0x5D + 18, 0, 0, 0, 0, 0, 0]]))
+        let nothingReset: [UInt8] = [0x80, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0]
+        assertThrows(.damaged(.lzma2), try lzma2([storedChunk(data, reset: true), nothingReset]))
+        // Properties with lc + lp over 4 (byte 0x6F is lc 3, lp 2, pb 2).
+        let wideLiterals: [UInt8] = [0xE0, 0, 0, 0, 5, 0x6F, 0, 0, 0, 0, 0, 0]
+        assertThrows(.damaged(.coderProperties), try lzma2([wideLiterals]))
         // A stream cut inside a chunk.
         assertThrows(.truncated, try sevenZipDrain(LZMA2Stream(
             source: SevenZipMemoryStream([1, 0, 9, 65, 66]), properties: [0], unpackedSize: 10, memoryLimit: 1 << 20)))
