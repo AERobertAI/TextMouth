@@ -227,7 +227,7 @@ struct RARHeaders4: RARHeaderReader {
                 switch unpackVersion {
                 case 15: member.compression = .packed(.v15)
                 case 20, 26: member.compression = .packed(.v20)
-                case 29, 36: member.compression = .packed(.v29)
+                case 29: member.compression = .packed(.v29)
                 default: member.compression = .unknown(unpackVersion)
                 }
             }

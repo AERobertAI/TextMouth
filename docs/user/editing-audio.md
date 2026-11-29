@@ -216,3 +216,57 @@ The presets are saved in the library in use: a preset saved while the library is
 
 The audio editor lists a book's tracks in its manifest's order, with its titles.
 A track saved under a new name, as an Ogg track saved as .m4a, is renamed in the manifest too, so it keeps its place, title, and group.
+
+## On the iPhone
+<!-- id: audio-editor-iphone; keys: iPhone audio editor, Edit Audio, Position, Step, VoiceOver rotors, magic tap, FR53; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift -->
+
+The iPhone has the Mac's editor, made for VoiceOver, with every command, name, and sentence the Mac's.
+What follows is how it differs.
+
+### Opening it
+<!-- id: audio-editor-iphone-opening; keys: Edit Audio…, track list, Start Over, closing the reader; src: TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Views/AudioEditor/AudioEditorOpening.swift -->
+
+Edit Audio… is among an audiobook's actions in the Library, for the books the Mac edits, and refuses the same ones with the same sentences.
+The editor covers the whole screen, and one is open at a time.
+A book of several tracks asks which to edit in a list numbered "1.", "2.", and so on, so two tracks of one name stay apart; an edit history that can't be read asks Start Over or Cancel in an alert.
+Whatever book is playing is paused, since the editor plays audio of its own, and the book's reader is closed first, VoiceOver saying "Closing the reader of" the book's title.
+The reader does not open again when the editor closes; VoiceOver's focus returns to the book's row in the Library.
+
+### The screen
+<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift -->
+
+VoiceOver's order is the title, "Edit Audio:" and the book's name, Close, Position, Step, Status, Last message, then the Mac's four groups of buttons under their headings, which the Headings rotor moves between.
+VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "At the start." or "At the end." when it can go no further.
+Pressing Position plays or pauses.
+Step is adjustable too, between 0.1 seconds, 1 second, which it starts on, and 10 seconds, the Mac's three skips; pressing it chooses the next step, and from the longest the shortest.
+Position's Actions rotor holds the commands used most while moving: Play/Pause, Mark In, Mark Out, Play Selection, Cut, Undo, and Add Marker, each named as its button is now, so Undo names the edit it would undo.
+Position has three rotors of its own, Chapters, Markers, and Pauses, each offered only while the audio has some; a flick down lands on the next and a flick up on the one before, saying where as the Mac's commands do, and VoiceOver's boundary sound means there is none that way.
+None is offered while a punch-in records.
+The buttons' hints say what each does, with no shortcuts, since the screen has none to name; an iPad's hardware keyboard has the Mac's shortcuts, working only while no sheet or question is over the screen.
+Nothing is announced while the audio plays.
+The drawn waveform is hidden from VoiceOver.
+
+### Cuts, silence, and punch-in
+<!-- id: audio-editor-iphone-editing; keys: Cut, Insert Silence, Punch In, count-in tone, microphone for punch-in, Mark In, Mark Out; src: TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Services/PhonePunchInCue.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift -->
+
+Selecting, cutting, pasting, inserting silence, undoing, and the sheets for a time, a marker's name, the lists of markers and pauses, and filters are the Mac's, as buttons; each sheet returns VoiceOver to Position as it closes.
+Punch In first pauses any book that has begun playing, then says what it will record and from which microphone, the one New Recording remembers or else iOS's own choice, waits for VoiceOver to finish speaking, and sounds a tone of the app's own, so neither the voice nor the tone is in the take.
+Play/Pause or the magic tap ends the take, keeping it.
+A call, Siri, or the microphone going away ends it too, keeping what was recorded in the audio, since the editor has no Resume.
+Capture that iOS stopped, as plugging in headphones does, is started again.
+
+### Saving, exporting, and closing
+<!-- id: audio-editor-iphone-saving; keys: Save, Export, folder picker, Lock Screen, continued processing, Discard, Save Discard Cancel, escape gesture; src: TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift -->
+
+Save works as the Mac's, and a save or an export goes on with the phone locked or TextMouth in the background, showing its progress on the Lock Screen as a book's export does.
+Export… asks for a folder in iOS's folder picker and writes a new file named for the book there, never over one that is there: "Harbour Survey 2.m4a" when "Harbour Survey.m4a" exists.
+Close, or VoiceOver's escape, the two-finger scrub, closes the editor.
+With edits not saved it asks Save, Discard, or Cancel, as the Mac's window does; while a change is under way or a punch-in records, it says so and stays.
+Edits are in the book's history as they are made, so leaving the app loses none.
+
+### Playing, calls, and the magic tap
+<!-- id: audio-editor-iphone-playing; keys: lock screen, background, interruption, magic tap, two-finger double tap; src: TextMouth/Phone/PhoneAudioEditorHub.swift -->
+
+The magic tap, the two-finger double tap, plays or pauses the editor, and never the book; under a sheet or a question it does nothing.
+Audio the editor plays stops where it is when TextMouth leaves the foreground or a call interrupts it, since the editor has no controls on the Lock Screen.
+A play the phone refuses, as during a call, ends at once with the cursor where it was.

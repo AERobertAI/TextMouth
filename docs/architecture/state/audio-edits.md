@@ -198,7 +198,7 @@ The editor window (FR04): one audio file of a book, open for editing.
   An editor still working or recording holds the quit, its window brought forward to say so.
   Otherwise each editor with edits not saved is asked about in turn, by its book's title, in an alert over every window, each answer carried out as closing carries it out (carryOut), the markers still waiting are written, and one request to quit again goes through.
   Audio Info gives the book an original policy of its own (AudioEditSession.setPolicyOverride(_:), through LibraryViewModel.setAudioOriginalPolicy(_:forBook:)).
-  On iOS, AudioEditorLauncher and AudioEditorWindowController are stand-ins of the same names (TextMouth/Platform/iOS/Views/AudioEditor/): no book can be edited, and no quit is held.
+  On iOS, the editor is one screen that PhoneAudioEditorHub opens and closes, and AudioEditorWindowController is a stand-in that holds no quit (see [Recording and the audio editor on the iPhone](../platforms-phone-recording-editing.md)).
 ### Keys, the Edit menu, and the sheets
 <!-- id: editor-keys-menu-sheets; keys: ShortcutScope, KeyClaims, undo manager, Edit menu, Apply Filter sheet, markers sheet, rename row; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/ViewModels/AudioEditorModel+Filters.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouthProductionTests/AudioEditorWindowTests.swift -->
 

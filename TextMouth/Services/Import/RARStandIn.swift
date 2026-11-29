@@ -1,0 +1,379 @@
+import Foundation
+import ZIPFoundation
+
+// MARK: - What a Listener Hears
+
+/// `RARError` in words (FMT58). Each kind of refusal has one sentence, none
+/// of which names the file: an import's failure does (`ImportFailure`).
+extension RARError: LocalizedError, LogDescribing {
+    var errorDescription: String? {
+        switch self {
+        case .notRAR, .damaged, .truncated, .checksumMismatch, .endOfInput:
+            return RARWording.damaged
+        case .passwordRequired, .wrongPassword:
+            return RARWording.passwordProtected
+        case .wrongPasswordOrDamaged:
+            return RARWording.wrongPasswordOrDamaged
+        case .unsupported:
+            return RARWording.unsupported
+        case .tooLarge:
+            return RARWording.tooLarge
+        case .missingVolume:
+            return RARWording.missingVolume
+        }
+    }
+
+    /// The error in English for the debug log, with the detail a sentence
+    /// leaves out; it holds no name from inside the archive.
+    var logDescription: String {
+        "RAR archive: \(self)" // l10n: no (debug log)
+    }
+}
+
+/// The sentences of a RAR archive's refusals.
+enum RARWording {
+    /// A RAR archive that does not hold together.
+    static var damaged: String {
+        // Translators: Why a RAR archive (or a comic in one) could not be opened: its file is damaged or cut short. RAR is a format's name.
+        InterfaceText.line("rar.damaged", "The RAR archive is damaged or incomplete.")
+    }
+    /// A RAR archive of many books that needs a password, which a batch
+    /// import cannot ask for.
+    static var passwordProtected: String {
+        // Translators: Why a RAR archive could not be imported: it is protected by a password.
+        InterfaceText.line("rar.passwordProtected", "The RAR archive is protected by a password.")
+    }
+    /// RAR 3 and 4 cannot tell a wrong password from damage.
+    static var wrongPasswordOrDamaged: String {
+        // Translators: Said and shown when a typed password does not open a RAR archive of a kind that cannot tell a wrong password from a damaged file.
+        InterfaceText.line("rar.wrongPasswordOrDamaged", "Wrong password, or the archive is damaged.")
+    }
+    /// A RAR archive packed in a way this reader does not read.
+    static var unsupported: String {
+        // Translators: Why a RAR archive could not be opened: it was packed in a way TextMouth does not read.
+        InterfaceText.line("rar.unsupported", "The RAR archive is packed in a way TextMouth can't read.")
+    }
+    /// A RAR archive past what TextMouth holds or unpacks.
+    static var tooLarge: String {
+        // Translators: Why a RAR archive could not be opened: it is larger than TextMouth can open.
+        InterfaceText.line("rar.tooLarge", "The RAR archive is too large for TextMouth to open.")
+    }
+    /// A multi-volume RAR archive with a part missing.
+    static var missingVolume: String {
+        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.
+        InterfaceText.line("rar.missingVolume", "The RAR archive has several parts. Keep them in one folder and import the first.")
+    }
+}
+
+// MARK: - A RAR Archive as a ZIP Archive
+
+/// Stands a plain ZIP archive in for a RAR archive (FMT58), so every reader
+/// of a ZIP, a comic book archive's and a batch import's among them, reads a
+/// RAR archive with no code of its own.
+///
+/// The stand-in holds the RAR archive's files and folders stored, not
+/// compressed, each file checked against the RAR archive's own CRC32 or
+/// BLAKE2sp record as it is written. A file that fails its check, or does
+/// not unpack, is written with no bytes and a checksum no empty file has, so
+/// each ZIP reader refuses it in its own words (a comic's page as damaged, a
+/// batch as an archive that cannot be read) and none of it is shown. Links
+/// are left out.
+///
+/// A RAR archive is read anew each time it is opened: its own file stays as
+/// it is in the library, so a protected one stays protected on disk, and its
+/// checksum stays the one the library knows it by. A protected archive's
+/// stand-in is made in memory, as a protected ZIP's plain archive is
+/// (`ZipDecryptor`); any other's is a temporary file with no name, which
+/// frees its space when the archive is closed.
+enum RARStandIn {
+
+    /// The most bytes a stand-in may hold: this writer makes no ZIP64.
+    static let largestArchive: Int64 = 0xFFFF_0000
+    /// The most entries a stand-in may hold, for the same reason.
+    static let largestEntryCount = 0xFFFF
+
+    // MARK: Asking About a File
+
+    /// Whether the file at `url` starts with a RAR signature. Only its first
+    /// bytes are read, so asking this of every archive a reader opens costs
+    /// nothing; a self-extracting RAR archive, whose signature lies behind a
+    /// program, answers false here and is found by `RARArchive.isRAR(fileAt:)`.
+    static func isRAR(fileAt url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let signature = RARArchive.signature
+        return ((try? handle.read(upToCount: signature.count)) ?? Data()).elementsEqual(signature)
+    }
+
+    /// Whether the RAR archive at `url` needs a password: its headers are
+    /// encrypted, or any of its files is. False for a file that is no RAR
+    /// archive or cannot be read.
+    static func isProtected(fileAt url: URL) -> Bool {
+        guard isRAR(fileAt: url) else { return false }
+        do {
+            return try RARArchive(volumes: RARFileVolumes(first: url)).members.contains { $0.isFile && $0.encryption != nil }
+        } catch RARError.passwordRequired {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: Making the Stand-In
+
+    /// The stand-in of the protected RAR archive at `url`, made in memory
+    /// with `password`, as it was typed and then in each Unicode form.
+    /// - Throws: `RARError`: `wrongPassword` or `wrongPasswordOrDamaged`
+    ///   when no form of the password opens it, `tooLarge` past what a
+    ///   protected archive may hold in memory (`ZipDecryptor.largestArchive`).
+    static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
+        let typed = password.text
+        var forms = [typed]
+        for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
+            forms.append(form)
+        }
+        var refusal = RARError.wrongPassword
+        for form in forms {
+            do {
+                let archive = try RARArchive(volumes: RARFileVolumes(first: url), password: form)
+                var output = MemoryOutput()
+                try write(archive, to: &output, limit: Int64(ZipDecryptor.largestArchive), passwordGiven: true)
+                return output.data
+            } catch let error as RARError where error == .wrongPassword || error == .wrongPasswordOrDamaged {
+                refusal = error
+            }
+        }
+        throw refusal
+    }
+
+    /// The stand-in of the RAR archive at `url`, opened for reading from a
+    /// temporary file that has no name once it is open.
+    /// - Throws: `RARError`, among them `passwordRequired` for a protected
+    ///   archive; the file system's error when the file cannot be written.
+    static func temporaryArchive(ofFileAt url: URL) throws -> Archive {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("rar-\(UUID().uuidString).zip")
+        // Removed on every exit: once the archive is open, it reads through
+        // its own descriptor, and the space is freed when it closes.
+        defer { try? FileManager.default.removeItem(at: file) }
+        try writeStandIn(ofFileAt: url, to: file)
+        return try Archive(url: file, accessMode: .read)
+    }
+
+    /// Writes the stand-in of the RAR archive at `url` to a new file at
+    /// `file`, within the limits a batch import keeps: its entries, the size
+    /// it unpacks to, and the space left on the disk (`ArchiveLimits`).
+    /// - Throws: `RARError`; `ArchiveBudgetError` past a limit;
+    ///   `ImportCancelled` when `isCancelled` says to stop.
+    static func writeStandIn(ofFileAt url: URL, to file: URL, isCancelled: ImportCancellationCheck = { false }) throws {
+        let archive = try RARArchive(volumes: RARFileVolumes(first: url))
+        let files = archive.members.filter(\.isFile)
+        let declared = files.reduce(Int64(0)) { ArchiveInspection.saturatingSum($0, $1.unpackedSize ?? 0) }
+        let holdsAudioOrArchives = files.contains { ArchiveInspection.holdsAudioOrArchive(atPath: $0.name) }
+        try ArchiveBudget().admit(
+            ArchiveInspection(entryCount: archive.members.count, declaredSize: declared, holdsAudioOrArchives: holdsAudioOrArchives),
+            extractingInto: file.deletingLastPathComponent())
+        guard FileManager.default.createFile(atPath: file.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path])
+        }
+        var output = FileOutput(handle: try FileHandle(forWritingTo: file))
+        defer { try? output.handle.close() }
+        try write(archive, to: &output, limit: largestArchive, passwordGiven: false, isCancelled: isCancelled)
+    }
+
+    /// The stand-in of a RAR archive that is imported as a batch of books:
+    /// one file, written once, in a scratch folder of its own, for the
+    /// archive checks and the extraction of a ZIP batch to read
+    /// (`LibraryViewModel.importZipAsync`), and removed when the import ends.
+    final class Batch {
+        /// The stand-in: a ZIP archive named as the RAR archive is.
+        let url: URL
+        /// The scratch folder that holds it, swept at launch if a crash leaves it.
+        private let directory: ArchiveExtractionDirectory
+
+        /// The stand-in of the archive at `source`, or nil when it is no
+        /// RAR archive (a ZIP archive, which is read as it is).
+        /// - Throws: what `writeStandIn(ofFileAt:to:isCancelled:)` throws.
+        init?(of source: URL, isCancelled: ImportCancellationCheck) throws {
+            let namedRAR = source.pathExtension.lowercased() == "rar"
+            guard RARStandIn.isRAR(fileAt: source) || (namedRAR && RARArchive.isRAR(fileAt: source)) else { return nil }
+            directory = try ArchiveExtractionDirectory.make()
+            url = directory.directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".zip")
+            do {
+                try RARStandIn.writeStandIn(ofFileAt: source, to: url, isCancelled: isCancelled)
+            } catch {
+                directory.remove()
+                throw error
+            }
+        }
+
+        /// Removes the stand-in and its folder.
+        func remove() {
+            directory.remove()
+        }
+    }
+
+    // MARK: Writing
+
+    /// Where a stand-in is written: memory, or a file.
+    private protocol Output {
+        /// How many bytes have been written.
+        var count: Int64 { get }
+        /// Appends `bytes`.
+        mutating func append(_ bytes: ArraySlice<UInt8>) throws
+        /// Drops everything after the first `count` bytes.
+        mutating func truncate(to count: Int64) throws
+    }
+
+    /// A stand-in held in memory.
+    private struct MemoryOutput: Output {
+        /// The bytes written.
+        var data = Data()
+        var count: Int64 { Int64(data.count) }
+        mutating func append(_ bytes: ArraySlice<UInt8>) { data.append(contentsOf: bytes) }
+        mutating func truncate(to count: Int64) { data.removeSubrange(Int(count)...) }
+    }
+
+    /// A stand-in written to a file.
+    private struct FileOutput: Output {
+        /// The file, open for writing.
+        let handle: FileHandle
+        var count: Int64 = 0
+        mutating func append(_ bytes: ArraySlice<UInt8>) throws {
+            try handle.write(contentsOf: Data(bytes))
+            count += Int64(bytes.count)
+        }
+        mutating func truncate(to count: Int64) throws {
+            try handle.truncate(atOffset: UInt64(count))
+            self.count = count
+        }
+    }
+
+    /// What the central directory records of one entry.
+    private struct Entry {
+        /// The entry's path, in UTF-8.
+        let name: [UInt8]
+        /// The CRC32 recorded for the entry's bytes.
+        let checksum: UInt32
+        /// The entry's size.
+        let size: UInt32
+        /// The offset of the entry's local header.
+        let offset: UInt32
+    }
+
+    /// The checksum recorded for a file that could not be unpacked: an empty
+    /// entry's real CRC32 is 0, so no reader takes the entry as sound.
+    static let failedEntryChecksum: UInt32 = 0xDEAD_DA7A
+
+    /// Writes `archive` as a stored ZIP archive to `output`.
+    /// - Parameters:
+    ///   - limit: the most bytes the stand-in may hold.
+    ///   - passwordGiven: whether a password was given, which a file that
+    ///     does not open then judges.
+    private static func write<Target: Output>(
+        _ archive: RARArchive, to output: inout Target, limit: Int64, passwordGiven: Bool,
+        isCancelled: ImportCancellationCheck = { false }
+    ) throws {
+        guard archive.members.count <= largestEntryCount else { throw RARError.tooLarge(.count) }
+        var entries: [Entry] = []
+        // Whether an encrypted file has unpacked soundly, which proves the password.
+        var passwordIsProven = archive.headersAreEncrypted
+        for (index, member) in archive.members.enumerated() where !member.isLink {
+            if isCancelled() { throw ImportCancelled() }
+            let name = Array((member.isDirectory && !member.name.hasSuffix("/") ? member.name + "/" : member.name).utf8)
+            guard !name.isEmpty, name.count <= ZipDecryptor.longestName else { throw RARError.damaged(.fileHeader) }
+            let start = output.count
+            try output.append(localHeader(name: name)[...])
+            var checksum: UInt32 = 0
+            var size: Int64 = 0
+            if member.isFile {
+                do {
+                    var crc = RARCRC32()
+                    try archive.unpack(memberAt: index, limit: limit) { piece in
+                        if isCancelled() { throw ImportCancelled() }
+                        guard output.count + Int64(piece.count) <= limit else { throw RARError.tooLarge(.member) }
+                        try output.append(piece)
+                        crc.update(piece)
+                    }
+                    checksum = crc.value
+                    size = output.count - start - Int64(localHeaderSize + name.count)
+                    if member.encryption != nil { passwordIsProven = true }
+                } catch let error as RARError where isOneFilesFailure(error, passwordIsProven: passwordIsProven || member.encryption == nil) {
+                    // Nothing of a file that failed is kept: its entry holds
+                    // no bytes, and a checksum that says so.
+                    try output.truncate(to: start + Int64(localHeaderSize + name.count))
+                    checksum = failedEntryChecksum
+                }
+            }
+            guard start <= limit, size <= limit else { throw RARError.tooLarge(.member) }
+            try output.append(dataDescriptor(checksum: checksum, size: UInt32(size))[...])
+            entries.append(Entry(name: name, checksum: checksum, size: UInt32(size), offset: UInt32(start)))
+        }
+        guard output.count <= limit else { throw RARError.tooLarge(.member) }
+        try output.append(centralDirectory(of: entries, at: UInt32(output.count))[...])
+    }
+
+    /// Whether `error` refuses one file and leaves the archive's others
+    /// readable: damage to that file's own data. A password that is missing
+    /// or wrong, a way of packing this reader does not read, and a size past
+    /// the limits refuse the whole archive. While no file has proven the
+    /// password, a file that cannot say whether its password or its data is
+    /// at fault refuses the archive too, in those words.
+    private static func isOneFilesFailure(_ error: RARError, passwordIsProven: Bool) -> Bool {
+        switch error {
+        case .checksumMismatch, .damaged, .truncated: return true
+        case .wrongPasswordOrDamaged: return passwordIsProven
+        default: return false
+        }
+    }
+
+    // MARK: ZIP Records
+
+    /// The size of a local header before its name.
+    private static let localHeaderSize = 30
+    /// The flags of every entry: sizes follow the data (bit 3), and the
+    /// name is UTF-8 (bit 11).
+    private static let flags: UInt16 = 0x0808
+    /// The date every entry carries, January 1, 1980: a stand-in keeps no times.
+    private static let date: UInt16 = 0x0021
+
+    /// `value` as little-endian bytes.
+    private static func bytes<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
+        (0..<(Value.bitWidth / 8)).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+    }
+
+    /// The local header of an entry named `name`, whose checksum and sizes
+    /// follow its data.
+    private static func localHeader(name: [UInt8]) -> [UInt8] {
+        var header = bytes(UInt32(0x0403_4B50)) + bytes(UInt16(20)) + bytes(flags)
+        // Stored, no time, the fixed date, and no checksum or sizes yet.
+        header += bytes(UInt16(0)) + bytes(UInt16(0)) + bytes(date)
+        header += bytes(UInt32(0)) + bytes(UInt32(0)) + bytes(UInt32(0))
+        header += bytes(UInt16(name.count)) + bytes(UInt16(0))
+        return header + name
+    }
+
+    /// The record after an entry's data: its checksum and its size, twice,
+    /// since stored bytes are as long packed as unpacked.
+    private static func dataDescriptor(checksum: UInt32, size: UInt32) -> [UInt8] {
+        bytes(UInt32(0x0807_4B50)) + bytes(checksum) + bytes(size) + bytes(size)
+    }
+
+    /// The central directory of `entries` and the record that ends the
+    /// archive, for a directory that starts at `offset`.
+    private static func centralDirectory(of entries: [Entry], at offset: UInt32) -> [UInt8] {
+        var directory: [UInt8] = []
+        for entry in entries {
+            directory += bytes(UInt32(0x0201_4B50)) + bytes(UInt16(20)) + bytes(UInt16(20)) + bytes(flags)
+            directory += bytes(UInt16(0)) + bytes(UInt16(0)) + bytes(date)
+            directory += bytes(entry.checksum) + bytes(entry.size) + bytes(entry.size)
+            directory += bytes(UInt16(entry.name.count))
+            // No extra field, no comment, disk 0, no attributes.
+            directory += [UInt8](repeating: 0, count: 2 + 2 + 2 + 2 + 4)
+            directory += bytes(entry.offset) + entry.name
+        }
+        var end = bytes(UInt32(0x0605_4B50)) + bytes(UInt16(0)) + bytes(UInt16(0))
+        end += bytes(UInt16(entries.count)) + bytes(UInt16(entries.count))
+        end += bytes(UInt32(directory.count)) + bytes(offset) + bytes(UInt16(0))
+        return directory + end
+    }
+}

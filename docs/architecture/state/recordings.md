@@ -16,7 +16,8 @@ A take being recorded (FR04).
   AudioInputPermission.ensureAccess() runs first, so a refusal records nothing.
 - How others observe it: the service publishes its state (idle, starting, recording, paused, stopping, finished with its take, or failed with why and the take, if any), the time recorded, pauses left out, and the levels, read every tenth of a second while a take is under way.
   The window shows them once a second.
-  A lost microphone, a disk with less than 512 MB free (minimumFreeDiskSpace), or a failed capture arrives as a RecordingCaptureEvent: the take ends, kept, and the window says why and saves it.
+  On the iPhone the recorder is an audio engine's with a 200 MB floor, and a call or a lost microphone pauses the take (see [Recording and the audio editor on the iPhone](../platforms-phone-recording-editing.md)).
+  On the Mac, a lost microphone, a disk with less than 512 MB free (minimumFreeDiskSpace), or a failed capture arrives as a RecordingCaptureEvent: the take ends, kept, and the window says why and saves it.
   RecordingWording words everything the window shows and speaks, its buttons' hints naming their keys in force (the keyboard shortcuts, in [Preferences: keyboard shortcuts](preferences-shortcuts.md)).
   A quit asks first: AppDelegate calls RecordingWindowController.holdQuit after the data-directory move and before the audio editors.
   While the window holds a take (recording, paused, starting, or unsaved), the quit is cancelled and the window, brought forward, asks its close question (CloseQuestion, CloseAnswer); carryOut does the answer (stopAndSave or discard) before TextMouth asks to quit again.

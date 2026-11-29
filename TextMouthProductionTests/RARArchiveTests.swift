@@ -256,6 +256,19 @@ final class RARArchiveTests: XCTestCase {
         }
     }
 
+    func testLaterVolumesChosenWithTheirFirstAreLeftToIt() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Books", isDirectory: true)
+        let names = ["a.part1.rar", "a.part2.rar", "a.part3.rar", "b.rar", "b.r00", "b.r01", "c.part2.rar", "d.r00", "e.epub"]
+        let kept = RARVolumeNames.droppingLaterVolumes(names.map { folder.appendingPathComponent($0) })
+        // A later volume stays only where its first volume was not chosen.
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["a.part1.rar", "b.rar", "c.part2.rar", "d.r00", "e.epub"])
+        // A first volume in another folder is no first volume of this one.
+        let elsewhere = URL(fileURLWithPath: "/Users/reader/Other/a.part1.rar")
+        let apart = RARVolumeNames.droppingLaterVolumes([elsewhere, folder.appendingPathComponent("a.part2.rar")])
+        XCTAssertEqual(apart.count, 2)
+        XCTAssertEqual(RARVolumeNames.droppingLaterVolumes([]), [])
+    }
+
     func testVolumesAreFoundBesideTheFirstByName() throws {
         let volumes = RARFileVolumes(first: try RARSamples.url("solid_multivol.part01.rar"))
         _ = try RARArchive(volumes: volumes)

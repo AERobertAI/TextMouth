@@ -2404,7 +2404,7 @@ enum FileImportService {
                 guard !packageFiles.isEmpty else { continue }
                 entries.skipDescendants()
                 found.books += packageFiles.count == 1 ? [url] : packageFiles
-            } else if url.pathExtension.lowercased() == "zip" {
+            } else if ArchiveInspection.archiveExtensions.contains(url.pathExtension.lowercased()) {
                 if DAISYParser.isDAISYZip(url: url) {
                     found.books.append(url)
                 } else {
@@ -2462,7 +2462,7 @@ enum FileImportService {
         guard let values = try? book.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
               values.isRegularFile == true,
               let size = values.fileSize, size > 0,
-              book.pathExtension.lowercased() != "zip",
+              !ArchiveInspection.archiveExtensions.contains(book.pathExtension.lowercased()),
               !BardBraillePackage.isPackageName(book.lastPathComponent),
               let format = BookFormat.detect(from: book), format != .audio, format != .daisy else { return nil }
         return Int64(size)
@@ -3348,6 +3348,11 @@ enum FileImportService {
         // one in Info.plist.
         types.append(contentsOf: [.png, .jpeg, .heic, .heif, .tiff])
         types.append(UTType(importedAs: "com.textmouth.cbz", conformingTo: .data))
+        // Comic book archives kept as RAR archives, and RAR archives of
+        // books (FMT58): macOS declares a type for neither, so the app
+        // imports both in Info.plist.
+        types.append(UTType(importedAs: "com.textmouth.cbr", conformingTo: .data))
+        types.append(UTType(importedAs: "com.rarlab.rar-archive", conformingTo: .data))
         // DAISY books (OPF files and .daisy extension)
         // Use custom UTIs matching Info.plist imported type declarations
         if let opf = UTType("com.textmouth.opf-package") {

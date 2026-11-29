@@ -64,9 +64,9 @@ final class RARArchive {
 
     /// The marker every RAR archive since 1.5 starts with; a seventh byte
     /// of 0 follows in RAR 1.5 to 4, and the bytes 1 and 0 in RAR 5.
-    private static let signature: [UInt8] = Array("Rar!".utf8) + [0x1A, 0x07]
+    static let signature: [UInt8] = Array("Rar!".utf8) + [0x1A, 0x07] // l10n: no (a file's signature)
     /// The marker of the format before RAR 1.5, which is not read.
-    private static let oldSignature: [UInt8] = Array("RE~^".utf8)
+    private static let oldSignature: [UInt8] = Array("RE~^".utf8) // l10n: no (a file's signature)
     /// How far into a file the signature is looked for, past a
     /// self-extracting program (rardecode's `maxSfxSize`).
     static let signatureSearchLimit = 0x10_0000
