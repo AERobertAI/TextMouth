@@ -73,6 +73,16 @@ enum RARLegacyLZTables {
         distance >= 0x40000 ? 2 : (distance >= 0x2000 ? 1 : 0)
     }
 
+    /// Whether a member that ends by its declared size (RAR 1.5 and 2.0,
+    /// which have no end marker) is wholly written, so its decoder may say
+    /// so with `endOfInput`. A last match that reached the window's end
+    /// leaves its rest to be written after the window wraps, and RAR 1.5
+    /// may owe zeros the same way; while the window is full, the decoder
+    /// returns instead, so the unpacker wraps it and asks again.
+    static func memberHasEnded(bytesLeft: Int64, window: RARWindow) -> Bool {
+        bytesLeft <= 0 && !window.isFull
+    }
+
     /// Reads the length that prefixes a filter's data (the same in LZ and
     /// PPMd blocks): the low three bits of `flags`, or the byte or two
     /// that `next` supplies when those bits say so.

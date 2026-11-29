@@ -273,7 +273,7 @@ final class RAR20Decoder: RARDecoder {
             bytesLeft -= written
             if blockEnded { isInBlock = false }
         }
-        if bytesLeft <= 0 { throw RARError.endOfInput }
+        if RARLegacyLZTables.memberHasEnded(bytesLeft: bytesLeft, window: window) { throw RARError.endOfInput }
     }
 
     /// Reads a block's two flag bits (sound or not, keep the old lengths

@@ -205,7 +205,7 @@ final class RAR15Decoder: RARDecoder {
             guard bitsLeft > 0 else { throw RARError.endOfInput }
             try step(&window)
         }
-        if bytesLeft <= 0 { throw RARError.endOfInput }
+        if RARLegacyLZTables.memberHasEnded(bytesLeft: bytesLeft, window: window) { throw RARError.endOfInput }
     }
 
     /// Puts every table and average back to its start (rars'
