@@ -2907,12 +2907,22 @@ enum FileImportService {
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.
+    static func importDAISYAudioZipWithReport(
+        from zipURL: URL,
+        toFolder folderPath: String = "",
+        observer: ImportStepObserver? = nil
+    ) throws -> ImportedBook {
+        try importDAISYAudioZipWithReport(from: zipURL, standingInFor: nil, toFolder: folderPath, observer: observer)
+    }
+
+    /// Imports the DAISY archive at `zipURL` as
+    /// `importDAISYAudioZipWithReport(from:toFolder:observer:)` does.
     /// - Parameter original: the file the reader chose, when the file given is a
     ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importDAISYAudioZipWithReport(
         from zipURL: URL,
-        standingInFor original: URL? = nil,
+        standingInFor original: URL?,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
