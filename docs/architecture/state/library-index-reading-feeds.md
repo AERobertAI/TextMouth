@@ -202,7 +202,7 @@ FeedReconciler.kept keeps every played item and every item whose row is kept (ke
 
 How others observe it: the library's lists, counts, and passes leave feed items out, reading libraryBooks:
 - All Items,
-- Unopened (Library.unopenedBooks()),
+- Unopened (LibraryViewModel.booksForCategory(.unopened, folderPath:)),
 - folder trees and their counts,
 - the duplicate rules (the import's question, a ZIP import's existing files, the one-book-per-file rule, and Find Duplicate Books, through booksForDuplicateScan),
 - the metadata refresh,

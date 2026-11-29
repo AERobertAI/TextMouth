@@ -11,11 +11,6 @@ Repeated code that is known and left for now, each with the reason:
 More than a dozen messages still choose singular or plural inline, in FileImportService, LegacyBookMigration, PersistenceFailureCenter, LibraryViewModel+BookOperations, and AudioBookParser; they could use CountWording.
 A few sentences deliberately drop the number for one ("Remove Book?", "the book inside") and do not fit it.
 
-## Time remaining tally
-<!-- id: time-remaining-tally; keys: summary bar, time left, LibraryInfoRow, LiveReadingPositions, reading time sum, unused code; src: TextMouth/ViewModels/TimeRemainingTally.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Views/Library/LibrarySubviews.swift -->
-
-TimeRemainingTally (ViewModels/TimeRemainingTally.swift), which the Library's summary bar adds its list up with, repeats LibraryViewModel.totalTimeRemaining(books:wpm:) (ViewModels/LibraryViewModel+Migration.swift), which nothing calls at all, applying each book's live reading position first.
-
 ## PDF page readers
 <!-- id: pdf-page-readers; keys: PDFKit, readPage, embeddedLines, plainLines, formattedLines, paragraph joiner, font size; src: TextMouth/Parsers/PDFTextParser.swift -->
 
