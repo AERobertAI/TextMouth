@@ -52,13 +52,13 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 - RAR 5 holds a password check value, so a wrong password is `wrongPassword`; RAR 3 and 4 hold none, so a failed checksum is `wrongPasswordOrDamaged`.
 
 ## Limits
-<!-- id: rar-limits; keys: RARLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; status: incomplete; issues: FMT58; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Parsers/RAR/RARHeaders5.swift, TextMouth/Parsers/RAR/RAR5Decoder.swift -->
+<!-- id: rar-limits; keys: RARLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Parsers/RAR/RARHeaders5.swift, TextMouth/Parsers/RAR/RAR5Decoder.swift -->
 
 - `RARLimits.standard`: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
   A member that asks for a bigger window is `tooLarge(.dictionary)`.
   The window also bounds the packed bytes a decoder that reads its member whole may hold.
 - RAR 7 is RAR 5's format with a bigger dictionary: the container reads, and `RAR5Decoder` has RAR 7's distance symbols.
-  Incomplete: that codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
+  That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
 
 ## In the app: the stand-in
 <!-- id: rar-stand-in; keys: RARStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
