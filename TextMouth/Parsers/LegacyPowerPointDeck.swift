@@ -147,7 +147,13 @@ private struct LegacyPowerPointReader {
     func deck(of document: PPTRecord, checkCancellation: () throws -> Void) throws -> LegacyPowerPointDeck {
         let children = stream.records(in: document.dataRange)
         let slideEntries = entries(ofListWithInstance: Self.slidesInstance, in: children)
-        let notesEntries = entries(ofListWithInstance: Self.notesInstance, in: children)
+        // The notes pages by the identifier a slide names them by, made once
+        // (the first entry wins, as a search from the start would find it):
+        // a search of the list for every slide was quadratic.
+        let notesEntries = Dictionary(
+            entries(ofListWithInstance: Self.notesInstance, in: children).map { ($0.slideIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var deck = LegacyPowerPointDeck()
         // A slide's record is read once, however many entries name it, and
@@ -209,7 +215,7 @@ private struct LegacyPowerPointReader {
     /// shapes, and the notes of its notes page. `claims` holds the records
     /// already read: a notes page is one slide's, and is read once.
     private func read(
-        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [ListEntry], claims: inout PPTObjectClaims,
+        _ record: PPTRecord, listTexts: [PPTRawText], notesEntries: [Int: ListEntry], claims: inout PPTObjectClaims,
         into slide: inout LegacyPowerPointDeck.Slide
     ) {
         var shapes = PPTShapeReader(stream: stream, listTexts: listTexts)
@@ -235,9 +241,9 @@ private struct LegacyPowerPointReader {
     /// paragraphs of its notes texts. The page's picture of the slide and
     /// its page number are not notes.
     private func notes(
-        withIdentifier identifier: Int, in notesEntries: [ListEntry], claims: inout PPTObjectClaims
+        withIdentifier identifier: Int, in notesEntries: [Int: ListEntry], claims: inout PPTObjectClaims
     ) -> [LegacyPowerPointDeck.Paragraph] {
-        guard let entry = notesEntries.first(where: { $0.slideIdentifier == identifier }),
+        guard let entry = notesEntries[identifier],
               let offset = directory.offsets[entry.persistIdentifier],
               let record = stream.record(at: offset, ofType: PPTRecordType.notes), claims.claim(record) else { return [] }
         var shapes = PPTShapeReader(
