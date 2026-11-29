@@ -186,22 +186,31 @@ struct PictureDescriber: Sendable {
     /// asked to describe nothing), it gave no sentence, or its sentence
     /// fails the evidence check.
     ///
+    /// The sentence is asked for in the interface language, and only when
+    /// its words can be held to the facts there
+    /// (`PictureEvidenceCheck.checksWords(in:)`, English for now) and the
+    /// model writes that language. In any other language the model is
+    /// never asked: a sentence that cannot be checked could name what the
+    /// picture does not show, to a reader who cannot check it, and an
+    /// English sentence would stand among words of another language.
+    ///
     /// On a system whose model takes pictures, its caption of the picture
     /// itself is asked for first (`PictureSentenceWriter.caption`); every
     /// writer answers unavailable today, so the sentence from the facts
-    /// follows. The sentence is written in the interface language when the
-    /// model writes it, and in English otherwise.
+    /// follows.
     func sentence(for evidence: PictureEvidence, picture: BookPicture) async -> WrittenSentence? {
-        guard let sentenceWriter, sentenceWriter.unavailability == nil, !evidence.saysNothing else { return nil }
-        let written = sentenceWriter.writes(language: language) ? language : "en" // l10n: no (a language tag)
-        let request = PictureSentenceRequest(evidence: evidence, language: written, userInstructions: userInstructions)
+        guard let sentenceWriter, sentenceWriter.unavailability == nil, !evidence.saysNothing,
+              PictureEvidenceCheck.checksWords(in: language), sentenceWriter.writes(language: language) else {
+            return nil
+        }
+        let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
         let caption = await sentenceWriter.caption(ofPicture: picture.bytes, for: request)
-        if let sentence = checked(caption, against: evidence, language: written) {
-            return WrittenSentence(sentence: sentence, language: written, tier: .caption)
+        if let sentence = checked(caption, against: evidence, language: language) {
+            return WrittenSentence(sentence: sentence, language: language, tier: .caption)
         }
         let outcome = await sentenceWriter.sentence(for: request)
-        return checked(outcome, against: evidence, language: written).map {
-            WrittenSentence(sentence: $0, language: written, tier: .sentence)
+        return checked(outcome, against: evidence, language: language).map {
+            WrittenSentence(sentence: $0, language: language, tier: .sentence)
         }
     }
 

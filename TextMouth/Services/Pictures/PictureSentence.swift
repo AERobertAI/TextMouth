@@ -192,13 +192,16 @@ enum PicturePrompt {
 /// So a sentence that fails here is thrown away, and the picture is
 /// described by TextMouth's own template instead.
 ///
-/// Every sentence must be one short sentence, and every number in it must
-/// be among the facts. An English sentence is held further: each of its
-/// words must be a word of the facts or one of a short list of words that
-/// name nothing (`plainWords`). A sentence in another language cannot be
-/// checked word by word, since the classifier's labels are English and no
-/// translator is at hand; it passes on the first two rules alone, which is
-/// said in the handoff as a limit of this first version.
+/// Every sentence must be one short sentence, every number in it must be
+/// among the facts, and each of its words must be a word of the facts or
+/// one of a short list of words that name nothing (`plainWords`).
+///
+/// Only an English sentence can be held to that: the classifier's labels
+/// and the plain words are English, and no translator is at hand. A
+/// sentence in any other language could name anything unseen, so none
+/// stands (`Failure.uncheckedLanguage`), and the describer asks for none
+/// (`checksWords(in:)`): such a picture is described by the template, in
+/// the reader's language.
 enum PictureEvidenceCheck {
     /// Why a sentence was thrown away.
     enum Failure: Equatable, Sendable {
@@ -208,9 +211,10 @@ enum PictureEvidenceCheck {
         case tooLong
         /// It holds a number the facts do not.
         case unknownNumber(String)
-        /// It holds a word, in English, that neither the facts nor the
-        /// plain words hold.
+        /// It holds a word that neither the facts nor the plain words hold.
         case unknownWord(String)
+        /// It is in a language whose words cannot be held to the facts.
+        case uncheckedLanguage
     }
 
     /// The most Characters and words a sentence may have: generous beside
@@ -237,18 +241,25 @@ enum PictureEvidenceCheck {
         guard !words.isEmpty else { return .empty }
         guard sentence.count <= maximumLength, words.count <= maximumWords,
               !sentence.contains(where: \.isNewline) else { return .tooLong }
+        // A sentence whose words cannot be checked never stands: it could
+        // name anything the facts lack.
+        guard checksWords(in: language) else { return .uncheckedLanguage }
         let known = knownWords(of: evidence)
-        // A number is a claim in any language.
         for word in words where word.contains(where: \.isNumber) {
             guard known.contains(word) else { return .unknownNumber(word) }
         }
-        guard isEnglish(language) else { return nil }
         for word in words where !word.contains(where: \.isNumber) {
             guard word.count < shortestCheckedWord || plainWords.contains(word) || isKnown(word, among: known) else {
                 return .unknownWord(word)
             }
         }
         return nil
+    }
+
+    /// Whether a sentence in `language`, a BCP 47 tag, can be held to the
+    /// facts word by word: only an English one, for now.
+    static func checksWords(in language: String) -> Bool {
+        isEnglish(language)
     }
 
     /// Whether `language`, a BCP 47 tag, is English.

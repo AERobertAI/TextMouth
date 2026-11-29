@@ -179,15 +179,29 @@ final class PictureSentenceTests: XCTestCase {
         )
     }
 
-    /// A sentence in another language is held to its numbers and its
-    /// length; its words cannot be checked against English labels.
-    func testASentenceInAnotherLanguageIsHeldToItsNumbers() {
+    /// A sentence in a language whose words cannot be held to the facts
+    /// never stands, whatever it says: one that names a dog the facts
+    /// lack, and one that happens to name only the facts, alike.
+    func testASentenceInALanguageThatCannotBeCheckedNeverStands() {
         let evidence = PictureEvidence(kind: .figure, textLines: ["Ventas 2026"])
-
-        XCTAssertNil(PictureEvidenceCheck.failure(of: "Un gráfico titulado Ventas 2026.", against: evidence, language: "es"))
-        XCTAssertEqual(
-            PictureEvidenceCheck.failure(of: "Un gráfico con 4 barras.", against: evidence, language: "es"), .unknownNumber("4")
-        )
+        let sentences = [
+            "Un gráfico con un perro que corre.",
+            "Ein Diagramm mit einem roten Hund.",
+            "Un gráfico titulado Ventas 2026.",
+            "Un gráfico con 4 barras.",
+        ]
+        for sentence in sentences {
+            for language in ["es", "de", "ar", "zh-Hans"] {
+                XCTAssertEqual(
+                    PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language),
+                    .uncheckedLanguage, "\(language): \(sentence)"
+                )
+            }
+        }
+        XCTAssertEqual(PictureEvidenceCheck.failure(of: "", against: evidence, language: "es"), .empty)
+        XCTAssertTrue(PictureEvidenceCheck.checksWords(in: "en"))
+        XCTAssertTrue(PictureEvidenceCheck.checksWords(in: "en-AU"))
+        XCTAssertFalse(PictureEvidenceCheck.checksWords(in: "es"))
         XCTAssertTrue(PictureEvidenceCheck.isEnglish("en-GB"))
         XCTAssertTrue(PictureEvidenceCheck.isEnglish("EN"))
         XCTAssertFalse(PictureEvidenceCheck.isEnglish("es"))

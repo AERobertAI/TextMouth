@@ -174,13 +174,18 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
-    /// The sentence is asked for in the interface language when the model
-    /// writes it, and in English otherwise, which the description records.
-    func testTheSentencesLanguageFollowsWhatTheModelWrites() async throws {
+    /// The sentence is asked for in the interface language, and only
+    /// where its words can be held to the facts and the model writes the
+    /// language. Elsewhere the model is never asked, even when it writes
+    /// the language and its sentence names only the facts: the template
+    /// describes the picture, in the reader's language.
+    func testNoSentenceIsAskedForInALanguageThatCannotBeChecked() async throws {
         let picture = try picture(gray: 0.4)
-        let cases: [(interface: String, written: Set<String>, asked: String)] = [
-            ("es", ["en", "es"], "es"),
-            ("ar", ["en", "es"], "en"),
+        let cases: [(interface: String, written: Set<String>, asked: [String])] = [
+            ("en-GB", ["en", "en-GB"], ["en-GB"]),
+            ("en-GB", ["es"], []),
+            ("es", ["en", "es"], []),
+            ("ar", ["en", "es"], []),
         ]
         for (interface, written, asked) in cases {
             let writer = ScriptedSentenceWriter(languages: written, outcome: .sentence("Quarterly sales Q1."))
@@ -189,11 +194,13 @@ final class PictureDescriberTests: XCTestCase {
             )
 
             let described = try await value { try await describer.description(of: picture) }
-        let made = try XCTUnwrap(described)
+            let made = try XCTUnwrap(described)
 
-            XCTAssertEqual(writer.requests.map(\.language), [asked], interface)
-            XCTAssertEqual(made.language, asked, interface)
-            XCTAssertEqual(made.tier, .sentence, interface)
+            XCTAssertEqual(writer.requests.map(\.language), asked, "\(interface) \(written)")
+            XCTAssertEqual(writer.captionCount, asked.count, "\(interface) \(written)")
+            XCTAssertEqual(made.language, interface, "\(interface) \(written)")
+            XCTAssertEqual(made.tier, asked.isEmpty ? .facts : .sentence, "\(interface) \(written)")
+            XCTAssertEqual(made.engine, asked.isEmpty ? "Vision" : "Vision, FoundationModels", "\(interface) \(written)")
         }
     }
 
