@@ -130,7 +130,7 @@ final class LibraryViewLocationTests: XCTestCase {
     func testTheCategoriesListWhatTheyAlwaysListed() {
         let model = Self.model()
         XCTAssertEqual(model.booksForCategory(.allItems, folderPath: "Essays").map(\.title), model.library.libraryBooks.map(\.title))
-        XCTAssertEqual(model.booksForCategory(.unopened, folderPath: "").map(\.title), model.library.unopenedBooks().map(\.title))
+        XCTAssertEqual(model.booksForCategory(.unopened, folderPath: "").map(\.title), model.library.books.filter { !$0.isFeedItem && $0.isUnopened }.map(\.title))
         XCTAssertEqual(model.booksForCategory(.recent, folderPath: "").map(\.title), LibraryBookSorter.recent(model.library.books).map(\.title))
         XCTAssertEqual(model.booksForCategory(.folders, folderPath: "Essays").map(\.title), ["Atlas", "Bestiary"])
         XCTAssertNil(model.filterContext(for: LibraryLocation(category: .folders, folderPath: "")))

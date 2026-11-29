@@ -146,24 +146,6 @@ enum RemovalMode: Equatable, CaseIterable {
         }
     }
 
-    /// What happens to what this removal deletes, as the words after their
-    /// subject, agreeing with one thing or several (`plural`): "go to the
-    /// Trash, where you can recover them until the Trash is emptied", "is
-    /// deleted permanently and cannot be recovered", "stay in the TextMouth
-    /// library folder". English only: it is a piece of `ImportDecision`'s
-    /// English sentences until that area converts (FR34); Delete Feed… says
-    /// it of a feed's downloads in whole sentences of its own.
-    func outcomePhrase(plural: Bool) -> String {
-        switch self {
-        case .keepFiles:
-            return "\(plural ? "stay" : "stays") in the TextMouth library folder" // l10n: no (inside ImportDecision's English sentences until that area converts)
-        case .moveToTrash:
-            return "\(plural ? "go" : "goes") to the Trash, where you can recover \(plural ? "them" : "it") until the Trash is emptied" // l10n: no (inside ImportDecision's English sentences until that area converts)
-        case .deletePermanently:
-            return "\(plural ? "are" : "is") deleted permanently and cannot be recovered" // l10n: no (inside ImportDecision's English sentences until that area converts)
-        }
-    }
-
     /// The files clause for one book ("its files") or several ("their
     /// files"), a whole clause for each mode.
     func filesClause(plural: Bool) -> String {

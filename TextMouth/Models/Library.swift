@@ -1104,15 +1104,6 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         books.filter { !$0.isFeedItem && $0.folderPath == path }
     }
 
-    /// All books never opened, from the root and every folder: what the
-    /// Unopened category lists. A book is unopened while it has no
-    /// `lastOpened`, which is what `BookState.isNew` reads too. A feed's
-    /// items are left out (FR11): their feed's row stands for them, as the
-    /// user asked on October 7.
-    func unopenedBooks() -> [Book] {
-        books.filter { !$0.isFeedItem && $0.isUnopened }
-    }
-
     func subfolders(of parentPath: String) -> [BookFolder] {
         folders.filter { $0.parentPath == parentPath }.sortedStably { $0.name < $1.name }
     }

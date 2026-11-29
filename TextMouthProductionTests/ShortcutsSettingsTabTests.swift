@@ -115,7 +115,7 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         XCTAssertEqual(Set(names.map { $0.configName.lowercased() }).count, names.count, "a name config.json reads twice")
         let keyCodes = names.compactMap(\.keyCode)
         XCTAssertEqual(Set(keyCodes).count, keyCodes.count, "a key code named twice")
-        XCTAssertEqual(KeyBinding.namedKeys, ["space", "tab", "return", "delete", "escape", "leftArrow", "rightArrow", "upArrow", "downArrow"])
+        XCTAssertEqual(KeyBinding.codeNamedKeys.map(\.key), ["space", "tab", "return", "delete", "escape", "leftArrow", "rightArrow", "upArrow", "downArrow"])
     }
 
     /// A key of the private-use area that no name says is no shortcut: the
