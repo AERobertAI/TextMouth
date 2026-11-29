@@ -64,9 +64,14 @@ enum ZipDecryptor {
     /// the whole may pass what a book held in memory may
     /// (`largestFileArchive` in place of `largestArchive`), and each entry
     /// may hold as much as an audio track (`ArchiveEntryLimits.audio`).
-    /// - Throws: `Failure`; the file system's error when the file cannot be
-    ///   written. A file left by a failure is the caller's to remove.
-    static func writePlainArchive(ofFileAt url: URL, password: Secret, to file: URL) throws {
+    /// - Parameter isCancelled: asked before each entry, so an import's
+    ///   Cancel stops a copy of gigabytes between two entries.
+    /// - Throws: `Failure`; `ImportCancelled` once `isCancelled` says so; the
+    ///   file system's error when the file cannot be written. A file left by
+    ///   a failure is the caller's to remove.
+    static func writePlainArchive(
+        ofFileAt url: URL, password: Secret, to file: URL, isCancelled: ImportCancellationCheck = { false }
+    ) throws {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
         let entryLimit = ArchiveEntryLimits.current.audio
@@ -75,7 +80,7 @@ enum ZipDecryptor {
         try decrypt(
             archive: data, records: records, password: password,
             limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive),
-            into: &output)
+            into: &output, isCancelled: isCancelled)
     }
 
     /// Checks `password` against the protected archive at `url` without
@@ -158,15 +163,18 @@ enum ZipDecryptor {
     }
 
     /// Writes the plain archive made from `archive`, whose central directory
-    /// holds `records`, to `output`, an entry at a time, within `limits`.
+    /// holds `records`, to `output`, an entry at a time, within `limits`,
+    /// asking `isCancelled` before each entry.
     private static func decrypt<Output: ArchiveOutput>(
-        archive: Data, records: [ZipDirectoryRecord], password: Secret, limits: Admission, into output: inout Output
+        archive: Data, records: [ZipDirectoryRecord], password: Secret, limits: Admission, into output: inout Output,
+        isCancelled: ImportCancellationCheck = { false }
     ) throws {
         try admit(records, within: limits)
         // The password bytes that opened the first encrypted entry serve the rest.
         var chosen: [UInt8]?
         var writer = PlainZipWriter()
         for record in records {
+            if isCancelled() { throw ImportCancelled() }
             let stored = try storedBytes(of: record, in: archive)
             guard record.isEncrypted else {
                 try writer.append(PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored), to: &output)

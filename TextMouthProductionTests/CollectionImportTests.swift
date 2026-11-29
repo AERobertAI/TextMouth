@@ -1,4 +1,5 @@
 #if os(macOS)
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -192,6 +193,29 @@ final class CollectionImportTests: XCTestCase {
             XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
         }
         XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
+    func testCancelStopsAPlainCopyBetweenItsEntries() throws {
+        let zip = try protectedZip(twoBooks, named: "Stopped.zip")
+        // Cancel is pressed once the copy has begun: the check before it passes.
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let cancelledOnceBegun: ImportCancellationCheck = {
+            checks.withLock { count in
+                count += 1
+                return count > 1
+            }
+        }
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: cancelledOnceBegun)) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+        // The decryptor asks before each entry, the first included.
+        let file = folder.appendingPathComponent("stopped.zip")
+        XCTAssertThrowsError(
+            try ZipDecryptor.writePlainArchive(ofFileAt: zip, password: Secret(password), to: file, isCancelled: { true })
+        ) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
     }
 
     func testAProtectedZIPWithNoOneToAskIsRefusedInWordsAsBefore() throws {

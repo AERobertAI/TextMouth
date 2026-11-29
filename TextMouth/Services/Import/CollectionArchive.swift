@@ -123,9 +123,9 @@ final class CollectionArchive {
             made = try Self.inScratchFolder(standingInFor: source) { file in
                 // Held to the budget a stand-in is, before a byte of it is written.
                 try ArchiveBudget().admit(Self.inspection(ofZipAt: source), extractingInto: file.deletingLastPathComponent())
-                if isCancelled() { throw ImportCancelled() }
+                // Cancel is asked before each entry is written.
                 try Self.sayingWhy(of: source) {
-                    try ZipDecryptor.writePlainArchive(ofFileAt: source, password: password, to: file)
+                    try ZipDecryptor.writePlainArchive(ofFileAt: source, password: password, to: file, isCancelled: isCancelled)
                 }
             }
         }
