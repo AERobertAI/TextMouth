@@ -65,10 +65,12 @@ extension RecordingCaptureError: CustomStringConvertible {
 
 // MARK: - A Capture Backend
 
-/// Records the audio of one microphone into a file. The app's backend is
-/// AVFoundation's capture session (`CaptureSessionRecordingBackend`); tests
-/// use a fake that writes a file of generated sound, so the suite never
-/// needs a microphone or macOS's permission.
+/// Records the audio of one microphone into a file. The Mac's backend is
+/// AVFoundation's capture session (`CaptureSessionRecordingBackend`), and the
+/// iPhone's, which has no capture session for audio files, an audio engine's
+/// input (`AudioEngineRecordingBackend`); tests use a fake that writes a
+/// file of generated sound, so the suite never needs a microphone or the
+/// system's permission.
 ///
 /// Every method is asynchronous, and the app's backend does its work on a
 /// queue of its own, so nothing on the main thread waits on the device.
@@ -86,8 +88,12 @@ protocol RecordingCaptureBackend: Sendable {
     /// Stops writing audio into the file, keeping it open for `resume()`.
     func pause() async
 
-    /// Writes audio into the file again after `pause()`.
-    func resume() async
+    /// Writes audio into the file again after `pause()`. A backend whose
+    /// capture stopped meanwhile, as a phone call stops the iPhone's, starts
+    /// it again first.
+    /// - Throws: when capture cannot go on yet, as during a call; the take
+    ///   stays paused, with what it holds.
+    func resume() async throws
 
     /// Stops recording and returns once the file is complete, then lets go
     /// of the microphone. A recording that already ended on its own, as a
@@ -98,6 +104,38 @@ protocol RecordingCaptureBackend: Sendable {
 
     /// The capture now: how much it has recorded, and how loud.
     func snapshot() async -> RecordingCaptureSnapshot
+
+    /// Whether audio is reaching the take's file now: false while paused,
+    /// with no take, and once capture stopped on its own, as the iPhone's
+    /// audio engine stops when the system's media services are reset.
+    var isCapturing: Bool { get async }
+}
+
+// MARK: - What Every Backend Shares
+
+/// The format every backend records a take in, and how each names an error
+/// for the debug log.
+enum RecordingCaptureFormat {
+    /// The settings of a take: 16-bit little-endian integer samples,
+    /// interleaved, one channel, at `sampleRate`.
+    static func pcmSettings(sampleRate: Double) -> [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+    }
+
+    /// An error as the debug log names it: its domain and code, never its
+    /// description, which can hold a path.
+    static func describe(_ error: Error) -> String {
+        let nsError = error as NSError
+        return "\(nsError.domain) \(nsError.code)"
+    }
 }
 
 #if os(macOS)
@@ -198,9 +236,17 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         output.pauseRecording()
     }
 
-    func resume() async {
+    /// Never throws: a capture session that is paused keeps running.
+    func resume() async throws {
         guard let output, output.isRecordingPaused else { return }
         output.resumeRecording()
+    }
+
+    /// Whether the file output records and is not paused, in a session that
+    /// still runs.
+    var isCapturing: Bool {
+        guard let session, let output else { return false }
+        return session.isRunning && output.isRecording && !output.isRecordingPaused
     }
 
     func stop() async throws {
@@ -276,18 +322,9 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         delegate = nil
     }
 
-    /// The settings of a take: 16-bit little-endian integer samples,
-    /// interleaved, one channel, at `sampleRate`.
+    /// The settings of a take (`RecordingCaptureFormat.pcmSettings`).
     static func pcmSettings(sampleRate: Double) -> [String: Any] {
-        [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsNonInterleaved: false,
-        ]
+        RecordingCaptureFormat.pcmSettings(sampleRate: sampleRate)
     }
 
     /// The sample rate `device` captures at: 48 kHz for a Mac's own
@@ -297,11 +334,9 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         return rate > 0 ? rate : 48_000
     }
 
-    /// An error as the debug log names it: its domain and code, never its
-    /// description, which can hold a path.
+    /// An error as the debug log names it (`RecordingCaptureFormat.describe`).
     static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)"
+        RecordingCaptureFormat.describe(error)
     }
 }
 
@@ -505,52 +540,6 @@ final class FileRecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegat
             return .finished
         }
         return .failed("\(nsError.domain) \(nsError.code)")
-    }
-}
-#else
-
-// MARK: - iOS Stand-In
-
-// Phase 0 stand-in: the Mac's `CaptureSessionRecordingBackend` records through
-// an `AVCaptureSession` and `AVCaptureAudioFileOutput`, which iOS does not
-// have. On iOS this backend records nothing: `start` throws
-// `IOSUnavailable`, and the other members report an idle capture. Phase 1
-// replaces it with a backend built on `AVAudioEngine`.
-
-/// The iOS stand-in for the Mac's capture-session backend, so that shared code
-/// naming `CaptureSessionRecordingBackend` compiles. It never records.
-actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
-    /// A backend that records nothing.
-    init() {}
-
-    /// Always throws: recording is not available on iPhone yet.
-    func start(
-        deviceID: String,
-        writingTo url: URL,
-        events: @escaping @Sendable (RecordingCaptureEvent) -> Void
-    ) async throws {
-        throw IOSUnavailable.feature("Recording") // l10n: no (inside IOSUnavailable's English sentence until that area converts)
-    }
-
-    /// Nothing is recording, so there is nothing to pause.
-    func pause() async {}
-
-    /// Nothing is recording, so there is nothing to resume.
-    func resume() async {}
-
-    /// Nothing is recording, so there is nothing to finish.
-    func stop() async throws {}
-
-    /// An idle capture: nothing recorded and no levels.
-    func snapshot() async -> RecordingCaptureSnapshot {
-        RecordingCaptureSnapshot(recordedDuration: 0, levels: nil)
-    }
-
-    /// An error as the debug log names it: its domain and code, never its
-    /// description, which can hold a path. Shared code calls this by name.
-    static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)"
     }
 }
 #endif

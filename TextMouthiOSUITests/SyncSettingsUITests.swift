@@ -12,15 +12,13 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     /// The second.
     private static let join = "Join Sync Folder…"
 
-    /// Opens Settings from the library and scrolls to the Set Up Sync… button, which waits at the end of the screen.
+    /// Opens Settings from the library and scrolls until both of the section's buttons show, Set Up Sync… through Join Sync
+    /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
+    /// the second (train 1128-2138).
     private func openSettingsAtTheSyncSection() throws -> XCUIApplication {
         let app = try launch(sendingTheBook: false)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let button = app.buttons[Self.setUp]
-        for _ in 0..<20 where !(button.exists && button.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(button.exists && button.isHittable, "No \"\(Self.setUp)\" button in Settings:\n\(app.debugDescription)")
+        try scrollToTheRun(from: app.buttons[Self.setUp], through: app.buttons[Self.join], in: app)
         return app
     }
 
@@ -61,11 +59,14 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path])
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let setUp = app.buttons[Self.setUp]
-        for _ in 0..<20 where !(setUp.exists && setUp.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(setUp.exists && setUp.isHittable, "No \"\(Self.setUp)\" button in Settings:\n\(app.debugDescription)")
+        // Scrolled with the screen left still: a tap while the list still coasts from a swipe only stops the scroll, and
+        // Set Up Sync… is never pressed (train 1129-0333, where the section still said "Sync is off." after the tap).
+        try scrollToTheRun(from: setUp, through: app.buttons[Self.join], in: app)
         setUp.tap()
+        // Sync turning on takes Set Up Sync… away. A tap a slow simulator lost leaves it there, and is made once more.
+        if !setUp.waitForNonExistence(timeout: 10), setUp.exists, setUp.isHittable {
+            setUp.tap()
+        }
 
         // Sync is on: its two buttons are there, and the section no longer says it is off.
         let syncNow = app.buttons["Sync Now"]

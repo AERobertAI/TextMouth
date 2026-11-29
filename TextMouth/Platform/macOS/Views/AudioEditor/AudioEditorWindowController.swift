@@ -157,9 +157,9 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
 
     /// Carries out the answer to the close question, then closes the window
     /// unless the answer was Cancel or the save failed, which the window
-    /// says (`carryOut`).
+    /// says (`AudioEditorModel.carryOut(_:)`).
     private func answer(_ response: NSApplication.ModalResponse, closing window: NSWindow, model: AudioEditorModel) async {
-        if await carryOut(AudioEditorUnsavedEditsAnswer(response), for: model) {
+        if await model.carryOut(AudioEditorUnsavedEditsAnswer(response)) {
             window.close()
         }
     }
@@ -194,24 +194,6 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         alert.addButton(withTitle: AudioEditorWording.discardButton)
         alert.addButton(withTitle: AudioEditorWording.cancelButton)
         return alert
-    }
-
-    /// Carries out `answer` about `model`'s unsaved edits: Save saves them,
-    /// and Discard goes back to the audio as saved, saying so when the edits
-    /// stay. Returns whether what asked may go on: false for Cancel, and for
-    /// a save that failed, which the window says.
-    private func carryOut(_ answer: AudioEditorUnsavedEditsAnswer, for model: AudioEditorModel) async -> Bool {
-        switch answer {
-        case .save:
-            return await model.save()
-        case .discard:
-            if await !model.discardUnsavedEdits() {
-                model.announce(AudioEditorWording.discardKept)
-            }
-            return true
-        case .cancel:
-            return false
-        }
     }
 
     // MARK: Quitting
@@ -291,7 +273,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         for editor in open where editor.model.closeNeed == .unsavedEdits {
             Self.raise(editor.window)
             let answer = await askBeforeQuitting(editor.model, editor.window)
-            guard await carryOut(answer, for: editor.model) else { return false }
+            guard await editor.model.carryOut(answer) else { return false }
         }
         for editor in open {
             await editor.model.session.markersKept()
@@ -317,16 +299,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-/// An answer to the question about an editor's unsaved edits, asked as its
-/// window closes or as TextMouth quits (FR04).
-enum AudioEditorUnsavedEditsAnswer: Equatable, Sendable {
-    /// Save the edits into the book's file.
-    case save
-    /// Go back to the audio as saved; the edits stay for Redo.
-    case discard
-    /// Keep the window open, and TextMouth with it.
-    case cancel
-
+extension AudioEditorUnsavedEditsAnswer {
     /// The answer the question's alert gave as `response`: its buttons are
     /// Save, Discard, and Cancel, in that order, and anything else, as the
     /// alert ending without a button, is Cancel.

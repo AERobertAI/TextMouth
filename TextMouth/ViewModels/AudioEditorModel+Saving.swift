@@ -63,6 +63,17 @@ enum AudioEditorCloseNeed: Equatable {
     case unsavedEdits
 }
 
+/// An answer to the question about an editor's unsaved edits, asked as its
+/// window or screen closes, or as TextMouth quits (FR04).
+enum AudioEditorUnsavedEditsAnswer: Equatable, Sendable {
+    /// Save the edits into the book's file.
+    case save
+    /// Go back to the audio as saved; the edits stay for Redo.
+    case discard
+    /// Keep the editor open, and TextMouth with it.
+    case cancel
+}
+
 // MARK: - Saving and Closing (FR04)
 
 /// Save writes the edits into the book's file, in the format the book
@@ -388,5 +399,23 @@ extension AudioEditorModel {
         if punchIn != nil { return .recording }
         if isWorking { return .working }
         return session.hasUnsavedEdits ? .unsavedEdits : .nothing
+    }
+
+    /// Carries out `answer` about the unsaved edits: Save saves them, and
+    /// Discard goes back to the audio as saved, saying so when the edits
+    /// stay. Returns whether what asked may go on: false for Cancel, and for
+    /// a save that failed, which the editor says.
+    func carryOut(_ answer: AudioEditorUnsavedEditsAnswer) async -> Bool {
+        switch answer {
+        case .save:
+            return await save()
+        case .discard:
+            if await !discardUnsavedEdits() {
+                announce(AudioEditorWording.discardKept)
+            }
+            return true
+        case .cancel:
+            return false
+        }
     }
 }

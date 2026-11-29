@@ -75,6 +75,11 @@ extension View {
 /// Words in the small type of the Mac's captions, with the height they need (`phoneWholeWords`): the caption of a row, which
 /// VoiceOver and braille read where it stands when it is not a control's hint. A view of its own so a test hosts the real one.
 struct PhoneReadableCaption: View {
+    /// The accessibility identifier every caption carries, which VoiceOver never says: it tells the interface tests which
+    /// texts are drawn in the caption font, so that `TextMouthUITestCase.measuredTextReason` measures a caption's words in
+    /// that font and every other text in the body's, the larger. The UI tests spell the same words (`captionIdentifier`).
+    static let accessibilityIdentifier = "phoneCaption"
+
     /// The caption's words.
     let words: String
 
@@ -87,6 +92,7 @@ struct PhoneReadableCaption: View {
             .font(.caption)
             .phoneSecondaryText()
             .phoneWholeWords()
+            .accessibilityIdentifier(Self.accessibilityIdentifier)
     }
 }
 
