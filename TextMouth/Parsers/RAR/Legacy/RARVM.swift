@@ -217,17 +217,12 @@ struct RARVM {
 
     /// The little-endian word at `address`, wrapped into the memory.
     func word(at address: UInt32) -> UInt32 {
-        let index = Int(address & Self.addressMask)
-        return UInt32(memory[index]) | UInt32(memory[index + 1]) << 8
-            | UInt32(memory[index + 2]) << 16 | UInt32(memory[index + 3]) << 24
+        memory.rarWord32(at: Int(address & Self.addressMask))
     }
 
     /// Stores a little-endian word at `address`, wrapped into the memory.
     mutating func setWord(_ value: UInt32, at address: UInt32) {
-        let index = Int(address & Self.addressMask)
-        for byte in 0..<4 {
-            memory[index + byte] = UInt8(truncatingIfNeeded: value >> UInt32(8 * byte))
-        }
+        memory.setRARWord32(value, at: Int(address & Self.addressMask))
     }
 
     /// Copies `bytes` into the memory from index `start`, stopping at

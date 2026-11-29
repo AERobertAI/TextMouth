@@ -239,13 +239,9 @@ final class RAR3Filter {
 
     /// Undoes the Itanium transform: each branch's 20-bit target was stored
     /// as an absolute bundle number (rardecode's `itaniumFilterV3`).
+    /// The loop keeps every word it reads or writes at least four bytes
+    /// from the stretch's end.
     private static func itanium(_ bytes: inout [UInt8], position: Int64) {
-        /// The little-endian word at a byte index; the loop below keeps
-        /// every index at least four bytes from the end.
-        func word(at index: Int) -> UInt32 {
-            UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8
-                | UInt32(bytes[index + 2]) << 16 | UInt32(bytes[index + 3]) << 24
-        }
         var bundle = UInt32(truncatingIfNeeded: position) >> 4
         var start = 0
         // A bundle is 16 bytes; the last 21 bytes are left alone.
@@ -257,16 +253,13 @@ final class RAR3Filter {
                     let bit = slot * 41 + 18
                     // The opcode's four bits, 24 above the target, must be 5.
                     let opcodeIndex = start + (bit + 24) / 8
-                    guard (word(at: opcodeIndex) >> UInt32((bit + 24) & 7)) & 0xF == 5 else { continue }
+                    guard (bytes.rarWord32(at: opcodeIndex) >> UInt32((bit + 24) & 7)) & 0xF == 5 else { continue }
                     let index = start + bit / 8
                     let shift = UInt32(bit & 7)
                     let mask: UInt32 = 0xFFFFF << shift
-                    let old = word(at: index)
+                    let old = bytes.rarWord32(at: index)
                     let target = ((old >> shift) &- bundle) << shift
-                    let new = (old & ~mask) | (target & mask)
-                    for byte in 0..<4 {
-                        bytes[index + byte] = UInt8(truncatingIfNeeded: new >> UInt32(8 * byte))
-                    }
+                    bytes.setRARWord32((old & ~mask) | (target & mask), at: index)
                 }
             }
             bundle &+= 1
