@@ -116,7 +116,7 @@ final class SlideReadingBudget {
     /// where the reading starts, read on the caller's thread.
     init(limit: Int64 = DocumentByteLimit.current) {
         textLimit = limit
-        partsLimit = limit.multipliedReportingOverflow(by: 4).overflow ? Int64.max : limit * 4
+        partsLimit = DocumentByteLimit.scaled(limit, by: 4)
     }
 
     /// Notes `words` as read.

@@ -29,10 +29,7 @@ enum LegacyPowerPointSlides {
 
     /// The most bytes of a PowerPoint 97-2003 file that are read: 256 MB
     /// under the standard limit.
-    static var byteLimit: Int64 {
-        let product = DocumentByteLimit.current.multipliedReportingOverflow(by: byteLimitMultiple)
-        return product.overflow ? Int64.max : product.partialValue
-    }
+    static var byteLimit: Int64 { DocumentByteLimit.scaled(by: byteLimitMultiple) }
 
     /// The bytes of the PowerPoint 97-2003 file at `url`, held to `byteLimit`.
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
