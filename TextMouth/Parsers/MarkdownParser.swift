@@ -101,7 +101,20 @@ enum MarkdownDocParser {
             )
         }
 
-        return Chapter(title: docTitle, text: plainText, headings: headings, pages: pages)
+        // Pictures come from the same walk too. Each keeps its place in the
+        // trimmed text; one that the trimming left no words of is dropped.
+        let pictures: [PictureLine] = textExtractor.pictures.compactMap { picture in
+            let start = min(textLength, max(0, picture.start - trimmedPrefixLength))
+            let end = min(textLength, max(start, picture.end - trimmedPrefixLength))
+            guard end > start else { return nil }
+            return PictureLine(
+                characterOffset: start, length: end - start,
+                source: picture.marker?.readSource(ofText: picture.text) ?? .author,
+                digest: picture.marker?.digest
+            )
+        }
+
+        return Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
     }
 }
 
@@ -126,6 +139,12 @@ private struct PlainTextExtractor {
     /// The page markers met, in reading order, with the offset at which each
     /// stood in `result` (PG01). Read under the same rule as navigation headings.
     var pages: [(label: String, offset: Int)] = []
+    /// The pictures that read as words, in reading order: where each one's
+    /// alternative text stands in `result`, the text itself, and the marker
+    /// that follows it, if any (`MarkdownPictureMarker`). Every reader notes
+    /// the pictures; the markers are read under the same rule as navigation
+    /// headings, so elsewhere each picture's words are taken for the author's.
+    var pictures: [(start: Int, end: Int, text: String, marker: MarkdownPictureMarker?)] = []
     /// The length of the text so far in UTF-16 units, which every offset is in.
     private var utf16Length = 0
     /// Start of the heading being walked, if any. Caches written before format
@@ -234,12 +253,35 @@ private struct PlainTextExtractor {
             // words before them in its row (`cellBoundaryIsPending`).
             cellBoundaryIsPending = true
             descend(into: node)
+        case .image:
+            readImage(node)
         case .document, .blockQuote, .list, .listItem, .thematicBreak, .emphasis, .strong, .strikethrough, .link,
-             .image, .inlineAttributes, .other:
-            // A container is read as what it holds (an image as its
-            // alternative text), and a thematic break holds nothing.
+             .inlineAttributes, .other:
+            // A container is read as what it holds, and a thematic break
+            // holds nothing.
             descend(into: node)
         }
+    }
+
+    /// Reads an image as its alternative text, as every container is read as
+    /// what it holds, and notes where those words stand (`pictures`). An
+    /// image with no alternative text reads as nothing and is not noted.
+    private mutating func readImage(_ image: MarkdownNode) {
+        let startByte = bytes.count
+        let start = utf16Length
+        descend(into: image)
+        guard utf16Length > start else { return }
+        pictures.append((start, utf16Length, String(decoding: bytes[startByte...], as: UTF8.self), nil))
+    }
+
+    /// Gives `marker` to the picture whose words end exactly here: the
+    /// marker stands straight after its picture. A marker anywhere else (its
+    /// picture deleted in Edit Text, say) names no picture and is ignored.
+    private mutating func attach(_ marker: MarkdownPictureMarker) {
+        guard let last = pictures.indices.last, pictures[last].end == utf16Length, pictures[last].marker == nil else {
+            return
+        }
+        pictures[last].marker = marker
     }
 
     /// Visits each child of `node`, in order.
@@ -516,6 +558,10 @@ private struct PlainTextExtractor {
             navigationHeadings.append((annotation.level, annotation.text, utf16Length))
         case .page(let page):
             pages.append((page.label, utf16Length))
+        case .picture:
+            // A picture's marker stands after its picture, inside a line
+            // (`readInlineHTML`). One that begins a block follows no picture.
+            break
         }
     }
 
@@ -533,6 +579,8 @@ private struct PlainTextExtractor {
         } else if let marker = MarkdownPageMarker.decode(rawHTML) {
             // Likewise a page marker: its exact place, or the heading's start.
             pages.append((marker.label, currentHeadingOffset ?? utf16Length))
+        } else if let marker = MarkdownPictureMarker.decode(rawHTML) {
+            attach(marker)
         }
     }
 }
