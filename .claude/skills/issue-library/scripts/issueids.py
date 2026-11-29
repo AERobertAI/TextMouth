@@ -56,6 +56,8 @@ FAMILY_OF_KIND = {
     "tooling": "TL",
     "docs": "DOC",
     "question": "QN",
+    # Leaner, cleaner code: duplication folded, slow algorithms replaced, dead code removed (Nov 28, 2026).
+    "refactor": "R",
 }
 
 # A family name, for --family: capitals only.
