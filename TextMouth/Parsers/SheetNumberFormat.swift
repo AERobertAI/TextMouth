@@ -9,6 +9,13 @@ enum SheetNumberFormats {
     /// The format of a cell that names none.
     static let general = "General" // l10n: no (Excel's name of a number format, as files write it)
 
+    /// The code of format `id` in a workbook that defines the formats
+    /// `defined` (XLSX and legacy .xls alike): its own definition, else
+    /// Excel's built-in one.
+    static func code(_ id: Int, definedIn defined: [Int: String]) -> String {
+        defined[id] ?? builtInCode(id)
+    }
+
     /// The code of the built-in format `id`; `general` for an id that is not
     /// built in, which a workbook must define itself.
     ///
@@ -149,21 +156,31 @@ struct SheetNumberFormat: Equatable, Sendable {
 
     /// A test a section applies to a number: `[>=100]`.
     struct Condition: Equatable, Sendable {
-        /// The comparison: `<`, `<=`, `>`, `>=`, `=`, or `<>`.
-        let comparison: String
+        /// A comparison, by the marks a code writes it with. The two-mark
+        /// ones come first, so `<=` is not read as `<`.
+        enum Comparison: String, CaseIterable, Sendable {
+            case lessOrEqual = "<="
+            case greaterOrEqual = ">="
+            case notEqual = "<>"
+            case less = "<"
+            case greater = ">"
+            case equal = "="
+        }
+
+        /// The comparison.
+        let comparison: Comparison
         /// What the number is compared with.
         let value: Double
 
         /// Whether `number` passes.
         func holds(for number: Double) -> Bool {
             switch comparison {
-            case "<": return number < value
-            case "<=": return number <= value
-            case ">": return number > value
-            case ">=": return number >= value
-            case "=": return number == value
-            case "<>": return number != value
-            default: return true
+            case .less: return number < value
+            case .lessOrEqual: return number <= value
+            case .greater: return number > value
+            case .greaterOrEqual: return number >= value
+            case .equal: return number == value
+            case .notEqual: return number != value
             }
         }
     }
@@ -414,8 +431,8 @@ struct SheetNumberFormat: Equatable, Sendable {
 
     /// The condition a bracket's contents state (`>=100`), or nil.
     private static func condition(of bracketed: String) -> Condition? {
-        for comparison in ["<=", ">=", "<>", "<", ">", "="] where bracketed.hasPrefix(comparison) {
-            guard let value = Double(bracketed.dropFirst(comparison.count).trimmingCharacters(in: .whitespaces)) else {
+        for comparison in Condition.Comparison.allCases where bracketed.hasPrefix(comparison.rawValue) {
+            guard let value = Double(bracketed.dropFirst(comparison.rawValue.count).trimmingCharacters(in: .whitespaces)) else {
                 return nil
             }
             return Condition(comparison: comparison, value: value)

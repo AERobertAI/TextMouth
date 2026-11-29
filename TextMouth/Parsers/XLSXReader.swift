@@ -91,7 +91,7 @@ enum XLSXReader {
             file: "styles.xml"
         )
         if !styles.data.isEmpty { try styles.read() }
-        let formatter = SheetCellFormatter(epoch: workbook.usesDate1904 ? .year1904 : .year1900)
+        let formatter = SheetCellFormatter(epoch: SheetEpoch(uses1904: workbook.usesDate1904))
 
         for sheet in workbook.sheets where !sheet.isHidden && writer.wantsMoreSheets {
             // A chart sheet, a dialog sheet, and a macro sheet have no cells,
@@ -334,7 +334,7 @@ final class XLSXStylesReader: XLSXPartReader {
     func formatCode(forStyle index: Int?) -> String {
         guard let index, styleFormats.indices.contains(index) else { return SheetNumberFormats.general }
         let id = styleFormats[index]
-        return customFormats[id] ?? SheetNumberFormats.builtInCode(id)
+        return SheetNumberFormats.code(id, definedIn: customFormats)
     }
 }
 

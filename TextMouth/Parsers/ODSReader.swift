@@ -363,7 +363,8 @@ final class ODSContentReader: ODTXMLReader {
         let total = (fields["H"] ?? 0) * 3_600 + (fields["M"] ?? 0) * 60 + (fields["S"] ?? 0)
         guard total.isFinite, total < 1e12 else { return nil }
         let seconds = Int(total.rounded())
-        let clock = String(format: "%d:%02d", locale: Locale(identifier: "en_US_POSIX"), seconds / 3_600, seconds / 60 % 60)
-        return seconds % 60 == 0 ? clock : clock + String(format: ":%02d", locale: Locale(identifier: "en_US_POSIX"), seconds % 60)
+        let posix = SheetCellFormatter.posix
+        let clock = String(format: "%d:%02d", locale: posix, seconds / 3_600, seconds / 60 % 60)
+        return seconds % 60 == 0 ? clock : clock + String(format: ":%02d", locale: posix, seconds % 60)
     }
 }

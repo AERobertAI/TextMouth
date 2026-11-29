@@ -35,7 +35,7 @@ enum LegacyExcelSheets {
         do {
             var reader = try LegacyExcelWorkbookReader(data, maximumCells: maximumCells)
             let workbook = reader.workbook
-            let formatter = SheetCellFormatter(epoch: workbook.uses1904Dates ? .year1904 : .year1900)
+            let formatter = SheetCellFormatter(epoch: SheetEpoch(uses1904: workbook.uses1904Dates))
             for position in workbook.sheets.indices where !workbook.sheets[position].isHidden {
                 guard writer.wantsMoreSheets else { break }
                 try write(try reader.sheet(at: position), of: workbook, with: formatter, to: writer)
@@ -94,7 +94,7 @@ enum LegacyExcelSheets {
         case .text(let text):
             return .text(text)
         case .number(let number, let formatID):
-            return .number(number, formatCode: workbook.formatCode(for: formatID) ?? SheetNumberFormats.builtInCode(formatID))
+            return .number(number, formatCode: SheetNumberFormats.code(formatID, definedIn: workbook.formatCodes))
         case .boolean(let value):
             return .boolean(value)
         case .error(let code):

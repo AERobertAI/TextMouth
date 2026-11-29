@@ -35,6 +35,11 @@ enum SheetEpoch: Equatable, Sendable {
     /// Serial 0 is January 1, 1904: workbooks from the first Excel for the
     /// Mac, and any that set `date1904`.
     case year1904
+
+    /// The 1904 system for a workbook that says it uses it, else 1900.
+    init(uses1904: Bool) {
+        self = uses1904 ? .year1904 : .year1900
+    }
 }
 
 // MARK: - Limits

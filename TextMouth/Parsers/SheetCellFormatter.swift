@@ -121,8 +121,9 @@ final class SheetCellFormatter {
         return (value < 0 ? "-" : "") + joined(integer: digits.integer, fraction: Self.trimmingZeros(digits.fraction, keeping: 0))
     }
 
-    /// The locale whose numbers are plain: digits and a full stop.
-    private static let posix = Locale(identifier: "en_US_POSIX")
+    /// The locale whose numbers are plain: digits and a full stop. The
+    /// OpenDocument reader writes its clock times in it too.
+    static let posix = Locale(identifier: "en_US_POSIX")
 
     /// `plain`, a number written with a full stop, with the locale's decimal
     /// separator in its place.
