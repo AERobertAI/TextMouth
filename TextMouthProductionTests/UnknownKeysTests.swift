@@ -486,10 +486,14 @@ final class UnknownKeysTests: XCTestCase {
     }
 
     /// The settings config.json gained after 0.4.11, each of which a save
-    /// writes with its default into a file that lacks it. None yet: a
-    /// setting added later is named here, and is then left out of the
-    /// comparison with the 0.4.11 file, which becomes one of values.
-    private static let settingsAddedSince0411: Set<String> = []
+    /// writes with its default into a file that lacks it. A setting added
+    /// later is named here, and is then left out of the comparison with the
+    /// 0.4.11 file, which becomes one of values:
+    /// - "pictureReading", which descriptions of pictures are spoken,
+    ///   written as "" (the current choice) into a file that lacks it.
+    ///   `pictureDescriptionInstructions` is not here: a file without it
+    ///   leaves it nil, and nil is never written.
+    private static let settingsAddedSince0411: Set<String> = ["pictureReading"]
 
     /// Each file TextMouth 0.4.11 wrote is, after a load and a save by this
     /// version, the same bytes, and is found to hold no unknown key. The

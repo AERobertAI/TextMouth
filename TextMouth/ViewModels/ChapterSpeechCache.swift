@@ -3,9 +3,9 @@ import Foundation
 // MARK: - Inputs
 
 /// Everything one chapter's speech is prepared from, as values: the
-/// chapter's text, the sections of it that are skipped, how runs of a
-/// repeated symbol are read, the punctuation pause level, and the
-/// substitution rules.
+/// chapter's text, the sections of it that are skipped, the pictures'
+/// words the Pictures setting leaves unspoken, how runs of a repeated
+/// symbol are read, the punctuation pause level, and the substitution rules.
 ///
 /// Preparing speech reads nothing else, so speech prepared from equal inputs
 /// is the same speech, and a reader uses what it prepared again for as long
@@ -24,6 +24,10 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     let headings: [Heading]
     /// The IDs of the chapter's skipped headings.
     let skippedHeadingIDs: Set<String>
+    /// The places of the pictures' words that are not spoken, as UTF-16
+    /// ranges of the text (`PictureLineFilter.silentRanges`): none while
+    /// every description is read.
+    let silentPictureRanges: [Range<Int>]
     /// How runs of a repeated symbol are read.
     let repeatedSymbolRule: RepeatedSymbolRule
     /// The punctuation pause level, 0 for none.
@@ -33,12 +37,15 @@ struct ChapterSpeechInputs: Equatable, Sendable {
 
     /// The inputs of chapter `chapterIndex`, whose text is `text` and whose
     /// headings are `chapterHeadings`, in a book whose skipped headings are
-    /// `bookSkippedHeadingIDs`.
+    /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
+    /// which `pictureReading` says whose words are spoken.
     init(
         chapterIndex: Int,
         text: String,
         chapterHeadings: [Heading],
         bookSkippedHeadingIDs: Set<String>,
+        pictures: [PictureLine] = [],
+        pictureReading: PictureReading = .all,
         repeatedSymbolRule: RepeatedSymbolRule,
         punctuationPauseLevel: Double,
         substitutions: SubstitutionPass
@@ -48,6 +55,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         self.text = text
         self.headings = skipped.isEmpty ? [] : chapterHeadings
         self.skippedHeadingIDs = skipped
+        self.silentPictureRanges = PictureLineFilter.silentRanges(of: pictures, under: pictureReading)
         self.repeatedSymbolRule = repeatedSymbolRule
         self.punctuationPauseLevel = punctuationPauseLevel
         self.substitutions = substitutions
@@ -61,9 +69,10 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         text.utf16Length > SpeechRenderCoordinator.maximumTextLength
     }
 
-    /// The chapter's speech: skipped sections removed, runs of a repeated
-    /// symbol rewritten, punctuation pauses added, then the substitution
-    /// rules applied, with the map through every stage.
+    /// The chapter's speech: skipped sections and unspoken pictures' words
+    /// removed, runs of a repeated symbol rewritten, punctuation pauses
+    /// added, then the substitution rules applied, with the map through
+    /// every stage.
     ///
     /// Repeated symbols are rewritten before the pauses are added: the pause
     /// marks are periods and commas, which would lengthen runs of those
@@ -73,11 +82,15 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     func prepare() -> ReaderViewModel.ChapterSpeech {
         // Each stage reports how it shifted character offsets; composing the
         // stages converts between original chapter text and spoken text.
-        let (filteredText, filterMap) = SkippedSectionFilter.apply(
-            text: text,
+        // One removal takes out the skipped sections and the pictures'
+        // words that are not spoken, so the two never disagree about a
+        // picture that stands inside a skipped section.
+        let excluded = SkippedSectionFilter.excludedRanges(
+            textLength: text.utf16Length,
             headings: headings,
             skippedIDs: skippedHeadingIDs
-        )
+        ) + silentPictureRanges
+        let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: filteredText)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
         let transformation = substitutions.transform(pausedText)
@@ -97,6 +110,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             && lhs.punctuationPauseLevel == rhs.punctuationPauseLevel
             && lhs.repeatedSymbolRule == rhs.repeatedSymbolRule
             && lhs.skippedHeadingIDs == rhs.skippedHeadingIDs
+            && lhs.silentPictureRanges == rhs.silentPictureRanges
             && lhs.headings == rhs.headings
             && lhs.substitutions == rhs.substitutions
             && haveSameBytes(lhs.text, rhs.text)

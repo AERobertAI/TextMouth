@@ -248,9 +248,14 @@ struct PhoneReaderView: View {
     /// sleep timer's status shows on its own control under Play while one
     /// runs. Focus comes back to Book Actions when the sheet closes, since the
     /// item's own button isn't on screen.
+    ///
+    /// Describe Pictures… comes last, for a book whose pictures TextMouth
+    /// can describe (`LibraryViewModel.canDescribePictures(of:)`): it opens
+    /// no sheet, and VoiceOver says that the work began, about once a
+    /// minute how far a long run is, and what it did.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
-        return PhoneReaderControl.bookActionItems.compactMap { item in
+        var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
             guard let description = model.description(of: item) else { return nil }
             let action = UIAction(title: description.label) { _ in
                 // On the next turn, once the menu has begun to close, so the
@@ -265,6 +270,23 @@ struct PhoneReaderView: View {
             }
             return action
         }
+        if let reader = model.reader, LibraryViewModel.canDescribePictures(of: reader.book) {
+            items.append(UIAction(title: PictureWording.describeCommand) { _ in
+                Task { @MainActor in
+                    // The book as the library holds it now, as the Mac's
+                    // Book menu takes it.
+                    let library = reader.libraryViewModel
+                    let book = library.bookByID(reader.book.id) ?? reader.book
+                    VoiceOverAnnouncer.announce(PictureWording.describing)
+                    let said = await library.describePictures(of: book) { progress in
+                        // At low priority: it waits for whatever VoiceOver reads.
+                        VoiceOverAnnouncer.announce(progress, priority: .low)
+                    }
+                    VoiceOverAnnouncer.announce(said)
+                }
+            })
+        }
+        return items
     }
 
     /// What activating `item` does.

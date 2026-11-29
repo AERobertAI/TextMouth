@@ -1,0 +1,70 @@
+# Describing pictures
+<!-- id: describing-pictures; keys: Describe Pictures, alt text, image description, Pictures read, Description instructions, FR42; src: TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Models/PictureWording.swift, TextMouth/Services/Pictures/PictureDescriber.swift -->
+
+Part of [TextMouth's documentation](../../README.md).
+
+Describe Pictures writes a description for each picture in a book that has none, so the reader can speak it and a braille display can show it.
+It runs on your Mac or iPhone, and no picture leaves the device.
+
+## Running Describe Pictures
+<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures; status: incomplete; issues: FR42; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift -->
+
+On the Mac, open the book and choose Describe Pictures… in the Book menu.
+On the iPhone, open the book and choose it in Book Actions.
+It describes only on request, never when a book is added, since each picture takes seconds.
+
+VoiceOver says "Describing pictures…" when it starts.
+A long run says "Describing pictures: 40 of 300." about once a minute.
+At the end it says "Pictures described: 12.", or that there was nothing to describe.
+
+One run describes at most 1,000 pictures.
+If more are left, it adds "Pictures left for another run: 250."
+Choose the command again to describe them.
+
+A picture the book's author described is left alone, and so is one you changed.
+A picture the computer found nothing to say about reads "Image, no description."
+
+Only EPUB books can be described so far.
+A book whose text you edited with Edit Text can't be described yet: the command says so.
+The Book menu item is dimmed for other formats.
+Edit its descriptions by hand instead (see below).
+
+## What a description says
+<!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only; src: TextMouth/Models/PictureEvidence.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
+
+TextMouth first finds facts in the picture: its kind (a chart or diagram, a table, a screenshot, a page, a code), the text in it, the cells of a table, bar codes and QR codes, and what the picture shows.
+A description is made only from those facts.
+
+On a device that has Apple's language model (macOS or iOS 26 with Apple Intelligence on), the model turns the facts into one sentence, in English only.
+TextMouth throws the sentence away when it names anything the facts don't, and writes its own plain words instead.
+In any other language, and on a device with no model, the description is plain facts in your interface language: a kind, then what was read, such as "Text in the image: ...".
+
+The computer may be wrong about what a picture shows, so a computer's description is always spoken after "Image, described by the computer:".
+
+## The Pictures read setting
+<!-- id: describe-pictures-setting; keys: pictureReading, Pictures read, Description instructions, Playback tab, 500 characters, Settings; src: TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Models/PictureReading.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+
+The Playback tab of Settings (Pictures on the iPhone's Settings page) has two controls.
+
+- Pictures read: "Descriptions, including the computer's" (the start), "Author's descriptions only", or "Not at all".
+  It changes what is spoken and what a spoken export says, nothing else: the text, search, braille, and your place stay the same.
+  A description you changed counts as the author's.
+- Description instructions: a line of your own words for the language model, such as which details matter to you.
+  It holds 500 characters, says "Characters: 120 of 500" as you type, and announces when it is full.
+  Reset removes it.
+  It adds to TextMouth's own rules and never replaces them, and a description still says only what was found.
+  In languages other than English no model sentence is written, so it does nothing there.
+
+## Where a description shows
+<!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift -->
+
+A description is part of the book's text: speech, the text view, search, braille, and exports all carry it with its mark, "Image, described by the computer:", in words.
+Exports have no switch for it.
+An author's description has no mark.
+
+## Editing a description
+<!-- id: describe-pictures-edit; keys: Edit Text, edited description, picture marker; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift -->
+
+Change a description's words in Edit Text (see [Editing a book's text](editing-book-text.md)).
+TextMouth then takes it as yours: it is read without "described by the computer", follows "Author's descriptions only", and Describe Pictures does not replace it.
+Leave the line that follows the picture, the comment that starts `<!-- picture:`, as it is.

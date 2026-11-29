@@ -976,6 +976,9 @@ final class SettingsViewModel: ObservableObject {
         return earlier + [BraillePreferences.table.key]
             + [BraillePreferences.fileCode.key]
             + library
+            // Pictures: which descriptions are spoken, and the user's own
+            // instructions to the language model.
+            + PicturePreferences.keys
     }
 
     /// The keys of the preferences other services keep that this model
@@ -992,7 +995,7 @@ final class SettingsViewModel: ObservableObject {
         BraillePreferences.table.key,
         BraillePreferences.fileCode.key,
         LeadingArticles.preference.key,
-    ] + FeedSettings.preferenceKeys)
+    ] + PicturePreferences.keys + FeedSettings.preferenceKeys)
 
     /// The language transcription uses (FR05), in Playback settings'
     /// Transcription group, as a locale identifier. Transcription keeps it
@@ -1116,6 +1119,34 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// Which descriptions of pictures are spoken (the Pictures setting,
+    /// `PictureReading`). The readers read it here as they prepare each
+    /// chapter's speech, so a change applies from the next chapter spoken;
+    /// config.json follows it through the observer below, which also
+    /// announces a change made anywhere else.
+    var pictureReading: PictureReading {
+        get { PicturePreferences.reading.read(from: preferences) }
+        set {
+            guard newValue != pictureReading else { return }
+            objectWillChange.send()
+            PicturePreferences.reading.write(newValue, to: preferences)
+        }
+    }
+
+    /// The user's own instructions to the language model that describes
+    /// pictures (the Description instructions setting), kept validated
+    /// (`PictureInstructions.validated(_:)`): on one line and within the
+    /// limit. The describer reads them from the store as it starts.
+    var pictureDescriptionInstructions: String {
+        get { PicturePreferences.instructions.read(from: preferences) }
+        set {
+            let validated = PictureInstructions.validated(newValue)
+            guard validated != pictureDescriptionInstructions else { return }
+            objectWillChange.send()
+            PicturePreferences.instructions.write(validated, to: preferences)
+        }
+    }
+
     /// The feed reader's settings (FR03), which the feed engine reads from
     /// the store (`FeedSettings`), for the Preferences section to show and
     /// change. A change is saved to the store at once, setting by setting,
@@ -1192,6 +1223,9 @@ final class SettingsViewModel: ObservableObject {
         config.libraryViews = LibraryViewDefinitionStore.preference.read(from: preferences).fileEntries
         // What a title's leading article does in the Library's lists.
         config.leadingArticles = LeadingArticles.preference.read(from: preferences).rawValue
+        // Pictures: which descriptions are spoken, and the user's instructions.
+        config.pictureReading = PicturePreferences.reading.read(from: preferences).rawValue
+        config.pictureDescriptionInstructions = PicturePreferences.instructions.read(from: preferences)
         // This platform's own table, unless the file named one this platform lacks and the person has not changed the table
         // since (`holdBrailleTableThisPlatformLacks`): then the file's value is written back as it was.
         let ownTable = brailleTableForConfig
@@ -1293,6 +1327,12 @@ final class SettingsViewModel: ObservableObject {
         // An empty or unsupported leading-articles choice leaves the
         // current one alone.
         adopt(SettingsPolicy.leadingArticles.requestedValue(fromConfig: config.leadingArticles), into: LeadingArticles.preference)
+        // An empty or unsupported Pictures choice leaves the current one
+        // alone. The instructions are taken as the file has them, empty
+        // too, since empty is how the file says there are none; a file
+        // without the key (nil) leaves them alone.
+        adopt(SettingsPolicy.pictureReading.requestedValue(fromConfig: config.pictureReading), into: PicturePreferences.reading)
+        adopt(config.pictureDescriptionInstructions.map(PictureInstructions.validated), into: PicturePreferences.instructions)
         // An empty or unknown table name leaves the current table alone; a
         // Mac table's value is taken without reading this Mac's tables
         // (review R3), and refused by name when it is used if the Mac lacks it.

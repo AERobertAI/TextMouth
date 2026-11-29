@@ -1051,6 +1051,9 @@ final class BookTextEditSessions: Sendable {
         }
         // The kept reading text was read from the content.md just replaced.
         readingTexts.remove(bookID: book.id)
+        // A picture description the user changed is theirs from now on, in
+        // the book's descriptions as in its text.
+        PictureDescriptionStore.takeEdit(of: parsed.chapters, in: book.tmbDirectory)
         logLine(
             "TEXT_EDIT_ADOPTED",
             about: book,

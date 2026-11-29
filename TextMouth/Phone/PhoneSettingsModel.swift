@@ -28,6 +28,9 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case braille
     case times
     case pages
+    /// Which descriptions of pictures are spoken, and the instructions to
+    /// the language model that describes them, after Pages as on the Mac.
+    case pictures
     case removalBehavior
     case statistics
     case interfaceLanguage
@@ -48,6 +51,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .sleepTimer: return Words.sleepTimer.title
         case .times: return ReaderTimeWording.settingSection
         case .pages: return ReaderPageWording.settingSection
+        case .pictures: return PictureWording.settingsTitle
         case .reading: return PhoneSettingsWording.readingSection
         case .braille: return BrailleSettingsWording.sectionHeader
         case .removalBehavior: return Words.removalBehavior.title

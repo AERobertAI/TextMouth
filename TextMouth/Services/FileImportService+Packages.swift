@@ -531,7 +531,9 @@ extension FileImportService {
     /// audio edit history's folder (`AudioEditPackage`), an audiobook's
     /// transcript and the copies kept of an unusable one
     /// (`TextMouthPaths.isTranscriptFile`), a podcast episode's chapters
-    /// (`TextMouthPaths.podcastChaptersFileName`), the cachedAudio folder,
+    /// (`TextMouthPaths.podcastChaptersFileName`), the book's picture
+    /// descriptions and the copies kept of them
+    /// (`TextMouthPaths.isPictureDescriptionsFile`), the cachedAudio folder,
     /// and the removal marker).
     static func isPackageContentName(_ name: String) -> Bool {
         !name.hasPrefix(".")
@@ -546,6 +548,7 @@ extension FileImportService {
             && name != TextMouthPaths.podcastChaptersFileName
             && !TextMouthPaths.isKeptTextCopy(name)
             && !TextMouthPaths.isTranscriptFile(name)
+            && !TextMouthPaths.isPictureDescriptionsFile(name)
     }
 
     /// The checksum a book rebuilt from its content is known by: the MD5 of

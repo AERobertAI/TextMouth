@@ -95,8 +95,8 @@ enum ReadingTextLookup {
 /// opened lately (PERF22), so that opening one again reads its chapters
 /// instead of parsing its content.md.
 ///
-/// - **What is kept:** every chapter's title, reading text, headings, and pages,
-///   exactly as parsing content.md gave them, for a book whose content.md
+/// - **What is kept:** every chapter's title, reading text, headings, pages,
+///   and pictures, exactly as parsing content.md gave them, for a book whose content.md
 ///   holds at least `minimumContentByteCount` bytes. Smaller books parse in
 ///   a few tens of milliseconds and are never kept. Nothing about speech is
 ///   kept: substitution rules and speech settings apply after the reading
@@ -128,7 +128,7 @@ enum ReadingTextLookup {
 /// The file holds a fixed prefix (the bytes "TMRT", the file layout, and
 /// the header's length, as little-endian 32-bit numbers), a JSON header
 /// (who wrote it, its key, and each chapter's title, UTF-8 length,
-/// headings, and pages), then every chapter's text as UTF-8, one after
+/// headings, pages, and pictures), then every chapter's text as UTF-8, one after
 /// another. It is written to a partial file and renamed into place, so a
 /// reader never finds half a file under a book's name.
 struct ReadingTextCache: Sendable {
@@ -149,7 +149,8 @@ struct ReadingTextCache: Sendable {
     /// The layout of the file this version writes. Raise it when the layout
     /// changes; a file of another layout is never read.
     /// 2: each chapter's pages (PG01).
-    static let formatVersion: UInt32 = 2
+    /// 3: each chapter's pictures (`PictureLine`).
+    static let formatVersion: UInt32 = 3
 
     /// The extension of a book's file.
     static let fileExtension = "readingtext"
@@ -270,7 +271,8 @@ struct ReadingTextCache: Sendable {
                     title: entry.title,
                     text: text,
                     headings: entry.headings.map(\.heading),
-                    pages: entry.pages.map(\.page)
+                    pages: entry.pages.map(\.page),
+                    pictures: entry.pictures.map(\.picture)
                 ))
             }
             if let extra = try handle.read(upToCount: 1), !extra.isEmpty {
@@ -327,7 +329,8 @@ struct ReadingTextCache: Sendable {
                     title: chapter.title,
                     byteCount: chapter.text.utf8.count,
                     headings: chapter.headings.map(HeadingEntry.init),
-                    pages: chapter.pages.map(PageEntry.init)
+                    pages: chapter.pages.map(PageEntry.init),
+                    pictures: chapter.pictures.map(PictureEntry.init)
                 )
             }
         )
@@ -455,12 +458,42 @@ struct ReadingTextCache: Sendable {
     }
 
     /// One chapter in the header: its title, the length of its text in
-    /// UTF-8 bytes, its headings, and its pages. The text follows the header.
+    /// UTF-8 bytes, its headings, its pages, and its pictures. The text
+    /// follows the header.
     private struct ChapterEntry: Codable {
         var title: String
         var byteCount: Int
         var headings: [HeadingEntry]
         var pages: [PageEntry]
+        var pictures: [PictureEntry]
+    }
+
+    /// One picture of a chapter, as parsing gave it: where its words stand
+    /// in the chapter, in UTF-16 units, who wrote them (by the word
+    /// `PictureDescriptionSource` writes), and the digits of the picture's
+    /// digest its marker holds, if it has one.
+    private struct PictureEntry: Codable {
+        var characterOffset: Int
+        var length: Int
+        var source: String
+        var digest: String?
+
+        /// The entry for `picture`.
+        init(_ picture: PictureLine) {
+            characterOffset = picture.characterOffset
+            length = picture.length
+            source = picture.source.rawValue
+            digest = picture.digest
+        }
+
+        /// The picture this entry describes. A source this version does not
+        /// know reads as the computer's, the reading that is always marked.
+        var picture: PictureLine {
+            PictureLine(
+                characterOffset: characterOffset, length: length,
+                source: PictureDescriptionSource(rawValue: source) ?? .machine, digest: digest
+            )
+        }
     }
 
     /// One heading of a chapter, as parsing gave it: its level, its label,

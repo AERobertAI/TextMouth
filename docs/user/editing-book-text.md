@@ -17,6 +17,13 @@ The text is Markdown: the book's text cache, content.md.
 Each line beginning with <!-- chapter: starts a chapter; keep those lines.
 The book's own file is never changed.
 
+## Picture descriptions
+<!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift -->
+
+A picture is a line of Markdown, `![description](picture)`, and a description the computer wrote has a comment `<!-- picture: ... -->` right after it.
+Change the words and keep the comment: TextMouth sees the change and reads the description as yours (see [Describing pictures](describing-pictures.md)).
+Once the text has been edited, Describe Pictures can't run on the book.
+
 ## Page markers
 <!-- id: book-text-page-markers; keys: <!-- page:, page label, Go to Page, Page navigation unit, roman numerals; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
