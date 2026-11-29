@@ -94,6 +94,27 @@ enum RARVolumeNames {
               let number = Int(stem[part.upperBound...]) else { return false }
         return number > 1
     }
+
+    /// `urls` without the later volumes of an archive whose first volume is
+    /// among them, in the same folder: files chosen together are imported
+    /// one by one, and a set of volumes is one archive, read from its first.
+    /// A later volume chosen without its first stays, to be refused in words.
+    static func droppingLaterVolumes(_ urls: [URL]) -> [URL] {
+        urls.filter { url in
+            let name = url.lastPathComponent.lowercased()
+            guard isLaterVolume(name) else { return true }
+            // What the first volume's name starts with: "book." for
+            // "book.part2.rar" and for "book.r00".
+            let stem = (name as NSString).deletingPathExtension
+            let prefix = (stem.range(of: ".part", options: .backwards).map { String(stem[..<$0.lowerBound]) } ?? stem) + "."
+            return !urls.contains { other in
+                let otherName = other.lastPathComponent.lowercased()
+                return other.deletingLastPathComponent() == url.deletingLastPathComponent()
+                    && !isLaterVolume(otherName) && otherName.hasPrefix(prefix)
+                    && ["rar", "exe", "sfx", "cbr"].contains((otherName as NSString).pathExtension)
+            }
+        }
+    }
 }
 
 /// The volumes of an archive kept as files beside each other: the first is

@@ -238,16 +238,17 @@ enum RAR5Builder {
     }
 
     /// A file header and its data: a stored member unless `compression`
-    /// says otherwise, with the CRC32 of `data` unless `declaredSize` lies.
+    /// says otherwise, with the CRC32 of `data`, or of `plainData` when
+    /// `data` is that member encrypted.
     static func file(
         _ name: String, data: [UInt8], declaredSize: UInt64? = nil, compression: UInt64 = 0, dataSize: UInt64? = nil,
-        flags: UInt64 = 0, extra: [UInt8] = []
+        flags: UInt64 = 0, extra: [UInt8] = [], plainData: [UInt8]? = nil
     ) -> [UInt8] {
         // File flags 0x0004: a CRC32 follows the attributes.
         var fields = vint(0x0004)
         fields += vint(declaredSize ?? UInt64(data.count))
         fields += vint(0)
-        let crc = RARCRC32.checksum(data[...])
+        let crc = RARCRC32.checksum((plainData ?? data)[...])
         fields += (0..<4).map { UInt8(truncatingIfNeeded: crc >> (8 * $0)) }
         fields += vint(compression)
         fields += vint(1)

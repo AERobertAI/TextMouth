@@ -252,7 +252,7 @@ enum BookFormat: String, Codable, CaseIterable {
         // is refused by its kind (`PageImageDecoding.readableTypes`).
         case .picture: return ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff"]
         // A real RAR comic (.cbr) is not read: its advice is FMT02's.
-        case .comic: return ["cbz"]
+        case .comic: return ["cbz", "cbr"]
         // PowerPoint's presentation, show, and template, each with its
         // macro-enabled kind (whose macros are never opened), and
         // OpenDocument's presentation, template, and flat XML form, and

@@ -121346,7 +121346,7 @@
       }
     },
     "common.author" : {
-      "comment" : "Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for a book's author; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed article's author in its read-only Book Information sheet.\nName of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for a book's author; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -131570,7 +131570,7 @@
       }
     },
     "common.duration" : {
-      "comment" : "Choice of the headings sheet's display picker: each heading shows how long it lasts.\nName of the book information sheet's row that shows an audiobook's length.",
+      "comment" : "Choice of the headings sheet's display picker: each heading shows how long it lasts.\nLabel of a feed episode's length in its read-only Book Information sheet.\nName of the book information sheet's row that shows an audiobook's length.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -134102,7 +134102,7 @@
       }
     },
     "common.format" : {
-      "comment" : "Label of the pop-up in the audio editor's Export Audio sheet that chooses the file format.\nName of the book information sheet's row that shows an audiobook's file format.\nText of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .format.\nThe label of the pop-up in the Export dialog's spoken audio options that chooses the kind of audio file.",
+      "comment" : "Label of a feed episode's or article's file format in its read-only Book Information sheet.\nLabel of the pop-up in the audio editor's Export Audio sheet that chooses the file format.\nName of the book information sheet's row that shows an audiobook's file format.\nText of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .format.\nThe label of the pop-up in the Export dialog's spoken audio options that chooses the kind of audio file.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -147986,7 +147986,7 @@
       }
     },
     "common.title" : {
-      "comment" : "Label of the audio editor's field for a chapter marker's title.\nLabel of the field in the Record window that names the recording, which becomes the audiobook's title.\nName of a way to sort the books: by the title. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for the book's title.\nText of the Library window's View pop-up and Go to View. The one item of the Sort menu of a view listing only feeds, which are always listed by title.",
+      "comment" : "Label of a feed episode's or article's title in its read-only Book Information sheet.\nLabel of the audio editor's field for a chapter marker's title.\nLabel of the field in the Record window that names the recording, which becomes the audiobook's title.\nName of a way to sort the books: by the title. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for the book's title.\nText of the Library window's View pop-up and Go to View. The one item of the Sort menu of a view listing only feeds, which are always listed by title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -223034,7 +223034,7 @@
       }
     },
     "feed.feedNote" : {
-      "comment" : "The note after a feed's title in the Library's feed rows and in the Folders list, saying the row is a feed. Title case.",
+      "comment" : "Label of the feed an episode or article came from, in its read-only Book Information sheet.\nThe note after a feed's title in the Library's feed rows and in the Folders list, saying the row is a feed. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -437174,7 +437174,7 @@
       }
     },
     "librarySheet.addedRow" : {
-      "comment" : "Name of the book information sheet's row that shows the date the book was added to the library.",
+      "comment" : "Label of when a feed episode or article was added to the library, in its read-only Book Information sheet.\nName of the book information sheet's row that shows the date the book was added to the library.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -500342,7 +500342,7 @@
       }
     },
     "metadataEditor.albumField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's album.",
+      "comment" : "Label of a feed episode's album in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's album.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -500654,7 +500654,7 @@
       }
     },
     "metadataEditor.artistField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's artist.",
+      "comment" : "Label of a feed episode's artist in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's artist.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -502214,7 +502214,7 @@
       }
     },
     "metadataEditor.genreField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's genre; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed episode's genre in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's genre; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -504242,7 +504242,7 @@
       }
     },
     "metadataEditor.yearField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's year; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed episode's year in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's year; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -573661,6 +573661,78 @@
         }
       }
     },
+    "rar.damaged" : {
+      "comment" : "Why a RAR archive (or a comic in one) could not be opened: its file is damaged or cut short. RAR is a format's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is damaged or incomplete."
+          }
+        }
+      }
+    },
+    "rar.missingVolume" : {
+      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive has several parts. Keep them in one folder and import the first."
+          }
+        }
+      }
+    },
+    "rar.passwordProtected" : {
+      "comment" : "Why a RAR archive could not be imported: it is protected by a password.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is protected by a password."
+          }
+        }
+      }
+    },
+    "rar.tooLarge" : {
+      "comment" : "Why a RAR archive could not be opened: it is larger than TextMouth can open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is too large for TextMouth to open."
+          }
+        }
+      }
+    },
+    "rar.unsupported" : {
+      "comment" : "Why a RAR archive could not be opened: it was packed in a way TextMouth does not read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is packed in a way TextMouth can't read."
+          }
+        }
+      }
+    },
+    "rar.wrongPasswordOrDamaged" : {
+      "comment" : "Said and shown when a typed password does not open a RAR archive of a kind that cannot tell a wrong password from a damaged file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong password, or the archive is damaged."
+          }
+        }
+      }
+    },
     "readerCloud.chapterNotDownloaded" : {
       "comment" : "Spoken when a chapter's download is cancelled. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the book's title.",
       "extractionState" : "manual",
@@ -627267,7 +627339,7 @@
     },
     "refusedFormatAdvice.rarArchive" : {
       "comment" : "Advice after the refusal of a RAR archive that is no comic.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -627423,7 +627495,7 @@
     },
     "refusedFormatAdvice.rarComic" : {
       "comment" : "Advice after the refusal of a comic whose pages are in a RAR archive.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
