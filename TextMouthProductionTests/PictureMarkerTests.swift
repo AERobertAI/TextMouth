@@ -260,6 +260,24 @@ final class PictureMarkerTests: XCTestCase {
         }
     }
 
+    /// An export carries a described picture's words with their mark, as
+    /// the text they are, and nothing of the marker: so every export, a
+    /// braille file included, says the computer wrote them, as a braille
+    /// display shows it in the reader.
+    @MainActor
+    func testAnExportCarriesTheDescriptionWithItsMark() throws {
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let markdown = "Before.\n\n" + PictureMarkdown.weaving("![](<fig.png>)") { _ in description }
+
+        let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
+
+        let paragraphs: [String] = document.blocks.compactMap { block in
+            if case .paragraph(let runs) = block { return runs.plainText }
+            return nil
+        }
+        XCTAssertEqual(paragraphs, ["Before.", "Image, described by the computer: A chart."])
+    }
+
     /// A description of several lines is written on one, since alternative
     /// text cannot hold a paragraph break.
     func testADescriptionOfSeveralLinesIsWrittenOnOne() throws {

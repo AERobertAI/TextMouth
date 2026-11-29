@@ -113,10 +113,15 @@ extension LibraryViewModel {
             )
         }
 
+        // Describing takes time, in which the user may have edited the
+        // book's text: writing the text anew would replace that edit, so it
+        // is asked about again. The descriptions are saved, and reach the
+        // text when it is next read again.
+        if await Self.textHoldsAnEdit(of: book) { return PictureWording.textEdited }
+
         // The text is written from the record even when this run described
         // nothing new: an earlier run may have saved its descriptions and
         // been unable to write the text, which then still lacks them.
-
         let wasLeft: Bool? = await withCheckedContinuation { continuation in
             let started = rewriteText(afterDescribingPicturesOf: book) { wasLeft in
                 continuation.resume(returning: wasLeft)
@@ -138,13 +143,25 @@ extension LibraryViewModel {
         InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment.")
     }
 
+    /// Whether `book`'s text is being edited in Edit Text, or holds an edit
+    /// TextMouth took, which only the user's own Redo Text Extraction may
+    /// replace (B12). Read off the main actor, since it reads content.md.
+    private nonisolated static func textHoldsAnEdit(of book: Book) async -> Bool {
+        await OffMainWork.run { holdsAnEdit(book) }
+    }
+
+    /// The check of `textHoldsAnEdit(of:)`, for work already off the main actor.
+    private nonisolated static func holdsAnEdit(_ book: Book) -> Bool {
+        let sessions = BookTextEditSessions.shared
+        return sessions.isEditing(book.id) || BookTextEditSessions.holdsTakenEdit(book, access: sessions.access)
+    }
+
     /// Reads, off the main actor, what describing `book`'s pictures starts
     /// from: whether its text holds an edit, its pictures without
     /// alternative text, and the descriptions it has.
     private nonisolated static func pictureDescriptionReadiness(of book: Book) async -> PictureDescriptionReadiness {
         await OffMainWork.run {
-            let sessions = BookTextEditSessions.shared
-            if sessions.isEditing(book.id) || BookTextEditSessions.holdsTakenEdit(book, access: sessions.access) {
+            if holdsAnEdit(book) {
                 return .textEdited
             }
             do {
