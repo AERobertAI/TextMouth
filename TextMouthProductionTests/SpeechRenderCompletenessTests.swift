@@ -136,7 +136,11 @@ final class SpeechRenderCompletenessTests: XCTestCase {
                         let written = try SystemSpeechBufferSynthesizer().write(
                             utterance,
                             cancellation: cancellation,
-                            onBuffer: { buffer in frames.withLock { $0 += Int(buffer.frameLength) } }
+                            onBuffer: { buffer in
+                                // Read outside the lock: the buffer is not Sendable.
+                                let count = Int(buffer.frameLength)
+                                frames.withLock { $0 += count }
+                            }
                         )
                         end = "\(written)"
                     } catch {
