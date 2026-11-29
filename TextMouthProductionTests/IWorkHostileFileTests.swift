@@ -494,7 +494,7 @@ final class IWorkHostileFileTests: XCTestCase {
         limits.workFactor = 0
         limits.workFloor = 16_000
         let read = IWorkLimits.$current.withValue(limits) { Result { try IWorkFixture.lines(objects, expecting: .numbers) } }
-        XCTAssertEqual(try read.get(), ["H1: Sheet", "P: cell", "P: cell", "P: The table continues."])
+        XCTAssertEqual(try read.get(), ["H1: Sheet", "P: cell", "P: cell", "P: Read 2 rows of the sheet."])
         // With no limit on rows, the same allowance is spent long before the last tile.
         limits.rows = 100_000
         assertTooLarge(objects, expecting: .numbers, under: limits, "400 tiles with work for a few")

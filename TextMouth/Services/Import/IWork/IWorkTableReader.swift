@@ -38,7 +38,9 @@ extension IWorkContentReader {
             try checkCancellation()
             for row in table.rows(of: tile) where !table.hiddenRows.contains(row.index) {
                 guard rowsRead < limits.rows else {
-                    try append(.paragraph(labels.tableContinues(rowsRead)))
+                    // A Numbers table is a sheet; a Pages or Keynote one is not.
+                    let notice = documentKind == .numbers ? labels.sheetContinues(rowsRead) : labels.tableContinues
+                    try append(.paragraph(notice))
                     break tiles
                 }
                 var cells = table.cells(of: row.info, formatter: &cellFormatter, labels: labels)

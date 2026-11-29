@@ -221,6 +221,14 @@ enum IWorkWording {
         InterfaceText.line("iWork.picture", "Picture: \(description)")
     }
 
+    /// The sentence read after the last row read of a Pages or Keynote
+    /// table with more rows. A Numbers table ends with the sheets'
+    /// sentence instead (`SheetBookWording.rowLimitNotice`).
+    static var tableContinues: String {
+        // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
+        InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
+    }
+
     /// A checkbox cell that is ticked.
     static var trueValue: String {
         // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
@@ -255,8 +263,9 @@ enum IWorkWording {
             slide: { IWorkWording.slide($0) },
             notes: { IWorkWording.notes($0) },
             picture: { IWorkWording.picture($0) },
+            tableContinues: tableContinues,
             // The sentence every spreadsheet reader ends a cut sheet with.
-            tableContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
+            sheetContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
             trueValue: trueValue,
             falseValue: falseValue,
             locale: InterfaceLanguage.current.locale

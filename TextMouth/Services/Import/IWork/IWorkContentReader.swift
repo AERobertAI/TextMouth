@@ -41,9 +41,13 @@ struct IWorkLabels: Sendable {
     var notes: @Sendable (String) -> String
     /// A picture's description, led by a word that says so.
     var picture: @Sendable (String) -> String
-    /// The sentence after the last row read of a table with more rows,
-    /// given how many rows were read.
-    var tableContinues: @Sendable (Int) -> String
+    /// The sentence after the last row read of a Pages or Keynote table
+    /// with more rows.
+    var tableContinues: String
+    /// The sentence after the last row read of a Numbers table with more
+    /// rows, given how many rows were read: a Numbers table is a sheet,
+    /// and ends as every spreadsheet reader's cut sheet does.
+    var sheetContinues: @Sendable (Int) -> String
     /// A checkbox cell that is ticked, and one that is not.
     var trueValue: String
     var falseValue: String
@@ -204,6 +208,10 @@ struct IWorkContentReader {
     private var headingLevels: [UInt64: Int] = [:]
     /// The writer of cells' numbers, dates, and durations.
     var cellFormatter: IWorkCellFormatter
+    /// The app that wrote the document, set by `read(expecting:)` before
+    /// the walk: a cut Numbers table ends with the sheets' sentence, a
+    /// Pages or Keynote one with the tables'.
+    var documentKind = IWorkKind.pages
 
     /// A reader of `store`'s objects.
     init(store: IWorkObjectStore, labels: IWorkLabels, checkCancellation: @escaping () throws -> Void = {}) {

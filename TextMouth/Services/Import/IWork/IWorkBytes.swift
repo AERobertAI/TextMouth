@@ -40,8 +40,8 @@ struct IWorkLimits: Equatable, Sendable {
     /// The most columns of a table that are read (Numbers allows 1,000).
     var columns = 1_000
     /// The most rows of one table that are read; a table with more ends with
-    /// a sentence that says so (`IWorkLabels.tableContinues`, the sheets'
-    /// `SheetBookWording.rowLimitNotice`).
+    /// a sentence that says so (`IWorkLabels.tableContinues` in Pages and
+    /// Keynote, `IWorkLabels.sheetContinues` in Numbers).
     var rows = 100_000
     /// The most tiles of one table that are listed: a table of a million
     /// rows, the most Numbers allows, has 3,907.

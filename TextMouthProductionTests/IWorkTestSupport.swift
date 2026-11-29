@@ -140,7 +140,8 @@ enum IWorkFixture {
         slide: { "Slide \($0)" },
         notes: { "Notes: \($0)" },
         picture: { "Picture: \($0)" },
-        tableContinues: { _ in "The table continues." },
+        tableContinues: "The table continues.",
+        sheetContinues: { "Read \($0) rows of the sheet." },
         trueValue: "true",
         falseValue: "false",
         locale: Locale(identifier: "en_US")

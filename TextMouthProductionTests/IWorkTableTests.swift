@@ -437,7 +437,7 @@ final class IWorkTableTests: XCTestCase {
         var limits = IWorkLimits.standard
         limits.rows = 4
         try IWorkLimits.$current.withValue(limits) {
-            XCTAssertEqual(try rows(table), ["r1, , r1", "r2, , r1", "r3, , r1", "r4, , r1", "The table continues."])
+            XCTAssertEqual(try rows(table), ["r1, , r1", "r2, , r1", "r3, , r1", "r4, , r1", "Read 4 rows of the sheet."])
         }
         // Exactly as many rows as the limit: nothing more is said.
         limits.rows = 6
@@ -449,6 +449,24 @@ final class IWorkTableTests: XCTestCase {
         try IWorkLimits.$current.withValue(limits) {
             XCTAssertEqual(try rows(table).first, "r1")
         }
+    }
+
+    /// A cut table in a Pages document ends with the tables' sentence, not
+    /// the sheets': a Pages or Keynote table is no sheet.
+    func testACutPagesTableEndsWithTheTablesSentence() throws {
+        let table = IWorkFixture.table(
+            base: 500, columns: 1,
+            tiles: [(0, (0..<3).map { IWorkFixture.row($0, [0: text(1)], columns: 1) })],
+            strings: [1: "cell"]
+        )
+        // The table floats on the first page of a page-layout document.
+        let floating = IWorkFixtureObject(300, 10_012, [.message(1, [.int(1, 0), .message(4, [.reference(1, 500)])])])
+        var limits = IWorkLimits.standard
+        limits.rows = 2
+        let lines = try IWorkLimits.$current.withValue(limits) {
+            try IWorkFixture.lines([IWorkFixtureObject(1, 10_000, [.reference(3, 300)]), floating] + table, expecting: .pages)
+        }
+        XCTAssertEqual(lines.suffix(3), ["P: cell", "P: cell", "P: The table continues."])
     }
 
     /// A table that names objects of the wrong kind, or none, reads as

@@ -19,6 +19,7 @@ extension IWorkContentReader {
         guard let root = store.object(1) else { throw IWorkDamage.malformed }
         let document = root.message
         let kind = try self.kind(of: root, expecting: expected)
+        documentKind = kind
         switch kind {
         case .pages: try readPages(document)
         case .keynote: try readKeynote(document)
