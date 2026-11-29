@@ -124,6 +124,10 @@ struct ReaderBookCommandsSupport: ViewModifier {
                 guard takesCommand(notification) else { return }
                 attachTranscript()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .describeBookPictures)) { notification in
+                guard takesCommand(notification) else { return }
+                describePictures()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .cleanUpBookTranscript)) { notification in
                 guard takesCommand(notification) else { return }
                 cleanUpTranscript()
@@ -177,6 +181,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canCleanUpBookTranscript, hasTranscript)
             .focusedSceneValue(\.canDeleteBookTranscript, hasTranscript)
             .focusedSceneValue(\.canEditBookAudio, AudioEditorLauncher.canEdit(viewModel.book))
+            .focusedSceneValue(\.canDescribeBookPictures, LibraryViewModel.canDescribePictures(of: viewModel.book))
             // An episode or article in its feed moves into the library
             // (FR11, branch D); once it has, it is the library's own.
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
@@ -244,6 +249,21 @@ struct ReaderBookCommandsSupport: ViewModifier {
         let window = viewModel.hostWindow
         Task {
             await transcription.confirmDeletion(of: book, library: library, window: window)
+        }
+    }
+
+    /// Describes the pictures of the reader's book that have no
+    /// description, as the library holds the book now (Describe Pictures…).
+    /// VoiceOver hears that the work began and, once it is done, what it
+    /// did; the reader is given the book's new text as it is written.
+    private func describePictures() {
+        let library = viewModel.libraryViewModel
+        let book = library.bookByID(viewModel.book.id) ?? viewModel.book
+        let window = viewModel.hostWindow
+        VoiceOverAnnouncer.announce(PictureWording.describing, from: window)
+        Task {
+            let said = await library.describePictures(of: book)
+            VoiceOverAnnouncer.announce(said, from: window)
         }
     }
 

@@ -1,0 +1,162 @@
+import Foundation
+
+/// The books whose pictures are being described now, so a second Describe
+/// Pictures on the same book is refused while the first runs.
+@MainActor
+final class PictureDescriptionJobs {
+    /// The app's one set.
+    static let shared = PictureDescriptionJobs()
+
+    /// The IDs of the books being described.
+    private var bookIDs: Set<UUID> = []
+
+    /// Marks `bookID` as being described; false when it already is.
+    func begin(_ bookID: UUID) -> Bool {
+        bookIDs.insert(bookID).inserted
+    }
+
+    /// Marks `bookID` as no longer being described.
+    func end(_ bookID: UUID) {
+        bookIDs.remove(bookID)
+    }
+}
+
+/// What the files of a book said about describing its pictures, read off
+/// the main actor.
+private enum PictureDescriptionReadiness: Sendable {
+    /// The pictures that have no alternative text, and the descriptions
+    /// the book already has.
+    case ready(pictures: [BookPicture], existing: PictureDescriptionRecord?)
+    /// The book's text holds an edit of the user's, which writing the
+    /// descriptions into the text would replace.
+    case textEdited
+    /// The book could not be read, for the reason given.
+    case failed(String)
+}
+
+extension LibraryViewModel {
+    /// The tag of the debug log's line about a run of Describe Pictures: its
+    /// counts only, never a picture's words.
+    nonisolated static let picturesDescribedLogTag = "PICTURES_DESCRIBED"
+
+    /// Whether Describe Pictures… can describe `book`'s pictures: an EPUB
+    /// in a package of its own, with no password. The other formats'
+    /// pictures are the design's third phase.
+    nonisolated static func canDescribePictures(of book: Book) -> Bool {
+        book.format == .epub && !book.tmbDirectoryName.isEmpty && !book.isPasswordProtected
+    }
+
+    /// Describes the pictures of `book` that have no description (Describe
+    /// Pictures…), on this device, and writes them into the book's text.
+    ///
+    /// The pictures without alternative text are found in the book's file
+    /// and described beside the descriptions it has (`PictureDescriber`);
+    /// the record is written to the book's package, the one it replaces
+    /// kept beside it; and the book's text is written anew, so each
+    /// description stands at its picture's place, the book's saved places
+    /// following their words. Nothing is described at import or without
+    /// this being asked for.
+    /// - Parameter describer: The describer; the app's own unless a test
+    ///   gives one.
+    /// - Returns: What to tell the user, as VoiceOver says it.
+    func describePictures(of book: Book, describer: PictureDescriber? = nil) async -> String {
+        guard Self.canDescribePictures(of: book) else { return PictureWording.unsupportedFormat }
+        // Refused in the words every command waits in while a book's text
+        // is read again, and while a text extraction runs.
+        if let busy = readingAgainRefusal() { return PictureWording.failed(busy) }
+        guard !isExtracting, PictureDescriptionJobs.shared.begin(book.id) else {
+            return PictureWording.failed(Self.tryAgainSentence)
+        }
+        defer { PictureDescriptionJobs.shared.end(book.id) }
+
+        let describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
+        let pictures: [BookPicture]
+        let existing: PictureDescriptionRecord?
+        switch await Self.pictureDescriptionReadiness(of: book) {
+        case .textEdited: return PictureWording.textEdited
+        case .failed(let reason): return PictureWording.failed(reason)
+        case .ready(let found, let record): (pictures, existing) = (found, record)
+        }
+
+        let outcome: PictureDescriber.Outcome
+        do {
+            outcome = try await describer.describing(pictures, beside: existing)
+        } catch {
+            return PictureWording.failed(error.localizedDescription)
+        }
+        let record = outcome.record
+        let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
+        // A book with no description, old or new, has nothing to write.
+        guard changed || !record.pictures.isEmpty else { return PictureWording.nothingToDescribe }
+
+        if changed {
+            // The record is written as storage work, in the package where
+            // the book is now, before the text that is written from it.
+            do {
+                try await OffMainWork.runThrowing {
+                    let boundary = StorageBoundary.shared
+                    try boundary.perform(.textExtraction) { _ in
+                        _ = try PictureDescriptionStore.write(
+                            record, into: boundary.rebasedToCurrent(book).tmbDirectory, keepingPrevious: true
+                        )
+                    }
+                }
+            } catch {
+                return PictureWording.failed(error.localizedDescription)
+            }
+            DiagnosticLog.event(
+                .storage,
+                "\(Self.picturesDescribedLogTag): \(book.title): \(outcome.describedCount) described, \(outcome.leftCount) left, \(record.pictures.count) in all"
+            )
+        }
+
+        // The text is written from the record even when this run described
+        // nothing new: an earlier run may have saved its descriptions and
+        // been unable to write the text, which then still lacks them.
+
+        let wasLeft: Bool? = await withCheckedContinuation { continuation in
+            let started = rewriteText(afterDescribingPicturesOf: book) { wasLeft in
+                continuation.resume(returning: wasLeft)
+            }
+            if !started { continuation.resume(returning: nil) }
+        }
+        // The descriptions are saved either way; a text that could not be
+        // written now takes them when the book's text is next read again.
+        guard wasLeft == false else { return PictureWording.failed(Self.tryAgainSentence) }
+        return outcome.describedCount > 0
+            ? PictureWording.described(count: outcome.describedCount)
+            : PictureWording.nothingToDescribe
+    }
+
+    /// The sentence that asks the user to try again shortly, as the cloud
+    /// refusals end.
+    private nonisolated static var tryAgainSentence: String {
+        // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+        InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment.")
+    }
+
+    /// Reads, off the main actor, what describing `book`'s pictures starts
+    /// from: whether its text holds an edit, its pictures without
+    /// alternative text, and the descriptions it has.
+    private nonisolated static func pictureDescriptionReadiness(of book: Book) async -> PictureDescriptionReadiness {
+        await OffMainWork.run {
+            let sessions = BookTextEditSessions.shared
+            if sessions.isEditing(book.id) || BookTextEditSessions.holdsTakenEdit(book, access: sessions.access) {
+                return .textEdited
+            }
+            do {
+                let pictures = try EPUBPictures.picturesWithoutAlternativeText(inBookAt: book.bookFileURL)
+                switch PictureDescriptionStore.read(from: book.tmbDirectory) {
+                case .found(let record): return .ready(pictures: pictures, existing: record)
+                case .missing, .unusable: return .ready(pictures: pictures, existing: nil)
+                // Descriptions only in the cloud, or written by a later
+                // TextMouth, are never written over.
+                case .inCloud: return .failed(tryAgainSentence)
+                case .unsupportedVersion: return .failed(PictureWording.newerVersion)
+                }
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }
+    }
+}

@@ -855,6 +855,30 @@ extension LibraryViewModel {
         }
     }
 
+    /// Reads `book`'s file again and writes its text anew, as Redo Text
+    /// Extraction does for every book, after its picture descriptions
+    /// changed (`describePictures(of:describer:)`), so the text holds them.
+    /// The book's places follow their words, and a reader that has it open
+    /// is given the new text, as after any rewrite of a text cache.
+    /// - Parameter completion: Told on the main actor, once the book is
+    ///   done, whether its text was left as it was because its files are
+    ///   only in the cloud or its text holds an edit not taken yet.
+    /// - Returns: Whether the rewrite started: false while a text
+    ///   extraction runs or a book's text is being read again, when nothing
+    ///   is done and `completion` is not told.
+    @discardableResult
+    func rewriteText(
+        afterDescribingPicturesOf book: Book,
+        access: MaintenanceFileAccess = .live,
+        completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
+    ) -> Bool {
+        guard !isExtracting, readingAgainRefusal() == nil else { return false }
+        rebuildTextCaches(books: [book], force: true, access: access) { skippedInCloud, heldByEdits in
+            completion(skippedInCloud + heldByEdits > 0)
+        }
+        return true
+    }
+
     /// What Redo Text Extraction says once it is done: "Done.", and, when it
     /// left books as they were because their files are only in the cloud
     /// (FR02), how many, as in "Done. 12 books in the cloud were skipped."

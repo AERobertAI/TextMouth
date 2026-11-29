@@ -200,6 +200,20 @@ enum PictureWording {
         InterfaceText.line("describePictures.unsupported", "TextMouth describes the pictures of EPUB books only, for now.")
     }
 
+    /// Said for a book whose text the user changed in Edit Text, which
+    /// writing the descriptions into the text would replace.
+    static var textEdited: String {
+        // Translators: Said by the Describe Pictures command for a book whose text the person changed with the Edit Text command. "Edit Text" is that command's name.
+        InterfaceText.line("describePictures.textEdited", "This book's text was changed in Edit Text, so its pictures can't be described now.")
+    }
+
+    /// The reason given when the book's descriptions were written by a
+    /// later TextMouth, whose file this one does not change.
+    static var newerVersion: String {
+        // Translators: A reason the Describe Pictures command failed: the book's picture descriptions were saved by a later version of TextMouth.
+        InterfaceText.line("describePictures.newerVersion", "A newer TextMouth made this book's descriptions. Update TextMouth to change them.")
+    }
+
     /// Said when the work failed. `reason` is a whole sentence.
     static func failed(_ reason: String) -> String {
         // Translators: Said when the Describe Pictures command failed. %@ is a whole sentence that gives the reason.
