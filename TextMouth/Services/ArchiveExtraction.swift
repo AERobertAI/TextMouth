@@ -197,6 +197,75 @@ enum ArchiveExtractor {
         }
     }
 
+    /// Extracts the RAR archive `archive` straight into `directory`, with no
+    /// ZIP archive standing in for it (FR66): one that is too large for a
+    /// stand-in (`RARStandIn.fits(_:limit:)`) is unpacked once, to where its
+    /// books or tracks are read from, and nothing of it is kept beyond them.
+    /// It keeps the rules of `extract(archiveAt:into:budget:...)`: admitted
+    /// to `budget` before anything is written and charged as each piece is,
+    /// every path held inside `directory`, the cancellation check asked
+    /// before each member and between the pieces of a large one, and
+    /// `progress` told as it moves. A member that fails its CRC32 or
+    /// BLAKE2sp check refuses the archive (`RARArchive.unpack`), so nothing
+    /// is read from a file that is only in part; links are left out, as the
+    /// stand-in leaves them. Whatever was written before a failure is left
+    /// for the caller to remove with the directory.
+    /// - Throws: `ArchiveBudgetError`, `ImportCancelled`,
+    ///   `FileImportError.archivePathOutside`, `RARError` for a member that
+    ///   does not unpack, and the file system's own error.
+    static func extract(
+        rar archive: RARArchive,
+        into directory: URL,
+        budget: ArchiveBudget,
+        isCancelled: ImportCancellationCheck = { false },
+        progress: ((ArchiveExtractionProgress) -> Void)? = nil
+    ) throws {
+        let inspection = ArchiveInspection(of: archive)
+        try budget.admit(inspection, extractingInto: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let report = ProgressReporter(entries: inspection.entryCount, bytes: inspection.declaredSize, progress: progress)
+        report.start()
+        for (index, member) in archive.members.enumerated() {
+            if isCancelled() { throw ImportCancelled() }
+            if !member.isLink {
+                guard let destination = containedDestination(of: member.name, in: directory) else {
+                    throw FileImportError.archivePathOutside
+                }
+                if member.isDirectory {
+                    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                } else {
+                    try extractFile(memberAt: index, of: archive, to: destination, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
+                }
+            }
+            report.entryDone()
+        }
+    }
+
+    /// Writes the RAR member at `index` of `archive` to `destination`, piece
+    /// by piece: charged to `budget`, stopped between pieces when the
+    /// cancellation check says so, and checked by the archive against its
+    /// own checksum. `wrote` is told the bytes of each piece once written.
+    private static func extractFile(
+        memberAt index: Int,
+        of archive: RARArchive,
+        to destination: URL,
+        budget: ArchiveBudget,
+        isCancelled: ImportCancellationCheck,
+        wrote: (Int64) -> Void
+    ) throws {
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let handle = try createFile(at: destination)
+        defer { try? handle.close() }
+        // A member that declares no size is held by the budget, which stops it.
+        try archive.unpack(memberAt: index) { piece in
+            if isCancelled() { throw ImportCancelled() }
+            try budget.charge(Int64(piece.count))
+            try handle.write(contentsOf: Data(piece))
+            wrote(Int64(piece.count))
+        }
+    }
+
     /// Where the entry at `path` goes inside `directory`, or nil when its
     /// path leads outside it. As in ZIPFoundation's own `unzipItem`, a
     /// leading slash does not make the path absolute and repeated slashes

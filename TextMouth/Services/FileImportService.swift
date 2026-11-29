@@ -2271,12 +2271,69 @@ enum FileImportService {
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: @escaping ImportCancellationCheck = { false }
     ) throws -> ZipImportResult {
+        try importBatch(
+            named: original ?? zipURL,
+            toFolder: folderPath,
+            existingHashes: existingHashes,
+            existingBookIDs: existingBookIDs,
+            progress: progress,
+            isCancelled: isCancelled
+        ) { directory, budget, extraction in
+            try ArchiveExtractor.extract(
+                archiveAt: zipURL, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
+        }
+    }
+
+    /// How a batch's archive is extracted into a folder: into `directory`,
+    /// charged to `budget`, telling `progress` how far it has got. A ZIP
+    /// archive's extraction (`ArchiveExtractor.extract(archiveAt:...)`), or
+    /// a large RAR archive's, straight to disk (FR66).
+    typealias BatchExtraction = (
+        _ directory: URL, _ budget: ArchiveBudget, _ progress: ((ArchiveExtractionProgress) -> Void)?
+    ) throws -> Void
+
+    /// Imports the RAR archive `archive`, chosen as `source`, as a batch of
+    /// books, as `importZip` imports a ZIP archive's, extracting it straight
+    /// to disk with no stand-in, since it is too large for one (FR66).
+    /// - Throws: what `importZip` throws, naming `source`.
+    static func importLargeRAR(
+        _ archive: RARArchive,
+        from source: URL,
+        toFolder folderPath: String = "",
+        existingHashes: Set<String> = [],
+        existingBookIDs: Set<UUID> = [],
+        progress: ((ZipImportProgress) -> Void)? = nil,
+        isCancelled: @escaping ImportCancellationCheck = { false }
+    ) throws -> ZipImportResult {
+        try importBatch(
+            named: source,
+            toFolder: folderPath,
+            existingHashes: existingHashes,
+            existingBookIDs: existingBookIDs,
+            progress: progress,
+            isCancelled: isCancelled
+        ) { directory, budget, extraction in
+            try ArchiveExtractor.extract(rar: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
+        }
+    }
+
+    /// The body of every batch import (`importZip`, `importLargeRAR`): the
+    /// archive known to the reader as `shown` is extracted by `extract` into
+    /// an extraction directory of its own, the books it holds are found, and
+    /// each imports on its own. The parameters are `importZip`'s.
+    private static func importBatch(
+        named shown: URL,
+        toFolder folderPath: String,
+        existingHashes: Set<String>,
+        existingBookIDs: Set<UUID>,
+        progress: ((ZipImportProgress) -> Void)?,
+        isCancelled: @escaping ImportCancellationCheck,
+        extract: BatchExtraction
+    ) throws -> ZipImportResult {
         // Every exit, returned or thrown, removes what was extracted; the
         // books are copied out of it as they import.
         var extraction: ArchiveExtractionDirectory?
         defer { extraction?.remove() }
-        // The archive as the reader knows it (FMT58).
-        let shown = original ?? zipURL
 
         // Extraction, of the archive and of the archives inside it, is the
         // one archive-wide step that can fail; each book in the archive then
@@ -2288,12 +2345,10 @@ enum FileImportService {
             extraction = directory
             let budget = ArchiveBudget()
             do {
-                try ArchiveExtractor.extract(
-                    archiveAt: zipURL,
-                    into: directory.archiveDirectory,
-                    budget: budget,
-                    isCancelled: isCancelled,
-                    progress: NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
+                try extract(
+                    directory.archiveDirectory,
+                    budget,
+                    NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
                 )
                 // Every book in the archive, each once, those in the archives
                 // it holds included. They are extracted into another folder,
@@ -3112,11 +3167,44 @@ enum FileImportService {
         observer: ImportStepObserver? = nil,
         extraction: ((ArchiveExtractionProgress) -> Void)?
     ) throws -> ImportedBook {
-        // The archive as the reader knows it (FMT58).
-        let shown = original ?? zipURL
-        return try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
+        try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer) { audioDirectory in
+            try ArchiveExtractor.extract(archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(), progress: extraction)
+        }
+    }
+
+    /// Imports the tracks of the RAR archive `archive`, chosen as `source`,
+    /// as one audio book, as `importAudioZipWithReport` imports a ZIP
+    /// archive's, extracting them straight into the book's package with no
+    /// stand-in, since it is too large for one (FR66).
+    /// - Throws: what `importAudioZipWithReport` throws, naming `source`.
+    static func importLargeRARTracks(
+        _ archive: RARArchive,
+        from source: URL,
+        toFolder folderPath: String = "",
+        observer: ImportStepObserver? = nil,
+        extraction: ((ArchiveExtractionProgress) -> Void)? = nil,
+        isCancelled: @escaping ImportCancellationCheck = { false }
+    ) throws -> ImportedBook {
+        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer) { audioDirectory in
+            try ArchiveExtractor.extract(
+                rar: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
+        }
+    }
+
+    /// The body of every import of an archive's tracks as one audio book:
+    /// the book is named for `shown`, the archive the reader chose, and
+    /// known by the checksum of the file at `hashed`; `extract` puts the
+    /// tracks into the staged package's audio folder.
+    private static func importTracks(
+        named shown: URL,
+        hashing hashed: URL,
+        toFolder folderPath: String,
+        observer: ImportStepObserver?,
+        extract: (_ audioDirectory: URL) throws -> Void
+    ) throws -> ImportedBook {
+        try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let hash = try md5Hash(of: zipURL)
+            let hash = try md5Hash(of: hashed)
             let zipName = shown.deletingPathExtension().lastPathComponent
             let bookID = UUID()
             let dateAdded = Date()
@@ -3133,12 +3221,7 @@ enum FileImportService {
 
             try run.begin(.extractingArchive, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try ArchiveExtractor.extract(
-                archiveAt: zipURL,
-                into: audioDirectory,
-                budget: ArchiveBudget(),
-                progress: extraction
-            )
+            try extract(audioDirectory)
 
             // A transcript file in the archive lies beside its track.
             return try publishTracks(

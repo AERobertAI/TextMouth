@@ -1,5 +1,3 @@
-import CommonCrypto
-import CryptoKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -34,47 +32,13 @@ final class RARImportTests: XCTestCase {
         return url
     }
 
-    /// A RAR 5 file block whose data is encrypted with AES-256 under
-    /// `password`, with a password check value, as RAR writes one.
-    private func encryptedFile(_ name: String, data: [UInt8]) throws -> [UInt8] {
-        let salt = [UInt8](1...16)
-        let iv = [UInt8](101...116)
-        // 2^4 rounds: quick, and the same code path as RAR's 2^15.
-        let exponent = 4
-        let keys = RARKeys(password: password)
-        var check = [UInt8](repeating: 0, count: 8)
-        for (index, byte) in try keys.rar5Key(.passwordCheck, salt: salt, exponent: exponent).enumerated() { check[index & 7] ^= byte }
-        check += SHA256.hash(data: check).prefix(4)
-
-        // The data, padded with zeros to a whole AES block.
-        var padded = data
-        padded += [UInt8](repeating: 0, count: (16 - data.count % 16) % 16)
-        let key = try keys.rar5Key(.cipher, salt: salt, exponent: exponent)
-        var encrypted = [UInt8](repeating: 0, count: padded.count)
-        var produced = 0
-        let status = CCCrypt(
-            CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), 0, key, key.count, iv,
-            padded, padded.count, &encrypted, encrypted.count, &produced)
-        guard status == kCCSuccess, produced == padded.count else { throw XCTSkip("CommonCrypto could not encrypt the fixture") }
-
-        // The encryption record: type 1, version 0, flags 1 (a check value
-        // follows), the round count's exponent, the salt, the IV, the check.
-        var record: [UInt8] = [1, 0, 1, UInt8(exponent)]
-        record += salt
-        record += iv
-        record += check
-        var extra = RAR5Builder.vint(UInt64(record.count))
-        extra += record
-        return RAR5Builder.file(name, data: encrypted, declaredSize: UInt64(data.count), extra: extra, plainData: data)
-    }
-
     /// The .cbz sample's comic as a RAR 5 archive named `name`, protected
     /// by the password when `protected`.
     private func comic(named name: String, protected: Bool = false) throws -> URL {
         var blocks: [[UInt8]] = []
         for entry in try sampleComicEntries() {
             if protected {
-                blocks.append(try encryptedFile(entry.name, data: entry.data))
+                blocks.append(try RAR5Builder.encryptedFile(entry.name, data: entry.data, password: password))
             } else {
                 blocks.append(RAR5Builder.file(entry.name, data: entry.data))
             }
@@ -274,11 +238,13 @@ final class RARImportTests: XCTestCase {
             RAR5Builder.file("Books/second.md", data: Array("# The second book\n\nIt has a heading.\n".utf8)),
             RAR5Builder.file("Books/notes.dat", data: Array("not a book".utf8))
         ]), named: "Two Books.rar")
-        let standIn = try XCTUnwrap(RARStandIn.Batch(of: rar, isCancelled: { false }))
-        defer { standIn.remove() }
-        XCTAssertEqual(standIn.url.lastPathComponent, "Two Books.zip")
+        let collection = try CollectionArchive(of: rar, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        let standIn = try XCTUnwrap(collection.zipURL)
+        XCTAssertEqual(standIn.lastPathComponent, "Two Books.zip")
+        XCTAssertEqual(collection.original, rar)
 
-        let result = try FileImportService.importZip(from: standIn.url)
+        let result = try FileImportService.importZip(from: standIn)
         for book in result.books {
             addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
@@ -287,8 +253,8 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(result.nonBookFiles.countsByExtension, ["dat": 1])
 
         // The stand-in is gone with its folder once the import lets it go.
-        standIn.remove()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: standIn.url.path))
+        collection.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: standIn.path))
     }
 
     func testAComicsNamesAndPagesUnpackItsRARArchiveOnce() throws {
@@ -308,8 +274,8 @@ final class RARImportTests: XCTestCase {
         let rar = try write(RAR5Builder.archive([
             RAR5Builder.file("first.txt", data: Array("The first book.\n".utf8))
         ]), named: "One Book.rar")
-        let standIn = try XCTUnwrap(RARStandIn.Batch(of: rar, isCancelled: { false }))
-        defer { standIn.remove() }
+        let collection = try CollectionArchive(of: rar, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
         // A book imported from the stand-in records the RAR archive as its source.
         let book = try FileImportService.importFileWithReport(
             from: try write(Array("A book.\n".utf8), named: "inside.txt"), checksum: nil, standingInFor: rar).book
@@ -330,14 +296,17 @@ final class RARImportTests: XCTestCase {
 
     func testAZIPArchiveNeedsNoStandInAndAProtectedRARIsRefusedInWords() throws {
         let zip = try formatSampleURL("cbz/harbour-notices.cbz")
-        XCTAssertNil(try RARStandIn.Batch(of: zip, isCancelled: { false }))
+        let plain = try CollectionArchive(of: zip, questions: nil, isCancelled: { false })
+        XCTAssertEqual(plain.zipURL, zip)
+        XCTAssertNil(plain.original)
         let locked = try copyOfFormatSample("rar/password_aes.rar")
-        XCTAssertThrowsError(try RARStandIn.Batch(of: locked, isCancelled: { false })) {
+        // With no one to ask for its password, as before FR65.
+        XCTAssertThrowsError(try CollectionArchive(of: locked, questions: nil, isCancelled: { false })) {
             XCTAssertEqual($0 as? RARError, .passwordRequired)
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The RAR archive is protected by a password.")
         }
         // A cancelled unpacking stops as a ZIP's extraction does.
-        XCTAssertThrowsError(try RARStandIn.Batch(of: copyOfFormatSample("rar/m3_default.rar"), isCancelled: { true })) {
+        XCTAssertThrowsError(try CollectionArchive(of: copyOfFormatSample("rar/m3_default.rar"), questions: nil, isCancelled: { true })) {
             XCTAssertTrue($0 is ImportCancelled)
         }
     }

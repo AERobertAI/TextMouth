@@ -1,3 +1,5 @@
+import CommonCrypto
+import CryptoKit
 import XCTest
 @testable import TextMouth
 
@@ -264,6 +266,40 @@ enum RAR5Builder {
         var bytes = header(type: 2, flags: flags, fields: fields, extra: extra, dataSize: dataSize ?? UInt64(data.count))
         bytes += data
         return bytes
+    }
+
+    /// A RAR 5 file block whose data is encrypted with AES-256 under
+    /// `password`, with a password check value, as RAR writes one.
+    static func encryptedFile(_ name: String, data: [UInt8], password: String) throws -> [UInt8] {
+        let salt = [UInt8](1...16)
+        let iv = [UInt8](101...116)
+        // 2^4 rounds: quick, and the same code path as RAR's 2^15.
+        let exponent = 4
+        let keys = RARKeys(password: password)
+        var check = [UInt8](repeating: 0, count: 8)
+        for (index, byte) in try keys.rar5Key(.passwordCheck, salt: salt, exponent: exponent).enumerated() { check[index & 7] ^= byte }
+        check += SHA256.hash(data: check).prefix(4)
+
+        // The data, padded with zeros to a whole AES block.
+        var padded = data
+        padded += [UInt8](repeating: 0, count: (16 - data.count % 16) % 16)
+        let key = try keys.rar5Key(.cipher, salt: salt, exponent: exponent)
+        var encrypted = [UInt8](repeating: 0, count: padded.count)
+        var produced = 0
+        let status = CCCrypt(
+            CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), 0, key, key.count, iv,
+            padded, padded.count, &encrypted, encrypted.count, &produced)
+        guard status == kCCSuccess, produced == padded.count else { throw XCTSkip("CommonCrypto could not encrypt the fixture") }
+
+        // The encryption record: type 1, version 0, flags 1 (a check value
+        // follows), the round count's exponent, the salt, the IV, the check.
+        var record: [UInt8] = [1, 0, 1, UInt8(exponent)]
+        record += salt
+        record += iv
+        record += check
+        var extra = vint(UInt64(record.count))
+        extra += record
+        return file(name, data: encrypted, declaredSize: UInt64(data.count), extra: extra, plainData: data)
     }
 
     /// A whole archive: the signature, the archive header, `blocks`, and
