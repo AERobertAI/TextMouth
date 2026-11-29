@@ -121658,7 +121658,7 @@
       }
     },
     "common.author" : {
-      "comment" : "Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for a book's author; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed article's author in its read-only Book Information sheet.\nName of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for a book's author; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -131882,7 +131882,7 @@
       }
     },
     "common.duration" : {
-      "comment" : "Choice of the headings sheet's display picker: each heading shows how long it lasts.\nName of the book information sheet's row that shows an audiobook's length.",
+      "comment" : "Choice of the headings sheet's display picker: each heading shows how long it lasts.\nLabel of a feed episode's length in its read-only Book Information sheet.\nName of the book information sheet's row that shows an audiobook's length.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -134414,7 +134414,7 @@
       }
     },
     "common.format" : {
-      "comment" : "Label of the pop-up in the audio editor's Export Audio sheet that chooses the file format.\nName of the book information sheet's row that shows an audiobook's file format.\nText of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .format.\nThe label of the pop-up in the Export dialog's spoken audio options that chooses the kind of audio file.",
+      "comment" : "Label of a feed episode's or article's file format in its read-only Book Information sheet.\nLabel of the pop-up in the audio editor's Export Audio sheet that chooses the file format.\nName of the book information sheet's row that shows an audiobook's file format.\nText of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. A kind of test as a condition's test pop-up names it. This is the case .format.\nThe label of the pop-up in the Export dialog's spoken audio options that chooses the kind of audio file.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -148298,7 +148298,7 @@
       }
     },
     "common.title" : {
-      "comment" : "Label of the audio editor's field for a chapter marker's title.\nLabel of the field in the Record window that names the recording, which becomes the audiobook's title.\nName of a way to sort the books: by the title. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for the book's title.\nText of the Library window's View pop-up and Go to View. The one item of the Sort menu of a view listing only feeds, which are always listed by title.",
+      "comment" : "Label of a feed episode's or article's title in its read-only Book Information sheet.\nLabel of the audio editor's field for a chapter marker's title.\nLabel of the field in the Record window that names the recording, which becomes the audiobook's title.\nName of a way to sort the books: by the title. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.\nName of the book information sheet's field for the book's title.\nText of the Library window's View pop-up and Go to View. The one item of the Sort menu of a view listing only feeds, which are always listed by title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -224906,7 +224906,7 @@
       }
     },
     "feed.feedNote" : {
-      "comment" : "The note after a feed's title in the Library's feed rows and in the Folders list, saying the row is a feed. Title case.",
+      "comment" : "Label of the feed an episode or article came from, in its read-only Book Information sheet.\nThe note after a feed's title in the Library's feed rows and in the Folders list, saying the row is a feed. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -439046,7 +439046,7 @@
       }
     },
     "librarySheet.addedRow" : {
-      "comment" : "Name of the book information sheet's row that shows the date the book was added to the library.",
+      "comment" : "Label of when a feed episode or article was added to the library, in its read-only Book Information sheet.\nName of the book information sheet's row that shows the date the book was added to the library.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -502214,7 +502214,7 @@
       }
     },
     "metadataEditor.albumField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's album.",
+      "comment" : "Label of a feed episode's album in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's album.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -502526,7 +502526,7 @@
       }
     },
     "metadataEditor.artistField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's artist.",
+      "comment" : "Label of a feed episode's artist in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's artist.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -504086,7 +504086,7 @@
       }
     },
     "metadataEditor.genreField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's genre; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed episode's genre in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's genre; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -506114,7 +506114,7 @@
       }
     },
     "metadataEditor.yearField" : {
-      "comment" : "Name of the book information sheet's field for an audiobook's year; VoiceOver reads it as the field's label.",
+      "comment" : "Label of a feed episode's year in its read-only Book Information sheet.\nName of the book information sheet's field for an audiobook's year; VoiceOver reads it as the field's label.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -579745,6 +579745,942 @@
         }
       }
     },
+    "rar.damaged" : {
+      "comment" : "Why a RAR archive (or a comic in one) could not be opened: its file is damaged or cut short. RAR is a format's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR تالف أو غير مكتمل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটি ক্ষতিগ্রস্ত বা অসম্পূর্ণ।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv ist beschädigt oder unvollständig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is damaged or incomplete."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR está dañado o incompleto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR آسیب دیده یا ناقص است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est endommagée ou incomplète."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR פגום או לא שלם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव क्षतिग्रस्त या अधूरा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini rusak atau tidak lengkap."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è danneggiato o incompleto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR アーカイブが破損しているか、不完全です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 손상되었거나 불완전합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief is beschadigd of onvolledig."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR jest uszkodzone lub niekompletne."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR está danificado ou incompleto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR повреждён или неполон."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet är skadat eller ofullständigt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR เสียหายหรือไม่สมบูรณ์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi hasarlı veya eksik."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR пошкоджено, або він неповний."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو خراب یا نامکمل ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR bị hỏng hoặc chưa đầy đủ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档已损坏或不完整。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔已損毀或不完整。"
+          }
+        }
+      }
+    },
+    "rar.missingVolume" : {
+      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR مكوّن من عدة أجزاء. ضعها في مجلد واحد واستورد الجزء الأول."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে। সেগুলো একটি ফোল্ডারে রেখে প্রথমটি ইমপোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv besteht aus mehreren Teilen. Legen Sie sie in einen Ordner und importieren Sie den ersten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive has several parts. Keep them in one folder and import the first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR tiene varias partes. Guárdalas en una misma carpeta e importa la primera."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR چند بخش دارد. آن‌ها را در یک پوشه نگه دارید و بخش اول را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est en plusieurs parties. Gardez-les dans un même dossier et importez la première."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR מורכב מכמה חלקים. שמרו אותם בתיקייה אחת וייבאו את הראשון."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव के कई भाग हैं। उन्हें एक फ़ोल्डर में रखें और पहला भाग इंपोर्ट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini terdiri dari beberapa bagian. Simpan semuanya dalam satu folder lalu impor bagian pertama."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è diviso in più parti. Tienile in una sola cartella e importa la prima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR アーカイブは複数の部分に分かれています。すべてを 1 つのフォルダに置き、最初の部分を読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있습니다. 한 폴더에 모아 두고 첫 번째 부분을 가져오세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief bestaat uit meerdere delen. Bewaar ze in één map en importeer het eerste."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR składa się z kilku części. Trzymaj je w jednym folderze i zaimportuj pierwszą."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR tem várias partes. Mantenha todas em uma pasta e importe a primeira."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR состоит из нескольких частей. Держите их в одной папке и импортируйте первую."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet består av flera delar. Lägg dem i samma mapp och importera den första."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน เก็บทุกส่วนไว้ในโฟลเดอร์เดียวกันแล้วนำเข้าส่วนแรก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi birkaç parçadan oluşuyor. Hepsini tek bir klasörde tutun ve ilkini içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR складається з кількох частин. Тримайте їх в одній папці та імпортуйте першу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو کے کئی حصے ہیں۔ انہیں ایک فولڈر میں رکھیں اور پہلا حصہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR gồm nhiều phần. Hãy để tất cả trong một thư mục rồi nhập phần đầu tiên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档分为多个部分。请将它们放在同一个文件夹中，然后导入第一个部分。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔分為多個部分。請將它們放在同一個檔案夾中，然後輸入第一個部分。"
+          }
+        }
+      }
+    },
+    "rar.passwordProtected" : {
+      "comment" : "Why a RAR archive could not be imported: it is protected by a password.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR محمي بكلمة مرور."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটি পাসওয়ার্ড দিয়ে সুরক্ষিত।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv ist durch ein Passwort geschützt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is protected by a password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR está protegido con contraseña."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR با گذرواژه محافظت شده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est protégée par un mot de passe."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR מוגן בסיסמה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव पासवर्ड से सुरक्षित है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini dilindungi kata sandi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è protetto da password."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR アーカイブはパスワードで保護されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 암호로 보호되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief is met een wachtwoord beveiligd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR jest chronione hasłem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR está protegido por senha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR защищён паролем."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet är skyddat med ett lösenord."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR ถูกป้องกันด้วยรหัสผ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi parolayla korunuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR захищено паролем."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو پاس ورڈ سے محفوظ ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR được bảo vệ bằng mật khẩu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档受密码保护。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔受密碼保護。"
+          }
+        }
+      }
+    },
+    "rar.tooLarge" : {
+      "comment" : "Why a RAR archive could not be opened: it is larger than TextMouth can open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR أكبر من أن يفتحه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটি এত বড় যে TextMouth খুলতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv ist zu groß, um von TextMouth geöffnet zu werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is too large for TextMouth to open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR es demasiado grande para que TextMouth lo abra."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR بزرگ‌تر از آن است که TextMouth بتواند بازش کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est trop volumineuse pour que TextMouth l’ouvre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR גדול מכדי ש-TextMouth יפתח אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव इतना बड़ा है कि TextMouth इसे नहीं खोल सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini terlalu besar untuk dibuka TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è troppo grande perché TextMouth possa aprirlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR アーカイブが大きすぎて、TextMouthでは開けません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 너무 커서 TextMouth가 열 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief is te groot om door TextMouth te worden geopend."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR jest zbyt duże, aby TextMouth mógł je otworzyć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR é grande demais para o TextMouth abrir."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR слишком велик, чтобы TextMouth мог его открыть."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet är för stort för att TextMouth ska kunna öppna det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR ใหญ่เกินกว่าที่ TextMouth จะเปิดได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi TextMouth'un açamayacağı kadar büyük."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR завеликий, щоб TextMouth міг його відкрити."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو اتنا بڑا ہے کہ TextMouth اسے نہیں کھول سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR quá lớn nên TextMouth không mở được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档过大，TextMouth 无法打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔過大，TextMouth 無法開啟。"
+          }
+        }
+      }
+    },
+    "rar.unsupported" : {
+      "comment" : "Why a RAR archive could not be opened: it was packed in a way TextMouth does not read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرشيف RAR مضغوط بطريقة لا يستطيع TextMouth قراءتها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR আর্কাইভটি এমনভাবে প্যাক করা যা TextMouth পড়তে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das RAR-Archiv ist auf eine Weise gepackt, die TextMouth nicht lesen kann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The RAR archive is packed in a way TextMouth can't read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo RAR está comprimido de una forma que TextMouth no puede leer."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرشیو RAR به شیوه‌ای فشرده شده که TextMouth نمی‌تواند آن را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archive RAR est compressée d’une manière que TextMouth ne peut pas lire."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ארכיון ה-RAR ארוז בדרך ש-TextMouth לא יכול לקרוא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR आर्काइव ऐसे तरीके से पैक किया गया है जिसे TextMouth नहीं पढ़ सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip RAR ini dikemas dengan cara yang tidak dapat dibaca TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’archivio RAR è compresso in un modo che TextMouth non può leggere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この RAR アーカイブの圧縮方式は、TextMouthでは読めません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR 압축 파일이 TextMouth가 읽을 수 없는 방식으로 압축되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het RAR-archief is ingepakt op een manier die TextMouth niet kan lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archiwum RAR jest spakowane w sposób, którego TextMouth nie potrafi odczytać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo RAR foi compactado de um modo que o TextMouth não consegue ler."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архив RAR упакован способом, который TextMouth не может прочитать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR-arkivet är packat på ett sätt som TextMouth inte kan läsa."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เก็บถาวร RAR ถูกบีบอัดด้วยวิธีที่ TextMouth อ่านไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR arşivi TextMouth'un okuyamadığı bir yöntemle paketlenmiş."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Архів RAR запаковано у спосіб, який TextMouth не може прочитати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "RAR آرکائیو ایسے طریقے سے پیک کیا گیا ہے جسے TextMouth نہیں پڑھ سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp lưu trữ RAR được nén theo cách mà TextMouth không đọc được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该 RAR 归档的压缩方式 TextMouth 无法读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該 RAR 封存檔的壓縮方式 TextMouth 無法讀取。"
+          }
+        }
+      }
+    },
+    "rar.wrongPasswordOrDamaged" : {
+      "comment" : "Said and shown when a typed password does not open a RAR archive of a kind that cannot tell a wrong password from a damaged file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كلمة المرور غير صحيحة، أو الأرشيف تالف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পাসওয়ার্ড ভুল, অথবা আর্কাইভটি ক্ষতিগ্রস্ত।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Falsches Passwort, oder das Archiv ist beschädigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong password, or the archive is damaged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Contraseña incorrecta, o el archivo comprimido está dañado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گذرواژه نادرست است، یا آرشیو آسیب دیده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mot de passe incorrect, ou l’archive est endommagée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "סיסמה שגויה, או שהארכיון פגום."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "गलत पासवर्ड, या आर्काइव क्षतिग्रस्त है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kata sandi salah, atau arsipnya rusak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Password errata, oppure l’archivio è danneggiato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "パスワードが違うか、アーカイブが破損しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "암호가 틀렸거나 압축 파일이 손상되었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Onjuist wachtwoord, of het archief is beschadigd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nieprawidłowe hasło albo archiwum jest uszkodzone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Senha incorreta, ou o arquivo compactado está danificado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неверный пароль, или архив повреждён."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fel lösenord, eller så är arkivet skadat."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รหัสผ่านไม่ถูกต้อง หรือไฟล์เก็บถาวรเสียหาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yanlış parola veya arşiv hasarlı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неправильний пароль, або архів пошкоджено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "غلط پاس ورڈ، یا آرکائیو خراب ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sai mật khẩu, hoặc tệp lưu trữ bị hỏng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "密码错误，或归档已损坏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "密碼錯誤，或封存檔已損毀。"
+          }
+        }
+      }
+    },
     "readerCloud.chapterNotDownloaded" : {
       "comment" : "Spoken when a chapter's download is cancelled. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the book's title.",
       "extractionState" : "manual",
@@ -634443,7 +635379,7 @@
     },
     "refusedFormatAdvice.rarArchive" : {
       "comment" : "Advice after the refusal of a RAR archive that is no comic.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -634599,7 +635535,7 @@
     },
     "refusedFormatAdvice.rarComic" : {
       "comment" : "Advice after the refusal of a comic whose pages are in a RAR archive.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

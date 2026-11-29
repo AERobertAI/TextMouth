@@ -104,4 +104,15 @@ final class BundledLicenseIOSTests: XCTestCase {
         XCTAssertTrue(licence.hasPrefix("MIT License"), String(licence.prefix(80)))
         XCTAssertTrue(licence.contains("John Factotum"), String(licence.prefix(120)))
     }
+
+    /// The licences of the code the RAR reader follows (FMT58): rardecode's BSD 2-Clause License, and the Apache License 2.0 of rars,
+    /// which the reader of RAR 1.5 members follows.
+    func testTheRARReadersLicensesShipWithTheApp() throws {
+        let rardecode = try licenseText("rardecode", "LICENSE")
+        XCTAssertTrue(rardecode.contains("Nicholas Waples"), String(rardecode.prefix(120)))
+        XCTAssertTrue(rardecode.contains("Redistribution and use in source and binary forms"), String(rardecode.prefix(240)))
+        let rars = try licenseText("rars", "COPYING")
+        XCTAssertTrue(rars.contains("Apache License"), String(rars.prefix(120)))
+        XCTAssertTrue(rars.contains("Version 2.0"), String(rars.prefix(120)))
+    }
 }

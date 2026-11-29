@@ -16,8 +16,6 @@ final class RefusedFormatAdviceTests: XCTestCase {
             ("chm", "Convert Compiled HTML Help files to HTML files or PDF files, then import those."),
             ("djvu", "Convert DjVu documents to PDF files, then import those."),
             ("xps", "Convert XPS documents to PDF files, then import those."),
-            ("cbr", "Repack the pages of RAR comics as CBZ comics, then import those."),
-            ("rar", "TextMouth does not open RAR archives. Unpack them, then import what they hold."),
             ("aax", "TextMouth cannot open copy-protected files.")
         ]
         for (ext, sentence) in expected {
@@ -25,8 +23,9 @@ final class RefusedFormatAdviceTests: XCTestCase {
         }
         XCTAssertEqual(RefusedFormatAdvice.advice(forExtension: "WPD"), RefusedFormatAdvice.wordPerfect)
         XCTAssertEqual(RefusedFormatAdvice.advice(forExtension: ".Wpd"), RefusedFormatAdvice.wordPerfect)
-        // The three formats TextMouth reads since November 28, 2026 are no longer refused.
-        for read in ["pages", "key", "numbers"] {
+        // The three formats TextMouth reads since November 28, 2026 are no
+        // longer refused, nor are RAR archives and the comics in them (FMT58).
+        for read in ["pages", "key", "numbers", "cbr", "rar"] {
             XCTAssertNil(RefusedFormatAdvice.advice(forExtension: read), read)
         }
         // Their sentences are kept, word for word, for a document that cannot be read.
@@ -108,13 +107,13 @@ final class RefusedFormatAdviceTests: XCTestCase {
         )
     }
 
-    /// The RAR comic advice sends the reader to CBZ, so TextMouth must read
-    /// a .cbz. This passes once the CBZ reader (formats/page-images, FMT34)
-    /// is on main; the advice is merged after it on purpose.
-    func testTheCBZTheRARAdviceNamesIsAFormatTextMouthReads() {
-        XCTAssertTrue(RefusedFormatAdvice.rarComic.contains("CBZ"))
-        XCTAssertNotNil(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/a-comic.cbz")))
-        XCTAssertNotNil(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/A-COMIC.CBZ")))
+    /// A comic is read from a ZIP archive (.cbz) and from a RAR archive
+    /// (.cbr, FMT58), which was refused with advice to repack it until
+    /// TextMouth read RAR archives itself.
+    func testComicsInZIPAndRARArchivesAreFormatsTextMouthReads() {
+        for name in ["a-comic.cbz", "A-COMIC.CBZ", "a-comic.cbr", "A-COMIC.CBR"] {
+            XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/" + name)), .comic, name)
+        }
     }
 
     /// The real WordPerfect sample is no book TextMouth reads, and its

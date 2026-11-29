@@ -135,6 +135,9 @@ enum ArchiveExtractor {
         try UnlockedSources.refuseIfLocked(at: url)
         do {
             return try UnlockedSources.openArchive(at: url)
+        } catch let refusal as RARError {
+            // A RAR archive (FMT58) says why it cannot be read.
+            throw refusal
         } catch {
             throw FileImportError.unreadableArchive
         }
