@@ -43,7 +43,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 ## In the app
 <!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
 
-- `OwnArchive` is what an import needs of an archive TextMouth unpacks itself; RAR and 7z both conform.
+- `OwnArchive` is what an import needs of an archive TextMouth unpacks itself; RAR, 7z, and tar (see [Imports: tar archives and compressed files](imports-tar.md)) all conform.
   So the stand-in, a collection's one password question, and the large-archive path are written once against it (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).
   `OwnArchives.kind(ofFileAt:)` tells the format by its first bytes, whatever the file is named.
 - `OwnArchiveRefusal` is what each format's error comes to (damaged, password needed, wrong password, unsupported, too large), and each format has its own sentences: `SevenZipWording` for 7z.
@@ -54,6 +54,6 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   - "The 7z archive is packed in a way TextMouth can't read.";
   - "The 7z archive is too large for TextMouth to open."
   A wrong password or damage in an encrypted archive is the shared sentence "Wrong password, or the archive is damaged."
-- .7z and .cb7 are document types on both platforms; `.cb7` is `BookFormat.comic`, and `PageImageArchive` reads a comic kept in a ZIP, RAR, or 7z archive by its bytes.
+- .7z and .cb7 are document types on both platforms; `.cb7` is `BookFormat.comic`, and `PageImageArchive` reads a comic kept in a ZIP, RAR, 7z, or tar archive by its bytes.
   `RefusedFormatAdvice` no longer refuses either extension.
 - A protected 7z archive is `ProtectionScheme.ownArchive`, since both are unlocked into the stand-in ZIP, and Remove the password rewrites a .cb7 as that ZIP under the same name, as it does a .cbr.
