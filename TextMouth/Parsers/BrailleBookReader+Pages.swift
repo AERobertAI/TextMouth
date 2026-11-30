@@ -56,9 +56,11 @@ extension BrailleBookReader {
     }
 
     /// The pages of the book `structure` describes, in order: where each
-    /// begins, and its label, its braille page number read as print, or,
-    /// when it has none that reads, its place among these pages, 1 for the
-    /// first (`MarkdownPageMarker.init(label:ordinal:)`).
+    /// begins, and its label, its braille page number read as print (the
+    /// number it writes, or the one its place gives it when the number is
+    /// left off, `BraillePageNumbers.braillePageLabel`), or, when it has
+    /// none that reads, its place among these pages, 1 for the first
+    /// (`MarkdownPageMarker.init(label:ordinal:)`).
     ///
     /// A page with neither text nor a braille page number is left out (the
     /// review of October 24): no reader can name it and no embosser numbers
