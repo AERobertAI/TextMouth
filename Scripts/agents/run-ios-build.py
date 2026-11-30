@@ -20,6 +20,8 @@ When the request asks for the app's size ("ios_size": true in .github/test-reque
 says how) in the folder "device" inside the derived-data folder, which the workflow's cache keeps, and adds the measurement
 to ios-summary.txt as lines starting "Size: " (the headlines) and "Size detail: ". A device build that fails or outlives
 --size-limit-minutes adds one "Size: not measured" line and changes nothing else: the Simulator build's verdict stands.
+A device build that fails also adds to ios.log every task of the targets its errors name and, on a runner, the Swift
+compiler's crash reports (failure_digest, compiler_crash_reports), since only a few files are uploaded.
 
 The workflow runs the device build in a job of its own, beside the iPhone jobs, so that no iPhone job waits for it (it took 12 to
 18 minutes, more than the Simulator build and the tests' set-up together). The iPhone jobs run `--no-size` (the Simulator
@@ -85,6 +87,21 @@ SIZE_SUMMARY_FILE = merge_ios_shards.SIZE_SUMMARY_FILE
 # The folder of the device build, inside the derived-data folder, and how much of its log goes into ios.log.
 DEVICE_FOLDER = "device"
 SIZE_LOG_LINES_KEPT = 200
+# What else of a failed device build's log goes into ios.log (`failure_digest`): every line of the tasks of each target
+# its errors name, as many lines as this at most, each cut to the length after it, since a command line runs to thousands
+# of characters. The tail alone can miss why a build failed: train 1130-0109's device build ended with "unable to open
+# dependencies file" for SwiftSoup_iOS, and nothing before it in the tail said why.
+FAILURE_DIGEST_LINES_KEPT = 400
+FAILURE_DIGEST_LINE_LENGTH = 600
+# A task's heading in xcodebuild's log, which names its target; the task's command lines and what it printed follow it.
+TASK_HEADING = re.compile(r"^\S.* \(in target '(?P<target>[^']+)' from project '[^']+'\)$")
+# An error that names its target, as xcodebuild prints one for a task that failed.
+TARGET_ERROR = re.compile(r"error: .*\(in target '(?P<target>[^']+)' from project '[^']+'\)")
+# Where the system writes the Swift compiler's crash reports on a runner, how many a failed build's digest reads, and how
+# many lines of each.
+CRASH_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+CRASH_REPORTS_KEPT = 2
+CRASH_REPORT_LINES_KEPT = 80
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
 SCHEME = "TextMouthiOS"
 DESTINATION = "generic/platform=iOS Simulator"
@@ -270,6 +287,42 @@ def size_limit(simulator_limit_minutes, simulator_minutes):
     return math.floor((DEFAULT_SIZE_LIMIT_MINUTES + left) * 10) / 10
 
 
+def failure_digest(log_text, limit=FAILURE_DIGEST_LINES_KEPT, length=FAILURE_DIGEST_LINE_LENGTH):
+    """What a failed build's log says of the targets its errors name: every line of each of their tasks, the heading,
+    the command lines, and whatever the task printed, in the log's order, each line cut to `length` characters, at most
+    `limit` lines in all. Empty when no error names a target."""
+    lines = log_text.splitlines()
+    failing = {match.group("target") for match in map(TARGET_ERROR.search, lines) if match}
+    kept = []
+    in_failing_task = False
+    for line in lines:
+        heading = TASK_HEADING.match(line)
+        if heading:
+            in_failing_task = heading.group("target") in failing
+        if in_failing_task:
+            kept.append(line[:length])
+            if len(kept) == limit:
+                break
+    return kept
+
+
+def compiler_crash_reports(since, folder=CRASH_REPORTS, kept=CRASH_REPORTS_KEPT, lines=CRASH_REPORT_LINES_KEPT):
+    """The first `lines` lines of each of the newest `kept` Swift compiler crash reports in `folder` written since
+    `since` (seconds since the epoch), newest first, each after a line naming its file: a compiler that crashed may
+    print nothing a build's log keeps. Read on a runner only (device_size_lines), never on a Mac someone works on."""
+    try:
+        reports = [path for path in folder.iterdir()
+                   if path.name.startswith("swift-frontend") and path.stat().st_mtime >= since]
+    except OSError:
+        return []
+    reports.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    found = []
+    for report in reports[:kept]:
+        text = report.read_text(encoding="utf-8", errors="replace").splitlines()[:lines]
+        found += [f"--- {report.name} ---", *text]
+    return found
+
+
 def device_size_lines(derived_data, out, limit_minutes):
     """Builds the Release app for a device into `derived_data`, measures it, and returns the lines for ios-summary.txt:
     the measurement's, or one "Size: not measured" line saying why not. The build's log is kept in `out`/ios-size.log, and
@@ -286,6 +339,8 @@ def device_size_lines(derived_data, out, limit_minutes):
         # The stamp was missing or another toolchain's: what is left of the folder cannot be trusted either.
         start_device_folder_over(derived_data)
     started = time.monotonic()
+    # The wall clock's time as well, which a crash report's date is compared with.
+    started_at = time.time()
     status, timed_out = run_build(device_build_command(derived_data), log, limit_minutes)
     log_text = log.read_text(encoding="utf-8", errors="replace")
     left = limit_minutes - (time.monotonic() - started) / 60
@@ -299,6 +354,11 @@ def device_size_lines(derived_data, out, limit_minutes):
     tail = "\n".join(log_text.splitlines()[-SIZE_LOG_LINES_KEPT:])
     with open(out / "ios.log", "a", encoding="utf-8") as joined:
         joined.write(f"\n===== device build for the app's size (the last {SIZE_LOG_LINES_KEPT} lines) =====\n{tail}\n")
+        if status != 0 and not timed_out:
+            # What says why, wherever in the log it is, and the compiler's own crash reports, on a runner only.
+            crashes = compiler_crash_reports(started_at) if os.environ.get("GITHUB_ACTIONS") == "true" else []
+            joined.write("\n===== the failed device build: every task of the targets its errors name, then the Swift "
+                         "compiler's crash reports =====\n" + "\n".join(failure_digest(log_text) + crashes) + "\n")
     app = Path(derived_data) / "Build" / "Products" / app_size.PRODUCTS_FOLDER / app_size.APP_NAME
     if timed_out:
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build was stopped after {limit_minutes:g} minutes."]
