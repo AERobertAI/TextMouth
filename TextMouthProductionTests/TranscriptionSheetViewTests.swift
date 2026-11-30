@@ -200,6 +200,7 @@ final class TranscriptionSheetViewTests: XCTestCase {
     /// The Transcription group draws the language pop-up, holding each
     /// language with its status, and the offer's checkbox.
     func testTheSettingsGroupDrawsThePopUpAndTheCheckbox() async throws {
+        try skipUnlessMenusMayOpen()
         let world = try makeIntegrationWorld("Transcription Settings Drawn")
         let languages = TranscriptionLanguageChoices(
             systemSupport: { .available },
@@ -213,12 +214,12 @@ final class TranscriptionSheetViewTests: XCTestCase {
         }
         .environmentObject(world.settings)
 
-        withHostedView(form, until: { !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty }) { hostingView in
-            let popUps = descendants(of: hostingView, as: NSPopUpButton.self)
+        withHostedView(form, until: { !self.clientPopUps(in: $0).isEmpty }) { hostingView in
+            let popUps = clientPopUps(in: hostingView)
             XCTAssertEqual(popUps.count, 1, "one language pop-up")
             XCTAssertEqual(popUps.first?.itemTitles, languages.choices(including: "en-US").map(\.label))
             XCTAssertEqual(popUps.first?.titleOfSelectedItem, "\(TranscriptionLanguage.name(of: "en-US")), installed")
-            let checkboxes = descendants(of: hostingView, as: NSButton.self).filter { !($0 is NSPopUpButton) }
+            let checkboxes = clientElements(in: hostingView).filter { $0.role == "AXCheckBox" }
             XCTAssertFalse(checkboxes.isEmpty, "no checkbox was drawn")
         }
     }

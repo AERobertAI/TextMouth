@@ -181,6 +181,7 @@ final class LibraryViewPickerTests: XCTestCase {
     /// no wider than its limit, even for a view named with 60 characters.
     @MainActor
     func testTheViewPopUpOffersTheViewsByName() throws {
+        try skipUnlessMenusMayOpen()
         let model = Self.model()
         let store = LibraryViewDefinitionStore(preferences: makeSandboxedPreferences("library-view-picker"))
         let long = LibraryViewDefinition(
@@ -204,10 +205,10 @@ final class LibraryViewPickerTests: XCTestCase {
             .environmentObject(settings)
         )
         defer { takeDown(hosted.window) }
-        var popUp: NSPopUpButton?
+        var popUp: ClientPopUp?
         _ = waitUntil(timeout: 2) {
             hosted.hostingView.layoutSubtreeIfNeeded()
-            popUp = self.descendants(of: hosted.hostingView, as: NSPopUpButton.self)
+            popUp = self.clientPopUps(in: hosted.hostingView)
                 .first { $0.itemTitles.contains("Folders") }
             return popUp != nil
         }

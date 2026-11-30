@@ -993,6 +993,7 @@ final class TranscriptExportTests: XCTestCase {
     /// on JSON and Markdown at first, listing its choices, and showing the
     /// format chosen.
     func testTheDialogDrawsTheTranscriptsPickerWhileItIsChecked() throws {
+        try skipUnlessMenusMayOpen()
         let world = try makeIntegrationWorld("Transcript Export Drawn")
         let book = try makeTranscribedBook(in: world)
         let model = BookExportModel(books: [book], destination: try makeSandboxDirectory("Transcript Export Drawn Folder"))
@@ -1115,14 +1116,15 @@ final class TranscriptExportTests: XCTestCase {
         )
     }
 
-    /// The checkboxes SwiftUI drew inside `view`: the untitled AppKit
-    /// buttons, leaving out the pickers' pop-up buttons.
-    private func checkboxes(in view: NSView) -> [NSButton] {
-        descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    /// SwiftUI's checkboxes inside `view`, as VoiceOver finds them
+    /// (`feedCheckboxes(in:)`).
+    private func checkboxes(in view: NSView) -> [ClientButton] {
+        feedCheckboxes(in: view)
     }
 
-    /// The pop-up buttons SwiftUI drew inside `view`: the Convert to pickers.
-    private func popUps(in view: NSView) -> [NSPopUpButton] {
-        descendants(of: view, as: NSPopUpButton.self)
+    /// The pop-up buttons inside `view`, as VoiceOver finds them: the
+    /// Convert to pickers.
+    private func popUps(in view: NSView) -> [ClientPopUp] {
+        clientPopUps(in: view)
     }
 }

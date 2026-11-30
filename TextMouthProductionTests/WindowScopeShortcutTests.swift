@@ -352,6 +352,7 @@ final class WindowScopeShortcutTests: XCTestCase {
     /// from the action whose scope it now overlaps, and says so. A row whose
     /// action works only where it does by nature shows none.
     func testTheWorksInPopUpChangesWhereAnActionWorks() throws {
+        try skipUnlessMenusMayOpen()
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("window-scope-pop-up"), installsEventMonitor: false)
         let view = VStack {
             ShortcutBindingRow(action: .addFeed)
@@ -414,10 +415,10 @@ final class WindowScopeShortcutTests: XCTestCase {
         }
     }
 
-    /// The pop-up buttons AppKit drew in `view`, which in a row are the
-    /// Works in pop-up's.
-    private func worksInPopUps(in view: NSView) -> [NSPopUpButton] {
-        descendants(of: view, as: NSPopUpButton.self)
+    /// The Works in pop-up buttons in `view`, found by the name VoiceOver
+    /// speaks for them.
+    private func worksInPopUps(in view: NSView) -> [ClientPopUp] {
+        clientPopUps(in: view).filter { $0.label == ShortcutsSettingsWording.worksInLabel }
     }
 
     /// The pop-up buttons VoiceOver finds in `view` labelled "Works in".

@@ -148,6 +148,7 @@ final class InterfaceLanguagePickerTests: XCTestCase {
     /// The group hosted in a window of a fixed size: the pop-up lists the choices, says its label and hint, and a switch of
     /// language words the choices again in place: the view is not rebuilt (it appears once, and its own state stays).
     func testTheGroupShowsTheChoicesAndFollowsASwitch() throws {
+        try skipUnlessMenusMayOpen()
         let store = makeStoreRestoringSystem()
         let appearances = AppearanceCounter()
         let view = Form {
@@ -159,9 +160,9 @@ final class InterfaceLanguagePickerTests: XCTestCase {
         try withHostedView(
             view,
             size: NSSize(width: 450, height: 300),
-            until: { !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty }
+            until: { !self.clientPopUps(in: $0).isEmpty }
         ) { hosting in
-            let popUp = try XCTUnwrap(self.descendants(of: hosting, as: NSPopUpButton.self).first)
+            let popUp = try XCTUnwrap(self.clientPopUps(in: hosting).first)
             XCTAssertEqual(popUp.itemTitles.count, 26)
             XCTAssertEqual(popUp.itemTitles.first, "System (English)")
             XCTAssertEqual(popUp.titleOfSelectedItem, "System (English)")
@@ -172,10 +173,10 @@ final class InterfaceLanguagePickerTests: XCTestCase {
             InterfaceLanguage.choose(.language("es"), store: store, region: "US")
             let reworded = self.waitUntil(timeout: 5) {
                 hosting.layoutSubtreeIfNeeded()
-                return self.descendants(of: hosting, as: NSPopUpButton.self).first?.itemTitles.contains("Deutsch, Alemán") == true
+                return self.clientPopUps(in: hosting).first?.itemTitles.contains("Deutsch, Alemán") == true
             }
             XCTAssertTrue(reworded, "the pop-up's choices were not worded again")
-            let after = self.descendants(of: hosting, as: NSPopUpButton.self).first
+            let after = self.clientPopUps(in: hosting).first
             XCTAssertEqual(after?.itemTitles.count, 26)
             XCTAssertEqual(appearances.count, appearedOnce, "the group was not rebuilt: nothing appeared again")
         }

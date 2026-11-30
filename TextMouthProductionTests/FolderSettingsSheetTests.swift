@@ -227,14 +227,15 @@ final class FolderSettingsSheetTests: XCTestCase {
     /// first naming the global one, dimmed while the folder's books do not
     /// go on, with its hint saying why.
     func testTheSheetDrawsTheWindowPopUpDimmedWhileBooksDoNotGoOn() throws {
+        try skipUnlessMenusMayOpen()
         let world = try makeWorld("FolderSettingsWindowDrawn")
         let model = makeModel(world, folderID: world.bookFolder.id)
         let sheet = FolderSettingsSheet(model: model, onDone: {})
 
         withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == 2
+            self.clientPopUps(in: $0).count == 2
         }) { hosting in
-            let popUp = descendants(of: hosting, as: NSPopUpButton.self).first { $0.itemTitles.count == 3 }
+            let popUp = clientPopUps(in: hosting).first { $0.label == NextBookWindowWording.label(.book) }
             XCTAssertEqual(popUp?.itemTitles, [
                 "Use the global setting (This Window)", "This Window", "A New Window",
             ])
@@ -248,9 +249,9 @@ final class FolderSettingsSheetTests: XCTestCase {
         }
         model.continuation = .playBookBelow
         withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == 2
+            self.clientPopUps(in: $0).count == 2
         }) { hosting in
-            let popUp = descendants(of: hosting, as: NSPopUpButton.self).first { $0.itemTitles.count == 3 }
+            let popUp = clientPopUps(in: hosting).first { $0.label == NextBookWindowWording.label(.book) }
             XCTAssertEqual(popUp?.isEnabled, true)
         }
     }
@@ -294,15 +295,16 @@ final class FolderSettingsSheetTests: XCTestCase {
     /// The hosted sheet draws the pop-up with its four choices, the first
     /// naming the global one, and the labelled controls VoiceOver speaks.
     func testTheSheetDrawsTheListeningControls() throws {
+        try skipUnlessMenusMayOpen()
         let world = try makeWorld("FolderSettingsDrawn")
         world.preferences.set(EndOfBookBehavior.continueNext.rawValue, forKey: SettingsPolicy.endOfBookBehavior.key)
         let model = makeModel(world, folderID: world.bookFolder.id)
         let sheet = FolderSettingsSheet(model: model, onDone: {})
 
         withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == 2
+            self.clientPopUps(in: $0).count == 2
         }) { hosting in
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             XCTAssertEqual(popUps.count, 2, "When a book ends and Open the next book in are the pop-ups")
             XCTAssertEqual(popUps.first?.itemTitles, [
                 "Use the global setting (Continue to Next Book)",
@@ -334,35 +336,33 @@ final class FolderSettingsSheetTests: XCTestCase {
     /// Choosing in the pop-up saves through the library, and the checkbox
     /// draws what the library holds.
     func testChoosingInTheHostedPopUpSavesAndTheCheckboxFollows() throws {
+        try skipUnlessMenusMayOpen()
         let world = try makeWorld("FolderSettingsChoose")
         let id = world.bookFolder.id
         let model = makeModel(world, folderID: id)
         let sheet = FolderSettingsSheet(model: model, onDone: {})
 
         try withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == 2
+            self.clientPopUps(in: $0).count == 2
         }) { hosting in
-            let popUp = try XCTUnwrap(descendants(of: hosting, as: NSPopUpButton.self).first { $0.itemTitles.count == 4 })
-            // Choosing a menu item runs the action SwiftUI gave the item;
-            // the pop-up's own target and action are the second way.
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == ListeningOptionsWording.continuationLabel(.book) })
+            // Chosen in the open menu, as VoiceOver chooses.
             let chose = savesAfterTrying(
-                [
-                    { popUp.menu?.performActionForItem(at: 3) },
-                    { popUp.selectItem(at: 3); _ = popUp.target?.perform(popUp.action, with: popUp) },
-                ],
+                [{ popUp.menu?.performActionForItem(at: 3) }],
                 until: { world.library.listeningOptions(ofFolder: id)?.continuation == .stop }
             )
             XCTAssertTrue(chose, "choosing Stop did not save: \(String(describing: world.library.listeningOptions(ofFolder: id)))")
             XCTAssertEqual(model.continuation, .stop)
 
-            // SwiftUI gives its checkbox no target or action a test can
-            // press (see `feedCheckboxes`), so the click's own path, the
-            // model's setter the checkbox's binding calls, is driven
-            // directly, and the checkbox is checked to draw what was saved.
+            // The checkbox pressed as VoiceOver presses it (`feedCheckboxes`)
+            // saves the choice, and draws what was saved.
             let checkbox = try XCTUnwrap(feedCheckboxes(in: hosting).first)
             XCTAssertEqual(checkbox.state, .on)
-            model.skipsFinished = false
-            XCTAssertEqual(world.library.listeningOptions(ofFolder: id)?.skipsFinished, false)
+            checkbox.performClick(nil)
+            XCTAssertTrue(
+                waitUntil { world.library.listeningOptions(ofFolder: id)?.skipsFinished == false },
+                "pressing the checkbox did not save: \(String(describing: world.library.listeningOptions(ofFolder: id)))"
+            )
             XCTAssertTrue(
                 waitUntil {
                     hosting.layoutSubtreeIfNeeded()
@@ -419,7 +419,7 @@ final class FolderSettingsSheetTests: XCTestCase {
         try withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
             !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
         }) { hosting in
-            XCTAssertTrue(descendants(of: hosting, as: NSPopUpButton.self).isEmpty, "a pop-up for a folder that is gone")
+            XCTAssertTrue(clientPopUps(in: hosting).isEmpty, "a pop-up for a folder that is gone")
             XCTAssertTrue(feedCheckboxes(in: hosting).isEmpty, "a checkbox for a folder that is gone")
             guard pressKeyEquivalent(.escape, in: hosting) else {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")

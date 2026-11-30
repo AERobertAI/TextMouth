@@ -66,7 +66,7 @@ final class LibraryFolderPickerTests: XCTestCase {
                 hostingView.layoutSubtreeIfNeeded()
                 return self.newFolderNameFields(in: hostingView).isEmpty
             }, "the made folder's fields stayed open")
-            let popUp = descendants(of: hostingView, as: NSPopUpButton.self).first
+            let popUp = clientPopUps(in: hostingView).first
             XCTAssertTrue(waitUntil { popUp?.titleOfSelectedItem == "Reports" }, "the destination is \(popUp?.titleOfSelectedItem ?? "none")")
             settleHostedView(hostingView)
             XCTAssertTrue(pressReturnKey(in: hostingView))
@@ -149,7 +149,7 @@ final class LibraryFolderPickerTests: XCTestCase {
                     ["New Folder cancelled. Destination folder: Reports."],
                     "the keyboard \(place)"
                 )
-                let popUp = descendants(of: hostingView, as: NSPopUpButton.self).first
+                let popUp = clientPopUps(in: hostingView).first
                 XCTAssertEqual(popUp?.titleOfSelectedItem, "Reports", "the folder chosen changed")
 
                 // The fields closed, the sheet's Cancel takes Escape back.
