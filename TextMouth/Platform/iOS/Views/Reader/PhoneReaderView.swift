@@ -249,10 +249,10 @@ struct PhoneReaderView: View {
     /// runs. Focus comes back to Book Actions when the sheet closes, since the
     /// item's own button isn't on screen.
     ///
-    /// Describe Pictures… comes last, for a book whose pictures TextMouth
-    /// can describe (`LibraryViewModel.canDescribePictures(of:)`): it opens
-    /// no sheet, and VoiceOver says that the work began, about once a
-    /// minute how far a long run is, and what it did.
+    /// The commands that open no sheet of the reader's come last, each only
+    /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
+    /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
+    /// Describe Pictures… for a book whose pictures TextMouth can describe.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
@@ -270,23 +270,44 @@ struct PhoneReaderView: View {
             }
             return action
         }
-        if let reader = model.reader, LibraryViewModel.canDescribePictures(of: reader.book) {
-            items.append(UIAction(title: PictureWording.describeCommand) { _ in
-                Task { @MainActor in
-                    // The book as the library holds it now, as the Mac's
-                    // Book menu takes it.
-                    let library = reader.libraryViewModel
-                    let book = library.bookByID(reader.book.id) ?? reader.book
-                    VoiceOverAnnouncer.announce(PictureWording.describing)
-                    let said = await library.describePictures(of: book) { progress in
-                        // At low priority: it waits for whatever VoiceOver reads.
-                        VoiceOverAnnouncer.announce(progress, priority: .low)
-                    }
-                    VoiceOverAnnouncer.announce(said)
+        if let reader = model.reader {
+            items += PhoneBookActionCommand.commands(for: reader.book).map { command in
+                UIAction(title: command.title) { _ in
+                    // On the next turn, once the menu has begun to close.
+                    Task { @MainActor in await Self.perform(command, in: reader) }
                 }
-            })
+            }
         }
         return items
+    }
+
+    /// Does `command`, a command of the Book Actions menu that opens no sheet
+    /// of the reader's, for `reader`'s book as the library holds it now, as
+    /// the Mac's Book menu takes it.
+    ///
+    /// - Edit Audio… (FR61) hands the book to the way in the Library row's
+    ///   command uses (`AudioEditorLauncher.edit`), so the same editor opens
+    ///   by the same steps: the book's reader closes first, since a save
+    ///   replaces the file it plays, this screen is left for the Library
+    ///   (`PhoneAppModel.closeReader(ofBook:)`), and whichever book plays is
+    ///   paused and stays paused once the editor has closed.
+    /// - Describe Pictures…: VoiceOver says that the work began, about once
+    ///   a minute how far a long run is, and what it did.
+    @MainActor
+    private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel) async {
+        let library = reader.libraryViewModel
+        let book = library.bookByID(reader.book.id) ?? reader.book
+        switch command {
+        case .editAudio:
+            AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .describePictures:
+            VoiceOverAnnouncer.announce(PictureWording.describing)
+            let said = await library.describePictures(of: book) { progress in
+                // At low priority: it waits for whatever VoiceOver reads.
+                VoiceOverAnnouncer.announce(progress, priority: .low)
+            }
+            VoiceOverAnnouncer.announce(said)
+        }
     }
 
     /// What activating `item` does.

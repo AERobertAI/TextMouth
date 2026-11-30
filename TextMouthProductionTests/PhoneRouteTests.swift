@@ -20,6 +20,17 @@ final class PhoneRouteTests: XCTestCase {
         )
     }
 
+    /// Leaving the reader's screen takes it off the path with whatever was
+    /// pushed over it, so the screen it was opened from is on top; a path
+    /// without it is left as it is (FR61).
+    func testLeavingTheReadersScreen() {
+        XCTAssertEqual(PhoneRoute.leavingReader([.reader]), [])
+        XCTAssertEqual(PhoneRoute.leavingReader([.folder(path: "Novels"), .reader]), [.folder(path: "Novels")])
+        XCTAssertEqual(PhoneRoute.leavingReader([.folder(path: "Novels"), .reader, .settings]), [.folder(path: "Novels")])
+        XCTAssertEqual(PhoneRoute.leavingReader([.folder(path: "Novels"), .settings]), [.folder(path: "Novels"), .settings])
+        XCTAssertEqual(PhoneRoute.leavingReader([]), [])
+    }
+
     /// Whether a path shows the reader's screen, on top or under another.
     func testWhetherAPathShowsTheReader() {
         XCTAssertFalse(PhoneRoute.showsReader([]))

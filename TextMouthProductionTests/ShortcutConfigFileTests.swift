@@ -478,6 +478,7 @@ final class ShortcutConfigFileTests: XCTestCase {
             "New Recording: Record": "default: command+r",
             "New Recording: Pause or Resume": "default: command+p",
             "New Recording: Stop": "default: command+.",
+            "New Recording: Add Marker": "default: command+k",
         ]
         for (name, entry) in menuKeys {
             XCTAssertEqual(saved.keyboardShortcuts[name], entry, name)

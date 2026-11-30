@@ -166,6 +166,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case recordingRecord = "New Recording: Record" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case recordingPauseOrResume = "New Recording: Pause or Resume" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case recordingStop = "New Recording: Stop" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Marks this moment of the take under way in the Record window (FR60):
+    /// each marker starts a chapter of the saved audiobook, as on the iPhone.
+    /// A key equivalent of the window's Add Marker button, as its three
+    /// neighbors are of theirs.
+    case recordingAddMarker = "New Recording: Add Marker" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
 
     // The audio editor's (FR04): a group of their own, matched only while an
     // editor window is key (`ShortcutScope`), so they may share keys with
@@ -371,6 +376,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .recordingPauseOrResume: return InterfaceText.line("shortcutAction.title.recordingPauseOrResume", "Pause or Resume")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Stops the recording.
         case .recordingStop: return InterfaceText.line("common.stop", "Stop")
+        // Named as the audio editor's command of the same name is, in that command's own catalog line, so the two
+        // never drift apart; the Shortcuts tab tells them apart by their groups (FR60).
+        case .recordingAddMarker: return ShortcutAction.editorAddMarker.title
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts or pauses playback in the audio editor.
         case .editorPlayPause: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Stops playback in the audio editor.
@@ -604,7 +612,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .newFromText: return .newFromText
         // File > New Recording… opens the Record window itself, and the
         // window's buttons call its model: no notification is theirs.
-        case .newRecording, .recordingRecord, .recordingPauseOrResume, .recordingStop, .syncNow:
+        case .newRecording, .recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker, .syncNow:
             return .actsWithoutNotification
         // The audio editor's actions all post one name, carrying the action
         // in their user info, and its window performs them.
@@ -646,7 +654,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
             return "Library" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .openBook, .newFromText, .newRecording:
             return Self.fileCategory
-        case .recordingRecord, .recordingPauseOrResume, .recordingStop:
+        case .recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker:
             return Self.recordingWindowCategory
         case .editorPlayPause, .editorStop, .editorSkipBack, .editorSkipForward,
              .editorSkipBackLong, .editorSkipForwardLong, .editorSkipBackShort, .editorSkipForwardShort,
@@ -683,7 +691,7 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// The audio editor's windows (FR04), and nowhere else: so the editor
     /// can take Space, J, K, and L for itself.
     case audioEditor
-    /// The Record window: its Record, Pause or Resume, and Stop.
+    /// The Record window: its Record, Pause or Resume, Stop, and Add Marker.
     case recording
 
     /// The kinds of window whose key presses the scope's shortcuts match, a
@@ -926,7 +934,7 @@ extension ShortcutAction {
     static let keyEquivalentActions: Set<ShortcutAction> = [
         .copyReadingPosition, .searchInBook, .searchLibrary, .syncNow, .importDAISYFolder, .addFeed,
         .openBook, .newFromText, .newRecording,
-        .recordingRecord, .recordingPauseOrResume, .recordingStop,
+        .recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker,
     ]
 
     /// Whether the action's key is a key equivalent: of its menu item, or of
@@ -2334,6 +2342,11 @@ extension ShortcutAction {
             .recordingRecord: [KeyBinding(key: "r", command: true)],
             .recordingPauseOrResume: [KeyBinding(key: "p", command: true)],
             .recordingStop: [KeyBinding(key: ".", command: true)],
+            // The Record window's Add Marker (FR60): Command-K, the K of
+            // "marker". Command-M and its Shift and Option forms are taken
+            // (Minimize, Move to Folder, Minimize All), a plain M would type
+            // in the Title field, and no default uses Command-K.
+            .recordingAddMarker: [KeyBinding(key: "k", command: true)],
         ]
         return everywhereElse.merging(audioEditorDefaultBindings) { existing, _ in existing }
     }()

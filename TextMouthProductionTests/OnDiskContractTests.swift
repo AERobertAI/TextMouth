@@ -177,6 +177,7 @@ final class OnDiskContractTests: XCTestCase {
                 "New Recording: Record",
                 "New Recording: Pause or Resume",
                 "New Recording: Stop",
+                "New Recording: Add Marker",
                 "Audio Editor: Play / Pause",
                 "Audio Editor: Stop",
                 "Audio Editor: Back One Second",

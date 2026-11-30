@@ -53,6 +53,8 @@ final class RecordingWindowController: ObservableObject {
     private var requestedFolder: String?
     /// Whether launch has looked for recordings left behind, which it does once.
     private var hasLookedForRecoveredTakes = false
+    /// Whether the controller hears the app become active, which it joins once.
+    private var followsBecomingActive = false
     /// The screen opened and not yet closed, with what lets the phone's
     /// screen sleep again; the audio session's hold for recording ends with
     /// it (`releaseHolds`). Kept apart from `screen`, which the sheet clears
@@ -96,6 +98,16 @@ final class RecordingWindowController: ObservableObject {
         }
         PhoneAudioSession.shared.recordingEventHandler = { [weak self] event in
             self?.heard(event)
+        }
+        // Back in TextMouth, a take that another app's playing paused has its
+        // reason said, which only the status line held (answer 20). Joined
+        // once: the root can appear again, and the life cycle keeps every
+        // handler it is given.
+        if !followsBecomingActive {
+            followsBecomingActive = true
+            model.lifeCycle.onDidBecomeActive { [weak self] in
+                self?.appBecameActive()
+            }
         }
         lookForRecoveredTakes()
     }
@@ -150,7 +162,9 @@ final class RecordingWindowController: ObservableObject {
     /// The model of a new screen saving into `library`: the iPhone's
     /// microphones, the app's preferences, and the phone's announcer, opening
     /// on `recovered`. The level is spoken on request on the iPhone, so the
-    /// model never announces it by itself.
+    /// model never announces it by itself; and it reads whether the app is
+    /// active, so an interruption that ends while the listener is away is
+    /// said on their return, not unheard (answer 20).
     private func makeModel(library: LibraryViewModel, recovered: [RecoveredTake]) -> RecordingWindowModel {
         RecordingWindowModel(
             service: RecordingService.system(),
@@ -163,7 +177,8 @@ final class RecordingWindowController: ObservableObject {
             announce: { PhoneAnnouncer.say($0) },
             openBook: { [weak self] bookID in self?.closeAndOpen(bookID) },
             recovered: recovered,
-            offersLevelAnnouncements: false
+            offersLevelAnnouncements: false,
+            appIsActive: { PlatformApplication.isActive }
         )
     }
 
@@ -331,6 +346,15 @@ final class RecordingWindowController: ObservableObject {
         case .recoverAfterInterruption:
             model.interruptionEndedUnderATake()
         }
+    }
+
+    /// The app became active again, as when the listener comes back from
+    /// another app, the Lock Screen, or Control Center: the open screen's
+    /// model says why its take is paused, if an interruption paused it and
+    /// that was not yet said (`RecordingWindowModel.returnedToApp()`). With
+    /// no screen open, nothing.
+    func appBecameActive() {
+        open?.screen.model.returnedToApp()
     }
 
     // MARK: - The Magic Tap

@@ -10,12 +10,15 @@ import SwiftUI
 /// words the screen shows, in a plain form whose sections VoiceOver reads in
 /// order, and Tab reaches every control. VoiceOver starts on the Microphone
 /// pop-up, or, in a window launch opened on recordings left behind, on the
-/// first of them. Record, Pause or Resume, and Stop answer their keys in
-/// force, Command-R, Command-P, and Command-Period unless changed in the
-/// Shortcuts tab or config.json (FR12's branch D). The elapsed time
-/// and the level are text that changes once a second and is read when the
-/// user moves to it, never spoken on its own; the drawn meter beside the
-/// level is for sighted helpers and hidden from VoiceOver.
+/// first of them. Record, Pause or Resume, Stop, and Add Marker (FR60)
+/// answer their keys in force, Command-R, Command-P, Command-Period, and
+/// Command-K unless changed in the Shortcuts tab or config.json (FR12's
+/// branch D). Add Marker marks this moment of the take, VoiceOver says which
+/// marker it is and where, and each marker starts a chapter of the saved
+/// audiobook, as on the iPhone (`RecordingWindowModel.addMarker()`). The
+/// elapsed time and the level are text that changes once a second and is
+/// read when the user moves to it, never spoken on its own; the drawn meter
+/// beside the level is for sighted helpers and hidden from VoiceOver.
 struct RecordingWindowView: View {
     /// What the window shows and does.
     @ObservedObject var model: RecordingWindowModel
@@ -164,8 +167,9 @@ struct RecordingWindowView: View {
         .help(RecordingWording.folderHint)
     }
 
-    /// Record, Pause or Resume, and Stop, each with its key in force, which
-    /// its hint names.
+    /// Record, Pause or Resume, Stop, and Add Marker, each with its key in
+    /// force, which its hint names. Add Marker is dimmed until a take is
+    /// under way, recording or paused.
     private var controlButtons: some View {
         let recordKey = keys.keyEquivalent(for: .recordingRecord)
         let pauseKey = keys.keyEquivalent(for: .recordingPauseOrResume)
@@ -173,6 +177,8 @@ struct RecordingWindowView: View {
         let recordHint = RecordingWording.recordHint(device: model.selectedDevice?.name, key: recordKey)
         let pauseHint = isPaused ? RecordingWording.resumeHint(key: pauseKey) : RecordingWording.pauseHint(key: pauseKey)
         let stopHint = RecordingWording.stopHint(key: stopKey)
+        let markerKey = keys.keyEquivalent(for: .recordingAddMarker)
+        let markerHint = RecordingWording.addMarkerHint(key: markerKey)
         return HStack {
             Button(RecordingWording.recordTitle) {
                 Task { await model.record() }
@@ -197,6 +203,16 @@ struct RecordingWindowView: View {
             .disabled(!model.canStop)
             .accessibilityHint(stopHint)
             .help(stopHint)
+
+            // The model says "Marker 2 at 1 minute, 4 seconds." as it marks,
+            // on the status line and through VoiceOver.
+            Button(RecordingWording.addMarkerTitle) {
+                Task { await model.addMarker() }
+            }
+            .keyboardShortcut(markerKey?.keyboardShortcut)
+            .disabled(!model.canAddMarker)
+            .accessibilityHint(markerHint)
+            .help(markerHint)
         }
     }
 

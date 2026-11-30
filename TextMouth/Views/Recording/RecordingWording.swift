@@ -225,6 +225,12 @@ enum RecordingWording {
         // Translators: VoiceOver hint of the Add Marker button while recording. A marker is a place in the recording that becomes a chapter of the audiobook.
         InterfaceText.line("recording.addMarkerHint", "Marks this moment. Each marker starts a chapter of the audiobook.")
     }
+    /// Its hint in the Mac's Record window (FR60), naming `key`, the
+    /// button's shortcut in force, as the hints of Record, Pause, and Stop
+    /// name theirs; the hint alone while the button has no key.
+    static func addMarkerHint(key: KeyBinding?) -> String {
+        withShortcut(addMarkerHint, key)
+    }
     /// Said as a moment is marked, as the audio editor says it: "Marker 2
     /// at 1 minute, 4 seconds."
     static func markerAdded(_ number: Int, at time: TimeInterval) -> String {
