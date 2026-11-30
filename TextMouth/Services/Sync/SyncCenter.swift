@@ -40,6 +40,15 @@ struct SyncCenterEnvironment {
     /// after the center was built is used.
     static let renewalThroughFactory: @Sendable (Data) -> Data? = { SyncFolderAccessFactory.renewedBookmark($0) }
 
+    /// Where a folder lives, as sync judges it on this device (R6): from its path, and iCloud Drive's resource keys where
+    /// the path doesn't tell (`UbiquitousItemStatusProvider`). The center's checks and the Sync section's refusals
+    /// (`SyncSettingsModel`) both judge with it, on the Mac and the iPhone, so the two never differ.
+    ///
+    /// Never `CloudServices.itemStatus`: only the Mac's launch installs the real one there, and the placeholder an iPhone
+    /// keeps calls every folder local, so the iPhone's Sync section refused every folder chosen in Files, iCloud Drive's
+    /// own included, as not in iCloud Drive (B40).
+    static let liveLocate: @Sendable (URL) -> StorageLocation = { UbiquitousItemStatusProvider().location(of: $0) }
+
     /// The name this device gives itself in the store: its host name without ".local", or "Mac" or "iPhone".
     @MainActor static func deviceName(isPhone: Bool) -> String {
         let name = LibrarySessionLease.systemComputerName()
@@ -48,7 +57,6 @@ struct SyncCenterEnvironment {
 
     /// The app's own: the process's preferences, iCloud Drive's location, and the real clock and voice.
     @MainActor static func live() -> SyncCenterEnvironment {
-        let provider = UbiquitousItemStatusProvider()
         #if os(iOS)
         let platform = "ios"
         #else
@@ -63,7 +71,7 @@ struct SyncCenterEnvironment {
             appVersion: BuildIdentity.current.version,
             isPhone: phone,
             makeAccess: { SyncFolderAccessFactory.make($0) },
-            locate: { provider.location(of: $0) },
+            locate: liveLocate,
             makeBookmark: { SyncFolderAccessFactory.makeBookmark($0) },
             reachability: .system,
             now: { Date() },
