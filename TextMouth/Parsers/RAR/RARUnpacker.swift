@@ -14,9 +14,12 @@ import Foundation
 /// dictionary carry from each member to the next, so its members are
 /// unpacked in the archive's order, none skipped.
 ///
-/// Memory is bounded by the window the caller sizes, plus as much again for
-/// the longest filter's stretch. The caller keeps the window no larger than
-/// the bytes it can be used for, and under its device's cap.
+/// Memory is bounded by the window the caller sizes, which holds only what
+/// has been written to it (`RARWindow`), plus a filter's stretch and a
+/// filter's copy of it: 4 MB each at most in RAR 5 (`RAR5Decoder`), and no
+/// more than the window, itself 4 MB at most, in RAR 3 and 4. The caller
+/// keeps the window no larger than the bytes it can be used for, and under
+/// its device's cap.
 final class RARUnpacker {
     /// The most filters that may run over one stretch, one after another.
     /// RAR 3 may chain a few (a delta under an x86 filter); each one is a
