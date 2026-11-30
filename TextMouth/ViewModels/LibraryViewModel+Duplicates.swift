@@ -61,8 +61,10 @@ extension LibraryViewModel {
     }
 
     /// The book in the library that `book` is a copy of: one with the same
-    /// file content, or failing that one imported from the same source path.
-    /// Nil when the library holds no copy.
+    /// file content, or failing that one imported from the same source path,
+    /// or, for a book added from a web address, one added from the same
+    /// address (FU24, the user's answer to question 4: a known address
+    /// offers what a duplicate file does). Nil when the library holds no copy.
     func duplicateMatch(for book: Book) -> Book? {
         /// Whether `existing` was imported from the same source path as `book`.
         func isFromSameSource(_ existing: Book) -> Bool {
@@ -73,6 +75,7 @@ extension LibraryViewModel {
         // as a book, as two shows can carry one file (FR11).
         let others = library.libraryBooks.lazy.filter { $0.id != book.id }
         return others.first { $0.md5Hash == book.md5Hash } ?? others.first(where: isFromSameSource)
+            ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
     }
 
     /// Adds `book` to the library or, when the library already holds a copy
@@ -567,6 +570,11 @@ extension LibraryViewModel {
     /// goes as Replace Existing's does. The work runs off the main actor,
     /// the book marked as being read again meanwhile.
     ///
+    /// `whileOpenInReader` lets the replacement go ahead with the book open
+    /// in a reader (FR69): only for a book this device has yet to fetch
+    /// (`Book.awaitsFirstWebLoad`), whose reader holds no file of it and
+    /// waits for this very copy.
+    ///
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
     /// and the book is as it was.
@@ -575,6 +583,7 @@ extension LibraryViewModel {
     func replaceBook(
         _ existingID: UUID,
         with copy: Book,
+        whileOpenInReader: Bool = false,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
         /// Gives the new copy up, and answers `outcome`.
@@ -582,10 +591,16 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return outcome
         }
+        /// Why `book` can't be replaced now, an open reader passed over when the caller allows one.
+        func standingRefusal(of book: Book) -> DuplicateReplacement.Refusal? {
+            let refusal = replacementRefusal(of: book)
+            if whileOpenInReader, case .inUse(.openInReader, _)? = refusal { return nil }
+            return refusal
+        }
         guard let existing = bookByID(existingID) else {
             return givingUpCopy(.failure(TextEncodingWording.bookGoneRefusal))
         }
-        if let refusal = replacementRefusal(of: existing) {
+        if let refusal = standingRefusal(of: existing) {
             return givingUpCopy(.failure(refusal.sentence))
         }
         // The latest analysis reaches the row first, as before any replacement.
@@ -601,7 +616,7 @@ extension LibraryViewModel {
             putBack(prepared)
             return givingUpCopy(.failure(WebSourceWording.changedWhileReloading(bookTitle: current.title)))
         }
-        if let refusal = replacementRefusal(of: current) {
+        if let refusal = standingRefusal(of: current) {
             putBack(prepared)
             return givingUpCopy(.failure(refusal.sentence))
         }

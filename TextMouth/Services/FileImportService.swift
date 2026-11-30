@@ -1161,12 +1161,15 @@ enum FileImportService {
     /// own, removed once the book is imported or refused; then imported as
     /// the file itself would be, standing in for `source`, which the book's
     /// messages and its source name. The book is named and read by the
-    /// file's own name and extension: "book.epub" of "book.epub.gz".
+    /// file's own name and extension: "book.epub" of "book.epub.gz". A
+    /// file fetched from a web address keeps the address (`web`, FR69): its
+    /// book holds the unpacked file, and a reload fetches the compressed
+    /// one again and compares it by the digest of its bytes.
     /// - Throws: an `ImportFailure` naming `source` at extracting the
     ///   archive (a `TarError` or an `ArchiveBudgetError`), or what the
     ///   unpacked file's import throws.
     private static func importCompressedFile(
-        at source: URL, toFolder folderPath: String, observer: ImportStepObserver?
+        at source: URL, toFolder folderPath: String, observer: ImportStepObserver?, web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
         var extraction: ArchiveExtractionDirectory?
         defer { extraction?.remove() }
@@ -1180,7 +1183,9 @@ enum FileImportService {
             try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
             return directory.archiveDirectory.appendingPathComponent(file.name)
         }
-        return try importFileWithReport(from: inner, checksum: nil, standingInFor: source, toFolder: folderPath, observer: observer)
+        return try importFileWithReport(
+            from: inner, checksum: nil, standingInFor: source, toFolder: folderPath, observer: observer, web: web
+        )
     }
 
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
@@ -1194,8 +1199,9 @@ enum FileImportService {
     /// - Parameter web: for a file fetched from a web address (FR67), that
     ///   address and how a web page is read: the book records both, and
     ///   names no source file, since its file was a working copy. A file
-    ///   that is a playlist, a cue sheet, a folder, or compressed alone is
-    ///   imported as ever, and its book records no address.
+    ///   compressed alone keeps the address for the book it holds (FR69). A
+    ///   file that is a playlist, a cue sheet, or a folder is imported as
+    ///   ever, and its book records no address.
     static func importFileWithReport(
         from sourceURL: URL,
         checksum: String?,
@@ -1213,7 +1219,7 @@ enum FileImportService {
         // it holds. One made to stand in for another is never unpacked so,
         // so a compressed file is unpacked once, never inside itself.
         if original == nil, isCompressedFile(sourceURL) {
-            return try importCompressedFile(at: sourceURL, toFolder: folderPath, observer: observer)
+            return try importCompressedFile(at: sourceURL, toFolder: folderPath, observer: observer, web: web)
         }
         // A playlist imports as one audiobook of the files it lists (FMT10).
         if isPlaylistFile(sourceURL) {

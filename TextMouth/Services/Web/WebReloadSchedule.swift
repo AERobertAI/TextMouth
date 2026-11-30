@@ -1,0 +1,191 @@
+import Foundation
+
+// MARK: - The Loop Every Schedule Runs On (FR03, FR69)
+
+/// The loop the feed engine's scheduled refreshes and the scheduled reloads
+/// of books from web addresses both run on, so its rules are written once:
+/// one piece of work every interval while TextMouth runs, on the main actor,
+/// none while Low Power Mode is on, until the next interval, and none once
+/// the task is cancelled.
+enum ScheduleLoop {
+    /// Starts the loop.
+    /// - Parameters:
+    ///   - interval: The seconds between two pieces of work.
+    ///   - sleep: Waits; cancelling the task ends the wait by throwing.
+    ///   - isLowPowerMode: Whether Low Power Mode is on now.
+    ///   - putOffNote: The debug log's trace line for a turn put off by
+    ///     Low Power Mode, in English.
+    ///   - work: One turn's work; false ends the loop (its owner is gone).
+    /// - Returns: The loop's task, which its owner cancels to stop it.
+    @MainActor
+    static func start(
+        every interval: TimeInterval,
+        sleep: @escaping @Sendable (Duration) async throws -> Void,
+        isLowPowerMode: @escaping @Sendable () -> Bool,
+        putOffNote: String,
+        work: @escaping @MainActor () async -> Bool
+    ) -> Task<Void, Never> {
+        Task { @MainActor in
+            while !Task.isCancelled {
+                do {
+                    try await sleep(.seconds(interval))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                if isLowPowerMode() {
+                    DiagnosticLog.trace(.feeds, putOffNote)
+                    continue
+                }
+                guard await work() else { return }
+            }
+        }
+    }
+}
+
+// MARK: - Scheduled Reloads of Books From Web Addresses (FR69)
+
+/// Reloads, by itself, the books whose web record asks for it ("Reload
+/// every N hours", `WebSource.reloadHours`), and fetches the books another
+/// device schedules that this one has yet to fetch (`Book.awaitsFirstWebLoad`).
+///
+/// It rides on the feed engine's own environment and loop
+/// (`FeedEnvironment`, `ScheduleLoop`), so the rules are the feeds': it runs
+/// only while TextMouth runs, never in a process hosting tests unless a test
+/// asks, never in Low Power Mode, never on a network with data limits (the
+/// fetch is discretionary), and one book at a time. It never touches a book
+/// that is open, being edited, exported, or transcribed
+/// (`LibraryViewModel.isBookBusyForSync(_:)`): that book waits for a later
+/// turn. A failure keeps the copy, records why, and says nothing aloud;
+/// three in a row mark the book's row (`WebSource.couldNotBeReloaded`).
+///
+/// On the iPhone it runs while the app is open, as the feeds' schedule does.
+@MainActor
+final class WebReloadScheduler {
+    /// How often the loop looks for books that are due: often enough for a
+    /// book reloaded every hour to be asked within the quarter hour.
+    static let lookInterval: TimeInterval = 15 * 60
+
+    /// The feed engine's environment: its clock, its wait, its Low Power
+    /// Mode check, its network, and whether it works on its own.
+    private let environment: FeedEnvironment
+    /// The loop, while it runs.
+    private var loop: Task<Void, Never>?
+    /// When each book's reload last failed, in this run of the app: a
+    /// failing address is asked again only a whole interval later, as a
+    /// healthy one is (`WebSource.isDue(at:lastAttempt:)`).
+    private var lastFailures: [UUID: Date] = [:]
+    /// Whether a pass over the due books is under way, so two never overlap.
+    private var isReloading = false
+
+    /// A scheduler working with `environment`, the feed engine's.
+    init(environment: FeedEnvironment) {
+        self.environment = environment
+    }
+
+    /// Starts the loop over `library`'s books, once; nothing in a process
+    /// hosting tests (`FeedEnvironment.worksOnItsOwn`).
+    func start(library: LibraryViewModel) {
+        guard loop == nil, environment.worksOnItsOwn else { return }
+        loop = ScheduleLoop.start(
+            every: Self.lookInterval,
+            sleep: environment.sleep,
+            isLowPowerMode: environment.isLowPowerMode,
+            putOffNote: "scheduled reloads put off while Low Power Mode is on" // l10n: no (debug log text)
+        ) { [weak self, weak library] in
+            guard let self, let library else { return false }
+            await self.reloadDueBooks(in: library)
+            return true
+        }
+    }
+
+    /// Stops the loop, as when a test ends.
+    func stop() {
+        loop?.cancel()
+        loop = nil
+    }
+
+    /// The books of `library` whose scheduled reload is due at `now`, in
+    /// the library's order: scheduled, due by their interval, and not in
+    /// use (open, edited, exported, transcribed, or downloading).
+    func dueBooks(in library: LibraryViewModel, at now: Date) -> [Book] {
+        library.library.libraryBooks.filter { book in
+            guard book.offersWebReload, let source = book.webSource,
+                  source.isDue(at: now, lastAttempt: lastFailures[book.id]) else { return false }
+            return !library.isBookBusyForSync(book.id)
+        }
+    }
+
+    /// One turn of the loop: reloads each due book of `library`, one at a
+    /// time, as TextMouth's own work (`WebReloadOrigin.scheduled`). Stops at
+    /// the first book the network puts off (offline, or a network with data
+    /// limits): the rest would be put off too, and all wait for the next turn.
+    /// - Returns: the books a reload was tried for, with what each came to.
+    @discardableResult
+    func reloadDueBooks(in library: LibraryViewModel) async -> [(bookID: UUID, outcome: WebReloadOutcome)] {
+        guard !isReloading else { return [] }
+        isReloading = true
+        defer { isReloading = false }
+        var tried: [(bookID: UUID, outcome: WebReloadOutcome)] = []
+        for book in dueBooks(in: library, at: environment.now()) {
+            // Asked again now: an earlier book's reload took time, and this one may have been opened meanwhile.
+            guard !Task.isCancelled, !library.isBookBusyForSync(book.id) else { continue }
+            let now = environment.now()
+            let outcome = await library.reloadFromWeb(bookID: book.id, network: environment.network, now: now, origin: .scheduled)
+            tried.append((book.id, outcome))
+            switch outcome {
+            case .kept(let said) where said.isEmpty:
+                // Put off by the network: nothing recorded, and no other book is asked this turn.
+                return tried
+            case .kept:
+                lastFailures[book.id] = now
+            case .unchanged, .updated, .asks:
+                lastFailures[book.id] = nil
+            }
+        }
+        return tried
+    }
+}
+
+// MARK: - A Reloaded File in Its Book's Place (FR69)
+
+/// A reload's new file put in the place of its book's own file, for the
+/// re-read of a book a reader has open (`TextRereadChoice.reloadedFile`):
+/// the old file waits aside, in the download's own folder, until the
+/// re-read commits (`finish()`) or fails (`putBack()`), so a failure leaves
+/// the book exactly as it was.
+struct ReloadedBookFile {
+    /// Where the book's file is.
+    let place: URL
+    /// Where the file the reload replaced waits.
+    let aside: URL
+
+    /// Moves the book's file at `place` aside, into the folder holding
+    /// `newFile`, and `newFile` into its place, under the book's own file
+    /// name, so the row's path stands.
+    /// - Throws: the file system's error, with the book's file where it was.
+    static func install(_ newFile: URL, inPlaceOf place: URL) throws -> ReloadedBookFile {
+        let files = FileManager.default
+        let aside = newFile.deletingLastPathComponent().appendingPathComponent("replaced-" + UUID().uuidString) // l10n: no (a working file's name)
+        try files.moveItem(at: place, to: aside)
+        do {
+            try files.moveItem(at: newFile, to: place)
+        } catch {
+            try? files.moveItem(at: aside, to: place)
+            throw error
+        }
+        return ReloadedBookFile(place: place, aside: aside)
+    }
+
+    /// Puts the replaced file back in the book's place, over the new one.
+    func putBack() {
+        let files = FileManager.default
+        try? files.removeItem(at: place)
+        try? files.moveItem(at: aside, to: place)
+    }
+
+    /// Lets the replaced file go: the re-read committed the new one.
+    func finish() {
+        try? FileManager.default.removeItem(at: aside)
+    }
+}

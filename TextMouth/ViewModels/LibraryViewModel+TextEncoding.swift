@@ -26,6 +26,20 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
+    /// A book added from a web address read again from this file, the
+    /// changed copy its address now gives, which first takes the place of
+    /// the book's own file (FR69): a reload of a book a reader has open,
+    /// which shows the new text at its place moved, as it does after any
+    /// re-read. No choice of Book Information's: Reload from Web asks for it
+    /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it is.
+    case reloadedFile(URL)
+
+    /// The file a reload puts in the place of the book's own, or nil for
+    /// every other re-read.
+    var reloadedFile: URL? {
+        if case .reloadedFile(let file) = self { return file }
+        return nil
+    }
 
     /// Whether Book Information offers `book` a choice of this kind: its
     /// Text Encoding pop-up (`Book.offersTextEncodingChoice`), its braille
@@ -38,6 +52,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
         case .htmlReading: return book.offersHTMLReadingChoice
+        case .reloadedFile: return book.offersWebReload && book.reloadsInPlace
         }
     }
 
@@ -49,6 +64,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleFileCode, .brailleFileCodeAndTable: return LibraryViewModel.brailleFileCodeChangedLogTag
         case .brailleTable: return LibraryViewModel.brailleTableChangedLogTag
         case .htmlReading: return LibraryViewModel.htmlReadingChangedLogTag
+        case .reloadedFile: return LibraryViewModel.webReloadedLogTag
         }
     }
 }
@@ -80,7 +96,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .textEncoding: self = .encoding
         case .brailleFileCode: self = .brailleFileCode
         case .brailleTable, .brailleFileCodeAndTable: self = .brailleCode
-        case .htmlReading: self = .webPage
+        case .htmlReading, .reloadedFile: self = .webPage
         }
     }
 
@@ -277,6 +293,14 @@ extension LibraryViewModel {
             for line in Self.rereadLogLines(title: book.title, choice: choice, update: update, keptCopy: keptCopy) {
                 DiagnosticLog.event(.storage, line)
             }
+            // A reload says what it came to itself, once, with these clauses
+            // after its own sentence (`reloadInPlace`).
+            if choice.reloadedFile != nil {
+                var clauses: [String] = []
+                if let keptCopy { clauses.append(BookTextEditWording.earlierTextKept(keptCopy)) }
+                if wasEditing { clauses.append(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title)) }
+                return .success(clauses.isEmpty ? nil : SentenceWording.joined(clauses))
+            }
             let announcement = TextEncodingWording.readAgainAnnouncement(
                 bookTitle: book.title, readingDescription: reading, keptCopy: keptCopy, stoppedEditing: wasEditing
             )
@@ -383,21 +407,36 @@ extension LibraryViewModel {
             // Nothing to check beforehand: a page in which reader mode finds
             // no article is read whole, and Book Information says so.
             updated.htmlReading = reading
+        case .reloadedFile:
+            // The reload already weighed the copy against the book (`weigh`).
+            break
         }
         // 2. Text TextMouth did not write, kept beside the new text, the
         // copies already there noted first.
         let copiesBefore = Set(keptTextCopies(of: book))
         let keptCopy = try keptUnwrittenText(of: book, access: access)
+        // A reload's copy takes the place of the book's file now, the old
+        // file kept aside until the commit, and put back when anything below
+        // fails or refuses, so the book is then as it was (FR69).
+        let reloaded = try choice.reloadedFile.map { try ReloadedBookFile.install($0, inPlaceOf: book.bookFileURL) }
         // 3. The file read again, as chosen, or as an import reads it, with
         // content.md and contentIndex.json as they are now kept to be put
         // back.
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let textBefore = PackageFileBeforeInstall(cacheURL)
         let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
-        guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-            for: &updated, replacingEditedText: true, decidingEncoding: true
-        ) else {
-            return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+        let generated: MarkdownCacheService.GeneratedCache
+        do {
+            guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
+                for: &updated, replacingEditedText: true, decidingEncoding: true
+            ) else {
+                reloaded?.putBack()
+                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            }
+            generated = made
+        } catch {
+            reloaded?.putBack()
+            throw error
         }
         let textWritten = generated.content.contentIndex.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cacheURL)
         do {
@@ -437,6 +476,10 @@ extension LibraryViewModel {
                 decidedCode = nil
                 decidedTable = nil
                 decidedReading = reading
+            case .reloadedFile:
+                decidedEncoding = nil
+                decidedCode = nil
+                decidedTable = nil
             }
             // A file that went to the cloud meanwhile may have been read in
             // part, so nothing is committed from it.
@@ -486,7 +529,11 @@ extension LibraryViewModel {
                 reading = "\(code.name), \(BrailleTableCatalog.description(ofTableID: table.id))"
             case .htmlReading(let chosen):
                 reading = HTMLReadingWording.name(of: chosen)
+            case .reloadedFile:
+                reading = nil
             }
+            // The commit stands: the file the reload replaced goes.
+            reloaded?.finish()
             return .readAgain(update, reading: reading, keptCopy: lastKept)
         } catch {
             // The places' copy of the old text stays with the places, for
@@ -499,6 +546,7 @@ extension LibraryViewModel {
                 [(textBefore, textWritten), (indexBefore, FileStamp(of: indexBefore.url))],
                 of: book, after: "the re-read", logTag: choice.logTag // l10n: no (debug-log text)
             )
+            reloaded?.putBack()
             throw error
         }
     }
@@ -624,6 +672,8 @@ extension LibraryViewModel {
             ]
         case .htmlReading(let reading):
             return ["\(htmlReadingChangedLogTag): \(title): read again as \(reading.rawValue)" + keptCopyClause(keptCopy)]
+        case .reloadedFile:
+            return ["\(webReloadedLogTag): \(title): the changed copy took its file's place, in an open reader" + keptCopyClause(keptCopy)] // l10n: no (debug log text)
         }
     }
 

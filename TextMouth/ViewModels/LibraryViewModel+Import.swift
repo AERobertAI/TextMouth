@@ -707,7 +707,13 @@ extension LibraryViewModel {
     /// reload could not say which of them it brings. Its folder waits for
     /// the sweep of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`),
     /// since the archive's questions may come after its import was queued.
-    func importWebDownload(_ download: WebDownload, toFolder folderPath: String, from origin: ImportOrigin? = nil) {
+    ///
+    /// `reading` is how a web page is read: reader mode's article, or, for
+    /// an address the library already holds a book of, that book's own
+    /// reading, so Replace Existing reads the new copy as the old (FU24).
+    func importWebDownload(
+        _ download: WebDownload, toFolder folderPath: String, from origin: ImportOrigin? = nil, reading: HTMLReading = .article
+    ) {
         guard !download.isArchive else {
             importFiles(urls: [download.file], toFolder: folderPath, from: origin)
             return
@@ -724,7 +730,7 @@ extension LibraryViewModel {
                     checksum: nil,
                     toFolder: folderPath,
                     observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
-                    web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: .article))
+                    web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: reading), reading: reading)
                 )
                 DispatchQueue.main.sync {
                     self.completeSingleImportedBook(imported, originalURL: download.file, request: request)

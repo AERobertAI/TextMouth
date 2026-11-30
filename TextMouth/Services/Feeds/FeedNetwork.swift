@@ -676,7 +676,9 @@ extension FeedNetwork {
     /// to a limit of its own (`FeedFileAdmission`); the body is written up
     /// to that limit, and never past `limit` bytes. Whatever the fetch
     /// leaves at `destination` when it throws is the caller's to remove. The
-    /// work is the listener's own, never discretionary. Cancelling the task
+    /// work is the listener's own unless `discretionary` (a scheduled
+    /// reload, FR69), which stays off expensive and constrained networks as
+    /// a scheduled refresh does (`request(for:discretionary:)`). Cancelling the task
     /// that awaits this stops the fetch. It runs on the download session
     /// (`session(for:)`), so only a server that sends nothing for
     /// `requestTimeout` seconds times it out.
@@ -686,12 +688,13 @@ extension FeedNetwork {
         etag: String? = nil,
         lastModified: String? = nil,
         headers: [String: String] = [:],
+        discretionary: Bool = false,
         to destination: URL,
         limit: Int64,
         admit: @escaping @Sendable (HTTPURLResponse) -> FeedFileAdmission
     ) async throws -> FeedFileFetchResult {
         let answer = try await answer(
-            to: url, etag: etag, lastModified: lastModified, discretionary: false, headers: headers,
+            to: url, etag: etag, lastModified: lastModified, discretionary: discretionary, headers: headers,
             sink: .file(destination, limit: limit, admit: admit)
         )
         if answer.isNotModified {
