@@ -450,6 +450,10 @@ final class OnDiskContractTests: XCTestCase {
             // reads in the code it was read in. An optional key; an older TextMouth ignores it, and reads the
             // file as North American Braille ASCII, as it always did.
             "brailleFileCode",
+            // FR67: how an HTML page is read and the web address a book came from, so that a book added back
+            // reads as it did and can be reloaded. Optional keys, read leniently; an older TextMouth ignores
+            // them, and reads the page whole with no address, as it always did.
+            "htmlReading", "webSource",
         ]
         XCTAssertEqual(
             Set(written.keys),

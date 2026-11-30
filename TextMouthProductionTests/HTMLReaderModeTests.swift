@@ -401,4 +401,41 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertEqual(rebuilt.htmlReading, .article)
         XCTAssertEqual(rebuilt.webSource, book.webSource)
     }
+
+    /// Remove from Library Only keeps both fields in its marker, so a page
+    /// added back is read as it was and can still be reloaded; only an HTML
+    /// book or a web archive takes the reading. A marker of an older
+    /// TextMouth, or one whose fields can't be read, still reads, with neither.
+    func testTheRemovalMarkerKeepsTheReadingAndTheWebRecord() throws {
+        let book = webBook()
+        let folder = try makeSandboxDirectory("Removal Marker")
+        for (name, format, reading) in [("Gazette.html", BookFormat.html, HTMLReading?.some(.article)), ("Gazette.txt", .txt, nil)] {
+            let package = folder.appendingPathComponent("\(name).tmb", isDirectory: true)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            try WebTestPages.article().write(to: package.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            try RemovedFromLibraryMarker(book: book).write(into: package)
+
+            let marker = try RemovedFromLibraryMarker.read(in: package)
+            XCTAssertEqual(marker.htmlReading, .article, name)
+            XCTAssertEqual(marker.webSource, book.webSource, name)
+            let rebuilt = try FileImportService.reconstructedBook(inPackage: package, marker: marker, folderPath: "", dateAdded: Date())
+            XCTAssertEqual(rebuilt.format, format, name)
+            XCTAssertEqual(rebuilt.htmlReading, reading, name)
+            XCTAssertEqual(rebuilt.webSource, book.webSource, name)
+        }
+
+        let package = folder.appendingPathComponent("Gazette.html.tmb", isDirectory: true)
+        let url = TextMouthPaths.removedFromLibraryMarkerPath(in: package)
+        let unreadable: [String: Any] = ["htmlReading": "aloud", "webSource": ["etag": "no address"]]
+        for fields in [[:], unreadable] {
+            var written = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            written["htmlReading"] = fields["htmlReading"]
+            written["webSource"] = fields["webSource"]
+            try JSONSerialization.data(withJSONObject: written).write(to: url)
+            let older = try RemovedFromLibraryMarker.read(in: package)
+            XCTAssertEqual(older.bookID, book.id, "\(fields)")
+            XCTAssertNil(older.htmlReading, "\(fields)")
+            XCTAssertNil(older.webSource, "\(fields)")
+        }
+    }
 }
