@@ -100,6 +100,7 @@ final class SyncConnectionTests: XCTestCase {
         let asked = await world.sync(.syncNow)
         XCTAssertTrue(asked, "Sync Now counts as asked")
         XCTAssertFalse(SyncActivity.costHoldsDownloads, "what Sync Now brings downloads on cellular data")
+        XCTAssertFalse(SyncActivity.allowsUnaskedDownloads, "the sweep of unopened downloads would prove a removal over cellular data")
 
         let next = await world.sync(.active)
         XCTAssertFalse(next, "the next automatic sync waits again")
@@ -113,6 +114,7 @@ final class SyncConnectionTests: XCTestCase {
         let automatic = await world.sync(.active)
         XCTAssertTrue(automatic)
         XCTAssertFalse(SyncActivity.costHoldsDownloads)
+        XCTAssertTrue(SyncActivity.allowsUnaskedDownloads, "\"Any connection\" is for everything, the sweep's proofs too")
     }
 
     /// Low Data Mode holds automatic syncing back even under "Any connection"; Sync Now still goes.
@@ -132,6 +134,7 @@ final class SyncConnectionTests: XCTestCase {
         let automatic = await world.sync(.active)
         XCTAssertTrue(automatic)
         XCTAssertFalse(SyncActivity.costHoldsDownloads)
+        XCTAssertTrue(SyncActivity.allowsUnaskedDownloads)
     }
 
     // MARK: - Fixture

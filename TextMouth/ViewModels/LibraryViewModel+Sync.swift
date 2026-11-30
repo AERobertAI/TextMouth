@@ -419,12 +419,15 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Called after each sync run with the books kept on all devices (section
     /// 16): this Mac keeps them downloaded as books kept on this Mac are,
     /// and, where the network allows (`mayDownload`: a path that is neither
-    /// expensive nor constrained), downloads those evicted.
+    /// expensive nor constrained, or any path after Sync Now or under the
+    /// setting "Any connection", FU27), downloads those evicted.
     ///
     /// `mayDownload` is the network check of the kept books' downloads in a
     /// synced library: `downloadEvictedKeptBooks` downloads there only when
     /// called from here (`afterSync`), and the cloud refresher's own call
-    /// leaves such a library alone.
+    /// leaves such a library alone. The sweep of unopened downloads, which
+    /// nobody asks for, follows the unasked rule instead
+    /// (`SyncActivity.allowsUnaskedDownloads`).
     ///
     /// Each placeholder's state is recorded as In Cloud first, so the rows
     /// say so and the kept books' downloads find them: the cloud refresher
@@ -446,8 +449,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 // Under "All books" every book this device lacks downloads, never removing one (FR45).
                 cloudCommands.downloadMissingBooks(in: self)
             }
-            // Under "Books you open or keep" a book unopened for the days goes, on any connection.
-            await removeUnopenedDownloads(mayDownload: mayDownload)
+            // Under "Books you open or keep" a book unopened for the days goes, on any connection. Its proof
+            // downloads only where an unasked download may: a Sync Now before it asked for nothing removed (FU27).
+            await removeUnopenedDownloads(mayDownload: SyncActivity.allowsUnaskedDownloads)
         }
     }
 

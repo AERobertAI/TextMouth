@@ -155,6 +155,15 @@ enum SyncActivity {
             state.path?.costHoldsDownloads(asked: state.wasAsked, anyConnection: state.usesAnyConnection) ?? false
         }
     }
+    /// Whether a download nobody asked for may start now (`NetworkPathReport.allowsDownloads`): a reported,
+    /// satisfied path whose cost holds back no unasked download under this device's setting. What Sync Now
+    /// asked for does not count, so the sweep of unopened downloads, which nobody asks for, never proves a
+    /// removal over cellular data because a Sync Now came before it. False before the first path report.
+    static var allowsUnaskedDownloads: Bool {
+        network.withLock { state in
+            state.path?.allowsDownloads(asked: false, anyConnection: state.usesAnyConnection) ?? false
+        }
+    }
     /// Whether the network has reported its path yet.
     static var pathIsKnown: Bool { network.withLock { $0.path != nil } }
     /// Set by `SyncCenter` from each path report.
