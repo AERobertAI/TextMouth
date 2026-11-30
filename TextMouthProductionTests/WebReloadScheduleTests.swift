@@ -531,6 +531,30 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(BookRow(book: plain).accessibilityActionNames, [])
     }
 
+    /// The iPhone's Library row shows what its label says of a book from a
+    /// web address ("Not loaded on this iPhone yet", "Couldn't be
+    /// reloaded"), as the Mac's row shows its badge; a book with nothing to
+    /// say shows its author alone.
+    func testTheIPhoneRowShowsTheWebNote() throws {
+        var waiting = PhoneLibraryFixture.book("Gazette", by: "Odile Brandt")
+        var source = WebSource(address: WebTestPages.address)
+        source.awaitsFirstLoad = true
+        waiting.webSource = source
+        var failing = PhoneLibraryFixture.book("Tide Tables", by: "Odile Brandt")
+        source = WebSource(address: WebTestPages.address)
+        source.failedReloads = WebSource.failuresThatMarkTheRow
+        failing.webSource = source
+        let quiet = PhoneLibraryFixture.book("Ledger", by: "Odile Brandt")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [waiting, failing, quiet])).sections.flatMap(\.rows)
+
+        for (book, note) in [(waiting, WebSourceWording.notLoadedYet()), (failing, WebSourceWording.couldNotBeReloaded)] {
+            let row = try XCTUnwrap(rows.first { $0.id == .book(book.id) })
+            XCTAssertEqual(row.detail, "Odile Brandt, \(note)", book.title)
+            XCTAssertTrue(row.label.contains(note), "VoiceOver does not hear the note of \(book.title)")
+        }
+        XCTAssertEqual(rows.first { $0.id == .book(quiet.id) }?.detail, "Odile Brandt")
+    }
+
     /// The shortcut action: its stored name, its title, no default key, the
     /// Library group, right after Add from URL…, and its own notification.
     func testTheShortcutAction() {
