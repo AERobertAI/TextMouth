@@ -166,6 +166,69 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// A search the listener asked for may do as much more work as its
+    /// pages may be longer: each measure two and a half times the most a
+    /// search on its own may do, and no more.
+    func testTheWorkLimitsGrowWithTheLengthSearched() {
+        let automatic = HTMLReaderMode.longestPageCharacters
+        let chosen = HTMLReaderMode.longestChosenPageCharacters
+        XCTAssertEqual(chosen * 2, automatic * 5)
+        let most = HTMLReaderMode.ExtractorWork(
+            siblingSteps: HTMLReaderMode.mostSiblingSteps * 5 / 2, nestedTextBytes: HTMLReaderMode.mostNestedTextBytes * 5 / 2,
+            elements: HTMLReaderMode.mostElements * 5 / 2
+        )
+        XCTAssertTrue(most.fits(pagesUpTo: chosen))
+        XCTAssertFalse(most.fitsTheExtractor)
+        let measures: [(String, WritableKeyPath<HTMLReaderMode.ExtractorWork, Int>)] = [
+            ("sibling steps", \.siblingSteps), ("nested text", \.nestedTextBytes), ("elements", \.elements),
+        ]
+        for (name, past) in measures {
+            var over = most
+            over[keyPath: past] += 1
+            XCTAssertFalse(over.fits(pagesUpTo: chosen), "one past the most \(name) of a long search")
+        }
+    }
+
+    /// A page longer than reader mode searches on its own is searched when
+    /// the listener asked for it (FU23), up to `longestChosenPageCharacters`:
+    /// the article of a file of their own that they set to Article only.
+    func testALongPageIsSearchedWhenTheListenerAskedForIt() throws {
+        let sentence = "The tide comes in over the shingle at noon, and goes out again by six, as it has every day of the log. "
+        func page(characters: Int) -> String {
+            "<html><head><title>The Long Log</title></head><body><article><h1>The Long Log</h1><p>"
+                + String(repeating: sentence, count: characters / sentence.count + 1) + "The last line.</p></article></body></html>"
+        }
+        let long = page(characters: HTMLReaderMode.longestPageCharacters + 100_000)
+
+        XCTAssertNil(HTMLReaderMode.article(inPage: long))
+        XCTAssertEqual(HTMLReaderMode.reading(of: long, as: HTMLArticleRequest(sourceURL: nil)), long)
+        let found = try XCTUnwrap(HTMLReaderMode.article(inPage: long, searchingLongPages: true))
+        XCTAssertTrue(found.contentHTML.contains("The last line."))
+        // The finder's own wrapper, which the page itself does not hold.
+        let read = HTMLReaderMode.reading(of: long, as: HTMLArticleRequest(sourceURL: nil, searchesLongPages: true))
+        XCTAssertTrue(read.contains("<div id=\"readability-page-1\""), String(read.prefix(300)))
+
+        // Past the most it ever searches, the page is read whole, unsearched.
+        let tooLong = page(characters: HTMLReaderMode.longestChosenPageCharacters + 100_000)
+        XCTAssertNil(HTMLReaderMode.article(inPage: tooLong, searchingLongPages: true))
+    }
+
+    /// Only a file of the listener's own asks for the long search: a page
+    /// added from the web keeps the length reader mode searches on its own,
+    /// as Add from URL… set it to Article only, not the listener.
+    func testOnlyAFileOfTheListenersOwnAsksForTheLongSearch() {
+        func book(source: WebSource?, reading: HTMLReading?) -> Book {
+            Book(title: "A", format: .html, filePath: "/Users/reader/a.html", md5Hash: "a", htmlReading: reading, webSource: source)
+        }
+        XCTAssertEqual(book(source: nil, reading: .article).htmlArticleRequest, HTMLArticleRequest(sourceURL: nil, searchesLongPages: true))
+        XCTAssertEqual(
+            book(source: WebSource(address: WebTestPages.address), reading: .article).htmlArticleRequest,
+            HTMLArticleRequest(sourceURL: WebTestPages.address, searchesLongPages: false)
+        )
+        XCTAssertNil(book(source: nil, reading: .wholePage).htmlArticleRequest)
+        XCTAssertNil(book(source: nil, reading: nil).htmlArticleRequest)
+    }
+
     /// A page of many short paragraphs side by side reads as an article
     /// (FU23): until the extractor's walk across them was fixed, 1,200 were
     /// past what it could be set, and the page was read whole.

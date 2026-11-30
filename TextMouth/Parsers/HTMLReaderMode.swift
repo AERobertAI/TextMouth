@@ -26,7 +26,8 @@ enum HTMLReaderMode {
 
     /// The most text a page may hold for the extractor to be run on it, in
     /// characters of its body's text: about 330,000 words, a long novel. A
-    /// longer page is read whole, as a page without an article is.
+    /// longer page is read whole, as a page without an article is, unless
+    /// the listener asked for the search (`longestChosenPageCharacters`).
     ///
     /// Every limit here was measured on November 30, 2026 in a build like
     /// the app's Release build, on an 8 GB Apple silicon Mac, after the
@@ -36,6 +37,18 @@ enum HTMLReaderMode {
     /// 18,000 elements took 0.8 seconds and 64 MB; before, 400,000
     /// characters of the same page took 3.7 seconds and 256 MB.
     static let longestPageCharacters = 2_000_000
+
+    /// The most text a page may hold for the extractor to be run on it when
+    /// the listener asked for it (`HTMLArticleRequest.searchesLongPages`: a
+    /// file of their own that they set to Article only), about a whole Bible;
+    /// the measures of `ExtractorWork` may then be two and a half times
+    /// theirs too. In a build like Release on an 8 GB Mac, with FU23's
+    /// fixes, a news page of 6.9 million characters took 3.0 seconds and
+    /// 182 MB at its peak, and 4.9 million in a page of links (166,000
+    /// elements) 8.6 seconds and 357 MB, the most of the pages measured.
+    /// Every iPhone iOS 26 runs on has 3 GB or more, which leaves an app
+    /// several times that; the wait is the listener's own choice.
+    static let longestChosenPageCharacters = 5_000_000
 
     /// The most steps SwiftSoup may be set by the taking of nodes out of
     /// one parent (`ExtractorWork.siblingSteps`): about 0.6 seconds. Taking
@@ -133,8 +146,16 @@ enum HTMLReaderMode {
         /// its limit (`mostSiblingSteps`, `mostNestedTextBytes`,
         /// `mostElements`).
         var fitsTheExtractor: Bool {
-            siblingSteps <= HTMLReaderMode.mostSiblingSteps && nestedTextBytes <= HTMLReaderMode.mostNestedTextBytes
-                && elements <= HTMLReaderMode.mostElements
+            fits(pagesUpTo: HTMLReaderMode.longestPageCharacters)
+        }
+
+        /// Whether the extractor may run on the page in a search of pages of
+        /// up to `longest` characters: each limit grows with `longest` as a
+        /// page's measures do. The products stay far under `Int.max`.
+        func fits(pagesUpTo longest: Int) -> Bool {
+            let scaled = { (limit: Int) in limit * longest / HTMLReaderMode.longestPageCharacters }
+            return siblingSteps <= scaled(HTMLReaderMode.mostSiblingSteps) && nestedTextBytes <= scaled(HTMLReaderMode.mostNestedTextBytes)
+                && elements <= scaled(HTMLReaderMode.mostElements)
         }
     }
 
@@ -157,10 +178,14 @@ enum HTMLReaderMode {
     /// than `minimumArticleCharacters`. A page that does not look like an
     /// article is not searched for one: the search would be thrown away.
     /// `pageURL`, the address the page came from, resolves its relative links.
-    static func article(inPage html: String, pageURL: URL? = nil) -> Article? {
+    /// `searchingLongPages` raises the limits to those of a search the
+    /// listener asked for (`longestChosenPageCharacters`).
+    static func article(inPage html: String, pageURL: URL? = nil, searchingLongPages: Bool = false) -> Article? {
+        let longest = searchingLongPages ? longestChosenPageCharacters : longestPageCharacters
+        // The body's text is counted and let go at once, not held through the search.
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
-              let bodyText = try? document.body()?.text(), bodyText.utf16.count <= longestPageCharacters,
-              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fitsTheExtractor,
+              let bodyCharacters = (try? document.body()?.text())?.utf16.count, bodyCharacters <= longest,
+              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest),
               let found = ReaderArticle.extract(from: document),
               found.textLength >= minimumArticleCharacters else { return nil }
         return Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html)
@@ -171,7 +196,8 @@ enum HTMLReaderMode {
     /// page as it is when no article is found; for no request, the whole
     /// page, untouched.
     static func reading(of html: String, as request: HTMLArticleRequest?) -> String {
-        guard let request, let article = article(inPage: html, pageURL: request.sourceURL) else { return html }
+        guard let request,
+              let article = article(inPage: html, pageURL: request.sourceURL, searchingLongPages: request.searchesLongPages) else { return html }
         return articlePage(article, sourceURL: request.sourceURL)
     }
 
