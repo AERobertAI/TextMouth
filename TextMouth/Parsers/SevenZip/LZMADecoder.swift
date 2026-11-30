@@ -430,7 +430,7 @@ final class LZMAStream: SevenZipMemoryHolder {
     init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
         guard properties.count >= 5 else { throw SevenZipError.damaged(.coderProperties) }
         // A stream may name distances up to 4,096 whatever it declares (C/LzmaDec.c's LZMA_DIC_MIN).
-        let declared = max(Int64(properties.rarWord32(at: 1)), 1 << 12)
+        let declared = max(Int64(properties.littleEndianWord32(at: 1)), 1 << 12)
         let window = try Self.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit)
         decoder = LZMADecoder(dictionarySize: Int(declared), windowSize: window)
         reservedMemory = Int64(window)

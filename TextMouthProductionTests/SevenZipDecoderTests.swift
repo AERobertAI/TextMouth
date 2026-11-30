@@ -61,7 +61,7 @@ final class SevenZipDecoderTests: XCTestCase {
         for stream in streams {
             // The long stream is read once; the rest a byte, a few, and many at a time.
             for step in stream.size > 1 << 20 ? [4_099] : [1, 7, 1 << 16] {
-                var checksum = RARCRC32()
+                var checksum = ArchiveCRC32()
                 var size: Int64 = 0
                 let stage = try stage(for: stream, step: step)
                 while true {
@@ -191,7 +191,7 @@ final class SevenZipDecoderTests: XCTestCase {
             source: SevenZipMemoryStream([]), properties: [40], unpackedSize: 1 << 40, memoryLimit: 1 << 30))
         // A ring smaller than the output turns as it fills: 4,096 bytes of dictionary for 18,598 of output.
         let stream = try XCTUnwrap(SevenZipSamples.rawStreams().first { $0.name == "lzma-lc0-lp2-pb0.bin" })
-        XCTAssertEqual(RARCRC32.checksum(try sevenZipDrain(stage(for: stream, step: 5))[...]), stream.checksum)
+        XCTAssertEqual(ArchiveCRC32.checksum(try sevenZipDrain(stage(for: stream, step: 5))[...]), stream.checksum)
     }
 
     func testADistancePastWhatTheDictionaryHoldsIsDamage() throws {
@@ -199,7 +199,7 @@ final class SevenZipDecoderTests: XCTestCase {
         // as its properties say, with 64 KB of dictionary, it is sound...
         let stream = try XCTUnwrap(SevenZipSamples.rawStreams().first { $0.name == "lzma-far-match.bin" })
         let packed = try SevenZipSamples.bytes("raw/\(stream.name)")
-        XCTAssertEqual(RARCRC32.checksum(try sevenZipDrain(stage(for: stream, step: 64))[...]), stream.checksum)
+        XCTAssertEqual(ArchiveCRC32.checksum(try sevenZipDrain(stage(for: stream, step: 64))[...]), stream.checksum)
         // ...and read with 4,096 bytes declared, each of those matches
         // reaches past the dictionary: refused, and nothing read from outside it.
         assertThrows(.damaged(.lzma), try sevenZipDrain(LZMAStream(

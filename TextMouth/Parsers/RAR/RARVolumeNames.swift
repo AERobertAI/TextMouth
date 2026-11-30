@@ -138,7 +138,7 @@ final class RARFileVolumes: RARVolumeProvider {
     /// The files of the volumes opened so far.
     var urls: [URL] { names.map { directory.appendingPathComponent($0) } }
 
-    func volume(at index: Int, oldNames: Bool) throws -> (any RARVolume)? {
+    func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)? {
         // Volumes are asked for in order; each name comes from the one before.
         while names.count <= index {
             guard let last = names.last, let next = nextName(after: last, oldNames: oldNames) else { return nil }
@@ -146,7 +146,7 @@ final class RARFileVolumes: RARVolumeProvider {
         }
         let url = directory.appendingPathComponent(names[index])
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try RARFileVolume(url: url)
+        return try ArchiveFileVolume(url: url)
     }
 
     /// The name of the volume after `name`. After the first volume, the

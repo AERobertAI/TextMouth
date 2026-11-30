@@ -1134,7 +1134,7 @@ enum FileImportService {
     /// the file's bytes are read once for it rather than twice; nil reads
     /// it here.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importFileWithReport(
         from sourceURL: URL,
@@ -2260,7 +2260,7 @@ enum FileImportService {
     ///   instead, as is an archive inside it that cannot be searched, and the
     ///   others still import.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importZip(
         from zipURL: URL,
@@ -2296,7 +2296,7 @@ enum FileImportService {
     /// books, as `importZip` imports a ZIP archive's, extracting it straight
     /// to disk with no stand-in, since it is too large for one (FR66).
     /// - Throws: what `importZip` throws, naming `source`.
-    static func importLargeRAR(
+    static func importLargeArchive(
         _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
@@ -2313,11 +2313,11 @@ enum FileImportService {
             progress: progress,
             isCancelled: isCancelled
         ) { directory, budget, extraction in
-            try ArchiveExtractor.extract(rar: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
+            try ArchiveExtractor.extract(ownArchive: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
         }
     }
 
-    /// The body of every batch import (`importZip`, `importLargeRAR`): the
+    /// The body of every batch import (`importZip`, `importLargeArchive`): the
     /// archive known to the reader as `shown` is extracted by `extract` into
     /// an extraction directory of its own, the books it holds are found, and
     /// each imports on its own. The parameters are `importZip`'s.
@@ -2973,7 +2973,7 @@ enum FileImportService {
     /// Imports the DAISY archive at `zipURL` as
     /// `importDAISYAudioZipWithReport(from:toFolder:observer:)` does.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importDAISYAudioZipWithReport(
         from zipURL: URL,
@@ -3158,7 +3158,7 @@ enum FileImportService {
     /// shows them on the book's line, so a large audiobook's archive is
     /// seen to move while it is extracted.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importAudioZipWithReport(
         from zipURL: URL,
@@ -3177,7 +3177,7 @@ enum FileImportService {
     /// archive's, extracting them straight into the book's package with no
     /// stand-in, since it is too large for one (FR66).
     /// - Throws: what `importAudioZipWithReport` throws, naming `source`.
-    static func importLargeRARTracks(
+    static func importLargeArchiveTracks(
         _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
@@ -3187,7 +3187,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer) { audioDirectory in
             try ArchiveExtractor.extract(
-                rar: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
+                ownArchive: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
         }
     }
 

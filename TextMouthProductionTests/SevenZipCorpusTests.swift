@@ -87,7 +87,7 @@ final class SevenZipCorpusTests: XCTestCase {
         var second: [UInt8] = []
         try archive.unpack(memberAt: 1) { second += $0 }
         XCTAssertEqual(Int64(second.count), archive.members[1].size)
-        XCTAssertEqual(RARCRC32.checksum(second[...]), archive.members[1].checksum)
+        XCTAssertEqual(ArchiveCRC32.checksum(second[...]), archive.members[1].checksum)
         // And the first after it, from the folder's start.
         XCTAssertEqual(try sizes("libarchive-extract_second.7z").values.reduce(0, +), 65_559)
     }

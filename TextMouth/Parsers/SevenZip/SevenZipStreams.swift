@@ -28,7 +28,7 @@ let sevenZipChunkSize = 1 << 16
 
 /// Reads a stage's bytes one at a time, for the decoders that take them so
 /// (the range decoders of LZMA, PPMd, and BCJ2).
-struct SevenZipByteReader: RARByteSource {
+struct SevenZipByteReader: PPMdByteSource {
     /// The stage read from.
     private let source: any SevenZipStream
     /// The piece being read, and the index of its next byte.
@@ -94,12 +94,12 @@ struct SevenZipByteReader: RARByteSource {
 
 /// One packed stream: a stretch of the archive's file, read a piece at a time.
 final class SevenZipPackStream: SevenZipStream {
-    private let volume: any RARVolume
+    private let volume: any ArchiveVolume
     private var offset: Int64
     private var left: Int64
 
     /// The `size` bytes at `offset` of `volume`.
-    init(volume: any RARVolume, offset: Int64, size: Int64) {
+    init(volume: any ArchiveVolume, offset: Int64, size: Int64) {
         self.volume = volume
         self.offset = offset
         left = size

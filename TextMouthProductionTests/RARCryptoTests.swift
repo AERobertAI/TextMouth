@@ -150,9 +150,9 @@ final class RARCryptoTests: XCTestCase {
     // MARK: - Checksums
 
     func testCRC32AgainstThePublishedCheckValue() {
-        XCTAssertEqual(RARCRC32.checksum(Array("123456789".utf8)[...]), 0xCBF4_3926)
-        XCTAssertEqual(RARCRC32.checksum([]), 0)
-        var pieces = RARCRC32()
+        XCTAssertEqual(ArchiveCRC32.checksum(Array("123456789".utf8)[...]), 0xCBF4_3926)
+        XCTAssertEqual(ArchiveCRC32.checksum([]), 0)
+        var pieces = ArchiveCRC32()
         pieces.update(Array("1234".utf8)[...])
         pieces.update([])
         pieces.update(Array("56789".utf8)[...])

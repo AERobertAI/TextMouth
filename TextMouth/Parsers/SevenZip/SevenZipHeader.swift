@@ -9,7 +9,7 @@
 
 import Foundation
 
-/// What a 7z reader refuses to hold or to list, beyond `RARLimits`, which
+/// What a 7z reader refuses to hold or to list, beyond `ArchiveReaderLimits`, which
 /// it shares with the RAR reader (the memory of one dictionary, and the
 /// members of one archive).
 enum SevenZipLimits {
@@ -209,7 +209,7 @@ struct SevenZipStreamsInfo: Equatable {
     init() {}
 
     /// Reads a StreamsInfo up to its end mark.
-    init(from cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         var id = try cursor.number()
         if id == SevenZipProperty.packInfo {
             try readPackInfo(&cursor, limits: limits)
@@ -236,7 +236,7 @@ struct SevenZipStreamsInfo: Equatable {
     }
 
     /// PackInfo: where the packed streams start, and their sizes.
-    private mutating func readPackInfo(_ cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    private mutating func readPackInfo(_ cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         packPosition = try cursor.size()
         let count = try cursor.count(atMost: limits.members)
         while true {
@@ -256,7 +256,7 @@ struct SevenZipStreamsInfo: Equatable {
     }
 
     /// UnpackInfo ("Coders Info"): the folders, and each coder's output size.
-    private mutating func readUnpackInfo(_ cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    private mutating func readUnpackInfo(_ cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         guard try cursor.number() == SevenZipProperty.folder else { throw SevenZipError.damaged(.header) }
         let count = try cursor.count(atMost: limits.members)
         // Folders kept in another stream are something 7-Zip never writes.
@@ -279,7 +279,7 @@ struct SevenZipStreamsInfo: Equatable {
 
     /// SubStreamsInfo: how many files each folder holds, their sizes (all
     /// but the last of a folder, which is what is left), and their CRC32s.
-    private mutating func readSubStreamsInfo(_ cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    private mutating func readSubStreamsInfo(_ cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         var counts = [Int](repeating: 1, count: folders.count)
         var id = try cursor.number()
         if id == SevenZipProperty.numUnpackStream {
@@ -425,7 +425,7 @@ struct SevenZipListing {
     var members: [SevenZipMember] = []
 
     /// Reads a Header (after its ID) up to its end mark.
-    init(from cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         var id = try cursor.number()
         if id == SevenZipProperty.archiveProperties {
             // Each property: a type, a size, and that many bytes.
@@ -449,7 +449,7 @@ struct SevenZipListing {
     }
 
     /// FilesInfo: the members' names and kinds, and which have bytes.
-    private mutating func readFiles(_ cursor: inout SevenZipCursor, limits: RARLimits) throws {
+    private mutating func readFiles(_ cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         let count = try cursor.count(atMost: limits.members)
         var names: [String] = []
         var isEmptyStream = [Bool](repeating: false, count: count)

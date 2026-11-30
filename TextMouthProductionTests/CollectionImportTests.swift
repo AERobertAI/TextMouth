@@ -374,7 +374,7 @@ final class CollectionImportTests: XCTestCase {
     func testALargeRARWithNoOneToAskImportsAsItsContentsSuggest() throws {
         let url = try rar(twoBookMembers, named: "Quiet Shelf.rar", protected: false)
         let collection = try CollectionArchive(of: url, questions: nil, standInLimit: 64, isCancelled: { false })
-        guard case .largeRAR(_, let handling) = collection.form else { return XCTFail("a large archive") }
+        guard case .largeArchive(_, let handling) = collection.form else { return XCTFail("a large archive") }
         XCTAssertEqual(handling, .separateBooks)
     }
 
@@ -388,9 +388,9 @@ final class CollectionImportTests: XCTestCase {
             let names: Int = 2 * member.name.utf8.count
             exact += Int64(headers + names + member.data.count)
         }
-        XCTAssertTrue(RARStandIn.fits(archive, limit: exact))
-        XCTAssertFalse(RARStandIn.fits(archive, limit: exact - 1))
-        XCTAssertTrue(RARStandIn.fits(archive))
+        XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+        XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
+        XCTAssertTrue(ArchiveStandIn.fits(archive))
     }
 
     // MARK: - The Pieces Shared With Books

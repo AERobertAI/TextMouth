@@ -3,7 +3,7 @@ import ZIPFoundation
 @testable import TextMouth
 
 /// 7z archives in the app (FMT60), on the paths RAR archives take (FMT58,
-/// FR65, FR66): the ZIP archive that stands in for one (`RARStandIn`), a
+/// FR65, FR66): the ZIP archive that stands in for one (`ArchiveStandIn`), a
 /// comic kept in one (.cb7), a protected one through the unlock flow, a 7z
 /// archive of books imported as a ZIP of them is, a protected collection
 /// after one password prompt, and a large one extracted straight to disk.
@@ -114,14 +114,14 @@ final class SevenZipImportTests: XCTestCase {
     // MARK: - The Stand-In
 
     func testAStandInHoldsTheArchivesFilesStoredAndChecked() throws {
-        let archive = try RARStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("tar-ppmd.7z"))
+        let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("tar-ppmd.7z"))
         XCTAssertEqual(archive.map(\.path), ["alpha.txt", "beta.txt", "sub/gamma.bin", "sub/delta.txt", "empty.txt", "sub/"])
         XCTAssertEqual(try contents(of: "alpha.txt", in: archive).count, 5_000)
         XCTAssertEqual(try contents(of: "sub/delta.txt", in: archive), Array(String(repeating: "Line one\nLine two\n", count: 40).utf8))
         XCTAssertEqual(try contents(of: "empty.txt", in: archive), [])
         XCTAssertTrue(archive.allSatisfy { $0.compressedSize == $0.uncompressedSize })
         // A link is left out, as a RAR archive's is.
-        let links = try RARStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-symbolic_name.7z"))
+        let links = try ArchiveStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-symbolic_name.7z"))
         XCTAssertEqual(links.map(\.path), ["file1"])
     }
 
@@ -132,17 +132,17 @@ final class SevenZipImportTests: XCTestCase {
         // The "w" of "will", twelve bytes into the first file, which follows the 32-byte start.
         XCTAssertEqual(bytes[32 + 12], UInt8(ascii: "w"))
         bytes[32 + 12] = UInt8(ascii: "W")
-        let archive = try RARStandIn.temporaryArchive(ofFileAt: write(bytes, named: "spoiled.7z"))
+        let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: write(bytes, named: "spoiled.7z"))
 
         let spoiled = try XCTUnwrap(archive["spoiled.txt"])
         XCTAssertEqual(spoiled.uncompressedSize, 0, "nothing of a member that failed its check is kept")
-        XCTAssertEqual(spoiled.checksum, RARStandIn.failedEntryChecksum)
+        XCTAssertEqual(spoiled.checksum, ArchiveStandIn.failedEntryChecksum)
         // The file after it in the same folder is still sound.
         XCTAssertEqual(try contents(of: "sound.txt", in: archive), Array("these will".utf8))
     }
 
     func testWhatNoDecoderReadsRefusesTheWholeArchiveByName() throws {
-        XCTAssertThrowsError(try RARStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-zstd.7z"))) {
+        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-zstd.7z"))) {
             XCTAssertEqual($0 as? SevenZipError, .unsupported(.method("Zstandard")))
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The 7z archive is packed with Zstandard, which TextMouth can't read.")
         }
@@ -196,8 +196,8 @@ final class SevenZipImportTests: XCTestCase {
     func testALockedComicIsFoundUnlockedReadAndLetGo() throws {
         for hidingNames in [false, true] {
             let comic = try locked(sampleComicEntries(), named: "locked.cb7", hidingNames: hidingNames)
-            XCTAssertTrue(RARStandIn.isProtected(fileAt: comic))
-            XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .rar)
+            XCTAssertTrue(ArchiveStandIn.isProtected(fileAt: comic))
+            XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .ownArchive)
             XCTAssertThrowsError(try PageImageArchive(url: comic)) { XCTAssertEqual($0 as? SevenZipError, .passwordRequired) }
 
             // 7z cannot tell a wrong password from damage, and says so.
@@ -312,8 +312,8 @@ final class SevenZipImportTests: XCTestCase {
             let names: Int = 2 * book.name.utf8.count
             exact += Int64(headers + names + book.data.count)
         }
-        XCTAssertTrue(RARStandIn.fits(archive, limit: exact))
-        XCTAssertFalse(RARStandIn.fits(archive, limit: exact - 1))
+        XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
+        XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         XCTAssertEqual(archive.inspection, ArchiveInspection(
             entryCount: 2, declaredSize: Int64(twoBooks[0].data.count + twoBooks[1].data.count), holdsAudioOrArchives: false))
         // Nothing encrypted, nothing to prove a password by.

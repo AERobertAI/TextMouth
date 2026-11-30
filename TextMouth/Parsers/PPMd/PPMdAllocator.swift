@@ -170,7 +170,7 @@ struct RARPPMdState {
 /// rardecode. The first unit is never handed out, so index 0 means "none".
 /// The text the model has decoded grows up from the bottom, single contexts
 /// grow down from the top, and blocks of states are cut from between.
-struct RARPPMdAllocator {
+struct PPMdAllocator {
     /// The memory.
     let heap: RARPPMdHeap
     /// The bytes the text area may hold (rardecode's `heap1MaxBytes`).

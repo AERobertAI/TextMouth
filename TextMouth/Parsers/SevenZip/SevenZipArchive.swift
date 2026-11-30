@@ -28,13 +28,13 @@ final class SevenZipArchive {
     let headersAreEncrypted: Bool
 
     /// The archive's file.
-    private let volume: any RARVolume
+    private let volume: any ArchiveVolume
     /// The streams the members' bytes are unpacked from.
     private let streams: SevenZipStreamsInfo
     /// The offset in the file of each packed stream.
     private let packedOffsets: [Int64]
     private let keys: SevenZipKeys
-    private let limits: RARLimits
+    private let limits: ArchiveReaderLimits
     /// The folder being unpacked, the index of its next file, and where
     /// its bytes come from.
     private var open: (folder: Int, next: Int, reader: SevenZipFolderReader)?
@@ -47,7 +47,7 @@ final class SevenZipArchive {
 
     /// Opens the archive in the file at `url`, and lists it.
     convenience init(fileAt url: URL, password: String? = nil) throws {
-        try self.init(volume: RARFileVolume(url: url), password: password)
+        try self.init(volume: ArchiveFileVolume(url: url), password: password)
     }
 
     /// Opens the archive in `volume`, and lists it.
@@ -56,7 +56,7 @@ final class SevenZipArchive {
     ///   `passwordRequired` or `wrongPasswordOrDamaged` for an encrypted
     ///   header; `damaged`, `truncated`, `unsupported`, or `tooLarge` for a
     ///   header that does not hold together.
-    init(volume: any RARVolume, password: String? = nil, limits: RARLimits = .standard) throws {
+    init(volume: any ArchiveVolume, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
         self.volume = volume
         self.limits = limits
         keys = SevenZipKeys(password: password)
@@ -65,7 +65,7 @@ final class SevenZipArchive {
         guard start.starts(with: Self.signature) else { throw SevenZipError.notSevenZip }
         guard start.count == Int(Self.signatureHeaderSize) else { throw SevenZipError.truncated }
         guard start[6] == 0 else { throw SevenZipError.unsupported(.formatVersion) }
-        guard RARCRC32.checksum(start[12...]) == start.rarWord32(at: 8) else {
+        guard ArchiveCRC32.checksum(start[12...]) == start.littleEndianWord32(at: 8) else {
             throw SevenZipError.damaged(.signatureHeader)
         }
         var fields = SevenZipCursor(Array(start[12...]))
@@ -82,7 +82,7 @@ final class SevenZipArchive {
             else { throw SevenZipError.truncated }
             var header = try Self.reading { try volume.bytes(at: Self.signatureHeaderSize + offset, count: Int(headerSize)) }
             guard header.count == Int(headerSize) else { throw SevenZipError.truncated }
-            guard RARCRC32.checksum(header[...]) == headerChecksum else { throw SevenZipError.damaged(.header) }
+            guard ArchiveCRC32.checksum(header[...]) == headerChecksum else { throw SevenZipError.damaged(.header) }
             // A header may be packed, and encrypted, as a folder of its own.
             for _ in 0...SevenZipLimits.headerNesting {
                 var cursor = SevenZipCursor(header)
@@ -137,7 +137,7 @@ final class SevenZipArchive {
     /// The header that `packed` unpacks to: the whole output of its one
     /// folder, checked against its CRC32.
     private static func unpackedHeader(
-        _ packed: SevenZipStreamsInfo, in volume: any RARVolume, keys: SevenZipKeys, limits: RARLimits
+        _ packed: SevenZipStreamsInfo, in volume: any ArchiveVolume, keys: SevenZipKeys, limits: ArchiveReaderLimits
     ) throws -> [UInt8] {
         guard let folder = packed.folders.first else { throw SevenZipError.damaged(.header) }
         guard folder.unpackedSize <= SevenZipLimits.header else { throw SevenZipError.tooLarge(.header) }
@@ -149,7 +149,7 @@ final class SevenZipArchive {
         while header.count < Int(folder.unpackedSize) {
             header += try reader.read(upTo: folder.unpackedSize - Int64(header.count))
         }
-        if let expected = folder.checksum, RARCRC32.checksum(header[...]) != expected { throw SevenZipError.checksumMismatch }
+        if let expected = folder.checksum, ArchiveCRC32.checksum(header[...]) != expected { throw SevenZipError.checksumMismatch }
         return header
     }
 
@@ -200,7 +200,7 @@ final class SevenZipArchive {
                 while left > 0 { left -= Int64(try reader.read(upTo: left).count) }
                 open?.next = next + 1
             }
-            var checksum = RARCRC32()
+            var checksum = ArchiveCRC32()
             var left = member.size
             while left > 0 {
                 let piece = try reader.read(upTo: left)
@@ -286,8 +286,8 @@ final class SevenZipFolderReader {
     ///   passes `limits.memory`; `damaged` for coders bound in a
     ///   ring, or properties no stream has.
     init(
-        folder: SevenZipFolder, packedSizes: [Int64], packedOffsets: [Int64], volume: any RARVolume,
-        keys: SevenZipKeys, limits: RARLimits
+        folder: SevenZipFolder, packedSizes: [Int64], packedOffsets: [Int64], volume: any ArchiveVolume,
+        keys: SevenZipKeys, limits: ArchiveReaderLimits
     ) throws {
         // The first input stream of each coder, counted across the folder.
         var firstInputs: [Int] = []
@@ -361,7 +361,7 @@ final class SevenZipFolderReader {
                 return SevenZipFilterStream(source: input, filter: SevenZipARMFilter())
             case let method where Method.arm64.contains(method):
                 // Four bytes of properties, when present, place the stream's first byte.
-                let start = properties.count >= 4 ? properties.rarWord32(at: 0) : 0
+                let start = properties.count >= 4 ? properties.littleEndianWord32(at: 0) : 0
                 return SevenZipFilterStream(source: input, filter: SevenZipARM64Filter(start: start))
             default:
                 let name = Self.unreadMethods[coder.method] ?? String(coder.method, radix: 16, uppercase: true)

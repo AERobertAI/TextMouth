@@ -149,7 +149,7 @@ final class RARCorpusTests: XCTestCase {
         XCTAssertEqual(try sizes("encrypted_multivol.part1.rar", password: "password"), ["random_4k.bin": 4_096])
         let stored = try XCTUnwrap(
             RARSamples.contents(of: RARSamples.open("header_encrypted_stored_multivol.part1.rar", password: "password"))["stored_4k.bin"])
-        XCTAssertEqual(RARCRC32.checksum(stored[...]), 0xA087_A9AF)
+        XCTAssertEqual(ArchiveCRC32.checksum(stored[...]), 0xA087_A9AF)
     }
 
     func testAPlainVolumeSplicedIntoAnEncryptedSetIsRefused() {
@@ -199,7 +199,7 @@ final class RARCorpusTests: XCTestCase {
     func testBLAKE2spAcrossVolumesPlainAndUnderTheMAC() throws {
         let plain = try XCTUnwrap(RARSamples.contents(of: RARSamples.open("htb_multivol.part1.rar"))["payload.bin"])
         XCTAssertEqual(plain.count, 5_000)
-        XCTAssertEqual(RARCRC32.checksum(plain[...]), 0x7960_34E6)
+        XCTAssertEqual(ArchiveCRC32.checksum(plain[...]), 0x7960_34E6)
         // Encrypted, the member's digest is stored under the MAC, which
         // only the right key's checksum key matches.
         let encrypted = try RARSamples.open("htb_multivol_p.part1.rar", password: "password")
@@ -251,7 +251,7 @@ final class RARCorpusTests: XCTestCase {
         // random_4k.bin packs to more bytes than it unpacks to, over three
         // volumes: its 4,096-byte window fits a limit its 4,148 (4,160
         // encrypted) packed bytes do not, so it unpacks only if they stream.
-        let limits = RARLimits(memory: 4_100, members: 10, volumes: 10)
+        let limits = ArchiveReaderLimits(memory: 4_100, members: 10, volumes: 10)
         let plain = try RARSamples.open("multivol.part1.rar", limits: limits)
         XCTAssertGreaterThan(try XCTUnwrap(plain.members.first).packedSize, limits.memory)
         XCTAssertEqual(try RARSamples.contents(of: plain)["random_4k.bin"]?.count, 4_096)
@@ -262,10 +262,10 @@ final class RARCorpusTests: XCTestCase {
 
     func testAWindowPastTheMemoryLimitIsRefused() throws {
         // The member unpacks to 65,536 bytes, so its window is that large.
-        let small = RARLimits(memory: 60_000, members: 10, volumes: 10)
+        let small = ArchiveReaderLimits(memory: 60_000, members: 10, volumes: 10)
         let archive = try RARSamples.open("m3_default.rar", limits: small)
         assertThrows(.tooLarge(.dictionary), try archive.contents(ofMemberAt: 0, limit: 1 << 20))
-        assertThrows(.tooLarge(.count), try RARSamples.open("libarchive_solid.rar", limits: RARLimits(memory: 1 << 20, members: 6, volumes: 10)))
-        assertThrows(.tooLarge(.count), try RARSamples.open("multivol.part1.rar", limits: RARLimits(memory: 1 << 20, members: 6, volumes: 2)))
+        assertThrows(.tooLarge(.count), try RARSamples.open("libarchive_solid.rar", limits: ArchiveReaderLimits(memory: 1 << 20, members: 6, volumes: 10)))
+        assertThrows(.tooLarge(.count), try RARSamples.open("multivol.part1.rar", limits: ArchiveReaderLimits(memory: 1 << 20, members: 6, volumes: 2)))
     }
 }

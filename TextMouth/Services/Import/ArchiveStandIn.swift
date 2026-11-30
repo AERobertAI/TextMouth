@@ -89,7 +89,7 @@ enum RARWording {
 /// (`ZipDecryptor`); any other's is a temporary file, kept for a minute after
 /// its last use so that the reads of one import (a comic's names, then its
 /// pages) unpack it once (`RecentStandIn`).
-enum RARStandIn {
+enum ArchiveStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
     static let largestArchive: Int64 = 0xFFFF_0000
@@ -167,7 +167,7 @@ enum RARStandIn {
     /// entries, and the bytes its files declare with every entry's headers
     /// (`largestArchive`, or `limit` in a test). A RAR archive that does not
     /// fit is extracted straight to disk instead (FR66,
-    /// `ArchiveExtractor.extract(rar:into:budget:isCancelled:progress:)`).
+    /// `ArchiveExtractor.extract(ownArchive:into:budget:isCancelled:progress:)`).
     static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
         guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
@@ -350,7 +350,7 @@ enum RARStandIn {
             var size: Int64 = 0
             if member.isFile {
                 do {
-                    var crc = RARCRC32()
+                    var crc = ArchiveCRC32()
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
                         guard output.count + Int64(piece.count) <= limit else { throw Source.Failure.memberTooLarge }

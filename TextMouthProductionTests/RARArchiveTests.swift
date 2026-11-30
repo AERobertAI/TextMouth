@@ -156,7 +156,7 @@ final class RARArchiveTests: XCTestCase {
 
     func testMoreMembersThanTheLimitAreRefused() throws {
         let members = (0..<5).map { RAR5Builder.file("m\($0).txt", data: [UInt8($0)]) }
-        let limits = RARLimits(memory: 1 << 20, members: 4, volumes: 4)
+        let limits = ArchiveReaderLimits(memory: 1 << 20, members: 4, volumes: 4)
         assertThrows(.tooLarge(.count), try RARSamples.open(volumeBytes: [RAR5Builder.archive(members)], limits: limits))
         XCTAssertEqual(try RARSamples.open(volumeBytes: [RAR5Builder.archive(Array(members.prefix(4)))], limits: limits).members.count, 4)
     }
@@ -297,7 +297,7 @@ final class RARArchiveTests: XCTestCase {
         _ = try RARSamples.contents(of: archive)
         XCTAssertLessThanOrEqual(openDescriptorCount() - before, 1)
         // A released volume reads again.
-        let volume = try RARFileVolume(url: RARSamples.url("stored.rar"))
+        let volume = try ArchiveFileVolume(url: RARSamples.url("stored.rar"))
         let first = try volume.bytes(at: 0, count: 7)
         volume.releaseHandle()
         XCTAssertFalse(volume.isOpen)

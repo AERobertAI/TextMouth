@@ -122,7 +122,7 @@ final class RAR3Filter {
     ///   the programs RAR really wrote.
     /// - Throws: `damaged(.vmProgram)` for code the machine cannot run.
     init(code: [UInt8], recognizingStandard: Bool = true) throws {
-        let checksum = RARCRC32.checksum(code[...])
+        let checksum = ArchiveCRC32.checksum(code[...])
         let known = Standard.allCases.first { $0.signature == (checksum, code.count) }
         if let known, recognizingStandard {
             kind = .standard(known)
@@ -253,13 +253,13 @@ final class RAR3Filter {
                     let bit = slot * 41 + 18
                     // The opcode's four bits, 24 above the target, must be 5.
                     let opcodeIndex = start + (bit + 24) / 8
-                    guard (bytes.rarWord32(at: opcodeIndex) >> UInt32((bit + 24) & 7)) & 0xF == 5 else { continue }
+                    guard (bytes.littleEndianWord32(at: opcodeIndex) >> UInt32((bit + 24) & 7)) & 0xF == 5 else { continue }
                     let index = start + bit / 8
                     let shift = UInt32(bit & 7)
                     let mask: UInt32 = 0xFFFFF << shift
-                    let old = bytes.rarWord32(at: index)
+                    let old = bytes.littleEndianWord32(at: index)
                     let target = ((old >> shift) &- bundle) << shift
-                    bytes.setRARWord32((old & ~mask) | (target & mask), at: index)
+                    bytes.setLittleEndianWord32((old & ~mask) | (target & mask), at: index)
                 }
             }
             bundle &+= 1

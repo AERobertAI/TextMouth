@@ -110,7 +110,7 @@ enum RARLegacySamples {
 
     /// The CRC32 of `bytes`.
     static func checksum(_ bytes: [UInt8]) -> UInt32 {
-        RARCRC32.checksum(bytes[...])
+        ArchiveCRC32.checksum(bytes[...])
     }
 
     /// Unpacks every file member of `members` in order, one unpacker for

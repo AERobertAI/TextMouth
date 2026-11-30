@@ -49,7 +49,7 @@ protocol OwnArchiveError: Error {
     var refusal: OwnArchiveRefusal { get }
     /// A password is needed and none was given.
     static var passwordRequired: Self { get }
-    /// The refusals of an archive's stand-in (`RARStandIn`): more members
+    /// The refusals of an archive's stand-in (`ArchiveStandIn`): more members
     /// than it lists, a member past its size, and a name it cannot hold.
     static var tooManyMembers: Self { get }
     static var memberTooLarge: Self { get }

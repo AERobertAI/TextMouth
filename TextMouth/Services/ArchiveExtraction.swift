@@ -199,7 +199,7 @@ enum ArchiveExtractor {
 
     /// Extracts the RAR archive `archive` straight into `directory`, with no
     /// ZIP archive standing in for it (FR66): one that is too large for a
-    /// stand-in (`RARStandIn.fits(_:limit:)`) is unpacked once, to where its
+    /// stand-in (`ArchiveStandIn.fits(_:limit:)`) is unpacked once, to where its
     /// books or tracks are read from, and nothing of it is kept beyond them.
     /// It keeps the rules of `extract(archiveAt:into:budget:...)`: admitted
     /// to `budget` before anything is written and charged as each piece is,
@@ -214,7 +214,7 @@ enum ArchiveExtractor {
     ///   `FileImportError.archivePathOutside`, `RARError` for a member that
     ///   does not unpack, and the file system's own error.
     static func extract<Source: OwnArchive>(
-        rar archive: Source,
+        ownArchive archive: Source,
         into directory: URL,
         budget: ArchiveBudget,
         isCancelled: ImportCancellationCheck = { false },
