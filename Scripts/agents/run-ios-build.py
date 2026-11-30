@@ -50,7 +50,6 @@ import json
 import math
 import os
 import platform
-import plistlib
 import re
 import shlex
 import shutil
@@ -115,12 +114,6 @@ SWIFT_COMPILATION = re.compile(r"^ +builtin-Swift-Compilation -- (?P<command>\S.
 RERUN_LIMIT_MINUTES = 8
 MINIMUM_RERUN_MINUTES = 2
 RERUN_LINES_KEPT = 150
-# TEMPORARY, the orchestrator's probe of November 30, 2026, reverted once read: on a runner, the same compilation is
-# first compiled with the newest Xcode installed there (`probe_newest_xcode`), to see whether a later toolchain compiles
-# what Xcode 26.0.1's compiler is killed on (signal 9). Where the Xcodes are, and how many lines of the probe's run go
-# into ios.log.
-APPLICATIONS = Path("/Applications")
-PROBE_LINES_KEPT = 40
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
 SCHEME = "TextMouthiOS"
 DESTINATION = "generic/platform=iOS Simulator"
@@ -192,12 +185,12 @@ def platform_missing(log_text):
     return any(phrase in log_text for phrase in MISSING_PLATFORM)
 
 
-def run_build(command, log, limit_minutes, append=False, environment=None):
-    """Runs `command` with its whole output in `log` (added to the end of it when `append` is true, as a retry's is),
-    in `environment`, or this process's when none is given; returns (its exit status, whether the limit stopped it). A
-    build past the limit is asked to end, then killed a minute later."""
+def run_build(command, log, limit_minutes, append=False):
+    """Runs `command` with its whole output in `log` (added to the end of it when `append` is true, as a retry's is);
+    returns (its exit status, whether the limit stopped it). A build past the limit is asked to end, then killed a
+    minute later."""
     with open(log, "ab" if append else "wb") as sink:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, env=environment)
+        process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT)
         try:
             return process.wait(timeout=limit_minutes * 60), False
         except subprocess.TimeoutExpired:
@@ -358,80 +351,6 @@ def rerun_swift_compilation(command, log, limit_minutes, kept=RERUN_LINES_KEPT, 
             *(line[:length] for line in printed)]
 
 
-def installed_xcodes(applications=APPLICATIONS):
-    """TEMPORARY (the probe). The Xcodes in `applications` as (version, path) pairs, oldest first: the version is the
-    app's CFBundleShortVersionString read as numbers ("26.0.1" is (26, 0, 1)); an app whose version can't be read is
-    left out."""
-    found = []
-    for app in sorted(applications.glob("Xcode*.app")):
-        try:
-            with open(app / "Contents" / "Info.plist", "rb") as handle:
-                version = plistlib.load(handle).get("CFBundleShortVersionString", "")
-            numbers = tuple(int(part) for part in version.split("."))
-        except (OSError, ValueError, plistlib.InvalidFileException):
-            continue
-        found.append((numbers, app))
-    return sorted(found)
-
-
-def command_for_xcode(argv, old_developer, new_developer, new_sdk, module_cache):
-    """TEMPORARY (the probe). `argv`, a Swift compilation's command line, as the Xcode whose developer folder is
-    `new_developer` runs it: every path inside `old_developer` moved into `new_developer`, the SDK `new_sdk`, the old
-    SDK's stat cache left out, and every module cache `module_cache`, so no module one toolchain built is read by the
-    other."""
-    caches = {"-module-cache-path", "-clang-scanner-module-cache-path", "-sdk-module-cache-path"}
-    result = []
-    index = 0
-    while index < len(argv):
-        argument = argv[index]
-        if argument == "-Xcc" and argv[index + 1:index + 2] == ["-ivfsstatcache"]:
-            index += 4  # -Xcc -ivfsstatcache -Xcc <the old SDK's stat cache>
-        elif argument == "-sdk" and index + 1 < len(argv):
-            result += [argument, new_sdk]
-            index += 2
-        elif argument in caches and index + 1 < len(argv):
-            result += [argument, str(module_cache)]
-            index += 2
-        else:
-            result.append(argument.replace(old_developer, new_developer))
-            index += 1
-    return result
-
-
-def probe_newest_xcode(command, log, limit_minutes, applications=APPLICATIONS, kept=PROBE_LINES_KEPT):
-    """TEMPORARY (the probe). Compiles a failed build's Swift compilation, `command` as xcodebuild printed it, with the
-    newest Xcode in `applications` (`command_for_xcode`), its output in `log`, for at most `limit_minutes`. Returns the
-    lines that say which Xcodes are installed, then how the compile ended, in how many seconds and at what peak memory
-    (`/usr/bin/time -l`), then the last `kept` lines it printed."""
-    xcodes = installed_xcodes(applications)
-    lines = ["Xcodes installed: " + (", ".join(f"{'.'.join(map(str, version))} ({app})" for version, app in xcodes)
-                                     or "none found")]
-    try:
-        argv = [argument for argument in shlex.split(command) if argument != "-use-frontend-parseable-output"]
-    except ValueError as error:
-        return lines + [f"No compile with another Xcode: the command line could not be read ({error})."]
-    if not xcodes or "/Toolchains/" not in argv[0]:
-        return lines + ["No compile with another Xcode: none was found, or the command names no toolchain."]
-    old_developer = argv[0].split("/Toolchains/", 1)[0]
-    version, newest = xcodes[-1]
-    new_developer = str(newest / "Contents" / "Developer")
-    if Path(new_developer).resolve() == Path(old_developer).resolve():
-        return lines + ["No compile with another Xcode: the newest installed is the one the build used."]
-    environment = {**os.environ, "DEVELOPER_DIR": new_developer}
-    sdk = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], capture_output=True, text=True,
-                         env=environment).stdout.strip()
-    probe = ["/usr/bin/time", "-l", *command_for_xcode(argv, old_developer, new_developer, sdk, log.parent / "newest-xcode-modules")]
-    status, timed_out = run_build(probe, log, limit_minutes, environment=environment)
-    printed = log.read_text(encoding="utf-8", errors="replace")
-    seconds = re.search(r"^\s*([\d.]+) real", printed, re.M)
-    peak = re.search(r"^\s*(\d+)\s+maximum resident set size", printed, re.M)
-    ending = f"stopped after {limit_minutes:g} minutes" if timed_out else f"exit status {status}"
-    lines.append(f"Compiled with Xcode {'.'.join(map(str, version))} ({newest}): {ending}, in "
-                 f"{seconds.group(1) if seconds else 'unknown'} seconds, peak memory "
-                 f"{int(peak.group(1)) // 1_048_576 if peak else 'unknown'} MB; the last lines it printed:")
-    return lines + [line[:FAILURE_DIGEST_LINE_LENGTH] for line in printed.splitlines()[-kept:]]
-
-
 def compiler_crash_reports(since, folder=CRASH_REPORTS, kept=CRASH_REPORTS_KEPT, lines=CRASH_REPORT_LINES_KEPT):
     """The first `lines` lines of each of the newest `kept` Swift compiler crash reports in `folder` written since
     `since` (seconds since the epoch), newest first, each after a line naming its file: a compiler that crashed may
@@ -490,13 +409,6 @@ def device_size_lines(derived_data, out, limit_minutes):
             left = limit_minutes - (time.monotonic() - started) / 60
             compilations = failing_swift_compilations(log_text) if on_runner and left >= MINIMUM_RERUN_MINUTES else []
             if compilations:
-                # TEMPORARY (the probe): the same compilation with the newest Xcode installed, first.
-                joined.flush()
-                newest = probe_newest_xcode(compilations[0], out / "ios-size-newest-xcode.log", min(left, RERUN_LIMIT_MINUTES))
-                joined.write("\n===== TEMPORARY: the failed device build's first failing Swift compilation, with the "
-                             "newest Xcode installed =====\n" + "\n".join(newest) + "\n")
-                left = limit_minutes - (time.monotonic() - started) / 60
-            if compilations and left >= MINIMUM_RERUN_MINUTES:
                 joined.flush()
                 rerun = rerun_swift_compilation(compilations[0], out / "ios-size-rerun.log", min(left, RERUN_LIMIT_MINUTES))
                 joined.write("\n===== the failed device build's first failing Swift compilation, run again by itself "

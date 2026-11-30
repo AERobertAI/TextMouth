@@ -9,8 +9,6 @@ import contextlib
 import importlib.util
 import io
 import os
-import plistlib
-import re
 import shlex
 import sys
 import tempfile
@@ -685,64 +683,6 @@ class FailureDigestTests(unittest.TestCase):
                          ["--- swift-frontend-2.ips ---", "newer", "--- swift-frontend-3.ips ---", "new"])
         self.assertEqual(ios.compiler_crash_reports(0, folder=reports / "missing"), [])
 
-
-
-class NewestXcodeProbeTests(unittest.TestCase):
-    """TEMPORARY, the orchestrator's probe of November 30, 2026, reverted with it: the Xcodes a runner holds, the
-    command line another Xcode runs, and the compile with the newest, its time and its peak memory."""
-
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-
-    def make_xcode(self, name, version, swiftc=None):
-        """An app `name` whose version is `version` (None: no Info.plist), with `swiftc`, a Python script, as its
-        toolchain's compiler when given."""
-        app = self.root / name
-        (app / "Contents").mkdir(parents=True)
-        if version is not None:
-            with open(app / "Contents" / "Info.plist", "wb") as handle:
-                plistlib.dump({"CFBundleShortVersionString": version}, handle)
-        if swiftc is not None:
-            tool = app / "Contents" / "Developer" / "Toolchains" / "XcodeDefault.xctoolchain" / "usr" / "bin" / "swiftc"
-            tool.parent.mkdir(parents=True)
-            tool.write_text(f"#!{sys.executable}\n{swiftc}\n")
-            tool.chmod(0o755)
-        return app
-
-    def test_the_xcodes_are_listed_oldest_first_by_their_version_numbers(self):
-        for name, version in (("Xcode_26.2.app", "26.2"), ("Xcode_26.0.1.app", "26.0.1"), ("Xcode_26.10.app", "26.10"),
-                              ("Xcode_broken.app", None), ("Other.app", "99")):
-            self.make_xcode(name, version)
-        self.assertEqual([version for version, _ in ios.installed_xcodes(self.root)], [(26, 0, 1), (26, 2), (26, 10)])
-
-    def test_another_xcodes_command_line_moves_its_paths_sdk_and_caches(self):
-        old = "/Applications/Xcode_26.0.1.app/Contents/Developer"
-        new = "/Applications/Xcode_26.2.app/Contents/Developer"
-        argv = [f"{old}/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc", "-module-name", "SwiftSoup",
-                "-sdk", f"{old}/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk",
-                "-Xcc", "-ivfsstatcache", "-Xcc", "/var/folders/x/iphoneos26.0.sdkstatcache",
-                "-module-cache-path", "/derived/ModuleCache.noindex", "-F", f"{old}/Library/Frameworks",
-                "-clang-scanner-module-cache-path", "/derived/scanner", "-c"]
-        self.assertEqual(ios.command_for_xcode(argv, old, new, "/new/iPhoneOS26.2.sdk", Path("/out/modules")), [
-            f"{new}/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc", "-module-name", "SwiftSoup",
-            "-sdk", "/new/iPhoneOS26.2.sdk", "-module-cache-path", "/out/modules", "-F", f"{new}/Library/Frameworks",
-            "-clang-scanner-module-cache-path", "/out/modules", "-c"])
-
-    def test_the_newest_xcode_compiles_and_its_time_and_memory_are_read(self):
-        old_app = self.make_xcode("Xcode_26.0.1.app", "26.0.1")
-        new_app = self.make_xcode("Xcode_26.2.app", "26.2", swiftc="print('compiled by the stand-in')")
-        compiler = old_app / "Contents" / "Developer" / "Toolchains" / "XcodeDefault.xctoolchain" / "usr" / "bin" / "swiftc"
-        command = shlex.join([str(compiler), "-module-name", "SwiftSoup", "-use-frontend-parseable-output"])
-        lines = ios.probe_newest_xcode(command, self.root / "probe.log", 1, applications=self.root)
-        self.assertEqual(lines[0], f"Xcodes installed: 26.0.1 ({old_app}), 26.2 ({new_app})")
-        self.assertRegex(lines[1], rf"^Compiled with Xcode 26\.2 \({re.escape(str(new_app))}\): exit status 0, in [\d.]+ "
-                                   rf"seconds, peak memory \d+ MB; the last lines it printed:$")
-        self.assertIn("compiled by the stand-in", lines[2:])
-        none = ios.probe_newest_xcode(command, self.root / "probe.log", 1, applications=self.root / "none")
-        self.assertEqual(none, ["Xcodes installed: none found",
-                                "No compile with another Xcode: none was found, or the command names no toolchain."])
 
 class SplitSizeTests(unittest.TestCase):
     """The two modes that split the device build off the iPhone jobs: --no-size (the Simulator build only) and --size-only
