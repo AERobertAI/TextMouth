@@ -156,4 +156,22 @@ final class RARLegacyDecoderTests: XCTestCase {
             XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
         }
     }
+
+    // MARK: - The commands a member's programs may run
+
+    func testAMembersProgramsEarnCommandsByTheBytesItUnpacksNotTheSizeItDeclares() throws {
+        // The member's one byte earns its commands over the first run's, as
+        // do the few more that the zero bits padding its last byte decode to.
+        let honest = RAR29Decoder()
+        XCTAssertEqual(try unpack(rar29Member(programs: 0, codeSize: 0), with: honest, version: .v29, size: 1), Array("A".utf8))
+        XCTAssertGreaterThan(honest.commandsLeft, RARVM.commandLimit)
+        XCTAssertLessThanOrEqual(honest.commandsLeft, RARVM.commandLimit + 8 * RARVMBudget.commandsPerByte)
+        // A header that declares a gigabyte earns nothing by saying so:
+        // once it gave the member 512 commands for each byte declared.
+        let overstated = RAR29Decoder()
+        XCTAssertThrowsError(try unpack(rar29Member(programs: 0, codeSize: 0), with: overstated, version: .v29, size: 1 << 30)) {
+            XCTAssertEqual($0 as? RARError, .truncated)
+        }
+        XCTAssertEqual(overstated.commandsLeft, honest.commandsLeft)
+    }
 }

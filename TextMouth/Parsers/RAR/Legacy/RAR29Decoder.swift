@@ -374,6 +374,8 @@ final class RAR29Decoder: RARDecoder {
     private var machineProgramCode = 0
     /// The machine commands the current member's programs may still run.
     private let budget = RARVMBudget()
+    /// How many commands that is, for the tests.
+    var commandsLeft: Int { budget.commandsLeft }
 
     private var lz = RAR29LZ()
     private var ppm: RAR29PPM
@@ -403,12 +405,13 @@ final class RAR29Decoder: RARDecoder {
 
     /// Starts a member (rardecode's `decoder29.init`). A member that
     /// continues a solid run keeps the tables, the model, the programs,
-    /// and even an unfinished block. Each member's programs get a budget
-    /// of machine commands by its size.
+    /// and even an unfinished block. Each member's programs start with the
+    /// machine commands of one run, and earn more as its bytes are decoded
+    /// (`fill`).
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed)
         memberEnded = false
-        budget.refill(forUnpackedSize: unpackedSize)
+        budget.refill()
         if reset {
             // The window drops its queue with the run, and the queue's
             // filters their programs.
@@ -421,9 +424,13 @@ final class RAR29Decoder: RARDecoder {
     }
 
     /// Decodes into the window (rardecode's `decoder29.fill`). Every pass
-    /// of the loop reads input or fills the window, so it ends.
+    /// of the loop reads input or fills the window, so it ends. The bytes
+    /// it decodes earn the member's programs their commands, however the
+    /// call ends.
     func fill(_ window: inout RARWindow) throws {
         guard !memberEnded else { throw RARError.endOfInput }
+        let written = window.writeIndex
+        defer { budget.earn(forBytes: window.writeIndex - written) }
         while !window.isFull {
             if !isInBlock { try readBlockHeader() }
             let stop = blockIsPPM ? try ppm.fill(&window, &reader) : try lz.fill(&window, &reader)

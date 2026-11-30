@@ -15,9 +15,11 @@ import Foundation
 ///
 /// rardecode bounds one run of a program at 25,000,000 commands, but a
 /// stream may queue thousands of runs. One budget for the member bounds
-/// them together: the work a member can ask for grows with its size, not
-/// with the number of filters its stream names. RAR's six standard
-/// programs run as Swift and draw nothing.
+/// them together: the work a member can ask for grows with the bytes it
+/// has really unpacked, not with the number of filters its stream names,
+/// nor with the size its header declares, which costs a hostile archive
+/// nothing to overstate. RAR's six standard programs run as Swift and draw
+/// nothing.
 final class RARVMBudget {
     /// The commands a member may run for each byte it unpacks, several
     /// times what the costliest standard program (sound, about 90) takes.
@@ -26,11 +28,17 @@ final class RARVMBudget {
     /// The commands left.
     private(set) var commandsLeft = RARVM.commandLimit
 
-    /// Starts a member's budget: one full run, or the member's size times
-    /// `commandsPerByte` when that is more.
-    func refill(forUnpackedSize size: Int64) {
-        let bySize = Int(clamping: max(size, 0)).multipliedReportingOverflow(by: Self.commandsPerByte)
-        commandsLeft = max(RARVM.commandLimit, bySize.overflow ? Int.max : bySize.partialValue)
+    /// Starts a member's budget: one full run.
+    func refill() {
+        commandsLeft = RARVM.commandLimit
+    }
+
+    /// Adds what `count` more unpacked bytes earn: `commandsPerByte` each.
+    /// The sum stops at `Int.max`.
+    func earn(forBytes count: Int) {
+        let earned = max(count, 0).multipliedReportingOverflow(by: Self.commandsPerByte)
+        let total = commandsLeft.addingReportingOverflow(earned.overflow ? Int.max : earned.partialValue)
+        commandsLeft = total.overflow ? Int.max : total.partialValue
     }
 
     /// Takes `count` commands off the budget.

@@ -136,7 +136,7 @@ final class RAR3FilterTests: XCTestCase {
         // 25,000,000 in all.
         let filter = try makeFilter(addRegisterOneToEveryByte)
         let budget = RARVMBudget()
-        budget.refill(forUnpackedSize: 1_000)
+        budget.refill()
         XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit)
         let bytes = [UInt8](repeating: 0, count: 1_000)
         _ = try applying(filter, to: bytes, budget: budget)
@@ -153,13 +153,18 @@ final class RAR3FilterTests: XCTestCase {
         XCTAssertThrowsError(try applying(filter, to: [1], budget: budget))
     }
 
-    func testALargeMembersBudgetGrowsWithItsSize() {
+    func testAMembersBudgetGrowsWithTheBytesItUnpacks() {
         let budget = RARVMBudget()
-        budget.refill(forUnpackedSize: 1_000_000)
-        XCTAssertEqual(budget.commandsLeft, 512_000_000)
-        budget.refill(forUnpackedSize: -1)
-        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit, "a member of no declared size gets one run's worth")
-        budget.refill(forUnpackedSize: .max)
+        budget.spend(1_000)
+        budget.refill()
+        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit, "a member starts with one run's worth")
+        budget.earn(forBytes: 1_000_000)
+        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit + 512_000_000)
+        budget.earn(forBytes: -5)
+        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit + 512_000_000, "no bytes earn nothing")
+        budget.earn(forBytes: .max)
+        XCTAssertEqual(budget.commandsLeft, .max, "the sum stops at the largest number")
+        budget.earn(forBytes: 1)
         XCTAssertEqual(budget.commandsLeft, .max)
     }
 
