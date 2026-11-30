@@ -24,10 +24,6 @@ enum TextRereadChoice: Hashable, Sendable {
     /// both for the old copy in Book Information.
     case brailleFileCodeAndTable(BrailleFileCode, BrailleTable)
 
-    /// Whether Book Information offers `book` a choice of this kind: its
-    /// Text Encoding pop-up (`Book.offersTextEncodingChoice`), its braille
-    /// file characters (`Book.offersBrailleFileCodeChoice`), or its braille
-    /// code (`Book.offersBrailleTableChoice`).
     /// Whether `book` is of the kind this choice reads again, whether or not Book Information offers
     /// it there: what a choice another device made needs (FU25). A text encoding fits any book read
     /// through the text file decoder; the braille choices fit as they are offered.
@@ -36,6 +32,10 @@ enum TextRereadChoice: Hashable, Sendable {
         return isOffered(to: book)
     }
 
+    /// Whether Book Information offers `book` a choice of this kind: its
+    /// Text Encoding pop-up (`Book.offersTextEncodingChoice`), its braille
+    /// file characters (`Book.offersBrailleFileCodeChoice`), or its braille
+    /// code (`Book.offersBrailleTableChoice`).
     func isOffered(to book: Book) -> Bool {
         switch self {
         case .textEncoding: return book.offersTextEncodingChoice
