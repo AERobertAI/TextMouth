@@ -59,7 +59,7 @@ Fourteen volumes, 3,142 file pages of 25 lines, laid out 38 cells wide, EBAE.
 - **One slip**: volume 3's first text page (417) ends its number at cell 37.
 - **Today's labels**: 34 too high through volume 1, 36 in volume 2, and 64 by volume 14.
 
-## 4. What the analyzer did
+## 4. What the analyzer did before this branch
 
 `BraillePageAnalyzer.Book.extractNumbers` read section 2.1 only: a number word at the right of the last row is the braille page number, and one at the right of the first row the print page number.
 A page label is the braille page number (`BraillePageNumbers.braillePageLabel`), or the page's place among the book's pages when it has none.
@@ -72,25 +72,40 @@ So, on a book in section 2.2's layout:
 
 And in either layout an even page whose number is left off had no number, so its label was a count among real numbers.
 
-## 5. The design
+## 5. The design, as built
 
-1. **Which layout** (`Book.numbersTopLine`): a book numbers its braille pages on line 1 when its line-1 numbers count its pages (most neighbours of one kind differ by as many as the pages between them) and almost no last line, no running head's left end, and no page change indicator holds a number.
+1. **Which layout** (`BraillePageAnalyzer.TopLineTally`): a book numbers its braille pages on line 1 when its line-1 numbers count its pages and almost no page is numbered anywhere else.
+   "Count its pages" means that at least three in four of the numbers that follow one of their own kind are as much greater as there are pages between the two.
+   "Anywhere else" is a last line, the left end of line 1, or a numbered page change indicator: at most one page in eight, for the stray row of text that ends in a number.
    A book of several volumes is judged whole.
-   Print page numbers cannot pass: a print page takes several braille pages, and its later pages carry continuation letters.
+   Print page numbers cannot pass: a print page takes several braille pages, and its later pages carry continuation letters, which are another kind.
    One page with a number proves nothing, and reads as before.
-2. **One reading of line 1**: `extractNumbers` takes the same word off the first row as before, and files it as the braille page number in a top-line book and the print page number in any other.
-   A Roman numeral (`i`, `v`, `x`, `l`, `c` in their canonical order, under 400, after a letter sign or one or two capital signs) is now a page number there, in both layouts.
-3. **Left-off numbers** (`BraillePageNumbers.fillImpliedLabels`): a page between two numbers of one kind that differ by exactly the pages between them takes the number its place gives it (§E.3.5).
-   Once a file has shown that pattern, the page straight after a numbered page is its other side.
-   Pages before a kind's first number are filled only when counting back lands on a start a rule gives: 1 (EBAE Rule III §16, BF 2016 §1.15.1d, NLS manual 19.2a), or the page after the last text page of the volume before (EBAE Rule III §16).
-   Anything else keeps no number: a guess could name a page wrongly.
-4. **Labels**: `braillePageLabel` is the written number read as print, else the implied one. A Roman numeral reads as itself (`iii`). A repetition or omission sign before a number is passed over.
-5. **The record**: each `BraillePageNumbers` keeps the braille page number (written or implied), the print page number of line 1, and the page change numbers.
-   `content.md` keeps one label for each page, as before.
-6. **Version**: the braille page reader goes to 1.2.0, so each braille book is read again once.
+2. **One reading of line 1** (`Book.pageNumberAtRight(ofFirstRow:width:)`): the same word comes off the first row in both layouts, and is filed as the braille page number in a top-line book and the print page number in any other.
+   The running heads and the tally read line 1 through the same function.
+   A Roman numeral (in its canonical form, under 400, after a letter sign or one or two capital signs) is a page number there, in both layouts.
+3. **Left-off numbers** (`BraillePageNumbers.fillImpliedLabels(in:)`), three cases and no other:
+   - a page between two numbers of one kind that differ by exactly the pages between them takes the number its place gives it (§E.3.5);
+   - in a book that has shown that pattern, the page straight after a numbered page is its other side;
+   - pages before a kind's first number are filled only when counting back lands on a start a rule gives: 1 (EBAE Rule III §16, BF 2016 §1.15.1d, NLS manual 19.2a), or the first or second page after the last text page of the volume before (EBAE Rule III §16; §E.3.1).
 
-What changes for a book already in the library: a top-line book gains its real numbers; a book with Roman numerals at line 1's end loses them from its text; a two-sided book's unnumbered sides gain their numbers.
-A book whose last lines hold its braille page numbers on every page reads byte for byte as before.
+   A gap between two numbers of one kind that do not agree keeps no number: a guess could name a page wrongly.
+4. **Labels** (`braillePageLabel`): the written number read as print, else the implied one.
+   A Roman numeral reads as itself (`iii`).
+   A repetition or omission sign before a number is passed over.
+5. **The record**: each `BraillePageNumbers` keeps the braille page number as written, the implied one, the print page number of line 1, and the page change numbers.
+   `content.md` keeps one label for each page, as before, so a change of the label in use reaches a book at its next reading from the file.
+6. **Version**: the braille page reader is at 1.2.0, so each braille book is read again once.
+
+On the BARD book: 3,129 pages are shown, 1,561 with the number they write and 1,568 with an implied one, and none is labelled by a count.
+The text pages run 1 to 3,065 through the 14 volumes, each volume's preliminary pages begin at `i`, and page 417's slip is mended by counting back from 419.
+Its 29 Roman numerals left the text, and five titles that stood beside one are headings now; nothing else in its text changed.
+
+What changes for a book already in the library:
+- a top-line book gains its real numbers;
+- a book with Roman numerals at line 1's end loses them from its text;
+- a two-sided book's unnumbered sides gain their numbers.
+
+A book whose last lines hold its braille page numbers on every page reads byte for byte as before; the repository's three BRF samples and its PEF sample do.
 
 ## 6. For the user
 
@@ -106,7 +121,8 @@ Recommended, and built: **the braille page number**, as you chose on October 21.
 
 Recommended: yes, as its own feature, not built here.
 A print page begins at a page change indicator in the middle of a braille page, so it needs markers at those lines, not only another label.
-The analyzer already keeps each page's print numbers; `content.md` would gain the markers at the next reader version, with no action from you.
+The analyzer already keeps each page's print numbers.
+`content.md` keeps one label a page, so the setting would raise the reader's version and each braille book would be read again once, with no action from you.
 
 **Question 3. A page with no number where none can be worked out keeps its place among the pages as its label, as before. Leave it so?**
 
