@@ -374,7 +374,10 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return .kept("")
         }
-        let outcome = await replaceBook(book.id, with: copy, whileOpenInReader: isFirstLoad)
+        // TextMouth's own reload keeps an edit beside the new copy as any reload does, but says nothing aloud.
+        let outcome = await replaceBook(
+            book.id, with: copy, whileOpenInReader: isFirstLoad, saysWhereTextWasKept: origin == .listener
+        )
         if let reason = outcome.failureMessage {
             return keepCopy(of: book, because: reason, logging: "the new copy could not take its place", host: host, origin: origin) // l10n: no (debug log text)
         }

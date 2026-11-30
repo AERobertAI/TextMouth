@@ -88,6 +88,18 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         WebReloadModel(book: book, library: model, network: network, announce: { _ in }).setReloadHours(hours)
     }
 
+    /// What VoiceOver was asked to say while `work` ran, by any part of the
+    /// app (`VoiceOverAnnouncer`): its poster is set aside meanwhile, and put
+    /// back however `work` ends.
+    private func spoken(while work: () async throws -> Void) async rethrows -> [String] {
+        var heard: [String] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = previous }
+        try await work()
+        return heard
+    }
+
     // MARK: - When a Reload Is Due
 
     /// A book is due once a whole interval has passed since it was last
@@ -157,14 +169,14 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
 
         clock.value = Date().addingTimeInterval(2 * 3_600)
         XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [due.id])
-        tried = await scheduler.reloadDueBooks(in: model)
+        let heard = await spoken { tried = await scheduler.reloadDueBooks(in: model) }
 
         XCTAssertEqual(tried.map(\.bookID), [due.id])
         XCTAssertEqual(tried.first?.outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
         XCTAssertEqual(try current(due, in: model).webSource?.etag, "\"v2\"")
         XCTAssertEqual(try current(due, in: model).webSource?.reloadHours, 1, "the reload lost the interval")
         XCTAssertEqual(server.requests(to: "/manual").count, 1, "a manual book was reloaded: \(manual.title)")
-        XCTAssertFalse(said.contains { $0.contains("updated") }, "a scheduled reload spoke")
+        XCTAssertEqual(heard, [], "a scheduled reload spoke")
     }
 
     /// The scheduler first looks a minute after it starts, so a session
@@ -309,20 +321,21 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let book = try await addPage("/harbour", to: model)
         schedule(book, every: 1, in: model)
         let scheduler = makeScheduler()
-        said = []
 
-        for failures in 1...3 {
-            // A whole interval after the failure before it.
-            clock.value = clock.value.addingTimeInterval(2 * 3_600)
-            if failures == 1 { clock.value = Date().addingTimeInterval(2 * 3_600) }
-            let tried = await scheduler.reloadDueBooks(in: model)
-            XCTAssertEqual(tried.count, 1, "turn \(failures)")
-            let row = try current(book, in: model)
-            XCTAssertEqual(row.webSource?.failedReloads, failures)
-            XCTAssertNotNil(row.webSource?.lastProblem)
-            XCTAssertEqual(WebSourceWording.rowNote(for: row, isPhone: false), failures == 3 ? "Couldn't be reloaded" : nil)
+        let heard = try await spoken {
+            for failures in 1...3 {
+                // A whole interval after the failure before it.
+                clock.value = clock.value.addingTimeInterval(2 * 3_600)
+                if failures == 1 { clock.value = Date().addingTimeInterval(2 * 3_600) }
+                let tried = await scheduler.reloadDueBooks(in: model)
+                XCTAssertEqual(tried.count, 1, "turn \(failures)")
+                let row = try current(book, in: model)
+                XCTAssertEqual(row.webSource?.failedReloads, failures)
+                XCTAssertNotNil(row.webSource?.lastProblem)
+                XCTAssertEqual(WebSourceWording.rowNote(for: row, isPhone: false), failures == 3 ? "Couldn't be reloaded" : nil)
+            }
         }
-        XCTAssertEqual(said, [], "a scheduled failure spoke")
+        XCTAssertEqual(heard, [], "a scheduled failure spoke")
         let marked = try current(book, in: model)
         XCTAssertTrue(BookRow(book: marked).rowAccessibilityLabel.contains("Couldn't be reloaded"), "VoiceOver does not hear the mark")
 
@@ -349,6 +362,27 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(row.webSource?.lastProblem, reason)
         XCTAssertEqual(row.webSource?.failedReloads, 1)
         XCTAssertTrue(try String(contentsOf: row.bookFileURL, encoding: .utf8).contains("Most read"), "the sign-in page replaced the book")
+    }
+
+    /// A scheduled reload of a book whose text the listener changed keeps
+    /// that text beside the new copy, as every reload does, and says
+    /// nothing of it aloud: TextMouth's own work is silent.
+    func testAScheduledReloadKeepsAnEditWithoutSpeaking() async throws {
+        server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edited = try String(contentsOf: cache, encoding: .utf8) + "\n\nMy own note: check the winter timetable.\n"
+        try edited.write(to: cache, atomically: true, encoding: .utf8)
+
+        var outcome: WebReloadOutcome?
+        let heard = await spoken { outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled) }
+
+        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        XCTAssertEqual(heard, [], "TextMouth's own reload spoke")
+        let after = try current(book, in: model)
+        let copies = LibraryIndexQuarantine.existingCopies(of: MarkdownCacheService.cacheURL(for: after), marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(copies.count, 1, "the edit was not kept beside the new text")
     }
 
     // MARK: - The Reload Interval

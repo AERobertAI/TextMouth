@@ -573,7 +573,10 @@ extension LibraryViewModel {
     /// `whileOpenInReader` lets the replacement go ahead with the book open
     /// in a reader (FR69): only for a book this device has yet to fetch
     /// (`Book.awaitsFirstWebLoad`), whose reader holds no file of it and
-    /// waits for this very copy.
+    /// waits for this very copy. `saysWhereTextWasKept` false keeps the copy
+    /// of text TextMouth did not write all the same, but leaves the sentence
+    /// naming it unsaid: TextMouth's own reload, on the book's schedule,
+    /// says nothing aloud (FR69).
     ///
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
@@ -584,6 +587,7 @@ extension LibraryViewModel {
         _ existingID: UUID,
         with copy: Book,
         whileOpenInReader: Bool = false,
+        saysWhereTextWasKept: Bool = true,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
         /// Gives the new copy up, and answers `outcome`.
@@ -636,7 +640,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         removeReplacedPackage(of: current)
-        if let keptText = preparation.keptText {
+        if let keptText = preparation.keptText, saysWhereTextWasKept {
             VoiceOverAnnouncer.announce(
                 DuplicateReplacement.keptTextAnnouncement(title: current.title, copy: keptText),
                 priority: .medium
