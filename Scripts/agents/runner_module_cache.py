@@ -20,7 +20,9 @@ run-on-runner.py):
                              folder, and when the folder holds no stamp or a different one, empties the module caches
                              first. Everything else the build can reuse stays: the compiled objects, the build
                              database, the package checkouts. This is not a clean build.
-  empty_module_caches(...)   what the retry does when a build still fails with the error above.
+  empty_module_caches(...)   what the Mac tests' retry does when a build still fails with the error above. The iPhone
+                             build's retry on a runner starts from an empty derived-data folder instead (run-ios-build.py):
+                             under Xcode 27 emptying the caches leaves the build database claiming the scans it removed.
 
 The stamp lives inside the derived-data folder, so it is saved and restored with the cache and describes the toolchain
 that built what is in the folder.
@@ -70,9 +72,17 @@ STALE_MARKER = "has been modified since the module file"
 MISSING_MODULE = re.compile(r"(?:module file|\.pcm)[^\n]*not found")
 # What a retry's note and a summary call the missing-module failure, as STALE_MARKER names the stale one.
 MISSING_MARKER = "module file ... not found"
-# What a train's summary says when the iPhone build's only errors are a cache failure (either kind).
+# The third failure, of Xcode 27's explicit modules: a dependency scan (a .scan file in ExplicitPrecompiledModules) that the
+# build database counts as done is not on disk, so the step that precompiles its module stops with "error: Failed to query
+# serialized dependencies at '.../ExplicitPrecompiledModules/cmark_gfm-....scan' with timestamp <unknown>; No such file or
+# directory (2)". Train 1130-1802's retry made it (November 30, 2026): emptying the module caches after a stale module removed
+# the scans and kept the database. A restored folder saved after such a build fails its first try the same way.
+MISSING_SCAN = re.compile(r"Failed to query serialized dependencies at '[^'\n]*\.scan'[^\n]*No such file or directory")
+# What a retry's note and a summary call the missing-scan failure.
+MISSING_SCAN_MARKER = "Failed to query serialized dependencies ... .scan ... No such file or directory"
+# What a train's summary says when the iPhone build's only errors are a cache failure (any kind).
 STALE_SENTENCE = ("the runner's module cache failed the build (it was stale, made on another runner image, or lacked a module "
-                  "its build database claims), not this branch's code; nothing to fix in any file")
+                  "or a dependency scan its build database claims), not this branch's code; nothing to fix in any file")
 # How long a call to xcodebuild or xcode-select may take, in seconds.
 CALL_SECONDS = 60
 
@@ -214,11 +224,14 @@ def is_stale_module_error(text):
 
 def cache_failure(text):
     """The words naming how a restored module cache failed the build whose log (or error line) is `text`: STALE_MARKER for
-    a module built before a file changed, MISSING_MARKER for a precompiled module that is not there, or None when the
-    text holds neither (a real compile error). The one test of a log that the iPhone build's retry and summary share (run-on-runner.py still looks only for the stale kind)."""
+    a module built before a file changed, MISSING_MARKER for a precompiled module that is not there, MISSING_SCAN_MARKER for
+    a dependency scan that is not there, or None when the text holds none of them (a real compile error). The one test of a
+    log that the iPhone build's retry and summary share (run-on-runner.py still looks only for the stale kind)."""
     if is_stale_module_error(text):
         return STALE_MARKER
-    return MISSING_MARKER if MISSING_MODULE.search(text) else None
+    if MISSING_MODULE.search(text):
+        return MISSING_MARKER
+    return MISSING_SCAN_MARKER if MISSING_SCAN.search(text) else None
 
 
 def stale_cache_only(errors):
