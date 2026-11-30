@@ -118,6 +118,99 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard, "the take is still the screen's to save")
     }
 
+    /// Another app that begins to play pauses the take with no end to wait
+    /// for, so nothing says the interruption is over: the reason, which the
+    /// status line shows at once, is said when the listener comes back to
+    /// TextMouth, once however often they leave and come back (the user's
+    /// answer 20 of November 29, 2026). An end that did arrive later says
+    /// nothing more, and the take never resumes by itself.
+    func testAnotherAppsPlayingIsSaidWhenTheListenerComesBack() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        XCTAssertEqual(harness.model.currentPause, .none)
+        let saidBefore = harness.announcements.sentences
+
+        await harness.model.pauseForSystem(.interruption)
+        XCTAssertEqual(harness.model.currentPause, .byInterruption)
+        XCTAssertEqual(harness.model.status, interrupted)
+        XCTAssertEqual(harness.announcements.sentences, saidBefore, "said while the other app still has the audio")
+
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, saidBefore + [interrupted])
+        XCTAssertEqual(harness.model.status, interrupted)
+
+        harness.model.returnedToApp()
+        harness.model.interruptionEnded()
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, saidBefore + [interrupted], "said more than once")
+        XCTAssertEqual(harness.model.service.state, .paused, "the take resumed by itself")
+    }
+
+    /// After a call both moments come, the interruption's end and the app
+    /// becoming active, in no stated order: the first says why the take is
+    /// paused, and the second nothing. A later interruption of the same take
+    /// is a new pause, and is said once again.
+    func testACallsEndAndTheReturnSayItOnceBetweenThem() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.pauseForSystem(.interruption)
+
+        harness.model.interruptionEnded()
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == interrupted }.count, 1, "the end and the return both said it")
+
+        // Resumed by the listener, then interrupted again.
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        XCTAssertEqual(harness.model.currentPause, .none)
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == interrupted }.count, 1, "said of a take that records")
+        await harness.model.pauseForSystem(.interruption)
+        harness.model.returnedToApp()
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == interrupted }.count, 2, "a second interruption is said once more")
+    }
+
+    /// Coming back to TextMouth says nothing with no take, of a take the
+    /// listener paused, which said "Paused." itself, of one a lost microphone
+    /// paused, which was said at once, or of an interruption that was said at
+    /// once because it has no end, as a reset of the media services.
+    func testComingBackSaysNothingOfAnyOtherPause() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == interrupted }, [])
+
+        // The listener's own pause.
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.currentPause, .byListener)
+        var said = harness.announcements.sentences
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, said)
+
+        // A lost microphone, said as it left.
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        await harness.model.pauseForSystem(.lostMicrophone)
+        XCTAssertEqual(harness.model.currentPause, .byLostMicrophone)
+        said = harness.announcements.sentences
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, said)
+
+        // An interruption said at once.
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        await harness.model.pauseForInterruptionWithoutEnd()
+        XCTAssertEqual(harness.model.currentPause, .byInterruption)
+        said = harness.announcements.sentences
+        XCTAssertEqual(said.filter { $0.hasPrefix("A call or another app interrupted the recording.") }.count, 1)
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, said, "said again on return")
+    }
+
     /// The listener resumes the take when they choose, and the status is
     /// the recording's again; a later pause of their own says only "Paused.".
     func testTheListenerResumesATakeACallPaused() async throws {

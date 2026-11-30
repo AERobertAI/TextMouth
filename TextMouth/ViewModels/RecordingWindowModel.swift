@@ -134,8 +134,9 @@ final class RecordingWindowModel: ObservableObject {
     /// Why the system paused the take, while it is paused for the system and
     /// not by the listener: its status says why, not only "Paused.".
     private var systemPause: SystemPause?
-    /// Whether the interruption that paused the take was already said to be
-    /// over, which is said once.
+    /// Whether the interruption that paused the take was already said, which
+    /// happens once: as it ends, or as the listener comes back to the app,
+    /// whichever is first (`sayInterruptionOnce()`).
     private var saidInterruptionEnded = false
     /// Whether an interruption that began while the take was starting is
     /// still in force: set as it begins, and cleared when it ends or once
@@ -520,7 +521,36 @@ final class RecordingWindowModel: ObservableObject {
     /// how much is kept, once. The take stays paused. Nothing is said when
     /// the listener has resumed or stopped it meanwhile.
     func interruptionEnded() {
-        guard systemPause == .interruption, service.state == .paused, !saidInterruptionEnded else { return }
+        sayInterruptionOnce()
+    }
+
+    /// The listener came back to TextMouth: the app is active again. A take
+    /// that an interruption paused, and whose reason was only shown so far,
+    /// has it said now (the user's answer 20 of November 29, 2026). That is
+    /// the one chance for an interruption with no end, as another app that
+    /// began to play: iOS never says such a one is over, so
+    /// `interruptionEnded()` never comes. After a call both come, and
+    /// whichever is second says nothing.
+    func returnedToApp() {
+        sayInterruptionOnce()
+    }
+
+    /// What paused the take, for the policy that decides what is said of it
+    /// (`PhoneRecordingEventPolicy.saysWhyPaused`).
+    var currentPause: PhoneRecordingPause {
+        guard service.state == .paused else { return .none }
+        switch systemPause {
+        case .interruption: return .byInterruption
+        case .lostMicrophone: return .byLostMicrophone
+        case nil: return .byListener
+        }
+    }
+
+    /// Says that a call or another app interrupted the take, and how much is
+    /// kept, when the policy says so: for a take an interruption paused, and
+    /// once. The take stays paused.
+    private func sayInterruptionOnce() {
+        guard PhoneRecordingEventPolicy.saysWhyPaused(currentPause, alreadySaid: saidInterruptionEnded) else { return }
         saidInterruptionEnded = true
         announce(RecordingWording.pausedByInterruption(kept: service.elapsed))
     }

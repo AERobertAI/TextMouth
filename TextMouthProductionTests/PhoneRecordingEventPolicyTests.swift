@@ -151,6 +151,26 @@ final class PhoneRecordingEventPolicyTests: XCTestCase {
         XCTAssertEqual(response(to: .mediaServicesReset, take: .paused), .nothing)
     }
 
+    // MARK: - Saying Why a Take Is Paused
+
+    /// Why a take is paused is said, as the interruption ends or as the
+    /// listener comes back to TextMouth, only for a take an interruption
+    /// paused, and only when that pause was not said yet (the user's answer
+    /// 20 of November 29, 2026: another app that begins to play pauses the
+    /// take with no end to wait for). The listener's own pause and a lost
+    /// microphone were said at once, in their own sentences; a take that
+    /// records, and no take, have nothing to say.
+    func testOnlyAnInterruptionsPauseIsSaidAndOnce() {
+        XCTAssertTrue(PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: false))
+        XCTAssertFalse(PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: true), "said twice")
+        for pause in [PhoneRecordingPause.none, .byListener, .byLostMicrophone] {
+            for alreadySaid in [false, true] {
+                XCTAssertFalse(PhoneRecordingEventPolicy.saysWhyPaused(pause, alreadySaid: alreadySaid), "\(pause)")
+            }
+        }
+        XCTAssertEqual(PhoneRecordingPause.allCases.count, 4, "a new kind of pause needs its answer here")
+    }
+
     // MARK: - One Disconnect, Three Notices
 
     /// One disconnect gives an interruption, a route change, and the
