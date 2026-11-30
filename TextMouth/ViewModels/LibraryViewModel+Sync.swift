@@ -523,35 +523,34 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).
-    /// - A book whose text was never read here, or whose file is not on this device, takes the value in
-    ///   its row, and its record takes it as decided. One never read here reads it first with the value;
-    ///   one read here before (its download freed since) has its text marked outdated, so the open after
-    ///   its download reads it again with the value, keeping an edit as every automatic re-read does (B12).
-    /// - A book whose file and text are here is read again with the value, as Book Information's own
-    ///   choice reads it (`readTextAgain`), quietly: its places move with the text, a reader that has it
-    ///   open shows the new text, and text TextMouth did not write is kept beside the new one.
+    /// - A book whose text was never read here (it came by sync and was never opened here) takes the
+    ///   value in its row, and its record takes it as decided, so its first reading uses it, wherever
+    ///   its file is.
+    /// - A book read here is read again with the value, as Book Information's own choice reads it
+    ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
+    ///   new text, and text TextMouth did not write is kept beside the new one. While its file is not on
+    ///   this device (its download freed), the value waits for the file, as Book Information's choice
+    ///   does: marking only the row's text outdated would let the record, which still describes that
+    ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
     /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
-        let package = book.tmbDirectory, file = book.bookFileURL, cacheFile = MarkdownCacheService.cacheURL(for: book)
-        let (fileIsHere, textIsHere) = await OffMainWork.run {
-            (!SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path),
-             FileManager.default.fileExists(atPath: cacheFile.path))
-        }
-        let choice = shared.reread(update.value)
-        guard fileIsHere, textIsHere else {
-            if textIsHere, choice == nil { return .left }
+        if book.recordsNoReadingHere {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
-            if textIsHere { changed.cacheFormatVersion = nil }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
             library.books[index] = changed
             save()
             LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)
             return .landed
         }
-        guard let choice else { return .left }
+        guard let choice = shared.reread(update.value) else { return .left }
+        let package = book.tmbDirectory, file = book.bookFileURL
+        let fileIsHere = await OffMainWork.run {
+            !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
+        }
+        guard fileIsHere else { return .waits }
         if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
         switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
         case .success:
@@ -616,13 +615,12 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Has a book that has just arrived take the edit another device made of its text before this device
     /// first reads it (FU26): when its package holds a traveling edit and its row records no reading here
-    /// (`EditedTextTravel.hasNoReadingHere`, which the take asks of the record too), the book is marked as
+    /// (`Book.recordsNoReadingHere`; the take asks the record too), the book is marked as
     /// being read again at once, so a reader that waited for the download waits for the edited text too,
     /// and the edit is taken off the main thread. A book read here before is left to the backup's next
     /// look, which takes the edit once nothing uses the book.
     private func takeTravelingEditBeforeFirstReading(of book: Book) {
-        guard SyncActivity.isOn, !book.format.isAudio, !book.isFeedItem, !book.tmbDirectoryName.isEmpty,
-              book.cacheFormatVersion == nil, book.textCacheFingerprint == nil, book.editedText == nil,
+        guard SyncActivity.isOn, !book.format.isAudio, !book.isFeedItem, !book.tmbDirectoryName.isEmpty, book.recordsNoReadingHere,
               !editedTextsRefused.contains(book.id), !textEditSessions.isEditing(book.id),
               textEncodingChangeRefusal(of: book) == nil,
               FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path) else { return }

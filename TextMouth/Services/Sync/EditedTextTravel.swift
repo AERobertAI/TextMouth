@@ -234,7 +234,7 @@ enum EditedTextTravel {
     /// its record. Only a book that came by sync and was never opened here is so; its content.md, if any,
     /// is the reading of the device it was fetched from.
     static func hasNoReadingHere(_ book: Book, access: MaintenanceFileAccess) -> Bool {
-        book.cacheFormatVersion == nil && book.textCacheFingerprint == nil && book.editedText == nil
+        book.recordsNoReadingHere
             && BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) == nil
             && BookTextEditSessions.recordedEdit(of: book, access: access) == nil
     }
@@ -273,5 +273,17 @@ enum EditedTextTravel {
         if case .inCloud = found { return .waits }
         DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own text; the text edited on another device was not taken") // l10n: no (debug log text)
         return .refused
+    }
+}
+
+// MARK: - A Book Never Read Here
+
+extension Book {
+    /// Whether this row records no reading of the book's text on this device: no cache format, no
+    /// fingerprints, and no edit, which every reading here records, an old one included. Only a book
+    /// that came by sync and was never opened here is so (`EditedTextTravel.hasNoReadingHere` asks the
+    /// record too); its first reading takes another device's edit and choices (FU25, FU26).
+    var recordsNoReadingHere: Bool {
+        cacheFormatVersion == nil && textCacheFingerprint == nil && editedText == nil
     }
 }

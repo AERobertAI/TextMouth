@@ -318,14 +318,17 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(said.filter { $0.hasPrefix(first) && $0.contains(TextMouthPaths.keptTextCopyMarker) }.count, 1, "\(said)")
     }
 
-    /// A book whose download was freed from this device, its text read here before, takes another
-    /// device's choice in its row with its text marked outdated, so the open after its download reads it
-    /// again with the choice; an import's guess leaves such a book's own reading alone.
+    /// A book read here whose download was freed keeps its reading while its file is away: another
+    /// device's choice waits for the file, as Book Information's choice does, and is read in once the
+    /// file is back; an import's guess leaves a book read here alone. A book never read here takes any
+    /// value in its row, for its first reading.
     @MainActor
-    func testAFreedBookTakesAChoiceAndIsReadAgainWhenItComesBack() async throws {
+    func testAChoiceWaitsForAFreedBooksFileAndABookNeverReadHereTakesIt() async throws {
         let world = try makeIntegrationWorld("Shared Value Freed Book")
+        world.library.textRereads = TextRereads()
         let book = try importMarkdown("# Ledger\n\nPlain words.", named: "Freed Ledger.md", into: world)
         // Freed: the pointer stays and so does the text; the book's own file goes.
+        let fileBytes = try Data(contentsOf: book.bookFileURL)
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id, manifest: "m", uploaded: nil, files: []
         )
@@ -335,15 +338,25 @@ final class SyncSharedValueTests: XCTestCase {
         let guess = JSONValue.object(["encoding": .string("koi8-r"), "source": .null])
         let left = await world.library.syncApplySharedValue(SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: guess))
         XCTAssertEqual(left, .left, "an import's guess changed a book read here")
-        XCTAssertEqual(world.library.bookByID(book.id)?.cacheFormatVersion, MarkdownCacheService.currentCacheVersion)
-
         let chosen = SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: chosenValue("koi8-r"))
+        let waits = await world.library.syncApplySharedValue(chosen)
+        XCTAssertEqual(waits, .waits, "a choice was taken while the book's file was away")
+        XCTAssertNil(world.library.bookByID(book.id)?.textEncodingSource, "the row took a choice its text was not read in")
+
+        // The file is back: the choice is read in, as Book Information's would be.
+        try fileBytes.write(to: book.bookFileURL)
         let landed = await world.library.syncApplySharedValue(chosen)
-        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         XCTAssertEqual(landed, .landed)
         let row = try XCTUnwrap(world.library.bookByID(book.id))
         XCTAssertEqual(row.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
-        XCTAssertNil(row.cacheFormatVersion, "the text read in the old encoding was not marked outdated")
+        XCTAssertEqual(row.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, "the text was not read again")
+
+        // Never read here: the row takes even an import's guess, for its first reading.
+        let arrived = try world.bookFromAnotherDevice(named: "Arrived Ledger", fileText: nil)
+        let taken = await world.library.syncApplySharedValue(SyncSharedValueUpdate(bookID: arrived.id, name: "textEncoding", value: guess))
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
+        XCTAssertEqual(taken, .landed)
+        XCTAssertEqual(world.library.bookByID(arrived.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
     }
 
     /// An older TextMouth reads no shared value's key: its entries are left out of what it reads,

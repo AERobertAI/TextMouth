@@ -294,6 +294,32 @@ final class IntegrationWorld {
         return book
     }
 
+    /// A Markdown book that came by sync from another device and was never
+    /// opened here: a placeholder made from its row, as a merge makes one
+    /// (`SyncPlaceholder.makePackage`), in the world's folder and listed.
+    /// With `fileText`, its own file has arrived too, holding it, as a fetch
+    /// brings it; with `fetchedText`, so has the content.md of the device it
+    /// came from, which a first fetch brings beside it.
+    func bookFromAnotherDevice(named name: String, fileText: String?, fetchedText: String? = nil) throws -> Book {
+        let id = UUID()
+        let row = Book(
+            id: id, title: name, author: "An Author", format: .markdown, filePath: "/Users/reader/\(name).md",
+            md5Hash: id.uuidString, folderPath: folder.path, dateAdded: Date(timeIntervalSince1970: 1_000), tmbDirectoryName: ""
+        )
+        let content = SyncContent(
+            manifest: "m1", format: .markdown, dateAdded: row.dateAdded, md5Hash: row.md5Hash, totalWordCount: 20, audioDuration: nil
+        )
+        let book = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: UUID())
+        if let fileText {
+            try Data(fileText.utf8).write(to: book.bookFileURL)
+        }
+        if let fetchedText {
+            try Data(fetchedText.utf8).write(to: MarkdownCacheService.cacheURL(for: book))
+        }
+        library.library.addBook(book)
+        return book
+    }
+
     /// Puts `book` in the library in place of its row, as the library holds
     /// a book once a commit to its record was applied, such as an edit taken.
     /// Returns false when the library lists no such book.
