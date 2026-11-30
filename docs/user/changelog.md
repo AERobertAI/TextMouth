@@ -6,6 +6,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## Next version (November 29, 2026)
 
+### Braille page numbers
+- A braille book that shows no print pages, as a BARD book does, numbers its pages at the end of the top line, and Go to Page and the page labels now use those numbers.
+  Before, they were a count that drifted from the book's pages by about 60 pages by the last volume of a long one.
+- A Roman numeral at the end of the top line is a page number and leaves the text.
+- A page whose number the book left off, as the even pages of a two-sided book, takes the number its place gives it, when the numbers around it leave no doubt.
+- Every braille book is read again once, at the first launch after the update, with no action from you.
+- See [Pages](reads-pages-and-limits.md) and [DAISY and braille books](reads-daisy-and-braille.md).
+
 ### Recording on the Mac and the iPhone alike
 - The Mac's New Recording window has Add Marker, after Stop, on Command-K.
   Each marker starts a chapter of the saved audiobook, "Marker 1", "Marker 2", and so on, as on the iPhone, and VoiceOver says "Marker 2 at 1 minute, 4 seconds."

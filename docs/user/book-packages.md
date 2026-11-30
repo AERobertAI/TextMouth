@@ -146,6 +146,8 @@ A transcribed audiobook's content.md holds its transcript's text instead (see tr
 
 The first launch of version 0.2.2 reads every braille, plain text, EPUB, and HTML book again, once, in the way just described.
 Braille and plain text books gain their pages.
+Every braille book is read again once more with braille page reader 1.2.0, which names a book's pages by the braille page numbers it shows where its layout puts them.
+It also gives a page whose number the book left off the number its place gives it; a book that ends every page with its braille page number reads as before.
 An EPUB or HTML book loses the number of a page break from the name of any heading that held one.
 A braille book is read with that version's better reading of emphasis and of some words (see [What TextMouth reads](reads-daisy-and-braille.md) and [Reader windows](reader-windows.md)).
 A braille book whose new reading differs from its text, by its words or by its emphasis alone, as one whose braille holds emphasis signs may, keeps a copy of its old text beside it, as any book whose content.md differs from what its file gives does.
