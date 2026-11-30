@@ -71,6 +71,26 @@ final class ZstdFrameTests: XCTestCase {
         return (places, Set(frames.map(\.end)))
     }
 
+    /// A frame with a 1 KB window: `before` in raw blocks of 1,000 bytes at
+    /// most, then a compressed block of `literals` and one sequence in RLE
+    /// modes, which takes all the literals and then a match whose offset code
+    /// reads `offsetBits` and whose length code reads `matchBits`.
+    private func frameWithOneMatch(
+        after before: [UInt8], literals: [UInt8] = [], offsetCode: UInt8, offsetBits: (value: Int, width: Int),
+        matchCode: UInt8 = 0, matchBits: (value: Int, width: Int) = (0, 0)
+    ) -> [UInt8] {
+        var section = Bytes.rawLiterals(literals)
+        section += Bytes.sequencesHeader(count: 1, literalLength: 1, offset: 1, matchLength: 1)
+        section += [UInt8(literals.count), offsetCode, matchCode]
+        section += Bytes.backwardStream([offsetBits, matchBits])
+        var bytes = Bytes.frameHeader(windowLog: 10)
+        for start in stride(from: 0, to: before.count, by: 1_000) {
+            bytes += Bytes.block(type: 0, last: false, Array(before[start..<min(start + 1_000, before.count)]))
+        }
+        bytes += Bytes.block(type: 2, last: true, section)
+        return bytes
+    }
+
     // MARK: - Blocks
 
     func testRawAndRLEBlocksMakeTheirBytes() throws {
@@ -364,18 +384,10 @@ final class ZstdFrameTests: XCTestCase {
         let before = (0..<1_100).map { UInt8(truncatingIfNeeded: $0 &* 13) }
         /// The 1,100 bytes, then a block whose one sequence copies `literals`
         /// (its literal length code is their count) and then matches 3 bytes
-        /// from `offset` back.
+        /// (match length code 0) from `offset` back.
         func frame(offset: Int, literals: [UInt8] = []) -> [UInt8] {
             // Offset code 10 reads 10 bits: value 1,024 plus them, offset the value less 3.
-            var section = Bytes.rawLiterals(literals)
-            section += Bytes.sequencesHeader(count: 1, literalLength: 1, offset: 1, matchLength: 1)
-            section += [UInt8(literals.count), 10, 0]
-            section += Bytes.backwardStream([(offset + 3 - 1_024, 10)])
-            var bytes = Bytes.frameHeader(windowLog: 10)
-            bytes += Bytes.block(type: 0, last: false, Array(before[..<1_000]))
-            bytes += Bytes.block(type: 0, last: false, Array(before[1_000...]))
-            bytes += Bytes.block(type: 2, last: true, section)
-            return bytes
+            frameWithOneMatch(after: before, literals: literals, offsetCode: 10, offsetBits: (offset + 3 - 1_024, 10))
         }
         XCTAssertEqual(try Bytes.decode(frame(offset: 1_024)), carriedOut(before: before, literals: [], sequences: [(0, 1_024, 3)]))
         Bytes.assertThrows(.damaged(.offset), try Bytes.decode(frame(offset: 1_025)))
@@ -447,28 +459,11 @@ final class ZstdFrameTests: XCTestCase {
         // next block starts again at the buffer's first byte, and the stretch
         // before the wrap stays for its matches.
         let before = (0..<1_100).map { UInt8(truncatingIfNeeded: $0 &* 29 &+ 7) }
-        /// The 1,100 bytes, then a block of `literals` and one sequence in
-        /// RLE modes: all the literals, then a match whose offset code reads
-        /// `offsetBits` and whose length code reads `matchBits`.
-        func frame(
-            literals: [UInt8], offsetCode: UInt8, offsetBits: (value: Int, width: Int),
-            matchCode: UInt8, matchBits: (value: Int, width: Int)
-        ) -> [UInt8] {
-            var section = Bytes.rawLiterals(literals)
-            section += Bytes.sequencesHeader(count: 1, literalLength: 1, offset: 1, matchLength: 1)
-            section += [UInt8(literals.count), offsetCode, matchCode]
-            section += Bytes.backwardStream([offsetBits, matchBits])
-            var bytes = Bytes.frameHeader(windowLog: 10)
-            bytes += Bytes.block(type: 0, last: false, Array(before[..<1_000]))
-            bytes += Bytes.block(type: 0, last: false, Array(before[1_000...]))
-            bytes += Bytes.block(type: 2, last: true, section)
-            return bytes
-        }
         // A match 5 back and 40 long, first in the block: its first 5 bytes
         // are the last 5 before the wrap, and the other 35 repeat what it has
         // just written. Offset code 3 is value 8 and up (offset 5 and up);
         // match length code 34 is 39 plus one bit.
-        let astride = frame(literals: [], offsetCode: 3, offsetBits: (0, 3), matchCode: 34, matchBits: (1, 1))
+        let astride = frameWithOneMatch(after: before, offsetCode: 3, offsetBits: (0, 3), matchCode: 34, matchBits: (1, 1))
         XCTAssertEqual(try Bytes.decode(astride), carriedOut(before: before, literals: [], sequences: [(0, 5, 40)]))
         // After 2 literals, a match 1,024 back and 300 long: it copies bytes
         // 78 to 377 of the stretch before the wrap over bytes 2 to 301 of the
@@ -476,10 +471,10 @@ final class ZstdFrameTests: XCTestCase {
         // must be read before the match writes over it. Offset code 10 is
         // value 1,024 and up; match length code 44 is 259 plus 8 bits.
         let xy = Array("xy".utf8)
-        let overlapping = frame(literals: xy, offsetCode: 10, offsetBits: (3, 10), matchCode: 44, matchBits: (41, 8))
+        let overlapping = frameWithOneMatch(after: before, literals: xy, offsetCode: 10, offsetBits: (3, 10), matchCode: 44, matchBits: (41, 8))
         XCTAssertEqual(try Bytes.decode(overlapping), carriedOut(before: before, literals: xy, sequences: [(2, 1_024, 300)]))
         // One byte further back is past the window, wherever the buffer is.
-        let past = frame(literals: xy, offsetCode: 10, offsetBits: (4, 10), matchCode: 44, matchBits: (41, 8))
+        let past = frameWithOneMatch(after: before, literals: xy, offsetCode: 10, offsetBits: (4, 10), matchCode: 44, matchBits: (41, 8))
         Bytes.assertThrows(.damaged(.offset), try Bytes.decode(past))
     }
 
