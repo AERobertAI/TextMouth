@@ -419,6 +419,29 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertLessThanOrEqual(short.windowBytes, 2_048, "the window and one block of 1 KB")
     }
 
+    func testALimitOfEveryByteNeverOverflowsTheBuffersSize() throws {
+        // A caller may pass Int.max for "no limit". The buffer is a window
+        // and a block, so a single segment that declares a content size
+        // within a block of 2^63 would overflow that sum: the limit is kept a
+        // block lower, and such a frame is refused with nothing allocated.
+        var huge = ZstdDecoder(windowLimit: .max)
+        XCTAssertEqual(huge.windowLimit, Int.max - ZstdDecoder.maxBlockSize)
+        huge.feed(Bytes.frameHeader(contentSize: UInt64(Int.max), singleSegment: true))
+        huge.feed(Bytes.block(type: 0, last: true, Array("x".utf8)))
+        Bytes.assertThrows(.tooLarge(.window), try huge.next(), "a single segment of 2^63 - 1 bytes")
+        XCTAssertEqual(huge.windowBytes, 0, "nothing allocated")
+        // The largest size the limit allows: the buffer's size is Int.max
+        // exactly, it grows only as the frame writes, and the frame is
+        // refused when it ends short of what it declares.
+        var most = ZstdDecoder(windowLimit: .max)
+        most.feed(Bytes.frameHeader(contentSize: UInt64(Int.max - ZstdDecoder.maxBlockSize), singleSegment: true))
+        most.feed(Bytes.block(type: 0, last: true, Array("five!".utf8)))
+        Bytes.assertThrows(.damaged(.contentSize), try most.next())
+        XCTAssertLessThanOrEqual(most.windowBytes, ZstdDecoder.maxBlockSize, "one block at most for 5 bytes")
+        // A limit below 0 allows no window at all.
+        XCTAssertEqual(ZstdDecoder(windowLimit: -5).windowLimit, 0)
+    }
+
     func testAFrameThatNeedsADictionaryIsRefused() throws {
         var named = Bytes.frameHeader(dictionaryID: 0x8000_1234)
         named += Bytes.block(type: 0, last: true, Array("x".utf8))

@@ -74,8 +74,13 @@ struct ZstdDecoder {
     /// A decoder that refuses a frame whose window, or single-segment
     /// content, is over `windowLimit` bytes: 1 GB on the Mac and 256 MB on
     /// the iPhone, as the archive readers cap their dictionaries.
+    ///
+    /// The limit is kept a block below `Int.max`, so the buffer's size, a
+    /// window plus a block, is a sum that cannot overflow: a caller that
+    /// passes `Int.max` for "no limit" is safe from a single-segment frame
+    /// that declares a content size next to 2^63.
     init(windowLimit: Int) {
-        self.windowLimit = max(windowLimit, 0)
+        self.windowLimit = min(max(windowLimit, 0), Int.max - Self.maxBlockSize)
     }
 
     /// The bytes the window's buffer holds now.
