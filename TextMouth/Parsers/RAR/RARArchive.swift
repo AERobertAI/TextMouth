@@ -423,6 +423,8 @@ final class RARArchive {
     /// and discards, whatever of the run comes before.
     /// - Returns: the unpacker, and whether the member continues from one
     ///   it has unpacked; a solid member with none before it starts afresh.
+    /// - Throws: `ImportCancelled` when the import running here is
+    ///   cancelled while the members before are unpacked.
     private func unpacker(
         for index: Int, inRunFrom start: Int, version: RARDecoderVersion
     ) throws -> (unpacker: RARUnpacker, continues: Bool) {
@@ -435,7 +437,11 @@ final class RARArchive {
         var continues = false
         for earlier in start..<index where isPacked(members[earlier]) {
             let member = members[earlier]
-            try unpackPacked(member, with: unpacker, solid: continues, cipher: try cipher(for: member), limit: .max) { _ in }
+            // Nothing takes these bytes, so nothing else would ask whether
+            // the import was cancelled while they are decoded.
+            try unpackPacked(member, with: unpacker, solid: continues, cipher: try cipher(for: member), limit: .max) { _ in
+                try ImportCancellation.throwIfCancelled()
+            }
             continues = true
         }
         return (unpacker, continues)

@@ -383,4 +383,18 @@ final class SevenZipArchiveTests: XCTestCase {
         XCTAssertEqual(try contents(1, of: longest), first)
         assertThrows(.tooLarge(.member), try SevenZipSamples.open(bytes: archive(linkOfSize: 65_537)))
     }
+
+    func testTheFilesPassedOverOnTheWayToOneStopWhenTheImportIsCancelled() throws {
+        // The third file of a folder is reached by decoding the second,
+        // whose bytes go to no sink that could ask whether to stop.
+        let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(threeFiles)]))
+        let cancellation = ImportCancellation()
+        try ImportCancellation.$current.withValue(cancellation) { try archive.unpack(memberAt: 0) { _ in } }
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try archive.unpack(memberAt: 2) { _ in } }) {
+            XCTAssertTrue($0 is ImportCancelled)
+        }
+        // A cancelled import leaves the archive readable.
+        XCTAssertEqual(try contents(2, of: archive), third)
+    }
 }

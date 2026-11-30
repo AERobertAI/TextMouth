@@ -105,6 +105,20 @@ final class RARCorpusTests: XCTestCase {
         assertThrows(.damaged(.blockHeader), try archive.contents(ofMemberAt: 6, limit: 1 << 20))
     }
 
+    func testTheMembersUnpackedOnTheWayToASolidOneStopWhenTheImportIsCancelled() throws {
+        // A solid member is reached by unpacking the run before it, whose
+        // bytes go to no sink that could ask whether to stop.
+        let archive = try RARSamples.open("libarchive_solid.rar")
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try archive.unpack(memberAt: 3) { _ in } }) {
+            XCTAssertTrue($0 is ImportCancelled)
+        }
+        // A cancelled import leaves the archive, and its run, readable.
+        XCTAssertEqual(try sizes("libarchive_solid.rar")["test6.bin"], 4_096)
+        XCTAssertEqual(try archive.contents(ofMemberAt: 3, limit: 1 << 20).count, Int(try XCTUnwrap(archive.members[3].unpackedSize)))
+    }
+
     func testASolidMemberCopiesFromBytesPastTheDeclaredEndOfTheOneBefore() throws {
         XCTAssertEqual(try sizes("final_match_overrun.rar"), ["first.bin": 1_990, "second.bin": 1_050])
     }
