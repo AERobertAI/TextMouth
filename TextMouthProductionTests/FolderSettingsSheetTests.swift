@@ -236,9 +236,6 @@ final class FolderSettingsSheetTests: XCTestCase {
             self.clientPopUps(in: $0).count == 2
         }) { hosting in
             let popUp = clientPopUps(in: hosting).first { $0.label == NextBookWindowWording.label(.book) }
-            XCTAssertEqual(popUp?.itemTitles, [
-                "Use the global setting (This Window)", "This Window", "A New Window",
-            ])
             XCTAssertEqual(popUp?.isEnabled, false, "the global behavior stops, so the folder's books do not go on")
             if hostedWindowsExposeAccessibility() {
                 let picker = accessibleControls(in: hosting).first {
@@ -253,6 +250,11 @@ final class FolderSettingsSheetTests: XCTestCase {
         }) { hosting in
             let popUp = clientPopUps(in: hosting).first { $0.label == NextBookWindowWording.label(.book) }
             XCTAssertEqual(popUp?.isEnabled, true)
+            // Its items, read once it is available: a dimmed pop-up opens no
+            // menu, for VoiceOver either.
+            XCTAssertEqual(popUp?.itemTitles, [
+                "Use the global setting (This Window)", "This Window", "A New Window",
+            ])
         }
     }
 

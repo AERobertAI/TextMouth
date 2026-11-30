@@ -545,8 +545,13 @@ final class AudioEditorWindowTests: XCTestCase {
     ) {
         withHostedView(view, size: size, until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
             let popUps = clientPopUps(in: hosting)
-            guard let popUp = popUps.first(where: { $0.itemTitles == titles }) else {
-                return XCTFail("no pop-up lists \(titles): \(popUps.map(\.itemTitles))", file: file, line: line)
+            // A dimmed pop-up opens no menu, for VoiceOver either: what it
+            // lists is the one item it shows.
+            let listed = { (popUp: ClientPopUp) -> [String] in
+                popUp.isEnabled ? popUp.itemTitles : popUp.titleOfSelectedItem.map { [$0] } ?? []
+            }
+            guard let popUp = popUps.first(where: { listed($0) == titles }) else {
+                return XCTFail("no pop-up lists \(titles): \(popUps.map(listed))", file: file, line: line)
             }
             if let isEnabled {
                 XCTAssertEqual(popUp.isEnabled, isEnabled, "\(titles)", file: file, line: line)
