@@ -123,7 +123,7 @@ enum BraillePageAnalyzer {
     /// under this number (`Book.isFrontMatterNumeral`): four hundred pages of
     /// front matter are more than any book has, and a numeral from 400 on
     /// has a letter d or m, as words do.
-    static let frontMatterNumeralLimit = 400
+    private static let frontMatterNumeralLimit = 400
     /// The indent of a level-2 heading's rows: it starts in cell 5.
     static let cellFiveIndent = 4
     /// The indent of a level-3 heading's rows: it starts in cell 7.
