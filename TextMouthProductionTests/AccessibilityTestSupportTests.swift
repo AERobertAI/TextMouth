@@ -11,7 +11,9 @@ import XCTest
 /// capability exists, as on the development Mac, the checks still run: a
 /// stepper deliberately left without a label fails its label check. The
 /// up-front skip of the checks that read SwiftUI's own texts and buttons
-/// in-process is shown both ways too.
+/// in-process is shown both ways too, and so is the skip of the checks that
+/// find SwiftUI's pickers and checkboxes as AppKit views, with its measure
+/// pinned to the macOS release.
 @MainActor
 final class AccessibilityTestSupportTests: XCTestCase {
 
@@ -105,6 +107,37 @@ final class AccessibilityTestSupportTests: XCTestCase {
         try SwiftUIElementExposure.assuming(true) {
             XCTAssertNoThrow(try skipUnlessSwiftUIExposesItsOwnElements())
         }
+    }
+
+    // MARK: - Controls SwiftUI Draws Itself
+
+    /// Where SwiftUI draws its own pickers, checkboxes, radio buttons, and
+    /// sliders, the skip carries the one message saying so, word for word;
+    /// where it draws AppKit controls, the test goes on.
+    func testTheControlDrawingSkipSaysWhyAndComesOnlyWithoutAppKitControls() throws {
+        XCTAssertEqual(
+            SwiftUIControlDrawing.drawnByItselfMessage,
+            "This macOS draws SwiftUI's pop-up buttons, checkboxes, radio buttons, and sliders itself, "
+                + "with no AppKit control for a test to find as a view (TL33)"
+        )
+        try SwiftUIControlDrawing.assuming(false) {
+            XCTAssertThrowsError(try skipUnlessSwiftUIDrawsAppKitControls()) { error in
+                XCTAssertEqual((error as? XCTSkip)?.message, SwiftUIControlDrawing.drawnByItselfMessage)
+            }
+        }
+        try SwiftUIControlDrawing.assuming(true) {
+            XCTAssertNoThrow(try skipUnlessSwiftUIDrawsAppKitControls())
+        }
+    }
+
+    /// The measurement agrees with the macOS release it runs on: SwiftUI
+    /// draws AppKit pop-up buttons and checkboxes up to macOS 26 and draws
+    /// its own from macOS 27 on (TL33), the change every test that calls the
+    /// skip waits on. Should a later macOS draw AppKit controls again, this
+    /// fails, and the skipped tests can run there once more.
+    func testSwiftUIDrawsItsOwnControlsFromMacOS27On() {
+        let drawsItsOwn = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+        XCTAssertEqual(swiftUIDrawsAppKitControls(), !drawsItsOwn, "\(ProcessInfo.processInfo.operatingSystemVersionString)")
     }
 
     // MARK: - Helpers

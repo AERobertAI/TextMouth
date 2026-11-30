@@ -496,6 +496,123 @@ extension XCTestCase {
     }
 }
 
+// MARK: - Controls SwiftUI draws itself
+
+/// Whether SwiftUI draws its pickers, checkboxes, radio buttons, and sliders
+/// with AppKit controls in a hosted window, as a test whose subject is such
+/// an AppKit control itself (`descendants(of:as:)` of `NSPopUpButton`,
+/// `NSButton`, or `NSSlider`) needs it to.
+///
+/// macOS 26 does: a picker is an `NSPopUpButton`, a checkbox or a radio
+/// button an untitled `NSButton`, a slider an `NSSlider`. macOS 27 does not,
+/// for an app built with its SDK: SwiftUI draws those controls itself,
+/// leaving only a focus ring view where each one is, and keeps AppKit
+/// controls for its switches, steppers, and text fields and for the buttons
+/// in a list's rows (measured on November 30, 2026, on macOS 27.2.1 with
+/// Xcode 27.2, and in GitHub's suite on macOS 27.0.1, TL33). VoiceOver still
+/// reaches every one of them, and so do the tests: they find, read, and
+/// press them as an accessibility client does, on every macOS
+/// (`clientControls(in:)`, `ClientPopUp`, `ClientButton`, `ClientSlider`).
+/// Only a test whose subject is the AppKit control itself is skipped where
+/// there is none, with one message. The answer is measured once per run on
+/// a probe of its own, never on the view under test, so wherever SwiftUI
+/// draws AppKit controls, such a test runs and a missing control still
+/// fails it.
+@MainActor
+enum SwiftUIControlDrawing {
+    /// The one message every test skipped for want of AppKit controls gives.
+    nonisolated static let drawnByItselfMessage =
+        "This macOS draws SwiftUI's pop-up buttons, checkboxes, radio buttons, and sliders itself, with no AppKit control for a test to find as a view (TL33)"
+
+    /// This run's answer, true where SwiftUI draws AppKit controls: nil
+    /// until first asked, then the measured one, unless `assuming(_:_:)` has
+    /// put another in its place for a while.
+    fileprivate static var verdict: Bool?
+
+    /// Run `body` as though this run's answer were `drawsAppKitControls`,
+    /// then put back the answer it had, measured or not yet, even when
+    /// `body` throws: for the tests of the skip itself, which must see both
+    /// answers on every Mac.
+    static func assuming(_ drawsAppKitControls: Bool, _ body: () throws -> Void) rethrows {
+        let saved = verdict
+        verdict = drawsAppKitControls
+        defer { verdict = saved }
+        try body()
+    }
+}
+
+/// The measurement's probe: a menu picker and a checkbox in a grouped form,
+/// as the settings tabs and sheets draw theirs, in a frame of the hosting
+/// window's size, so the window never follows the form's width.
+private struct ControlDrawingProbe: View {
+    /// The picker's choice.
+    @State private var choice = 0
+    /// The checkbox's state.
+    @State private var isOn = false
+
+    var body: some View {
+        Form {
+            Picker("Control drawing probe", selection: $choice) {
+                Text("One").tag(0)
+                Text("Two").tag(1)
+            }
+            Toggle("Control drawing probe", isOn: $isOn)
+                .toggleStyle(.checkbox)
+        }
+        .formStyle(.grouped)
+        .frame(width: 450, height: 600)
+    }
+}
+
+extension XCTestCase {
+    /// Whether SwiftUI draws its pickers, checkboxes, radio buttons, and
+    /// sliders as AppKit controls in this run (see `SwiftUIControlDrawing`).
+    /// The first call measures it: it hosts `ControlDrawingProbe`, as
+    /// `withHostedView` hosts a view under test, and waits, as that waits out
+    /// a slow first render, for a pop-up button and a checkbox among the
+    /// views AppKit drew. Later calls return that answer.
+    @MainActor
+    func swiftUIDrawsAppKitControls() -> Bool {
+        if let verdict = SwiftUIControlDrawing.verdict {
+            return verdict
+        }
+        var drawn = false
+        withHostedView(ControlDrawingProbe(), until: { self.drawsAppKitPopUpAndCheckbox(in: $0) }) { hostingView in
+            drawn = drawsAppKitPopUpAndCheckbox(in: hostingView)
+            if !drawn {
+                // Say once, in the run's log, why the tests that find these
+                // controls as views are skipped.
+                print(
+                    "SWIFTUI_DRAWS_ITS_OWN_CONTROLS: a hosted picker and checkbox drew no NSPopUpButton and no "
+                        + "checkbox NSButton; tests that find those controls as AppKit views are skipped"
+                )
+            }
+        }
+        SwiftUIControlDrawing.verdict = drawn
+        return drawn
+    }
+
+    /// Skip the running test, with the one message saying why, unless
+    /// SwiftUI draws its pickers, checkboxes, radio buttons, and sliders as
+    /// AppKit controls in this run. Every test that finds one of those as a
+    /// view calls this before it hosts anything.
+    @MainActor
+    func skipUnlessSwiftUIDrawsAppKitControls() throws {
+        guard swiftUIDrawsAppKitControls() else {
+            throw XCTSkip(SwiftUIControlDrawing.drawnByItselfMessage)
+        }
+    }
+
+    /// Whether `hostingView` holds both an AppKit pop-up button and an
+    /// AppKit checkbox (an untitled button, its words drawn beside it), as
+    /// the probe's form does wherever SwiftUI draws AppKit controls.
+    @MainActor
+    private func drawsAppKitPopUpAndCheckbox(in hostingView: NSView) -> Bool {
+        !descendants(of: hostingView, as: NSPopUpButton.self).isEmpty
+            && descendants(of: hostingView, as: NSButton.self).contains { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    }
+}
+
 // MARK: - Hosted jump panels
 
 extension XCTestCase {
