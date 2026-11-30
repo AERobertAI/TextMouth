@@ -63,7 +63,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A compressed file or a tar archive inside a ZIP of books is unpacked as an archive inside it is.
 - A compressed file that is damaged or cut short, or that needs more memory than the device allows, is refused with a sentence of its own.
 - A Zstandard file is read to its last checksum before anything in it is listed, so one that fails it adds nothing to the library.
-  One that needs a dictionary, or was made by a Zstandard from before 2016, is refused with a sentence of its own.
+  One that needs a dictionary, or was made by Zstandard 0.7 or older, is refused with a sentence of its own.
   TextMouth's own Zstandard decoder reads them, and its credits name zstd.
 - See [Tar archives and compressed files](reads-text-files.md#tar-archives-and-compressed-files).
 

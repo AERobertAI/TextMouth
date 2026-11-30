@@ -40,7 +40,7 @@ The readers are described in [Imports: tar archives and compressed files](../arc
   Run it as `python3.14 -I -B Scripts/make-zstd-samples.py ZSTD_TESTS`, with a folder holding the three golden folders of zstd 1.5.7's tests.
 - The tar folder has four Zstandard samples: `books.tar.zst`, `two-frames.tar.zst`, `tracks.tzst`, and `story.txt.zst`.
   `Scripts/make-tar-samples.py` makes them, run as `python3.14`, whose `compression.zstd` writes them.
-  libarchive's `test_compat_zstd_1.tar.zst` is read by `TarCorpusTests`, and its `libarchive-zstd.7z` is decoded by `SevenZipCorpusTests`.
+  libarchive's `libarchive-test_compat_zstd_1.tar.zst` is read by `TarCorpusTests`, and its `libarchive-zstd.7z` is decoded by `SevenZipCorpusTests`.
   The folder's README names each sample's source.
 
 ## Hostile bytes
