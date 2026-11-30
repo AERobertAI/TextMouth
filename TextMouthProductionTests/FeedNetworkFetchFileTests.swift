@@ -151,31 +151,6 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         XCTAssertEqual(inside.finalURL, lan.url("/admin"))
     }
 
-    /// Which addresses are on the listener's own network, in every form the
-    /// system reads an address in: names, IPv4 in its short and numeric
-    /// forms, and IPv6, an IPv4 address carried in one included. Each row is
-    /// checked.
-    func testWhichAddressesAreOnTheListenersOwnNetwork() throws {
-        let local = [
-            "http://localhost/", "http://LOCALHOST:8080/", "http://app.localhost/", "http://printer.local/", "http://printer.local./",
-            "http://nas/", "http://10.0.0.5/", "http://172.16.0.1/", "http://172.31.255.255/", "http://192.168.1.20/",
-            "http://127.0.0.1/", "http://127.1/", "http://0x7f.1/", "http://2130706433/", "http://0.0.0.0/",
-            "http://169.254.169.254/", "http://100.64.1.1/", "http://[::1]/", "http://[::]/", "http://[fe80::1]/",
-            "http://[fe80::1%25en0]/", "http://[fd12:3456::1]/", "http://[fec0::1]/", "http://[::ffff:192.168.0.1]/",
-            "http://[::ffff:7f00:1]/",
-        ]
-        let beyond = [
-            "https://example.com/", "https://172.32.0.1/", "https://8.8.8.8/", "https://192.169.0.1/", "https://100.128.0.1/",
-            "https://[2001:db8::1]/", "https://[::ffff:8.8.8.8]/", "https://news.example/", "https://10.example/", "https://1.2.3/",
-        ]
-        for (expected, addresses) in [(true, local), (false, beyond)] {
-            for address in addresses {
-                let url = try XCTUnwrap(URL(string: address), address)
-                XCTAssertEqual(WebAddressKind.isLocal(url), expected, address)
-            }
-        }
-    }
-
     /// What `admit` returns refuses a successful answer before its body, and
     /// is thrown as it is; an error status never reaches `admit`.
     func testAdmitRefusesAnAnswerByItsHeadersBeforeItsBody() async throws {

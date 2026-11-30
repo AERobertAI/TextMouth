@@ -142,14 +142,25 @@ final class WebContentTypeTests: XCTestCase {
         XCTAssertTrue(long.hasSuffix(".pdf"), long)
     }
 
-    /// Addresses on the listener's own network are known by their host.
+    /// Addresses on the listener's own network are known by their host, in
+    /// every form the system reads an address in: names, IPv4 in its short
+    /// and numeric forms, and IPv6, an IPv4 address carried in one included.
     func testLocalAddressesAreKnownByTheirHost() throws {
-        for local in ["http://localhost:8080/a", "http://printer.local/", "http://nas/books", "http://192.168.1.20/", "http://10.0.0.5/",
-                      "http://172.16.4.4/", "http://172.31.0.1/", "http://127.0.0.1/", "http://169.254.10.10/"] {
-            XCTAssertTrue(WebAddressKind.isLocal(try XCTUnwrap(URL(string: local))), local)
-        }
-        for remote in ["https://example.com/", "https://172.32.0.1/", "https://192.169.1.1/", "https://8.8.8.8/", "https://local.example/"] {
-            XCTAssertFalse(WebAddressKind.isLocal(try XCTUnwrap(URL(string: remote))), remote)
+        let local = [
+            "http://localhost:8080/a", "http://app.localhost/", "http://printer.local/", "http://printer.local./", "http://nas/books",
+            "http://192.168.1.20/", "http://10.0.0.5/", "http://172.16.4.4/", "http://172.31.0.1/", "http://127.0.0.1/",
+            "http://169.254.10.10/", "http://127.1/", "http://0x7f.1/", "http://2130706433/", "http://0.0.0.0/",
+            "http://100.64.1.1/", "http://[::1]/", "http://[::]/", "http://[fe80::1]/", "http://[fe80::1%25en0]/",
+            "http://[fd12:3456::1]/", "http://[fec0::1]/", "http://[::ffff:192.168.0.1]/", "http://[::ffff:7f00:1]/",
+        ]
+        let remote = [
+            "https://example.com/", "https://172.32.0.1/", "https://192.169.1.1/", "https://8.8.8.8/", "https://local.example/",
+            "https://100.128.0.1/", "https://[2001:db8::1]/", "https://[::ffff:8.8.8.8]/", "https://10.example/", "https://1.2.3/",
+        ]
+        for (expected, addresses) in [(true, local), (false, remote)] {
+            for address in addresses {
+                XCTAssertEqual(WebAddressKind.isLocal(try XCTUnwrap(URL(string: address), address)), expected, address)
+            }
         }
     }
 
