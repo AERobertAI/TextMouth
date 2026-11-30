@@ -816,4 +816,61 @@ final class BardBrailleTests: XCTestCase {
         #endif
     }
 
+    /// The braille page numbers of a BARD package in `HumanFiles/` (B25),
+    /// read in place as `testAPackageInHumanFilesReadsAsOneBook` reads it.
+    /// It asserts counts and page numbers only, never a word of the book,
+    /// and skips on GitHub's runners, where no ZIP there holds a `.bopf`,
+    /// and for a book that shows print pages, whose braille page numbers
+    /// begin again in each volume (Braille Formats 2016, §1.15.1d).
+    ///
+    /// The user's sample numbers its braille pages at the end of line 1
+    /// (NLS Instruction Manual for Braille Transcribing 2009, 17.7a), the
+    /// odd pages only, and its page labels were plain counts, 64 too high
+    /// by its last volume. Of such a book:
+    /// - every page the reader shows has a number of its own, written or
+    ///   implied, and the reader's labels are those numbers;
+    /// - each volume's first page is its title page, counted "i" (English
+    ///   Braille American Edition, Rule III §16) or "p1" (NLS manual 19.2a);
+    /// - the text's numbers begin at 1 and go up through all the volumes
+    ///   (Rule III §16), by 1, or by 2 over a blank page the file leaves out;
+    /// - so the last text page's number is under the count of pages, which
+    ///   also counts every volume's preliminary pages.
+    func testAPackageInHumanFilesIsLabelledByItsOwnBraillePageNumbers() throws {
+        try XCTSkipIf(TestMachine.isGitHubRunner, "the user's private samples are on the user's Mac only")
+        #if os(macOS)
+        guard let sample = humanFilesArchivesIfPresent().first(where: { BardBraillePackage.isPackageZip(url: $0) }) else {
+            throw XCTSkip("no ZIP in HumanFiles/ holds a BARD package")
+        }
+        let pages = try BardBraillePackage.open(at: sample).readPages(code: .northAmerican)
+        let structure = BraillePageAnalyzer.structure(of: pages)
+        guard structure.pages.contains(where: { $0.braillePageNumber != nil }),
+              structure.pages.allSatisfy({ $0.printPageNumber == nil && $0.printPageChanges.isEmpty }) else {
+            throw XCTSkip("the BARD package in HumanFiles/ shows print pages, or numbers none")
+        }
+
+        // The pages the reader shows, and their labels.
+        let shown = structure.pages.filter { $0.hasText || $0.braillePageNumber != nil }
+        XCTAssertEqual(shown.filter { $0.braillePageLabel == nil }.count, 0, "pages with no number of their own")
+        XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label), shown.compactMap(\.braillePageLabel))
+        // The numbers the pages write are fewer than the pages: the rest are implied.
+        let written = shown.filter { $0.braillePageNumber != nil }.count
+        XCTAssertLessThan(written, shown.count)
+
+        // Each volume begins with its title page.
+        for volume in pages.volumeStarts.indices {
+            let first = shown.first { $0.volumeIndex == volume }?.braillePageLabel
+            XCTAssertTrue(first == "i" || first == "p1", "volume \(volume + 1) begins at \(first ?? "no page")")
+        }
+
+        // The text pages: digits alone, from 1, through all the volumes.
+        let textPages = shown.compactMap { $0.braillePageLabel.flatMap { Int($0) } }
+        XCTAssertEqual(textPages.first, 1)
+        let steps = zip(textPages, textPages.dropFirst()).map { $1 - $0 }
+        XCTAssertEqual(steps.filter { $0 != 1 && $0 != 2 }.count, 0, "text page numbers that do not go on from the page before")
+        XCTAssertLessThan(try XCTUnwrap(textPages.last), shown.count)
+        print("BARD package in HumanFiles: \(shown.count) pages shown, \(written) numbers written, "
+              + "text pages 1 to \(textPages.last ?? 0), \(shown.count - textPages.count) preliminary pages")
+        #endif
+    }
+
 }
