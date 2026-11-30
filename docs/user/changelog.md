@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## Next version (November 29, 2026)
+## 0.6.3 (November 30, 2026)
 
 ### A changed book travels between devices
 - With sync on, a change to a book you added earlier now reaches your other devices: its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
