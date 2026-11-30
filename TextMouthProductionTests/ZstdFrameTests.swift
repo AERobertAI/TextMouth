@@ -442,6 +442,47 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertEqual(ZstdDecoder(windowLimit: -5).windowLimit, 0)
     }
 
+    func testAMatchMayBeginBeforeTheBufferWrapsAndGoOnAfter() throws {
+        // A 1 KB window, whose buffer is 2,048 bytes: after 1,100 bytes the
+        // next block starts again at the buffer's first byte, and the stretch
+        // before the wrap stays for its matches.
+        let before = (0..<1_100).map { UInt8(truncatingIfNeeded: $0 &* 29 &+ 7) }
+        /// The 1,100 bytes, then a block of `literals` and one sequence in
+        /// RLE modes: all the literals, then a match whose offset code reads
+        /// `offsetBits` and whose length code reads `matchBits`.
+        func frame(
+            literals: [UInt8], offsetCode: UInt8, offsetBits: (value: Int, width: Int),
+            matchCode: UInt8, matchBits: (value: Int, width: Int)
+        ) -> [UInt8] {
+            var section = Bytes.rawLiterals(literals)
+            section += Bytes.sequencesHeader(count: 1, literalLength: 1, offset: 1, matchLength: 1)
+            section += [UInt8(literals.count), offsetCode, matchCode]
+            section += Bytes.backwardStream([offsetBits, matchBits])
+            var bytes = Bytes.frameHeader(windowLog: 10)
+            bytes += Bytes.block(type: 0, last: false, Array(before[..<1_000]))
+            bytes += Bytes.block(type: 0, last: false, Array(before[1_000...]))
+            bytes += Bytes.block(type: 2, last: true, section)
+            return bytes
+        }
+        // A match 5 back and 40 long, first in the block: its first 5 bytes
+        // are the last 5 before the wrap, and the other 35 repeat what it has
+        // just written. Offset code 3 is value 8 and up (offset 5 and up);
+        // match length code 34 is 39 plus one bit.
+        let astride = frame(literals: [], offsetCode: 3, offsetBits: (0, 3), matchCode: 34, matchBits: (1, 1))
+        XCTAssertEqual(try Bytes.decode(astride), carriedOut(before: before, literals: [], sequences: [(0, 5, 40)]))
+        // After 2 literals, a match 1,024 back and 300 long: it copies bytes
+        // 78 to 377 of the stretch before the wrap over bytes 2 to 301 of the
+        // buffer, so what it reads and what it writes overlap, and each byte
+        // must be read before the match writes over it. Offset code 10 is
+        // value 1,024 and up; match length code 44 is 259 plus 8 bits.
+        let xy = Array("xy".utf8)
+        let overlapping = frame(literals: xy, offsetCode: 10, offsetBits: (3, 10), matchCode: 44, matchBits: (41, 8))
+        XCTAssertEqual(try Bytes.decode(overlapping), carriedOut(before: before, literals: xy, sequences: [(2, 1_024, 300)]))
+        // One byte further back is past the window, wherever the buffer is.
+        let past = frame(literals: xy, offsetCode: 10, offsetBits: (4, 10), matchCode: 44, matchBits: (41, 8))
+        Bytes.assertThrows(.damaged(.offset), try Bytes.decode(past))
+    }
+
     func testAFrameThatNeedsADictionaryIsRefused() throws {
         var named = Bytes.frameHeader(dictionaryID: 0x8000_1234)
         named += Bytes.block(type: 0, last: true, Array("x".utf8))
