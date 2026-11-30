@@ -158,7 +158,8 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     /// scheduler, silently; one not due, and a manual one, are left alone.
     func testADueBookIsReloadedAndOthersAreLeft() async throws {
         server.serve("/due", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), page(changedArticle, headers: ["ETag": "\"v2\""]))
-        server.serve("/manual", page(WebTestPages.article()))
+        // A page of its own: the same bytes would be the same book's (its checksum), and the import would ask about a duplicate.
+        server.serve("/manual", page(WebTestPages.article(about: "the night mail boat")))
         let model = makeLibrary()
         let due = try await addPage("/due", to: model)
         let manual = try await addPage("/manual", to: model)
