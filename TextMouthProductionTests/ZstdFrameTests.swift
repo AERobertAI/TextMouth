@@ -454,6 +454,44 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertEqual(ZstdDecoder(windowLimit: -5).windowLimit, 0)
     }
 
+    func testAStreamOfKnownSizeNeedsNoLargerWindowAndMayNotPassIt() throws {
+        // A 7z coder declares the size its stream decodes to (FMT62). Two
+        // frames whose windows, 2 GB and 512 MB, are over the iPhone's cap
+        // and declare no content size.
+        let first = Array("The first frame's bytes.".utf8)
+        let second = Array(" Then the second's.".utf8)
+        var stream = Bytes.frameHeader(windowLog: 31)
+        stream += Bytes.block(type: 0, last: true, first)
+        stream += Bytes.frameHeader(windowLog: 29)
+        stream += Bytes.block(type: 0, last: true, second)
+        let size = first.count + second.count
+
+        /// Decodes `stream` whole through a decoder of `decodedSize`.
+        func decoded(knowing decodedSize: Int?) throws -> (bytes: [UInt8], window: Int) {
+            var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: decodedSize)
+            decoder.feed(stream)
+            var bytes: [UInt8] = []
+            while let piece = try decoder.next() { bytes += piece }
+            try decoder.finish()
+            return (bytes, decoder.windowBytes)
+        }
+        // Knowing the size, no window larger than it is needed, and the
+        // buffer holds the size and a block at most.
+        let known = try decoded(knowing: size)
+        XCTAssertEqual(known.bytes, first + second)
+        XCTAssertLessThanOrEqual(known.window, size + ZstdDecoder.maxBlockSize)
+        // Unknown, the first window is over the cap.
+        Bytes.assertThrows(.tooLarge(.window), try decoded(knowing: nil), "no size known")
+        // A stream that decodes past the size it is known by is damaged: the
+        // second frame's block, here, before any of it is given.
+        var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: size - 1)
+        decoder.feed(stream)
+        XCTAssertEqual(try decoder.next(), first)
+        Bytes.assertThrows(.damaged(.contentSize), try decoder.next(), "one byte past the size")
+        // A size below 0 is no bytes at all.
+        XCTAssertEqual(ZstdDecoder(windowLimit: 1 << 20, decodedSize: -1).decodedSize, 0)
+    }
+
     func testAMatchMayBeginBeforeTheBufferWrapsAndGoOnAfter() throws {
         // A 1 KB window, whose buffer is 2,048 bytes: after 1,100 bytes the
         // next block starts again at the buffer's first byte, and the stretch

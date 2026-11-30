@@ -55,7 +55,14 @@ struct ZstdDecoder {
     /// The largest window, or single-segment frame's content, a frame may
     /// have: the caller's memory cap.
     let windowLimit: Int
+    /// The size the whole stream decodes to, when the caller knows it: a 7z
+    /// coder's declared size (FMT62). No frame then needs a window larger
+    /// than it, and a stream that decodes past it is damaged.
+    let decodedSize: Int?
 
+    /// The bytes the stream has decoded, all its frames', counted only
+    /// while `decodedSize` holds it, so the count never passes that size.
+    private var decoded = 0
     /// The input; the bytes before `inputStart` are decoded.
     private var input: [UInt8] = []
     private var inputStart = 0
@@ -79,8 +86,13 @@ struct ZstdDecoder {
     /// window plus a block, is a sum that cannot overflow: a caller that
     /// passes `Int.max` for "no limit" is safe from a single-segment frame
     /// that declares a content size next to 2^63.
-    init(windowLimit: Int) {
+    ///
+    /// - Parameter decodedSize: the size the stream decodes to, when the
+    ///   caller knows it (a 7z coder's); nil for a file read alone, whose
+    ///   reader bounds what it takes itself (a tar archive's stream limit).
+    init(windowLimit: Int, decodedSize: Int? = nil) {
         self.windowLimit = min(max(windowLimit, 0), Int.max - Self.maxBlockSize)
+        self.decodedSize = decodedSize.map { max($0, 0) }
     }
 
     /// The bytes the window's buffer holds now.
@@ -155,6 +167,12 @@ struct ZstdDecoder {
                 let contentLength = type == 1 ? 1 : size
                 guard available >= contentLength else { return nil }
                 let output = try decodeBlock(type: type, size: size, contentLength: contentLength)
+                // A stream of known size may not pass it: it is refused at
+                // the first block that does, before that block is given.
+                if let decodedSize {
+                    guard output.count <= decodedSize - decoded else { throw ZstdError.damaged(.contentSize) }
+                    decoded += output.count
+                }
                 inputStart += contentLength
                 if last {
                     try endBlocks()
@@ -225,8 +243,12 @@ struct ZstdDecoder {
     private mutating func start(_ header: ZstdFrameHeader) throws {
         guard header.dictionaryID == 0 else { throw ZstdError.needsDictionary }
         // No match reaches past the frame's first byte, so a window larger
-        // than the frame's declared size is never needed whole.
-        let history = min(header.windowSize, header.contentSize ?? .max)
+        // than the frame's declared size, or the stream's known size, is
+        // never needed whole. The buffer never wraps with a window cut so,
+        // since a frame that decodes past the stream's size is refused
+        // first, so no match can reach a byte the buffer has let go.
+        let knownSize = decodedSize.map { UInt64($0) } ?? .max
+        let history = min(header.windowSize, header.contentSize ?? .max, knownSize)
         guard history <= UInt64(windowLimit) else { throw ZstdError.tooLarge(.window) }
         blockMaximum = Int(min(header.windowSize, UInt64(Self.maxBlockSize)))
         // The buffer holds the window and a block, or the whole frame if that
