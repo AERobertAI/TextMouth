@@ -806,11 +806,12 @@ struct FeedDataTaskOutcome: Sendable {
 }
 
 /// One data task's delegate: it collects the body up to a limit, in memory
-/// or in a file (`FeedBodySink`), follows redirects only to http and https
-/// addresses, notes each redirect's status, and resumes the fetch that
-/// waits for it once, when the task completes, or as cancelled when the
-/// fetch was cancelled before the task could report to it
-/// (`finishCancelled()`), whichever comes first.
+/// or in a file (`FeedBodySink`, whose file takes only a successful answer's
+/// body), follows redirects only to http and https addresses and never from
+/// beyond the listener's own network into it, notes each redirect's status,
+/// and resumes the fetch that waits for it once, when the task completes, or
+/// as cancelled when the fetch was cancelled before the task could report to
+/// it (`finishCancelled()`), whichever comes first.
 ///
 /// Every stored property is a constant: what the task reports is kept in
 /// `state`, behind an unfair lock, since URLSession calls the delegate on a
