@@ -70,6 +70,32 @@ struct StoreBackup: Sendable {
         return FileImportService.isPackageContentName(top) ? "content" : "other"
     }
 
+    /// Whether the file at `relativePath` is text TextMouth reads out of the book's own file: content.md, the
+    /// copies Edit Text keeps beside it, and the content index. Each device reads its own, so two devices'
+    /// copies of one book differ in these files and are still the same book.
+    static func isDerivedText(_ relativePath: String) -> Bool {
+        derivedTextNames.contains(relativePath) || relativePath.hasPrefix(TextMouthPaths.contentMarkdownFileName + ".")
+    }
+
+    /// Whether the file at `relativePath` is the text or the index a device reads from the book's own file,
+    /// which another device's reading can stand in for when that file changes. A copy Edit Text kept is a
+    /// person's, and stays on the device that made it.
+    static func isReadFromContent(_ relativePath: String) -> Bool {
+        derivedTextNames.contains(relativePath)
+    }
+
+    /// Whether a change to the file at `relativePath` is a change to the book that other devices take (B37):
+    /// every file but the device's own record and the text each device reads for itself. The book's own
+    /// files, its picture descriptions, and its transcript travel.
+    static func travels(_ relativePath: String) -> Bool {
+        relativePath != TextMouthPaths.bookInfoFileName && !isDerivedText(relativePath)
+    }
+
+    /// What two copies of a book are compared by: each traveling file's path and digest, in a fixed order.
+    static func travelingVersion(_ files: [(path: String, sha256: String)]) -> [String] {
+        files.filter { travels($0.path) }.map { "\($0.path)\u{0}\($0.sha256)" }.sorted()
+    }
+
     /// The order books are backed up in: text books first, then smaller first
     /// (ties by ID, so the order is the same every run).
     static func order(_ candidates: [StoreBackupCandidate]) -> [StoreBackupCandidate] {
@@ -104,6 +130,12 @@ struct StoreBackup: Sendable {
     /// Every file of the package at `package` that the manifest holds, by path. Throws
     /// `SyncProblem.damaged` when it holds a symbolic link, so such a book isn't backed up.
     static func files(of package: URL) throws -> [PackageFile] {
+        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package)).sorted { $0.path < $1.path }
+    }
+
+    /// Every regular file of the package at `package` but the ones left out, found without reading any of
+    /// them. Throws `SyncProblem.damaged` when the package holds a symbolic link.
+    private static func listedFiles(of package: URL) throws -> [PackageFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
         guard let walker = FileManager.default.enumerator(at: package, includingPropertiesForKeys: keys) else { return [] }
         let base = package.standardizedFileURL.path
@@ -118,7 +150,7 @@ struct StoreBackup: Sendable {
             }
             if values.isRegularFile == true { found.append(PackageFile(path: path, url: url)) }
         }
-        return withoutDerivedText(ofProtectedBookIn: found).sorted { $0.path < $1.path }
+        return found
     }
 
     /// The names of a package's files that hold a book's words in plain text.
@@ -134,15 +166,12 @@ struct StoreBackup: Sendable {
             return ProtectionDetector.isProtected(fileAt: file.url, format: format)
         }
         guard isProtected else { return files }
-        return files.filter { !derivedTextNames.contains($0.path) && !$0.path.hasPrefix("content.md.") }
+        return files.filter { !isDerivedText($0.path) }
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.
     static func bytes(of package: URL) -> Int64 {
-        ((try? files(of: package)) ?? []).reduce(Int64(0)) { total, file in
-            let size = (try? file.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
-            return total + Int64(size ?? 0)
-        }
+        ((try? files(of: package)) ?? []).reduce(Int64(0)) { $0 + size(of: $1.url) }
     }
 
     // MARK: Backing up
@@ -152,6 +181,13 @@ struct StoreBackup: Sendable {
     /// there already copies nothing new, and writes the manifest only if it
     /// is not there. `budget` is how many blob bytes may be copied this call;
     /// a book that doesn't fit throws `.outOfSpace` before copying anything.
+    ///
+    /// A book backed up before (B37) costs only its change:
+    /// - a file the pointer recorded with this size and time, whose blob is in the folder, is neither
+    ///   copied nor hashed again;
+    /// - when no traveling file differs from the pointer's (`travels(_:)`), the result names the pointer's
+    ///   manifest, nothing is copied, and the pointer only takes the files' times. So a record or a text
+    ///   cache that changed alone never makes a new version of the book.
     func back(up package: URL, bookID: UUID, budget: Int64 = .max) throws -> StoreBackupResult {
         // A book whose pointer says a file is away has a copy already, and what is here is not the whole book: a
         // manifest made from it would leave out the file that is away, and be taken for the book's copy everywhere.
@@ -163,20 +199,39 @@ struct StoreBackup: Sendable {
 
         // Clone each file into staging first and hash that copy, so the digest is of exactly the bytes copied
         // even if the book changes meanwhile.
+        // What this store's pointer recorded of each file here, from an earlier copy or fetch.
+        let pointer = StoreFetch.pointer(in: package).flatMap { $0.storeID == storeID && $0.bookID == bookID ? $0 : nil }
+        let recorded = Dictionary((pointer?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         for file in files {
+            let pathExtension = (file.path as NSString).pathExtension
+            // A file as the pointer recorded it, whose blob the folder holds, is the same bytes: not read again.
+            if let known = recorded[file.path], Self.isAsRecorded(file.url, by: known) {
+                let blob = SyncNames.blobName(sha256: known.sha256, pathExtension: pathExtension)
+                if present.contains(blob) {
+                    entries.append(StoreManifest.File(path: file.path, sha256: known.sha256, blob: blob, role: Self.role(of: file.path), size: known.size))
+                    continue
+                }
+            }
             let copy = staging.appendingPathComponent(UUID().uuidString.lowercased())
             try FileManager.default.copyItem(at: file.url, to: copy)
             let digest = try FileDigest.sha256(of: copy)
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            let blob = SyncNames.blobName(sha256: digest, pathExtension: (file.path as NSString).pathExtension)
+            let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(StoreManifest.File(path: file.path, sha256: digest, blob: blob, role: Self.role(of: file.path), size: size))
             if present.contains(blob) || staged.contains(where: { $0.blob == blob }) {
                 try? FileManager.default.removeItem(at: copy)
             } else {
                 staged.append((blob, copy, size))
             }
+        }
+
+        // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
+        if let pointer, present.contains(pointer.manifest),
+           Self.travelingVersion(pointer.files.map { (path: $0.path, sha256: $0.sha256) }) == Self.travelingVersion(entries.map { (path: $0.path, sha256: $0.sha256) }) {
+            for item in staged { try? FileManager.default.removeItem(at: item.url) }
+            return try unchangedResult(for: pointer, in: package, files: files)
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -203,14 +258,81 @@ struct StoreBackup: Sendable {
         )
     }
 
-    /// Whether a new manifest is needed: the files' digests differ from `existing`'s, ignoring
-    /// the record, so a bookInfo.json change alone makes none.
+    /// The result for a book whose traveling files are the ones `pointer` names: the pointer's manifest and
+    /// its files as the store holds them, with nothing copied. The pointer takes the time of each traveling
+    /// file here, so the next look finds the book unchanged without reading it; it is written only when a
+    /// time differs.
+    private func unchangedResult(for pointer: StorePointer, in package: URL, files: [PackageFile]) throws -> StoreBackupResult {
+        let here = Dictionary(files.map { ($0.path, $0.url) }, uniquingKeysWith: { first, _ in first })
+        var refreshed = pointer
+        refreshed.files = pointer.files.map { entry in
+            guard Self.travels(entry.path), let url = here[entry.path] else { return entry }
+            var entry = entry
+            entry.modified = StoreFetch.modified(url)
+            return entry
+        }
+        if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
+        let stored = pointer.files.map { entry in
+            StoreManifest.File(
+                path: entry.path, sha256: entry.sha256,
+                blob: SyncNames.blobName(sha256: entry.sha256, pathExtension: (entry.path as NSString).pathExtension),
+                role: Self.role(of: entry.path), size: entry.size
+            )
+        }
+        return StoreBackupResult(
+            manifestName: pointer.manifest,
+            manifest: StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: stored),
+            bytesCopied: 0, uploadNames: Array(Set(stored.map(\.blob))).sorted() + [pointer.manifest]
+        )
+    }
+
+    /// Whether a new manifest is needed: the traveling files' digests differ from `existing`'s
+    /// (`travels(_:)`), so a change to bookInfo.json, or to the text a device reads for itself, makes none.
     static func needsNewManifest(existing: StoreManifest?, files: [StoreManifest.File]) -> Bool {
         guard let existing else { return true }
-        func comparable(_ files: [StoreManifest.File]) -> [String] {
-            files.filter { $0.role != "record" }.map { "\($0.path)\u{0}\($0.sha256)" }.sorted()
-        }
-        return comparable(existing.files) != comparable(files)
+        return travelingVersion(existing.files.map { (path: $0.path, sha256: $0.sha256) }) != travelingVersion(files.map { (path: $0.path, sha256: $0.sha256) })
+    }
+
+    // MARK: A change since the copy (B37)
+
+    /// A file's size in bytes, 0 when it can't be told.
+    static func size(of url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+
+    /// Whether the file at `url` is, by its size and modification time, the one `entry` recorded on this device.
+    /// No byte is read: an unchanged book is never hashed again.
+    static func isAsRecorded(_ url: URL, by entry: StorePointer.File) -> Bool {
+        entry.onThisDevice && size(of: url) == entry.size && StoreFetch.modified(url) == entry.modified
+    }
+
+    /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one
+    /// was added or removed, or has another size or modification time. No file is read. A package that
+    /// can't be listed (it holds a symbolic link) reads as unchanged, since it is never backed up.
+    static func looksChanged(_ package: URL, since pointer: StorePointer) -> Bool {
+        guard let listed = try? listedFiles(of: package) else { return false }
+        let local = listed.filter { travels($0.path) }
+        let recorded = Dictionary(
+            pointer.files.filter { travels($0.path) && $0.onThisDevice }.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        guard local.count == recorded.count else { return true }
+        return local.contains { file in recorded[file.path].map { !isAsRecorded(file.url, by: $0) } ?? true }
+    }
+
+    /// Whether the book at `package` has a change of this device's own to upload (B37). `recorded` is the
+    /// manifest the registers name for it, and `held` the one this device last uploaded or took.
+    ///
+    /// - A book with no pointer, a pointer of another store or another book, or a file away is left alone:
+    ///   what is here is not a copy this store tracks whole.
+    /// - While `held` is not `recorded`, another device's version waits to be taken first (`StoreFetch.update`),
+    ///   so nothing is uploaded over it.
+    /// - A pointer naming another manifest is a copy made here and never recorded (a stop between the copy and
+    ///   its record), or one that kept this device's files beside another device's version: it goes up.
+    /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
+    static func hasChangeToUpload(_ package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?) -> Bool {
+        guard held == recorded, let pointer = StoreFetch.pointer(in: package),
+              pointer.storeID == storeID, pointer.bookID == bookID, !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return false }
+        return pointer.manifest != recorded || looksChanged(package, since: pointer)
     }
 
     // MARK: The pointer
@@ -223,10 +345,7 @@ struct StoreBackup: Sendable {
     ) throws {
         // Each file's modification time in milliseconds, which tells a later edit from the copy made.
         var modified: [String: Int64] = [:]
-        for file in files {
-            let date = try? file.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-            modified[file.path] = date.map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
-        }
+        for file in files { modified[file.path] = StoreFetch.modified(file.url) }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
