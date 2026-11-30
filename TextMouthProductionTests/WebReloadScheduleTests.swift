@@ -432,6 +432,51 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertNotNil(model.webReloadRefusal(of: audio), "an audiobook open in a reader was let through")
     }
 
+    // MARK: - A Book Another Device Schedules
+
+    /// A book another device reloads on a schedule, which this device holds
+    /// only as the package the sync made for it (its record and a marker,
+    /// no file), takes its first copy from the address as Download Now or
+    /// the reader's download view asks: the book keeps its ID, its folder,
+    /// and its interval, holds the page, waits no more, and the package that
+    /// waited is gone. It is named by the page, as any reload names a book.
+    func testAWaitingWebBookTakesItsFirstCopy() async throws {
+        server.serve("/harbour", page(WebTestPages.article()))
+        var source = WebSource(address: server.url("/harbour"))
+        source.reloadHours = 6
+        source.awaitsFirstLoad = true
+        let id = UUID()
+        // The row the sync's applier makes (`SyncApplication.webBooksToAdd`), and its package.
+        let waiting = try SyncPlaceholder.makeWebPackage(for: Book(
+            id: id, title: "Harbour news", format: .html, filePath: "", md5Hash: "web-" + id.uuidString.lowercased(),
+            folderPath: folderPath, webSource: source
+        ))
+        XCTAssertTrue(SyncPlaceholder.awaitsWebLoad(waiting.tmbDirectory))
+        keepDeletionsOutOfTheTrash()
+        let model = makeModel(with: [waiting])
+        // Its reader may already wait for it, holding nothing of it.
+        model.registerOpenBook(id)
+        defer { model.unregisterOpenBook(id) }
+        XCTAssertNil(model.webReloadRefusal(of: waiting))
+
+        let outcome = await model.reloadFromWeb(bookID: id, network: network)
+
+        XCTAssertEqual(outcome, .updated("“Harbour news” was updated from the web."))
+        let loaded = try current(waiting, in: model)
+        XCTAssertEqual(model.library.books.map(\.id), [id])
+        XCTAssertFalse(loaded.awaitsFirstWebLoad)
+        XCTAssertEqual(loaded.webSource?.reloadHours, 6, "the first copy lost the interval")
+        XCTAssertEqual(loaded.webSource?.address, server.url("/harbour"))
+        XCTAssertEqual(loaded.folderPath, folderPath)
+        XCTAssertEqual(loaded.title, "The Morning Ferry - Harbour Gazette")
+        XCTAssertNotEqual(loaded.md5Hash, waiting.md5Hash, "the book kept its stand-in checksum")
+        XCTAssertTrue(try String(contentsOf: loaded.bookFileURL, encoding: .utf8).contains("The crossing takes an hour"))
+        XCTAssertFalse(SyncPlaceholder.awaitsWebLoad(loaded.tmbDirectory))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: waiting.tmbDirectory.path), "the package that waited was left")
+        XCTAssertNil(WebSourceWording.rowNote(for: loaded))
+        XCTAssertTrue(loaded.staysOffSyncBackup, "a book reloaded on a schedule went on the backup")
+    }
+
     // MARK: - A Known Address (FU24)
 
     /// An address a book already came from is fetched and asks what a
