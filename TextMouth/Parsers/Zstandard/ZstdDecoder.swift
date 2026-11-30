@@ -227,11 +227,17 @@ struct ZstdDecoder {
     /// which `source` is not asked for more.
     /// - Parameter source: gives the next piece of input, and an empty piece
     ///   at the input's end.
-    /// - Throws: `ZstdError` for a stream it refuses; `source`'s errors.
+    /// - Throws: `ZstdError` for a stream it refuses; `source`'s errors;
+    ///   `ImportCancelled` when the import running here is cancelled.
     mutating func read(from source: () throws -> [UInt8]) throws -> [UInt8] {
         while true {
             if let piece = try next() { return piece }
             if hasReachedKnownEnd { return [] }
+            // Empty blocks and skippable frames decode to nothing, so a
+            // stream of them gives its reader no piece, and no chance to
+            // stop: the import's cancellation is asked before each piece of
+            // input is taken.
+            try ImportCancellation.throwIfCancelled()
             let more = try source()
             guard !more.isEmpty else {
                 try finish()
