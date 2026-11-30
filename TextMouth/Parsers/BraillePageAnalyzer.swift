@@ -319,9 +319,11 @@ enum BraillePageAnalyzer {
         }
 
         /// Whether the numbers of line 1 are the braille page numbers: they
-        /// count the pages (three in four of them, at the least, are as much
-        /// greater than the one before as there are pages between), and no
-        /// more than a stray page in eight is numbered anywhere else.
+        /// count the pages, and almost nothing says otherwise. At most one in
+        /// `strayShare` of them is not as much greater than the one before
+        /// as there are pages between (a number repeated or left out), and at
+        /// most one page in `strayShare` is numbered anywhere else (a row of
+        /// text that happens to end in a number).
         ///
         /// Print page numbers cannot count braille pages for long: a print
         /// page takes several braille pages, and the later ones carry a
@@ -331,16 +333,14 @@ enum BraillePageAnalyzer {
         /// numbered page says nothing, and reads as it always has.
         var countsThePages: Bool {
             countingNeighbours > 0
-                && countingNeighbours * Self.countingShare.of >= neighbours * Self.countingShare.atLeast
-                && numberedElsewhere * Self.strayPagesOneIn <= numbered
+                && (neighbours - countingNeighbours) * Self.strayShare <= neighbours
+                && numberedElsewhere * Self.strayShare <= numbered
         }
 
-        /// The share of the neighbours that must count the pages: three in four.
-        private static let countingShare = (atLeast: 3, of: 4)
-        /// The pages numbered elsewhere may be one in this many of the pages
-        /// numbered on line 1, and no more: a row of text that happens to end
-        /// its page with a number.
-        private static let strayPagesOneIn = 8
+        /// The strays the tally allows: one in eight. This is judgment, not
+        /// rule: the user's sample has none of either kind, and a book that
+        /// shows print pages is far past it on one count or the other.
+        private static let strayShare = 8
     }
 
     // MARK: The title page

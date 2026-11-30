@@ -77,8 +77,9 @@ And in either layout an even page whose number is left off had no number, so its
 ## 5. The design, as built
 
 1. **Which layout** (`BraillePageAnalyzer.TopLineTally`): a book numbers its braille pages on line 1 when its line-1 numbers count its pages and almost no page is numbered anywhere else.
-   "Count its pages" means that at least three in four of the numbers that follow one of their own kind are as much greater as there are pages between the two.
+   "Count its pages" means that of the numbers that follow one of their own kind, at most one in eight is not as much greater as there are pages between the two (a number repeated or left out).
    "Anywhere else" is a last line, the left end of line 1, or a numbered page change indicator: at most one page in eight, for the stray row of text that ends in a number.
+   The one in eight is judgment, not rule: the BARD book has no stray of either kind (1,533 of 1,533 neighbours count its pages; 0 of 1,561 numbered pages is numbered elsewhere), and the repository's samples number no page on line 1.
    A book of several volumes is judged whole.
    Print page numbers cannot pass: a print page takes several braille pages, and its later pages carry continuation letters, which are another kind.
    One page with a number proves nothing, and reads as before.
