@@ -64,6 +64,7 @@ How books are added is in [Adding books](adding-books.md).
   - DjVu (.djvu, .djv): "Convert DjVu documents to PDF files, then import those."
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
+  - Zstandard (.zst, .tzst): "TextMouth can't read Zstandard files yet."
 - The alert waits on screen, and VoiceOver reads it as it appears, so it is never missed as an announcement made while you were in another app could be.
 - One with a failure says so in its alert instead.
 

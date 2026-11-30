@@ -90,6 +90,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
   - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
+  - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.
