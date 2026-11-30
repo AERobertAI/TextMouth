@@ -110,6 +110,10 @@ final class RAR5Decoder: RARDecoder {
     /// Reads a block's header, and the Huffman tables after it when it has
     /// new ones (rardecode's `readBlockHeader`).
     private func readBlockHeader(_ reader: inout RARBitReader) throws {
+        // A block may decode to no byte at all, so a stream of such blocks
+        // gives the unpacker nothing to pass on, and its sink no chance to
+        // stop: the import's cancellation is asked here, once a block.
+        try ImportCancellation.throwIfCancelled()
         let flags = try reader.readByte()
         // Bits 3 and 4: how many bytes hold the block's size, less one.
         let sizeByteCount = Int(flags >> 3 & 3) + 1

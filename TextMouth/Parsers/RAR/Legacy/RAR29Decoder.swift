@@ -455,6 +455,10 @@ final class RAR29Decoder: RARDecoder {
     /// Reads a block's first bit, which names its kind, and the header of
     /// that kind (rardecode's `readBlockHeader`).
     private func readBlockHeader() throws {
+        // A block may decode to no byte at all, so a stream of such blocks
+        // gives the unpacker nothing to pass on, and its sink no chance to
+        // stop: the import's cancellation is asked here, once a block.
+        try ImportCancellation.throwIfCancelled()
         reader.alignToByte()
         blockIsPPM = try reader.readBits(1) > 0
         if blockIsPPM {

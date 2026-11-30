@@ -192,4 +192,13 @@ final class RARFiltersTests: XCTestCase {
             XCTAssertEqual($0 as? RARError, .damaged(.filter))
         }
     }
+
+    func testTheRAR5DecoderAsksAtEachBlockWhetherItsImportWasCancelled() throws {
+        // A block may decode to nothing, so only the decoder can ask.
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try unpackRAR5(rar5Member(filterLength: 1)) }) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+    }
 }

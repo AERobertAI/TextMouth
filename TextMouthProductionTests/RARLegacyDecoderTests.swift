@@ -174,4 +174,22 @@ final class RARLegacyDecoderTests: XCTestCase {
         }
         XCTAssertEqual(overstated.commandsLeft, honest.commandsLeft)
     }
+
+    // MARK: - Cancellation
+
+    func testADecoderAsksAtEachBlockWhetherItsImportWasCancelled() throws {
+        // A block may decode to nothing, so only the decoder can ask.
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertThrowsError(try unpack(rar29Member(programs: 0, codeSize: 0), with: RAR29Decoder(), version: .v29, size: 1)) {
+                XCTAssertTrue($0 is ImportCancelled, "RAR 2.9: \($0)")
+            }
+            XCTAssertThrowsError(try unpack(rar20Member(matches: 1), with: RAR20Decoder(), version: .v20, size: 259)) {
+                XCTAssertTrue($0 is ImportCancelled, "RAR 2.0: \($0)")
+            }
+        }
+        // Outside a cancelled import the same members unpack.
+        XCTAssertEqual(try unpack(rar20Member(matches: 1), with: RAR20Decoder(), version: .v20, size: 259).count, 259)
+    }
 }
