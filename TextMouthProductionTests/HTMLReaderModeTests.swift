@@ -110,7 +110,7 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertEqual(HTMLReaderMode.reading(of: WebTestPages.article(), as: nil), WebTestPages.article())
         XCTAssertNil(HTMLReaderMode.article(inPage: ""))
         // A page with more text than the extractor is run on is read whole, and quickly.
-        let long = WebTestPages.article(paragraphs: 900)
+        let long = WebTestPages.article(paragraphs: 11_000)
         XCTAssertGreaterThan(long.utf16.count, HTMLReaderMode.longestPageCharacters)
         XCTAssertNil(HTMLReaderMode.article(inPage: long))
         XCTAssertEqual(HTMLReaderMode.reading(of: long, as: HTMLArticleRequest(sourceURL: nil)), long)
@@ -139,25 +139,25 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
     }
 
     /// The extractor's work is counted over the body, element by element:
-    /// its element children times its child nodes, and times the bytes of
-    /// text under it.
+    /// its element children times its child nodes, and the bytes of text
+    /// under it.
     func testTheExtractorsWorkIsCountedOverTheBody() throws {
         let document = try MarkupGuard.parse("<html><head><title>T</title></head><body><div><p>ab</p><p>cd</p></div><p>efg</p></body></html>")
 
-        // The body: 2 children of 2 nodes over 7 bytes; the div: 2 of 2 over 4; the paragraphs: none. Five elements.
+        // The body: 2 children of 2 nodes over 7 bytes; the div: 2 of 2 over 4; the paragraphs: no children, over 2, 2 and 3. Five elements.
         XCTAssertEqual(
             HTMLReaderMode.ExtractorWork(of: document),
-            HTMLReaderMode.ExtractorWork(siblingSteps: 2 * 2 + 2 * 2, parentTextBytes: 2 * 7 + 2 * 4, elements: 5)
+            HTMLReaderMode.ExtractorWork(siblingSteps: 2 * 2 + 2 * 2, nestedTextBytes: 7 + 4 + 2 + 2 + 3, elements: 5)
         )
         XCTAssertEqual(
-            HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse("")), HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: 0, elements: 1)
+            HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse("")), HTMLReaderMode.ExtractorWork(siblingSteps: 0, nestedTextBytes: 0, elements: 1)
         )
         let most = HTMLReaderMode.ExtractorWork(
-            siblingSteps: HTMLReaderMode.mostSiblingSteps, parentTextBytes: HTMLReaderMode.mostParentTextBytes, elements: HTMLReaderMode.mostElements
+            siblingSteps: HTMLReaderMode.mostSiblingSteps, nestedTextBytes: HTMLReaderMode.mostNestedTextBytes, elements: HTMLReaderMode.mostElements
         )
         XCTAssertTrue(most.fitsTheExtractor)
         let measures: [(String, WritableKeyPath<HTMLReaderMode.ExtractorWork, Int>)] = [
-            ("sibling steps", \.siblingSteps), ("parent text", \.parentTextBytes), ("elements", \.elements),
+            ("sibling steps", \.siblingSteps), ("nested text", \.nestedTextBytes), ("elements", \.elements),
         ]
         for (name, past) in measures {
             var over = most
@@ -166,38 +166,60 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         }
     }
 
-    /// A page of many short paragraphs side by side, far under the most
-    /// text the extractor is run on, is read whole, and at once: the
-    /// extractor's walk across them would take seconds.
-    func testManyShortParagraphsSideBySideAreReadWhole() throws {
+    /// A page of many short paragraphs side by side reads as an article
+    /// (FU23): until the extractor's walk across them was fixed, 1,200 were
+    /// past what it could be set, and the page was read whole.
+    func testManyShortParagraphsSideBySideReadAsAnArticle() throws {
         let page = logPage(lines: 1_200)
+        let work = HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse(page))
+        XCTAssertTrue(work.fitsTheExtractor, "\(work)")
+
+        let article = try XCTUnwrap(HTMLReaderMode.article(inPage: page), "\(work)")
+        XCTAssertTrue(article.contentHTML.contains("Line 1 of the log"))
+        XCTAssertTrue(article.contentHTML.contains("Line 1200 of the log"))
+    }
+
+    /// So many nodes side by side under one parent that taking them out one
+    /// by one could cost a second, on a page far under the most text the
+    /// extractor is run on, are read whole, and at once.
+    func testFarTooManyNodesUnderOneParentAreReadWhole() throws {
+        // Twenty paragraphs long enough to look like an article, then 32,000 lines of a few characters.
+        let lines = (1...32_000).map { "<p>Line \($0).</p>" }.joined()
+        let page = logPage(lines: 20, words: 10).replacingOccurrences(of: "</article>", with: lines + "</article>")
         let document = try MarkupGuard.parse(page)
+        XCTAssertTrue(ReaderArticle.looksLikeAnArticle(document))
         let text = try XCTUnwrap(document.body()?.text())
         let work = HTMLReaderMode.ExtractorWork(of: document)
         XCTAssertLessThan(text.utf16.count, HTMLReaderMode.longestPageCharacters)
+        XCTAssertLessThanOrEqual(work.elements, HTMLReaderMode.mostElements, "\(work)")
         XCTAssertGreaterThan(work.siblingSteps, HTMLReaderMode.mostSiblingSteps, "\(work)")
 
         XCTAssertNil(HTMLReaderMode.article(inPage: page))
         XCTAssertEqual(HTMLReaderMode.reading(of: page, as: HTMLArticleRequest(sourceURL: WebTestPages.address)), page)
     }
 
-    /// Paragraphs under one parent whose text the extractor would read again
-    /// for each of them, too much in all though each limit alone is kept, are
-    /// read whole.
-    func testParagraphsOverMuchTextUnderOneParentAreReadWhole() throws {
-        let page = logPage(lines: 700, words: 5)
-        let document = try MarkupGuard.parse(page)
+    /// Text wrapped so deep that the extractor would read it again for each
+    /// of ninety wrappers, too much in all though every other limit is kept,
+    /// is read whole; the same text under no wrapper reads as an article.
+    func testTextUnderTooManyWrappersIsReadWhole() throws {
+        let plain = logPage(lines: 1_000, words: 10)
+        let wrappers = 90
+        let wrapped = plain.replacingOccurrences(of: "<article>", with: "<article>" + String(repeating: "<div>", count: wrappers))
+            .replacingOccurrences(of: "</article>", with: String(repeating: "</div>", count: wrappers) + "</article>")
+        let document = try MarkupGuard.parse(wrapped)
+        XCTAssertTrue(ReaderArticle.looksLikeAnArticle(document))
         let text = try XCTUnwrap(document.body()?.text())
         let work = HTMLReaderMode.ExtractorWork(of: document)
         XCTAssertLessThan(text.utf16.count, HTMLReaderMode.longestPageCharacters)
         XCTAssertLessThanOrEqual(work.siblingSteps, HTMLReaderMode.mostSiblingSteps, "\(work)")
-        XCTAssertGreaterThan(work.parentTextBytes, HTMLReaderMode.mostParentTextBytes, "\(work)")
+        XCTAssertGreaterThan(work.nestedTextBytes, HTMLReaderMode.mostNestedTextBytes, "\(work)")
 
-        XCTAssertNil(HTMLReaderMode.article(inPage: page))
+        XCTAssertNil(HTMLReaderMode.article(inPage: wrapped))
+        XCTAssertNotNil(HTMLReaderMode.article(inPage: plain))
     }
 
     /// The same short paragraphs in groups, as pages are written, are well
-    /// within both limits, and read as an article.
+    /// within every limit, and read as an article.
     func testTheSameParagraphsInGroupsReadAsAnArticle() throws {
         let page = logPage(lines: 1_200, groupedBy: 20)
         let work = HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse(page))
@@ -206,6 +228,19 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         let article = try XCTUnwrap(HTMLReaderMode.article(inPage: page), "\(work)")
         XCTAssertTrue(article.contentHTML.contains("Line 1 of the log"))
         XCTAssertTrue(article.contentHTML.contains("Line 1200 of the log"))
+    }
+
+    /// A page that does not look like one that holds an article is not
+    /// searched for one, however much markup it holds.
+    func testAPageThatDoesNotLookLikeAnArticleIsNotSearched() throws {
+        let links = (1...400).map { "<li><a href='/\($0)'>Notice \($0)</a></li>" }.joined()
+        let page = "<html><head><title>Notices</title></head><body><ul>\(links)</ul></body></html>"
+        XCTAssertFalse(ReaderArticle.looksLikeAnArticle(try MarkupGuard.parse(page)))
+        XCTAssertNil(HTMLReaderMode.article(inPage: page))
+        // A page that holds one does, and what the search reports agrees.
+        let document = try MarkupGuard.parse(WebTestPages.article())
+        XCTAssertTrue(ReaderArticle.looksLikeAnArticle(document))
+        XCTAssertEqual(ReaderArticle.extract(from: document)?.isProbablyReaderable, true)
     }
 
     // MARK: - Books
