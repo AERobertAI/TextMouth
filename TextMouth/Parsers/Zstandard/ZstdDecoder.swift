@@ -115,7 +115,7 @@ struct ZstdDecoder {
             switch stage {
             case .frameStart:
                 guard available >= 4 else { return nil }
-                let magic = UInt32(truncatingIfNeeded: zstdLittleEndian(input, at: inputStart, count: 4))
+                let magic = UInt32(truncatingIfNeeded: input.littleEndian(at: inputStart, count: 4))
                 if magic == Self.frameMagic {
                     guard let header = try ZstdFrameHeader.parse(input[(inputStart + 4)...]) else { return nil }
                     try start(header)
@@ -123,7 +123,7 @@ struct ZstdDecoder {
                     stage = .blockHeader
                 } else if magic & 0xFFFF_FFF0 == Self.skippableMagic {
                     guard available >= 8 else { return nil }
-                    let size = Int(zstdLittleEndian(input, at: inputStart + 4, count: 4))
+                    let size = Int(input.littleEndian(at: inputStart + 4, count: 4))
                     inputStart += 8
                     sawFrame = true
                     stage = .skipping(size)
@@ -143,7 +143,7 @@ struct ZstdDecoder {
                 stage = .frameStart
             case .blockHeader:
                 guard available >= 3 else { return nil }
-                let field = Int(zstdLittleEndian(input, at: inputStart, count: 3))
+                let field = Int(input.littleEndian(at: inputStart, count: 3))
                 let type = (field >> 1) & 3
                 let size = field >> 3
                 // Type 3 is reserved; a size is a block's whole content for a
@@ -164,7 +164,7 @@ struct ZstdDecoder {
                 if !output.isEmpty { return output }
             case .checksum:
                 guard available >= 4 else { return nil }
-                let stored = UInt32(truncatingIfNeeded: zstdLittleEndian(input, at: inputStart, count: 4))
+                let stored = UInt32(truncatingIfNeeded: input.littleEndian(at: inputStart, count: 4))
                 inputStart += 4
                 guard stored == UInt32(truncatingIfNeeded: checksum.digest()) else { throw ZstdError.checksumMismatch }
                 stage = .frameStart

@@ -69,7 +69,7 @@ struct ZstdBlockDecoder {
             // takes one bit when it is 0 or 2.
             let headerSize = [1, 2, 1, 3][sizeFormat]
             guard block.count >= headerSize else { throw ZstdError.damaged(.literals) }
-            let header = Int(zstdLittleEndian(block, at: 0, count: headerSize))
+            let header = Int(block.littleEndian(at: 0, count: headerSize))
             let count = headerSize == 1 ? header >> 3 : header >> 4
             guard count <= blockMaximum else { throw ZstdError.damaged(.literals) }
             reserveLiterals(count, blockMaximum: blockMaximum)
@@ -93,7 +93,7 @@ struct ZstdBlockDecoder {
         let headerSize = [3, 3, 4, 5][sizeFormat]
         let fieldBits = [10, 10, 14, 18][sizeFormat]
         guard block.count >= headerSize else { throw ZstdError.damaged(.literals) }
-        let fields = Int(zstdLittleEndian(block, at: 0, count: headerSize)) >> 4
+        let fields = Int(block.littleEndian(at: 0, count: headerSize)) >> 4
         let count = fields & ((1 << fieldBits) - 1)
         let codedSize = fields >> fieldBits
         let streamCount = sizeFormat == 0 ? 1 : 4
@@ -127,7 +127,7 @@ struct ZstdBlockDecoder {
             return
         }
         guard streams.count >= 6 else { throw ZstdError.damaged(.literals) }
-        let sizes = (0..<3).map { Int(zstdLittleEndian(streams, at: $0 * 2, count: 2)) }
+        let sizes = (0..<3).map { Int(streams.littleEndian(at: $0 * 2, count: 2)) }
         let firstThree = sizes.reduce(0, +)
         guard firstThree + 6 < streams.count else { throw ZstdError.damaged(.literals) }
         let segment = (output.count + 3) / 4
