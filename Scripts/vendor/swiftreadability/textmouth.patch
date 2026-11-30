@@ -170,7 +170,30 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -945,7 +960,7 @@
+@@ -928,7 +943,21 @@
+                                             length: inout Int,
+                                             lastWasWhitespace: inout Bool) {
+         for scalar in text.unicodeScalars {
+-            if scalar.properties.isWhitespace {
++            // TextMouth (FU23): most characters are answered here, without
++            // the Unicode tables, which took most of this count's time.
++            // Unicode's White_Space holds six ASCII characters (the tab, the
++            // four line controls after it, and the space), and none past
++            // U+3000, the ideographic space, so Chinese, Japanese, and
++            // Korean text is answered here too.
++            let isWhitespace: Bool
++            if scalar.isASCII {
++                isWhitespace = scalar == " " || ("\t"..."\r").contains(scalar)
++            } else if scalar.value > 0x3000 {
++                isWhitespace = false
++            } else {
++                isWhitespace = scalar.properties.isWhitespace
++            }
++            if isWhitespace {
+                 lastWasWhitespace = true
+                 continue
+             }
+@@ -945,7 +974,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -179,7 +202,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1084,7 @@
+@@ -1069,7 +1098,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -188,7 +211,7 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1747,8 +1762,15 @@
+@@ -1747,8 +1776,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -205,7 +228,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1836,22 @@
+@@ -1814,10 +1850,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -232,7 +255,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1876,10 @@
+@@ -1842,8 +1890,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -244,7 +267,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1926,8 @@
+@@ -1890,7 +1940,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -254,7 +277,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1937,7 @@
+@@ -1900,7 +1951,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -263,7 +286,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2105,10 @@
+@@ -2068,17 +2119,10 @@
          return nextNode
      }
  
@@ -284,7 +307,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2129,15 @@
+@@ -2099,15 +2143,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {
@@ -358,3 +381,34 @@
  
      var debugEnabled: Bool { options.debug }
      var nbTopCandidates: Int { options.nbTopCandidates }
+--- a/RegExUtil.swift
++++ b/RegExUtil.swift
+@@ -74,8 +74,14 @@
+         hasContent = re(hasContentPattern, options: [])
+     }
+ 
++    // TextMouth (FU23): Foundation's regular expressions leave temporary
++    // objects (a match, a bridged copy of the text) for the thread's
++    // autorelease pool, which may not empty until the whole extraction is
++    // over; a pool of their own frees them at once (here and in `normalize`).
+     private func matches(_ regex: NSRegularExpression, in string: String) -> Bool {
+-        return regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
++        autoreleasepool {
++            regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
++        }
+     }
+ 
+     func isPositive(_ s: String) -> Bool { matches(positive, in: s) }
+@@ -86,8 +92,10 @@
+     func hasContent(_ s: String) -> Bool { matches(hasContent, in: s) }
+     func isWhitespace(_ s: String) -> Bool { matches(whitespace, in: s) }
+     func normalize(_ text: String) -> String {
+-        let range = NSRange(location: 0, length: text.utf16.count)
+-        return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
++        autoreleasepool {
++            let range = NSRange(location: 0, length: text.utf16.count)
++            return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
++        }
+     }
+     func isVideo(_ s: String) -> Bool { matches(videos, in: s) }
+ 

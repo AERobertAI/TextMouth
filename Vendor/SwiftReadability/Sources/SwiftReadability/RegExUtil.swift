@@ -74,8 +74,14 @@ final class RegExUtil {
         hasContent = re(hasContentPattern, options: [])
     }
 
+    // TextMouth (FU23): Foundation's regular expressions leave temporary
+    // objects (a match, a bridged copy of the text) for the thread's
+    // autorelease pool, which may not empty until the whole extraction is
+    // over; a pool of their own frees them at once (here and in `normalize`).
     private func matches(_ regex: NSRegularExpression, in string: String) -> Bool {
-        return regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
+        autoreleasepool {
+            regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
+        }
     }
 
     func isPositive(_ s: String) -> Bool { matches(positive, in: s) }
@@ -86,8 +92,10 @@ final class RegExUtil {
     func hasContent(_ s: String) -> Bool { matches(hasContent, in: s) }
     func isWhitespace(_ s: String) -> Bool { matches(whitespace, in: s) }
     func normalize(_ text: String) -> String {
-        let range = NSRange(location: 0, length: text.utf16.count)
-        return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
+        autoreleasepool {
+            let range = NSRange(location: 0, length: text.utf16.count)
+            return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
+        }
     }
     func isVideo(_ s: String) -> Bool { matches(videos, in: s) }
 

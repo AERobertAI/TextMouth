@@ -943,7 +943,21 @@ final class ArticleGrabber: ProcessorBase {
                                             length: inout Int,
                                             lastWasWhitespace: inout Bool) {
         for scalar in text.unicodeScalars {
-            if scalar.properties.isWhitespace {
+            // TextMouth (FU23): most characters are answered here, without
+            // the Unicode tables, which took most of this count's time.
+            // Unicode's White_Space holds six ASCII characters (the tab, the
+            // four line controls after it, and the space), and none past
+            // U+3000, the ideographic space, so Chinese, Japanese, and
+            // Korean text is answered here too.
+            let isWhitespace: Bool
+            if scalar.isASCII {
+                isWhitespace = scalar == " " || ("\t"..."\r").contains(scalar)
+            } else if scalar.value > 0x3000 {
+                isWhitespace = false
+            } else {
+                isWhitespace = scalar.properties.isWhitespace
+            }
+            if isWhitespace {
                 lastWasWhitespace = true
                 continue
             }
