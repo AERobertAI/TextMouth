@@ -810,12 +810,32 @@ struct ClientPopUp {
             object: nil
         )
         defer { NotificationCenter.default.removeObserver(session) }
-        control.perform(kAXPressAction)
+        // Brought into view first, as VoiceOver brings the control it moves
+        // to: a scroll view scrolls to it.
+        control.perform("AXScrollToVisible")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let pressed = control.perform(kAXPressAction)
         let deadline = Date().addingTimeInterval(5)
         while !session.isDone, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
+        if !session.isDone {
+            // Say in the run's log which pop-up opened no menu, and where it
+            // lay in its window, for whoever reads the failure.
+            print(
+                "CLIENT_MENU_UNOPENED: '\(label)' enabled \(isEnabled), pressed \(pressed), "
+                    + "at \(frame) in a window at \(windowFrame)"
+            )
+        }
         return session.isDone ? result : nil
+    }
+
+    /// Where the pop-up's window lies on the screen, as the server gives it;
+    /// empty when it gives none.
+    private var windowFrame: CGRect {
+        guard let window = control.attribute(kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID() else { return .zero }
+        // The type was checked above, so the cast cannot fail.
+        return ClientControl(element: unsafeDowncast(window, to: AXUIElement.self)).frame
     }
 }
 
@@ -964,6 +984,10 @@ enum AccessibilityClientRead {
     /// and not the view's.
     static let titleBarSubroles: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"]
 
+    /// The subroles of the parts of a control, which VoiceOver does not land
+    /// on as controls of their own: a stepper's arrows and a slider's pages.
+    static let partSubroles: Set<String> = ["AXIncrementArrow", "AXDecrementArrow", "AXIncrementPage", "AXDecrementPage"]
+
     /// The most elements one read visits, and how deep it goes, so a runaway
     /// tree cannot hold a test.
     static let elementLimit = 20_000
@@ -1015,12 +1039,15 @@ extension XCTestCase {
 
     /// The controls VoiceOver lands on and names in `view`'s window
     /// (`AccessibilityClientRead.controlRoles`), in the order the server
-    /// gives them, the window's own title-bar buttons left out.
+    /// gives them, the window's own title-bar buttons and the parts of
+    /// controls left out.
     @MainActor
     func clientControls(in view: NSView) -> [ClientControl] {
         clientElements(in: view).filter { control in
-            AccessibilityClientRead.controlRoles.contains(control.role)
-                && !AccessibilityClientRead.titleBarSubroles.contains(control.subrole)
+            let subrole = control.subrole
+            return AccessibilityClientRead.controlRoles.contains(control.role)
+                && !AccessibilityClientRead.titleBarSubroles.contains(subrole)
+                && !AccessibilityClientRead.partSubroles.contains(subrole)
         }
     }
 
