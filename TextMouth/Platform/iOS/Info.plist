@@ -544,6 +544,24 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>zst</string>
+				<string>tzst</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Zstandard Compressed File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.zstd-archive</string>
+				<string>com.textmouth.tar-zstd-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>pptx</string>
 				<string>ppsx</string>
 				<string>potx</string>
@@ -1458,6 +1476,46 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>txz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Zstandard Compressed File</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.zstd-archive</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zst</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/zstd</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Zstandard Compressed Tar Archive</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.tar-zstd-archive</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tzst</string>
 				</array>
 			</dict>
 		</dict>

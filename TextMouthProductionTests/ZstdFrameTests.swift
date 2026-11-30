@@ -454,6 +454,108 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertEqual(ZstdDecoder(windowLimit: -5).windowLimit, 0)
     }
 
+    func testAStreamOfKnownSizeNeedsNoLargerWindowAndMayNotPassIt() throws {
+        // A 7z coder declares the size its stream decodes to (FMT62). Two
+        // frames whose windows, 2 GB and 512 MB, are over the iPhone's cap
+        // and declare no content size.
+        let first = Array("The first frame's bytes.".utf8)
+        let second = Array(" Then the second's.".utf8)
+        var stream = Bytes.frameHeader(windowLog: 31)
+        stream += Bytes.block(type: 0, last: true, first)
+        stream += Bytes.frameHeader(windowLog: 29)
+        stream += Bytes.block(type: 0, last: true, second)
+        let size = first.count + second.count
+
+        /// Decodes `stream` whole through a decoder of `decodedSize`.
+        func decoded(knowing decodedSize: Int?) throws -> (bytes: [UInt8], window: Int) {
+            var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: decodedSize)
+            decoder.feed(stream)
+            var bytes: [UInt8] = []
+            while let piece = try decoder.next() { bytes += piece }
+            try decoder.finish()
+            return (bytes, decoder.windowBytes)
+        }
+        // Knowing the size, no window larger than it is needed, and the
+        // buffer holds the size and a block at most.
+        let known = try decoded(knowing: size)
+        XCTAssertEqual(known.bytes, first + second)
+        XCTAssertLessThanOrEqual(known.window, size + ZstdDecoder.maxBlockSize)
+        // Unknown, the first window is over the cap.
+        Bytes.assertThrows(.tooLarge(.window), try decoded(knowing: nil), "no size known")
+        // A stream that decodes past the size it is known by is damaged: the
+        // second frame's block, here, before any of it is given.
+        var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: size - 1)
+        decoder.feed(stream)
+        XCTAssertEqual(try decoder.next(), first)
+        Bytes.assertThrows(.damaged(.contentSize), try decoder.next(), "one byte past the size")
+        // A size below 0 is no bytes at all.
+        XCTAssertEqual(ZstdDecoder(windowLimit: 1 << 20, decodedSize: -1).decodedSize, 0)
+    }
+
+    func testAStreamOfKnownSizeEndsWithTheFrameOfItsLastByte() throws {
+        // An encrypted 7z folder's AES stage hands on the zeros that pad its
+        // last block (FMT62): after the frame that decodes the known size's
+        // last byte, they are not the stream's, and are never read.
+        let text = Array("Twenty-two bytes of it".utf8)
+        var frame = Bytes.frameHeader(checksum: true)
+        frame += Bytes.block(type: 0, last: false, text)
+        // A last block of no bytes, which the size must not end before.
+        frame += Bytes.block(type: 0, last: true, [])
+        var hash = ZstdXXHash64()
+        text.withUnsafeBytes { hash.update($0) }
+        frame += Bytes.littleEndian(hash.digest(), count: 4)
+
+        /// Decodes `stream` through the pulling form, a piece of `pieceSize`
+        /// at a time, as a stream of `size` bytes; with how many bytes of
+        /// `stream` were asked for.
+        func decoded(_ stream: [UInt8], knowing size: Int?, pieceSize: Int) throws -> (bytes: [UInt8], taken: Int) {
+            var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: size)
+            var bytes: [UInt8] = []
+            var offset = 0
+            while true {
+                let piece = try decoder.read {
+                    let end = min(offset + pieceSize, stream.count)
+                    defer { offset = end }
+                    return Array(stream[offset..<end])
+                }
+                if piece.isEmpty {
+                    XCTAssertEqual(decoder.hasReachedKnownEnd, size != nil)
+                    return (bytes, offset)
+                }
+                bytes += piece
+            }
+        }
+        for padding in [1, 3, 4, 15] {
+            var padded = frame
+            padded += [UInt8](repeating: 0, count: padding)
+            let whole = try decoded(padded, knowing: text.count, pieceSize: padded.count)
+            XCTAssertEqual(whole.bytes, text, "\(padding) bytes of padding")
+            // Of a long tail, nothing past the frame's end is asked for.
+            var long = frame
+            long += [UInt8](repeating: 0, count: 4_096)
+            let pieces = try decoded(long, knowing: text.count, pieceSize: 7)
+            XCTAssertEqual(pieces.bytes, text)
+            XCTAssertLessThan(pieces.taken, frame.count + 7)
+            // With no size known, the same bytes are a tail, refused.
+            XCTAssertThrowsError(try decoded(padded, knowing: nil, pieceSize: padded.count), "\(padding) bytes, no size known")
+        }
+        // The frame's end is still read, and checked: a wrong checksum, and
+        // a stream cut before it, are refused though every byte is decoded.
+        var wrong = frame
+        wrong[wrong.count - 1] ^= 0x01
+        wrong += [0, 0, 0, 0, 0]
+        Bytes.assertThrows(.checksumMismatch, try decoded(wrong, knowing: text.count, pieceSize: 7), "a wrong checksum")
+        Bytes.assertThrows(.truncated, try decoded(Array(frame.dropLast(2)), knowing: text.count, pieceSize: 7), "cut in the checksum")
+        // A stream that ends before its known size has not reached its end.
+        var short = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit, decodedSize: text.count + 1)
+        short.feed(frame)
+        XCTAssertEqual(try short.next(), text)
+        XCTAssertNil(try short.next())
+        XCTAssertFalse(short.hasReachedKnownEnd)
+        // Nor has a decoder that has read no frame, even of a size of 0.
+        XCTAssertFalse(ZstdDecoder(windowLimit: 1 << 20, decodedSize: 0).hasReachedKnownEnd)
+    }
+
     func testAMatchMayBeginBeforeTheBufferWrapsAndGoOnAfter() throws {
         // A 1 KB window, whose buffer is 2,048 bytes: after 1,100 bytes the
         // next block starts again at the buffer's first byte, and the stretch

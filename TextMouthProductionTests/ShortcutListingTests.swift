@@ -185,6 +185,8 @@ final class ShortcutListingTests: XCTestCase {
         XCTAssertEqual(listings[.openBook], "default: command+o")
         XCTAssertEqual(listings[.editorPlayPause], "default: space, k")
         XCTAssertEqual(listings[.recordingStop], "default: command+.")
+        XCTAssertEqual(listings[.recordingAddMarker], "default: command+k")
+        XCTAssertEqual(listings[.editorAddMarker], "default: m", "the audio editor's Add Marker keeps its own key")
         XCTAssertEqual(listings[.releaseMediaControls], ["shift+r"])
         XCTAssertEqual(listings[.showBookmarkList], ["shift+command+b"])
         XCTAssertEqual(ShortcutEdits().listings(defaults: ShortcutAction.defaultBindings)[.newFromText], "default in Library windows: shift+command+t")

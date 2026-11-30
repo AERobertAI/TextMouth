@@ -226,21 +226,22 @@ enum BrailleBookReader {
     /// `structure`, are pages an embosser counts, so that they become the
     /// book's pages (PG12, the review of October 24): a PEF's page elements,
     /// a BRF's form feeds between its braille text, or, in a BRF with none
-    /// (a form feed only at its start or end is none), braille page numbers
-    /// ending more than half of the pages it was cut into.
+    /// (a form feed only at its start or end is none), braille page numbers,
+    /// written or implied (`BraillePageNumbers.hasBraillePageNumber`), on
+    /// more than half of the pages it was cut into.
     ///
     /// A BRF with no form feed is cut every 25 rows only so that its layout
     /// can be read (`BrailleFileReader.linesPerUnmarkedPage`). Laid out at
     /// another length, or not in pages at all, those pieces are no pages,
     /// and naming them would invent pages: a file of 27 lines a page would
     /// read "Page 3" where its third page has not begun. Its numbers tell:
-    /// when the cut matches its layout, nearly every piece ends in its
+    /// when the cut matches its layout, nearly every piece holds its
     /// braille page number, and when it does not, few or none do. A BRL has
     /// no pages.
     static func marksItsPages(_ file: BrailleFilePages, _ structure: BrailleStructure) -> Bool {
         guard file.kind != .brl else { return false }
         if file.marksItsPages { return true }
-        let numbered = structure.pages.filter { $0.braillePageNumber != nil }.count
+        let numbered = structure.pages.filter(\.hasBraillePageNumber).count
         return numbered * 2 > structure.pages.count
     }
 

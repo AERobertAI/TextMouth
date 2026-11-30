@@ -57,7 +57,7 @@ enum TarSamples {
     static func decoded(_ bytes: [UInt8], limits: ArchiveReaderLimits = .standard) throws -> (bytes: [UInt8], pieces: [Int]) {
         let start = Array(bytes.prefix(StreamCompression.signatureLength))
         guard let compression = StreamCompression(start: start) else { throw TestError.assertionFailed("no compression's start") }
-        let stream = try compression.decoder(of: ArchiveMemoryVolume(data: bytes), limits: limits)
+        let stream = compression.decoder(of: ArchiveMemoryVolume(data: bytes), limits: limits)
         var decoded: [UInt8] = []
         var pieces: [Int] = []
         while true {
@@ -133,5 +133,30 @@ extension XCTestCase {
         XCTAssertThrowsError(try work(), file: file, line: line) { error in
             XCTAssertEqual(error as? TarError, expected, "\(error)", file: file, line: line)
         }
+    }
+}
+
+// MARK: - Importing an Archive of Books
+
+extension XCTestCase {
+    /// Imports `collection`, made from `url`, as the library does, and gives
+    /// the batch it brought, each book removed when the test ends; nil, and a
+    /// failure, when it was one book. A batch with a failure fails the test.
+    /// The tar, 7z, and Zstandard imports' tests share it.
+    func importedBatch(
+        _ collection: CollectionArchive, chosen url: URL, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> ZipImportResult? {
+        let imported = try FileImportService.importCollection(
+            collection, chosen: url, toFolder: "", observers: CollectionImportObservers(),
+            existingBooks: { ([], []) }, isCancelled: { false })
+        guard case .batch(let result) = imported else {
+            XCTFail("one book, not a batch", file: file, line: line)
+            return nil
+        }
+        for book in result.books {
+            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertTrue(result.failures.isEmpty, "\(result.failures)", file: file, line: line)
+        return result
     }
 }

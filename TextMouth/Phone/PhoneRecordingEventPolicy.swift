@@ -61,6 +61,11 @@ enum PhoneRecordingResponse: Equatable, Sendable {
 /// idempotent, since one disconnect gives an interruption, a route change,
 /// and the audio engine's own notice, in an order nothing states: whichever
 /// comes first pauses the take, and the others find it paused.
+///
+/// Whether a paused take's reason is then said, at an interruption's end or
+/// as the listener comes back to TextMouth (answer 20), is the shared
+/// model's rule (`RecordingWindowModel.saysWhyPaused`), since the shared
+/// model may name no type of this folder (`IOSBranchTests`).
 enum PhoneRecordingEventPolicy {
     /// What happens on `event`.
     ///

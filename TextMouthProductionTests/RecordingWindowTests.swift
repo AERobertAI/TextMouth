@@ -109,6 +109,7 @@ final class RecordingWindowTests: XCTestCase {
                 RecordingWording.pauseHint(key: keys.keyEquivalent(for: .recordingPauseOrResume)),
                 RecordingWording.resumeHint(key: keys.keyEquivalent(for: .recordingPauseOrResume)),
                 RecordingWording.stopHint(key: keys.keyEquivalent(for: .recordingStop)),
+                RecordingWording.addMarkerHint(key: keys.keyEquivalent(for: .recordingAddMarker)),
             ]
         }
         XCTAssertEqual(hints(), [
@@ -116,6 +117,7 @@ final class RecordingWindowTests: XCTestCase {
             "Pauses the recording; Resume continues the same recording. Shortcut: Command + P.",
             "Continues the paused recording. Shortcut: Command + P.",
             "Stops recording and saves it in your library as an audiobook. Shortcut: Command + Period.",
+            "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.",
         ])
 
         // Record given Option-Command-R, and Command-P given to Skip
@@ -131,7 +133,15 @@ final class RecordingWindowTests: XCTestCase {
             "Pauses the recording; Resume continues the same recording.",
             "Continues the paused recording.",
             "Stops recording and saves it in your library as an audiobook. Shortcut: Command + Period.",
+            "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.",
         ])
+
+        // Add Marker given Shift-Command-K names that key; with no key, as when another action took its key, its hint
+        // is the iPhone's, which names none.
+        edits.setKeys([KeyBinding(key: "k", command: true, shift: true)], for: .recordingAddMarker)
+        KeyboardShortcutManager.editsPreference.write(edits, to: store)
+        XCTAssertEqual(hints().last, "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Shift + Command + K.")
+        XCTAssertEqual(RecordingWording.addMarkerHint(key: nil), RecordingWording.addMarkerHint)
     }
 
     // MARK: - Choosing a Microphone
@@ -567,6 +577,26 @@ final class RecordingWindowTests: XCTestCase {
         }
     }
 
+    /// The Mac's window offers Add Marker (FR60) after Stop: VoiceOver finds
+    /// it by its label, the iPhone's, with a hint that says what a marker
+    /// becomes and names its key in force.
+    func testTheWindowOffersAddMarkerWithItsKey() throws {
+        let harness = try RecordingWindowHarness(test: self)
+        try skipUnlessHostedWindowsExposeAccessibility()
+
+        try withHostedView(RecordingWindowView(model: harness.model), size: NSSize(width: 520, height: 640), until: {
+            self.accessibleControls(in: $0).contains { $0.label == RecordingWording.addMarkerTitle }
+        }) { hosting in
+            let labels = accessibleControls(in: hosting).map(\.label)
+            let marker = try XCTUnwrap(accessibleControls(in: hosting).first { $0.label == "Add Marker" }, "\(labels)")
+            XCTAssertEqual(marker.hint, "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.")
+            // After Stop, as on the iPhone's screen.
+            let stop = try XCTUnwrap(labels.firstIndex(of: RecordingWording.stopTitle), "\(labels)")
+            let add = try XCTUnwrap(labels.firstIndex(of: RecordingWording.addMarkerTitle), "\(labels)")
+            XCTAssertLessThan(stop, add, "\(labels)")
+        }
+    }
+
     /// VoiceOver starts on the Microphone pop-up: the window makes exactly
     /// one focus request, and, where SwiftUI exposes its elements, the one
     /// element carrying the identifier that request looks for is the
@@ -595,6 +625,7 @@ final class RecordingWindowTests: XCTestCase {
             (.recordingRecord, KeyBinding(key: "r", command: true)),
             (.recordingPauseOrResume, KeyBinding(key: "p", command: true)),
             (.recordingStop, KeyBinding(key: ".", command: true)),
+            (.recordingAddMarker, KeyBinding(key: "k", command: true)),
             (.newRecording, KeyBinding(key: "n", command: true, option: true)),
         ]
         for (action, binding) in shortcuts {
@@ -616,6 +647,8 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(answering("r", .command).map(\.title), [])
         XCTAssertEqual(answering("p", .command).map(\.title), [])
         XCTAssertEqual(answering(".", .command).map(\.title), [])
+        // Add Marker's Command-K (FR60) is its button's alone too.
+        XCTAssertEqual(answering("k", .command).map(\.title), [])
         let newRecording = ShortcutAction.newRecording.title
         XCTAssertEqual(newRecording, "New Recording…")
         XCTAssertEqual(answering("n", [.option, .command]).map(\.title), [newRecording])

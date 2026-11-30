@@ -44,11 +44,11 @@ struct ZstdFrameHeader: Equatable {
             let base = UInt64(1) << (10 + UInt64(windowDescriptor >> 3))
             windowSize = base + base / 8 * UInt64(windowDescriptor & 7)
         }
-        let dictionaryID = UInt32(truncatingIfNeeded: zstdLittleEndian(bytes, at: position, count: dictionaryIDSize))
+        let dictionaryID = UInt32(truncatingIfNeeded: bytes.littleEndian(at: position, count: dictionaryIDSize))
         position += dictionaryIDSize
         var contentSize: UInt64?
         if contentSizeSize > 0 {
-            contentSize = zstdLittleEndian(bytes, at: position, count: contentSizeSize) + (contentSizeSize == 2 ? 256 : 0)
+            contentSize = bytes.littleEndian(at: position, count: contentSizeSize) + (contentSizeSize == 2 ? 256 : 0)
         }
         if singleSegment { windowSize = contentSize ?? 0 }
         return ZstdFrameHeader(

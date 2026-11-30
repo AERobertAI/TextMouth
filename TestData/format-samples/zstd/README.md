@@ -1,6 +1,6 @@
 # Zstandard samples
 
-Frames for the tests of TextMouth's own Zstandard decoder (`TextMouth/Parsers/Zstandard`, phase 1 of Zstandard support).
+Frames for the tests of TextMouth's own Zstandard decoder (`TextMouth/Parsers/Zstandard`).
 TextMouth never runs zstd: each file is copied unchanged from zstd's own tests, or written by `Scripts/make-zstd-samples.py` with Python 3.14's standard library (`compression.zstd`, zstd 1.5.7).
 `ZstdSampleTests` decodes every sample, in pieces of 1 byte to the whole file, and checks the size and SHA-256 that `streams.tsv` records, or the refusal it names; `ZstdFrameTests` cuts some of them at every block's boundary; `ZstdHostileBytesTests` changes their bytes, on GitHub only.
 Each file's size and SHA-256 are in `../samples.tsv`.

@@ -1572,3 +1572,397 @@ extension BrailleTitlePageImportTests {
         XCTAssertEqual(LibraryViewModel.refreshedValues(of: placeholder, from: named), [.author: "Yann Martel"])
     }
 }
+
+// MARK: - Page numbers where the rules put them (B25)
+
+/// The two layouts of a braille book's page numbers, each read where its
+/// rule puts it (research/BRAILLE-PAGE-NUMBERS-2026-11-30.md). The rules:
+/// - "BF 2016": BANA, Braille Formats: Principles of Print-to-Braille
+///   Transcription, 2016; "BF 2011", its 2011 edition;
+/// - "EBAE": BANA, English Braille American Edition, Rule III (Format);
+/// - "NLS manual": Library of Congress, Instruction Manual for Braille
+///   Transcribing, fifth edition, 2009.
+///
+/// Every fixture is text written here.
+extension BraillePageAnalyzerTests {
+    // MARK: Fixtures
+
+    /// A page of a book that shows no print pages: line 1 ends in `number`
+    /// (nothing for nil) after `text`, and a second row of text follows.
+    private func literaryPage(_ number: String?, _ text: String = "A ROW OF TEXT") -> [String] {
+        [number.map { rightAligned($0, text: text) } ?? row(0, text), row(0, "AND ANOTHER ROW")]
+    }
+
+    /// A page of a book that shows print pages: line 1 ends in the print
+    /// page number `print`, and the last line in the braille page number
+    /// `braille`; either may be left off (nil).
+    private func formatsPage(print: String?, braille: String?, _ text: String = "A ROW OF TEXT") -> [String] {
+        var rows = [print.map { rightAligned($0, text: text) } ?? row(0, text), row(0, "AND ANOTHER ROW")]
+        if let braille { rows.append(rightAligned(braille)) }
+        return rows
+    }
+
+    /// The structure of a formatted book of `pages`.
+    private func bookStructure(_ pages: [[String]]) -> BrailleStructure {
+        BraillePageAnalyzer.structure(of: pages, formatted: true)
+    }
+
+    /// A book of the volumes `volumes`, each a list of pages, as a BARD
+    /// package reads its volume files into one book.
+    private func volumesBook(_ volumes: [[[String]]]) throws -> BrailleFilePages {
+        var book = BrailleFilePages(kind: .brf)
+        for (index, pages) in volumes.enumerated() {
+            try book.append(volume: BrailleFilePages(kind: .brf, pages: pages), number: index + 1)
+        }
+        return book
+    }
+
+    /// Each of `ascii` as cells, nil kept.
+    private func cellsOrNil(_ ascii: [String?]) -> [String?] { ascii.map { $0.map(cells) } }
+
+    // MARK: A book that shows no print pages
+
+    /// NLS manual 17.7a: "consecutive page numbers are placed so that they
+    /// end at the right margin of line 1 on every page". Such a book shows
+    /// no print page (17.7), so the number is the braille page's, and none
+    /// of it is left in the text.
+    func testANumberThatEndsLineOneOfEveryPageIsTheBraillePageNumber() {
+        let structure = bookStructure(["#A", "#B", "#C", "#D"].map { literaryPage($0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil(["#A", "#B", "#C", "#D"]))
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), [nil, nil, nil, nil])
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells("#")) })
+        XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label), ["1", "2", "3", "4"])
+    }
+
+    /// NLS manual 19.2a: preliminary pages are numbered at the end of line
+    /// 1, "each number preceded by the letter p"; 19.3a: Arabic numbering
+    /// starts on the first page of text, at the end of line 1.
+    func testPreliminaryPagesNumberedWithPOnLineOneAreBraillePages() {
+        let structure = bookStructure(["P#A", "P#B", "P#C", "#A", "#B", "#C"].map { literaryPage($0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["p1", "p2", "p3", "1", "2", "3"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), [String?](repeating: nil, count: 6))
+    }
+
+    /// NLS manual 17.1d: the running head stands on line 1 of every page,
+    /// with the page number after it. The head leaves the text, and the
+    /// number is still the braille page's.
+    func testARunningHeadBeforeTheLineOneNumberIsDroppedAndTheNumberKept() {
+        let pages = ["#A", "#B", "#C", "#D"].map { [rightAligned($0, text: "      ,! ,SALT ,L$G]"), row(0, "A ROW OF TEXT")] }
+        let structure = bookStructure(pages)
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(",SALT")) })
+    }
+
+    /// EBAE Rule III §16: a volume's title page is "counted as Roman numeral
+    /// i but should not carry a braille number", the pages after it before
+    /// the text are numbered "in uncapitalized Roman numerals", the text
+    /// begins at Arabic 1, and its pages are numbered "consecutively
+    /// throughout all volumes". BF 2016 §1.15.1f and Appendix E §E.3.4: a
+    /// two-sided book may leave the even number off; §E.3.5: every page,
+    /// blank ones too, has "an actual or implied" number.
+    func testATwoSidedBookOfTwoVolumesNumbersEveryPageAndRunsOn() throws {
+        let first: [[String]] = [
+            [centered(",! ,SALT ,L$G]")],              // the title page: counted i, not numbered
+            literaryPage(nil),                          // ii, the number left off
+            literaryPage(";III", ",3T5TS"),             // iii
+            literaryPage(nil),                          // iv
+            literaryPage("#A"), literaryPage(nil), literaryPage("#C"), literaryPage(nil), literaryPage("#E"),
+        ]
+        let second: [[String]] = [
+            [centered(",! ,SALT ,L$G]")],              // i
+            literaryPage(nil),                          // ii
+            [rightAligned(";III"), row(0, "A ROW OF TEXT")], // iii, the number alone on its row
+            [""],                                       // iv, blank: counted, and no page of the reader
+            literaryPage(nil),                          // 7: its number is missing, a slip
+            literaryPage(nil),                          // 8
+            literaryPage("#I"),                         // 9
+            literaryPage(nil),                          // 10
+        ]
+        let structure = BraillePageAnalyzer.structure(of: try volumesBook([first, second]))
+        // Page 6, the blank other side of 5 that ends the first volume, is
+        // not in its file; the second volume's text begins at 7.
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel),
+                       ["i", "ii", "iii", "iv", "1", "2", "3", "4", "5", "i", "ii", "iii", "iv", "7", "8", "9", "10"])
+        // Only the numbers the pages write are kept as written.
+        XCTAssertEqual(structure.pages.filter { $0.braillePageNumber != nil }.map(\.braillePageLabel),
+                       ["iii", "1", "3", "5", "iii", "9"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), [String?](repeating: nil, count: 17))
+        // The Roman numerals are out of the text.
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(";III")) })
+        // The reader's pages: the blank page is none, and no label is a count.
+        XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label),
+                       ["i", "ii", "iii", "iv", "1", "2", "3", "4", "5", "i", "ii", "iii", "7", "8", "9", "10"])
+    }
+
+    // MARK: A book that shows print pages
+
+    /// BF 2016 §1.11.1: "The print page number is located at the end of
+    /// line 1"; §1.11.7: a print page that goes on carries its number again
+    /// with an unspaced a, then b, before it; §1.15.1a: the braille page
+    /// number stands "at the right margin on the last line". The page is
+    /// named by its braille page number, and the print page is kept.
+    func testPrintPagesOnLineOneAndBraillePagesOnTheLastLineAreBothKept() {
+        let prints = ["#E", "A#E", "B#E", "#F", "A#F"]
+        let brailles = ["#A", "#B", "#C", "#D", "#E"]
+        let structure = bookStructure(zip(prints, brailles).map { formatsPage(print: $0, braille: $1) })
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil(brailles))
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(prints))
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4", "5"])
+        XCTAssertEqual(structure.pages.map(\.impliedBraillePageLabel), [nil, nil, nil, nil, nil])
+    }
+
+    /// Line-1 numbers that count the pages are still print page numbers
+    /// when the last lines hold numbers too (BF 2016 §1.15.1a): here each
+    /// print page fills one braille page.
+    func testLineOneNumbersThatCountThePagesArePrintPagesWhenTheLastLinesAreNumbered() {
+        let structure = bookStructure((0..<4).map { index in
+            formatsPage(print: ["#AJ", "#AA", "#AB", "#AC"][index], braille: ["#A", "#B", "#C", "#D"][index])
+        })
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(["#AJ", "#AA", "#AB", "#AC"]))
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+    }
+
+    /// Print page numbers with continuation letters (BF 2016 §1.11.7) do
+    /// not count braille pages, so with no braille page number anywhere they
+    /// stay print page numbers, and the pages are named by their places.
+    func testLineOneNumbersWithContinuationLettersAreNeverBraillePageNumbers() {
+        let prints = ["#E", "A#E", "B#E", "#F", "A#F", "B#F"]
+        let structure = bookStructure(prints.map { formatsPage(print: $0, braille: nil) })
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(prints))
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), [String?](repeating: nil, count: 6))
+        XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label), ["1", "2", "3", "4", "5", "6"])
+    }
+
+    /// BF 2016 §1.15.1b: transcriber-generated pages are t1, t2, with no
+    /// print page number (§2.2.1a); §1.15.1c: front matter pages are p1, p2,
+    /// and carry their print page number, Roman or Arabic (§2.7.1c);
+    /// §1.15.1d: the text begins with braille page 1.
+    func testTranscribersAndFrontMatterPagesKeepTheirTAndPNumbers() {
+        let structure = bookStructure([
+            formatsPage(print: nil, braille: "T#A"), formatsPage(print: nil, braille: "T#B"),
+            formatsPage(print: ";III", braille: "P#A"), formatsPage(print: ";IV", braille: "P#B"),
+            formatsPage(print: "#A", braille: "#A"), formatsPage(print: "A#A", braille: "#B"),
+        ])
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["t1", "t2", "p1", "p2", "1", "2"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil([nil, nil, ";III", ";IV", "#A", "A#A"]))
+        // The Roman print page numbers are out of the text (§2.7.1c).
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(";I")) })
+    }
+
+    /// BF 2016 §1.15.1f: "Some agencies suppress the even braille page
+    /// number in interpoint braille"; Appendix E §E.3.3: the print page
+    /// number stays on all pages; §E.3.5: the page without a number has an
+    /// implied one.
+    func testEvenBraillePageNumbersLeftOffTheLastLineAreImplied() {
+        let prints = ["#E", "A#E", "B#E", "#F", "A#F", "B#F"]
+        let brailles: [String?] = ["#A", nil, "#C", nil, "#E", nil]
+        let structure = bookStructure(zip(prints, brailles).map { formatsPage(print: $0, braille: $1) })
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil(brailles))
+        XCTAssertEqual(structure.pages.map(\.impliedBraillePageLabel), [nil, "2", nil, "4", nil, "6"])
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4", "5", "6"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(prints))
+    }
+
+    /// BF 2016 §1.15.1d and §2.12.1b: the text of each volume begins with
+    /// braille page 1, and the title page of each volume is t1 (§2.2.1b; the
+    /// title page of Sample 2-9, any volume's, ends with t1), so a book of
+    /// several volumes in this layout numbers each volume from the start.
+    func testEachVolumeOfABookThatShowsPrintPagesBeginsAgainAtOne() throws {
+        let first = [formatsPage(print: nil, braille: "T#A"), formatsPage(print: "#A", braille: "#A"), formatsPage(print: "A#A", braille: "#B")]
+        let second = [formatsPage(print: nil, braille: "T#A"), formatsPage(print: "#B", braille: "#A"), formatsPage(print: "A#B", braille: "#B")]
+        let structure = BraillePageAnalyzer.structure(of: try volumesBook([first, second]))
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["t1", "1", "2", "t1", "1", "2"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil([nil, "#A", "A#A", nil, "#B", "A#B"]))
+    }
+
+    // MARK: Numbers that are not guessed
+
+    /// BF 2016 §1.15.2: a braille page number may be repeated or left out,
+    /// which a transcriber's note explains. Between two numbers that do not
+    /// agree with the pages between them, no number is made up.
+    func testAPageBetweenNumbersThatDoNotAgreeGetsNoNumber() {
+        let brailles: [String?] = ["#A", nil, "#C", nil, "#F", nil, "#H"]
+        let structure = bookStructure(brailles.map { formatsPage(print: nil, braille: $0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", nil, "6", "7", "8"])
+    }
+
+    /// Pages before a book's first number are counted back only to a start
+    /// a rule gives, which is 1 (EBAE Rule III §16; BF 2016 §1.15.1d): two
+    /// pages before page 3 are 1 and 2, and two pages before page 7 are
+    /// not numbered at all.
+    func testPagesBeforeTheFirstNumberAreCountedBackOnlyToOne() {
+        let toOne = bookStructure([nil, nil, "#C", "#D"].map { formatsPage(print: nil, braille: $0) })
+        XCTAssertEqual(toOne.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+        let toFive = bookStructure([nil, nil, "#G", "#H"].map { formatsPage(print: nil, braille: $0) })
+        XCTAssertEqual(toFive.pages.map(\.braillePageLabel), [nil, nil, "7", "8"])
+    }
+
+    /// A page after a numbered page is its leaf's other side only in a book
+    /// that has shown it leaves numbers off (BF 2016 §1.15.1f): where every
+    /// page is numbered, a page without a number keeps none.
+    func testAPageAfterTheLastNumberIsNotNumberedWhereEveryPageIs() {
+        let structure = bookStructure(["#A", "#B", "#C", nil].map { formatsPage(print: nil, braille: $0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", nil])
+    }
+
+    /// One page whose only number ends its first line says nothing of the
+    /// layout, and reads as it always has: a print page number (BF 2016
+    /// §1.11.1), and no braille page number.
+    func testOneNumberedPageIsReadAsBefore() {
+        let structure = bookStructure([literaryPage("#C")])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(["#C"]))
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), [nil])
+    }
+
+    // MARK: Roman numerals and signs
+
+    /// A front matter page's Roman numeral ends line 1 after a letter sign
+    /// (EBAE Rule III §16, uncapitalized) or capital signs (BF 2016 §2.7.1c
+    /// and Example 1-12). A word of the same letters that is no numeral in
+    /// its canonical form, or one from 400 on, which has a d or an m as
+    /// words do, is text and stays.
+    func testOnlyAFrontMatterNumeralIsTakenFromTheEndOfLineOne() {
+        for (ascii, taken) in [(";XII", true), (",XII", true), (",,XII", true), (";CCCXC", true),
+                               (";IIII", false), (";VX", false), (",,DC", false), (";MIX", false), ("XII", false)] {
+            let structure = bookStructure([formatsPage(print: ascii, braille: "#A"), formatsPage(print: "#B", braille: "#B")])
+            XCTAssertEqual(structure.pages.first?.printPageNumber, taken ? cells(ascii) : nil, ascii)
+            XCTAssertEqual(structure.blocks.contains { $0.text.contains(cells(ascii)) }, !taken, ascii)
+        }
+    }
+
+    /// A Roman numeral reads as itself, lowercase after a letter sign and in
+    /// capitals after a capital sign; a word with no sign, or no numeral in
+    /// its canonical form, has no label.
+    func testARomanNumeralPageNumberReadsAsItself() {
+        for (ascii, label) in [(";I", "i"), (";III", "iii"), (";XXXIV", "xxxiv"), (",IX", "IX"), (",,IX", "IX"), (";MCMXC", "mcmxc")] {
+            XCTAssertEqual(BraillePageNumbers.printLabel(of: cells(ascii)), label, ascii)
+        }
+        for ascii in ["III", ";", ",", ";IIII", ";IC", ";IXA", ",,,IX", ";;III", ";,V"] {
+            XCTAssertNil(BraillePageNumbers.printLabel(of: cells(ascii)), ascii)
+        }
+    }
+
+    /// BF 2011 §1.14.2 and NLS manual 17.7c and 17.7d: the repetition sign
+    /// (dots 5-6) stands unspaced before a repeated braille page number, and
+    /// the omission sign (dot 5) before the number after one left out, each
+    /// before the p of a front matter number (§1.14.2c). The page is named
+    /// by its number.
+    func testARepetitionOrOmissionSignBeforeANumberIsPassedOver() {
+        for (ascii, label) in [(";#AB", "12"), ("\"#AB", "12"), (";P#C", "p3"), ("\"P#C", "p3")] {
+            XCTAssertEqual(BraillePageNumbers.printLabel(of: cells(ascii)), label, ascii)
+        }
+        // A sign with no number after it, or two signs, is no page number.
+        for ascii in [";", "\"", ";\"#A", "\";#A", ";P"] {
+            XCTAssertNil(BraillePageNumbers.printLabel(of: cells(ascii)), ascii)
+        }
+        // The repeated page keeps its number, and the count goes on from it.
+        let structure = bookStructure(["#A", nil, "#C", ";#C", nil, "#E"].map { formatsPage(print: nil, braille: $0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "3", "4", "5"])
+    }
+
+    // MARK: Counting pages
+
+    /// A label counts pages when it is digits, letters and then digits, or
+    /// a Roman numeral in one case; any other names its page and counts
+    /// nothing. A place gives back its label, and none under 1.
+    func testAPageLabelIsAPlaceAmongItsKind() {
+        XCTAssertEqual(BraillePageCount(label: "12"), BraillePageCount(kind: .textPage, value: 12))
+        XCTAssertEqual(BraillePageCount(label: "p3"), BraillePageCount(kind: .arabic(prefix: "p"), value: 3))
+        XCTAssertEqual(BraillePageCount(label: "iv"), BraillePageCount(kind: .roman(capitals: false), value: 4))
+        XCTAssertEqual(BraillePageCount(label: "IV"), BraillePageCount(kind: .roman(capitals: true), value: 4))
+        for label in ["", "p", "12a", "6-12", "Iv", "iiii", "1234567"] {
+            XCTAssertNil(BraillePageCount(label: label), label)
+        }
+        for label in ["12", "p3", "iv", "IV", "xxxiv"] {
+            XCTAssertEqual(BraillePageCount(label: label)?.label, label)
+        }
+        XCTAssertEqual(BraillePageCount(label: "iii")?.advanced(by: 1).label, "iv")
+        XCTAssertEqual(BraillePageCount(label: "t9")?.advanced(by: 1).label, "t10")
+        XCTAssertNil(BraillePageCount(label: "2")?.advanced(by: -2).label)
+        XCTAssertNil(BraillePageCount(kind: .roman(capitals: true), value: 4000).label)
+    }
+
+    /// A run begins at 1 for every kind (EBAE Rule III §16; NLS manual
+    /// 19.2a; BF 2016 §2.2.1b and §1.15.1d), and for text also at the one
+    /// place it goes on from the last text page of the volume before (EBAE
+    /// Rule III §16): the next page, or in a two-sided book the next odd,
+    /// right-hand page (BF 2016 Appendix E §E.3.1, §E.3.5). Never two places.
+    func testARunOfPagesBeginsOnlyWhereARuleSaysSo() {
+        /// Each case: the label, the last text page before, two-sided, and whether a run begins there.
+        let cases: [(label: String, after: Int?, twoSided: Bool, begins: Bool)] = [
+            ("1", nil, false, true), ("i", 40, false, true), ("p1", 40, true, true), ("t1", nil, true, true),
+            // One-sided: the next page, and no other.
+            ("41", 40, false, true), ("42", 40, false, false), ("42", 41, false, true), ("43", 41, false, false),
+            // Two-sided: after an even page the next; after an odd one, past its blank back.
+            ("41", 40, true, true), ("42", 40, true, false), ("43", 41, true, true), ("42", 41, true, false),
+            // No page before to go on from, or a kind that begins only at 1.
+            ("40", 40, false, false), ("41", nil, false, false), ("ii", nil, false, false), ("p41", 40, false, false),
+        ]
+        for test in cases {
+            let begins = BraillePageCount(label: test.label)?.startsARun(after: test.after, twoSided: test.twoSided)
+            XCTAssertEqual(begins, test.begins, "\(test.label) after \(test.after.map { "\($0)" } ?? "none"), two-sided \(test.twoSided)")
+        }
+    }
+
+    /// Between a number and one of another kind, a two-sided book's gap is
+    /// read with the back of the numbered leaf (BF 2016 §1.15.1f), or, when
+    /// that page is missing from the file, without it; a volume's text goes
+    /// on from the volume before at the next odd, right-hand page (EBAE Rule
+    /// III §16; BF 2016 Appendix E §E.3.1, §E.3.5). The first volume here
+    /// ends at 6, so the second volume's text begins at 7.
+    func testAGapIsNamedOnlyWhenOneReadingExplainsAllOfIt() throws {
+        let first: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"), literaryPage(nil),
+            literaryPage("#A"), literaryPage(nil), literaryPage("#C"), literaryPage(nil), literaryPage("#E"), literaryPage(nil),
+        ]
+        // The blank back of iii is missing, and page 7 writes no number: the
+        // gap reads as 7 and 8 without the back, and as iv and 8 with it,
+        // which would put the text's first page on 8, a left-hand page.
+        let missingBack: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"),
+            literaryPage(nil), literaryPage(nil), literaryPage("#I"), literaryPage(nil),
+        ]
+        let read = BraillePageAnalyzer.structure(of: try volumesBook([first, missingBack]))
+        XCTAssertEqual(read.pages.map(\.braillePageLabel),
+                       ["i", "ii", "iii", "iv", "1", "2", "3", "4", "5", "6", "i", "ii", "iii", "7", "8", "9", "10"])
+        // Three unnumbered pages before 11: with the back the text would
+        // begin at 9, and without it at 8, where it goes on at 7. No
+        // reading explains the gap, so no page in it is named, the back
+        // included.
+        let neither: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"),
+            literaryPage(nil), literaryPage(nil), literaryPage(nil), literaryPage("#AA"),
+        ]
+        let unread = BraillePageAnalyzer.structure(of: try volumesBook([first, neither]))
+        XCTAssertEqual(unread.pages.suffix(7).map(\.braillePageLabel), ["i", "ii", "iii", nil, nil, nil, "11"])
+    }
+
+    /// NLS manual 17.1d: line 1 holds the running head and the page number
+    /// together, so a page whose only row is line 1 loses its head as every
+    /// other page does, and keeps its number.
+    func testARunningHeadAloneOnItsPageLeavesTheText() {
+        let head = "      ,! ,SALT ,L$G]"
+        let pages = ["#A", "#B", "#C", "#D"].enumerated().map { index, number in
+            index == 2 ? [rightAligned(number, text: head)] : [rightAligned(number, text: head), row(0, "A ROW OF TEXT")]
+        }
+        let structure = bookStructure(pages)
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(",SALT")) },
+                       "blocks: \(structure.blocks.map(\.text))")
+    }
+
+    // MARK: A PEF
+
+    /// A PEF's pages go through the same reading: one in each layout.
+    func testAPEFsPageNumbersAreReadInBothLayouts() {
+        var literary = BrailleFilePages(kind: .pef, pages: ["#A", "#B", "#C"].map { literaryPage($0) })
+        literary.lineWidth = 40
+        XCTAssertEqual(BraillePageAnalyzer.structure(of: literary).pages.map(\.braillePageLabel), ["1", "2", "3"])
+        var formats = BrailleFilePages(kind: .pef, pages: [formatsPage(print: "#E", braille: "#A"), formatsPage(print: "A#E", braille: "#B")])
+        formats.lineWidth = 40
+        let structure = BraillePageAnalyzer.structure(of: formats)
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2"])
+        XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil(["#E", "A#E"]))
+    }
+}

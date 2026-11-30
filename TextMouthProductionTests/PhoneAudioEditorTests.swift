@@ -468,4 +468,53 @@ final class PhoneAudioEditorTests: XCTestCase {
         )
         XCTAssertFalse(episodeCommands.contains { $0.action == .editAudio })
     }
+
+    // MARK: - The Reader's Book Actions
+
+    /// The reader's Book Actions menu offers Edit Audio… (FR61) for exactly
+    /// the books whose Library row offers it, under the same name: an
+    /// audiobook in a package of its own, and neither a text book nor a
+    /// feed's episode. One rule decides both (`LibraryAudioCommand
+    /// .isAudioEditable`), so the two can never disagree.
+    func testTheReadersBookActionsOfferEditAudioAsTheRowDoes() throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        var episode = fixture.book
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode-1")
+        let textBook = PhoneLibraryFixture.book("Dune")
+
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: fixture.book), [.editAudio])
+        XCTAssertEqual(PhoneBookActionCommand.editAudio.title, "Edit Audio…")
+        XCTAssertEqual(PhoneBookActionCommand.editAudio.title, LibraryAudioCommand.editAudio(fixture.book).title)
+        XCTAssertFalse(PhoneBookActionCommand.commands(for: episode).contains(.editAudio), "a feed's episode is not edited")
+        XCTAssertFalse(PhoneBookActionCommand.commands(for: textBook).contains(.editAudio), "a text book has no audio to edit")
+
+        // The menu and the row agree for every one of them.
+        for book in [fixture.book, episode, textBook] {
+            let row = PhoneLibraryOffer.bookCommands(
+                for: book, isInReadingList: false, moves: nil, removal: PhoneLibraryFixture.phoneRemoval
+            )
+            XCTAssertEqual(
+                PhoneBookActionCommand.editAudio.isOffered(for: book),
+                row.contains { $0.action == .editAudio },
+                book.title
+            )
+        }
+    }
+
+    /// Describe Pictures… keeps its place in the menu, last, by the rule the
+    /// Mac's Book menu offers it by; no book is offered both commands, and
+    /// every command of the menu has a name.
+    func testTheReadersBookActionsKeepDescribePictures() throws {
+        var pictureBook = PhoneLibraryFixture.book("Dune")
+        pictureBook.format = .epub
+        pictureBook.tmbDirectoryName = "Dune.tmb"
+        XCTAssertEqual(LibraryViewModel.canDescribePictures(of: pictureBook), !pictureBook.isLockedForDisplay)
+        XCTAssertEqual(
+            PhoneBookActionCommand.commands(for: pictureBook),
+            LibraryViewModel.canDescribePictures(of: pictureBook) ? [.describePictures] : []
+        )
+        XCTAssertEqual(PhoneBookActionCommand.describePictures.title, PictureWording.describeCommand)
+        XCTAssertEqual(PhoneBookActionCommand.allCases, [.editAudio, .describePictures], "Edit Audio… first, after Export this book")
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [])
+    }
 }

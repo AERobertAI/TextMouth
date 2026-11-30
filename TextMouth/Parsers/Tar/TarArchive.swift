@@ -73,8 +73,8 @@ final class TarArchive {
 
     /// The extensions of a compressed file, which holds one file unless
     /// its name before them is a tar archive's (macOS's types of gzip,
-    /// bzip2, and xz files).
-    static let compressionExtensions: Set<String> = ["gz", "gzip", "bz2", "bz", "xz"]
+    /// bzip2, and xz files, and Zstandard's .zst, FMT62).
+    static let compressionExtensions: Set<String> = ["gz", "gzip", "bz2", "bz", "xz", "zst"]
     /// The largest pax extended header or GNU long name read: 2 MB, the
     /// largest header the RAR reader reads (rardecode's `maxHeaderSize`).
     static let largestExtendedHeader = 0x20_0000
@@ -134,9 +134,10 @@ final class TarArchive {
     ///     (`largestNames`); tests give less.
     /// - Throws: `TarError`: `damaged` for headers that do not hold
     ///   together, a member cut short, or a compressed stream that fails a
-    ///   check; `unsupported` for Zstandard or a filter not read;
-    ///   `tooLarge` past a limit. `ImportCancelled` when the import that
-    ///   opens it is cancelled while a compressed archive is decoded.
+    ///   check; `unsupported` for a filter not read, or a Zstandard frame
+    ///   that needs a dictionary or is of an early Zstandard; `tooLarge`
+    ///   past a limit. `ImportCancelled` when the import that opens it is
+    ///   cancelled while a compressed archive is decoded.
     init(
         volume: any ArchiveVolume, name: String, limits: ArchiveReaderLimits = .standard,
         streamLimit: Int64 = TarArchive.largestStream, nameLimit: Int = TarArchive.largestNames
@@ -151,7 +152,7 @@ final class TarArchive {
 
         let listing: (members: [TarMember], skipped: [TarSkippedMember])
         if let compression {
-            var bytes = DecodedTarBytes(stream: try compression.decoder(of: volume, limits: limits), largest: streamLimit)
+            var bytes = DecodedTarBytes(stream: compression.decoder(of: volume, limits: limits), largest: streamLimit)
             let endedByMarker: Bool
             if let inner {
                 var crc = ArchiveCRC32()
@@ -209,7 +210,8 @@ final class TarArchive {
         switch compression {
         case .gzip: return .gzip
         case .bzip2: return .bzip2
-        case .xz, .zstandard: return .xz
+        case .xz: return .xz
+        case .zstandard: return .zstandard
         }
     }
 
@@ -430,7 +432,7 @@ final class TarArchive {
         if let kept = cursor, kept.position <= member.dataOffset {
             reader = kept
         } else {
-            reader = DecodedTarBytes(stream: try compression.decoder(of: volume, limits: limits), largest: streamLimit)
+            reader = DecodedTarBytes(stream: compression.decoder(of: volume, limits: limits), largest: streamLimit)
         }
         cursor = nil
         var crc = ArchiveCRC32()

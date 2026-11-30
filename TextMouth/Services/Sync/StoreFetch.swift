@@ -97,15 +97,7 @@ struct StoreFetch: Sendable {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
-        let manifestData = try await folder.access.read(bookFolder.appendingPathComponent(pointer.manifest), within: perFile)
-        // The manifest's name is the digest of its bytes: a damaged or swapped file is refused. Every path and
-        // blob name in it is checked before anything is written or read.
-        guard StoreBackup.manifestName(for: manifestData) == pointer.manifest,
-              let manifest = try? SyncFormats.decodeManifest(manifestData, named: pointer.manifest),
-              manifest.bookID == pointer.bookID else {
-            throw SyncProblem.damaged(file: pointer.manifest)
-        }
-        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
@@ -136,19 +128,8 @@ struct StoreFetch: Sendable {
             let there = FileManager.default.fileExists(atPath: destination.path)
             let isWhole = there && (file.role == "record" || (try? FileDigest.sha256(of: destination)) == file.sha256)
             if !isWhole {
-                let staged = staging.appendingPathComponent(UUID().uuidString.lowercased())
-                try await folder.access.fetch(bookFolder.appendingPathComponent(file.blob), to: staged, within: perFile)
-                let size = (try staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
-                guard size == file.size, try FileDigest.sha256(of: staged) == file.sha256 else {
-                    throw SyncProblem.damaged(file: file.blob)
-                }
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if there {
-                    // Over the old version, in one step: the book never has a half file under its name.
-                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
-                } else {
-                    try FileManager.default.moveItem(at: staged, to: destination)
-                }
+                let staged = try await stage(file, from: bookFolder)
+                try Self.moveIn(staged, to: destination)
             }
             let entry = StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: Self.modified(destination), onThisDevice: true)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }
@@ -162,8 +143,47 @@ struct StoreFetch: Sendable {
         return manifest.files.filter { $0.role == "content" }.map(\.path).min()
     }
 
-    /// A file's modification time in milliseconds.
-    private static func modified(_ url: URL) -> Int64 {
+    // MARK: The steps a fetch and an update share
+
+    /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
+    /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
+    /// name in it is checked (`isSafe`) before anything is written or read.
+    func readManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
+        let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
+        guard StoreBackup.manifestName(for: data) == name,
+              let manifest = try? SyncFormats.decodeManifest(data, named: name),
+              manifest.bookID == bookID else {
+            throw SyncProblem.damaged(file: name)
+        }
+        if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        return manifest
+    }
+
+    /// Fetches the blob of `file` from `bookFolder` into `Staging/` and checks it against the manifest's size
+    /// and SHA-256. A blob that doesn't match is `.damaged` and stays in staging, never in a package.
+    func stage(_ file: StoreManifest.File, from bookFolder: URL) async throws -> URL {
+        let staged = staging.appendingPathComponent(UUID().uuidString.lowercased())
+        try await folder.access.fetch(bookFolder.appendingPathComponent(file.blob), to: staged, within: perFile)
+        let size = (try staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
+        guard size == file.size, try FileDigest.sha256(of: staged) == file.sha256 else {
+            throw SyncProblem.damaged(file: file.blob)
+        }
+        return staged
+    }
+
+    /// Moves the checked file `staged` to `destination` in a package: over the old version in one step, so the
+    /// book never has a half file under its name, or into place where there was none.
+    static func moveIn(_ staged: URL, to destination: URL) throws {
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
+        } else {
+            try FileManager.default.moveItem(at: staged, to: destination)
+        }
+    }
+
+    /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.
+    static func modified(_ url: URL) -> Int64 {
         let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         return date.map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
     }

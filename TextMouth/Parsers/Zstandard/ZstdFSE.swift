@@ -169,7 +169,8 @@ struct ZstdFSETable {
 
 /// Reads bits forward, each byte's lowest bit first: a table description's
 /// order. Bits past `end` peek as 0, as the reference decoder pads them, but
-/// reading past `end` is damage.
+/// reading past `end` is damage. The bytes are read by the archive readers'
+/// one little-endian reader (`littleEndian(at:count:)`).
 private struct ForwardBits {
     /// The bytes read; `end` is never past their count.
     let bytes: UnsafeBufferPointer<UInt8>
@@ -181,16 +182,13 @@ private struct ForwardBits {
     /// The index of the byte after the last one a read reached.
     var byteEnd: Int { (bit + 7) >> 3 }
 
-    /// The next `width` bits as a little-endian number, without reading them.
+    /// The next `width` bits (25 at most; a description reads 10 at most)
+    /// as a little-endian number, without reading them: from the four bytes
+    /// that hold them, less any past `end`.
     func peek(_ width: Int) -> Int {
-        var value = 0
-        for offset in 0..<width {
-            let at = bit + offset
-            let index = at >> 3
-            guard index < end else { break }
-            value |= Int((bytes[index] >> UInt8(at & 7)) & 1) << offset
-        }
-        return value
+        let index = bit >> 3
+        let loaded = bytes.littleEndian(at: index, count: max(0, min(4, end - index)))
+        return Int(truncatingIfNeeded: loaded >> UInt64(bit & 7)) & ((1 << width) - 1)
     }
 
     /// Passes over `width` bits.

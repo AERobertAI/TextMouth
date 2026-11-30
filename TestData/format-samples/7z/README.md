@@ -41,7 +41,7 @@ Each row's size and SHA-256 are in `../samples.tsv`.
 | `libarchive-symbolic_name.7z` | libarchive `test_read_format_7zip_symbolic_name.7z.uu` | BSD-2-Clause (libarchive) | none | a file and a symbolic link to it |
 | `libarchive-win_attrib.7z` | libarchive `test_read_format_7zip_win_attrib.7z.uu` | BSD-2-Clause (libarchive) | none | folders and files by Windows attributes |
 | `libarchive-packinfo_digests.7z` | libarchive `test_read_format_7zip_packinfo_digests.7z.uu` | BSD-2-Clause (libarchive) | none | CRC32s kept for the packed streams, which are passed over |
-| `libarchive-zstd.7z` | libarchive `test_read_format_7zip_zstd.7z.uu` | BSD-2-Clause (libarchive) | none | Zstandard, which is refused by name |
+| `libarchive-zstd.7z` | libarchive `test_read_format_7zip_zstd.7z.uu` | BSD-2-Clause (libarchive) | none | Zstandard (7-Zip-zstd's method 04 F7 11 01): four files, each a folder of its own |
 | `libarchive-malformed.7z` | libarchive `test_read_format_7zip_malformed.7z.uu` | BSD-2-Clause (libarchive) | none | damaged on purpose (a fuzzing find) |
 | `libarchive-malformed2.7z` | libarchive `test_read_format_7zip_malformed2.7z.uu` | BSD-2-Clause (libarchive) | none | damaged on purpose (a fuzzing find) |
 | `tar-copy.7z` | made here | CC0-1.0 | none | solid, copy: alpha.txt 5,000 bytes, beta.txt 40,000, empty.txt, sub/gamma.bin 3,000, sub/delta.txt 720 ("Line one", "Line two" forty times), and the folder sub |

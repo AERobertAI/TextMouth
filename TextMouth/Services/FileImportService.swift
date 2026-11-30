@@ -3557,12 +3557,14 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.cb7", conformingTo: .data))
         types.append(UTType(importedAs: "org.7-zip.7-zip-archive", conformingTo: .data))
         // Comics kept as tar archives, tar archives plain and compressed, and
-        // files compressed alone with gzip, bzip2, or xz (FMT61). macOS
-        // declares every type but the comic's, which the app imports in
-        // Info.plist with the others, for an iPhone that may not know them.
+        // files compressed alone with gzip, bzip2, or xz (FMT61), or
+        // Zstandard (FMT62). macOS declares every type but the comic's and
+        // Zstandard's, which the app imports in Info.plist with the others,
+        // for an iPhone that may not know them.
         types.append(contentsOf: [
             "com.textmouth.cbt", "public.tar-archive", "org.gnu.gnu-zip-archive", "org.gnu.gnu-zip-tar-archive",
             "public.bzip2-archive", "public.tar-bzip2-archive", "org.tukaani.xz-archive", "org.tukaani.tar-xz-archive",
+            "com.textmouth.zstd-archive", "com.textmouth.tar-zstd-archive",
         ].map { UTType(importedAs: $0, conformingTo: .data) })
         // DAISY books (OPF files and .daisy extension)
         // Use custom UTIs matching Info.plist imported type declarations

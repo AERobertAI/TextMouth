@@ -1,8 +1,8 @@
-# tar samples (FMT61)
+# tar samples (FMT61, FMT62)
 
 Tar archives, compressed tar archives, and files compressed alone, for the tar reader's tests.
-TextMouth runs no tar, gzip, bzip2, or xz program: each file is copied from libarchive's own tests, which other tar writers made, or made here by `Scripts/make-tar-samples.py` with Python's standard library alone (`tarfile`, `gzip`, `bz2`, `lzma`, `zlib`, `wave`), and by hand where no module writes the form.
-`TarCorpusTests` lists and unpacks every libarchive sample; `TarArchiveTests`, `CompressedStreamTests`, and `TarImportTests` read the others.
+TextMouth runs no tar, gzip, bzip2, xz, or zstd program: each file is copied from libarchive's own tests, which other tar writers made, or made here by `Scripts/make-tar-samples.py` with Python's standard library alone (`tarfile`, `gzip`, `bz2`, `lzma`, `zlib`, `wave`, and Python 3.14's `compression.zstd`), and by hand where no module writes the form.
+`TarCorpusTests` lists and unpacks every libarchive sample; `TarArchiveTests`, `CompressedStreamTests`, `TarImportTests`, and `ZstdImportTests` read the others.
 Each row's size and SHA-256 are in `../samples.tsv`.
 
 - libarchive: <https://github.com/libarchive/libarchive>, `libarchive/test/*.uu` of version 3.7.7, uudecoded, BSD-2-Clause.
@@ -18,6 +18,7 @@ Each row's size and SHA-256 are in `../samples.tsv`.
 | `books.tar.bz2` | made here | CC0-1.0 | a tar archive compressed by bzip2: Books/first.txt and Books/second.md, two books, and Books/readme.dat, which is none |
 | `books.tar.gz` | made here | CC0-1.0 | a tar archive compressed by gzip: Books/first.txt and Books/second.md, two books, and Books/readme.dat, which is none |
 | `books.tar.xz` | made here | CC0-1.0 | a tar archive compressed by xz (CRC64): Books/first.txt and Books/second.md, two books, and Books/readme.dat, which is none |
+| `books.tar.zst` | made here | CC0-1.0 | a tar archive compressed by zstd (level 3, its size and a checksum in the frame): Books/first.txt and Books/second.md, two books, and Books/readme.dat, which is none |
 | `check-crc32.txt.xz` | made here | CC0-1.0 | the same text compressed by xz, with check crc32 |
 | `check-none.txt.xz` | made here | CC0-1.0 | the same text compressed by xz, with check none |
 | `check-sha256.txt.xz` | made here | CC0-1.0 | the same text compressed by xz, with check sha256 |
@@ -39,7 +40,7 @@ Each row's size and SHA-256 are in `../samples.tsv`.
 | `libarchive-test_compat_tar_directory_1.tar` | libarchive `test_compat_tar_directory_1.tar.uu` | BSD-2-Clause (libarchive) | old tar: a folder by its trailing slash with a size of 1 and no bytes, and a ustar folder |
 | `libarchive-test_compat_tar_hardlink_1.tar` | libarchive `test_compat_tar_hardlink_1.tar.uu` | BSD-2-Clause (libarchive) | old tar: a file, then a hard link to it that gives a size but no bytes |
 | `libarchive-test_compat_xz_1.txz` | libarchive `test_compat_xz_1.txz.uu` | BSD-2-Clause (libarchive) | xz: a tar archive compressed by xz |
-| `libarchive-test_compat_zstd_1.tar.zst` | libarchive `test_compat_zstd_1.tar.zst.uu` | BSD-2-Clause (libarchive) | Zstandard: a tar archive compressed by zstd, which is refused |
+| `libarchive-test_compat_zstd_1.tar.zst` | libarchive `test_compat_zstd_1.tar.zst.uu` | BSD-2-Clause (libarchive) | Zstandard: a tar archive compressed by zstd |
 | `libarchive-test_read_format_tar_concatenated.tar` | libarchive `test_read_format_tar_concatenated.tar.uu` | BSD-2-Clause (libarchive) | two tar archives one after the other: only the first is read |
 | `libarchive-test_read_format_tar_empty_filename.tar` | libarchive `test_read_format_tar_empty_filename.tar.uu` | BSD-2-Clause (libarchive) | ustar: a folder with an empty name |
 | `libarchive-test_read_format_tar_invalid_pax_size.tar` | libarchive `test_read_format_tar_invalid_pax_size.tar.uu` | BSD-2-Clause (libarchive) | pax: a size record of a large negative value (a fuzzing find) |
@@ -49,10 +50,13 @@ Each row's size and SHA-256 are in `../samples.tsv`.
 | `story.txt.bz2` | made here | CC0-1.0 | the same text compressed by bzip2 |
 | `story.txt.gz` | made here | CC0-1.0 | one text file (3,001 bytes) compressed by gzip, its name in FNAME |
 | `story.txt.xz` | made here | CC0-1.0 | the same text compressed by xz, with a CRC64 check |
+| `story.txt.zst` | made here | CC0-1.0 | the same text compressed by zstd (level 19, its size and a checksum in the frame) |
 | `tracks.tar.gz` | made here | CC0-1.0 | two half-second tones (440 and 660 Hz WAVE), an audiobook's tracks |
+| `tracks.tzst` | made here | CC0-1.0 | the same tracks compressed by zstd as a stream, as tar --zstd writes: no size in the frame, a checksum |
 | `two-members.tar.gz` | made here | CC0-1.0 | the books archive as two gzip members (RFC 1952: "a series of members") |
 | `two-streams.tar.bz2` | made here | CC0-1.0 | the books archive as two bzip2 streams, as pbzip2 writes |
 | `two-streams.tar.xz` | made here | CC0-1.0 | the books archive as two xz streams (CRC64, then CRC32), with stream padding between and after |
+| `two-frames.tar.zst` | made here | CC0-1.0 | the books archive as two Zstandard frames, each after a skippable frame holding its size, as pzstd writes |
 | `ustar.tar` | made here | CC0-1.0 | ustar: a folder, first.txt (40 bytes), second.md (37), an empty file, a symbolic and a hard link, a FIFO, a character and a block device, and deep.txt (11 bytes) under a name the prefix field continues |
 | `v7.tar` | made here | CC0-1.0 | v7: a folder by its trailing slash, with a size of 1 and no bytes, and old.txt (7 bytes) |
 | `x86-offset.bin.xz` | made here | CC0-1.0 | the same behind the BCJ x86 filter with a start offset of 256 |

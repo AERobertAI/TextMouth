@@ -1,7 +1,7 @@
 // tar archives and compressed files (FMT61): what a refusal says. The cases
 // gather what the formats' own descriptions name (POSIX ustar and pax, the
-// GNU tar manual's "Basic Tar Format", RFC 1952, the xz file format) into
-// what a listener can be told.
+// GNU tar manual's "Basic Tar Format", RFC 1952, the xz file format, and
+// RFC 8878 for Zstandard, FMT62) into what a listener can be told.
 
 import Foundation
 
@@ -42,6 +42,13 @@ enum TarError: Error, Equatable {
         case lzma2
         /// An xz block's check: its CRC32, CRC64, or SHA-256.
         case xzCheck
+        /// A Zstandard stream (FMT62): a frame's header, a block, its
+        /// literals or sequences, or bytes after a frame that begin no frame,
+        /// which zstd itself refuses too; the decoder's `ZstdError.Damage`
+        /// tells them apart.
+        case zstandard
+        /// A Zstandard frame's checksum: the frame decodes, but not to it.
+        case zstandardChecksum
         /// A compressed stream that ends before its own end.
         case truncatedStream
 
@@ -50,7 +57,7 @@ enum TarError: Error, Equatable {
         var isInCompression: Bool {
             switch self {
             case .header, .extendedHeader, .truncated, .changedMember: return false
-            case .gzip, .bzip2, .xz, .lzma2, .xzCheck, .truncatedStream: return true
+            case .gzip, .bzip2, .xz, .lzma2, .xzCheck, .zstandard, .zstandardChecksum, .truncatedStream: return true
             }
         }
     }
@@ -60,9 +67,9 @@ enum TarError: Error, Equatable {
         /// An xz filter with no decoder here, named for the listener
         /// ("SPARC", "PowerPC").
         case method(String)
-        /// Zstandard, which TextMouth reads later: a stream found by its
-        /// first bytes, whatever its file is named.
-        case zstandard
+        /// A Zstandard frame the decoder refuses as no damage (FMT62): one
+        /// that needs a dictionary, or one of a Zstandard before 0.8.
+        case zstandard(ZstdError)
     }
 
     /// A limit a file may not pass.
@@ -77,7 +84,8 @@ enum TarError: Error, Equatable {
         /// Names that hold more bytes together than this reader keeps
         /// (`TarArchive.largestNames`).
         case names
-        /// An xz dictionary larger than this device's cap.
+        /// An xz dictionary, or a Zstandard frame's window, larger than this
+        /// device's cap.
         case dictionary
         /// A compressed stream that unpacks to more than any import takes
         /// (`TarArchive.largestStream`).
@@ -96,8 +104,8 @@ extension TarError: LocalizedError, LogDescribing {
             return damage.isInCompression ? TarWording.compressedDamaged : TarWording.damaged
         case .unsupported(.method(let name)):
             return TarWording.unsupportedMethod(name)
-        case .unsupported(.zstandard):
-            return RefusedFormatAdvice.zstandard
+        case .unsupported(.zstandard(let refusal)):
+            return refusal.errorDescription
         case .tooLarge:
             return TarWording.tooLarge
         }
@@ -107,6 +115,32 @@ extension TarError: LocalizedError, LogDescribing {
     /// leaves out; it holds no name from inside the file.
     var logDescription: String {
         "tar or compressed file: \(self)" // l10n: no (debug log)
+    }
+}
+
+// MARK: - Zstandard's Refusals
+
+extension TarError {
+    /// What the Zstandard decoder's refusal of a stream comes to in a tar
+    /// archive or a file compressed alone (FMT62), as the xz reader takes
+    /// the 7z stages' errors: damage and a stream cut short as a compressed
+    /// file's, a window past the cap as a dictionary's, and what only
+    /// Zstandard refuses in its own words.
+    init(zstandard refusal: ZstdError) {
+        switch refusal {
+        case .notZstandard, .damaged:
+            self = .damaged(.zstandard)
+        case .checksumMismatch:
+            self = .damaged(.zstandardChecksum)
+        case .truncated:
+            self = .damaged(.truncatedStream)
+        case .needsDictionary, .oldFormat:
+            self = .unsupported(.zstandard(refusal))
+        case .tooLarge(.window):
+            self = .tooLarge(.dictionary)
+        case .tooLarge(.output):
+            self = .tooLarge(.stream)
+        }
     }
 }
 

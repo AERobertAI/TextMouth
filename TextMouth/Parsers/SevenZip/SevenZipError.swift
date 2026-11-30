@@ -51,6 +51,9 @@ enum SevenZipError: Error, Equatable {
         case deflate
         /// A BZip2 stream.
         case bzip2
+        /// A Zstandard stream (FMT62): a frame, a block, a frame's checksum,
+        /// or a stream that decodes to more than its coder declares.
+        case zstandard
     }
 
     /// What this reader does not read.
@@ -63,6 +66,9 @@ enum SevenZipError: Error, Equatable {
         case coderLayout
         /// An archive format version after 0.
         case formatVersion
+        /// A Zstandard frame the decoder refuses as no damage (FMT62): one
+        /// that needs a dictionary, or one of a Zstandard before 0.8.
+        case zstandard(ZstdError)
     }
 
     /// A limit an archive may not pass.
@@ -77,5 +83,31 @@ enum SevenZipError: Error, Equatable {
         case count
         /// More password hashing than a sound archive's keys cost.
         case keyDerivations
+    }
+}
+
+// MARK: - Zstandard's Refusals
+
+extension SevenZipError {
+    /// What the Zstandard decoder's refusal of a coder's stream comes to in
+    /// a 7z archive (FMT62): damage as a coder's damage, which an encrypted
+    /// member's password is judged by; a stream cut short as packed data
+    /// cut short; a window past the cap as a dictionary's; and what only
+    /// Zstandard refuses in its own words. A frame's checksum is a coder's,
+    /// so a failed one is damage that ends the folder's stream, unlike the
+    /// archive's own CRC32 (`checksumMismatch`).
+    init(zstandard refusal: ZstdError) {
+        switch refusal {
+        case .notZstandard, .damaged, .checksumMismatch:
+            self = .damaged(.zstandard)
+        case .truncated:
+            self = .truncated
+        case .needsDictionary, .oldFormat:
+            self = .unsupported(.zstandard(refusal))
+        case .tooLarge(.window):
+            self = .tooLarge(.dictionary)
+        case .tooLarge(.output):
+            self = .tooLarge(.member)
+        }
     }
 }

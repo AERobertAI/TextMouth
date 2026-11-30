@@ -54,50 +54,55 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - A RAR 7 archive packed with a very large dictionary is too large to open: the limit is 1 GB on the Mac and 256 MB on the iPhone.
 
 ## 7z archives
-<!-- id: sevenzip-archives; keys: .7z, .cb7, 7-Zip, LZMA, PPMd, 7zAES, Deflate64, Zstandard; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Protection/ProtectionRemoval.swift -->
+<!-- id: sevenzip-archives; keys: .7z, .cb7, 7-Zip, LZMA, PPMd, 7zAES, Zstandard, 7-Zip-zstd; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Protection/ProtectionRemoval.swift -->
 
 TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
 - A .7z is imported as a ZIP or RAR archive of the same files is: each book in it is added, and the Library window's alert says what was found.
   A .cb7 is read as a .cbz is, a chapter for each page.
-- It reads archives packed with LZMA, LZMA2, PPMd, Deflate, BZip2, or no compression, with the BCJ, BCJ2, ARM, ARM64, and delta filters, and with a packed header.
+- It reads archives packed with LZMA, LZMA2, PPMd, Deflate, BZip2, Zstandard (the 7-Zip-zstd fork's method), or no compression, with the BCJ, BCJ2, ARM, ARM64, and delta filters, and with a packed header.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   7z holds no check of its password, so a wrong one says "Wrong password, or the archive is damaged."
   One that holds several books or tracks asks for its password once, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 - Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name, as it does a .cbr.
 - An archive that unpacks to more than 4 GB asks first in the Large Archive dialog, and its limits are a RAR archive's (see [RAR archives](#rar-archives)).
 - A method TextMouth does not read is refused by name: "The 7z archive is packed with Deflate64, which TextMouth can't read."
-  Deflate64 and Zstandard are among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
+  Deflate64 is among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
   An archive laid out in another way is refused with "The 7z archive is packed in a way TextMouth can't read."
 - An archive that is damaged or cut short is refused with "The 7z archive is damaged or incomplete."
-  A file whose bytes fail the archive's own checksum is not shown.
+  A file whose bytes fail the archive's own checksum is not shown, and a Zstandard member whose frame fails its own checksum is damage too.
+  A Zstandard member that needs a dictionary, or was packed by Zstandard 0.7 or older, is refused in the sentences of [tar's Zstandard files](#tar-archives-and-compressed-files).
 - An archive too large is refused with "The 7z archive is too large for TextMouth to open."
-  A dictionary or model that needs more than 1 GB of memory on the Mac, or 256 MB on the iPhone, is too large, all the steps of one folder counted together.
+  A dictionary, model, or Zstandard window that needs more than 1 GB of memory on the Mac, or 256 MB on the iPhone, is too large, all the steps of one folder counted together.
   The password's key-stretching is capped, too: an archive that asks for more than 2 to the 24th hashing rounds for one key is too large, and 7-Zip itself writes 2 to the 19th.
 
 ## Tar archives and compressed files
-<!-- id: tar-archives; keys: .tar, .tgz, .tar.gz, .tbz2, .txz, .cbt, gzip, bzip2; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Parsers/Tar/TarError.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
+<!-- id: tar-archives; keys: .tar, .tgz, .tbz2, .txz, .tzst, .tar.zst, .zst, .cbt; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Parsers/Tar/TarError.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
 
-TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), or xz (.tar.xz, .txz), and .cbt comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
+TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst), and .cbt comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
 - A tar archive is imported as a ZIP, RAR, or 7z archive of the same files is: each book in it is added, an audiobook's tracks become one audiobook, and the Library window's alert says what was found.
   A .cbt is read as a .cbz is, a chapter for each page.
 - A tar archive has no password, so none is asked for.
   One that unpacks to more than 4 GB asks first in the Large Archive dialog, and its limits are a RAR archive's (see [RAR archives](#rar-archives)).
-- A file compressed alone (.gz, .bz2, .xz) imports as the book inside it, named by the file's own name: "book.epub.gz" is the book "book.epub", whatever name the compressed stream stores.
+- A file compressed alone (.gz, .bz2, .xz, .zst) imports as the book inside it, named by the file's own name: "book.epub.gz" is the book "book.epub", whatever name the compressed stream stores.
   A compressed file or a tar archive inside a ZIP of books is unpacked as a ZIP inside it is.
 - Links are listed but never followed, and devices, named pipes, sparse files, and members of a kind TextMouth does not know are left out.
   When an archive holds two members of one name, the last is the one read.
 - A name that climbs out of the archive's folder is refused as it is in a ZIP.
-- A compressed archive is checked as it is unpacked: gzip's and bzip2's checks, and all four of xz's (none, CRC32, CRC64, and SHA-256).
+- A compressed archive is checked as it is unpacked: gzip's and bzip2's checks, all four of xz's (none, CRC32, CRC64, and SHA-256), and each Zstandard frame's checksum, when it has one.
   A file that fails its check is not shown.
-- An xz file that needs a dictionary of more than 1 GB on the Mac or 256 MB on the iPhone is too large.
+  A compressed archive is read to its last check before anything in it is listed, so one whose last check fails adds nothing to the library.
+- An xz dictionary or a Zstandard window of more than 1 GB on the Mac or 256 MB on the iPhone is too large.
   So is a compressed archive that unpacks to more than 9 GB.
 - Refusals have sentences of their own:
   - "The tar archive is damaged or incomplete.";
-  - "The compressed file is damaged or incomplete.", for a gzip, bzip2, or xz file;
+  - "The compressed file is damaged or incomplete.", for a gzip, bzip2, xz, or Zstandard file;
   - "The file is compressed with SPARC, which TextMouth can't read.", naming the filter of an xz file that uses one TextMouth does not read (PowerPC, IA-64, ARM-Thumb, and RISC-V are the others);
+  - "The file needs a Zstandard dictionary, which TextMouth doesn't have.";
+  - "The file is compressed with an early version of Zstandard, which TextMouth can't read.", for a file made by Zstandard 0.7 or older;
   - "The file is too large for TextMouth to open."
-- Zstandard files (.zst, .tzst, and .tar.zst) are refused with "TextMouth can't read Zstandard files yet."
-  The decoder is in the app, but nothing calls it yet.
+- Bytes after a Zstandard file's last frame make it damaged, zeros too, as the zstd tool refuses them; a skippable frame there is fine.
+  A gzip or bzip2 file may carry garbage after a tar archive that ended properly.
+- A Zstandard file of several frames, as pzstd writes, reads as one.
 
 ## HTML, Markdown, and plain text files
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->

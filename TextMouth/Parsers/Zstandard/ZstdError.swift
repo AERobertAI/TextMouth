@@ -52,7 +52,9 @@ enum ZstdError: Error, Equatable {
         case offset
         /// A block that decodes to more than the frame's block maximum.
         case blockSize
-        /// A frame that decodes to more or fewer bytes than its header says.
+        /// A frame that decodes to more or fewer bytes than its header says,
+        /// or a stream that decodes past the size its caller knows
+        /// (`ZstdDecoder.decodedSize`).
         case contentSize
         /// Bytes after a frame that begin no frame.
         case trailingData

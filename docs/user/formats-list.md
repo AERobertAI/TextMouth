@@ -136,10 +136,9 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
 - A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… on the Text tab in Settings reads it (see [Settings](settings.md)).
 - CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
-- 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; Deflate64, Zstandard, and a few other methods are refused by name; iPhone: yes; Tested with real files.
-- Tar archive (.tar) of books or audio tracks, plain or compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), or xz (.tar.xz, .txz): each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; no password; iPhone: yes; Tested with real files.
-- File compressed alone (.gz, .bz2, .xz, such as book.epub.gz): the book inside it; iPhone: yes; Tested with made samples.
-- Zstandard (.zst, .tzst): refused with advice, since TextMouth can't read it yet; iPhone: no.
+- 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.
+- Tar archive (.tar) of books or audio tracks, plain or compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst): each book added, or the tracks as one audiobook, as a ZIP archive is; no password; iPhone: yes; Tested with real files.
+- File compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz): the book inside it; iPhone: yes; Tested with made samples.
 - ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes, except for tracks that need converting; Tested with made samples.
 - manifest.json in such a ZIP: the book's name and author, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.
@@ -191,7 +190,7 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 
 - A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
-- For WordPerfect, Compiled HTML Help, DjVu, XPS, Zstandard files, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
+- For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml file that is not a DTBook, Word 2003 XML, or a PEF file; and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
