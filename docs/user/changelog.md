@@ -54,6 +54,17 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - An archive packed with a method TextMouth does not read, such as Deflate64 or Zstandard, is refused with a sentence that names the method.
 - See [7z archives](reads-text-files.md#7z-archives).
 
+### Tar archives, compressed files, and .cbt comics
+- TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2), or xz (.tar.xz, .txz), and .cbt comics, on the Mac and the iPhone.
+  A .cbt is read as a .cbz is, and a tar archive of books or audio is imported as a ZIP, RAR, or 7z archive of them is.
+  A tar archive that unpacks to more than 4 GB asks in the Large Archive dialog, and none asks for a password, since tar has none.
+- A file compressed alone (.gz, .bz2, .xz, such as book.epub.gz) is imported as the book inside it, named by the file's own name.
+  A compressed file or a tar archive inside a ZIP of books is unpacked as an archive inside it is.
+- A compressed file that is damaged or cut short, or that needs more memory than the device allows, is refused with a sentence of its own.
+- Zstandard files (.zst, .tzst) are still refused, now with "TextMouth can't read Zstandard files yet."
+  TextMouth's own Zstandard decoder is in the app, and its credits name zstd; reading these files comes later.
+- See [Tar archives and compressed files](reads-text-files.md#tar-archives-and-compressed-files).
+
 ### Recording and editing audio on the iPhone
 - The iPhone records into a new audiobook: Add to Library, New Recording….
   Microphone lists what iOS offers, a headset that records only in call quality says so, and Level is a button that says the level when pressed.
