@@ -39,7 +39,7 @@ extension LibraryViewModel {
         urls.compactMap { url in
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
-                  !ArchiveInspection.archiveExtensions.contains(url.pathExtension.lowercased()),
+                  !ArchiveInspection.isArchive(named: url.lastPathComponent),
                   let format = BookFormat.detect(from: url),
                   ProtectionDetector.scheme(ofFileAt: url, format: format) != nil,
                   let key = try? FileImportService.importHash(of: url) else { return nil }

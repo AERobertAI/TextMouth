@@ -152,7 +152,7 @@ final class CollectionArchive {
         standingInFor source: URL, write: (URL) throws -> Void
     ) throws -> (directory: ArchiveExtractionDirectory, file: URL) {
         let directory = try ArchiveExtractionDirectory.make()
-        let file = directory.directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".zip")
+        let file = directory.directory.appendingPathComponent(ArchiveInspection.baseName(ofArchive: source) + ".zip")
         do {
             try write(file)
         } catch {
@@ -186,8 +186,8 @@ final class CollectionArchive {
     private static func plan(
         for source: URL, questions: (any CollectionQuestions)?, standInLimit: Int64
     ) throws -> Plan {
-        // A RAR or 7z archive by its first bytes (FMT58, FMT60), or a
-        // self-extracting RAR archive by its name.
+        // A RAR, 7z, or tar archive, or a compressed file, by its first bytes
+        // (FMT58, FMT60, FMT61), or a self-extracting RAR archive by its name.
         let namedRAR = source.pathExtension.lowercased() == "rar"
         if OwnArchives.kind(ofFileAt: source) != nil || (namedRAR && RARArchive.isRAR(fileAt: source)) {
             var typed = false

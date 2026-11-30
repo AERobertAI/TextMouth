@@ -3,7 +3,8 @@ import Foundation
 // MARK: - An Archive TextMouth Unpacks Itself
 
 /// What an import needs of one member of an archive that TextMouth unpacks
-/// with a reader of its own: a RAR archive (FMT58) or a 7z one (FMT60).
+/// with a reader of its own: a RAR archive (FMT58), a 7z one (FMT60), or a
+/// tar archive or a compressed file (FMT61).
 protocol OwnArchiveMember {
     /// The member's path, with "/" between its parts.
     var name: String { get }
@@ -47,8 +48,6 @@ enum OwnArchiveRefusal: Equatable {
 protocol OwnArchiveError: Error {
     /// What the refusal comes to.
     var refusal: OwnArchiveRefusal { get }
-    /// A password is needed and none was given.
-    static var passwordRequired: Self { get }
     /// The refusals of an archive's stand-in (`ArchiveStandIn`): more members
     /// than it lists, a member past its size, and a name it cannot hold.
     static var tooManyMembers: Self { get }
@@ -112,33 +111,48 @@ enum OwnArchives {
     enum Kind: Equatable {
         case rar
         case sevenZip
+        /// A tar archive, plain or compressed, or one file compressed alone
+        /// by gzip, bzip2, xz, or Zstandard (FMT61): a compressed stream is
+        /// told by its first bytes too, and its file's name says which it
+        /// holds (`TarArchive.singleFileName(of:)`).
+        case tar
     }
 
     /// The format of the file at `url`, told by its first bytes; nil for
     /// any other file, and for one that cannot be read. Only those bytes
-    /// are read, so asking this of every archive a reader opens costs
-    /// nothing; a self-extracting RAR archive, whose signature lies behind
-    /// a program, answers nil here and is found by `RARArchive.isRAR(fileAt:)`.
+    /// are read (a kilobyte at most), so asking this of every archive a
+    /// reader opens costs nothing; a self-extracting RAR archive, whose
+    /// signature lies behind a program, answers nil here and is found by
+    /// `RARArchive.isRAR(fileAt:)`.
     static func kind(ofFileAt url: URL) -> Kind? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        let start = (try? handle.read(upToCount: max(RARArchive.signature.count, SevenZipArchive.signature.count))) ?? Data()
+        // Two tar blocks: an empty tar archive's two zero blocks.
+        let start = Array((try? handle.read(upToCount: 2 * TarHeader.blockSize)) ?? Data())
         if start.starts(with: RARArchive.signature) { return .rar }
         if start.starts(with: SevenZipArchive.signature) { return .sevenZip }
+        if StreamCompression(start: Array(start.prefix(StreamCompression.signatureLength))) != nil
+            || TarArchive.startsPlainArchive(start) {
+            return .tar
+        }
         return nil
     }
 
-    /// Opens the archive at `url`, with `password` when it has one: a 7z
-    /// archive by its signature, and anything else as a RAR archive, whose
-    /// reader also finds a signature behind a self-extracting program.
-    /// - Throws: the reader's own error (`RARError`, `SevenZipError`).
+    /// Opens the archive at `url`, with `password` when it has one: a 7z or
+    /// tar archive by its first bytes, and anything else as a RAR archive,
+    /// whose reader also finds a signature behind a self-extracting program.
+    /// - Throws: the reader's own error (`RARError`, `SevenZipError`, `TarError`).
     static func open(at url: URL, password: String? = nil) throws -> any OwnArchive {
-        if kind(ofFileAt: url) == .sevenZip { return try SevenZipArchive(fileAt: url, password: password) }
-        return try RARArchive(volumes: RARFileVolumes(first: url), password: password)
+        switch kind(ofFileAt: url) {
+        case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
+        case .tar: return try TarArchive(fileAt: url)
+        case .rar, nil: return try RARArchive(volumes: RARFileVolumes(first: url), password: password)
+        }
     }
 
     /// The refusal of the protected archive at `url` that no one can be
-    /// asked the password of, in its own format's words.
+    /// asked the password of, in its own format's words. A tar archive
+    /// keeps no password, so it is never asked here.
     static func passwordRequired(forFileAt url: URL) -> any Error {
         kind(ofFileAt: url) == .sevenZip ? SevenZipError.passwordRequired : RARError.passwordRequired
     }
@@ -209,6 +223,36 @@ extension SevenZipError: OwnArchiveError {
     static var tooManyMembers: SevenZipError { .tooLarge(.count) }
     static var memberTooLarge: SevenZipError { .tooLarge(.member) }
     static var unusableName: SevenZipError { .damaged(.header) }
+}
+
+// MARK: - tar
+
+extension TarMember: OwnArchiveMember {
+    var isDirectory: Bool { kind == .directory }
+    var isLink: Bool { kind == .link }
+    var unpackedSize: Int64? { kind == .file ? size : 0 }
+    var isEncrypted: Bool { false }
+}
+
+extension TarArchive: OwnArchive {
+    typealias Failure = TarError
+
+    /// tar keeps no passwords, so nothing proves one.
+    var quickestProof: Int? { nil }
+}
+
+extension TarError: OwnArchiveError {
+    var refusal: OwnArchiveRefusal {
+        switch self {
+        case .damaged: return .damaged
+        case .unsupported: return .unsupported
+        case .tooLarge: return .tooLarge
+        }
+    }
+
+    static var tooManyMembers: TarError { .tooLarge(.count) }
+    static var memberTooLarge: TarError { .tooLarge(.member) }
+    static var unusableName: TarError { .damaged(.header) }
 }
 
 // MARK: - What a Listener Hears of a 7z Archive

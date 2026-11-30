@@ -155,14 +155,44 @@ struct ArchiveInspection: Equatable, Sendable {
     }
 
     /// The extensions of the archives a batch unpacks when it finds them
-    /// inside an archive: ZIP, RAR (FMT58), and 7z (FMT60).
-    static let archiveExtensions: Set<String> = ["zip", "rar", "7z"]
+    /// inside an archive: ZIP, RAR (FMT58), 7z (FMT60), and tar, plain or
+    /// compressed whole (FMT61).
+    static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz"]
+
+    /// Whether the file named `name` is an archive of books, which an import
+    /// unpacks as a collection: by `archiveExtensions`, or a compressed file
+    /// whose name before its compression's extension is one's
+    /// ("books.tar.gz", "books.zip.xz"; FMT61).
+    static func isArchive(named name: String) -> Bool {
+        let fileExtension = (name as NSString).pathExtension.lowercased()
+        if archiveExtensions.contains(fileExtension) { return true }
+        guard TarArchive.compressionExtensions.contains(fileExtension) else { return false }
+        return archiveExtensions.contains(((name as NSString).deletingPathExtension as NSString).pathExtension.lowercased())
+    }
+
+    /// Whether a batch unpacks the file named `name` when it finds it inside
+    /// an archive: an archive of books, or a compressed file of one book
+    /// ("book.epub.gz"), whose one file is unpacked as an archive's are.
+    static func isArchiveOrCompressedFile(named name: String) -> Bool {
+        isArchive(named: name) || TarArchive.compressionExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// The name of the archive at `url` less its extension: both of a
+    /// compressed archive's ("Talks" of "Talks.tar.gz", "Shelf" of
+    /// "Shelf.zip.xz"; FMT61), as a stand-in, or an audiobook of tracks, is
+    /// named for it.
+    static func baseName(ofArchive url: URL) -> String {
+        let name = url.deletingPathExtension()
+        guard TarArchive.compressionExtensions.contains(url.pathExtension.lowercased()),
+              archiveExtensions.contains(name.pathExtension.lowercased()) else { return name.lastPathComponent }
+        return name.deletingPathExtension().lastPathComponent
+    }
 
     /// Whether the file at `path` inside an archive is an audio file, or
-    /// another archive, which may hold some: either gives its archive the
-    /// larger expansion limit.
+    /// another archive or a compressed file, which may hold some: either
+    /// gives its archive the larger expansion limit.
     static func holdsAudioOrArchive(atPath path: String) -> Bool {
-        ArchiveEntryLimits.isAudio(path) || archiveExtensions.contains((path as NSString).pathExtension.lowercased())
+        ArchiveEntryLimits.isAudio(path) || isArchiveOrCompressedFile(named: (path as NSString).lastPathComponent)
     }
 
     /// `first` plus `second`, or the largest size when the sum overflows.
