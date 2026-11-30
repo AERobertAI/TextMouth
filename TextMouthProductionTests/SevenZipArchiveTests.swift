@@ -397,4 +397,44 @@ final class SevenZipArchiveTests: XCTestCase {
         // A cancelled import leaves the archive readable.
         XCTAssertEqual(try contents(2, of: archive), third)
     }
+
+    func testAPasswordsProofIsHeldToWhatAnImportMayUnpack() throws {
+        // A link of 400 bytes, then a file of 16, encrypted in one folder:
+        // the file is the only proof, and costs the link's bytes before it.
+        let folder = try SevenZipBuilder.Folder.encrypted(
+            [("link", [UInt8](repeating: 0x61, count: 400)), ("book.txt", first)], password: password)
+        let listing = header(SevenZipBuilder.header([folder]), withAttributes: [linkAttributes, 0])
+        let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive(header: listing, packed: folder.packed), password: password)
+        XCTAssertEqual(first.count, 16)
+        XCTAssertEqual(archive.cheapestProof, OwnArchiveProof(index: 1, bytesBefore: 400, size: 16))
+        XCTAssertEqual(archive.quickestProof, 1)
+
+        /// Proves `archive`'s password where an import may unpack `largest` bytes.
+        func prove(_ archive: SevenZipArchive, within largest: Int64) throws {
+            var limits = ArchiveLimits.standard
+            limits.audioArchiveExpansion = largest
+            try ArchiveLimits.$current.withValue(limits) { try archive.provePassword() }
+        }
+        // The bytes before the file are held to it, and so are the file's
+        // own: the proof once unpacked whatever the headers declared,
+        // before any budget had seen the archive.
+        XCTAssertNoThrow(try prove(archive, within: 400))
+        assertThrows(.tooLarge(.member), try prove(archive, within: 399))
+        let alone = try SevenZipSamples.open(
+            bytes: SevenZipBuilder.archive([try .encrypted([("book.txt", first)], password: password)]), password: password)
+        XCTAssertEqual(alone.cheapestProof, OwnArchiveProof(index: 0, bytesBefore: 0, size: 16))
+        XCTAssertNoThrow(try prove(alone, within: 16))
+        assertThrows(.tooLarge(.member), try prove(alone, within: 15))
+    }
+
+    func testAPasswordsProofStopsWhenItsImportIsCancelled() throws {
+        let folder = try SevenZipBuilder.Folder.encrypted(threeFiles, password: password)
+        let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([folder]), password: password)
+        let cancellation = ImportCancellation()
+        try ImportCancellation.$current.withValue(cancellation) { try archive.provePassword() }
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try archive.provePassword() }) {
+            XCTAssertTrue($0 is ImportCancelled)
+        }
+    }
 }
