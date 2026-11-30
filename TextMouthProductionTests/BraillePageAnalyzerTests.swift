@@ -1884,23 +1884,58 @@ extension BraillePageAnalyzerTests {
     }
 
     /// A run begins at 1 for every kind (EBAE Rule III §16; NLS manual
-    /// 19.2a; BF 2016 §2.2.1 and §1.15.1d), and for text also on the first
-    /// or second page after the last text page of the volume before (EBAE
-    /// Rule III §16; BF 2016 Appendix E §E.3.1).
+    /// 19.2a; BF 2016 §2.2.1b and §1.15.1d), and for text also at the one
+    /// place it goes on from the last text page of the volume before (EBAE
+    /// Rule III §16): the next page, or in a two-sided book the next odd,
+    /// right-hand page (BF 2016 Appendix E §E.3.1, §E.3.5). Never two places.
     func testARunOfPagesBeginsOnlyWhereARuleSaysSo() {
-        func begins(_ label: String, after previousEnd: Int?) -> Bool {
-            BraillePageCount(label: label)?.startsARun(after: previousEnd) ?? false
+        /// Each case: the label, the last text page before, two-sided, and whether a run begins there.
+        let cases: [(label: String, after: Int?, twoSided: Bool, begins: Bool)] = [
+            ("1", nil, false, true), ("i", 40, false, true), ("p1", 40, true, true), ("t1", nil, true, true),
+            // One-sided: the next page, and no other.
+            ("41", 40, false, true), ("42", 40, false, false), ("42", 41, false, true), ("43", 41, false, false),
+            // Two-sided: after an even page the next; after an odd one, past its blank back.
+            ("41", 40, true, true), ("42", 40, true, false), ("43", 41, true, true), ("42", 41, true, false),
+            // No page before to go on from, or a kind that begins only at 1.
+            ("40", 40, false, false), ("41", nil, false, false), ("ii", nil, false, false), ("p41", 40, false, false),
+        ]
+        for test in cases {
+            let begins = BraillePageCount(label: test.label)?.startsARun(after: test.after, twoSided: test.twoSided)
+            XCTAssertEqual(begins, test.begins, "\(test.label) after \(test.after.map { "\($0)" } ?? "none"), two-sided \(test.twoSided)")
         }
-        XCTAssertTrue(begins("1", after: nil))
-        XCTAssertTrue(begins("i", after: 40))
-        XCTAssertTrue(begins("p1", after: 40))
-        XCTAssertTrue(begins("41", after: 40))
-        XCTAssertTrue(begins("42", after: 40))
-        XCTAssertFalse(begins("43", after: 40))
-        XCTAssertFalse(begins("40", after: 40))
-        XCTAssertFalse(begins("41", after: nil))
-        XCTAssertFalse(begins("ii", after: nil))
-        XCTAssertFalse(begins("p41", after: 40))
+    }
+
+    /// Between a number and one of another kind, a two-sided book's gap is
+    /// read with the back of the numbered leaf (BF 2016 §1.15.1f), or, when
+    /// that page is missing from the file, without it; a volume's text goes
+    /// on from the volume before at the next odd, right-hand page (EBAE Rule
+    /// III §16; BF 2016 Appendix E §E.3.1, §E.3.5). The first volume here
+    /// ends at 6, so the second volume's text begins at 7.
+    func testAGapIsNamedOnlyWhenOneReadingExplainsAllOfIt() throws {
+        let first: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"), literaryPage(nil),
+            literaryPage("#A"), literaryPage(nil), literaryPage("#C"), literaryPage(nil), literaryPage("#E"), literaryPage(nil),
+        ]
+        // The blank back of iii is missing, and page 7 writes no number: the
+        // gap reads as 7 and 8 without the back, and as iv and 8 with it,
+        // which would put the text's first page on 8, a left-hand page.
+        let missingBack: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"),
+            literaryPage(nil), literaryPage(nil), literaryPage("#I"), literaryPage(nil),
+        ]
+        let read = BraillePageAnalyzer.structure(of: try volumesBook([first, missingBack]))
+        XCTAssertEqual(read.pages.map(\.braillePageLabel),
+                       ["i", "ii", "iii", "iv", "1", "2", "3", "4", "5", "6", "i", "ii", "iii", "7", "8", "9", "10"])
+        // Three unnumbered pages before 11: with the back the text would
+        // begin at 9, and without it at 8, where it goes on at 7. No
+        // reading explains the gap, so no page in it is named, the back
+        // included.
+        let neither: [[String]] = [
+            [centered(",! ,SALT ,L$G]")], literaryPage(nil), literaryPage(";III"),
+            literaryPage(nil), literaryPage(nil), literaryPage(nil), literaryPage("#AA"),
+        ]
+        let unread = BraillePageAnalyzer.structure(of: try volumesBook([first, neither]))
+        XCTAssertEqual(unread.pages.suffix(7).map(\.braillePageLabel), ["i", "ii", "iii", nil, nil, nil, "11"])
     }
 
     // MARK: A PEF

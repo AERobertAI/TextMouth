@@ -44,9 +44,10 @@ struct BraillePageNumbers: Equatable, Sendable {
     /// ("190", "iv"), where the numbers around it give it one: the side of a
     /// two-sided leaf whose number is left off (Braille Formats 2016,
     /// §1.15.1f; Appendix E, §E.3.5), or a title page counted and not
-    /// numbered (English Braille American Edition, Rule III §16). Nil for a
-    /// page that writes its number, and where none can be worked out
-    /// (`fillImpliedLabels(in:)`).
+    /// numbered (English Braille American Edition, Rule III §16). Nil where
+    /// none can be worked out (`fillImpliedLabels(in:)`), and for a page
+    /// whose written number counts pages (`BraillePageCount`); a written
+    /// number that reads names its page before this one.
     var impliedBraillePageLabel: String?
     /// The number of each print page change line on the page, in order.
     var printPageChanges: [String] = []
@@ -1521,13 +1522,18 @@ extension BraillePageNumbers {
     ///    shown to leave numbers off, the next page is the other side of
     ///    its leaf: the number plus one.
     /// 3. **Before the first number of a kind**, the pages back to the
-    ///    numbered page before (less case 2's page) or to the volume's
-    ///    start, when counting back lands on a start a rule gives
-    ///    (`BraillePageCount.startsARun(after:)`).
+    ///    numbered page before or to the volume's start, when counting back
+    ///    lands on a start a rule gives
+    ///    (`BraillePageCount.startsARun(after:twoSided:)`).
     ///
-    /// A gap between two numbers of one kind that do not agree is a number
-    /// repeated or left out (§1.15.2): nothing in it is guessed. The work
-    /// is linear in the number of pages.
+    /// Between a number and one of another kind, the gap is named only when
+    /// one reading explains all of it: case 2's page and case 3's pages, or,
+    /// where that page is missing from the file, case 3's alone. A gap
+    /// neither explains names no page, since either reading would name a
+    /// page wrongly. At a volume's end, with no number after, case 2's page
+    /// is named alone. A gap between two numbers of one kind that do not
+    /// agree is a number repeated or left out (§1.15.2): nothing in it is
+    /// guessed. The work is linear in the number of pages.
     static func fillImpliedLabels(in pages: inout [BraillePageNumbers]) {
         /// A number a page writes, with the page's index.
         typealias Written = (index: Int, count: BraillePageCount)
@@ -1571,16 +1577,28 @@ extension BraillePageNumbers {
                 let after = position < volume.written.count ? volume.written[position] : nil
                 // Two numbers of one kind: filled by case 1, or a break in the numbering.
                 if let before, let after, before.count.kind == after.count.kind { continue }
-                var gap = (before.map { $0.index + 1 } ?? volume.pages.lowerBound)..<(after?.index ?? volume.pages.upperBound)
-                // Case 2: the other side of the numbered leaf.
-                if let before, leavesNumbersOff, !gap.isEmpty {
-                    number(gap.lowerBound..<(gap.lowerBound + 1), from: before.count.advanced(by: 1))
-                    gap = (gap.lowerBound + 1)..<gap.upperBound
+                let gap = (before.map { $0.index + 1 } ?? volume.pages.lowerBound)..<(after?.index ?? volume.pages.upperBound)
+                guard !gap.isEmpty else { continue }
+                // Case 2: whether the gap's first page may be the other side
+                // of the numbered leaf before it, in a book that leaves
+                // numbers off.
+                let mayBeBack = before != nil && leavesNumbersOff
+                guard let after else {
+                    // At the volume's end, no number after goes against it.
+                    if let before, mayBeBack { number(gap.prefix(1), from: before.count.advanced(by: 1)) }
+                    continue
                 }
-                // Case 3: counted back from the number after, to a start a rule gives.
-                if let after, !gap.isEmpty {
-                    let first = after.count.advanced(by: -gap.count)
-                    if first.startsARun(after: lastTextPage) { number(gap, from: first) }
+                // Case 3: the rest counted back from the number after, read
+                // with case 2's page and then without it (it may be missing
+                // from the file); the first reading that lands on a start a
+                // rule gives names the pages, and none names no page.
+                for back in mayBeBack ? [1, 0] : [0] {
+                    let rest = (gap.lowerBound + back)..<gap.upperBound
+                    let first = after.count.advanced(by: -rest.count)
+                    guard rest.isEmpty || first.startsARun(after: lastTextPage, twoSided: leavesNumbersOff) else { continue }
+                    if let before, back == 1 { number(gap.prefix(1), from: before.count.advanced(by: 1)) }
+                    number(rest, from: first)
+                    break
                 }
             }
             // The volume's last page numbered as text, written or implied,
@@ -1662,18 +1680,22 @@ struct BraillePageCount: Equatable, Sendable {
     /// pages may be counted back to it:
     /// - at 1, where every kind begins: a volume's title page is "i"
     ///   (English Braille American Edition, Rule III §16), "p1" (NLS manual
-    ///   2009, 19.2a), or "t1" (Braille Formats 2016, §2.2.1), and its text
+    ///   2009, 19.2a), or "t1" (Braille Formats 2016, §2.2.1b), and its text
     ///   begins at 1 in the first volume (Rule III §16) or in each (Braille
     ///   Formats 2016, §1.15.1d);
-    /// - for a text page, on the first or the second page after
+    /// - for a text page, at the one place the text goes on from
     ///   `previousEnd`, the last text page of the volume before, where the
     ///   text is numbered "consecutively throughout all volumes" (Rule III
-    ///   §16): the second, since a volume's text begins on a right-hand page
-    ///   (Braille Formats 2016, Appendix E, §E.3.1), and the blank left-hand
-    ///   page a volume ends with is counted and may not be in its file.
-    func startsARun(after previousEnd: Int?) -> Bool {
+    ///   §16): the next page, or in a two-sided book (`twoSided`) the next
+    ///   right-hand page. A volume's text begins on a right-hand page
+    ///   (Braille Formats 2016, Appendix E, §E.3.1), page 1 among them, and
+    ///   with every page counted, blank ones too (§E.3.5), the right-hand
+    ///   pages are the odd ones; the blank back a volume may end with is
+    ///   counted, and may not be in its file.
+    func startsARun(after previousEnd: Int?, twoSided: Bool) -> Bool {
         if value == 1 { return true }
         guard kind == .textPage, let previousEnd else { return false }
-        return value == previousEnd + 1 || value == previousEnd + 2
+        let next = previousEnd + 1
+        return value == (twoSided && next.isMultiple(of: 2) ? next + 1 : next)
     }
 }

@@ -89,9 +89,10 @@ And in either layout an even page whose number is left off had no number, so its
 3. **Left-off numbers** (`BraillePageNumbers.fillImpliedLabels(in:)`), three cases and no other:
    - a page between two numbers of one kind that differ by exactly the pages between them takes the number its place gives it (§E.3.5);
    - in a book that has shown that pattern, the page straight after a numbered page is its other side;
-   - pages before a kind's first number are filled only when counting back lands on a start a rule gives: 1 (EBAE Rule III §16, BF 2016 §1.15.1d, NLS manual 19.2a), or the first or second page after the last text page of the volume before (EBAE Rule III §16; §E.3.1).
+   - pages before a kind's first number are filled only when counting back lands on a start a rule gives: 1 (EBAE Rule III §16, BF 2016 §1.15.1d, NLS manual 19.2a), or the one page where the text goes on from the last text page of the volume before (EBAE Rule III §16): the next page, or in a two-sided book the next odd one, since a volume's text begins on a right-hand page (§E.3.1) and every page is counted (§E.3.5).
 
-   A gap between two numbers of one kind that do not agree keeps no number: a guess could name a page wrongly.
+   Between a number and one of another kind, the gap is named only when one reading explains all of it: the other side of the leaf, then pages counted back to a start; or, where that side is missing from the file, pages counted back alone.
+   A gap neither explains keeps no number, and neither does a gap between two numbers of one kind that do not agree: a guess could name a page wrongly.
 4. **Labels** (`braillePageLabel`): the written number read as print, else the implied one.
    A Roman numeral reads as itself (`iii`).
    A repetition or omission sign before a number is passed over.
