@@ -440,7 +440,9 @@ extension LibraryViewModel {
         updateBook(id: book.id) { row in
             row.webSource?.lastProblem = reason
             if origin == .scheduled {
-                row.webSource?.failedReloads = (row.webSource?.failedReloads ?? 0) + 1
+                // Read before the write: an assignment through `row.webSource?` holds `row` for its whole length.
+                let failures = (row.webSource?.failedReloads ?? 0) + 1
+                row.webSource?.failedReloads = failures
             }
         }
         DiagnosticLog.event(.storage, "\(Self.webReloadKeptLogTag): \(book.title) (\(host)): \(logReason)")
