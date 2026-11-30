@@ -274,8 +274,8 @@ final class CompressedStreamTests: XCTestCase {
         XCTAssertEqual(TarError.unsupported(.zstandard(.needsDictionary)).errorDescription,
                        "The file needs a Zstandard dictionary, which TextMouth doesn't have.")
         // A frame of Zstandard 0.7, whose magic number is one less.
-        var old = try TarSamples.bytes("story.txt.zst")
-        old[0] = 0x27
+        var old: [UInt8] = [0x27]
+        old += try TarSamples.bytes("story.txt.zst").dropFirst()
         assertTarError(.unsupported(.zstandard(.oldFormat)), try TarSamples.open(bytes: old, named: "story.txt.zst"))
         XCTAssertEqual(TarError.unsupported(.zstandard(.oldFormat)).errorDescription,
                        "The file is compressed with an early version of Zstandard, which TextMouth can't read.")

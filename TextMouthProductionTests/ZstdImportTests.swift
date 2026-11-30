@@ -126,8 +126,8 @@ final class ZstdImportTests: XCTestCase {
         // added to the library, in its own words.
         var checksum = try TarSamples.bytes("story.txt.zst")
         checksum[checksum.count - 1] ^= 0x01
-        var old = try TarSamples.bytes("story.txt.zst")
-        old[0] = 0x27
+        var old: [UInt8] = [0x27]
+        old += try TarSamples.bytes("story.txt.zst").dropFirst()
         let cases: [(bytes: [UInt8], error: TarError, sentence: String)] = [
             (checksum, .damaged(.zstandardChecksum), "The compressed file is damaged or incomplete."),
             (try ZstdSamples.bytes("dictionary.zst"), .unsupported(.zstandard(.needsDictionary)),
