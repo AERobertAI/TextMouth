@@ -13,6 +13,9 @@ import XCTest
     weak var center: SyncCenter?
     /// The books in use now.
     var busy: Set<UUID> = []
+    /// When set, how many more times the sync finds every book free before each is in use: a book a person
+    /// opens while the sync is at work. Nil leaves `busy` to answer.
+    var freeForLooks: Int?
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
 
@@ -40,7 +43,12 @@ import XCTest
         )
     }
 
-    func isBookBusyForSync(_ id: UUID) -> Bool { busy.contains(id) }
+    func isBookBusyForSync(_ id: UUID) -> Bool {
+        guard let left = freeForLooks else { return busy.contains(id) }
+        guard left > 0 else { return true }
+        freeForLooks = left - 1
+        return false
+    }
 
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         updates.append(outcome)
@@ -270,6 +278,26 @@ final class SyncChangedContentTests: XCTestCase {
         world.phone.host.busy = []
         await sync(world.phone)
         XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}")
+    }
+
+    /// The book is free when the iPhone's update looks, and open by the time its new files are here: nothing
+    /// moves in under the reader, and the change lands at the first sync after the book is closed.
+    func testAChangeWaitsWhenTheBookIsOpenedWhileItsFilesArrive() async throws {
+        let world = try await makeWorld()
+        let held = StoreFetch.pointer(in: world.phonePackage)?.manifest
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        // One look finds the book free: the one before the fetch.
+        world.phone.host.freeForLooks = 1
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}", "the book was opened while its files arrived")
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+        XCTAssertEqual(StoreFetch.pointer(in: world.phonePackage)?.manifest, held, "the package still names the version it holds")
+        world.phone.host.freeForLooks = nil
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described)
+        XCTAssertEqual(world.phone.host.updates.count, 1)
     }
 
     /// A book in use on the device that changed it is not uploaded until it is free: a file half written

@@ -1057,7 +1057,8 @@ struct SyncCenterEnvironment {
             guard status.isOn, host.maySyncNow else { break }
             let key = SyncKey.book(update.bookID, .content)
             guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
-            if host.isBookBusyForSync(book.id) || awaitingUpload[book.id] != nil || backupQueued.contains(book.id) { continue }
+            let id = book.id
+            guard mayReplaceFiles(of: id) else { continue }
             let package = host.syncPackage(of: book)
             guard package.isPackage else {
                 landed.insert(key)
@@ -1071,8 +1072,11 @@ struct SyncCenterEnvironment {
                 let outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     return try await fetch.update(
-                        package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText
-                    ) { bytes in mayDownload && bytes <= room }
+                        package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
+                        mayFetch: { bytes in mayDownload && bytes <= room },
+                        // Asked again once the files are here: the book may have been opened meanwhile.
+                        mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
+                    )
                 }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
                 landed.insert(key)
@@ -1084,6 +1088,16 @@ struct SyncCenterEnvironment {
             }
         }
         return landed
+    }
+
+    /// Whether the files of the book `id` may change now to another device's version (B37): sync is on, the
+    /// library may sync, the book is not in use (open, edited, exported, transcribed, downloading), and its own
+    /// copy is neither queued for the backup nor on its way up. Asked before an update's fetch and again before
+    /// its files move in, since a person may open the book while they arrive; a book in use keeps its files, as
+    /// Replace Existing leaves a book in use alone, until a later sync.
+    private func mayReplaceFiles(of id: UUID) -> Bool {
+        guard status.isOn, let host, host.maySyncNow else { return false }
+        return !host.isBookBusyForSync(id) && awaitingUpload[id] == nil && !backupQueued.contains(id)
     }
 
     // MARK: Fetching a book

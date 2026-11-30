@@ -170,8 +170,8 @@ extension StoreFetch {
         try? Self.write(carried, in: new)
     }
 
-    /// The update was not made now, with the package as it was: there is no room, or the network is one
-    /// that nothing unasked downloads on. A later sync tries again.
+    /// The update was not made now, with the package as it was: there is no room, the network is one that
+    /// nothing unasked downloads on, or the book came into use while its files arrived. A later sync tries again.
     struct UpdateDeferred: Error, Equatable {}
 
     /// What the file at `path` in `package` is on this device, for `StoreUpdatePlan.make`: a file as the
@@ -203,11 +203,15 @@ extension StoreFetch {
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
     ///   - mayFetch: asked once with the bytes to fetch, when there are any; false defers the update.
+    ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
+    ///     person may have opened the book, or begun to download it, while the manifest and the files arrived
+    ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.damaged`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool,
-        mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true }
+        mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },
+        mayReplace: @Sendable () async -> Bool = { true }
     ) async throws -> StoreUpdateOutcome {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
@@ -218,6 +222,8 @@ extension StoreFetch {
         // A book none of whose files are here stays a placeholder, now of the new version: as
         // `SyncPlaceholder.makePackage` writes one, for a later fetch to fill.
         if !pointer.files.contains(where: \.onThisDevice) {
+            // A download begun while the manifest was read owns the pointer now.
+            guard await mayReplace() else { throw UpdateDeferred() }
             pointer.manifest = manifestName
             pointer.uploaded = nil
             pointer.files = []
@@ -245,6 +251,11 @@ extension StoreFetch {
         } catch {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
             throw error
+        }
+        // The fetch took time, in which a person may have opened the book: then nothing moves in.
+        guard await mayReplace() else {
+            for item in staged { try? FileManager.default.removeItem(at: item.url) }
+            throw UpdateDeferred()
         }
 
         // The files move in, the dropped ones go, and the pointer comes last.

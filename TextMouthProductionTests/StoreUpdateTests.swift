@@ -442,6 +442,15 @@ final class StoreUpdateTests: XCTestCase {
         } catch {
             XCTAssertNotNil(error as? StoreFetch.UpdateDeferred)
         }
+        // Every file fetched, and the book opened meanwhile: nothing moves in, and nothing is left in staging.
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: { false })
+            XCTFail("the book came into use")
+        } catch {
+            XCTAssertNotNil(error as? StoreFetch.UpdateDeferred)
+        }
+        let staged = (try? FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path)) ?? []
+        XCTAssertEqual(staged, [], "the fetched blobs are gone from staging")
         XCTAssertEqual(StoreFetch.pointer(in: world.second), before)
         XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
         XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":1}")
