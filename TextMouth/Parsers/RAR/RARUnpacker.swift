@@ -18,6 +18,13 @@ import Foundation
 /// the longest filter's stretch. The caller keeps the window no larger than
 /// the bytes it can be used for, and under its device's cap.
 final class RARUnpacker {
+    /// The most filters that may run over one stretch, one after another.
+    /// RAR 3 may chain a few (a delta under an x86 filter); each one is a
+    /// pass over the whole stretch for a record of a few bytes, so the 8,192
+    /// filters a queue may hold, all over one stretch of megabytes, would be
+    /// hours of work that no byte of output, and so no cancellation, breaks.
+    static let maxFiltersPerStretch = 16
+
     /// The decoder for this run's members.
     private let decoder: any RARDecoder
     /// The version the decoder was made for.
@@ -171,11 +178,17 @@ final class RARUnpacker {
     /// The stretch of the first waiting filter, with that filter and every
     /// filter queued over the very same stretch applied (rardecode's
     /// `processFilters`).
+    /// - Throws: `tooLarge(.filters)` past `maxFiltersPerStretch` filters
+    ///   over the one stretch; `damaged(.filter)` for a filter at the same
+    ///   start of another length.
     private func filtered(first: RARFilterBlock) throws -> [UInt8] {
         var filter = first
         let length = filter.length
         var stretch = try collect(length)
+        var applied = 0
         while true {
+            guard applied < Self.maxFiltersPerStretch else { throw RARError.tooLarge(.filters) }
+            applied += 1
             window.removeNextFilter()
             try filter.apply(&stretch, position)
             guard let next = window.nextFilter else { return stretch }
