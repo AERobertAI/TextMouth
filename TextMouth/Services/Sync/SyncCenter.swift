@@ -153,6 +153,9 @@ struct SyncCenterEnvironment {
     /// Books the backup has scanned and not finished with: from the scan to the book's copy being recorded (or
     /// the book refused). A book here has no copy in the registers yet, so its files must stay (FR46).
     private var backupQueued: Set<UUID> = []
+    /// Books an update is bringing to another device's version now (B37): a sync's apply and the backup's scan
+    /// both ask for updates, and their runs can overlap, so a second update of one package waits for the next.
+    private var booksUpdating: Set<UUID> = []
 
     /// A book copied into the store whose upload is awaited: what the backup made, and what is
     /// needed to finish it without the library.
@@ -1068,7 +1071,9 @@ struct SyncCenterEnvironment {
             let key = SyncKey.book(update.bookID, .content)
             guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
             let id = book.id
-            guard mayReplaceFiles(of: id) else { continue }
+            guard mayReplaceFiles(of: id), !booksUpdating.contains(id) else { continue }
+            booksUpdating.insert(id)
+            defer { booksUpdating.remove(id) }
             let package = host.syncPackage(of: book)
             guard package.isPackage else {
                 landed.insert(key)
