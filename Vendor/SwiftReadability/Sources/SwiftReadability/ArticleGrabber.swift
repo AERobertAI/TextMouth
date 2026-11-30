@@ -1918,7 +1918,8 @@ final class ArticleGrabber: ProcessorBase {
     private func hasFollowingArticleBody(after node: Element) -> Bool {
         var current: Element? = node
         while let element = current, let parent = element.parent() {
-            var sibling = try? element.nextElementSibling()
+            // TextMouth (FU23): each next sibling is found from the element's own place.
+            var sibling = element.nextElementSiblingFromHere(steps: &work.siblingSteps)
             while let candidate = sibling {
                 let text = getInnerText(candidate, regEx: regEx)
                 let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
@@ -1928,7 +1929,7 @@ final class ArticleGrabber: ProcessorBase {
                 if text.count > 100 || hasMedia {
                     return false
                 }
-                sibling = try? candidate.nextElementSibling()
+                sibling = candidate.nextElementSiblingFromHere(steps: &work.siblingSteps)
             }
             current = parent
         }
@@ -2096,17 +2097,10 @@ final class ArticleGrabber: ProcessorBase {
         return nextNode
     }
 
+    // TextMouth (FU23): the walk is `Element.nextInDocumentOrder`, which finds
+    // each next sibling from the element's own place (ReaderSpeed.swift).
     private func getNextNode(node: Element, ignoreSelfAndKids: Bool = false) -> Element? {
-        if !ignoreSelfAndKids, node.children().count > 0 {
-            return node.child(0)
-        }
-        if let next = try? node.nextElementSibling() { return next }
-        var parent = node.parent()
-        while let p = parent, (try? p.nextElementSibling()) == nil {
-            parent = p.parent()
-        }
-        if let sib = try? parent?.nextElementSibling() { return sib }
-        return nil
+        node.nextInDocumentOrder(skippingChildren: ignoreSelfAndKids, steps: &work.siblingSteps)
     }
 
     private func getTextDirection(topCandidate: Element, doc: Document) {

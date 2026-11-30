@@ -79,17 +79,10 @@ final class Postprocessor: ProcessorBase {
         return nextNode
     }
 
+    // TextMouth (FU23): the walk is `Element.nextInDocumentOrder`, which finds
+    // each next sibling from the element's own place (ReaderSpeed.swift).
     private func getNextNode(from node: Element, ignoreSelfAndKids: Bool = false) -> Element? {
-        if !ignoreSelfAndKids, node.children().count > 0 {
-            return node.children().firstSafe
-        }
-        if let next = try? node.nextElementSibling() { return next }
-        var parent = node.parent()
-        while let p = parent, (try? p.nextElementSibling()) == nil {
-            parent = p.parent()
-        }
-        if let sib = try? parent?.nextElementSibling() { return sib }
-        return nil
+        node.nextInDocumentOrder(skippingChildren: ignoreSelfAndKids, steps: &work.siblingSteps)
     }
 
     private func fixRelativeUris(originalDocument: Document, element: Element, articleUri: String) {

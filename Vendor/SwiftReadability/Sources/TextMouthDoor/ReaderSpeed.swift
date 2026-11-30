@@ -69,3 +69,47 @@ public struct ReaderWork: Equatable, Sendable {
         return sum
     }
 }
+
+// MARK: - Walking the Tree
+
+extension Element {
+    /// The next sibling that is an element, or nil after the last one: what
+    /// SwiftSoup's `nextElementSibling()` answers, found by walking on from
+    /// this element's own place among its parent's nodes. SwiftSoup's lists
+    /// every element child of the parent and searches the list for this one
+    /// on each call, so a walk over a parent's children with it costs their
+    /// number squared. `steps` grows by the nodes passed.
+    func nextElementSiblingFromHere(steps: inout Int) -> Element? {
+        var next = nextSibling()
+        while let node = next {
+            steps += 1
+            if let element = node as? Element { return element }
+            next = node.nextSibling()
+        }
+        return nil
+    }
+
+    /// The first child that is an element, without listing them all.
+    func firstElementChild() -> Element? {
+        for node in getChildNodes() {
+            if let element = node as? Element { return element }
+        }
+        return nil
+    }
+
+    /// The element after this one in document order (Readability's
+    /// `_getNextNode`, which the article grabber and the postprocessor each
+    /// had a copy of): its first child element, unless `skippingChildren`;
+    /// or else its next sibling element; or else the next sibling element of
+    /// its nearest ancestor that has one. Nil at the end of the document.
+    /// `steps` grows by the sibling nodes passed.
+    func nextInDocumentOrder(skippingChildren: Bool, steps: inout Int) -> Element? {
+        if !skippingChildren, let child = firstElementChild() { return child }
+        var current: Element? = self
+        while let element = current {
+            if let next = element.nextElementSiblingFromHere(steps: &steps) { return next }
+            current = element.parent()
+        }
+        return nil
+    }
+}

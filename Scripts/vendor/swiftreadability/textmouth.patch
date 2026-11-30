@@ -157,7 +157,47 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -2099,15 +2127,15 @@
+@@ -1890,7 +1918,8 @@
+     private func hasFollowingArticleBody(after node: Element) -> Bool {
+         var current: Element? = node
+         while let element = current, let parent = element.parent() {
+-            var sibling = try? element.nextElementSibling()
++            // TextMouth (FU23): each next sibling is found from the element's own place.
++            var sibling = element.nextElementSiblingFromHere(steps: &work.siblingSteps)
+             while let candidate = sibling {
+                 let text = getInnerText(candidate, regEx: regEx)
+                 let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
+@@ -1900,7 +1929,7 @@
+                 if text.count > 100 || hasMedia {
+                     return false
+                 }
+-                sibling = try? candidate.nextElementSibling()
++                sibling = candidate.nextElementSiblingFromHere(steps: &work.siblingSteps)
+             }
+             current = parent
+         }
+@@ -2068,17 +2097,10 @@
+         return nextNode
+     }
+ 
++    // TextMouth (FU23): the walk is `Element.nextInDocumentOrder`, which finds
++    // each next sibling from the element's own place (ReaderSpeed.swift).
+     private func getNextNode(node: Element, ignoreSelfAndKids: Bool = false) -> Element? {
+-        if !ignoreSelfAndKids, node.children().count > 0 {
+-            return node.child(0)
+-        }
+-        if let next = try? node.nextElementSibling() { return next }
+-        var parent = node.parent()
+-        while let p = parent, (try? p.nextElementSibling()) == nil {
+-            parent = p.parent()
+-        }
+-        if let sib = try? parent?.nextElementSibling() { return sib }
+-        return nil
++        node.nextInDocumentOrder(skippingChildren: ignoreSelfAndKids, steps: &work.siblingSteps)
+     }
+ 
+     private func getTextDirection(topCandidate: Element, doc: Document) {
+@@ -2099,15 +2121,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {
@@ -176,6 +216,29 @@
      }
  }
  
+--- a/Postprocessor.swift
++++ b/Postprocessor.swift
+@@ -79,17 +79,10 @@
+         return nextNode
+     }
+ 
++    // TextMouth (FU23): the walk is `Element.nextInDocumentOrder`, which finds
++    // each next sibling from the element's own place (ReaderSpeed.swift).
+     private func getNextNode(from node: Element, ignoreSelfAndKids: Bool = false) -> Element? {
+-        if !ignoreSelfAndKids, node.children().count > 0 {
+-            return node.children().firstSafe
+-        }
+-        if let next = try? node.nextElementSibling() { return next }
+-        var parent = node.parent()
+-        while let p = parent, (try? p.nextElementSibling()) == nil {
+-            parent = p.parent()
+-        }
+-        if let sib = try? parent?.nextElementSibling() { return sib }
+-        return nil
++        node.nextInDocumentOrder(skippingChildren: ignoreSelfAndKids, steps: &work.siblingSteps)
+     }
+ 
+     private func fixRelativeUris(originalDocument: Document, element: Element, articleUri: String) {
 --- a/ProcessorBase.swift
 +++ b/ProcessorBase.swift
 @@ -2,6 +2,9 @@
