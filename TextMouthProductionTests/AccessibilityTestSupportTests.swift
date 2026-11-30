@@ -140,10 +140,117 @@ final class AccessibilityTestSupportTests: XCTestCase {
         XCTAssertEqual(swiftUIDrawsAppKitControls(), !drawsItsOwn, "\(ProcessInfo.processInfo.operatingSystemVersionString)")
     }
 
+    // MARK: - Controls Read and Pressed as VoiceOver Does
+
+    /// A hosted form's pop-up button, checkboxes, radio buttons, and slider
+    /// are found as an accessibility client finds them, in reading order,
+    /// with the names VoiceOver speaks and their values, and a press or a
+    /// new value reaches each binding as VoiceOver's does; a dimmed checkbox
+    /// reads as dimmed. Nothing opens a menu, so this runs on every Mac.
+    func testAHostedFormIsReadAndPressedAsVoiceOverDoes() {
+        let model = ClientFormModel()
+        withHostedView(ClientForm(model: model), until: { !self.clientSliders(in: $0).isEmpty }) { hosting in
+            let popUps = clientPopUps(in: hosting)
+            XCTAssertEqual(popUps.map(\.label), ["Harbour"])
+            XCTAssertEqual(popUps.first?.titleOfSelectedItem, "North Pier")
+            let boxes = clientCheckboxes(in: hosting)
+            XCTAssertEqual(boxes.map(\.label), ["Lights on", "Bell rung"])
+            XCTAssertEqual(boxes.map(\.state), [.off, .on])
+            XCTAssertEqual(boxes.map(\.isEnabled), [true, false], "the second checkbox is dimmed")
+            let radios = clientRadioButtons(in: hosting)
+            XCTAssertEqual(radios.map(\.label), ["North Pier", "South Pier"])
+            XCTAssertEqual(radios.map(\.state), [.on, .off])
+            let slider = clientSliders(in: hosting).first
+            XCTAssertEqual(slider?.label, "Tide")
+            XCTAssertEqual(slider?.doubleValue ?? -1, 0.25, accuracy: 0.001)
+
+            boxes.first?.performClick(nil)
+            XCTAssertTrue(waitUntil { model.lightsOn }, "the press did not reach the checkbox's binding")
+            radios.last?.performClick(nil)
+            XCTAssertTrue(waitUntil { model.pier == 2 }, "the press did not reach the radio group's binding")
+            XCTAssertTrue(waitUntil {
+                hosting.layoutSubtreeIfNeeded()
+                return self.clientPopUps(in: hosting).first?.titleOfSelectedItem == "South Pier"
+            }, "the pop-up did not follow the radio group's choice")
+            if let slider {
+                slider.doubleValue = 0.75
+            }
+            XCTAssertTrue(waitUntil { abs(model.tide - 0.75) < 0.001 }, "the new value did not reach the slider's binding")
+        }
+    }
+
+    /// A pop-up button's items are read, and one chosen, as VoiceOver does:
+    /// its menu opens with a press, lists the picker's choices, and closes,
+    /// and a choice made in it reaches the binding. On a GitHub runner only,
+    /// since a menu opens on the screen.
+    func testAPopUpsMenuIsReadAndChosenAsVoiceOverDoes() throws {
+        try skipUnlessMenusMayOpen()
+        let model = ClientFormModel()
+        withHostedView(ClientForm(model: model), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUp = clientPopUps(in: hosting).first
+            XCTAssertEqual(popUp?.itemTitles, ["North Pier", "South Pier"])
+            XCTAssertEqual(popUp?.menu?.numberOfItems, 2)
+            popUp?.menu?.performActionForItem(at: 1)
+            XCTAssertTrue(waitUntil { model.pier == 2 }, "the choice in the menu did not reach the binding")
+            XCTAssertTrue(waitUntil {
+                hosting.layoutSubtreeIfNeeded()
+                return self.clientPopUps(in: hosting).first?.titleOfSelectedItem == "South Pier"
+            }, "the pop-up did not show the choice made in its menu")
+        }
+    }
+
     // MARK: - Helpers
 
     /// The steppers among `controls`.
     private func steppers(in controls: [AccessibleControl]) -> [AccessibleControl] {
         controls.filter { $0.role == .incrementor }
+    }
+}
+
+/// What `ClientForm`'s controls are bound to, so a test can see a press or a
+/// new value reach a binding.
+@MainActor
+private final class ClientFormModel: ObservableObject {
+    /// The pop-up's and the radio group's choice: 1 for North Pier, 2 for
+    /// South Pier.
+    @Published var pier = 1
+    /// The first checkbox, off at first.
+    @Published var lightsOn = false
+    /// The second checkbox, on at first and dimmed.
+    @Published var bellRung = true
+    /// The slider's value.
+    @Published var tide = 0.25
+}
+
+/// A form of the controls SwiftUI draws itself from macOS 27 on, as the
+/// settings tabs and sheets draw theirs: a menu picker, two checkboxes (the
+/// second dimmed), a radio group, and a slider, in a frame of the hosting
+/// window's size, so the window never follows the form's width.
+private struct ClientForm: View {
+    @ObservedObject var model: ClientFormModel
+
+    var body: some View {
+        Form {
+            Picker("Harbour", selection: $model.pier) {
+                Text("North Pier").tag(1)
+                Text("South Pier").tag(2)
+            }
+            .pickerStyle(.menu)
+            Toggle("Lights on", isOn: $model.lightsOn)
+                .toggleStyle(.checkbox)
+            Toggle("Bell rung", isOn: $model.bellRung)
+                .toggleStyle(.checkbox)
+                .disabled(true)
+            Picker("Pier", selection: $model.pier) {
+                Text("North Pier").tag(1)
+                Text("South Pier").tag(2)
+            }
+            .pickerStyle(.radioGroup)
+            Slider(value: $model.tide, in: 0...1) {
+                Text("Tide")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 450, height: 600)
     }
 }
