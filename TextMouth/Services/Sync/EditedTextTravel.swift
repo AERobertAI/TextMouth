@@ -75,7 +75,20 @@ enum EditedTextTravel {
     /// thrown: a note that can't be written leaves the edit to travel as it was.
     static func noteDropped(in package: URL, at now: Date = Date()) {
         guard let traveling = read(in: package), !traveling.isDrop else { return }
-        try? write(EditedTextEnvelope(takenAt: now, digest: nil, text: nil), in: package)
+        try? writeDrop(in: package, at: now)
+    }
+
+    /// Writes a drop dated `date` as the traveling edit of the package at `package`: the edit was replaced
+    /// on purpose then, by Redo Text Extraction, a re-read, or Replace Existing (`noteDropped(in:at:)`,
+    /// `DuplicateReplacement`).
+    static func writeDrop(in package: URL, at date: Date) throws {
+        try write(EditedTextEnvelope(takenAt: date, digest: nil, text: nil), in: package)
+    }
+
+    /// Whether the package at `package` holds an edit that travels, not a drop: one the listener's other
+    /// devices may hold too.
+    static func holdsTravelingText(in package: URL) -> Bool {
+        read(in: package).map { !$0.isDrop } ?? false
     }
 
     // MARK: Deciding
