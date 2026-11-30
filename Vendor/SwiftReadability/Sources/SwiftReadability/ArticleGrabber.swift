@@ -1754,8 +1754,15 @@ final class ArticleGrabber: ProcessorBase {
             self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
         }
 
+        // TextMouth (FU23): each parent's text is read once for all of its
+        // paragraphs, not once for each of them. A removal changes the text of
+        // the removed paragraph's ancestors, so it empties the memory.
+        var parentTexts: [ElementKey: String] = [:]
         removeNodes(in: articleContent, tagName: "p") { paragraph in
-            self.isPRLabel(paragraph) || self.isCompactStandaloneBylineParagraph(paragraph, authorLabels: authorLabels)
+            let isChrome = self.isPRLabel(paragraph) ||
+                self.isCompactStandaloneBylineParagraph(paragraph, authorLabels: authorLabels, parentTexts: &parentTexts)
+            if isChrome { parentTexts.removeAll() }
+            return isChrome
         }
 
         removeCompactComponentContainers(
@@ -1821,10 +1828,22 @@ final class ArticleGrabber: ProcessorBase {
         return hasFollowingArticleBody(after: node)
     }
 
-    private func isCompactStandaloneBylineParagraph(_ paragraph: Element, authorLabels: [String]) -> Bool {
-        guard let parent = paragraph.parent() else { return false }
-        let parentText = getInnerText(parent, regEx: regEx)
-        guard parentText == getInnerText(paragraph, regEx: regEx) else { return false }
+    // TextMouth (FU23): `parentTexts` remembers each parent's text for the
+    // caller's pass. The paragraph is byline chrome only when its parent's
+    // text equals its own and `isKnownAuthorLabel` takes that text, which it
+    // does only for 1 to 100 characters and with an author label to look
+    // for; so without a label, or with a paragraph outside that length, the
+    // answer is no before the parent's text is read.
+    private func isCompactStandaloneBylineParagraph(_ paragraph: Element,
+                                                    authorLabels: [String],
+                                                    parentTexts: inout [ElementKey: String]) -> Bool {
+        guard !authorLabels.isEmpty, let parent = paragraph.parent() else { return false }
+        let paragraphText = getInnerText(paragraph, regEx: regEx)
+        guard !paragraphText.isEmpty, paragraphText.count <= 100 else { return false }
+        let key = ElementKey(parent)
+        let parentText = parentTexts[key] ?? getInnerText(parent, regEx: regEx)
+        parentTexts[key] = parentText
+        guard parentText == paragraphText else { return false }
         return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
     }
 
@@ -1849,8 +1868,10 @@ final class ArticleGrabber: ProcessorBase {
     }
 
     private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
+        // TextMouth (FU23): without a label to look for the answer is no, and the node's text is not read.
+        guard !authorLabels.isEmpty else { return false }
         let text = getInnerText(node, regEx: regEx)
-        guard !text.isEmpty, text.count <= 100, !authorLabels.isEmpty else { return false }
+        guard !text.isEmpty, text.count <= 100 else { return false }
         var remainder = text
         for label in authorLabels.sorted(by: { $0.count > $1.count }) {
             remainder = remainder.replacingOccurrences(of: label, with: "")
