@@ -10,19 +10,14 @@ import XCTest
 /// answered by a stub server: none reaches the network.
 @MainActor
 final class WebReloadTests: CloudMaintenanceTestCase {
-    /// The stub server of one test.
-    private var server = FeedStubServer()
+    /// The stub server of one test: XCTest makes a case of its own for each
+    /// test, so each test has a server of its own. Constants that are
+    /// `Sendable`, so the nonisolated set-up and tear-down reach them.
+    private nonisolated let server = FeedStubServer()
     /// A network whose requests the stub servers answer.
-    private var network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
+    private nonisolated let network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
     /// What the sheet said aloud.
     private var said: [String] = []
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        server = FeedStubServer()
-        network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
-        said = []
-    }
 
     override func tearDownWithError() throws {
         server.stop()
