@@ -12,7 +12,7 @@ It also changes the shortcuts for the library's actions, the File menu's Open Bo
 It changes those of the audio editor too, whose group, Audio Editor, works only in an editor window (see [Editing audio](editing-audio.md)).
 A key set there acts before the menus see it, except a menu command's.
 Open Book…, New from Text…, and New Recording… (under File), Import Folder…, Add Feed…, and Search Library… (under Library), and Copy Reading Position and Search in Book (under Playback) keep their keys in their menu items, which show the key in force, as VoiceOver reads it.
-The New Recording window's Record, Pause or Resume, and Stop (under New Recording) keep theirs in their menu items too, and in that window's buttons, whose hints name the key in force.
+The New Recording window's Record, Pause or Resume, Stop, and Add Marker (under New Recording) keep theirs in that window's buttons, whose hints name the key in force; Add Marker's default is Command-K, and the window has no menu.
 Each holds one key, one press of a key with Command or Control that a text field doesn't edit with.
 Any other is refused, saying why, as in "W not recorded for Open Book…: a menu command's shortcut is one press of a key with Command or Control." or "Control + A not recorded for Open Book…: a text field edits with it, and a menu command's shortcut would take it from the field."
 No shortcut may take a key one of macOS's own commands has in the menus, unless it is that action's own default, as Select All's Command-A is.
