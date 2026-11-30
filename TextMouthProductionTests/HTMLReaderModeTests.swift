@@ -266,30 +266,27 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
     /// records the choice in the row and the record, and says so; choosing
     /// Whole page brings the whole page back.
     func testTheReadingChoiceReadsTheBookAgain() async throws {
-        let book = try makeHTMLBook("Gazette", html: WebTestPages.article())
+        // A title of this run's own, so the log line the choice writes is
+        // this run's: the train runs a new test three times, and the log
+        // keeps the lines of the runs before.
+        let title = "Gazette \(UUID().uuidString.prefix(8))"
+        let book = try makeHTMLBook(title, html: WebTestPages.article())
         let model = makeModel(with: [book])
         var announced: [String] = []
         let previous = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { announcement, _ in announced.append(announcement.message) }
         defer { VoiceOverAnnouncer.poster = previous }
 
-        // The lines this choice writes, not the log's earlier ones: the same
-        // test run again, as the train runs a new test three times, wrote
-        // the same line.
-        try TextMouthPaths.ensureDirectoryStructure()
-        let bookID = book.id
-        let logged = await debugLogLines(writtenWhile: { @MainActor in
-            let toArticle = await model.readTextAgain(bookID: bookID, choosing: .htmlReading(.article))
-            XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
-        })
+        let toArticle = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.article))
 
+        XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
         let article = try cachedText(of: book)
         XCTAssertTrue(article.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
         XCTAssertFalse(article.contains("Most read"))
         XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .article)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
         XCTAssertTrue(announced.contains { $0.contains("Article only") }, "\(announced)")
-        XCTAssertEqual(logged.filter { $0.contains("HTML_READING_CHANGED: Gazette: read again as article") }.count, 1, "\(logged)")
+        XCTAssertEqual(debugLogLines(containing: "HTML_READING_CHANGED: \(title): read again as article").count, 1)
 
         let toWhole = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.wholePage))
 
