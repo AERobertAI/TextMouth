@@ -284,13 +284,11 @@ struct SyncNewBook: Sendable {
 }
 
 /// Another device's version of a book this device holds (B37): the content that won, for the sync to
-/// bring the book's files to (`StoreFetch.update`). Its key is applied only once the files are here.
+/// bring the book's files to (`StoreFetch.update`), from the version the book's pointer names. Its key is
+/// applied only once the files are here.
 struct SyncContentUpdate: Equatable, Sendable {
     var bookID: UUID
     var content: SyncContent
-    /// The manifest this device is known to hold of the book (its baseline's), or nil when it knows none:
-    /// a library that took a new identity, or a copy of a book this store never tracked here.
-    var held: String?
 }
 
 /// What applying a merge does to the library.

@@ -188,23 +188,25 @@ extension StoreFetch {
     /// manifest `manifestName` describes (B37), as `StoreUpdatePlan` says. Only the files that differ are
     /// fetched.
     ///
+    /// The pointer is the common ground: it names the version the files came from, a recorded one, with each
+    /// file's digest and the time it had then (`StoreBackup.back(up:)` moves it only once a copy is recorded).
+    /// A file that is not as the pointer says is this device's own change, and is kept; any other file that
+    /// differs from the new version takes it. This holds whatever the baseline says this device holds: a
+    /// library restored from a backup knows none, and its files are the version its pointers name.
+    ///
     /// Every blob is fetched into `Staging/` and checked first; nothing in the package changes until all of
     /// them are here. Then the files move in, the dropped ones go, and the pointer is written last, naming
     /// the new manifest. A stop in between leaves files the next call finds already in the new version, so
     /// it goes on; the pointer never names a version the package does not hold.
     ///
     /// - Parameters:
-    ///   - held: the manifest this device is known to hold of the book (`SyncContentUpdate.held`). When the
-    ///     pointer names another (a copy made here whose record a stop lost) or none is known, what the
-    ///     pointer says of the files is no common ground with the new version: every file here that differs
-    ///     from it is then kept as this device's own change, never written over.
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
     ///   - mayFetch: asked once with the bytes to fetch, when there are any; false defers the update.
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.damaged`, or `UpdateDeferred`.
     func update(
-        package: URL, to manifestName: String, held: String?, takesDerivedText: Bool,
+        package: URL, to manifestName: String, takesDerivedText: Bool,
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true }
     ) async throws -> StoreUpdateOutcome {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
@@ -224,19 +226,9 @@ extension StoreFetch {
             return outcome
         }
 
-        // What the pointer says of each file is trusted only while it describes the version this device holds.
-        var base = pointer
-        if pointer.manifest != held {
-            base.files = pointer.files.map { entry in
-                var entry = entry
-                if entry.onThisDevice && StoreBackup.travels(entry.path) { entry.sha256 = "" }
-                return entry
-            }
-        }
-        let recorded = Dictionary(base.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let plan = StoreUpdatePlan.make(from: base, to: manifest, takesDerivedText: takesDerivedText) { path in
-            // A file whose recorded digest is not trusted is read, whatever its size and time say.
-            Self.localFile(at: path, in: package, recorded: recorded[path].flatMap { $0.sha256.isEmpty ? nil : $0 })
+        let recorded = Dictionary(pointer.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let plan = StoreUpdatePlan.make(from: pointer, to: manifest, takesDerivedText: takesDerivedText) { path in
+            Self.localFile(at: path, in: package, recorded: recorded[path])
         }
         if !plan.fetch.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 

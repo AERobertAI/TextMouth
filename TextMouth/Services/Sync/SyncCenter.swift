@@ -1045,7 +1045,7 @@ struct SyncCenterEnvironment {
                 let outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     return try await fetch.update(
-                        package: package.url, to: update.content.manifest, held: update.held, takesDerivedText: takesDerivedText
+                        package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText
                     ) { bytes in mayDownload && bytes <= room }
                 }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)

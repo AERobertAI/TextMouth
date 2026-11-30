@@ -61,11 +61,13 @@ final class SyncChangedContentTests: XCTestCase {
 
     // MARK: - Two devices
 
-    /// One device: its center, its host, and where its packages are.
+    /// One device: its center, its host, where its packages are, and the preferences that hold its
+    /// folder's bookmark, its store, and its install's ID.
     private struct Device {
         var center: SyncCenter
         var host: PackageHost
         var dataDirectory: URL
+        var preferences: UserDefaults
     }
 
     /// The names of the files a package of these tests holds.
@@ -90,13 +92,22 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// A device named `name` in `sandbox`, whose sync folder is in iCloud Drive by the test's answer.
-    private func makeDevice(_ name: String, in sandbox: URL, drive: URL) throws -> Device {
-        let dataDirectory = sandbox.appendingPathComponent(name, isDirectory: true)
+    ///
+    /// A device started again on a library that is already there (TextMouth launched again, a newer
+    /// TextMouth installed, a library restored from a backup) is given that library's data directory, its
+    /// rows, and the preferences it starts with; its center installs with the rows already in place, as
+    /// `LibraryViewModel` installs it once it has the library.
+    private func makeDevice(
+        _ name: String, in sandbox: URL, drive: URL,
+        preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library()
+    ) throws -> Device {
+        let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
         let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
         try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
+        let preferences = preferences ?? makeSandboxedPreferences("sync-content-\(name)")
         let drivePath = drive.standardizedFileURL.path
         let environment = SyncCenterEnvironment(
-            preferences: makeSandboxedPreferences("sync-content-\(name)"),
+            preferences: preferences,
             deviceName: name, platform: "macos", appVersion: "0.6.2", isPhone: false,
             makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
             locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
@@ -111,9 +122,10 @@ final class SyncChangedContentTests: XCTestCase {
         )
         let center = SyncCenter(environment: environment)
         let host = PackageHost(libraryDirectory: libraryDirectory)
+        host.library = library
         host.center = center
         center.install(host: host, dataDirectory: dataDirectory)
-        return Device(center: center, host: host, dataDirectory: dataDirectory)
+        return Device(center: center, host: host, dataDirectory: dataDirectory, preferences: preferences)
     }
 
     /// One sync of `device`, with its backup, and the run after it that sends what the backup recorded.
@@ -296,6 +308,41 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.count, 1)
     }
 
+    /// The iPhone's library is restored from a backup made before the Mac changed the book, onto another install:
+    /// it takes a new identity, which knows no version of any book, and its files are the versions their pointers
+    /// name. It takes the Mac's newer descriptions, and sends none of its old files back: the Mac keeps its change.
+    func testARestoredLibraryTakesTheNewerVersion() async throws {
+        let world = try await makeWorld()
+        let sandbox = world.phone.dataDirectory.deletingLastPathComponent()
+        let drive = world.folder.deletingLastPathComponent()
+        // The backup: the iPhone's library and its sync files as they are now.
+        let restored = sandbox.appendingPathComponent("iPhone restored", isDirectory: true)
+        try FileManager.default.copyItem(at: world.phone.dataDirectory, to: restored)
+
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 2)
+
+        // Put back on another install: the same folder and store, and an install's ID of its own.
+        let preferences = makeSandboxedPreferences("sync-content-restored")
+        SyncPreferences.bookmark.write(SyncPreferences.bookmark.read(from: world.phone.preferences), to: preferences)
+        SyncPreferences.storeID.write(SyncPreferences.storeID.read(from: world.phone.preferences), to: preferences)
+        let device = try makeDevice(
+            "iPhone restored", in: sandbox, drive: drive, preferences: preferences, dataDirectory: restored,
+            library: world.phone.host.library
+        )
+        await sync(device)
+        let row = try XCTUnwrap(device.host.library.books.first { $0.id == world.bookID })
+        let package = device.host.syncPackage(of: row).url
+        XCTAssertEqual(text(of: Name.descriptions, in: package), described, "the restored library takes the Mac's change")
+        XCTAssertEqual(device.host.updates.map(\.keptLocalChanges), [false], "an old file is no change of the restored library's")
+
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the restored library's old descriptions never went up")
+        XCTAssertEqual(manifests(world).count, 2, "no version of the book was made from the backup")
+    }
+
     // MARK: - What the merge lists
 
     /// The winning content of a book this device holds, naming another manifest, is listed as an update
@@ -307,16 +354,16 @@ final class SyncChangedContentTests: XCTestCase {
         let key = SyncKey.book(book.id, .content)
         let newer = Fixtures.entry(key, SyncValueCoding.json(Fixtures.content(of: book, manifest: "m2")), wall: 9, device: "b")
         let changed = SyncMerge.apply(Fixtures.registers([newer]), to: library, voices: nil, held: held)
-        XCTAssertEqual(changed.contentUpdates, [SyncContentUpdate(bookID: book.id, content: Fixtures.content(of: book, manifest: "m2"), held: "m1")])
+        XCTAssertEqual(changed.contentUpdates, [SyncContentUpdate(bookID: book.id, content: Fixtures.content(of: book, manifest: "m2"))])
         XCTAssertFalse(changed.appliedKeys.contains(key), "applied only once the files are here")
 
         // An older TextMouth stamps the content it merged again, unchanged: no update.
         let restamped = Fixtures.entry(key, SyncValueCoding.json(Fixtures.content(of: book, manifest: "m1")), wall: 20, device: "old")
         XCTAssertTrue(SyncMerge.apply(Fixtures.registers([restamped]), to: library, voices: nil, held: held).contentUpdates.isEmpty)
 
-        // A device that knows no content of the book is asked, with no held manifest.
+        // A device that knows no content of the book (a library restored from a backup) is asked too.
         let unknown = SyncMerge.apply(Fixtures.registers([newer]), to: library, voices: nil)
-        XCTAssertEqual(unknown.contentUpdates.map(\.held), [nil])
+        XCTAssertEqual(unknown.contentUpdates.map(\.content.manifest), ["m2"])
     }
 
     /// A book this device lacks is still a new book, never an update; a book with no content entry is neither.

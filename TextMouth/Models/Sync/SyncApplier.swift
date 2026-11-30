@@ -151,15 +151,15 @@ private struct SyncApplier {
     /// the one it holds (B37): another device changed the book's files. Only the manifest is compared, so a
     /// content stamped again with the same manifest (an older TextMouth does that) is no change.
     ///
-    /// A book this device knows no content of (its library took a new identity, or the copy was never this
-    /// store's) is listed too, with no held manifest: the update then takes nothing over a file that
-    /// differs, and a package without a pointer is left as it is.
+    /// A book this device knows no content of (its library took a new identity, as one restored from a
+    /// backup does, or the copy was never this store's) is listed too: the update starts from the version
+    /// its pointer names, and a package without a pointer is left as it is.
     private mutating func noteContentUpdate(of id: UUID) {
         // The manifest's name is read first, so a book whose version stands costs no decoding.
         guard let entry = entries[.book(id, .content)],
               let manifest = entry.value["manifest"]?.stringValue, manifest != held[id]?.manifest,
               let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) else { return }
-        contentUpdates.append(SyncContentUpdate(bookID: id, content: content, held: held[id]?.manifest))
+        contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
     }
 
     /// Changes `book`, a row of this library, to what the winners say.

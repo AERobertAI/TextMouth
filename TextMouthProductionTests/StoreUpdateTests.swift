@@ -217,7 +217,7 @@ final class StoreUpdateTests: XCTestCase {
         let world = try await makeWorld()
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
         let reads = world.drive.readLimits.count
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
         XCTAssertFalse(outcome.changedContent)
         XCTAssertFalse(outcome.keptLocalChanges)
@@ -234,7 +234,7 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(try world.secondBackup.back(up: world.second, bookID: bookID).manifestName, next.manifestName)
         XCTAssertEqual(Set(try manifests(world)), [world.manifest, next.manifestName])
         // Asked again, it does nothing.
-        let again = try await world.fetch.update(package: world.second, to: next.manifestName, held: next.manifestName, takesDerivedText: false)
+        let again = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(again.changedPaths, [])
     }
 
@@ -246,7 +246,7 @@ final class StoreUpdateTests: XCTestCase {
             try self.write("The first device's reading of the reloaded book.", as: Name.text, in: package)
             try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
         }
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.book, Name.descriptions])
         XCTAssertTrue(outcome.changedContent)
         XCTAssertEqual(text(of: Name.book, in: world.second), "The book, reloaded from its address with a new chapter.")
@@ -262,7 +262,7 @@ final class StoreUpdateTests: XCTestCase {
             try self.write("The recording, trimmed in the audio editor.", as: Name.book, in: package)
             try self.write("{\"index\":2,\"seconds\":61}", as: Name.index, in: package)
         }
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: true)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
         XCTAssertEqual(outcome.changedPaths, [Name.book, Name.index])
         XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":2,\"seconds\":61}")
         // With no change to the book's own file, the index stays this device's.
@@ -270,7 +270,7 @@ final class StoreUpdateTests: XCTestCase {
             try self.write("{\"index\":3}", as: Name.index, in: package)
             try self.write("{\"pictures\":4,\"described\":\"a quay\"}", as: Name.descriptions, in: package)
         }
-        let second = try await world.fetch.update(package: world.second, to: third.manifestName, held: next.manifestName, takesDerivedText: true)
+        let second = try await world.fetch.update(package: world.second, to: third.manifestName, takesDerivedText: true)
         XCTAssertEqual(second.changedPaths, [Name.descriptions])
         XCTAssertEqual(text(of: Name.index, in: world.second), "{\"index\":2,\"seconds\":61}")
     }
@@ -281,7 +281,7 @@ final class StoreUpdateTests: XCTestCase {
         let world = try await makeWorld()
         try write("{\"segments\":[\"spoken on the second device\"]}", as: Name.transcript, in: world.second)
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
         XCTAssertEqual(text(of: Name.transcript, in: world.second), "{\"segments\":[\"spoken on the second device\"]}")
         XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "the transcript has yet to go up")
@@ -294,7 +294,7 @@ final class StoreUpdateTests: XCTestCase {
         )
         // The first device takes the merged version, and both are quiet.
         let firstFetch = StoreFetch(folder: world.fetch.folder, storeID: world.storeID, staging: world.fetch.staging.appendingPathComponent("first"))
-        let back = try await firstFetch.update(package: world.first, to: merged.manifestName, held: next.manifestName, takesDerivedText: false)
+        let back = try await firstFetch.update(package: world.first, to: merged.manifestName, takesDerivedText: false)
         XCTAssertEqual(back.changedPaths, [Name.transcript])
         XCTAssertFalse(hasChange(world.first, world, recorded: merged.manifestName, held: merged.manifestName))
         XCTAssertFalse(hasChange(world.second, world, recorded: merged.manifestName, held: merged.manifestName))
@@ -308,7 +308,7 @@ final class StoreUpdateTests: XCTestCase {
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
         let theirs = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions })
         let reads = world.drive.readLimits.count
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertTrue(outcome.keptLocalChanges)
         XCTAssertEqual(outcome.changedPaths, [])
         XCTAssertEqual(world.drive.readLimits.count - reads, 1, "only the manifest was read")
@@ -334,7 +334,7 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest, "the copy is not recorded yet")
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
         // The first device's record won the race: the second device's copy is not recorded, and it takes that version.
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
         XCTAssertFalse(outcome.keptLocalChanges, "the second device never changed the descriptions")
         XCTAssertEqual(
@@ -367,7 +367,7 @@ final class StoreUpdateTests: XCTestCase {
             try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: package)
             try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: package)
         }
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
         XCTAssertTrue(outcome.changedContent, "the row follows the new file though it is away")
         XCTAssertNil(text(of: Name.book, in: world.second))
@@ -390,7 +390,7 @@ final class StoreUpdateTests: XCTestCase {
         )
         let next = try nextVersion(world) { try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: $0) }
         let reads = world.drive.readLimits.count
-        let outcome = try await world.fetch.update(package: placeholder, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: placeholder, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(world.drive.readLimits.count - reads, 1, "only the manifest was read")
         XCTAssertTrue(outcome.changedContent)
         XCTAssertEqual(StoreFetch.pointer(in: placeholder)?.manifest, next.manifestName)
@@ -410,14 +410,14 @@ final class StoreUpdateTests: XCTestCase {
         let blob = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions }).blob
         world.drive.setNotDownloaded(blob)
         do {
-            _ = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
             XCTFail("the blob has not downloaded")
         } catch {
             XCTAssertNotNil(error as? SyncProblem)
         }
         world.drive.setNotDownloaded(blob, false)
         do {
-            _ = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false) { _ in false }
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false) { _ in false }
             XCTFail("the fetch was not allowed")
         } catch {
             XCTAssertNotNil(error as? StoreFetch.UpdateDeferred)
@@ -433,11 +433,11 @@ final class StoreUpdateTests: XCTestCase {
         let world = try await makeWorld()
         let next = try nextVersion(world) { try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: $0) }
         let before = try XCTUnwrap(StoreFetch.pointer(in: world.second))
-        _ = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         // The stop: the pointer is the old one again, over the new file.
         try StoreFetch.write(before, in: world.second)
         let reads = world.drive.readLimits.count
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(world.drive.readLimits.count - reads, 1, "only the manifest was read")
         XCTAssertFalse(outcome.keptLocalChanges)
         XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, next.manifestName)
@@ -464,7 +464,7 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(next.manifest.files.map(\.path), [Name.record, Name.text, "page.html"])
 
         // The other device takes it: the new file comes, and the old file and the descriptions go.
-        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(outcome.changedPaths, [Name.book, Name.descriptions, "page.html"])
         XCTAssertEqual(outcome.contentPath, "page.html")
         XCTAssertEqual(text(of: "page.html", in: world.second), "The page, loaded again from its address.")
@@ -492,12 +492,12 @@ final class StoreUpdateTests: XCTestCase {
         let world = try await makeWorld()
         let next = try nextVersion(world) { try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: $0) }
         do {
-            _ = try await world.fetch.update(package: world.second, to: "0000.manifest.json", held: world.manifest, takesDerivedText: false)
+            _ = try await world.fetch.update(package: world.second, to: "0000.manifest.json", takesDerivedText: false)
             XCTFail("no such manifest")
         } catch {}
         try FileManager.default.removeItem(at: world.second.appendingPathComponent(StorePointer.fileName))
         do {
-            _ = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
             XCTFail("no pointer")
         } catch {
             XCTAssertEqual(error as? SyncProblem, .notASyncFolder)
