@@ -230,6 +230,19 @@ class JobsTests(unittest.TestCase):
         for attempt in (first, again):
             self.assertIn("name: ios-results", attempt)
 
+    def test_every_upload_overwrites_so_that_a_rerun_of_a_job_can_upload_again(self):
+        # github_run.rerun_lost_jobs re-runs the jobs no runner took, and the join after them, in the same run. An upload
+        # of a name the first attempt already made fails without `overwrite`, and the join would then hand on the first
+        # attempt's results (github_run.rerun_supported reads the join's step for this). The six uploads are each shard's
+        # results and failed result bundle, the iPhone job's results and their one retry, its interface tests' result
+        # bundle, and the join's results.
+        uploads = re.split(r"(?m)^      - name: ", self.code)
+        steps = [step for step in uploads if "uses: actions/upload-artifact@" in step]
+        self.assertGreaterEqual(len(steps), 6)
+        for step in steps:
+            with self.subTest(step=step.split("\n")[0]):
+                self.assertIn("overwrite: true", step)
+
     def test_the_artifact_the_mac_downloads_is_made_by_the_join_alone(self):
         self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("test"))
         self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("ios"))
