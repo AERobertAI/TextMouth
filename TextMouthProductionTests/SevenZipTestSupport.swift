@@ -154,6 +154,9 @@ enum SevenZipBuilder {
         static func lzma(_ properties: [UInt8]) -> Coder { Coder(method: [0x03, 0x01, 0x01], properties: properties) }
         static func lzma2(_ property: UInt8) -> Coder { Coder(method: [0x21], properties: [property]) }
         static func aes(_ properties: [UInt8]) -> Coder { Coder(method: [0x06, 0xF1, 0x07, 0x01], properties: properties) }
+        /// Zstandard's coder (04 F7 11 01, FMT62) with 7-Zip-zstd's
+        /// properties, zstd 1.5 at level 3, which the reader passes over.
+        static let zstandard = Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])
     }
 
     /// One file inside a folder's output.

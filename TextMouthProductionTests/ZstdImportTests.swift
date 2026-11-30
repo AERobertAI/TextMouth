@@ -42,13 +42,10 @@ final class ZstdImportTests: XCTestCase {
         return frame
     }
 
-    /// A 7z folder of `files` whose one coder is Zstandard's (04 F7 11 01),
-    /// reading `packed`, with 7-Zip-zstd's properties (zstd 1.5, level 3),
-    /// which the reader passes over.
+    /// A 7z folder of `files` whose one coder is Zstandard's
+    /// (`SevenZipBuilder.Coder.zstandard`), reading `packed`.
     private func zstandardFolder(_ files: [(name: String, data: [UInt8])], packed: [UInt8]) -> SevenZipBuilder.Folder {
-        SevenZipBuilder.Folder(
-            coders: [SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])],
-            packed: packed, files: files.map { SevenZipBuilder.File($0.name, $0.data) })
+        SevenZipBuilder.Folder(coders: [.zstandard], packed: packed, files: files.map { SevenZipBuilder.File($0.name, $0.data) })
     }
 
     // MARK: - Words
@@ -230,8 +227,7 @@ final class ZstdImportTests: XCTestCase {
             let text = Array(String(repeating: "A file of twenty-six bytes", count: 2).utf8.prefix(length))
             let frame = rawFrame(text)
             XCTAssertEqual(frame.count, length + 13)
-            let zstandard = SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])
-            let folder = try SevenZipBuilder.Folder.encrypted([("text.txt", text)], packedBy: [zstandard], as: frame, password: password)
+            let folder = try SevenZipBuilder.Folder.encrypted([("text.txt", text)], packedBy: [.zstandard], as: frame, password: password)
             let bytes = SevenZipBuilder.archive([folder])
             var given: [UInt8] = []
             try SevenZipSamples.open(bytes: bytes, password: password).unpack(memberAt: 0) { given += $0 }

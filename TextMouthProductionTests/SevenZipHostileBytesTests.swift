@@ -119,7 +119,7 @@ final class SevenZipHostileBytesTests: XCTestCase {
         // that claim to unpack to far more.
         let lzma: [UInt8] = [0x5D, 0x00, 0x00, 0x01, 0x00]
         // Zstandard (FMT62), whose random bytes start as a frame does, so the decoder reads past the magic number.
-        let zstandard = SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])
+        let zstandard = SevenZipBuilder.Coder.zstandard
         let coders: [[SevenZipBuilder.Coder]] = [
             [.lzma(lzma)], [.lzma2(8)], [SevenZipBuilder.Coder(method: [0x03, 0x04, 0x01], properties: [6, 0, 0, 16, 0])],
             [SevenZipBuilder.Coder(method: [0x04, 0x01, 0x08])], [SevenZipBuilder.Coder(method: [0x04, 0x02, 0x02])],
