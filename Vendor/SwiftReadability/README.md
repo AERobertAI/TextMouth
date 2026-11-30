@@ -42,6 +42,8 @@ All but the first change what the finder costs, never the article it finds: `Rea
 - **White space and temporary text** (`ArticleGrabber.swift`, `RegExUtil.swift`).
   `accumulateNormalizedLength` answers ASCII and everything past U+3000 without Unicode's tables.
   `RegExUtil.normalize` joins runs of white space in Swift (`joinedWhiteSpaceRuns`), as its pattern `\s{2,}` did through `NSRegularExpression`, without copying each text to UTF-16 and back; `RegExUtil`'s other helper runs in an autorelease pool of its own.
+- **One text collector** (`ArticleGrabber.swift`).
+  Its private copy of `textContentPreservingWhitespace`, the same as `Helpers.swift`'s for every element it was given, is gone.
 - **Work counts** (`ProcessorBase.swift`, `Readability.swift`, and the places above).
   `ReaderWork` counts the text read, the sibling nodes passed, and the child nodes shifted, for the tests.
 

@@ -135,7 +135,44 @@
          }
      }
  
-@@ -769,14 +786,14 @@
+@@ -701,36 +718,6 @@
+         return 1 - distanceB
+     }
+ 
+-    private func textContentPreservingWhitespace(of node: Node) -> String {
+-        if let text = node as? TextNode {
+-            return text.getWholeText()
+-        }
+-        if let element = node as? Element {
+-            return collectTextPreservingWhitespace(from: element)
+-        }
+-        return ""
+-    }
+-
+-    private func collectTextPreservingWhitespace(from element: Element) -> String {
+-        var output: [String] = []
+-        output.reserveCapacity(8)
+-        var stack = Array(element.getChildNodes().reversed())
+-        while let node = stack.popLast() {
+-            if let text = node as? TextNode {
+-                output.append(text.getWholeText())
+-            } else if let data = node as? DataNode {
+-                output.append(data.getWholeData())
+-            } else if let el = node as? Element {
+-                let children = el.getChildNodes()
+-                if !children.isEmpty {
+-                    stack.append(contentsOf: children.reversed())
+-                }
+-            }
+-        }
+-        if output.isEmpty { return "" }
+-        return output.joined()
+-    }
+-
+     private func isElementWithoutContent(node: Element) -> Bool {
+         let textBlank = !hasNonWhitespaceText(node)
+         if !textBlank { return false }
+@@ -769,14 +756,14 @@
      private func scoreElements(elementsToScore: [Element],
                                 options: ArticleGrabberOptions,
                                 timing: TimingSink? = nil,
@@ -152,7 +189,7 @@
              if textLengthCache[key] == nil {
                  textLengthCache[key] = innerText.count
              }
-@@ -820,7 +837,7 @@
+@@ -820,7 +807,7 @@
  
      private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
          let readability = ReadabilityObject()
@@ -161,7 +198,7 @@
  
          switch node.tagNameUTF8() {
          case ReadabilityUTF8Arrays.div: readability.contentScore += 5
-@@ -880,8 +897,8 @@
+@@ -880,8 +867,8 @@
  
      private func textLength(of element: Element,
                              normalizeSpaces: Bool,
@@ -172,7 +209,7 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -928,7 +945,10 @@
+@@ -928,7 +915,10 @@
                                              length: inout Int,
                                              lastWasWhitespace: inout Bool) {
          for scalar in text.unicodeScalars {
@@ -184,7 +221,7 @@
                  lastWasWhitespace = true
                  continue
              }
-@@ -945,7 +965,7 @@
+@@ -945,7 +935,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -193,7 +230,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1089,7 @@
+@@ -1069,7 +1059,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -202,7 +239,16 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1747,8 +1767,15 @@
+@@ -1218,7 +1208,7 @@
+                 if shareRegex.firstMatch(in: matchString, options: [], range: range) == nil {
+                     return false
+                 }
+-                let text = self.textContentPreservingWhitespace(of: node)
++                let text = textContentPreservingWhitespace(of: node)
+                 return self.isTextLengthLessThan(text, shareElementThreshold)
+             }
+         }
+@@ -1747,8 +1737,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -219,7 +265,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1841,22 @@
+@@ -1814,10 +1811,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -246,7 +292,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1881,10 @@
+@@ -1842,8 +1851,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -258,7 +304,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1931,8 @@
+@@ -1890,7 +1901,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -268,7 +314,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1942,7 @@
+@@ -1900,7 +1912,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -277,7 +323,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2110,10 @@
+@@ -2068,17 +2080,10 @@
          return nextNode
      }
  
@@ -298,7 +344,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2134,15 @@
+@@ -2099,15 +2104,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {

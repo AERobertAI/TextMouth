@@ -718,36 +718,6 @@ final class ArticleGrabber: ProcessorBase {
         return 1 - distanceB
     }
 
-    private func textContentPreservingWhitespace(of node: Node) -> String {
-        if let text = node as? TextNode {
-            return text.getWholeText()
-        }
-        if let element = node as? Element {
-            return collectTextPreservingWhitespace(from: element)
-        }
-        return ""
-    }
-
-    private func collectTextPreservingWhitespace(from element: Element) -> String {
-        var output: [String] = []
-        output.reserveCapacity(8)
-        var stack = Array(element.getChildNodes().reversed())
-        while let node = stack.popLast() {
-            if let text = node as? TextNode {
-                output.append(text.getWholeText())
-            } else if let data = node as? DataNode {
-                output.append(data.getWholeData())
-            } else if let el = node as? Element {
-                let children = el.getChildNodes()
-                if !children.isEmpty {
-                    stack.append(contentsOf: children.reversed())
-                }
-            }
-        }
-        if output.isEmpty { return "" }
-        return output.joined()
-    }
-
     private func isElementWithoutContent(node: Element) -> Bool {
         let textBlank = !hasNonWhitespaceText(node)
         if !textBlank { return false }
@@ -1238,7 +1208,7 @@ final class ArticleGrabber: ProcessorBase {
                 if shareRegex.firstMatch(in: matchString, options: [], range: range) == nil {
                     return false
                 }
-                let text = self.textContentPreservingWhitespace(of: node)
+                let text = textContentPreservingWhitespace(of: node)
                 return self.isTextLengthLessThan(text, shareElementThreshold)
             }
         }
