@@ -121,6 +121,27 @@ final class WebContentTypeTests: XCTestCase {
         XCTAssertEqual(WebFetcher.fileName(headers: long, fileExtension: "html").count, 85)
     }
 
+    /// A name a server suggests is never a path, never hidden, and never
+    /// longer than a file name may be in bytes, whatever its characters;
+    /// with nothing left of it, the file is named for the host.
+    func testASuggestedNameIsAPlainFileNameOfAFewBytes() throws {
+        /// The name a PDF gets that its answer suggests is `name`.
+        func named(_ name: String) throws -> String {
+            WebFetcher.fileName(headers: try headers("application/pdf", disposition: "attachment; filename=\"\(name)\""), fileExtension: "pdf")
+        }
+        XCTAssertEqual(try named("../../etc/passwd.pdf"), "passwd.pdf")
+        XCTAssertEqual(try named(".."), "books.example.pdf")
+        XCTAssertEqual(try named(".profile.pdf"), "profile.pdf")
+        XCTAssertEqual(try named("a\u{202E}fdp.exe.pdf"), "afdp.exe.pdf")
+        // Eighty characters of 81 bytes each: a letter under forty marks.
+        let marked = String(repeating: "e" + String(repeating: "\u{301}", count: 40), count: 80)
+        let long = try named(marked + ".pdf")
+        XCTAssertLessThanOrEqual(long.utf8.count, 255, "\(long.utf8.count) bytes")
+        XCTAssertLessThanOrEqual(long.utf8.count - ".pdf".utf8.count, WebFetcher.longestNameStemBytes)
+        XCTAssertTrue(long.hasPrefix("e\u{301}"), long)
+        XCTAssertTrue(long.hasSuffix(".pdf"), long)
+    }
+
     /// Addresses on the listener's own network are known by their host.
     func testLocalAddressesAreKnownByTheirHost() throws {
         for local in ["http://localhost:8080/a", "http://printer.local/", "http://nas/books", "http://192.168.1.20/", "http://10.0.0.5/",
