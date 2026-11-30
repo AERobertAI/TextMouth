@@ -816600,6 +816600,318 @@
           }
         }
       }
+    },
+    "zstd.needsDictionary" : {
+      "comment" : "Why a file compressed with Zstandard (a compression format's name) could not be opened: it was compressed against a separate dictionary file, which TextMouth does not have.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتاج الملف إلى قاموس Zstandard، وهو غير متوفر في TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইলটির জন্য একটি Zstandard অভিধান দরকার, যা TextMouth-এর কাছে নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Datei benötigt ein Zstandard-Wörterbuch, das TextMouth nicht hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file needs a Zstandard dictionary, which TextMouth doesn't have."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo necesita un diccionario de Zstandard, que TextMouth no tiene."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل به یک واژه‌نامهٔ Zstandard نیاز دارد که TextMouth آن را ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier nécessite un dictionnaire Zstandard, que TextMouth ne possède pas."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ דורש מילון Zstandard, שאין ל-TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल को एक Zstandard शब्दकोश चाहिए, जो TextMouth के पास नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini memerlukan kamus Zstandard, yang tidak dimiliki TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file richiede un dizionario Zstandard, che TextMouth non ha."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルには Zstandard の辞書が必要ですが、TextMouthにはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일에 Zstandard 사전이 필요하지만 TextMouth에는 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het bestand heeft een Zstandard-woordenboek nodig, dat TextMouth niet heeft."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik wymaga słownika Zstandard, którego TextMouth nie ma."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo precisa de um dicionário do Zstandard, que o TextMouth não tem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлу нужен словарь Zstandard, которого нет у TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filen behöver en Zstandard-ordlista, som TextMouth inte har."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้ต้องใช้พจนานุกรม Zstandard ซึ่ง TextMouth ไม่มี"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya, TextMouth'ta bulunmayan bir Zstandard sözlüğüne ihtiyaç duyuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлу потрібен словник Zstandard, якого немає в TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل کو ایک Zstandard لغت درکار ہے، جو TextMouth کے پاس نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp cần một từ điển Zstandard, mà TextMouth không có."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该文件需要 Zstandard 字典，而 TextMouth 没有。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該檔案需要 Zstandard 字典，而 TextMouth 沒有。"
+          }
+        }
+      }
+    },
+    "zstd.oldFormat" : {
+      "comment" : "Why a file compressed with Zstandard (a compression format's name) could not be opened: it was made by a version of Zstandard from before 2016, whose format TextMouth does not read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الملف مضغوط بإصدار قديم من Zstandard لا يستطيع TextMouth قراءته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইলটি Zstandard-এর একটি পুরোনো সংস্করণ দিয়ে সংকুচিত, যা TextMouth পড়তে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Datei ist mit einer frühen Version von Zstandard komprimiert, die TextMouth nicht lesen kann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is compressed with an early version of Zstandard, which TextMouth can't read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo está comprimido con una versión antigua de Zstandard, que TextMouth no puede leer."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل با نسخه‌ای قدیمی از Zstandard فشرده شده که TextMouth نمی‌تواند آن را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier est compressé avec une ancienne version de Zstandard, que TextMouth ne peut pas lire."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ דחוס בגרסה מוקדמת של Zstandard, ש-TextMouth לא יכול לקרוא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल Zstandard के एक पुराने वर्ज़न से संपीड़ित है, जिसे TextMouth नहीं पढ़ सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini dikompresi dengan versi awal Zstandard, yang tidak dapat dibaca TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file è compresso con una vecchia versione di Zstandard, che TextMouth non può leggere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルは初期バージョンの Zstandard で圧縮されており、TextMouthでは読めません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일이 TextMouth가 읽을 수 없는 초기 버전의 Zstandard로 압축되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het bestand is gecomprimeerd met een vroege versie van Zstandard, die TextMouth niet kan lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik jest skompresowany wczesną wersją Zstandard, której TextMouth nie potrafi odczytać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo foi compactado com uma versão antiga do Zstandard, que o TextMouth não consegue ler."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл сжат ранней версией Zstandard, которую TextMouth не может прочитать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filen är komprimerad med en tidig version av Zstandard, som TextMouth inte kan läsa."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ถูกบีบอัดด้วย Zstandard เวอร์ชันแรกๆ ซึ่ง TextMouth อ่านไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya, TextMouth'un okuyamadığı eski bir Zstandard sürümüyle sıkıştırılmış."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл стиснено ранньою версією Zstandard, яку TextMouth не може прочитати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل Zstandard کے ایک ابتدائی ورژن سے کمپریس کی گئی ہے، جسے TextMouth نہیں پڑھ سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp được nén bằng một phiên bản đầu của Zstandard, mà TextMouth không đọc được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该文件使用早期版本的 Zstandard 压缩，TextMouth 无法读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該檔案使用早期版本的 Zstandard 壓縮，TextMouth 無法讀取。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
