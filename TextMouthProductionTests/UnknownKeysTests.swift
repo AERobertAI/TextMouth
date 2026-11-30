@@ -227,23 +227,24 @@ final class UnknownKeysTests: XCTestCase {
     /// A library row keeps the unknown members of the row and of every
     /// object in it: its reading position, bookmarks, skipped and waiting
     /// headings, each one's anchor, its fingerprints, the record of its
-    /// edit, its hand edits, and its feed link.
+    /// edit, its hand edits, its feed link, and its web record.
     func testALibraryRowKeepsUnknownKeysAtEveryLevel() throws {
         // The row; position and its anchor; a bookmark and its anchor; a
         // skipped and a waiting heading and their anchors; the fingerprints
-        // and their two files; the edit; the hand edits; the feed link.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: 15)
+        // and their two files; the edit; the hand edits; the feed link; the
+        // web record.
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: 16)
     }
 
     /// A package record keeps the unknown members of bookInfo.json's top
     /// level, of its metadata and its state, and of every object in them,
     /// the transcript note and its source included.
     func testAPackageRecordKeepsUnknownKeysAtEveryLevel() throws {
-        // The record, its metadata (with hand edits and feed link) and state
-        // (position and anchor, two headings and their anchors, the
-        // fingerprints and their two files, the edit, the transcript note
-        // and its source), and a bookmark and its anchor.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: 19)
+        // The record, its metadata (with hand edits, feed link, and web
+        // record) and state (position and anchor, two headings and their
+        // anchors, the fingerprints and their two files, the edit, the
+        // transcript note and its source), and a bookmark and its anchor.
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: 20)
     }
 
     /// A package record's unknown members survive the files themselves: a
@@ -296,7 +297,9 @@ final class UnknownKeysTests: XCTestCase {
             changed[section] = Self.addingUnknownMembers(to: try XCTUnwrap(read[section]), at: section)
         }
         changed[Self.addedKey] = Self.everyKind
-        XCTAssertEqual(Self.countOfAddedMembers(in: changed), 14 + 2 + 1 + 1, "the fixture's objects")
+        // The row and its fourteen records (no feed link; the web record one
+        // of them), the two folders, the reading list, and the top level.
+        XCTAssertEqual(Self.countOfAddedMembers(in: changed), 15 + 2 + 1 + 1, "the fixture's objects")
 
         let library = try LibraryPersistenceService.decodeIndex(from: Self.data(changed))
         XCTAssertEqual(library.books.count, 1)
@@ -1165,7 +1168,9 @@ final class UnknownKeysTests: XCTestCase {
         let skipping: Set<String> = ["folderSortSettings"]
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects, skipping: skipping)
-        XCTAssertEqual(objects, 1 + 14 + 2 + 1, "the fixture's objects")
+        // The top level, the row and its fourteen records (no feed link; the
+        // web record one of them), the two folders, and the reading list.
+        XCTAssertEqual(objects, 1 + 15 + 2 + 1, "the fixture's objects")
 
         for target in 0..<objects {
             var counter = 0
@@ -1183,7 +1188,8 @@ final class UnknownKeysTests: XCTestCase {
         let tree = try Self.tree(Self.encoder.encode(Self.plainRecord()))
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects)
-        XCTAssertEqual(objects, 19, "the fixture's objects")
+        // The record's objects, as testAPackageRecordKeepsUnknownKeysAtEveryLevel counts them.
+        XCTAssertEqual(objects, 20, "the fixture's objects")
 
         for target in 0..<objects {
             var counter = 0
@@ -1206,8 +1212,9 @@ final class UnknownKeysTests: XCTestCase {
         let tree = try Self.tree(FeedIndexFiles.encoded(feedIndex))
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects)
-        // The index, and the row with its fourteen records, the link one.
-        XCTAssertEqual(objects, 1 + 15, "the fixture's objects")
+        // The index, and the row with its fifteen records, the link and the
+        // web record among them.
+        XCTAssertEqual(objects, 1 + 16, "the fixture's objects")
 
         // Object 0 is the index's own top level, which keeps none.
         for target in 1..<objects {
