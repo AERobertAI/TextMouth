@@ -37,3 +37,7 @@ User, Nov 29: Zstandard "would be good to add later" (question 6). That evening 
 6. Docs: `imports-zstd.md`, a testing section, `ARCHITECTURE.md`, and the third-party code page.
 
 ## Comments
+
+### 2026-11-29, orchestrator, 1 line
+
+zstdcheck (Fable, Nov 29) for phase 2: (1) a streaming caller holds a frame's last block before checksumMismatch can be thrown, so the importer must not commit a member until read(from:) returns its empty array; (2) streaming has no cap on decoded size (only the one-shot decode has outputLimit), so the archive entry limits must bound it; (3) the BSD notice ships in the same branch as the first caller, held by the licence tests; (4) fold zstdLittleEndian and ForwardBits (about 40 lines) into the shared readers. Phase 1 tip after the check: 8c3b38152.
