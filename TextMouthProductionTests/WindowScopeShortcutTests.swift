@@ -385,26 +385,26 @@ final class WindowScopeShortcutTests: XCTestCase {
 
     /// VoiceOver reads the pop-up as "Works in", with the scope in force as
     /// its value and its hint: "Works in, Library windows, pop-up button".
-    /// The pop-up AppKit drew carries the label always; the element
-    /// VoiceOver lands on lives in the row's accessibility container, which
-    /// SwiftUI builds only for a connected assistive app, so without one the
-    /// rest is skipped, and the words above hold either way.
+    /// The pop-up carries the label as an accessibility client reads it; the
+    /// element VoiceOver lands on lives in the row's accessibility container,
+    /// which SwiftUI builds only for a connected assistive app, so without
+    /// one the rest is skipped, and the words above hold either way.
     func testVoiceOverReadsTheWorksInPopUp() throws {
         try skipUnlessHostedWindowsExposeAccessibility()
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("window-scope-pop-up-voiceover"), installsEventMonitor: false)
         let view = ShortcutBindingRow(action: .newFromText).environmentObject(manager)
 
         try withHostedView(view, size: NSSize(width: 600, height: 200), until: { !self.worksInPopUps(in: $0).isEmpty }) { hosting in
-            // SwiftUI labels the pop-up it drew as it builds the window's
-            // accessibility elements, which asking for them makes it do.
+            // An accessibility client finds the pop-up by the label VoiceOver
+            // speaks (`worksInPopUps(in:)`), as an in-process read may too.
             XCTAssertTrue(waitUntil {
                 hosting.layoutSubtreeIfNeeded()
-                return !self.worksInControls(in: hosting).isEmpty
-                    || self.worksInPopUps(in: hosting).first?.accessibilityLabel() == ShortcutsSettingsWording.worksInLabel
-            }, "the pop-up is labelled \(worksInPopUps(in: hosting).first?.accessibilityLabel() ?? "nothing")")
-            // The pop-up AppKit drew is checked above; what follows needs the
-            // element SwiftUI builds around it, which an in-process read never
-            // finds where SwiftUI exposes nothing of its own.
+                return !self.worksInControls(in: hosting).isEmpty || !self.worksInPopUps(in: hosting).isEmpty
+            }, "no pop-up is labelled \(ShortcutsSettingsWording.worksInLabel): \(clientPopUps(in: hosting).map(\.label))")
+            // The label is checked above as a client reads it; what follows
+            // needs the element SwiftUI builds around the pop-up, which an
+            // in-process read never finds where SwiftUI exposes nothing of
+            // its own.
             try skipUnlessSwiftUIExposesItsOwnElements()
             _ = waitUntil { !self.worksInControls(in: hosting).isEmpty }
             guard let popUp = worksInControls(in: hosting).first else {
