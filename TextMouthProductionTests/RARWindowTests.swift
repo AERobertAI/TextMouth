@@ -51,6 +51,13 @@ final class RARWindowTests: XCTestCase {
         for _ in 0..<200_000 { window.append(1) }
         XCTAssertGreaterThanOrEqual(window.bytes.count, 200_008)
         XCTAssertLessThanOrEqual(window.bytes.count, 2 * 200_008)
+        // Past the largest step of doubling the window takes its whole
+        // size, so no growth holds two large copies of it at once.
+        XCTAssertEqual(RARWindow.largestStep, 32 << 20)
+        window.copy(length: RARWindow.largestStep, distance: 1)
+        XCTAssertEqual(window.unreadCount, 200_000 + RARWindow.largestStep)
+        XCTAssertEqual(window.bytes.count, size)
+        XCTAssertEqual(Array(drain(&window).suffix(3)), [1, 1, 1])
     }
 
     func testAWindowThatGrowsReadsAsOneHeldWholeFromTheStart() {

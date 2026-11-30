@@ -31,7 +31,8 @@ struct RARFilterBlock {
 /// the window's end is finished after the wrap.
 ///
 /// The window holds memory only for what has been written to it: its bytes
-/// grow as the write index does, up to its size. A header may declare a
+/// grow as the write index does, doubling while they are few and then all
+/// at once (`largestStep`), up to its size. A header may declare a
 /// dictionary of a gigabyte for a member of a few bytes, and an archive may
 /// hold thousands of such members, so a window that took all its bytes at
 /// once would cost a gigabyte, and the time to zero it, for each of them.
@@ -47,6 +48,11 @@ struct RARWindow {
     /// The first bytes a window takes when it is written to; after them it
     /// doubles, up to its size.
     private static let firstGrowth = 0x10000
+    /// The most bytes a window holds by doubling: 32 MB. A window that
+    /// needs more takes its whole size at once, since each doubling holds
+    /// the old bytes beside the new for a moment, and a window near the
+    /// device's cap must not hold half as much again while it grows.
+    static let largestStep = 1 << 25
 
     /// The dictionary's bytes held so far, zero until written: as many as
     /// have been written, or more, and `size` of them once the window has
@@ -78,11 +84,16 @@ struct RARWindow {
     }
 
     /// Holds at least `count` bytes, `size` at most: the bytes double, so
-    /// growing costs each byte written a constant, and the new ones are zero.
+    /// growing costs each byte written a constant, up to `largestStep`, and
+    /// past it the window takes its whole size. The new bytes are zero.
     private mutating func hold(_ count: Int) {
         guard count > bytes.count else { return }
-        let grown = min(size, max(count, bytes.count * 2, Self.firstGrowth))
-        bytes += [UInt8](repeating: 0, count: grown - bytes.count)
+        let doubled = max(count, bytes.count * 2, Self.firstGrowth)
+        // One zeroed array of the new size, and the old bytes copied into
+        // its start: no array of the bytes added is made beside them.
+        var grown = [UInt8](repeating: 0, count: doubled > Self.largestStep ? size : min(size, doubled))
+        grown.replaceSubrange(0..<bytes.count, with: bytes)
+        bytes = grown
     }
 
     // MARK: Writing (the decoders)
