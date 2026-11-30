@@ -142,12 +142,26 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
     func testTheExtractorsWorkIsCountedOverTheBody() throws {
         let document = try MarkupGuard.parse("<html><head><title>T</title></head><body><div><p>ab</p><p>cd</p></div><p>efg</p></body></html>")
 
-        // The body: 2 children of 2 nodes over 7 bytes; the div: 2 of 2 over 4; the paragraphs: none.
-        XCTAssertEqual(HTMLReaderMode.ExtractorWork(of: document), HTMLReaderMode.ExtractorWork(siblingSteps: 2 * 2 + 2 * 2, parentTextBytes: 2 * 7 + 2 * 4))
-        XCTAssertEqual(HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse("")), HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: 0))
-        XCTAssertTrue(HTMLReaderMode.ExtractorWork(siblingSteps: HTMLReaderMode.mostSiblingSteps, parentTextBytes: HTMLReaderMode.mostParentTextBytes).fitsTheExtractor)
-        XCTAssertFalse(HTMLReaderMode.ExtractorWork(siblingSteps: HTMLReaderMode.mostSiblingSteps + 1, parentTextBytes: 0).fitsTheExtractor)
-        XCTAssertFalse(HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: HTMLReaderMode.mostParentTextBytes + 1).fitsTheExtractor)
+        // The body: 2 children of 2 nodes over 7 bytes; the div: 2 of 2 over 4; the paragraphs: none. Five elements.
+        XCTAssertEqual(
+            HTMLReaderMode.ExtractorWork(of: document),
+            HTMLReaderMode.ExtractorWork(siblingSteps: 2 * 2 + 2 * 2, parentTextBytes: 2 * 7 + 2 * 4, elements: 5)
+        )
+        XCTAssertEqual(
+            HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse("")), HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: 0, elements: 1)
+        )
+        let most = HTMLReaderMode.ExtractorWork(
+            siblingSteps: HTMLReaderMode.mostSiblingSteps, parentTextBytes: HTMLReaderMode.mostParentTextBytes, elements: HTMLReaderMode.mostElements
+        )
+        XCTAssertTrue(most.fitsTheExtractor)
+        let measures: [(String, WritableKeyPath<HTMLReaderMode.ExtractorWork, Int>)] = [
+            ("sibling steps", \.siblingSteps), ("parent text", \.parentTextBytes), ("elements", \.elements),
+        ]
+        for (name, past) in measures {
+            var over = most
+            over[keyPath: past] += 1
+            XCTAssertFalse(over.fitsTheExtractor, "one past the most \(name)")
+        }
     }
 
     /// A page of many short paragraphs side by side, far under the most

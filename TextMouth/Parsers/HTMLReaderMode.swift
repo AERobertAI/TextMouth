@@ -49,10 +49,20 @@ enum HTMLReaderMode {
     /// 129,000 bytes of text (39 million) took 0.56 seconds and 96 MB.
     static let mostParentTextBytes = 80_000_000
 
-    /// What the vendored extractor's two steps whose cost grows faster than
-    /// a page would cost on one, counted before it runs, so that a page of
-    /// many small elements, which can be well under `longestPageCharacters`,
-    /// is read whole instead of taking minutes and gigabytes:
+    /// The most elements a page's body may hold for the extractor to be run
+    /// on it (`ExtractorWork.elements`): past the two steps above, its work
+    /// and memory grow with every element, by about 0.15 ms and 5 KB a piece
+    /// in a debug build (November 30, 2026: 21,000 elements in small groups
+    /// took 4.6 seconds and 122 MB), so a page that is almost all markup,
+    /// many elements under a few children each, could take minutes and
+    /// gigabytes within both other limits. Real pages hold a few thousand.
+    static let mostElements = 50_000
+
+    /// What the vendored extractor would cost on a page, counted before it
+    /// runs, so that a page of many small elements, which can be well under
+    /// `longestPageCharacters`, is read whole instead of taking minutes and
+    /// gigabytes: the elements it walks (`elements`), and its two steps whose
+    /// cost grows faster than a page:
     /// - its walk from each element to the next asks SwiftSoup for the
     ///   element's next sibling, which lists the parent's children again
     ///   (`Element.nextElementSibling()`), so a parent costs its element
@@ -68,11 +78,14 @@ enum HTMLReaderMode {
         /// For each element of the body, the body included: its element
         /// children times the bytes of text under it.
         var parentTextBytes: Int
+        /// The elements of the body, the body included.
+        var elements: Int
 
         /// Work counted already, as a test names it.
-        init(siblingSteps: Int, parentTextBytes: Int) {
+        init(siblingSteps: Int, parentTextBytes: Int, elements: Int = 0) {
             self.siblingSteps = siblingSteps
             self.parentTextBytes = parentTextBytes
+            self.elements = elements
         }
 
         /// The work on `document`'s body, counted in one walk without
@@ -86,15 +99,16 @@ enum HTMLReaderMode {
             // Every element of the body in document order, each before its
             // children, so the list read backwards meets every element after
             // all of its own.
-            var elements: [Element] = []
+            var walked: [Element] = []
             FeedHTMLWalk.visit(body) { element in
-                elements.append(element)
+                walked.append(element)
                 return true
             }
+            elements = walked.count
             // The bytes of text under each element counted but whose parent
             // is not yet, dropped as the parent takes them.
             var textUnder: [ObjectIdentifier: Int] = [:]
-            for element in elements.reversed() {
+            for element in walked.reversed() {
                 let nodes = element.getChildNodes()
                 var text = 0
                 var elementChildren = 0
@@ -112,10 +126,12 @@ enum HTMLReaderMode {
             }
         }
 
-        /// Whether the extractor may run on the page: both steps within
-        /// their limits (`mostSiblingSteps`, `mostParentTextBytes`).
+        /// Whether the extractor may run on the page: both steps, and the
+        /// elements, within their limits (`mostSiblingSteps`,
+        /// `mostParentTextBytes`, `mostElements`).
         var fitsTheExtractor: Bool {
             siblingSteps <= HTMLReaderMode.mostSiblingSteps && parentTextBytes <= HTMLReaderMode.mostParentTextBytes
+                && elements <= HTMLReaderMode.mostElements
         }
     }
 
