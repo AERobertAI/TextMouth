@@ -257,7 +257,7 @@ struct StoreBackup: Sendable {
         if let pointer, present.contains(pointer.manifest),
            Self.travelingVersion(pointer.files.map { (path: $0.path, sha256: $0.sha256) }) == Self.travelingVersion(entries.map { (path: $0.path, sha256: $0.sha256) }) {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
-            return try unchangedResult(for: pointer, in: package, files: files)
+            return try unchangedResult(for: pointer, in: package, times: modified)
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -289,16 +289,15 @@ struct StoreBackup: Sendable {
     }
 
     /// The result for a book whose traveling files are the ones `pointer` names: the pointer's manifest and
-    /// its files as the store holds them, with nothing copied. The pointer takes the time of each traveling
-    /// file here, so the next look finds the book unchanged without reading it; it is written only when a
-    /// time differs.
-    private func unchangedResult(for pointer: StorePointer, in package: URL, files: [PackageFile]) throws -> StoreBackupResult {
-        let here = Dictionary(files.map { ($0.path, $0.url) }, uniquingKeysWith: { first, _ in first })
+    /// its files as the store holds them, with nothing copied. The pointer takes the time each traveling file
+    /// had before it was read (`times`), so the next look finds the book unchanged without reading it, and an
+    /// edit made while it was read is still found; it is written only when a time differs.
+    private func unchangedResult(for pointer: StorePointer, in package: URL, times: [String: Int64]) throws -> StoreBackupResult {
         var refreshed = pointer
         refreshed.files = pointer.files.map { entry in
-            guard Self.travels(entry.path), let url = here[entry.path] else { return entry }
+            guard Self.travels(entry.path), let time = times[entry.path] else { return entry }
             var entry = entry
-            entry.modified = StoreFetch.modified(url)
+            entry.modified = time
             return entry
         }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
