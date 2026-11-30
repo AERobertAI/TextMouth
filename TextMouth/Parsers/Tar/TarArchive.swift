@@ -286,13 +286,15 @@ final class TarArchive {
             // extended header, so the sum cannot overflow.
             nameBytes += name.utf8.count
             guard nameBytes <= nameLimit else { throw TarError.tooLarge(.names) }
-            // A member with no name (a ustar folder may have none) is left out.
-            let listed = name.isEmpty ? .skipped(.other) : kind(of: header.type, named: name, isSparse: extensions.isSparse)
+            let byType = kind(of: header.type, named: name, isSparse: extensions.isSparse)
             let isPax = extensions.isPax
             extensions = TarExtensions()
             // An old GNU sparse member's map goes on in blocks of its own.
             if header.sparseMapContinues { try skipSparseMap(&bytes) }
-            let dataSize = try bytesFollowing(listed, type: header.type, size: size, isPax: isPax, in: &bytes)
+            // The bytes that follow are its type's, whatever its name.
+            let dataSize = try bytesFollowing(byType, type: header.type, size: size, isPax: isPax, in: &bytes)
+            // A member with no name (a ustar folder may have none) is left out.
+            let listed = name.isEmpty ? Listed.skipped(.other) : byType
 
             switch listed {
             case .member(let kind):

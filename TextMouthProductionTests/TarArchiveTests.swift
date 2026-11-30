@@ -196,6 +196,22 @@ final class TarArchiveTests: XCTestCase {
         XCTAssertEqual(TarError.tooLarge(.names).refusal, .tooLarge)
     }
 
+    func testAMemberWithNoNameIsLeftOutWithTheBytesItsTypeHas() throws {
+        // A folder's size is no bytes of it, with a name or without: the
+        // first header here is the folder's, its name blanked and its size
+        // made 1. Were that size taken for bytes, the next member's header
+        // would be passed over as the folder's.
+        let bytes = try TarSamples.bytes("ustar.tar")
+        let nameless = try TarHeaderEdits.rewritingHeader(at: 0, of: bytes) { header in
+            header.replaceSubrange(0..<100, with: [UInt8](repeating: 0, count: 100))
+            header.replaceSubrange(124..<136, with: TarHeaderEdits.octalField(1))
+        }
+        let archive = try TarSamples.open(bytes: nameless)
+        XCTAssertEqual(listing(archive).first, "Notices/first.txt file 40")
+        XCTAssertEqual(skipped(archive).first, " other")
+        XCTAssertEqual(try TarSamples.contents(of: archive)["Notices/first.txt"], Array("The first book.\n\nIt has two paragraphs.\n".utf8))
+    }
+
     func testNamesComeAsWrittenForTheImportsContainedDestinationCheck() throws {
         let archive = try TarSamples.open("escape.tar")
         XCTAssertEqual(listing(archive), ["inside.txt file 6", "../escape.txt file 6"])
