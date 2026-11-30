@@ -1,0 +1,39 @@
+---
+id: FMT62
+title: Zstandard: .tar.zst, .tzst and .zst files, and 7z's Zstandard coder
+kind: format
+status: open
+priority: P2
+platform: both
+assignee:
+created: 2026-11-29
+updated: 2026-11-29
+found-by: orchestrator
+branch:
+merged:
+reason:
+related: FMT61, FMT60
+docs:
+labels:
+---
+
+## Description
+
+User, Nov 29: Zstandard "would be good to add later" (question 6). That evening they asked whether it should come with tar, and it was started beside FMT61.
+
+**Phase 1, the decoder alone** (branch `formats/zstd`, agent zstd, Opus; tip 3ba33dd8a at handoff):
+- TextMouth's own Swift decoder from RFC 8878 and zstd's BSD-licensed educational decoder, in `TextMouth/Parsers/Zstandard/`: 1,540 lines.
+- About 42 KB per app at -Osize; 327 MB/s on mixed text.
+- All of zstd's golden decompression files decode, and its golden error files are refused.
+- A window over the caller's limit is refused before anything is allocated.
+- Not read: frames that need a dictionary, the pre-1.0 formats, and windows over the cap.
+
+**Phase 2, after FMT61 is on main:**
+1. The spoken sentences, in 24 languages.
+2. tar's stream seam for `.tar.zst`, `.tzst` and a single `.zst`, with the archive caps (1 GB on the Mac, 256 MB on the iPhone), and the document types.
+3. A 7z coder for the 7-Zip-zstd fork's method 0x04F71101 (confirm the ID first); `libarchive-zstd.7z` becomes a decode test.
+4. zstd's licence in both apps' credits (its text is in `Vendor/package-licenses/zstd`).
+5. Import tests, and `--ios-size` on the last train.
+6. Docs: `imports-zstd.md`, a testing section, `ARCHITECTURE.md`, and the third-party code page.
+
+## Comments
