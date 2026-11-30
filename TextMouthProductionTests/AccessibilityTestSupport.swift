@@ -285,9 +285,22 @@ extension XCTestCase {
     }
 
     /// Depth-first collection of every accessibility element below `root`
-    /// that is not a plain group, i.e. the controls VoiceOver can land on.
+    /// that is not a plain group, i.e. the controls VoiceOver can land on,
+    /// read in-process; none where this session exposes no accessibility
+    /// elements for a hosted window's AppKit controls
+    /// (`HostedWindowAccessibility`), even after a read as an accessibility
+    /// client has made AppKit expose them, so a test reads the same thing
+    /// whichever tests ran before it in the process.
     @MainActor
     func accessibleControls(in root: Any) -> [AccessibleControl] {
+        guard hostedWindowsExposeAccessibility() else { return [] }
+        return inProcessControls(in: root)
+    }
+
+    /// `accessibleControls(in:)` whatever this session's answer, for the
+    /// measurement of that answer.
+    @MainActor
+    fileprivate func inProcessControls(in root: Any) -> [AccessibleControl] {
         guard let node = root as? NSAccessibilityProtocol else { return [] }
         var controls: [AccessibleControl] = []
         if let role = node.accessibilityRole(), role != .group {
@@ -301,7 +314,7 @@ extension XCTestCase {
             ))
         }
         for child in node.accessibilityChildren() ?? [] {
-            controls += accessibleControls(in: child)
+            controls += inProcessControls(in: child)
         }
         return controls
     }
@@ -328,7 +341,11 @@ extension XCTestCase {
 /// message. The answer is measured once per run on a probe of its own, never
 /// on the view under test, so wherever the capability exists a control
 /// missing from the view under test, or left without its label, still fails
-/// its test.
+/// its test. It is measured before the process's first read as an
+/// accessibility client (`clientElements(in:)`): from that read on, AppKit
+/// exposes a hosted window's AppKit controls in-process on a runner too
+/// (TL33), and an answer that changed with the order of the tests would
+/// make them flaky.
 @MainActor
 enum HostedWindowAccessibility {
     /// The one message every test skipped for want of the capability gives.
@@ -420,7 +437,7 @@ extension XCTestCase {
     /// stepper, as they include the probe's wherever the capability exists.
     @MainActor
     private func exposesAStepper(_ hostingView: NSView) -> Bool {
-        accessibleControls(in: hostingView).contains { $0.role == .incrementor }
+        inProcessControls(in: hostingView).contains { $0.role == .incrementor }
     }
 }
 
@@ -973,6 +990,9 @@ extension XCTestCase {
     /// after that. Nothing is pressed or changed.
     @MainActor
     func clientElements(in view: NSView) -> [ClientControl] {
+        // The session's in-process answer is measured before its first read
+        // as a client, which changes it (`HostedWindowAccessibility`).
+        _ = hostedWindowsExposeAccessibility()
         guard let window = view.window else { return [] }
         NSApp.setAccessibilityWindows([window])
         defer { NSApp.setAccessibilityWindows(nil) }
