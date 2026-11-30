@@ -271,40 +271,25 @@ private struct SyncApplier {
             guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
             if let source = scheduledSource(in: group, of: id) {
                 // Its files are in no backup, or no longer follow it: this device fetches the address itself.
-                var book = Book(
+                var made = applyAside(to: Book(
                     id: id, title: "", format: .html, filePath: "", md5Hash: Self.webPlaceholderHash(of: id),
                     dateAdded: Date(timeIntervalSince1970: TimeInterval(presence.stamp.wall) / 1000)
-                )
-                let notedKeys = appliedKeys, notedRecords = entriesToRecord
-                appliedKeys = []
-                entriesToRecord = [:]
-                book = apply(to: book, folderID: nil)
-                book.webSource?.awaitsFirstLoad = true
+                ))
+                made.book.webSource?.awaitsFirstLoad = true
                 // A row needs a name until its page is fetched: its address's host.
-                if book.title.isEmpty { book.title = source.address.host ?? source.address.absoluteString }
-                webCandidates.append((book, appliedKeys, entriesToRecord))
-                appliedKeys = notedKeys
-                entriesToRecord = notedRecords
+                if made.book.title.isEmpty { made.book.title = source.address.host ?? source.address.absoluteString }
+                webCandidates.append(made)
                 continue
             }
             guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
             if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
-            var book = Book(
+            let made = applyAside(to: Book(
                 id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration
-            )
-            // Applying the entries notes keys and records; set what was noted before aside, so that
-            // what this candidate notes can be kept or dropped with it.
-            let notedKeys = appliedKeys, notedRecords = entriesToRecord
-            appliedKeys = []
-            entriesToRecord = [:]
-            book = apply(to: book, folderID: nil)
-            let keys = appliedKeys.union([.book(id, .content)]), records = entriesToRecord
-            appliedKeys = notedKeys
-            entriesToRecord = notedRecords
-            candidates.append((SyncNewBook(book: book, content: content), keys, records))
+            ))
+            candidates.append((SyncNewBook(book: made.book, content: content), made.keys.union([.book(id, .content)]), made.records))
         }
         // Oldest first, so every device adds them in one order; of two that are one book (the same
         // file, imported on two devices) the older is offered and the other is left out.
@@ -313,10 +298,7 @@ private struct SyncApplier {
             .sorted { ($0.new.content.dateAdded, $0.new.book.id.uuidString) < ($1.new.content.dateAdded, $1.new.book.id.uuidString) }
             .filter { $0.new.content.md5Hash.isEmpty || seenHashes.insert($0.new.content.md5Hash).inserted }
         // A copy that was left out is no book of this library: none of its keys is applied.
-        for candidate in offered {
-            appliedKeys.formUnion(candidate.keys)
-            entriesToRecord.merge(candidate.records, uniquingKeysWith: { _, new in new })
-        }
+        for candidate in offered { keepNoted(candidate.keys, candidate.records) }
         booksToAdd = offered.map { $0.new }
         // A web address this library already holds a book of stays one book here, as a feed's address stays
         // one feed; of two new books of one address the older, then the lower ID, is added, on every device.
@@ -324,12 +306,29 @@ private struct SyncApplier {
         let offeredWeb = webCandidates
             .sorted { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
             .filter { candidate in candidate.book.webSource.map { seenAddresses.insert($0.comparisonKey).inserted } ?? false }
-        for candidate in offeredWeb {
-            appliedKeys.formUnion(candidate.keys)
-            entriesToRecord.merge(candidate.records, uniquingKeysWith: { _, new in new })
-        }
+        for candidate in offeredWeb { keepNoted(candidate.keys, candidate.records) }
         webBooksToAdd = offeredWeb.map(\.book)
         if !booksToAdd.isEmpty || !webBooksToAdd.isEmpty { movesPackages = true }
+    }
+
+    /// Applies the winning entries to `book`, a candidate for the library (`addNewBooks`), with the keys
+    /// and records the apply notes set aside rather than noted: they count only if the candidate is
+    /// offered (`keepNoted`), and what was noted before is as it was.
+    private mutating func applyAside(to book: Book) -> (book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue]) {
+        let notedKeys = appliedKeys, notedRecords = entriesToRecord
+        appliedKeys = []
+        entriesToRecord = [:]
+        let applied = apply(to: book, folderID: nil)
+        let made = (book: applied, keys: appliedKeys, records: entriesToRecord)
+        appliedKeys = notedKeys
+        entriesToRecord = notedRecords
+        return made
+    }
+
+    /// Notes the keys and records that applying an offered candidate set aside (`applyAside(to:)`).
+    private mutating func keepNoted(_ keys: Set<SyncKey>, _ records: [SyncKey: JSONValue]) {
+        appliedKeys.formUnion(keys)
+        entriesToRecord.merge(records, uniquingKeysWith: { _, new in new })
     }
 
     /// The `source` of the book `id` among its winning entries `group`, when it says the book is reloaded
