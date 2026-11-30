@@ -53,6 +53,14 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         // The same kept as 7z archives (FMT60).
         Declaration(name: "Comic Book Archive (CB7)", extensions: ["cb7"], contentTypes: ["com.textmouth.cb7"]),
         Declaration(name: "7z Archive", extensions: ["7z"], contentTypes: ["org.7-zip.7-zip-archive"]),
+        // The same kept as tar archives, and tar archives, plain or compressed, and files compressed alone (FMT61).
+        Declaration(name: "Comic Book Archive (CBT)", extensions: ["cbt"], contentTypes: ["com.textmouth.cbt"]),
+        Declaration(name: "Tar Archive", extensions: ["tar"], contentTypes: ["public.tar-archive"]),
+        Declaration(name: "Gzip Compressed File", extensions: ["gz", "gzip", "tgz"],
+                    contentTypes: ["org.gnu.gnu-zip-archive", "org.gnu.gnu-zip-tar-archive"]),
+        Declaration(name: "Bzip2 Compressed File", extensions: ["bz2", "bz", "tbz2", "tbz"],
+                    contentTypes: ["public.bzip2-archive", "public.tar-bzip2-archive"]),
+        Declaration(name: "XZ Compressed File", extensions: ["xz", "txz"], contentTypes: ["org.tukaani.xz-archive", "org.tukaani.tar-xz-archive"]),
         // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
         // flat XML form the system declares no type for, so the app imports one.
         Declaration(
