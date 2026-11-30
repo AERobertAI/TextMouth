@@ -22,21 +22,11 @@ final class TarImportTests: XCTestCase {
         return Array(read.data)
     }
 
-    /// Imports `collection`, made from `url`, as the library does, and
-    /// gives the titles of the books a batch brought, each removed when the
-    /// test ends.
+    /// Imports `collection`, made from `url`, as the library does
+    /// (`importedBatch`), and gives the titles of the books the batch
+    /// brought; the one file that is no book is readme.dat.
     private func batchTitles(importing collection: CollectionArchive, chosen url: URL, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
-        let imported = try FileImportService.importCollection(
-            collection, chosen: url, toFolder: "", observers: CollectionImportObservers(),
-            existingBooks: { ([], []) }, isCancelled: { false })
-        guard case .batch(let result) = imported else {
-            XCTFail("one book, not a batch", file: file, line: line)
-            return []
-        }
-        for book in result.books {
-            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
-        }
-        XCTAssertTrue(result.failures.isEmpty, "\(result.failures)", file: file, line: line)
+        guard let result = try importedBatch(collection, chosen: url, file: file, line: line) else { return [] }
         XCTAssertEqual(result.nonBookFiles.countsByExtension, ["dat": 1], file: file, line: line)
         return result.books.map(\.title).sorted()
     }
