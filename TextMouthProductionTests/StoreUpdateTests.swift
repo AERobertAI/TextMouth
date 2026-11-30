@@ -118,8 +118,31 @@ final class StoreUpdateTests: XCTestCase {
         let digest = try FileDigest.sha256(of: world.first.appendingPathComponent(Name.descriptions))
         XCTAssertEqual(Array(world.drive.copiedNames.dropFirst(copied)), [digest + ".json"], "the changed file alone")
         XCTAssertEqual(Set(try manifests(world)), [world.manifest, next.manifestName], "the old manifest stays (R4)")
-        // Once its pointer names the new copy the book is quiet again.
+        // Until the copy is recorded the pointer names the version the device holds; once it is, the book is quiet.
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, world.manifest, "the copy is not recorded yet")
+        try world.backup.markUploaded(package: world.first, bookID: bookID, result: next)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, next.manifestName)
         XCTAssertFalse(hasChange(world.first, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
+    /// An edit made while a copy uploads, even one that keeps the file's size, is found once the copy is
+    /// recorded: the pointer takes each file's time from before it was copied, not from when the upload ended.
+    func testAnEditWhileTheCopyUploadsIsFoundAgain() async throws {
+        let world = try await makeWorld()
+        let descriptions = world.first.appendingPathComponent(Name.descriptions)
+        try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.first)
+        let next = try world.backup.back(up: world.first, bookID: bookID)
+        // The listener corrects one word while the copy uploads: the same number of bytes, a later time.
+        try write("{\"pictures\":2,\"described\":\"a harbour at dawn\"}", as: Name.descriptions, in: world.first)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 120)], ofItemAtPath: descriptions.path)
+        try world.backup.markUploaded(package: world.first, bookID: bookID, result: next)
+        XCTAssertTrue(
+            hasChange(world.first, world, recorded: next.manifestName, held: next.manifestName),
+            "the correction made during the upload must go up as the next version, not pass for the copy recorded"
+        )
+        let after = try world.backup.back(up: world.first, bookID: bookID)
+        XCTAssertNotEqual(after.manifestName, next.manifestName)
+        XCTAssertEqual(after.manifest.files.first { $0.path == Name.descriptions }?.sha256, try FileDigest.sha256(of: descriptions))
     }
 
     /// A file added, removed, or replaced is a change; a file only touched is found unchanged once it is read.
@@ -165,22 +188,27 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world), "no pointer")
     }
 
-    /// A copy made and never recorded (a stop between the copy and its record) is found again and named the same.
+    /// A copy made and never recorded (a stop between the copy and its record) is found again and named the same:
+    /// the pointer still names the version recorded, and the changed file still differs from it.
     func testACopyNeverRecordedIsUploadedAgainUnderItsName() async throws {
         let world = try await makeWorld()
         try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.first)
         let next = try world.backup.back(up: world.first, bookID: bookID)
         // The registers still name the first manifest: the record was lost.
-        XCTAssertTrue(hasChange(world.first, world), "the pointer names a manifest the registers do not")
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, world.manifest)
+        XCTAssertTrue(hasChange(world.first, world), "the descriptions still differ from the version recorded")
         XCTAssertEqual(try world.backup.back(up: world.first, bookID: bookID).manifestName, next.manifestName)
     }
 
     // MARK: - Taking another device's version
 
-    /// The first device's next version of the book, after `change` to its package.
+    /// The first device's next version of the book, after `change` to its package, copied and recorded: its
+    /// pointer then names it, as the backup leaves it once the record is made.
     private func nextVersion(_ world: World, change: (URL) throws -> Void) throws -> StoreBackupResult {
         try change(world.first)
-        return try world.backup.back(up: world.first, bookID: bookID)
+        let result = try world.backup.back(up: world.first, bookID: bookID)
+        try world.backup.markUploaded(package: world.first, bookID: bookID, result: result)
+        return result
     }
 
     /// Only the changed file is fetched; the second device keeps its own text and record, and then has
@@ -293,20 +321,34 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertTrue(stored.contains(next.manifestName))
     }
 
-    /// A copy made here and never recorded is this device's own change, whatever its pointer says: the
-    /// other device's version does not write over it.
-    func testACopyNeverRecordedIsNotWrittenOver() async throws {
+    /// The second device copied its change, and the first device's version reached the registers before that
+    /// copy was recorded. The second device's pointer still names the version both held, so the update tells
+    /// the two changes apart: it takes the first device's descriptions, keeps its own transcript, and the two go
+    /// up together. Had the pointer named the second device's copy, nothing would say which file it changed,
+    /// and its old descriptions would have gone up over the first device's on every device.
+    func testACopyThatLostTheRaceTakesTheOtherDevicesChange() async throws {
         let world = try await makeWorld()
-        try write("{\"pictures\":9,\"described\":\"by the second device\"}", as: Name.descriptions, in: world.second)
+        try write("{\"segments\":[\"spoken on the second device\"]}", as: Name.transcript, in: world.second)
         let own = try world.secondBackup.back(up: world.second, bookID: bookID)
-        XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, own.manifestName)
+        XCTAssertTrue(own.manifest.files.contains { $0.path == Name.transcript })
+        XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest, "the copy is not recorded yet")
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
-        // The second device is still known to hold the first manifest: its own copy's record was lost.
+        // The first device's record won the race: the second device's copy is not recorded, and it takes that version.
         let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, held: world.manifest, takesDerivedText: false)
-        XCTAssertTrue(outcome.keptLocalChanges)
-        XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":9,\"described\":\"by the second device\"}")
-        XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
-        XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+        XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
+        XCTAssertFalse(outcome.keptLocalChanges, "the second device never changed the descriptions")
+        XCTAssertEqual(
+            text(of: Name.descriptions, in: world.second), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}",
+            "the first device's descriptions, not the old ones the second device's copy held"
+        )
+        XCTAssertEqual(text(of: Name.transcript, in: world.second), "{\"segments\":[\"spoken on the second device\"]}")
+        XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "the transcript has yet to go up")
+        let merged = try world.secondBackup.back(up: world.second, bookID: bookID)
+        XCTAssertEqual(
+            merged.manifest.files.first { $0.path == Name.descriptions }?.sha256,
+            next.manifest.files.first { $0.path == Name.descriptions }?.sha256
+        )
+        XCTAssertTrue(merged.manifest.files.contains { $0.path == Name.transcript })
     }
 
     /// A freed book stays freed: its file is named by the new version and not fetched, while the small

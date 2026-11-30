@@ -13,6 +13,10 @@ struct StoreBackupResult: Equatable, Sendable {
     var bytesCopied: Int64
     /// The blobs' and manifest's names in `Books/<id>/`, which the upload check reads.
     var uploadNames: [String]
+    /// Each file's modification time in milliseconds as it was before it was copied (or as the pointer had it, for a
+    /// file not read again), by path: the pointer takes these once the copy is recorded (`markUploaded`), so an edit
+    /// made while the copy uploaded is still found, even one that kept the file's size.
+    var modified: [String: Int64] = [:]
 }
 
 /// A book candidate for the backup's order.
@@ -188,6 +192,11 @@ struct StoreBackup: Sendable {
     /// - when no traveling file differs from the pointer's (`travels(_:)`), the result names the pointer's
     ///   manifest, nothing is copied, and the pointer only takes the files' times. So a record or a text
     ///   cache that changed alone never makes a new version of the book.
+    ///
+    /// Only a book's first copy writes its pointer here. A pointer this store has for the book names the
+    /// version this device holds, and stays so until the new copy is recorded (`markUploaded`): while the
+    /// copy uploads, and when another device's version wins the race to the registers, the pointer is what
+    /// an update (`StoreFetch.update`) tells this device's own changes by.
     func back(up package: URL, bookID: UUID, budget: Int64 = .max) throws -> StoreBackupResult {
         // A book whose pointer says a file is away has a copy already, and what is here is not the whole book: a
         // manifest made from it would leave out the file that is away, and be taken for the book's copy everywhere.
@@ -204,6 +213,7 @@ struct StoreBackup: Sendable {
         let recorded = Dictionary((pointer?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
+        var modified: [String: Int64] = [:]
         for file in files {
             let pathExtension = (file.path as NSString).pathExtension
             // A file as the pointer recorded it, whose blob the folder holds, is the same bytes: not read again.
@@ -211,9 +221,13 @@ struct StoreBackup: Sendable {
                 let blob = SyncNames.blobName(sha256: known.sha256, pathExtension: pathExtension)
                 if present.contains(blob) {
                     entries.append(StoreManifest.File(path: file.path, sha256: known.sha256, blob: blob, role: Self.role(of: file.path), size: known.size))
+                    modified[file.path] = known.modified
                     continue
                 }
             }
+            // The time is read before the bytes: an edit made while the file is copied leaves a later time, which
+            // the next look finds changed, never one that passes for the bytes copied.
+            modified[file.path] = StoreFetch.modified(file.url)
             let copy = staging.appendingPathComponent(UUID().uuidString.lowercased())
             try FileManager.default.copyItem(at: file.url, to: copy)
             let digest = try FileDigest.sha256(of: copy)
@@ -251,10 +265,14 @@ struct StoreBackup: Sendable {
         if !present.contains(manifestName) {
             do { try folder.access.write(manifestData, to: bookFolder.appendingPathComponent(manifestName), replacing: false) } catch SyncProblem.exists {}
         }
-        try writePointer(in: package, bookID: bookID, manifest: manifestName, entries: entries, files: files, uploaded: nil)
+        // A first copy names itself at once, so a stop before its record finds it again without hashing it. A book
+        // this store tracks keeps the pointer of the version it holds until this copy is recorded (`markUploaded`).
+        if pointer == nil {
+            try writePointer(in: package, bookID: bookID, manifest: manifestName, entries: entries, files: files, times: modified, uploaded: nil)
+        }
         return StoreBackupResult(
             manifestName: manifestName, manifest: manifest, bytesCopied: needed,
-            uploadNames: Array(Set(entries.map(\.blob))).sorted() + [manifestName]
+            uploadNames: Array(Set(entries.map(\.blob))).sorted() + [manifestName], modified: modified
         )
     }
 
@@ -282,7 +300,8 @@ struct StoreBackup: Sendable {
         return StoreBackupResult(
             manifestName: pointer.manifest,
             manifest: StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: stored),
-            bytesCopied: 0, uploadNames: Array(Set(stored.map(\.blob))).sorted() + [pointer.manifest]
+            bytesCopied: 0, uploadNames: Array(Set(stored.map(\.blob))).sorted() + [pointer.manifest],
+            modified: Dictionary(refreshed.files.map { ($0.path, $0.modified) }, uniquingKeysWith: { first, _ in first })
         )
     }
 
@@ -339,20 +358,20 @@ struct StoreBackup: Sendable {
 
     /// Writes `.storeCopy.json` in the package, atomically: the manifest it
     /// names and which files are on this device (those in `files`).
+    /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
+    ///   edit from the copy made; a file with none is read again at the next look.
     private func writePointer(
         in package: URL, bookID: UUID, manifest: String, entries: [StoreManifest.File],
-        files: [PackageFile], uploaded: String?
+        files: [PackageFile], times: [String: Int64], uploaded: String?
     ) throws {
-        // Each file's modification time in milliseconds, which tells a later edit from the copy made.
-        var modified: [String: Int64] = [:]
-        for file in files { modified[file.path] = StoreFetch.modified(file.url) }
+        // A file is on this device when it was found there, not because the manifest names it: a book whose own
+        // file was freed has its record and text here and the file away.
+        let here = Set(files.map(\.path))
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
             files: entries.map {
-                // A file is on this device when it was found there, not because the manifest names it: a book whose own
-                // file was freed has its record and text here and the file away.
-                StorePointer.File(path: $0.path, sha256: $0.sha256, size: $0.size, modified: modified[$0.path] ?? 0, onThisDevice: modified[$0.path] != nil)
+                StorePointer.File(path: $0.path, sha256: $0.sha256, size: $0.size, modified: times[$0.path] ?? 0, onThisDevice: here.contains($0.path))
             }
         )
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
@@ -378,10 +397,14 @@ struct StoreBackup: Sendable {
         return anyReported ? .uploaded : .notReported
     }
 
-    /// Records that the book's copy has uploaded: the pointer names the manifest in `uploaded`.
+    /// Records that the book's copy has uploaded and is recorded: the pointer names its manifest, in `uploaded`
+    /// too, with each file's time as it was copied (`StoreBackupResult.modified`), so an edit made since is found.
     func markUploaded(package: URL, bookID: UUID, result: StoreBackupResult) throws {
         let files = try Self.files(of: package)
-        try writePointer(in: package, bookID: bookID, manifest: result.manifestName, entries: result.manifest.files, files: files, uploaded: result.manifestName)
+        try writePointer(
+            in: package, bookID: bookID, manifest: result.manifestName, entries: result.manifest.files,
+            files: files, times: result.modified, uploaded: result.manifestName
+        )
     }
 
     /// Evicts the local copies of an uploaded book's blobs, so the folder
