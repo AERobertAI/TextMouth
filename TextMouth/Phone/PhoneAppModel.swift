@@ -118,12 +118,17 @@ final class PhoneAppModel: ObservableObject {
     /// no book, or the book that went on behind. So the editor always closes
     /// onto the Library, whichever way it was opened, and the Library puts
     /// VoiceOver's focus on the edited book's row.
+    ///
+    /// The screen is left first, as Back leaves it (`PhoneSession
+    /// .leaveReader()`, which the path's change calls), and the book closed
+    /// after: a book open behind then comes back as it was. Closed first,
+    /// that book would be the one on screen as the screen left, and one the
+    /// listener never played, moved in, or read would be closed with it.
     func closeReader(ofBook bookID: UUID) {
-        let wasOnScreen = session.reader?.book.id == bookID && PhoneRoute.showsReader(path)
-        session.closeBook(id: bookID)
-        if wasOnScreen {
+        if session.reader?.book.id == bookID, PhoneRoute.showsReader(path) {
             path = PhoneRoute.leavingReader(path)
         }
+        session.closeBook(id: bookID)
     }
 
     /// What the app starts once the first screen shows, rather than before it,

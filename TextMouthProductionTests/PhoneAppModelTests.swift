@@ -85,6 +85,30 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(model.path, [.folder(path: "Charts")])
     }
 
+    /// Edit Audio… in the Book Actions of a book opened while another was
+    /// open, which went on behind it, leaves the screen as Back does: the
+    /// book behind comes back as it was, even one never played, moved in, or
+    /// read, and only the book being edited closes (FR61).
+    func testEditingTheBookOnScreenKeepsTheBookBehindItOpen() throws {
+        let parts = try makeParts("PhoneModelEditAudioBehind")
+        let behind = try parts.world.makeSilentAudioBook(title: "Harbor Log", trackDurations: [5])
+        let edited = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        let model = makeModel(parts)
+        let behindReader = try XCTUnwrap(parts.session.open(behind))
+        waitForReaderToLoad(behindReader)
+        let editedReader = try XCTUnwrap(parts.session.open(edited))
+        waitForReaderToLoad(editedReader)
+        model.showReader()
+        XCTAssertTrue(parts.session.listeningReader === behindReader, "the first book did not go on behind the second")
+
+        model.closeReader(ofBook: edited.id)
+
+        XCTAssertTrue(editedReader.hasClosed, "the reader of the book being edited stayed open")
+        XCTAssertFalse(behindReader.hasClosed, "the book behind was closed with the one being edited")
+        XCTAssertTrue(parts.session.reader === behindReader, "the book behind did not come back as Back brings it")
+        XCTAssertEqual(model.path, [], "the reader's screen stayed")
+    }
+
     /// A book the session opens for an import pushes the reader's screen.
     func testABookOpenedForAnImportShowsItsScreen() throws {
         let parts = try makeParts("PhoneModelImport")
