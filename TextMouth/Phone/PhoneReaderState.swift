@@ -100,10 +100,10 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// The items of the Book Actions menu, in its order (FR51): the book's
     /// less frequent actions, each opening its sheet as its button did, Search
     /// in Book first (FR54: the menu is the iPhone's equivalent of the Mac's
-    /// toolbar, the user's answer of November 27).
+    /// toolbar, the user's answer of November 27). The menu's commands that
+    /// open no sheet of the reader's follow these, each only for a book it
+    /// applies to (`PhoneBookActionCommand`).
     static let bookActionItems: [PhoneReaderControl] = [.searchInBook, .sleepTimer, .voice, .bookInfo, .export]
-    // The menu's commands that open no sheet of the reader's follow these,
-    // each only for a book it applies to (`PhoneBookActionCommand`).
 
     /// Where VoiceOver's focus goes back to, for a sheet that `control`
     /// opened as it closes, or for the control VoiceOver was on as it leaves
