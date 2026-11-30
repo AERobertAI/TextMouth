@@ -39,3 +39,33 @@ struct ElementKey: Hashable {
         hasher.combine(ObjectIdentifier(element))
     }
 }
+
+// MARK: - The Finder's Work, Counted
+
+/// How much work the finder did on one page, in the three steps that once
+/// grew with the square of the page. The counts are for tests: each must
+/// grow no faster than the page does (`ReaderModeWorkTests`).
+public struct ReaderWork: Equatable, Sendable {
+    /// The bytes of text the finder read out of the tree, counted every time
+    /// it read them (`ProcessorBase.getInnerText`).
+    public var textBytesRead = 0
+    /// The nodes passed on the way from elements to their next sibling
+    /// elements (`Element.nextElementSiblingFromHere`).
+    public var siblingSteps = 0
+    /// The child nodes SwiftSoup moved along one place while runs of text
+    /// and inline nodes were taken out of their divs
+    /// (`ArticleGrabber.putPhrasingContentIntoParagraphs`).
+    public var childNodesShifted = 0
+
+    /// No work.
+    public init() {}
+
+    /// The work of two of the finder's parts together.
+    static func + (left: ReaderWork, right: ReaderWork) -> ReaderWork {
+        var sum = left
+        sum.textBytesRead += right.textBytesRead
+        sum.siblingSteps += right.siblingSteps
+        sum.childNodesShifted += right.childNodesShifted
+        return sum
+    }
+}

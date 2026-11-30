@@ -22,6 +22,9 @@ public struct ReaderArticle: Sendable {
     /// search form, or a page with too little running text, whose "article"
     /// is then a guess not worth trusting.
     public let isProbablyReaderable: Bool
+    /// How much work finding it took (`ReaderWork`), for the tests that hold
+    /// that work to the page's size.
+    public let work: ReaderWork
 
     /// The article in `document`, or nil when the extractor finds none or
     /// fails. `document` is changed by the search (scripts and unlikely
@@ -29,13 +32,15 @@ public struct ReaderArticle: Sendable {
     /// parsed for this alone, and one already held to a safe depth: the
     /// extractor walks the tree recursively.
     public static func extract(from document: Document) -> ReaderArticle? {
-        guard let found = try? Readability(document: document).parse() else { return nil }
+        let finder = Readability(document: document)
+        guard let found = try? finder.parse() else { return nil }
         return ReaderArticle(
             title: found.title,
             byline: found.byline,
             html: found.content,
             textLength: found.length,
-            isProbablyReaderable: found.readerable
+            isProbablyReaderable: found.readerable,
+            work: finder.work
         )
     }
 }

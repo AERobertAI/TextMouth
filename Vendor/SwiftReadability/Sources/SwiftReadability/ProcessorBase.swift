@@ -2,6 +2,9 @@ import Foundation
 
 /// Common helpers shared by pre/post processors and article grabber.
 class ProcessorBase {
+    // TextMouth (FU23): this processor's share of the finder's work, counted for the tests (ReaderSpeed.swift).
+    var work = ReaderWork()
+
     /// Remove nodes of a certain tag name optionally filtered.
     func removeNodes(in element: Element, tagName: String, filter: ((Element) -> Bool)? = nil) {
         // Prefer `select` over `getElementsByTag` to avoid SwiftSoup's cached tag-index
@@ -48,6 +51,7 @@ class ProcessorBase {
     func getInnerText(_ element: Element, regEx: RegExUtil? = nil, normalizeSpaces: Bool = true) -> String {
         let textContent = textContentPreservingWhitespace(of: element)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        work.textBytesRead += textContent.utf8.count
         if normalizeSpaces, let regEx {
             return regEx.normalize(textContent)
         }
