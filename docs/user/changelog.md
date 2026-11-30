@@ -4,7 +4,31 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## Next version (November 29, 2026)
+## 0.6.3 (November 30, 2026)
+
+### A changed book travels between devices
+- With sync on, a change to a book you added earlier now reaches your other devices: its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
+  Only the changed files upload, and a device that holds the book takes the new version, with your places moved, once the book is not open.
+- If both devices changed the book before either saw the other's change, the later version wins whole; if only one has a change still waiting, the two are merged file by file.
+- A changed book waits for Wi-Fi or Ethernet before it downloads, as other unasked downloads do.
+- See [Syncing your library](syncing-your-library.md).
+
+### Braille page numbers
+- A braille book that shows no print pages, as a BARD book does, numbers its pages at the end of the top line, and Go to Page and the page labels now use those numbers.
+  Before, they were a count that drifted from the book's pages by about 60 pages by the last volume of a long one.
+- A Roman numeral at the end of the top line is a page number and leaves the text.
+- A page whose number the book left off, as the even pages of a two-sided book, takes the number its place gives it, when the numbers around it leave no doubt.
+- Every braille book is read again once, at the first launch after the update, with no action from you.
+- See [Pages](reads-pages-and-limits.md) and [DAISY and braille books](reads-daisy-and-braille.md).
+
+### Recording on the Mac and the iPhone alike
+- The Mac's New Recording window has Add Marker, after Stop, on Command-K.
+  Each marker starts a chapter of the saved audiobook, "Marker 1", "Marker 2", and so on, as on the iPhone, and VoiceOver says "Marker 2 at 1 minute, 4 seconds."
+  If you have given Command-K to another action, the button's hint names no key.
+- The iPhone reader's Book Actions menu has Edit Audio…, for the audiobooks whose Library row offers it.
+  Closing the editor brings you to the Library, with VoiceOver on the book's row; a book that was playing stays paused.
+- A recording that another app's playing paused now says why once you come back to TextMouth, with the sentence a call uses.
+- See [Recording](recording.md) and [Editing audio](editing-audio.md).
 
 ### Describing pictures
 - Describe Pictures… (Book menu on the Mac, Book Actions on the iPhone) writes a description for each picture an EPUB leaves undescribed, on the device.

@@ -77,8 +77,9 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
 - the old text, kept beside the new text as content.md.edited- (BookTextEditSessions.keepCopy(of:bytes:)) when the two differ and it holds text TextMouth did not write (TextNotKept is thrown when no copy can be made), that is:
   - an edit on record (Book.editedText) or a content.md whose digest is not the one written (DuplicateReplacement.holdsUnwrittenText(_:of:hasher:), which a re-read in another encoding asks too), or
   - for an audiobook, a save its transcript's layer does not account for or the text of an edited transcript that stays behind;
-- the transcript, with the one kept before its cleanup; and
-- the places.
+- the transcript, with the one kept before its cleanup;
+- the places; and
+- while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
 
 The transcript is kept only when the new copy's audio is proven to be the audio transcribed (fitted(_:to:index:sourceMatches:access:)), and nothing is hashed, since this runs on the main thread:
 - a book of one file whose content hash (Book.md5Hash) is the digest the transcript recorded for its file, whatever its name (the transcript's file is then renamed to the new copy's);
