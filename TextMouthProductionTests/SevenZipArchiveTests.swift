@@ -45,6 +45,24 @@ final class SevenZipArchiveTests: XCTestCase {
         return SevenZipBuilder.header([folder])
     }
 
+    /// `header`, as `SevenZipBuilder.header` made it, with `attributes`
+    /// for its files in order: an Attributes property, all of them defined
+    /// and kept in the header, before the end of its FilesInfo.
+    private func header(_ header: [UInt8], withAttributes attributes: [UInt32]) -> [UInt8] {
+        var values: [UInt8] = [0x01, 0x00]
+        for attribute in attributes { values += SevenZipBuilder.littleEndian(attribute) }
+        var property: [UInt8] = [0x15]
+        property += SevenZipBuilder.number(UInt64(values.count))
+        property += values
+        var changed = header
+        changed.insert(contentsOf: property, at: changed.count - 2)
+        return changed
+    }
+
+    /// The attributes of a Unix symbolic link: mode 0120777 in the high
+    /// half, and the bit that says the half holds a mode.
+    private let linkAttributes: UInt32 = 0xA1FF_8000
+
     // MARK: - Listing and Unpacking
 
     func testNumbersAreReadInEveryLength() throws {
@@ -344,5 +362,25 @@ final class SevenZipArchiveTests: XCTestCase {
         // The power that means no hashing: the salt and the password themselves, padded.
         let unhashed = try SevenZipKeys(password: "ab").cipher(forProperties: SevenZipBuilder.aesProperties(power: 0x3F, salt: [7], iv: []))
         XCTAssertEqual(unhashed.key, [7, 0x61, 0, 0x62, 0] + [UInt8](repeating: 0, count: 27))
+    }
+
+    // MARK: - Bytes No Budget Counts
+
+    func testALinkWhoseStreamIsLongerThanAnyPathIsRefused() throws {
+        /// An archive of one folder: a link whose stream holds `size`
+        /// bytes, then a book.
+        func archive(linkOfSize size: Int) -> [UInt8] {
+            let folder = SevenZipBuilder.Folder.stored([("link", [UInt8](repeating: 0x61, count: size)), ("book.txt", first)])
+            let listing = header(SevenZipBuilder.header([folder]), withAttributes: [linkAttributes, 0])
+            return SevenZipBuilder.archive(header: listing, packed: folder.packed)
+        }
+        // No import unpacks a link, so no budget counts its size, yet the
+        // book after it is reached only by decoding it.
+        XCTAssertEqual(SevenZipLimits.linkTarget, 65_536)
+        let longest = try SevenZipSamples.open(bytes: archive(linkOfSize: 65_536))
+        XCTAssertEqual(longest.members.map(\.isLink), [true, false])
+        XCTAssertEqual(longest.members.map(\.offsetInFolder), [0, 65_536])
+        XCTAssertEqual(try contents(1, of: longest), first)
+        assertThrows(.tooLarge(.member), try SevenZipSamples.open(bytes: archive(linkOfSize: 65_537)))
     }
 }
