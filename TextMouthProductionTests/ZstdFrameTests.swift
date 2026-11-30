@@ -362,11 +362,14 @@ final class ZstdFrameTests: XCTestCase {
         // window and a block, wraps before the match, which starts in the
         // stretch before the wrap.
         let before = (0..<1_100).map { UInt8(truncatingIfNeeded: $0 &* 13) }
-        func frame(offset: Int) -> [UInt8] {
+        /// The 1,100 bytes, then a block whose one sequence copies `literals`
+        /// (its literal length code is their count) and then matches 3 bytes
+        /// from `offset` back.
+        func frame(offset: Int, literals: [UInt8] = []) -> [UInt8] {
             // Offset code 10 reads 10 bits: value 1,024 plus them, offset the value less 3.
-            var section: [UInt8] = [0]
+            var section = Bytes.rawLiterals(literals)
             section += Bytes.sequencesHeader(count: 1, literalLength: 1, offset: 1, matchLength: 1)
-            section += [0, 10, 0]
+            section += [UInt8(literals.count), 10, 0]
             section += Bytes.backwardStream([(offset + 3 - 1_024, 10)])
             var bytes = Bytes.frameHeader(windowLog: 10)
             bytes += Bytes.block(type: 0, last: false, Array(before[..<1_000]))
@@ -376,6 +379,11 @@ final class ZstdFrameTests: XCTestCase {
         }
         XCTAssertEqual(try Bytes.decode(frame(offset: 1_024)), carriedOut(before: before, literals: [], sequences: [(0, 1_024, 3)]))
         Bytes.assertThrows(.damaged(.offset), try Bytes.decode(frame(offset: 1_025)))
+        // After 3 literals in the same block the window still reaches 1,024
+        // bytes, though 1,103 have been written.
+        let abc = Array("abc".utf8)
+        XCTAssertEqual(try Bytes.decode(frame(offset: 1_024, literals: abc)), carriedOut(before: before, literals: abc, sequences: [(3, 1_024, 3)]))
+        Bytes.assertThrows(.damaged(.offset), try Bytes.decode(frame(offset: 1_025, literals: abc)), "a match after literals, 1,025 back")
     }
 
     func testAWindowOverTheLimitIsRefusedBeforeAnythingIsAllocated() throws {

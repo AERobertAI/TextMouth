@@ -205,8 +205,12 @@ final class ZstdEntropyTests: XCTestCase {
     }
 
     func testAnOverLongCodeAndWeightsThatMakeNoTreeAreDamage() throws {
-        // Two weights of 11 sum to 2^11, so the longest code would need 12 bits.
-        ZstdTestBytes.assertThrows(.damaged(.huffmanTable), try ZstdHuffmanTable(weights: [11, 11]), "a 12-bit code")
+        // Weights of 1, 1, then 2 to 11 sum to 2^11, so the implied last
+        // weight is 12 and the longest code 12 bits: a sound tree in all but
+        // its depth, which only the 11-bit limit refuses.
+        let tooDeep: [UInt8] = [1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        ZstdTestBytes.assertThrows(.damaged(.huffmanTable), try ZstdHuffmanTable(weights: tooDeep), "a 12-bit code")
+        ZstdTestBytes.assertThrows(.damaged(.huffmanTable), try ZstdHuffmanTable(weights: [11, 11]), "a 12-bit code, no weight of 1")
         ZstdTestBytes.assertThrows(.damaged(.huffmanTable), try ZstdHuffmanTable(weights: [12, 1]), "a weight of 12")
         // Codes of 11 bits are the longest allowed.
         let longest = try ZstdHuffmanTable(weights: [1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
