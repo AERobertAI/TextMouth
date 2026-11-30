@@ -199,8 +199,8 @@ enum ZstdTestBytes {
         var frames: [FrameLayout] = []
         var position = 0
         while position < bytes.count {
-            if zstdLittleEndian(bytes, at: position, count: 4) & 0xFFFF_FFF0 == 0x184D_2A50 {
-                let end = position + 8 + Int(zstdLittleEndian(bytes, at: position + 4, count: 4))
+            if bytes.littleEndian(at: position, count: 4) & 0xFFFF_FFF0 == 0x184D_2A50 {
+                let end = position + 8 + Int(bytes.littleEndian(at: position + 4, count: 4))
                 frames.append(FrameLayout(header: nil, places: [], end: end))
                 position = end
                 continue
@@ -210,7 +210,7 @@ enum ZstdTestBytes {
             var places = [position]
             var last = false
             while !last {
-                let field = Int(zstdLittleEndian(bytes, at: position, count: 3))
+                let field = Int(bytes.littleEndian(at: position, count: 3))
                 last = field & 1 == 1
                 // An RLE block's content is one byte; the others', their size.
                 position += 3 + ((field >> 1) & 3 == 1 ? 1 : field >> 3)

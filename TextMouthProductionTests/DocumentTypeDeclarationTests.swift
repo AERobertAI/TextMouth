@@ -61,6 +61,9 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Bzip2 Compressed File", extensions: ["bz2", "bz", "tbz2", "tbz"],
                     contentTypes: ["public.bzip2-archive", "public.tar-bzip2-archive"]),
         Declaration(name: "XZ Compressed File", extensions: ["xz", "txz"], contentTypes: ["org.tukaani.xz-archive", "org.tukaani.tar-xz-archive"]),
+        // Zstandard's, for which macOS declares no type: the app imports both (FMT62).
+        Declaration(name: "Zstandard Compressed File", extensions: ["zst", "tzst"],
+                    contentTypes: ["com.textmouth.zstd-archive", "com.textmouth.tar-zstd-archive"]),
         // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
         // flat XML form the system declares no type for, so the app imports one.
         Declaration(
@@ -158,6 +161,23 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         XCTAssertTrue(type.conforms(to: .xml))
         XCTAssertEqual(type.preferredMIMEType, "application/ssml+xml")
         XCTAssertEqual(UTType(filenameExtension: "ssml"), type)
+    }
+
+    // MARK: - Zstandard's types
+
+    /// macOS declares no type for .zst or .tzst (FMT62), so the app imports
+    /// both: each is known, is an archive, and tags its extension, the
+    /// file's with Zstandard's registered MIME type (RFC 8878, 7.1).
+    func testZstandardsTypesAreDeclaredAsArchivesOfTheirExtensions() throws {
+        let file = try XCTUnwrap(UTType("com.textmouth.zstd-archive"))
+        XCTAssertTrue(file.isDeclared)
+        XCTAssertTrue(file.conforms(to: .archive))
+        XCTAssertEqual(file.tags[.filenameExtension], ["zst"])
+        XCTAssertEqual(file.preferredMIMEType, "application/zstd")
+        let tar = try XCTUnwrap(UTType("com.textmouth.tar-zstd-archive"))
+        XCTAssertTrue(tar.isDeclared)
+        XCTAssertTrue(tar.conforms(to: .archive))
+        XCTAssertEqual(tar.tags[.filenameExtension], ["tzst"])
     }
 
     // MARK: - An RTFD in a folder or a ZIP

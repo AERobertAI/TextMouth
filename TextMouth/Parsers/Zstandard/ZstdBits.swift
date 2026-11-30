@@ -11,16 +11,6 @@
 // and `next` starts at the buffer's own last index, so no read leaves the
 // stream.
 
-/// The little-endian number of the `count` bytes (8 at most) at `position` of
-/// `bytes`, which the caller has checked are there: the frame's, block's, and
-/// sections' header fields.
-func zstdLittleEndian<Bytes: RandomAccessCollection>(_ bytes: Bytes, at position: Int, count: Int) -> UInt64
-where Bytes.Element == UInt8, Bytes.Index == Int {
-    var value: UInt64 = 0
-    for index in 0..<count { value |= UInt64(bytes[position + index]) << (8 * UInt64(index)) }
-    return value
-}
-
 /// A backward bitstream. Its bytes are one little-endian number whose last
 /// byte holds a 1 bit, the end mark, just above the first bit to read;
 /// reading takes the highest bits first and goes down to the stream's first

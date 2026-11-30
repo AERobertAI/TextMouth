@@ -3,8 +3,9 @@
 // (RFC 1952) is zlib's, which checks each member's CRC32 and size; bzip2 is
 // the system's libbz2 (`Vendor/CBZip2`), which checks each block; xz is
 // TextMouth's own reader of its container (`XZStream`) around the LZMA2
-// decoder and filters of the 7z reader (FMT60). Zstandard has its slot here
-// and is refused until its decoder (`formats/zstd`) is wired in.
+// decoder and filters of the 7z reader (FMT60); and Zstandard (RFC 8878) is
+// TextMouth's own decoder (`ZstdDecoder`, FMT62), which checks each frame's
+// sizes and checksum.
 
 import CBZip2
 import Foundation
@@ -58,22 +59,24 @@ enum StreamCompression: Equatable, CaseIterable {
 
     /// The compression whose stream starts with `start`, a file's first
     /// bytes (`signatureLength` of them when it has that many), or nil. A
-    /// Zstandard file may start with a skippable frame (RFC 8878, 3.1.2),
-    /// whose magic is 0x184D2A50 to 0x184D2A5F.
+    /// Zstandard file may also start with a skippable frame (RFC 8878,
+    /// 3.1.2), or be an early Zstandard's, whose frame the decoder refuses in
+    /// words of its own: the decoder tells its magic numbers
+    /// (`ZstdDecoder.startsStream`).
     init?(start: [UInt8]) {
         if let found = Self.allCases.first(where: { start.starts(with: $0.magic) }) {
             self = found
-        } else if start.count >= 4, start[0] & 0xF0 == 0x50, start[1] == 0x2A, start[2] == 0x4D, start[3] == 0x18 {
+        } else if start.count >= 4, ZstdDecoder.startsStream(UInt32(truncatingIfNeeded: start.littleEndian(at: 0, count: 4))) {
             self = .zstandard
         } else {
             return nil
         }
     }
 
-    /// A decoder of the stream that fills `volume` from its first byte.
-    /// - Throws: `TarError.unsupported(.zstandard)` for Zstandard, which is
-    ///   not read yet.
-    func decoder(of volume: any ArchiveVolume, limits: ArchiveReaderLimits) throws -> any CompressedStream {
+    /// A decoder of the stream that fills `volume` from its first byte,
+    /// whose dictionary or window is held to `limits.memory`, the device's
+    /// cap: 1 GB on the Mac and 256 MB on the iPhone.
+    func decoder(of volume: any ArchiveVolume, limits: ArchiveReaderLimits) -> any CompressedStream {
         switch self {
         case .gzip:
             return ConcatenatedStream<GzipInflater>(volume: volume, magic: magic, damage: .gzip)
@@ -82,8 +85,7 @@ enum StreamCompression: Equatable, CaseIterable {
         case .xz:
             return XZStream(volume: volume, limits: limits)
         case .zstandard:
-            // Its slot: formats/zstd's decoder goes here (FMT61, phase 2).
-            throw TarError.unsupported(.zstandard)
+            return ZstandardStream(volume: volume, limits: limits)
         }
     }
 }
@@ -301,5 +303,49 @@ final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStrea
         hasUnreadTail = try !input.restIsZero()
         ended = true
         return false
+    }
+}
+
+// MARK: - Zstandard
+
+/// A Zstandard file (RFC 8878), decoded by TextMouth's own decoder (FMT62):
+/// its frames one after another, and the skippable frames among them passed
+/// over. Each frame's window is held to the device's cap before anything is
+/// allocated for it, and each frame's sizes and checksum are checked at its
+/// end. A block decodes to 128 KB at most, which is given in pieces of
+/// `CompressedStreams.chunkSize`.
+///
+/// Bytes after the last frame that begin no frame are refused, as zstd
+/// refuses them, zeros too: unlike gzip and bzip2 files, no Zstandard file
+/// has a tail a reader may judge (`hasUnreadTail` stays false). The decoded
+/// size is bounded by whoever reads the stream (`TarArchive.largestStream`).
+final class ZstandardStream: CompressedStream {
+    /// The file's bytes, read in order a piece at a time.
+    private let packed: SevenZipPackStream
+    private var decoder: ZstdDecoder
+    /// What the last block decoded to and is not yet given.
+    private var block: ArraySlice<UInt8> = []
+
+    /// The Zstandard file that fills `volume`, whose frames' windows may be
+    /// `limits.memory` at most.
+    init(volume: any ArchiveVolume, limits: ArchiveReaderLimits) {
+        packed = SevenZipPackStream(volume: volume, offset: 0, size: volume.byteCount)
+        decoder = ZstdDecoder(windowLimit: Int(clamping: limits.memory))
+    }
+
+    func read() throws -> [UInt8] {
+        if block.isEmpty {
+            do {
+                block = try decoder.read(from: packed.read)[...]
+            } catch let refusal as ZstdError {
+                throw TarError(zstandard: refusal)
+            } catch {
+                // The file could not be read, or is shorter than when it was opened.
+                throw TarError.damaged(.truncatedStream)
+            }
+        }
+        let piece = block.prefix(CompressedStreams.chunkSize)
+        block = block.dropFirst(piece.count)
+        return Array(piece)
     }
 }

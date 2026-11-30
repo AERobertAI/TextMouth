@@ -44,7 +44,7 @@ LIBARCHIVE = {
     'extract_second': 'solid: the second file is read after the first is passed over',
     'symbolic_name': 'a file and a symbolic link to it', 'win_attrib': 'folders and files by Windows attributes',
     'packinfo_digests': 'CRC32s kept for the packed streams, which are passed over',
-    'zstd': 'Zstandard, which is refused by name', 'malformed': 'damaged on purpose (a fuzzing find)',
+    'zstd': "Zstandard (7-Zip-zstd's method 04 F7 11 01): four files, each a folder of its own", 'malformed': 'damaged on purpose (a fuzzing find)',
     'malformed2': 'damaged on purpose (a fuzzing find)',
 }
 

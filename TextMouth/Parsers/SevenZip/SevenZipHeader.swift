@@ -95,7 +95,8 @@ struct SevenZipCursor {
 
     /// A little-endian number of `count` bytes, eight at most.
     mutating func littleEndian(_ count: Int) throws -> UInt64 {
-        try take(count).reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        let bytes = try take(count)
+        return bytes.littleEndian(at: bytes.startIndex, count: bytes.count)
     }
 
     /// A number in 7z's own form: the count of leading 1 bits in the first

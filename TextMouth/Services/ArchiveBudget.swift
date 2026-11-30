@@ -156,8 +156,8 @@ struct ArchiveInspection: Equatable, Sendable {
 
     /// The extensions of the archives a batch unpacks when it finds them
     /// inside an archive: ZIP, RAR (FMT58), 7z (FMT60), and tar, plain or
-    /// compressed whole (FMT61).
-    static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz"]
+    /// compressed whole (FMT61), Zstandard's .tzst too (FMT62).
+    static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz", "tzst"]
 
     /// Whether the file named `name` is an archive of books, which an import
     /// unpacks as a collection: by `archiveExtensions`, or a compressed file

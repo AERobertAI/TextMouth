@@ -163,7 +163,7 @@ struct RARBytes {
 
     /// `bytes`, at most eight, as a little-endian number.
     static func littleEndian(_ bytes: ArraySlice<UInt8>) -> UInt64 {
-        bytes.prefix(8).reversed().reduce(0) { $0 << 8 | UInt64($1) }
+        bytes.littleEndian(at: bytes.startIndex, count: min(bytes.count, 8))
     }
 
     /// The next byte.
@@ -226,5 +226,20 @@ extension Array where Element == UInt8 {
         self[index + 1] = UInt8(truncatingIfNeeded: value >> 8)
         self[index + 2] = UInt8(truncatingIfNeeded: value >> 16)
         self[index + 3] = UInt8(truncatingIfNeeded: value >> 24)
+    }
+}
+
+// MARK: - Little-endian numbers of any width
+
+extension RandomAccessCollection where Element == UInt8, Index == Int {
+    /// The little-endian number of the `count` bytes (eight at most) at
+    /// `position`, which the caller keeps: the one reader of such fields in
+    /// RAR's and 7z's headers and in Zstandard's frames, blocks, and table
+    /// descriptions (FMT62), over an array, a slice, or a buffer alike. A
+    /// slice's `position` is its own index, as its subscript takes.
+    func littleEndian(at position: Int, count: Int) -> UInt64 {
+        var value: UInt64 = 0
+        for index in 0..<count { value |= UInt64(self[position + index]) << (8 * UInt64(index)) }
+        return value
     }
 }

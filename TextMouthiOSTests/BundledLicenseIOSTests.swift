@@ -2,8 +2,9 @@ import XCTest
 @testable import TextMouth
 
 /// The licences of the libraries the iPhone app links ship inside the app, as the Mac app's do (BundledLicenseTests):
-/// FFmpeg's (since FMT54), liblouis's (since DR34), LAME's, SwiftSoup's, ZIPFoundation's, swift-cmark's, and
-/// foliate-js's (the MOBI reader follows its mobi.js). project.yml's TextMouthiOS target copies each from where the repository keeps it into
+/// FFmpeg's (since FMT54), liblouis's (since DR34), LAME's, SwiftSoup's, ZIPFoundation's, swift-cmark's, foliate-js's
+/// (the MOBI reader follows its mobi.js), and those of the code the RAR and Zstandard readers follow (rardecode's, rars',
+/// and zstd's). project.yml's TextMouthiOS target copies each from where the repository keeps it into
 /// `Licenses/<library>` of the app; the app is this bundle's host, so `Bundle.main` is the built iPhone app and the
 /// files are read where a person who unpacked the app would find them. Scripts/ios/check-licenses.py checks the same
 /// promise from project.yml without a build; this reads it from the product.
@@ -114,5 +115,14 @@ final class BundledLicenseIOSTests: XCTestCase {
         let rars = try licenseText("rars", "COPYING")
         XCTAssertTrue(rars.contains("Apache License"), String(rars.prefix(120)))
         XCTAssertTrue(rars.contains("Version 2.0"), String(rars.prefix(120)))
+    }
+
+    /// The licence of the code the Zstandard decoder follows (FMT62): zstd's BSD License, Meta Platforms' notice, for
+    /// its educational decoder, which the decoder reads tar's and 7z's Zstandard streams after.
+    func testTheZstandardDecodersLicenseShipsWithTheApp() throws {
+        let zstd = try licenseText("zstd", "LICENSE")
+        XCTAssertTrue(zstd.hasPrefix("BSD License"), String(zstd.prefix(80)))
+        XCTAssertTrue(zstd.contains("Meta Platforms, Inc. and affiliates"), String(zstd.prefix(160)))
+        XCTAssertTrue(zstd.contains("Redistribution and use in source and binary forms"), String(zstd.prefix(400)))
     }
 }

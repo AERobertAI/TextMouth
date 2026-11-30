@@ -2,11 +2,11 @@ import XCTest
 @testable import TextMouth
 
 /// libarchive's own tar samples (FMT61; BSD-2-Clause, version 3.7.7), which
-/// GNU tar, star, Solaris tar, Perl's Archive::Tar, plexus-archiver, and old
-/// writers made: every one is listed as its test (`libarchive/test/*.c`)
-/// says, every file unpacked whole and checked against the CRC32 Python's
-/// tarfile reads for it, and the one fuzzing find refused. Gathered by
-/// `Scripts/make-tar-samples.py`.
+/// GNU tar, star, Solaris tar, Perl's Archive::Tar, plexus-archiver, zstd
+/// (FMT62), and old writers made: every one is listed as its test
+/// (`libarchive/test/*.c`) says, every file unpacked whole and checked
+/// against the CRC32 Python's tarfile reads for it, and the one fuzzing find
+/// refused. Gathered by `Scripts/make-tar-samples.py`.
 final class TarCorpusTests: XCTestCase {
 
     /// One sample, and what it lists: each member as "name kind size", the
@@ -18,7 +18,7 @@ final class TarCorpusTests: XCTestCase {
         let checksums: [String: UInt32]
     }
 
-    /// The six three-byte files libarchive compresses in each of gzip, bzip2, and xz.
+    /// The six three-byte files libarchive compresses in each of gzip, bzip2, xz, and Zstandard.
     private static let sixFiles = ["f1 file 3", "f2 file 3", "f3 file 3", "d1/f1 file 3", "d1/f2 file 3", "d1/f3 file 3"]
     private static let sixChecksums: [String: UInt32] = [
         "f1": 0x9593_802C, "f2": 0xBEBE_D3EF, "f3": 0xA7A5_E2AE, "d1/f1": 0x9593_802C, "d1/f2": 0xBEBE_D3EF, "d1/f3": 0xA7A5_E2AE
@@ -50,7 +50,9 @@ final class TarCorpusTests: XCTestCase {
         Expected(name: "libarchive-test_compat_gzip_2.tgz", members: sixFiles, checksums: sixChecksums),
         Expected(name: "libarchive-test_compat_bzip2_1.tbz", members: sixFiles, checksums: sixChecksums),
         Expected(name: "libarchive-test_compat_bzip2_2.tbz", members: sixFiles, checksums: sixChecksums),
-        Expected(name: "libarchive-test_compat_xz_1.txz", members: sixFiles, checksums: sixChecksums)
+        Expected(name: "libarchive-test_compat_xz_1.txz", members: sixFiles, checksums: sixChecksums),
+        // Three frames, each with its checksum, and a skippable frame before the third (FMT62).
+        Expected(name: "libarchive-test_compat_zstd_1.tar.zst", members: sixFiles, checksums: sixChecksums)
     ]
 
     func testEverySampleListsAndUnpacksAsItsTestSays() throws {
@@ -67,7 +69,8 @@ final class TarCorpusTests: XCTestCase {
     }
 
     func testTheCompressedSamplesKeepTheirMembersChecksums() throws {
-        for name in ["libarchive-test_compat_gzip_1.tgz", "libarchive-test_compat_bzip2_1.tbz", "libarchive-test_compat_xz_1.txz"] {
+        for name in ["libarchive-test_compat_gzip_1.tgz", "libarchive-test_compat_bzip2_1.tbz", "libarchive-test_compat_xz_1.txz",
+                     "libarchive-test_compat_zstd_1.tar.zst"] {
             let archive = try TarSamples.open(name)
             XCTAssertNotNil(archive.compression, name)
             XCTAssertTrue(archive.members.allSatisfy { $0.kind != .file || $0.checksum != nil }, name)

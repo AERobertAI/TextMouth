@@ -224,7 +224,7 @@ final class TarArchiveTests: XCTestCase {
 
     func testOnlyAFilesFirstBytesSayItIsATarArchiveOrACompressedFile() throws {
         for name in ["ustar.tar", "pax.tar", "gnu.tar", "v7.tar", "harbour-notices.cbt", "books.tar.gz", "books.tar.bz2",
-                     "books.tar.xz", "story.txt.gz", "libarchive-test_compat_zstd_1.tar.zst"] {
+                     "books.tar.xz", "story.txt.gz", "libarchive-test_compat_zstd_1.tar.zst", "two-frames.tar.zst", "story.txt.zst"] {
             XCTAssertEqual(OwnArchives.kind(ofFileAt: try TarSamples.url(name)), .tar, name)
         }
         XCTAssertNil(OwnArchives.kind(ofFileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
@@ -242,16 +242,22 @@ final class TarArchiveTests: XCTestCase {
         XCTAssertEqual(TarArchive.singleFileName(of: "Notes.TXT.XZ"), "Notes.TXT")
         XCTAssertEqual(TarArchive.singleFileName(of: "story.bz2"), "story")
         XCTAssertEqual(TarArchive.singleFileName(of: "books.zip.gz"), "books.zip")
-        for archive in ["books.tar.gz", "books.TAR.bz2", "books.tgz", "books.txz", "books.tbz2", "books.tar", "book.epub", "book.zst"] {
+        // Zstandard's .zst too (FMT62).
+        XCTAssertEqual(TarArchive.singleFileName(of: "Notes.txt.ZST"), "Notes.txt")
+        for archive in ["books.tar.gz", "books.TAR.bz2", "books.tgz", "books.txz", "books.tbz2", "books.tar", "book.epub",
+                        "books.tar.zst", "books.tzst"] {
             XCTAssertNil(TarArchive.singleFileName(of: archive), archive)
         }
         // Which an import unpacks as a collection, and which a batch unpacks as it finds them.
-        for archive in ["books.tar", "books.tgz", "books.tar.gz", "books.tar.xz", "books.tbz", "books.zip.gz", "books.7z.bz2"] {
+        for archive in ["books.tar", "books.tgz", "books.tar.gz", "books.tar.xz", "books.tbz", "books.zip.gz", "books.7z.bz2",
+                        "books.tar.zst", "books.tzst", "books.zip.zst"] {
             XCTAssertTrue(ArchiveInspection.isArchive(named: archive), archive)
         }
-        for single in ["book.epub.gz", "notes.txt.xz", "story.bz2", "book.epub", "book.zst"] {
+        for single in ["book.epub.gz", "notes.txt.xz", "story.bz2", "book.epub", "notes.txt.zst"] {
             XCTAssertFalse(ArchiveInspection.isArchive(named: single), single)
         }
+        XCTAssertEqual(ArchiveInspection.baseName(ofArchive: URL(fileURLWithPath: "/Users/reader/Talks.tar.zst")), "Talks")
+        XCTAssertEqual(ArchiveInspection.baseName(ofArchive: URL(fileURLWithPath: "/Users/reader/Talks.tzst")), "Talks")
         XCTAssertTrue(ArchiveInspection.isArchiveOrCompressedFile(named: "book.epub.gz"))
         XCTAssertFalse(ArchiveInspection.isArchiveOrCompressedFile(named: "book.epub"))
         XCTAssertTrue(ArchiveInspection.holdsAudioOrArchive(atPath: "Talks/chapter.mp3.gz"))
@@ -262,8 +268,9 @@ final class TarArchiveTests: XCTestCase {
     func testEveryRefusalHasASentenceAndALogLineWithoutNames() {
         let refusals: [TarError] = [
             .damaged(.header), .damaged(.extendedHeader), .damaged(.truncated), .damaged(.changedMember), .damaged(.gzip),
-            .damaged(.bzip2), .damaged(.xz), .damaged(.lzma2), .damaged(.xzCheck), .damaged(.truncatedStream),
-            .unsupported(.method("SPARC")), .unsupported(.zstandard), .tooLarge(.header), .tooLarge(.dictionary), .tooLarge(.stream)
+            .damaged(.bzip2), .damaged(.xz), .damaged(.lzma2), .damaged(.xzCheck), .damaged(.zstandard), .damaged(.zstandardChecksum),
+            .damaged(.truncatedStream), .unsupported(.method("SPARC")), .unsupported(.zstandard(.needsDictionary)),
+            .unsupported(.zstandard(.oldFormat)), .tooLarge(.header), .tooLarge(.dictionary), .tooLarge(.stream)
         ]
         for refusal in refusals {
             XCTAssertFalse((refusal.errorDescription ?? "").isEmpty, "\(refusal)")
@@ -271,12 +278,29 @@ final class TarArchiveTests: XCTestCase {
         }
         XCTAssertEqual(TarError.damaged(.truncated).errorDescription, "The tar archive is damaged or incomplete.")
         XCTAssertEqual(TarError.damaged(.gzip).errorDescription, "The compressed file is damaged or incomplete.")
+        XCTAssertEqual(TarError.damaged(.zstandardChecksum).errorDescription, "The compressed file is damaged or incomplete.")
         XCTAssertEqual(TarError.unsupported(.method("SPARC")).errorDescription, "The file is compressed with SPARC, which TextMouth can't read.")
-        XCTAssertEqual(TarError.unsupported(.zstandard).errorDescription, "TextMouth can't read Zstandard files yet.")
+        XCTAssertEqual(TarError.unsupported(.zstandard(.needsDictionary)).errorDescription, ZstdWording.needsDictionary)
+        XCTAssertEqual(TarError.unsupported(.zstandard(.oldFormat)).errorDescription, ZstdWording.oldFormat)
         XCTAssertEqual(TarError.tooLarge(.count).errorDescription, "The file is too large for TextMouth to open.")
         // What each comes to for an import.
-        var expected = [OwnArchiveRefusal](repeating: .damaged, count: 10)
-        expected += [.unsupported, .unsupported, .tooLarge, .tooLarge, .tooLarge]
+        var expected = [OwnArchiveRefusal](repeating: .damaged, count: 12)
+        expected += [.unsupported, .unsupported, .unsupported, .tooLarge, .tooLarge, .tooLarge]
         XCTAssertEqual(refusals.map(\.refusal), expected)
+    }
+
+    func testEachZstandardRefusalComesToATarErrorOfItsKind() {
+        // As the xz reader takes the 7z stages' errors (FMT62): damage as a compressed file's, a cut as a stream
+        // cut short, a window as a dictionary, and what only Zstandard refuses in its own words.
+        let pairs: [(ZstdError, TarError)] = [
+            (.notZstandard, .damaged(.zstandard)), (.damaged(.offset), .damaged(.zstandard)),
+            (.damaged(.trailingData), .damaged(.zstandard)), (.checksumMismatch, .damaged(.zstandardChecksum)),
+            (.truncated, .damaged(.truncatedStream)), (.needsDictionary, .unsupported(.zstandard(.needsDictionary))),
+            (.oldFormat, .unsupported(.zstandard(.oldFormat))), (.tooLarge(.window), .tooLarge(.dictionary)),
+            (.tooLarge(.output), .tooLarge(.stream))
+        ]
+        for (refusal, expected) in pairs {
+            XCTAssertEqual(TarError(zstandard: refusal), expected, "\(refusal)")
+        }
     }
 }

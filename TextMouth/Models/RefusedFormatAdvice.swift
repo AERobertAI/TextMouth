@@ -51,13 +51,6 @@ enum RefusedFormatAdvice {
         // Translators: Advice after the refusal of an XPS document.
         InterfaceText.line("refusedFormatAdvice.xps", "Convert XPS documents to PDF files, then import those.")
     }
-    /// Files compressed with Zstandard, which TextMouth reads later (FMT61):
-    /// a tar archive in one too (.tar.zst, .tzst), and a stream found by its
-    /// first bytes, whatever its name (`TarError.unsupported(.zstandard)`).
-    static var zstandard: String {
-        // Translators: Advice after the refusal of a file compressed with Zstandard (.zst), a compression format's name; TextMouth will read them in a later version.
-        InterfaceText.line("refusedFormatAdvice.zstandard", "TextMouth can't read Zstandard files yet.")
-    }
     /// Audio that is locked to a store's own player.
     static var copyProtected: String {
         // Translators: Advice after the refusal of audio that is locked to a store's own player, such as Audible's .aa and .aax files.
@@ -74,8 +67,6 @@ enum RefusedFormatAdvice {
             "xps": xps, "oxps": xps,
             // Audible's .aa and .aax (and .aaxc), and Apple's old protected .m4p.
             "aa": copyProtected, "aax": copyProtected, "aaxc": copyProtected, "m4p": copyProtected,
-            // Zstandard's files, and tar archives compressed with it (FMT61).
-            "zst": zstandard, "tzst": zstandard,
         ]
     }
 

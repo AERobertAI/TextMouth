@@ -1,31 +1,39 @@
 #!/usr/bin/env python3
-"""Makes the tar samples of TestData/format-samples/tar (FMT61).
+"""Makes the tar samples of TestData/format-samples/tar (FMT61), and their
+Zstandard kin (FMT62).
 
-    python3 -I -B Scripts/make-tar-samples.py LIBARCHIVE_TESTS
+    python3.14 -I -B Scripts/make-tar-samples.py LIBARCHIVE_TESTS
 
-Two kinds of sample, none made by running tar, gzip, bzip2, or xz:
+Python 3.14 or later: its standard library's compression.zstd (zstd 1.5.7)
+writes the Zstandard samples. The others come out byte for byte as Python
+3.11's standard library made them.
+
+Two kinds of sample, none made by running tar, gzip, bzip2, xz, or zstd:
 
   libarchive-*      copied from libarchive's own tests (BSD-2-Clause), which
                     other tar writers made: LIBARCHIVE_TESTS is a folder
                     holding libarchive/test/test_*.uu of libarchive 3.7.7,
                     which this script uudecodes (binascii.a2b_uu, line by line).
   everything else   written here with Python's standard library alone
-                    (tarfile, gzip, bz2, lzma, zlib, wave), and by hand where
-                    no module writes the form (a v7 header, a base-256 size, a
-                    GNU sparse member, a gzip header with every optional
-                    field, an xz block with its sizes or the ARM64 filter):
-                    CC0-1.0. The comic's pages are the .cbz sample's.
+                    (tarfile, gzip, bz2, lzma, compression.zstd, zlib, wave),
+                    and by hand where no module writes the form (a v7
+                    header, a base-256 size, a GNU sparse member, a gzip
+                    header with every optional field, an xz block with its
+                    sizes or the ARM64 filter): CC0-1.0. The comic's pages
+                    are the .cbz sample's.
 
 Every member has a fixed date, owner, and mode, and every gzip member a
 date of 0, so the same bytes come out at every run. The script prints the
 rows for samples.tsv.
 """
 import binascii, bz2, gzip, hashlib, io, lzma, math, os, random, struct, sys, tarfile, wave, zipfile, zlib
+from compression import zstd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'TestData', 'format-samples', 'tar')
 FIXED_TIME = 1_796_000_000  # 2026-11-29 UTC
 MADE = 'made on this Mac: python3 -I -B Scripts/make-tar-samples.py (Python standard library)'
+MADE_ZSTD = 'made on this Mac: python3.14 -I -B Scripts/make-tar-samples.py (Python compression.zstd, zstd 1.5.7)'
 CC0 = 'CC0-1.0'
 
 # The libarchive tests kept, by their file's name, and what each holds.
@@ -46,7 +54,7 @@ LIBARCHIVE = {
     'test_compat_bzip2_1.tbz': 'bzip2: a tar archive compressed by bzip2',
     'test_compat_bzip2_2.tbz': 'bzip2: a tar archive compressed by bzip2, followed by garbage',
     'test_compat_xz_1.txz': 'xz: a tar archive compressed by xz',
-    'test_compat_zstd_1.tar.zst': 'Zstandard: a tar archive compressed by zstd, which is refused',
+    'test_compat_zstd_1.tar.zst': 'Zstandard: a tar archive compressed by zstd',
 }
 
 
@@ -156,6 +164,23 @@ def gzip_with_every_field(data):
 def xz(data, check=lzma.CHECK_CRC64, filters=None):
     """`data` as an .xz stream, by Python's lzma module (liblzma)."""
     return lzma.compress(data, format=lzma.FORMAT_XZ, check=check, filters=filters)
+
+
+def zstd_frame(data, level=3, stream=False):
+    """`data` as one Zstandard frame with a checksum, by Python's
+    compression.zstd: written in one call, its size in the header, or as a
+    stream, as `tar --zstd` pipes it, which declares no size."""
+    options = {zstd.CompressionParameter.compression_level: level, zstd.CompressionParameter.checksum_flag: 1}
+    if not stream:
+        return zstd.compress(data, options=options)
+    compressor = zstd.ZstdCompressor(options=options)
+    return compressor.compress(data) + compressor.flush(mode=zstd.ZstdCompressor.FLUSH_FRAME)
+
+
+def zstd_with_sizes(frames):
+    """`frames` one after another, each after a skippable frame (RFC 8878,
+    3.1.2) holding its size, as pzstd writes them."""
+    return b''.join(struct.pack('<III', 0x184D2A50, 4, len(frame)) + frame for frame in frames)
 
 
 def varint(value):
@@ -344,6 +369,10 @@ def main():
          'the books archive as two bzip2 streams, as pbzip2 writes')
     keep('two-streams.tar.xz', xz(books[:half]) + b'\0' * 8 + xz(books[half:], check=lzma.CHECK_CRC32) + b'\0' * 4, MADE, CC0,
          'the books archive as two xz streams (CRC64, then CRC32), with stream padding between and after')
+    keep('books.tar.zst', zstd_frame(books), MADE_ZSTD, CC0,
+         'a tar archive compressed by zstd (level 3, its size and a checksum in the frame): ' + what_books)
+    keep('two-frames.tar.zst', zstd_with_sizes([zstd_frame(books[:half]), zstd_frame(books[half:], stream=True)]), MADE_ZSTD, CC0,
+         'the books archive as two Zstandard frames, each after a skippable frame holding its size, as pzstd writes')
 
     story = words(3_000, 4) + b'\n'
     keep('story.txt.gz', gzip_bytes(story, name='story.txt'), MADE, CC0, 'one text file (3,001 bytes) compressed by gzip, its name in FNAME')
@@ -353,6 +382,8 @@ def main():
         keep(f'check-{name}.txt.xz', xz(story, check=check), MADE, CC0, f'the same text compressed by xz, with check {name}')
     keep('fields.txt.gz', gzip_with_every_field(story), MADE, CC0,
          'the same text as a gzip member with FTEXT, FHCRC, FEXTRA, FNAME (fields.txt), and FCOMMENT')
+    keep('story.txt.zst', zstd_frame(story, level=19), MADE_ZSTD, CC0,
+         'the same text compressed by zstd (level 19, its size and a checksum in the frame)')
 
     lzma2 = {'id': lzma.FILTER_LZMA2, 'preset': 6}
     code = x86_code(24_000, 5)
@@ -388,6 +419,8 @@ def main():
         (info('Harbour Talks/02 Departure.wav', len(tone(0.5, 660))), tone(0.5, 660)),
     ], tarfile.USTAR_FORMAT)
     keep('tracks.tar.gz', gzip_bytes(tracks), MADE, CC0, "two half-second tones (440 and 660 Hz WAVE), an audiobook's tracks")
+    keep('tracks.tzst', zstd_frame(tracks, stream=True), MADE_ZSTD, CC0,
+         'the same tracks compressed by zstd as a stream, as tar --zstd writes: no size in the frame, a checksum')
 
     for name, (data, source, licence, what) in sorted(samples.items()):
         with open(os.path.join(OUT, name), 'wb') as out:

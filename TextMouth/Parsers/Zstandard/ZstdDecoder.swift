@@ -55,7 +55,15 @@ struct ZstdDecoder {
     /// The largest window, or single-segment frame's content, a frame may
     /// have: the caller's memory cap.
     let windowLimit: Int
+    /// The size the whole stream decodes to, when the caller knows it: a 7z
+    /// coder's declared size (FMT62). No frame then needs a window larger
+    /// than it, a stream that decodes past it is damaged, and the stream
+    /// ends with the frame that decodes its last byte (`hasReachedKnownEnd`).
+    let decodedSize: Int?
 
+    /// The bytes the stream has decoded, all its frames', counted only
+    /// while `decodedSize` holds it, so the count never passes that size.
+    private var decoded = 0
     /// The input; the bytes before `inputStart` are decoded.
     private var input: [UInt8] = []
     private var inputStart = 0
@@ -79,8 +87,21 @@ struct ZstdDecoder {
     /// window plus a block, is a sum that cannot overflow: a caller that
     /// passes `Int.max` for "no limit" is safe from a single-segment frame
     /// that declares a content size next to 2^63.
-    init(windowLimit: Int) {
+    ///
+    /// - Parameter decodedSize: the size the stream decodes to, when the
+    ///   caller knows it (a 7z coder's); nil for a file read alone, whose
+    ///   reader bounds what it takes itself (a tar archive's stream limit).
+    init(windowLimit: Int, decodedSize: Int? = nil) {
         self.windowLimit = min(max(windowLimit, 0), Int.max - Self.maxBlockSize)
+        self.decodedSize = decodedSize.map { max($0, 0) }
+    }
+
+    /// Whether `magic`, a stream's first four bytes read little-endian,
+    /// begins a Zstandard stream (FMT62): a frame, a skippable frame, or a
+    /// frame of Zstandard 0.1 to 0.7, which the decoder refuses in words of
+    /// its own (`oldFormat`) rather than as a file of another kind.
+    static func startsStream(_ magic: UInt32) -> Bool {
+        magic == frameMagic || magic & 0xFFFF_FFF0 == skippableMagic || oldMagics.contains(magic)
     }
 
     /// The bytes the window's buffer holds now.
@@ -92,6 +113,18 @@ struct ZstdDecoder {
 
     /// How many bytes of input wait to be decoded.
     private var available: Int { input.count - inputStart }
+
+    /// Whether a stream of known size has ended: every byte of
+    /// `decodedSize` is decoded, and the frame that held the last of them
+    /// has ended, its sizes and checksum checked. What follows that frame is
+    /// not the stream's and is never read: an encrypted 7z folder's AES
+    /// stage hands on the zeros that pad its last block, which every coder
+    /// after it leaves by its own size. Always false for a stream of no
+    /// known size, which ends where its input does.
+    var hasReachedKnownEnd: Bool {
+        guard let decodedSize, decoded == decodedSize, header != nil, case .frameStart = stage else { return false }
+        return true
+    }
 
     // MARK: Pieces in, blocks out
 
@@ -114,8 +147,9 @@ struct ZstdDecoder {
         while true {
             switch stage {
             case .frameStart:
-                guard available >= 4 else { return nil }
-                let magic = UInt32(truncatingIfNeeded: zstdLittleEndian(input, at: inputStart, count: 4))
+                // A stream of known size reads no frame after its end.
+                guard !hasReachedKnownEnd, available >= 4 else { return nil }
+                let magic = UInt32(truncatingIfNeeded: input.littleEndian(at: inputStart, count: 4))
                 if magic == Self.frameMagic {
                     guard let header = try ZstdFrameHeader.parse(input[(inputStart + 4)...]) else { return nil }
                     try start(header)
@@ -123,7 +157,7 @@ struct ZstdDecoder {
                     stage = .blockHeader
                 } else if magic & 0xFFFF_FFF0 == Self.skippableMagic {
                     guard available >= 8 else { return nil }
-                    let size = Int(zstdLittleEndian(input, at: inputStart + 4, count: 4))
+                    let size = Int(input.littleEndian(at: inputStart + 4, count: 4))
                     inputStart += 8
                     sawFrame = true
                     stage = .skipping(size)
@@ -143,7 +177,7 @@ struct ZstdDecoder {
                 stage = .frameStart
             case .blockHeader:
                 guard available >= 3 else { return nil }
-                let field = Int(zstdLittleEndian(input, at: inputStart, count: 3))
+                let field = Int(input.littleEndian(at: inputStart, count: 3))
                 let type = (field >> 1) & 3
                 let size = field >> 3
                 // Type 3 is reserved; a size is a block's whole content for a
@@ -155,6 +189,12 @@ struct ZstdDecoder {
                 let contentLength = type == 1 ? 1 : size
                 guard available >= contentLength else { return nil }
                 let output = try decodeBlock(type: type, size: size, contentLength: contentLength)
+                // A stream of known size may not pass it: it is refused at
+                // the first block that does, before that block is given.
+                if let decodedSize {
+                    guard output.count <= decodedSize - decoded else { throw ZstdError.damaged(.contentSize) }
+                    decoded += output.count
+                }
                 inputStart += contentLength
                 if last {
                     try endBlocks()
@@ -164,7 +204,7 @@ struct ZstdDecoder {
                 if !output.isEmpty { return output }
             case .checksum:
                 guard available >= 4 else { return nil }
-                let stored = UInt32(truncatingIfNeeded: zstdLittleEndian(input, at: inputStart, count: 4))
+                let stored = UInt32(truncatingIfNeeded: input.littleEndian(at: inputStart, count: 4))
                 inputStart += 4
                 guard stored == UInt32(truncatingIfNeeded: checksum.digest()) else { throw ZstdError.checksumMismatch }
                 stage = .frameStart
@@ -175,19 +215,23 @@ struct ZstdDecoder {
     /// Says the input has ended. Call it once `next` has returned nil after
     /// the last piece.
     /// - Throws: `truncated` when the input ended inside a frame, or held no
-    ///   frame at all.
+    ///   frame at all. Bytes left over are a frame cut short too, except
+    ///   after the end of a stream of known size, where they are not its own.
     mutating func finish() throws {
-        guard case .frameStart = stage, available == 0, sawFrame else { throw ZstdError.truncated }
+        guard case .frameStart = stage, available == 0 || hasReachedKnownEnd, sawFrame else { throw ZstdError.truncated }
     }
 
     /// The next decoded bytes, a block's at most, taking input from `source`
-    /// as it is needed; an empty array once the stream has ended soundly.
+    /// as it is needed; an empty array once the stream has ended soundly:
+    /// at the input's end, or at the end of a stream of known size, past
+    /// which `source` is not asked for more.
     /// - Parameter source: gives the next piece of input, and an empty piece
     ///   at the input's end.
     /// - Throws: `ZstdError` for a stream it refuses; `source`'s errors.
     mutating func read(from source: () throws -> [UInt8]) throws -> [UInt8] {
         while true {
             if let piece = try next() { return piece }
+            if hasReachedKnownEnd { return [] }
             let more = try source()
             guard !more.isEmpty else {
                 try finish()
@@ -225,8 +269,12 @@ struct ZstdDecoder {
     private mutating func start(_ header: ZstdFrameHeader) throws {
         guard header.dictionaryID == 0 else { throw ZstdError.needsDictionary }
         // No match reaches past the frame's first byte, so a window larger
-        // than the frame's declared size is never needed whole.
-        let history = min(header.windowSize, header.contentSize ?? .max)
+        // than the frame's declared size, or the stream's known size, is
+        // never needed whole. A buffer sized by the known size never wraps:
+        // the stream is refused at the block that passes that size, before
+        // a wrap could let go of a byte a match may reach.
+        let knownSize = decodedSize.map { UInt64($0) } ?? .max
+        let history = min(header.windowSize, header.contentSize ?? .max, knownSize)
         guard history <= UInt64(windowLimit) else { throw ZstdError.tooLarge(.window) }
         blockMaximum = Int(min(header.windowSize, UInt64(Self.maxBlockSize)))
         // The buffer holds the window and a block, or the whole frame if that

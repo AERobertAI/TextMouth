@@ -2,7 +2,7 @@
 id: FMT62
 title: Zstandard: .tar.zst, .tzst and .zst files, and 7z's Zstandard coder
 kind: format
-status: open
+status: in-progress
 priority: P2
 platform: both
 assignee: zstd2
@@ -45,3 +45,7 @@ zstdcheck (Fable, Nov 29) for phase 2: (1) a streaming caller holds a frame's la
 ### 2026-11-29, orchestrator, 1 line
 
 Phase 1 merged 8b8b2d609 on Nov 29 (full suite 15471 tests, 177 skipped, 0 failures; iPhone 3883, 2 skipped, 0 failures). Its licence ships in both apps. Phase 2 (brief zstd2.md) starts once FMT61 is on main.
+
+### 2026-11-30, zstd2, 1 line
+
+zstd2 (Opus, Nov 30): phase 2 built on formats/zstd-wiring at edcfb8557, train requested 01:11 with --ios-size, handed off to the Fable checker. Built: ZstandardStream in tar's seam (windows held to 1 GB on the Mac, 256 MB on the iPhone; decoded size bounded by the stream limit; a bad checksum at the end refused at listing, so nothing is imported); .zst/.tzst read, out of RefusedFormatAdvice, document types in both apps; 7z method 04 F7 11 01 (confirmed by DOC/Methods.txt and libarchive's reader) as SevenZipZstdStream, held to its coder's size; ZstdError's words, two new lines (zstd.needsDictionary, zstd.oldFormat) in 24 languages; one shared little-endian reader (checker note 4); zstd's licence in BundledLicenseIOSTests. Not type-checked here: the resource guard named a disk shortfall; light probes of every archive parser with OwnArchive.swift passed for the Mac and iPhone SDKs, and 62 stream, corpus, and decoder tests passed in a scratch runner.

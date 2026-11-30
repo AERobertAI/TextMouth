@@ -131,14 +131,18 @@ final class SevenZipCorpusTests: XCTestCase {
         XCTAssertEqual(try sizes("libarchive-encryption_partially.7z", password: password), ["bar_unencrypted.txt": 4, "bar_encrypted.txt": 4])
     }
 
-    // MARK: - What Is Not Read
+    // MARK: - Zstandard, and What Is Not Read
 
-    func testZstandardIsRefusedByNameAndFuzzedArchivesInWords() throws {
+    func testZstandardMembersDecodeAndFuzzedArchivesAreRefusedInWords() throws {
+        // 7-Zip-zstd's method, 04 F7 11 01 (FMT62): four files, each a folder of its own, whose stream is an empty
+        // frame, a skippable frame holding the next frame's size, and the file's frame.
         let archive = try SevenZipSamples.open("libarchive-zstd.7z")
-        XCTAssertFalse(archive.members.isEmpty)
-        for index in archive.members.indices where archive.members[index].folder != nil {
-            assertThrows(.unsupported(.method("Zstandard")), try archive.unpack(memberAt: index) { _ in })
-        }
+        // Each file holds one more line than the one before: twelve a's, then twelve b's, and so on.
+        let lines = ["a", "b", "c", "d"].map { String(repeating: $0, count: 12) + "\n" }
+        let expected = (1...lines.count).map { Array(lines.prefix($0).joined().utf8) }
+        XCTAssertEqual(archive.members.filter(\.isDirectory).map(\.name), ["dir1"])
+        XCTAssertEqual(try SevenZipSamples.contents(of: archive),
+                       Dictionary(uniqueKeysWithValues: zip(["dir1/file1", "file2", "file3", "file4"], expected)))
         // libarchive's fuzzing finds: refused, whatever the words.
         for name in ["libarchive-malformed.7z", "libarchive-malformed2.7z"] {
             XCTAssertThrowsError(try sizes(name), name) { XCTAssertTrue($0 is SevenZipError, "\($0)") }

@@ -2,7 +2,8 @@ import XCTest
 @testable import TextMouth
 
 /// Random and changed bytes through every byte-level reader of the tar
-/// reader and its compressions (FMT61). Every such file is treated as
+/// reader and its compressions (FMT61), Zstandard's too (FMT62), as an
+/// import opens and unpacks them. Every such file is treated as
 /// hostile: whatever the bytes, a reader throws or returns, and never
 /// traps, hangs, or allocates what a file merely declares.
 ///
@@ -32,13 +33,15 @@ final class TarHostileBytesTests: XCTestCase {
 
     /// The samples whose bytes are changed, each with the name it is read
     /// by: every header kind, each compression and its multi-stream form,
-    /// each xz check and filter, and a file compressed alone.
+    /// each xz check and filter, Zstandard's frames with and without their
+    /// sizes and after skippable frames, and a file compressed alone.
     private static let samples: [(sample: String, name: String)] = [
         ("ustar.tar", "a.tar"), ("pax.tar", "a.tar"), ("gnu.tar", "a.tar"), ("v7.tar", "a.tar"), ("base256.tar", "a.tar"),
         ("books.tar.gz", "a.tar.gz"), ("books.tar.bz2", "a.tar.bz2"), ("books.tar.xz", "a.tar.xz"), ("two-members.tar.gz", "a.tgz"),
         ("two-streams.tar.bz2", "a.tbz2"), ("two-streams.tar.xz", "a.txz"), ("check-sha256.txt.xz", "a.txt.xz"),
         ("x86.bin.xz", "a.bin.xz"), ("arm64.bin.xz", "a.bin.xz"), ("delta.bin.xz", "a.bin.xz"), ("sized.txt.xz", "a.txt.xz"),
-        ("fields.txt.gz", "a.txt.gz"), ("story.txt.bz2", "a.txt.bz2")
+        ("fields.txt.gz", "a.txt.gz"), ("story.txt.bz2", "a.txt.bz2"), ("books.tar.zst", "a.tar.zst"), ("two-frames.tar.zst", "a.tzst"),
+        ("tracks.tzst", "a.tzst"), ("story.txt.zst", "a.txt.zst")
     ]
 
     /// Opens `bytes` as an archive named `name` and unpacks every member,
@@ -141,7 +144,13 @@ final class TarHostileBytesTests: XCTestCase {
         bzip2Start += [0x39]
         var xzStart = StreamCompression.xz.magic
         xzStart += [0x00, 0x01, 0x69, 0x22, 0xDE, 0x36]
-        let starts = [gzipStart, bzip2Start, xzStart]
+        // A Zstandard frame with a checksum and a 2 MB window, and a skippable frame first.
+        var zstandardStart = StreamCompression.zstandard.magic
+        zstandardStart += [0x04, 0x58]
+        var skippableStart: [UInt8] = [0x5E, 0x2A, 0x4D, 0x18, 0x10, 0x00, 0x00, 0x00]
+        skippableStart += [UInt8](repeating: 0, count: 16)
+        skippableStart += zstandardStart
+        let starts = [gzipStart, bzip2Start, xzStart, zstandardStart, skippableStart]
         let limits = ArchiveReaderLimits(memory: 8 << 20, members: 100, volumes: 1)
         for round in 0..<4_000 {
             var bytes = starts[round % starts.count]

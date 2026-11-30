@@ -270,6 +270,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
             return RARWording.wrongPasswordOrDamaged
         case .unsupported(.method(let name)):
             return SevenZipWording.unsupportedMethod(name)
+        case .unsupported(.zstandard(let refusal)):
+            return refusal.errorDescription
         case .unsupported:
             return SevenZipWording.unsupported
         case .tooLarge:
@@ -310,5 +312,49 @@ enum SevenZipWording {
     static var tooLarge: String {
         // Translators: Why a 7z archive could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("sevenZip.tooLarge", "The 7z archive is too large for TextMouth to open.")
+    }
+}
+
+// MARK: - What a Listener Hears of Zstandard
+
+/// `ZstdError` in words (FMT62). Damage and size have the sentences a
+/// compressed file's refusals already have (`TarWording`); a frame that
+/// needs a dictionary, and one of an early Zstandard, have their own, which
+/// a tar archive's and a 7z archive's refusals speak too
+/// (`TarError.Unsupported.zstandard`, `SevenZipError.Unsupported.zstandard`).
+/// None names the file: an import's failure does (`ImportFailure`).
+extension ZstdError: LocalizedError, LogDescribing {
+    var errorDescription: String? {
+        switch self {
+        case .notZstandard, .damaged, .truncated, .checksumMismatch:
+            return TarWording.compressedDamaged
+        case .needsDictionary:
+            return ZstdWording.needsDictionary
+        case .oldFormat:
+            return ZstdWording.oldFormat
+        case .tooLarge:
+            return TarWording.tooLarge
+        }
+    }
+
+    /// The error in English for the debug log, with the detail a sentence
+    /// leaves out; it holds nothing from inside the file.
+    var logDescription: String {
+        "Zstandard stream: \(self)" // l10n: no (debug log)
+    }
+}
+
+/// The sentences of what only Zstandard refuses (FMT62).
+enum ZstdWording {
+    /// A frame packed with a dictionary, which no Zstandard file holds.
+    static var needsDictionary: String {
+        // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was compressed against a separate dictionary file, which TextMouth does not have.
+        InterfaceText.line("zstd.needsDictionary", "The file needs a Zstandard dictionary, which TextMouth doesn't have.")
+    }
+    /// A frame of a Zstandard before version 0.8, whose format the standard
+    /// (RFC 8878) does not describe.
+    static var oldFormat: String {
+        // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was made by a version of Zstandard from before 2016, whose format TextMouth does not read.
+        InterfaceText.line("zstd.oldFormat", "The file is compressed with an early version of Zstandard, which TextMouth can't read.")
     }
 }
