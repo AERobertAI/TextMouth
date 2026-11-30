@@ -46,7 +46,94 @@
                                linkDensityCache: LinkDensityCache) -> [Element] {
          var elementsToScore: [Element] = []
          var node: Element? = doc.body()
-@@ -769,14 +776,14 @@
+@@ -521,42 +528,50 @@
+         guard let doc = div.ownerDocument() else { return }
+         var phrasingCache: [ObjectIdentifier: Bool] = [:]
+ 
+-        var childNode: Node? = div.getChildNodes().first
+-        while let child = childNode {
+-            let nextSibling = child.nextSibling()
+-
+-            if isPhrasingContent(child, cache: &phrasingCache) {
+-                let insertionIndex = child.siblingIndex
+-                var fragment: [Node] = []
+-
+-                var node: Node? = child
+-                var nextAfterFragment: Node? = nextSibling
+-                while let current = node, isPhrasingContent(current, cache: &phrasingCache) {
+-                    let next = current.nextSibling()
+-                    fragment.append(current)
+-                    _ = try? current.remove()
+-                    node = next
+-                    nextAfterFragment = next
+-                }
+-
+-                while let first = fragment.first, isWhitespace(first) {
+-                    fragment.removeFirst()
+-                }
+-                while let last = fragment.last, isWhitespace(last) {
+-                    fragment.removeLast()
+-                }
+-
+-                if !fragment.isEmpty, let p = try? doc.createElement("p") {
+-                    for n in fragment {
+-                        _ = try? p.appendChild(n)
+-                    }
+-                    _ = try? div.insertChildren(insertionIndex, [p])
+-                }
+-
+-                childNode = nextAfterFragment
+-            } else {
+-                childNode = nextSibling
+-            }
++        // TextMouth (FU23): the runs of phrasing children are gathered from
++        // the div's last child back to its first, and each run's nodes are
++        // taken out last node first. The paragraphs made are the same ones.
++        // Taking a node out costs SwiftSoup a step for every node after it,
++        // so the port's walk from the front, which took each run's nodes out
++        // first node first, cost a div of text and inline elements the
++        // square of its nodes; from the back, a run costs its nodes times
++        // what follows the run, which is nothing for a div that is all text.
++        let children = div.getChildNodes()
++        // One past the last child not yet looked at.
++        var end = children.count
++        while end > 0 {
++            guard isPhrasingContent(children[end - 1], cache: &phrasingCache) else {
++                end -= 1
++                continue
++            }
++            // The run is children[start..<end].
++            var start = end - 1
++            while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
++                start -= 1
++            }
++            var fragment = children[start..<end]
++            // Each node taken out moves the nodes after the run along one place.
++            work.childNodesShifted += fragment.count * (div.childNodeSize() - end)
++            for node in fragment.reversed() {
++                _ = try? node.remove()
++            }
++
++            while let first = fragment.first, isWhitespace(first) {
++                fragment = fragment.dropFirst()
++            }
++            while let last = fragment.last, isWhitespace(last) {
++                fragment = fragment.dropLast()
++            }
++
++            if !fragment.isEmpty, let p = try? doc.createElement("p") {
++                for n in fragment {
++                    _ = try? p.appendChild(n)
++                }
++                // The children before the run are untouched, so the run's
++                // first place is still `start`.
++                _ = try? div.insertChildren(start, [p])
++            }
++            end = start
+         }
+     }
+ 
+@@ -769,14 +784,14 @@
      private func scoreElements(elementsToScore: [Element],
                                 options: ArticleGrabberOptions,
                                 timing: TimingSink? = nil,
@@ -63,7 +150,7 @@
              if textLengthCache[key] == nil {
                  textLengthCache[key] = innerText.count
              }
-@@ -820,7 +827,7 @@
+@@ -820,7 +835,7 @@
  
      private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
          let readability = ReadabilityObject()
@@ -72,7 +159,7 @@
  
          switch node.tagNameUTF8() {
          case ReadabilityUTF8Arrays.div: readability.contentScore += 5
-@@ -880,8 +887,8 @@
+@@ -880,8 +895,8 @@
  
      private func textLength(of element: Element,
                              normalizeSpaces: Bool,
@@ -83,7 +170,7 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -945,7 +952,7 @@
+@@ -945,7 +960,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -92,7 +179,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1076,7 @@
+@@ -1069,7 +1084,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -101,7 +188,7 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1747,8 +1754,15 @@
+@@ -1747,8 +1762,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -118,7 +205,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1828,22 @@
+@@ -1814,10 +1836,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -145,7 +232,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1868,10 @@
+@@ -1842,8 +1876,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -157,7 +244,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1918,8 @@
+@@ -1890,7 +1926,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -167,7 +254,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1929,7 @@
+@@ -1900,7 +1937,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -176,7 +263,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2097,10 @@
+@@ -2068,17 +2105,10 @@
          return nextNode
      }
  
@@ -197,7 +284,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2121,15 @@
+@@ -2099,15 +2129,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {

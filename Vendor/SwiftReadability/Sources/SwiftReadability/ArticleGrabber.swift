@@ -528,42 +528,50 @@ final class ArticleGrabber: ProcessorBase {
         guard let doc = div.ownerDocument() else { return }
         var phrasingCache: [ObjectIdentifier: Bool] = [:]
 
-        var childNode: Node? = div.getChildNodes().first
-        while let child = childNode {
-            let nextSibling = child.nextSibling()
-
-            if isPhrasingContent(child, cache: &phrasingCache) {
-                let insertionIndex = child.siblingIndex
-                var fragment: [Node] = []
-
-                var node: Node? = child
-                var nextAfterFragment: Node? = nextSibling
-                while let current = node, isPhrasingContent(current, cache: &phrasingCache) {
-                    let next = current.nextSibling()
-                    fragment.append(current)
-                    _ = try? current.remove()
-                    node = next
-                    nextAfterFragment = next
-                }
-
-                while let first = fragment.first, isWhitespace(first) {
-                    fragment.removeFirst()
-                }
-                while let last = fragment.last, isWhitespace(last) {
-                    fragment.removeLast()
-                }
-
-                if !fragment.isEmpty, let p = try? doc.createElement("p") {
-                    for n in fragment {
-                        _ = try? p.appendChild(n)
-                    }
-                    _ = try? div.insertChildren(insertionIndex, [p])
-                }
-
-                childNode = nextAfterFragment
-            } else {
-                childNode = nextSibling
+        // TextMouth (FU23): the runs of phrasing children are gathered from
+        // the div's last child back to its first, and each run's nodes are
+        // taken out last node first. The paragraphs made are the same ones.
+        // Taking a node out costs SwiftSoup a step for every node after it,
+        // so the port's walk from the front, which took each run's nodes out
+        // first node first, cost a div of text and inline elements the
+        // square of its nodes; from the back, a run costs its nodes times
+        // what follows the run, which is nothing for a div that is all text.
+        let children = div.getChildNodes()
+        // One past the last child not yet looked at.
+        var end = children.count
+        while end > 0 {
+            guard isPhrasingContent(children[end - 1], cache: &phrasingCache) else {
+                end -= 1
+                continue
             }
+            // The run is children[start..<end].
+            var start = end - 1
+            while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
+                start -= 1
+            }
+            var fragment = children[start..<end]
+            // Each node taken out moves the nodes after the run along one place.
+            work.childNodesShifted += fragment.count * (div.childNodeSize() - end)
+            for node in fragment.reversed() {
+                _ = try? node.remove()
+            }
+
+            while let first = fragment.first, isWhitespace(first) {
+                fragment = fragment.dropFirst()
+            }
+            while let last = fragment.last, isWhitespace(last) {
+                fragment = fragment.dropLast()
+            }
+
+            if !fragment.isEmpty, let p = try? doc.createElement("p") {
+                for n in fragment {
+                    _ = try? p.appendChild(n)
+                }
+                // The children before the run are untouched, so the run's
+                // first place is still `start`.
+                _ = try? div.insertChildren(start, [p])
+            }
+            end = start
         }
     }
 
