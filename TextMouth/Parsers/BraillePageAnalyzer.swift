@@ -293,7 +293,7 @@ enum BraillePageAnalyzer {
     ///   Formats 2016, §1.11.1 and §1.15.1a).
     /// - A book that shows none ends line 1 with the braille page number, and
     ///   has no other (NLS Instruction Manual for Braille Transcribing 2009,
-    ///   17.7a; English Braille American Edition, Rule III §16).
+    ///   17.7 and 17.7a).
     ///
     /// The number that ends line 1 is taken off the same way in both; the
     /// tally says which number it is.
@@ -1412,9 +1412,10 @@ extension BraillePageNumbers {
     /// or two capital signs, before the letters of a Roman numeral in its
     /// canonical form ("⠰⠊⠊⠊" reads "iii", "⠠⠠⠊⠭" reads "IX"); nil for
     /// anything else. The numeral is in capitals after a capital sign and
-    /// lowercase after the letter sign, as English Braille American Edition
-    /// numbers front matter pages (Rule III §16). A word with no sign is not
-    /// read: it is a word.
+    /// lowercase after the letter sign, the form of English Braille American
+    /// Edition's front matter pages, numbered "in uncapitalized Roman
+    /// numerals" (Rule III §16). A word with no sign is not read: it is a
+    /// word.
     static func romanNumeralLabel(of number: String) -> String? {
         // The word's cells by their North American Braille ASCII, as
         // `numberLabel(of:)` reads them: ";" is the letter sign, "," the

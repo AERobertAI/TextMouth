@@ -1765,7 +1765,8 @@ extension BraillePageAnalyzerTests {
     }
 
     /// BF 2016 §1.15.1d and §2.12.1b: the text of each volume begins with
-    /// braille page 1, and §2.2.1c each title page with t1, so a book of
+    /// braille page 1, and the title page of each volume is t1 (§2.2.1b; the
+    /// title page of Sample 2-9, any volume's, ends with t1), so a book of
     /// several volumes in this layout numbers each volume from the start.
     func testEachVolumeOfABookThatShowsPrintPagesBeginsAgainAtOne() throws {
         let first = [formatsPage(print: nil, braille: "T#A"), formatsPage(print: "#A", braille: "#A"), formatsPage(print: "A#A", braille: "#B")]

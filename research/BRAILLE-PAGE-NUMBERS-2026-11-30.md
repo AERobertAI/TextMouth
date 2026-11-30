@@ -2,6 +2,7 @@
 
 Issue B25, branch `fix/braille-page-numbers`, agent `braillepages`.
 Every rule below was read in the document it cites, on November 30, 2026; none is from memory.
+The checker (`braillepagesfix`) read each cited section again in its source the same day: all said what is written here except one citation, corrected in section 2.1 (Volumes), and BF 2011's own section numbers are given where they differ from BF 2016's.
 The BARD book is the user's private sample: only its page-number cells and counts are given here.
 
 ## 1. Sources
@@ -20,14 +21,15 @@ There are two layouts, and a book is in one of them.
 
 ### 2.1 Print pages shown (BF 2011, BF 2016; "textbook style" in the NLS manual)
 
-- **Print page number**: at the end of line 1, ending at the right margin, three or more blank cells after the text or running head (BF 2016 §1.11.1, §1.11.2; BF 2011 the same; NLS manual 17.7b).
+- **Print page number**: at the end of line 1, ending at the right margin, three or more blank cells after the text or running head (BF 2016 §1.11.1, §1.11.2; BF 2011 §1.10.1, §1.10.2; NLS manual 17.7b).
 - **A print page that begins inside a braille page**: a page change indicator, a line of unspaced dots 3-6 from the left margin that ends with the new page's number at the right margin, with no space between (BF 2016 §1.11.3).
 - **No print numbers in the print book**: a row of dots 3-6 across the line marks each print page change, and braille page numbering goes on (BF 2016 §1.11.6).
 - **Continuation letters**: a print page that goes on over more braille pages repeats its number on line 1 of each, with an unspaced `a` before it on the first such page, `b` on the second, then `aa`, `bb` past `z`; no grade 1 indicator (BF 2016 §1.11.7).
 - **Other forms of a print page number**: combined (`1-5`, `i-v`, §1.11.8; facing pages `44-45`, §1.12.1), letter and number (`IV49`, `77S`, `R1`, §1.13.1), Roman or Arabic in front matter (§2.7.1c).
 - **Braille page number**: at the right margin of the last line, at least three blank cells before it, on every page (BF 2016 §1.15.1, a and g; BF 2011 §1.14.1).
 - **Preliminary pages**: transcriber-generated pages are `t1`, `t2`, … with no print page number (BF 2016 §1.15.1b, §2.2.1); print front matter pages are `p1`, `p2`, … and carry their print page number too (§1.15.1c, §2.7.1).
-- **Volumes**: the main text of each volume begins with braille page 1 (BF 2016 §1.15.1d, §2.12.1b), and each title page begins again at `t1` (§2.2.1c).
+- **Volumes**: the main text of each volume begins with braille page 1 (BF 2016 §1.15.1d, §2.12.1b), and each volume's title page is `t1` (§2.2.1b; Sample 2-9, the title page of any volume, ends with `t1`).
+  §2.2.1c, cited here before the check, says something else: each title of a series bound together begins again at `t1`.
   So braille page numbers repeat from volume to volume; print page numbers do not.
 - **Two-sided braille (interpoint)**: "Some agencies suppress the even braille page number" (BF 2016 §1.15.1f; Appendix E §E.3.4: the agency "may choose to omit the braille page number for left-hand pages").
   Every page is still counted: a blank page has "either an actual or implied braille page number" (§E.3.5).
