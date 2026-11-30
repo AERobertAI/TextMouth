@@ -40,11 +40,13 @@ enum ZstdTestBytes {
 
     /// A frame's magic number and header (RFC 8878 3.1.1.1). A single-segment
     /// frame's window is its content size; otherwise the window descriptor
-    /// gives 2^`windowLog`. A content size takes the shortest field that holds
-    /// it, and a dictionary ID 4 bytes.
+    /// gives 2^`windowLog`, plus eighths of it by `windowMantissa`. A content
+    /// size takes the shortest field that holds it, and a dictionary ID 4
+    /// bytes. `descriptorBits` are set in the descriptor besides: 0x08, the
+    /// reserved bit, or 0x10, the unused one.
     static func frameHeader(
-        windowLog: Int = 17, contentSize: UInt64? = nil, singleSegment: Bool = false,
-        checksum: Bool = false, dictionaryID: UInt32? = nil
+        windowLog: Int = 17, windowMantissa: Int = 0, contentSize: UInt64? = nil, singleSegment: Bool = false,
+        checksum: Bool = false, dictionaryID: UInt32? = nil, descriptorBits: Int = 0
     ) -> [UInt8] {
         var contentField: [UInt8] = []
         var contentFlag = 0
@@ -59,10 +61,10 @@ enum ZstdTestBytes {
                 (contentFlag, contentField) = (3, littleEndian(contentSize, count: 8))
             }
         }
-        var descriptor = contentFlag << 6 | (singleSegment ? 0x20 : 0) | (checksum ? 0x04 : 0)
+        var descriptor = contentFlag << 6 | (singleSegment ? 0x20 : 0) | (checksum ? 0x04 : 0) | descriptorBits
         if dictionaryID != nil { descriptor |= 3 }
         var bytes: [UInt8] = [0x28, 0xB5, 0x2F, 0xFD, UInt8(descriptor)]
-        if !singleSegment { bytes.append(UInt8((windowLog - 10) << 3)) }
+        if !singleSegment { bytes.append(UInt8((windowLog - 10) << 3 | windowMantissa)) }
         if let dictionaryID { bytes += littleEndian(UInt64(dictionaryID), count: 4) }
         bytes += contentField
         return bytes

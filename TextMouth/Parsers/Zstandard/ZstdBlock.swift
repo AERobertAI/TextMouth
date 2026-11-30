@@ -5,12 +5,11 @@
 // HUF_decompress_4stream, decode_sequences, decode_seq_table,
 // decode_sequence, execute_sequences, and compute_offset in zstd's
 // educational decoder (doc/educational_decoder/zstd_decompress.c; Meta
-// Platforms, BSD: Vendor/package-licenses/zstd/LICENSE). Where the
-// reference decoder of version 1.5.7 is stricter
-// than the educational one, this follows the reference
-// (lib/decompress/zstd_decompress_block.c and huf_decompress.c): four
-// Huffman streams need six literals or more, bytes after "0 sequences" are
-// damage, and so are the reserved bits of the modes byte.
+// Platforms, BSD: Vendor/package-licenses/zstd/LICENSE). Where the reference
+// decoder of version 1.5.7 is stricter than the educational one, this
+// follows the reference (lib/decompress/zstd_decompress_block.c and
+// huf_decompress.c): four Huffman streams need six literals or more, bytes
+// after "0 sequences" are damage, and so are the modes byte's reserved bits.
 //
 // Sequences are carried out as they are read, so no list of them is kept.
 // The literals and the stream are reached through buffer pointers whose

@@ -152,9 +152,7 @@ final class ZstdEntropyTests: XCTestCase {
             .damaged(.fseTable), try readTable(ZstdTestBytes.fseDescription(accuracyLog: 9, counts: [511, 1]), maxSymbol: 31, maxAccuracyLog: 8)
         )
         // A symbol past the code's highest: here 36 for a literal length.
-        var counts = [Int](repeating: 0, count: 37)
-        counts[0] = 31
-        counts[36] = 1
+        let counts = (0...36).map { $0 == 0 ? 31 : $0 == 36 ? 1 : 0 }
         ZstdTestBytes.assertThrows(.damaged(.fseTable), try readTable(ZstdTestBytes.fseDescription(accuracyLog: 5, counts: counts)))
         // A description cut short, so its counts never reach the table's size.
         let description = ZstdTestBytes.fseDescription(accuracyLog: 7, counts: [40, 30, 20, 10, 28])

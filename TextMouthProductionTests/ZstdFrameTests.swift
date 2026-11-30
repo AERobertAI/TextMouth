@@ -306,9 +306,8 @@ final class ZstdFrameTests: XCTestCase {
             bytes += Bytes.backwardStream(reads)
             return bytes
         }
-        // The modes byte's reserved bits.
-        var reserved = Bytes.sequencesHeader(count: 1, literalLength: 0, offset: 0, matchLength: 0)
-        reserved[reserved.count - 1] |= 1
+        // The modes byte's reserved bits: one sequence, predefined modes, and bit 0 set.
+        var reserved: [UInt8] = [1, 0x01]
         reserved += Bytes.backwardStream([(3, 6), (14, 5), (1, 6), (2, 2)])
         Bytes.assertThrows(.damaged(.sequences), try Bytes.decode(frame(reserved)), "reserved bits")
         // Repeat mode in the first compressed block.
@@ -396,9 +395,7 @@ final class ZstdFrameTests: XCTestCase {
         // A single segment's window is its content size: here 2^40 bytes.
         refuse(Bytes.frameHeader(contentSize: 1 << 40, singleSegment: true), limit: Bytes.macWindowLimit, "a huge content size")
         // The largest window the descriptor allows: 3.75 TB.
-        var largest = Bytes.frameHeader(windowLog: 41)
-        largest[largest.count - 1] = 0xFF
-        refuse(largest, limit: Bytes.macWindowLimit, "3.75 TB")
+        refuse(Bytes.frameHeader(windowLog: 41, windowMantissa: 7), limit: Bytes.macWindowLimit, "3.75 TB")
         // Under the limit, the window grows only as far as the frame writes.
         var decoder = ZstdDecoder(windowLimit: Bytes.phoneWindowLimit)
         decoder.feed(Bytes.frameHeader(windowLog: 27))
@@ -438,8 +435,7 @@ final class ZstdFrameTests: XCTestCase {
             return bytes
         }
         XCTAssertEqual(try Bytes.decode(frame(Bytes.frameHeader(contentSize: 3, singleSegment: true, checksum: true), checksum)), Array("abc".utf8))
-        var wrong = checksum
-        wrong[0] ^= 1
+        let wrong = Bytes.littleEndian(0xAD77_0998, count: 4)
         Bytes.assertThrows(.checksumMismatch, try Bytes.decode(frame(Bytes.frameHeader(checksum: true), wrong)))
         // A declared size of 4 for 3 bytes, of 2 (which the raw block of 3
         // passes at once), and of 300 in a frame with a window descriptor.
@@ -450,12 +446,8 @@ final class ZstdFrameTests: XCTestCase {
         // block's header passes.
         Bytes.assertThrows(.damaged(.blockHeader), try Bytes.decode(frame(Bytes.frameHeader(contentSize: 2, singleSegment: true))))
         // A frame header's reserved bit is damage; its unused bit is not read.
-        var reserved = Bytes.frameHeader()
-        reserved[4] |= 0x08
-        Bytes.assertThrows(.damaged(.frameHeader), try Bytes.decode(frame(reserved)))
-        var unused = Bytes.frameHeader()
-        unused[4] |= 0x10
-        XCTAssertEqual(try Bytes.decode(frame(unused)), Array("abc".utf8))
+        Bytes.assertThrows(.damaged(.frameHeader), try Bytes.decode(frame(Bytes.frameHeader(descriptorBits: 0x08))))
+        XCTAssertEqual(try Bytes.decode(frame(Bytes.frameHeader(descriptorBits: 0x10))), Array("abc".utf8))
     }
 
     func testWhatIsAndIsNotAZstandardStream() throws {
@@ -469,8 +461,8 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertEqual(try Bytes.decode(skippable), [], "a stream of a skippable frame only")
         Bytes.assertThrows(.truncated, try Bytes.decode([]), "no frame at all")
         Bytes.assertThrows(.notZstandard, try Bytes.decode(Array("PK\u{3}\u{4} not zstd".utf8)))
-        var old = frame
-        old[0] = 0x27
+        var old: [UInt8] = [0x27, 0xB5, 0x2F, 0xFD]
+        old += frame.dropFirst(4)
         Bytes.assertThrows(.oldFormat, try Bytes.decode(old), "Zstandard 0.7's magic number")
         var trailing = frame
         trailing += [0x00, 0x01, 0x02, 0x03]

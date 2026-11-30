@@ -1,9 +1,10 @@
 // Zstandard reading, phase 1: the streaming decoder. Written for TextMouth
 // from RFC 8878 sections 3.1 (frames, and skippable frames) and 3.1.1.2
-// (blocks), from zstd's doc/zstd_compression_format.md (format 0.4.3), after
-// decode_frame, decode_data_frame, and decompress_data in zstd's educational
-// decoder (doc/educational_decoder/zstd_decompress.c; Meta Platforms, BSD:
-// Vendor/package-licenses/zstd/LICENSE). Like ZSTD_decompressStream in zstd's lib/decompress/zstd_decompress.c, it
+// (blocks), as zstd's doc/zstd_compression_format.md (format 0.4.3) gives
+// them, after decode_frame, decode_data_frame, and decompress_data in zstd's
+// educational decoder (doc/educational_decoder/zstd_decompress.c; Meta
+// Platforms, BSD: Vendor/package-licenses/zstd/LICENSE). Like
+// ZSTD_decompressStream in zstd's lib/decompress/zstd_decompress.c, it
 // decodes a block as soon as the whole block is there and checks a frame's
 // checksum at its end. The old magic numbers are those of zstd's versions
 // 0.1 to 0.7, which the reference library reads only when built with its
