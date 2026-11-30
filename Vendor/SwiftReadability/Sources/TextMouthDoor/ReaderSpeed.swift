@@ -71,6 +71,81 @@ public struct ReaderWork: Equatable, Sendable {
     }
 }
 
+// MARK: - White Space
+
+/// Whether `scalar` is white space: Unicode's White_Space property, which is
+/// also the set ICU's `\s` matches (checked against NSRegularExpression on
+/// every scalar, November 30, 2026). The six in ASCII (the tab, the four
+/// line controls after it, and the space), and everything past U+3000, the
+/// last of them, are answered without the Unicode tables, which took most of
+/// the finder's time where it asked them of every character.
+@inline(__always)
+func isUnicodeWhiteSpace(_ scalar: Unicode.Scalar) -> Bool {
+    if scalar.isASCII { return scalar == " " || ("\t"..."\r").contains(scalar) }
+    if scalar.value > 0x3000 { return false }
+    return scalar.properties.isWhitespace
+}
+
+/// `text` with each run of two or more white space characters made one
+/// space, and a single one left as it is: what Readability's `normalize`
+/// pattern, `\s{2,}`, replaced through NSRegularExpression, which copied
+/// every text the finder read to UTF-16 and back. Text without such a run
+/// is returned as it is, not copied.
+func joinedWhiteSpaceRuns(_ text: String) -> String {
+    let scalars = text.unicodeScalars
+    // Find the first run of two; most short texts have none.
+    var runStart = scalars.startIndex
+    var runLength = 0
+    var index = scalars.startIndex
+    while index < scalars.endIndex, runLength < 2 {
+        if isUnicodeWhiteSpace(scalars[index]) {
+            if runLength == 0 { runStart = index }
+            runLength += 1
+        } else {
+            runLength = 0
+        }
+        scalars.formIndex(after: &index)
+    }
+    guard runLength == 2 else { return text }
+
+    var joined = String()
+    joined.reserveCapacity(text.utf8.count)
+    joined.unicodeScalars.append(contentsOf: scalars[..<runStart])
+    // The white space read since the last other character: how much, and its first character.
+    var run = 0
+    var first: Unicode.Scalar = " "
+    /// Writes the run read so far: one character as it is, two or more as one space.
+    func endRun() {
+        if run == 1 {
+            joined.unicodeScalars.append(first)
+        } else if run > 1 {
+            joined.unicodeScalars.append(" ")
+        }
+        run = 0
+    }
+    for scalar in scalars[runStart...] {
+        if isUnicodeWhiteSpace(scalar) {
+            if run == 0 { first = scalar }
+            run += 1
+        } else {
+            endRun()
+            joined.unicodeScalars.append(scalar)
+        }
+    }
+    endRun()
+    return joined
+}
+
+public extension ReaderArticle {
+    /// `text` as the finder reads it to compare and measure it, each run of
+    /// two or more white space characters made one space
+    /// (`joinedWhiteSpaceRuns`): public for the tests that hold it to the
+    /// regular expression it stands for.
+    static func joiningWhiteSpaceRuns(in text: String) -> String {
+        joinedWhiteSpaceRuns(text)
+    }
+}
+
 // MARK: - Walking the Tree
 
 extension Element {

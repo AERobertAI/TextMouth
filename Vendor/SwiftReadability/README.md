@@ -41,7 +41,7 @@ All but the first change what the finder costs, never the article it finds: `Rea
   The nodes changed are the same ones, which matters: SwiftSoup writes an unchanged node out from the page's own bytes.
 - **White space and temporary text** (`ArticleGrabber.swift`, `RegExUtil.swift`).
   `accumulateNormalizedLength` answers ASCII and everything past U+3000 without Unicode's tables.
-  `RegExUtil`'s two helpers run in an autorelease pool of their own.
+  `RegExUtil.normalize` joins runs of white space in Swift (`joinedWhiteSpaceRuns`), as its pattern `\s{2,}` did through `NSRegularExpression`, without copying each text to UTF-16 and back; `RegExUtil`'s other helper runs in an autorelease pool of its own.
 - **Work counts** (`ProcessorBase.swift`, `Readability.swift`, and the places above).
   `ReaderWork` counts the text read, the sibling nodes passed, and the child nodes shifted, for the tests.
 

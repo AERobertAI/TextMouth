@@ -77,7 +77,7 @@ final class RegExUtil {
     // TextMouth (FU23): Foundation's regular expressions leave temporary
     // objects (a match, a bridged copy of the text) for the thread's
     // autorelease pool, which may not empty until the whole extraction is
-    // over; a pool of their own frees them at once (here and in `normalize`).
+    // over; a pool of their own frees them at once.
     private func matches(_ regex: NSRegularExpression, in string: String) -> Bool {
         autoreleasepool {
             regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
@@ -92,10 +92,10 @@ final class RegExUtil {
     func hasContent(_ s: String) -> Bool { matches(hasContent, in: s) }
     func isWhitespace(_ s: String) -> Bool { matches(whitespace, in: s) }
     func normalize(_ text: String) -> String {
-        autoreleasepool {
-            let range = NSRange(location: 0, length: text.utf16.count)
-            return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
-        }
+        // TextMouth (FU23): the pattern `\s{2,}` in Swift (`joinedWhiteSpaceRuns`,
+        // ReaderSpeed.swift), which gives the same text without copying each
+        // text the finder reads to UTF-16 and back.
+        joinedWhiteSpaceRuns(text)
     }
     func isVideo(_ s: String) -> Bool { matches(videos, in: s) }
 

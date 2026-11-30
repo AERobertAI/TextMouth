@@ -172,30 +172,19 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -928,7 +945,21 @@
+@@ -928,7 +945,10 @@
                                              length: inout Int,
                                              lastWasWhitespace: inout Bool) {
          for scalar in text.unicodeScalars {
 -            if scalar.properties.isWhitespace {
-+            // TextMouth (FU23): most characters are answered here, without
-+            // the Unicode tables, which took most of this count's time.
-+            // Unicode's White_Space holds six ASCII characters (the tab, the
-+            // four line controls after it, and the space), and none past
-+            // U+3000, the ideographic space, so Chinese, Japanese, and
-+            // Korean text is answered here too.
-+            let isWhitespace: Bool
-+            if scalar.isASCII {
-+                isWhitespace = scalar == " " || ("\t"..."\r").contains(scalar)
-+            } else if scalar.value > 0x3000 {
-+                isWhitespace = false
-+            } else {
-+                isWhitespace = scalar.properties.isWhitespace
-+            }
-+            if isWhitespace {
++            // TextMouth (FU23): most characters are answered without the
++            // Unicode tables, which took most of this count's time
++            // (`isUnicodeWhiteSpace`, ReaderSpeed.swift).
++            if isUnicodeWhiteSpace(scalar) {
                  lastWasWhitespace = true
                  continue
              }
-@@ -945,7 +976,7 @@
+@@ -945,7 +965,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -204,7 +193,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1100,7 @@
+@@ -1069,7 +1089,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -213,7 +202,7 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1747,8 +1778,15 @@
+@@ -1747,8 +1767,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -230,7 +219,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1852,22 @@
+@@ -1814,10 +1841,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -257,7 +246,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1892,10 @@
+@@ -1842,8 +1881,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -269,7 +258,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1942,8 @@
+@@ -1890,7 +1931,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -279,7 +268,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1953,7 @@
+@@ -1900,7 +1942,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -288,7 +277,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2121,10 @@
+@@ -2068,17 +2110,10 @@
          return nextNode
      }
  
@@ -309,7 +298,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2145,15 @@
+@@ -2099,15 +2134,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {
@@ -392,7 +381,7 @@
 +    // TextMouth (FU23): Foundation's regular expressions leave temporary
 +    // objects (a match, a bridged copy of the text) for the thread's
 +    // autorelease pool, which may not empty until the whole extraction is
-+    // over; a pool of their own frees them at once (here and in `normalize`).
++    // over; a pool of their own frees them at once.
      private func matches(_ regex: NSRegularExpression, in string: String) -> Bool {
 -        return regex.firstMatch(in: string, options: [], range: NSRange(location: 0, length: string.utf16.count)) != nil
 +        autoreleasepool {
@@ -407,10 +396,10 @@
      func normalize(_ text: String) -> String {
 -        let range = NSRange(location: 0, length: text.utf16.count)
 -        return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
-+        autoreleasepool {
-+            let range = NSRange(location: 0, length: text.utf16.count)
-+            return normalize.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
-+        }
++        // TextMouth (FU23): the pattern `\s{2,}` in Swift (`joinedWhiteSpaceRuns`,
++        // ReaderSpeed.swift), which gives the same text without copying each
++        // text the finder reads to UTF-16 and back.
++        joinedWhiteSpaceRuns(text)
      }
      func isVideo(_ s: String) -> Bool { matches(videos, in: s) }
  

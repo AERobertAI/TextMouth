@@ -254,6 +254,49 @@ final class ReaderModeWorkTests: XCTestCase {
         XCTAssertLessThan(perLink, 1_200, "each link and its text took \(perLink) bytes of the tree")
     }
 
+    /// The finder reads white space as the regular expression it replaced
+    /// read it: each run of two or more of Unicode's White_Space made one
+    /// space, and a single one left as it is (`\s{2,}`). Every text of up to
+    /// three characters drawn from the 25 white space characters and eight
+    /// of their neighbours reads the same, byte for byte, and a text with no
+    /// run comes back without a copy: the regular expression copied every
+    /// text to UTF-16 and back, and took 277 ms over 9.6 MB to the Swift
+    /// loop's 156 in a build like Release.
+    func testRunsOfWhiteSpaceAreJoinedAsThePatternJoinedThem() throws {
+        let pattern = try NSRegularExpression(pattern: "\\s{2,}")
+        let spaces = (UInt32(0)...0x3000).compactMap(Unicode.Scalar.init).filter(\.properties.isWhitespace)
+        let neighbours: [Unicode.Scalar] = ["a", "\u{0}", "\u{1C}", "\u{301}", "\u{180E}", "\u{200B}", "\u{FEFF}", "\u{1F600}"]
+        let alphabet = spaces + neighbours
+        var texts = alphabet.map { String($0) }
+        for first in alphabet {
+            for second in alphabet {
+                texts.append(String(String.UnicodeScalarView([first, second])))
+                for third in alphabet {
+                    texts.append(String(String.UnicodeScalarView([first, second, third])))
+                }
+            }
+        }
+        texts += ["two  spaces", "\n\n\tleading run", "trailing run \u{3000}\u{2028}", "a\u{85}\u{A0}\u{1680}\u{2000}\u{205F}b", "one\nline"]
+
+        var differences: [String] = []
+        for text in texts {
+            let range = NSRange(location: 0, length: text.utf16.count)
+            let expected = pattern.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: " ")
+            if Array(ReaderArticle.joiningWhiteSpaceRuns(in: text).utf8) != Array(expected.utf8) {
+                differences.append(text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " "))
+            }
+        }
+        XCTAssertGreaterThan(texts.count, 37_000)
+        XCTAssertEqual(differences.count, 0, "read otherwise than the pattern: \(differences.prefix(10))")
+
+        let plain = String(repeating: "word ", count: 1_000)
+        let joined = ReaderArticle.joiningWhiteSpaceRuns(in: plain)
+        let shared = plain.utf8.withContiguousStorageIfAvailable { original in
+            joined.utf8.withContiguousStorageIfAvailable { result in original.baseAddress == result.baseAddress }
+        }
+        XCTAssertEqual(shared ?? nil, true, "a text without a run of white space was copied")
+    }
+
     /// The index of elements by an attribute's value is built in time that
     /// grows as the page does: four times the links, about four times the
     /// time, where SwiftSoup's own took sixteen (it copied the index for
