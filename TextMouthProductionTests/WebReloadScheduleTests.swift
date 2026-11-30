@@ -211,6 +211,37 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(waits.value, [.seconds(60), .seconds(15 * 60), .seconds(15 * 60)])
     }
 
+    /// In Low Power Mode each turn of the scheduler is put off: a due book's
+    /// address is not asked, and the book stays due for a later turn.
+    func testLowPowerModePutsTheScheduledReloadsOff() async throws {
+        server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 1, in: model)
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        let requests = server.requests.count
+        let waits = LockedValue(0)
+        let clock = clock
+        let scheduler = WebReloadScheduler(WebReloadScheduler.Environment(
+            now: { clock.value },
+            sleep: { _ in
+                waits.value += 1
+                // The third wait ends the loop, two turns having been put off.
+                if waits.value == 3 { throw CancellationError() }
+            },
+            isLowPowerMode: { true },
+            network: network,
+            worksOnItsOwn: true
+        ))
+        scheduler.start(library: model)
+        defer { scheduler.stop() }
+
+        await waitFor("the loop's third wait") { waits.value == 3 }
+
+        XCTAssertEqual(server.requests.count, requests, "a turn in Low Power Mode asked the address")
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [book.id], "the book is no longer due")
+    }
+
     /// A due book open in a reader waits for a later turn: nothing is asked.
     func testADueBookThatIsOpenIsPassedOver() async throws {
         server.serve("/open", page(WebTestPages.article()), page(changedArticle))
