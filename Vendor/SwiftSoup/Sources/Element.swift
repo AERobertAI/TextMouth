@@ -3071,9 +3071,8 @@ internal extension Element {
                         if needsHotAttributes,
                            (Element.isHotAttributeKey(key) || (dynamicKeys?.contains(key) ?? false)) {
                             let value = attr.lowerTrimmedValueSlice()
-                            var valueIndex = hotAttributeIndex[key] ?? [:]
-                            valueIndex[value, default: []].append(Weak(element))
-                            hotAttributeIndex[key] = valueIndex
+                            // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.
+                            hotAttributeIndex[key, default: [:]][value, default: []].append(Weak(element))
                         }
                     }
                 }
@@ -3314,9 +3313,8 @@ internal extension Element {
                     let key = lowerKeys ? attr.lowerKeySlice() : keySlice
                     guard Element.isHotAttributeKey(key) || (dynamicKeys?.contains(key) ?? false) else { continue }
                     let value = attr.lowerTrimmedValueSlice()
-                    var valueIndex = newIndex[key] ?? [:]
-                    valueIndex[value, default: []].append(Weak(element))
-                    newIndex[key] = valueIndex
+                    // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.
+                    newIndex[key, default: [:]][value, default: []].append(Weak(element))
                 }
             }
         }
