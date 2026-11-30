@@ -82,7 +82,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
         let named = Set(manifest.files.map(\.path))
         // Which kinds of file this device holds: a new file comes only where its kind is here.
         let holdsContent = pointer.files.contains { $0.onThisDevice && isContent($0.path) }
-        let holdsAnything = pointer.files.contains(\.onThisDevice)
+        let holdsAnything = pointer.files.contains(where: \.onThisDevice)
         /// The entry of a file that is not on this device, in the new version.
         func away(_ file: StoreManifest.File) -> StorePointer.File {
             StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: 0, onThisDevice: false)
