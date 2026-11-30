@@ -164,6 +164,8 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// Where `book`'s package is on this device; the library's own place for it by default.
+    func syncPackage(of book: Book) -> BookPackage
 }
 
 extension SyncLibraryHost {
@@ -175,5 +177,8 @@ extension SyncLibraryHost {
 
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}
+
+    /// A host that keeps its packages where the library does.
+    func syncPackage(of book: Book) -> BookPackage { BookPackage(book) }
 }
 

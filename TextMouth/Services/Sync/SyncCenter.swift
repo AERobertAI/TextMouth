@@ -882,7 +882,7 @@ struct SyncCenterEnvironment {
         let contents = await engine.contents()
         let rows: [BackupRow] = host.library.libraryBooks.compactMap { book in
             guard contents[book.id] == nil, awaitingUpload[book.id] == nil, !refusedBackups.contains(book.id) else { return nil }
-            let package = BookPackage(book)
+            let package = host.syncPackage(of: book)
             return BackupRow(
                 bookID: book.id, package: package.url, isPackage: package.isPackage, isText: !book.format.isAudio, format: book.format,
                 dateAdded: book.dateAdded, md5Hash: book.md5Hash, totalWordCount: book.totalWordCount, audioDuration: book.audioDuration
@@ -939,6 +939,11 @@ struct SyncCenterEnvironment {
     private func bookBackedUp(_ id: UUID) {
         awaitingUpload[id] = nil
         status.booksBackedUp = (status.booksBackedUp ?? 0) + 1
+    }
+
+    /// Waits until the backup going now, if any, has ended. A test uses it instead of guessing a time.
+    func waitUntilBackupEnds() async {
+        await backupTask?.value
     }
 
     // MARK: Fetching a book
