@@ -150,6 +150,7 @@ enum BookDataTravel {
         BookOrigin.originalTakeFileName,
         AudioEditPackage.folderName,
         StorePointer.fileName,
+        EditedTextTravel.fileName,
     ]
 
     /// The verdict for the entry `name` at the top of a package. A name that can be the book's own
@@ -165,7 +166,7 @@ enum BookDataTravel {
             return .stays("Prepared speech is a cache, made again.") // l10n: no (a reason for developers)
         case TextMouthPaths.removedFromLibraryMarkerName, StorePointer.fileName, ".DS_Store":
             return .stays("This device's own state of the package.") // l10n: no (a reason for developers)
-        case TextMouthPaths.podcastChaptersSetAsideFileName:
+        case TextMouthPaths.podcastChaptersSetAsideFileName, EditedTextTravel.fileName:
             return .travels(.files)
         default:
             break

@@ -182,7 +182,8 @@ struct StoreBackup: Sendable {
             return ProtectionDetector.isProtected(fileAt: file.url, format: format)
         }
         guard isProtected else { return files }
-        return files.filter { !isDerivedText($0.path) }
+        // The text a person edited is the book's words too (FU26).
+        return files.filter { !isDerivedText($0.path) && $0.path != EditedTextTravel.fileName }
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.

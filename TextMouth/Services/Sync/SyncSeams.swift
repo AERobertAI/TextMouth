@@ -201,6 +201,10 @@ enum SyncActivity {
     /// takes the value for its first reading; one that has is read again with it, its places moving with
     /// the text, when it is free.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
+    /// Reconciles each text book's edit with the edit that travels in its package (FU26,
+    /// `EditedTextTravel`), before the backup looks at the books: an edit made here is written to
+    /// travel, and one made on another device is taken as the book's text, its places moving with it.
+    func syncReconcileEditedTexts() async
 }
 
 extension SyncLibraryHost {
@@ -224,5 +228,8 @@ extension SyncLibraryHost {
 
     /// A host that reads no book has nothing to read again: the value counts as followed.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome { .landed }
+
+    /// A host that keeps no text of its books has no edit to reconcile.
+    func syncReconcileEditedTexts() async {}
 }
 

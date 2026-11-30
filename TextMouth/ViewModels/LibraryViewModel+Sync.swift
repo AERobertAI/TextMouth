@@ -548,6 +548,38 @@ extension LibraryViewModel: SyncLibraryHost {
         }
     }
 
+    /// Reconciles each text book's edit with the edit that travels in its package (FU26,
+    /// `EditedTextTravel.reconcile`), one book at a time, off the main thread. Only books with a
+    /// package that are free are looked at: not open in a reader, not being edited, exported,
+    /// transcribed, fetched, or read again; each is asked again right before its turn, since the
+    /// book before it took time. A book whose traveling edit this TextMouth refused is not tried
+    /// again in this run of the app. A book whose text was taken has its row brought to its record
+    /// at once, with the places the take moved.
+    func syncReconcileEditedTexts() async {
+        guard SyncActivity.isOn, dataDirectoryUnavailability == nil else { return }
+        let candidates = library.libraryBooks.filter { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty }.map(\.id)
+        for id in candidates {
+            guard SyncActivity.isOn, maySyncNow else { return }
+            guard !editedTextsRefused.contains(id), let book = bookByID(id), isFreeForEditedText(book) else { continue }
+            let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book) }
+            switch outcome {
+            case .taken(let committed, let movedPlaces, _):
+                analysisSummaries.flush()
+                applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
+            case .refused:
+                editedTextsRefused.insert(id)
+            case .nothing, .published, .waits:
+                break
+            }
+        }
+    }
+
+    /// Whether `book`'s text may be written or replaced by a sync now: nothing is using the book,
+    /// no Edit Text session watches its content.md, and no re-read or text batch is rewriting text.
+    private func isFreeForEditedText(_ book: Book) -> Bool {
+        !isBookBusyForSync(book.id) && !textEditSessions.isEditing(book.id) && textEncodingChangeRefusal(of: book) == nil
+    }
+
     /// Records the books `ids`, placeholders, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {

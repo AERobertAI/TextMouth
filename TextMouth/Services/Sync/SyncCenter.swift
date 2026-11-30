@@ -818,6 +818,9 @@ struct SyncCenterEnvironment {
         let budget = StoreBackupBudget.limit(freeSpace: free)
         // The books to back up are found in one scan, off the main actor: the library's rows are read here, and
         // the packages (their pointers, their existence, their sizes) are looked at there, once for the run.
+        // An edit of a book's text made here is written to travel, and one another device made is taken,
+        // before the books are looked at (FU26): what the reconciling writes is this run's to upload.
+        if let host { await host.syncReconcileEditedTexts() }
         let scan = await scanBooksForBackup(engine: engine)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
