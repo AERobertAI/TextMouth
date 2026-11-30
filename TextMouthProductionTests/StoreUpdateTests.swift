@@ -253,9 +253,11 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
         XCTAssertEqual(try world.secondBackup.back(up: world.second, bookID: bookID).manifestName, next.manifestName)
         XCTAssertEqual(Set(try manifests(world)), [world.manifest, next.manifestName])
-        // Asked again, it does nothing.
+        // Asked again, it does nothing, and reads nothing: a restored library is asked about every book it holds.
+        let readsBefore = world.drive.readLimits.count
         let again = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertEqual(again.changedPaths, [])
+        XCTAssertEqual(world.drive.readLimits.count, readsBefore, "no manifest is read for a book already at that version")
     }
 
     /// A new book file comes, a dropped file goes, and a text book keeps its own text to read again from.

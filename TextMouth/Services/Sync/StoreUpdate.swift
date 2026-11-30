@@ -5,7 +5,8 @@ import Foundation
 /// What bringing a book this device holds to another device's version did.
 struct StoreUpdateOutcome: Equatable, Sendable {
     /// The content file's path in the package as the new version names it (the first `content` file of its
-    /// manifest, by path), which the host sets as the row's `filePath`; nil when the manifest names none.
+    /// manifest, by path), which the host sets as the row's `filePath` when the book's own file changed; nil
+    /// when the manifest names none, and when the package was this version already, so nothing was read.
     var contentPath: String?
     /// The paths brought in or removed, in order.
     var changedPaths: [String] = []
@@ -224,10 +225,12 @@ extension StoreFetch {
     ) async throws -> StoreUpdateOutcome {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
+        // The package is this version already: a placeholder made for it, an update that ended before its key
+        // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
+        // about every one. Nothing is read, since reading a manifest can download it.
+        if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
         let manifest = try await readManifest(named: manifestName, of: pointer.bookID)
         var outcome = StoreUpdateOutcome(contentPath: manifest.files.filter { $0.role == "content" }.map(\.path).min())
-        // The package is this version already: a placeholder made for it, or an update that ended before its record.
-        if pointer.manifest == manifestName { return outcome }
         // A book none of whose files are here stays a placeholder, now of the new version: as
         // `SyncPlaceholder.makePackage` writes one, for a later fetch to fill.
         if !pointer.files.contains(where: \.onThisDevice) {
