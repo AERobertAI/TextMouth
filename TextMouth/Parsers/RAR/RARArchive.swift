@@ -93,6 +93,13 @@ final class RARArchive {
     /// The unpacker of the solid run, or the member, unpacked last, and the
     /// index of the member it can go on with.
     private var unpacking: (unpacker: RARUnpacker, next: Int)?
+    /// The solid run that stopped decoding, if one has: the member that
+    /// starts it, the member it stopped in, and why. The run's members
+    /// after that one continue from bytes that never decoded, so each is
+    /// refused at once with the same error: without this record each would
+    /// decode the run again from its start to the same failure, a run's
+    /// work for every member after it.
+    private var failedRun: (start: Int, member: Int, error: RARError)?
 
     // MARK: - Opening
 
@@ -342,13 +349,37 @@ final class RARArchive {
         case .stored:
             try copyStored(member, cipher: cipher, limit: limit, sink: sink)
         case .packed(let version):
-            let (unpacker, continues) = try self.unpacker(for: index, version: version)
-            // Kept again only once the member has unpacked to its end: an
-            // unpacker stopped partway cannot go on with the next member.
-            unpacking = nil
-            try unpackPacked(member, with: unpacker, solid: continues, cipher: cipher, limit: limit, sink: sink)
-            unpacking = (unpacker, index + 1)
+            let start = runStart(of: index)
+            if let failed = failedRun, failed.start == start, failed.member < index { throw failed.error }
+            // Whether a failure, if any, is the run's own and not the sink's.
+            var isDecoding = true
+            do {
+                let (unpacker, continues) = try self.unpacker(for: index, inRunFrom: start, version: version)
+                // Kept again only once the member has unpacked to its end: an
+                // unpacker stopped partway cannot go on with the next member.
+                unpacking = nil
+                try unpackPacked(member, with: unpacker, solid: continues, cipher: cipher, limit: limit) { piece in
+                    isDecoding = false
+                    try sink(piece)
+                    isDecoding = true
+                }
+                unpacking = (unpacker, index + 1)
+            } catch let error as RARError where isDecoding && error != .tooLarge(.member) {
+                // A member past the caller's limit says nothing of the run:
+                // every other failure of the decoding ends it from here on.
+                failedRun = (start, index, error)
+                throw error
+            }
         }
+    }
+
+    /// The index of the member that starts the solid run the compressed
+    /// member at `index` belongs to: the nearest compressed member at or
+    /// before it that is not solid, or the archive's first member.
+    private func runStart(of index: Int) -> Int {
+        var start = index
+        while start > 0, members[start].isSolid || !isPacked(members[start]) { start -= 1 }
+        return start
     }
 
     /// Unpacks a compressed member with `unpacker`, its packed bytes read
@@ -386,21 +417,20 @@ final class RARArchive {
             blocks: member.blocks, volumes: volumes, cipher: cipher.map { ($0.key, $0.iv) }, chunkSize: Self.chunkSize)
     }
 
-    /// The unpacker for the compressed member at `index`: the one that just
-    /// unpacked the member before it in the same solid run, or a new one,
-    /// which first unpacks, and discards, whatever of the run comes before.
+    /// The unpacker for the compressed member at `index`, whose solid run
+    /// starts at `start` (`runStart(of:)`): the one that just unpacked the
+    /// member before it in the same run, or a new one, which first unpacks,
+    /// and discards, whatever of the run comes before.
     /// - Returns: the unpacker, and whether the member continues from one
     ///   it has unpacked; a solid member with none before it starts afresh.
-    private func unpacker(for index: Int, version: RARDecoderVersion) throws -> (unpacker: RARUnpacker, continues: Bool) {
+    private func unpacker(
+        for index: Int, inRunFrom start: Int, version: RARDecoderVersion
+    ) throws -> (unpacker: RARUnpacker, continues: Bool) {
         guard members[index].isSolid else { return (try makeUnpacker(forRunAt: index, version: version), false) }
         // The one kept goes on, if no compressed member lies between.
         if let unpacking, unpacking.next <= index, !hasPackedMember(in: unpacking.next..<index) {
             return (unpacking.unpacker, true)
         }
-        // Back to the member that starts the run: the nearest compressed
-        // member before this one that is not solid.
-        var start = index
-        while start > 0, members[start].isSolid || !isPacked(members[start]) { start -= 1 }
         let unpacker = try makeUnpacker(forRunAt: start, version: version)
         var continues = false
         for earlier in start..<index where isPacked(members[earlier]) {

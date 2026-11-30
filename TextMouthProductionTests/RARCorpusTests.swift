@@ -81,6 +81,30 @@ final class RARCorpusTests: XCTestCase {
         }
     }
 
+    func testAfterAMemberOfASolidRunFailsThoseAfterItAreRefusedWithoutDecodingTheRunAgain() throws {
+        var bytes = try RARSamples.bytes("libarchive_solid.rar")
+        let sound = try RARSamples.open(volumeBytes: [bytes])
+        XCTAssertEqual(sound.members.count, 7)
+        let first = try XCTUnwrap(sound.members[0].blocks.first)
+        let second = try XCTUnwrap(sound.members[1].blocks.first)
+        // The second member's first block no longer matches its check byte,
+        // so the run stops decoding there.
+        bytes[Int(second.offset) + 1] ^= 0xFF
+        let volume = CountingVolume(data: bytes, watching: first.offset)
+        let archive = try RARArchive(volumes: RARVolumeList(volumes: [volume]))
+        volume.reads = 0
+        for index in 1..<7 {
+            assertThrows(.damaged(.blockHeader), try archive.contents(ofMemberAt: index, limit: 1 << 20))
+        }
+        // The first member was decoded once, on the way to the second: each
+        // member after it once decoded the run from its start again, to
+        // fail where the second did.
+        XCTAssertEqual(volume.reads, 1)
+        // The members before the failure still unpack.
+        XCTAssertEqual(try archive.contents(ofMemberAt: 0, limit: 1 << 20), try sound.contents(ofMemberAt: 0, limit: 1 << 20))
+        assertThrows(.damaged(.blockHeader), try archive.contents(ofMemberAt: 6, limit: 1 << 20))
+    }
+
     func testASolidMemberCopiesFromBytesPastTheDeclaredEndOfTheOneBefore() throws {
         XCTAssertEqual(try sizes("final_match_overrun.rar"), ["first.bin": 1_990, "second.bin": 1_050])
     }
@@ -267,5 +291,28 @@ final class RARCorpusTests: XCTestCase {
         assertThrows(.tooLarge(.dictionary), try archive.contents(ofMemberAt: 0, limit: 1 << 20))
         assertThrows(.tooLarge(.count), try RARSamples.open("libarchive_solid.rar", limits: ArchiveReaderLimits(memory: 1 << 20, members: 6, volumes: 10)))
         assertThrows(.tooLarge(.count), try RARSamples.open("multivol.part1.rar", limits: ArchiveReaderLimits(memory: 1 << 20, members: 6, volumes: 2)))
+    }
+}
+
+/// A volume in memory that counts the reads starting at one offset of it:
+/// how often a member's data was read from its start.
+private final class CountingVolume: ArchiveVolume {
+    private let volume: ArchiveMemoryVolume
+    /// The offset whose reads are counted.
+    private let watched: Int64
+    /// How many reads have started there.
+    var reads = 0
+
+    /// `data`, counting the reads that start at `watched`.
+    init(data: [UInt8], watching watched: Int64) {
+        volume = ArchiveMemoryVolume(data: data)
+        self.watched = watched
+    }
+
+    var byteCount: Int64 { volume.byteCount }
+
+    func bytes(at offset: Int64, count: Int) throws -> [UInt8] {
+        if offset == watched { reads += 1 }
+        return try volume.bytes(at: offset, count: count)
     }
 }
