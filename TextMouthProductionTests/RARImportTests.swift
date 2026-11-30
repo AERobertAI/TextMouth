@@ -82,6 +82,29 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(Archive.openedForReading(at: first)).map(\.path).count, 7)
     }
 
+    func testTheBytesUnpackedForAStandInAreHeldToItsLimitEvenWhenTheyAreDropped() throws {
+        // Two files of 600 bytes that fail their checks, and a sound one of
+        // 10: the stand-in keeps a few hundred bytes, headers and all, but
+        // 1,210 are unpacked for it. A file of no declared size that fails
+        // is counted by no budget, so once an archive of such files was
+        // unpacked file after file, each up to the limit.
+        let spoiled = [UInt8](repeating: 0x61, count: 600)
+        let source = try write(RAR5Builder.archive([
+            RAR5Builder.file("one.bin", data: spoiled, plainData: [1]),
+            RAR5Builder.file("two.bin", data: spoiled, plainData: [2]),
+            RAR5Builder.file("sound.txt", data: Array("these will".utf8))
+        ]), named: "spoiled.rar")
+        let folder = try makeSandboxDirectory("ArchiveStandIn")
+        let roomy = folder.appendingPathComponent("roomy.zip")
+        try ArchiveStandIn.writeStandIn(of: RARArchive(volumes: RARFileVolumes(first: source)), passwordGiven: false, to: roomy, limit: 1_300)
+        XCTAssertEqual(try contents(of: "sound.txt", in: try XCTUnwrap(Archive.openedForReading(at: roomy))), Array("these will".utf8))
+        XCTAssertLessThan(try Data(contentsOf: roomy).count, 1_000)
+        let tight = folder.appendingPathComponent("tight.zip")
+        XCTAssertThrowsError(
+            try ArchiveStandIn.writeStandIn(of: RARArchive(volumes: RARFileVolumes(first: source)), passwordGiven: false, to: tight, limit: 1_000)
+        ) { XCTAssertEqual($0 as? RARError, .tooLarge(.member)) }
+    }
+
     func testFoldersAreKeptAndLinksLeftOut() throws {
         let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("flat_links.rar"))
         let all = names(in: archive)
