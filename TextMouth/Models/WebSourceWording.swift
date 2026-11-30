@@ -75,25 +75,30 @@ enum AddFromURLWording {
 /// says so first, and a redirect to one from beyond it is never followed
 /// (`FeedNetwork`).
 enum WebAddressKind {
+    /// The web address `text` names, when a listener pastes or drops it onto
+    /// the Library (FR69): one line without white space that is an http or
+    /// https address written with its scheme, or a host with a dot in it,
+    /// read as Add Feed reads an address (`FeedAddress.normalized`, https
+    /// when no scheme is given). Nil for anything else, a sentence, a single
+    /// word, or a file's path among them, so a paste of ordinary text opens
+    /// nothing; a host on the listener's own network without a dot ("nas")
+    /// is taken only with its scheme ("http://nas/book.epub").
+    static func address(inPastedText text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        // A word alone reads as a host without a dot, so only a scheme written out makes such a host an address.
+        let namesItsScheme = lower.hasPrefix("http://") || lower.hasPrefix("https://") // l10n: no (URL schemes)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              !trimmed.hasPrefix("/"), !lower.hasPrefix("file:"), // l10n: no (a URL scheme)
+              let url = FeedAddress.normalized(trimmed), let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let host = url.host, host.contains(".") || namesItsScheme else { return nil } // l10n: no (URL schemes)
+        return url
+    }
+
     /// Whether `url`'s host is on the local network: "localhost" or a name
     /// under it, a name ending in ".local", a name without a dot, or an
     /// address in a range that never leaves it, written in any form the
     /// system reads (`ipv4Address(_:)`), IPv4 or IPv6.
-    /// The web address `text` names, when a listener pastes or drops it onto
-    /// the Library (FR69): one line without white space that is an http or
-    /// https address, or a host with a dot in it, read as Add Feed reads an
-    /// address (`FeedAddress.normalized`, https when no scheme is given).
-    /// Nil for anything else, a sentence or a file's path among them, so a
-    /// paste of ordinary text opens nothing.
-    static func address(inPastedText text: String) -> URL? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              !trimmed.hasPrefix("/"), !trimmed.lowercased().hasPrefix("file:"), // l10n: no (a URL scheme)
-              let url = FeedAddress.normalized(trimmed), let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), let host = url.host, host.contains(".") || isLocal(url) else { return nil } // l10n: no (URL schemes)
-        return url
-    }
-
     static func isLocal(_ url: URL) -> Bool {
         guard var host = url.host?.lowercased(), !host.isEmpty else { return false }
         if host.hasPrefix("["), host.hasSuffix("]") {

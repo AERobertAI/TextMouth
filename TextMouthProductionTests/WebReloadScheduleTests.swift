@@ -470,12 +470,19 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
 
     /// What a paste or a drop takes for a web address: one line that is an
     /// http or https address, or a host with a dot; never a sentence, a
-    /// file's path, or another scheme.
+    /// single word, a file's path, or another scheme. A host without a dot
+    /// on the listener's own network is taken with its scheme written out.
     func testWhatAPasteTakesForAWebAddress() {
         XCTAssertEqual(WebAddressKind.address(inPastedText: " https://news.example/harbour/ferry\n")?.absoluteString, "https://news.example/harbour/ferry")
         XCTAssertEqual(WebAddressKind.address(inPastedText: "news.example/harbour")?.absoluteString, "https://news.example/harbour")
         XCTAssertEqual(WebAddressKind.address(inPastedText: "http://192.168.1.5/book.epub")?.absoluteString, "http://192.168.1.5/book.epub")
-        for text in ["", "The morning ferry sails at six.", "ferry", "/Users/reader/book.epub", "file:///Users/reader/book.epub", "ftp://news.example/a", "two\nlines.example"] {
+        XCTAssertEqual(WebAddressKind.address(inPastedText: "http://nas/book.epub")?.absoluteString, "http://nas/book.epub")
+        XCTAssertEqual(WebAddressKind.address(inPastedText: "HTTP://localhost:8080/page")?.host, "localhost")
+        // A word alone is a host without a dot, which every local name is too: without its scheme it is no address.
+        for text in [
+            "", "The morning ferry sails at six.", "ferry", "localhost", "Ferry/Harbour", "/Users/reader/book.epub",
+            "file:///Users/reader/book.epub", "ftp://news.example/a", "two\nlines.example",
+        ] {
             XCTAssertNil(WebAddressKind.address(inPastedText: text), text)
         }
     }
