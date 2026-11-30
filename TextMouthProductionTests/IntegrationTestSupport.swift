@@ -294,6 +294,16 @@ final class IntegrationWorld {
         return book
     }
 
+    /// Puts `book` in the library in place of its row, as the library holds
+    /// a book once a commit to its record was applied, such as an edit taken.
+    /// Returns false when the library lists no such book.
+    @discardableResult
+    func replaceRow(with book: Book) -> Bool {
+        guard let index = library.library.books.firstIndex(where: { $0.id == book.id }) else { return false }
+        library.library.books[index] = book
+        return true
+    }
+
     /// Closes every reader opened in the world.
     fileprivate func closeReaders() {
         for reader in readers {
@@ -435,6 +445,28 @@ extension XCTestCase {
         let registry = SleepTimerRegistry.shared
         registry._stopEveryTimerForTesting()
         addTeardownBlock { registry._stopEveryTimerForTesting() }
+    }
+
+    /// Imports a Markdown file named `name` holding `text` into `world`, as the library imports a
+    /// chosen file, and lists the book: its text is read, indexed, and fingerprinted as any import's.
+    @MainActor
+    func importMarkdown(_ text: String, named name: String, into world: IntegrationWorld) throws -> Book {
+        let file = try makeSandboxDirectory("Imported Markdown").appendingPathComponent(name)
+        try Data(text.utf8).write(to: file)
+        return try world.importBook(from: file)
+    }
+
+    /// Saves `text` as `book`'s content.md and has TextMouth take it, as an edit saved while TextMouth was
+    /// closed is taken (`BookTextEditSessions.settleEditSavedWhileClosed`); returns the book as its record
+    /// now holds it, its edit on record. Fails the test, and throws, when the edit was not taken.
+    func takeEditSavedWhileClosed(of book: Book, to text: String) async throws -> Book {
+        try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        let found = await OffMainWork.run { BookTextEditSessions.shared.settleEditSavedWhileClosed(of: book, access: .live) }
+        guard case .adopted(let edit)? = found, edit.committed.editedText != nil else {
+            XCTFail("the fixture's edit of \(book.title) was not taken, so there is no edit")
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return edit.committed
     }
 }
 

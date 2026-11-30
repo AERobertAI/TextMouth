@@ -478,12 +478,17 @@ extension LibraryViewModel: SyncLibraryHost {
     /// name it had where it was backed up, so the row's file path is set to
     /// it in the book's package when that differs, and the row is saved.
     /// Nothing changes for a book that is gone, a manifest naming no content
-    /// file, or a path already right.
+    /// file, or a path already right. A book that came with text edited on
+    /// another device takes it before its first reading here
+    /// (`takeTravelingEditBeforeFirstReading(of:)`, FU26).
     func syncDidFetch(bookID: UUID, contentPath: String?) {
-        guard let contentPath, let book = bookByID(bookID) else { return }
-        let path = book.tmbDirectory.appendingPathComponent(contentPath).path
-        guard book.filePath != path else { return }
-        updateBook(id: bookID) { $0.filePath = path }
+        guard let book = bookByID(bookID) else { return }
+        if let contentPath {
+            let path = book.tmbDirectory.appendingPathComponent(contentPath).path
+            if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
+        }
+        // An edit made on another device comes before the first reading here (FU26).
+        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of
@@ -514,29 +519,35 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).
-    /// - A book whose file is not on this device has read nothing with its own value: its row takes
-    ///   the value, and its record takes it as decided, so the first reading here uses it.
-    /// - A book whose file is here is read again with the value, as Book Information's own choice
-    ///   reads it (`readTextAgain`), silently: its places move with the text, a reader that has it
+    /// - A book whose text was never read here, or whose file is not on this device, takes the value in
+    ///   its row, and its record takes it as decided. One never read here reads it first with the value;
+    ///   one read here before (its download freed since) has its text marked outdated, so the open after
+    ///   its download reads it again with the value, keeping an edit as every automatic re-read does (B12).
+    /// - A book whose file and text are here is read again with the value, as Book Information's own
+    ///   choice reads it (`readTextAgain`), quietly: its places move with the text, a reader that has it
     ///   open shows the new text, and text TextMouth did not write is kept beside the new one.
-    ///   An import's guess is no choice to read again for, and such a book keeps its own reading.
+    /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
     /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
-        let package = book.tmbDirectory, file = book.bookFileURL
-        let fileIsHere = await OffMainWork.run {
-            !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
+        let package = book.tmbDirectory, file = book.bookFileURL, cacheFile = MarkdownCacheService.cacheURL(for: book)
+        let (fileIsHere, textIsHere) = await OffMainWork.run {
+            (!SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path),
+             FileManager.default.fileExists(atPath: cacheFile.path))
         }
-        guard fileIsHere else {
+        let choice = shared.reread(update.value)
+        guard fileIsHere, textIsHere else {
+            if textIsHere, choice == nil { return .left }
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
+            if textIsHere { changed.cacheFormatVersion = nil }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
             library.books[index] = changed
             save()
             LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)
             return .landed
         }
-        guard let choice = shared.reread(update.value) else { return .left }
+        guard let choice else { return .left }
         if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
         switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
         case .success:
@@ -549,28 +560,71 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Reconciles each text book's edit with the edit that travels in its package (FU26,
-    /// `EditedTextTravel.reconcile`), one book at a time, off the main thread. Only books with a
-    /// package that are free are looked at: not open in a reader, not being edited, exported,
-    /// transcribed, fetched, or read again; each is asked again right before its turn, since the
-    /// book before it took time. A book whose traveling edit this TextMouth refused is not tried
-    /// again in this run of the app. A book whose text was taken has its row brought to its record
-    /// at once, with the places the take moved.
+    /// `EditedTextTravel.reconcile`), one book at a time. The books with anything to reconcile are found
+    /// in one look off the main thread: an edit on record here, or a traveling edit in the package, so a
+    /// book with neither costs one look at its folder. Each is asked again right before its turn, since
+    /// the book before it took time (`reconcileEditedText(of:)`).
     func syncReconcileEditedTexts() async {
         guard SyncActivity.isOn, dataDirectoryUnavailability == nil else { return }
-        let candidates = library.libraryBooks.filter { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty }.map(\.id)
-        for id in candidates {
+        let books = library.libraryBooks.filter { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty && !$0.isFeedItem }
+        let edited = books.filter { $0.editedText != nil }
+        let others = books.filter { $0.editedText == nil }
+        let files = others.map { EditedTextTravel.url(in: $0.tmbDirectory) }
+        let hasFile = await OffMainWork.run { files.map { FileManager.default.fileExists(atPath: $0.path) } }
+        let traveling = zip(others, hasFile).filter { $0.1 }.map { $0.0 }
+        for book in edited + traveling {
             guard SyncActivity.isOn, maySyncNow else { return }
-            guard !editedTextsRefused.contains(id), let book = bookByID(id), isFreeForEditedText(book) else { continue }
-            let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book) }
-            switch outcome {
-            case .taken(let committed, let movedPlaces, _):
-                analysisSummaries.flush()
-                applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
-            case .refused:
-                editedTextsRefused.insert(id)
-            case .nothing, .published, .waits:
-                break
+            await reconcileEditedText(of: book.id)
+        }
+    }
+
+    /// Reconciles the edit of the book `id` when it is free: not open in a reader, not being edited,
+    /// exported, transcribed, fetched, or read again, and its traveling edit not refused in this run of
+    /// the app. From the look that finds it free to the row's update, the book is marked as being read
+    /// again (`TextRereads`), so Edit Text, Redo Text Extraction, Replace Existing, and another re-read
+    /// wait, and a reader opened meanwhile loads the text once it is settled.
+    private func reconcileEditedText(of id: UUID) async {
+        guard !editedTextsRefused.contains(id), let book = bookByID(id), isFreeForEditedText(book) else { return }
+        textRereads.begin(id, for: .travelingEdit)
+        defer { textRereads.end(id) }
+        await reconcileMarkedEditedText(of: book)
+    }
+
+    /// Reconciles the edit of `book`, which the caller has marked as being read again, off the main
+    /// thread, and brings the row to what a take committed: the text's index and the places it moved.
+    /// When the take replaced text edited here, the listener hears where that text was kept. A traveling
+    /// edit this TextMouth refused is not tried again in this run of the app.
+    private func reconcileMarkedEditedText(of book: Book) async {
+        let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book) }
+        switch outcome {
+        case .taken(let committed, let movedPlaces, let keptCopy):
+            analysisSummaries.flush()
+            applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
+            if let keptCopy {
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
             }
+        case .refused:
+            editedTextsRefused.insert(book.id)
+        case .nothing, .published, .waits:
+            break
+        }
+    }
+
+    /// Has a book that has just arrived take the edit another device made of its text before this device
+    /// first reads it (FU26): when its package holds a traveling edit and no text of this device's own,
+    /// the book is marked as being read again at once, so a reader that waited for the download waits for
+    /// the edited text too, and the edit is taken off the main thread. A book read here before is left to
+    /// the backup's next look, which takes the edit once nothing uses the book.
+    private func takeTravelingEditBeforeFirstReading(of book: Book) {
+        guard SyncActivity.isOn, !book.format.isAudio, !book.isFeedItem, !book.tmbDirectoryName.isEmpty,
+              !editedTextsRefused.contains(book.id), !textEditSessions.isEditing(book.id),
+              textEncodingChangeRefusal(of: book) == nil,
+              FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path),
+              !FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: book).path) else { return }
+        textRereads.begin(book.id, for: .travelingEdit)
+        Task { @MainActor in
+            defer { self.textRereads.end(book.id) }
+            await self.reconcileMarkedEditedText(of: book)
         }
     }
 

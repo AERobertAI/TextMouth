@@ -128,8 +128,8 @@ enum EditedTextTravel {
         /// The traveling edit was taken as the book's text: the book as its record now holds it, the
         /// places the take moved, and the copy kept of text a person had written here, if any.
         case taken(committed: Book, movedPlaces: MovedPlaces?, keptCopy: URL?)
-        /// The traveling edit could not be taken now (the book's text has not been read here yet,
-        /// its own file changed, a file is only in the cloud): a later look tries again.
+        /// The traveling edit could not be taken now (the book's text here is outdated, its own file
+        /// is not here or changed, a file is only in the cloud): a later look tries again.
         case waits
         /// The traveling edit can't be taken here at all (its text does not read as a book on this
         /// TextMouth); the device's text is as it was, and the edit is not tried again in this run.
@@ -141,8 +141,9 @@ enum EditedTextTravel {
     /// free: not open in a reader, not being edited, exported, or read again.
     ///
     /// Taking an edit:
-    /// - waits until this device has read the book's text from its file, and while that file is not
-    ///   the one the text was read from, since the check that takes an edit compares both;
+    /// - waits while this device's text of the book is outdated, and while the book's file is not
+    ///   the one the text was read from, since the check that takes an edit compares both; a book
+    ///   with no text here yet takes the edit as its first reading, so it is never read here without;
     /// - keeps a copy beside content.md of any text there that TextMouth did not write (an edit of
     ///   this device's own that lost, or a save no edit took), before anything is replaced;
     /// - writes the traveling text as content.md and runs `BookTextEditSessions.check`, which
@@ -188,19 +189,29 @@ enum EditedTextTravel {
     }
 
     /// Takes `text`, an edit made on another device at `takenAt`, as the text of `book`, whose
-    /// content.md holds `oldBytes` now, as `reconcile` describes.
+    /// content.md holds `oldBytes` now, as `reconcile` describes. A book whose text this device has
+    /// never read (no content.md at all) takes the edit as its first reading, checked against the
+    /// book's own file as it is now: there is no text of its own to keep, and no place saved in one,
+    /// so the places stay as they traveled and a reader finds them by their words.
     private static func take(
         _ text: String, takenAt: Date, as book: Book, replacing oldBytes: Data?,
         access: MaintenanceFileAccess, readingTexts: ReadingTextCache
     ) -> Outcome {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let newBytes = Data(text.utf8)
+        let sourceURL = BookTextEditSessions.sourceURL(of: book)
+        guard let oldBytes else {
+            // A content.md that is there but could not be read is never written over.
+            guard FileStamp(of: cacheURL) == nil, !access.isInCloud(sourceURL),
+                  let source = FileFingerprint(of: sourceURL, hasher: access.hasher) else { return .waits }
+            let baseline = BookTextBaseline(source: source, cache: noText)
+            return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: nil, access: access, readingTexts: readingTexts)
+        }
         // The text this device read from the book's file, with what both files held then.
-        guard let oldBytes, book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
+        guard book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
               let fingerprint = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) else { return .waits }
         // The edit is this device's own reading already: there is nothing to take.
         if oldBytes == newBytes { return .nothing }
-        let sourceURL = BookTextEditSessions.sourceURL(of: book)
         if access.isInCloud(sourceURL) || BookTextEditSessions.hasChanged(fingerprint.source, at: sourceURL, access: access) { return .waits }
 
         // Text a person wrote here is kept beside content.md before it is replaced.
@@ -213,13 +224,27 @@ enum EditedTextTravel {
         let wasWritten = DuplicateReplacement.holdsTextOfPlaces(oldBytes, of: book, hasher: access.hasher)
         let snapshot = wasWritten ? BookTextEditSessions.keepOldText(oldBytes, of: book) : nil
         defer { snapshot?.discard() }
+        let baseline = BookTextBaseline(source: fingerprint.source, cache: fingerprint.cache)
+        return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: snapshot, keptCopy: keptCopy, putBack: oldBytes, access: access, readingTexts: readingTexts)
+    }
 
+    /// The fingerprint of no text: the baseline of a book with no content.md, which any text differs from.
+    private static let noText = FileFingerprint(stamp: FileStamp(byteCount: -1, modificationTimeNanoseconds: 0), digest: "")
+
+    /// Writes `newBytes` as `book`'s content.md and has the check take them as an edit made at `takenAt`
+    /// against `baseline` (`BookTextEditSessions.check`), moving the places from `snapshot`. When the check
+    /// takes nothing, content.md goes back to `putBack`, or away when there was none, and the check has kept
+    /// the refused text beside it.
+    private static func install(
+        _ newBytes: Data, takenAt: Date, of book: Book, against baseline: BookTextBaseline, placesFrom snapshot: PlaceSnapshot?,
+        keptCopy: URL?, putBack: Data?, access: MaintenanceFileAccess, readingTexts: ReadingTextCache
+    ) -> Outcome {
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
         do {
             try newBytes.write(to: cacheURL, options: .atomic)
         } catch {
             return .waits
         }
-        let baseline = BookTextBaseline(source: fingerprint.source, cache: fingerprint.cache)
         let found = BookTextEditSessions.check(
             book, against: baseline, access: access, readingTexts: readingTexts, placesFrom: snapshot, editTakenAt: takenAt
         ).found
@@ -228,8 +253,12 @@ enum EditedTextTravel {
             DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) took the text edited on another device") // l10n: no (debug log text)
             return .taken(committed: edit.committed, movedPlaces: edit.movedPlaces, keptCopy: keptCopy)
         }
-        // Not taken: the device's text goes back as it was. The check kept the refused text beside it.
-        try? oldBytes.write(to: cacheURL, options: .atomic)
+        // Not taken: the device's text goes back as it was.
+        if let putBack {
+            try? putBack.write(to: cacheURL, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: cacheURL)
+        }
         if case .inCloud = found { return .waits }
         DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own text; the text edited on another device was not taken") // l10n: no (debug log text)
         return .refused

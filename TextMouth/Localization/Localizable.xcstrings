@@ -748981,6 +748981,318 @@
         }
       }
     },
+    "sync.editedText.replaced" : {
+      "comment" : "Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استبدل تغيير أُجري على جهاز آخر نص “%@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অন্য ডিভাইসে করা একটি পরিবর্তন “%@”-এর টেক্সট প্রতিস্থাপন করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Änderung auf einem anderen Gerät hat den Text von „%@“ ersetzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A change made on another device replaced the text of “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un cambio hecho en otro dispositivo reemplazó el texto de “%@”."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغییری که در دستگاه دیگری انجام شد، متن «%@» را جایگزین کرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une modification faite sur un autre appareil a remplacé le texte de « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שינוי שנעשה במכשיר אחר החליף את הטקסט של “%@”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किसी दूसरे डिवाइस पर किए गए बदलाव ने “%@” का टेक्स्ट बदल दिया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perubahan yang dibuat di perangkat lain mengganti teks “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una modifica fatta su un altro dispositivo ha sostituito il testo di “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "別のデバイスでの変更により、「%@」のテキストが置き換えられました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다른 기기에서 한 변경으로 “%@”의 텍스트가 대체되었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een wijziging op een ander apparaat heeft de tekst van “%@” vervangen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmiana wprowadzona na innym urządzeniu zastąpiła tekst „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma alteração feita em outro dispositivo substituiu o texto de “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изменение, сделанное на другом устройстве, заменило текст «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En ändring som gjordes på en annan enhet ersatte texten i ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การเปลี่ยนแปลงที่ทำบนอุปกรณ์เครื่องอื่นได้แทนที่ข้อความของ “%@” แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başka bir aygıtta yapılan bir değişiklik “%@” kitabının metnini değiştirdi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зміна, зроблена на іншому пристрої, замінила текст «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کسی دوسرے آلے پر کی گئی تبدیلی نے “%@” کا متن بدل دیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một thay đổi thực hiện trên thiết bị khác đã thay thế văn bản của “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在另一台设备上所做的更改替换了“%@”的文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在另一部裝置上所做的變更取代了「%@」的文字。"
+          }
+        }
+      }
+    },
+    "sync.editedText.takingRefusal" : {
+      "comment" : "Why Edit Text, Redo Text Extraction, Replace Existing, or reading a book again waits a moment: TextMouth is putting into the book the text edited on another of the listener's devices. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدّث TextMouth “%@” بنص حُرّر على جهاز آخر. حاول مرة أخرى عند انتهاء ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth অন্য ডিভাইসে সম্পাদিত টেক্সট দিয়ে “%@” হালনাগাদ করছে। সেটি শেষ হলে আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth aktualisiert „%@“ gerade mit Text, der auf einem anderen Gerät bearbeitet wurde. Versuche es erneut, wenn das beendet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth is updating “%@” with text edited on another device. Try again when that finishes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth está actualizando “%@” con texto editado en otro dispositivo. Inténtalo de nuevo cuando termine."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth در حال به‌روزرسانی «%@» با متنی است که در دستگاه دیگری ویرایش شده است. پس از پایان آن دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth met à jour « %@ » avec du texte modifié sur un autre appareil. Réessayez quand ce sera terminé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth מעדכן את “%@” בטקסט שנערך במכשיר אחר. נסה שוב כשזה יסתיים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” को किसी दूसरे डिवाइस पर संपादित टेक्स्ट से अपडेट कर रहा है। इसके पूरा होने पर फिर से प्रयास करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sedang memperbarui “%@” dengan teks yang diedit di perangkat lain. Coba lagi setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sta aggiornando “%@” con il testo modificato su un altro dispositivo. Riprova quando ha finito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%@」を別のデバイスで編集されたテキストで更新しています。完了してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 다른 기기에서 편집한 텍스트로 “%@”을(를) 업데이트하는 중입니다. 완료되면 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth werkt “%@” bij met tekst die op een ander apparaat is bewerkt. Probeer het opnieuw als dat klaar is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth aktualizuje „%@” tekstem edytowanym na innym urządzeniu. Spróbuj ponownie po zakończeniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth está atualizando “%@” com texto editado em outro dispositivo. Tente novamente quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth обновляет «%@» текстом, отредактированным на другом устройстве. Повторите попытку, когда это завершится."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth uppdaterar ”%@” med text som redigerats på en annan enhet. Försök igen när det är klart."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth กำลังอัปเดต “%@” ด้วยข้อความที่แก้ไขบนอุปกรณ์เครื่องอื่น ลองอีกครั้งเมื่อเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” kitabını başka bir aygıtta düzenlenen metinle güncelliyor. Bu bitince tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth оновлює «%@» текстом, відредагованим на іншому пристрої. Повторіть спробу, коли це завершиться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” کو کسی دوسرے آلے پر ترمیم شدہ متن سے اپ ڈیٹ کر رہا ہے۔ اس کے ختم ہونے پر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đang cập nhật “%@” bằng văn bản đã sửa trên thiết bị khác. Hãy thử lại khi xong."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 正在用在另一台设备上编辑的文本更新“%@”。请在其完成后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 正在以在另一部裝置上編輯的文字更新「%@」。請在完成後再試一次。"
+          }
+        }
+      }
+    },
     "sync.fetch.cellularHint" : {
       "comment" : "Added after the stalled-download sentence when the connection is cellular or a hotspot. iCloud Drive has a setting that stops it using cellular data.",
       "extractionState" : "manual",
