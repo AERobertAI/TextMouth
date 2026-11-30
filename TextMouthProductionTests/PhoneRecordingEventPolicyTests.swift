@@ -159,13 +159,26 @@ final class PhoneRecordingEventPolicyTests: XCTestCase {
     /// 20 of November 29, 2026: another app that begins to play pauses the
     /// take with no end to wait for). The listener's own pause and a lost
     /// microphone were said at once, in their own sentences; a take that
-    /// records, and no take, have nothing to say.
+    /// records, and no take, have nothing to say. Nothing is said while
+    /// TextMouth is not the active app, where VoiceOver would not speak it.
     func testOnlyAnInterruptionsPauseIsSaidAndOnce() {
-        XCTAssertTrue(PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: false))
-        XCTAssertFalse(PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: true), "said twice")
+        XCTAssertTrue(PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: false, appIsActive: true))
+        XCTAssertFalse(
+            PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: true, appIsActive: true),
+            "said twice"
+        )
+        XCTAssertFalse(
+            PhoneRecordingEventPolicy.saysWhyPaused(.byInterruption, alreadySaid: false, appIsActive: false),
+            "said while TextMouth was not the active app"
+        )
         for pause in [PhoneRecordingPause.none, .byListener, .byLostMicrophone] {
             for alreadySaid in [false, true] {
-                XCTAssertFalse(PhoneRecordingEventPolicy.saysWhyPaused(pause, alreadySaid: alreadySaid), "\(pause)")
+                for appIsActive in [false, true] {
+                    XCTAssertFalse(
+                        PhoneRecordingEventPolicy.saysWhyPaused(pause, alreadySaid: alreadySaid, appIsActive: appIsActive),
+                        "\(pause), alreadySaid \(alreadySaid), appIsActive \(appIsActive)"
+                    )
+                }
             }
         }
         XCTAssertEqual(PhoneRecordingPause.allCases.count, 4, "a new kind of pause needs its answer here")

@@ -158,14 +158,21 @@ enum PhoneRecordingEventPolicy {
     ///
     /// - Said once for each pause, whichever moment comes first: after a
     ///   call the two come moments apart, in no stated order.
+    /// - Said only while TextMouth is the active app. Words an app posts
+    ///   from the background are taken as lost (the iPhone's interface spec,
+    ///   under Announcements), so an end that comes while the listener is
+    ///   elsewhere, as a call that ends with the phone locked, leaves the
+    ///   sentence for their return rather than spending it unheard.
     /// - Never for a take the listener paused, nor for a lost microphone:
     ///   each was said at once, in its own sentence.
     ///
     /// - Parameters:
     ///   - pause: What paused the take, if it is paused.
     ///   - alreadySaid: Whether this pause's sentence was said already.
-    static func saysWhyPaused(_ pause: PhoneRecordingPause, alreadySaid: Bool) -> Bool {
-        pause == .byInterruption && !alreadySaid
+    ///   - appIsActive: Whether TextMouth is the active app now, whose words
+    ///     VoiceOver speaks: always so as the listener comes back.
+    static func saysWhyPaused(_ pause: PhoneRecordingPause, alreadySaid: Bool, appIsActive: Bool) -> Bool {
+        pause == .byInterruption && !alreadySaid && appIsActive
     }
 
     /// What a take does once the audio hardware changed.

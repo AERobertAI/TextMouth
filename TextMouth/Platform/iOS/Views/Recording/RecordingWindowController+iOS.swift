@@ -162,7 +162,9 @@ final class RecordingWindowController: ObservableObject {
     /// The model of a new screen saving into `library`: the iPhone's
     /// microphones, the app's preferences, and the phone's announcer, opening
     /// on `recovered`. The level is spoken on request on the iPhone, so the
-    /// model never announces it by itself.
+    /// model never announces it by itself; and it reads whether the app is
+    /// active, so an interruption that ends while the listener is away is
+    /// said on their return, not unheard (answer 20).
     private func makeModel(library: LibraryViewModel, recovered: [RecoveredTake]) -> RecordingWindowModel {
         RecordingWindowModel(
             service: RecordingService.system(),
@@ -175,7 +177,8 @@ final class RecordingWindowController: ObservableObject {
             announce: { PhoneAnnouncer.say($0) },
             openBook: { [weak self] bookID in self?.closeAndOpen(bookID) },
             recovered: recovered,
-            offersLevelAnnouncements: false
+            offersLevelAnnouncements: false,
+            appIsActive: { PlatformApplication.isActive }
         )
     }
 

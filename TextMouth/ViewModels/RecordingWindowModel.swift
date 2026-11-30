@@ -119,6 +119,9 @@ final class RecordingWindowModel: ObservableObject {
     /// the app's readers in the app (`NowPlayingService`), stand-ins in
     /// tests.
     private let pauseReaders: @MainActor () -> Int
+    /// Whether TextMouth is the active app now, whose words VoiceOver
+    /// speaks, as an interruption's end asks (`interruptionEnded()`).
+    private let appIsActive: @MainActor () -> Bool
 
     /// Reads the time and level once a second while a take is under way.
     private var ticker: Task<Void, Never>?
@@ -135,8 +138,9 @@ final class RecordingWindowModel: ObservableObject {
     /// not by the listener: its status says why, not only "Paused.".
     private var systemPause: SystemPause?
     /// Whether the interruption that paused the take was already said, which
-    /// happens once: as it ends, or as the listener comes back to the app,
-    /// whichever is first (`sayInterruptionOnce()`).
+    /// happens once: as it ends with TextMouth the active app, or as the
+    /// listener comes back to the app, whichever is first
+    /// (`sayInterruptionOnce(appIsActive:)`).
     private var saidInterruptionEnded = false
     /// Whether an interruption that began while the take was starting is
     /// still in force: set as it begins, and cleared when it ends or once
@@ -187,6 +191,12 @@ final class RecordingWindowModel: ObservableObject {
     ///     makes VoiceOver announce the level every few seconds. The iPhone's
     ///     screen has none (the level is spoken on request there), so its
     ///     model never announces it, whatever the Mac's switch was left at.
+    ///   - appIsActive: Whether TextMouth is the active app now, so that an
+    ///     interruption's end, which may come while the listener is in
+    ///     another app, says nothing unheard (`interruptionEnded()`): the
+    ///     iPhone's app state there (`PlatformApplication.isActive`); a
+    ///     test's own. Always true unless given, as for the Mac's window,
+    ///     which no interruption reaches.
     init(
         service: RecordingService,
         catalog: RecordingInputCatalog,
@@ -199,7 +209,8 @@ final class RecordingWindowModel: ObservableObject {
         announcementLead: Duration = .seconds(1),
         pauseReaders: @escaping @MainActor () -> Int = { NowPlayingService.shared.pauseEveryPlayingReader() },
         recovered: [RecoveredTake] = [],
-        offersLevelAnnouncements: Bool = true
+        offersLevelAnnouncements: Bool = true,
+        appIsActive: @escaping @MainActor () -> Bool = { true }
     ) {
         self.service = service
         self.catalog = catalog
@@ -211,6 +222,7 @@ final class RecordingWindowModel: ObservableObject {
         self.now = now
         self.announcementLead = announcementLead
         self.pauseReaders = pauseReaders
+        self.appIsActive = appIsActive
         // Read, never written here: a property's observer does not run in
         // its type's initializer, so the stored switch stays as it was.
         announcesLevel = offersLevelAnnouncements && RecordingLevelAnnouncements.enabled.read(from: store)
@@ -441,8 +453,10 @@ final class RecordingWindowModel: ObservableObject {
     /// Pauses the take because the system took the microphone away, keeping
     /// what it holds; it resumes only when the listener asks (the user's
     /// answer 15 of November 27, 2026). A lost microphone is said at once.
-    /// An interruption is shown at once and said when it ends
-    /// (`interruptionEnded()`), since nothing can be heard during a call.
+    /// An interruption is shown at once and said when it ends, or when the
+    /// listener comes back to TextMouth, whichever is first
+    /// (`interruptionEnded()`, `returnedToApp()`), since nothing can be heard
+    /// during a call.
     ///
     /// - Returns: whether it paused the take: false when no take was
     ///   recording, or one was stopped meanwhile.
@@ -468,7 +482,8 @@ final class RecordingWindowModel: ObservableObject {
     }
 
     /// Pauses the take for an interruption that has no end to wait for, as
-    /// a reset of the system's media services, and says so at once.
+    /// a reset of the system's media services, and says so at once, or, with
+    /// TextMouth not the active app, once the listener comes back.
     func pauseForInterruptionWithoutEnd() async {
         guard await pauseForSystem(.interruption) else { return }
         interruptionEnded()
@@ -519,9 +534,12 @@ final class RecordingWindowModel: ObservableObject {
 
     /// The interruption that paused the take is over: says what happened and
     /// how much is kept, once. The take stays paused. Nothing is said when
-    /// the listener has resumed or stopped it meanwhile.
+    /// the listener has resumed or stopped it meanwhile, nor while TextMouth
+    /// is not the active app, as when a call ends with the phone locked: the
+    /// words would go unheard, so they wait for the return
+    /// (`returnedToApp()`).
     func interruptionEnded() {
-        sayInterruptionOnce()
+        sayInterruptionOnce(appIsActive: appIsActive())
     }
 
     /// The listener came back to TextMouth: the app is active again. A take
@@ -530,9 +548,11 @@ final class RecordingWindowModel: ObservableObject {
     /// the one chance for an interruption with no end, as another app that
     /// began to play: iOS never says such a one is over, so
     /// `interruptionEnded()` never comes. After a call both come, and
-    /// whichever is second says nothing.
+    /// whichever is second says nothing; an end that came while the
+    /// listener was away said nothing, so this says it.
     func returnedToApp() {
-        sayInterruptionOnce()
+        // The app has just become active, so the listener is in TextMouth.
+        sayInterruptionOnce(appIsActive: true)
     }
 
     /// What paused the take, for the policy that decides what is said of it
@@ -547,10 +567,15 @@ final class RecordingWindowModel: ObservableObject {
     }
 
     /// Says that a call or another app interrupted the take, and how much is
-    /// kept, when the policy says so: for a take an interruption paused, and
-    /// once. The take stays paused.
-    private func sayInterruptionOnce() {
-        guard PhoneRecordingEventPolicy.saysWhyPaused(currentPause, alreadySaid: saidInterruptionEnded) else { return }
+    /// kept, when the policy says so: for a take an interruption paused,
+    /// once, and only while the app is active (`appIsActive`). The take
+    /// stays paused.
+    private func sayInterruptionOnce(appIsActive: Bool) {
+        guard PhoneRecordingEventPolicy.saysWhyPaused(
+            currentPause,
+            alreadySaid: saidInterruptionEnded,
+            appIsActive: appIsActive
+        ) else { return }
         saidInterruptionEnded = true
         announce(RecordingWording.pausedByInterruption(kept: service.elapsed))
     }

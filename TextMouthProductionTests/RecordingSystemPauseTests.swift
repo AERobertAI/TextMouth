@@ -211,6 +211,49 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(harness.announcements.sentences, said, "said again on return")
     }
 
+    /// An interruption that ends while TextMouth is not the active app, as a
+    /// call that ends with the phone locked, says nothing then: VoiceOver is
+    /// taken not to speak what an app in the background posts, so the words
+    /// would be spent unheard and the return would find them said. The
+    /// reason is said once the listener comes back, and once only. A reset
+    /// of the media services while the listener is away waits the same way.
+    func testAnEndWhileTheListenerIsAwayIsSaidOnTheirReturn() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 2)
+        await harness.model.pauseForSystem(.interruption)
+        let saidBefore = harness.announcements.sentences
+
+        harness.activity.isActive = false
+        harness.model.interruptionEnded()
+        XCTAssertEqual(harness.announcements.sentences, saidBefore, "said while TextMouth was not the active app")
+
+        harness.activity.isActive = true
+        harness.model.returnedToApp()
+        harness.model.returnedToApp()
+        XCTAssertEqual(harness.announcements.sentences, saidBefore + [interrupted], "not said once on the return")
+        XCTAssertEqual(harness.model.service.state, .paused, "the take resumed by itself")
+
+        // Resumed by the listener, then the media services reset while they are away.
+        await harness.model.togglePause()
+        XCTAssertEqual(harness.model.service.state, .recording)
+        harness.activity.isActive = false
+        await harness.model.pauseForInterruptionWithoutEnd()
+        XCTAssertEqual(harness.model.currentPause, .byInterruption)
+        let sentence = "A call or another app interrupted the recording."
+        XCTAssertEqual(
+            harness.announcements.sentences.filter { $0.hasPrefix(sentence) }.count, 1,
+            "a reset was said while TextMouth was not the active app: \(harness.announcements.sentences)"
+        )
+        harness.activity.isActive = true
+        harness.model.returnedToApp()
+        harness.model.returnedToApp()
+        XCTAssertEqual(
+            harness.announcements.sentences.filter { $0.hasPrefix(sentence) }.count, 2,
+            "the reset was not said once on the return: \(harness.announcements.sentences)"
+        )
+    }
+
     /// The listener resumes the take when they choose, and the status is
     /// the recording's again; a later pause of their own says only "Paused.".
     func testTheListenerResumesATakeACallPaused() async throws {
