@@ -175,6 +175,8 @@ class GateRulesTests(RunnerTestCase):
                    f"{runner.ROOT}/TextMouth/Foo.swift:12:9: warning: variable 'x' was never mutated\n"
                    "<unknown>:0: warning: argument unused\n"
                    "ld: warning: the linker's warning is not a Swift warning\n"
+                   "<unknown>:0: warning: -[TextMouthProductionTests.A testB] : Thread running at User-initiated "
+                   "quality-of-service class waiting on a lower QoS thread running at Utility quality-of-service class.\n"
                    "Test Case '-[A b]' passed (0.1 seconds).\n") + LOG_PASSED
 
     def test_strict_baselines_reach_the_test_host_through_the_environment_xcodebuild_hands_on(self):
@@ -235,6 +237,7 @@ class GateRulesTests(RunnerTestCase):
         self.assertEqual(seen["env"]["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"], "1")
 
     def test_swift_warnings_are_listed_once_with_the_checkouts_root_left_off_and_other_tools_warnings_are_not_swifts(self):
+        # A test's runtime issue, which XCTest prints as an <unknown> warning naming the test, is not one either.
         self.assertEqual(runner.swift_warnings(self.WARNING_LOG), [
             "TextMouth/Foo.swift:12:9: warning: variable 'x' was never mutated",
             "<unknown>:0: warning: argument unused"])
