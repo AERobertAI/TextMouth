@@ -6,10 +6,11 @@ Usage: python3 -I Scripts/test/reader-speed/run.py COMMAND [--work DIR]
   sweep    time the article finder on every layout at three small sizes
            (about 0.1, 0.2 and 0.4 million characters): a light run, a few
            seconds once the probe is built.
-  big      the same at about 1, 2 and 4 million characters, the sizes the
-           limits in TextMouth/Parsers/HTMLReaderMode.swift rest on. On
-           GitHub's runner only (ReaderModeBigPageTests runs it there); on a
-           working Mac, through the heavy-work lock.
+  big      the same at about 1, 2, 4 and 8 million characters, the sizes the
+           limits in TextMouth/Parsers/HTMLReaderMode.swift rest on (8 for
+           the search the listener asks for). On GitHub's runner only
+           (ReaderModeBigPageTests runs it there); on a working Mac, through
+           the heavy-work lock.
   record   find the article of every TestData/reader-mode/NAME.page again
            and write it beside the page as NAME.article (see that folder's
            README.md before recording).
@@ -23,9 +24,10 @@ compiled as the app's Release build compiles them: one module, -Osize, on
 one thread (about 25 seconds and 1 GB). Each page is measured in a process
 of its own, so its peak memory is that page's alone.
 
-Each line of a sweep: the layout and its units, the page's characters and
-elements, the parse and the extraction in milliseconds, the finder's work
-counts (ReaderWork), a hash of the article found, and the peak memory in MB.
+Each line of a sweep: the layout and its units, the page's characters (of its
+HTML, not the text the limits count, which is fewer) and elements, the parse
+and the extraction in milliseconds, the finder's work counts (ReaderWork), a
+hash of the article found, and the peak memory in MB.
 
 Exit status: 0, or 2 when the probe cannot be built or run.
 """
@@ -51,7 +53,7 @@ UNITS_PER_100K = {
     "table": 211, "real": 158,
 }
 # The sizes of each sweep, in units of 100,000 characters.
-SIZES = {"sweep": [1, 2, 4], "big": [10, 20, 40]}
+SIZES = {"sweep": [1, 2, 4], "big": [10, 20, 40, 80]}
 # The longest one page may take before the sweep gives up on it, in seconds.
 PAGE_TIMEOUT = 300
 

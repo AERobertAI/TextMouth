@@ -346,17 +346,20 @@ final class ReaderModeBigPageTests: XCTestCase {
         let seconds = Date().timeIntervalSince(started)
         let grown = ReaderModeTestKit.footprint() - before
 
-        print("READERSPEED test build: \(characters) characters, \(predicted), \(seconds) s, \(grown / 1_048_576) MB grown")
+        print("READERSPEED test build: \(characters) characters, \(predicted), \(seconds) s, \(grown / 1_048_576) MB grown over the test host's own \(before / 1_048_576) MB")
         XCTAssertTrue(article.contentHTML.contains("Paragraph 9000: the harbour ferry"))
         XCTAssertFalse(article.contentHTML.contains("Subscribe now"))
         XCTAssertLessThan(seconds, 300, "a page within the limits took \(seconds) seconds in the test build")
     }
 
     /// The probe, built as the app's Release build is, measures every layout
-    /// at about 1, 2 and 4 million characters (`run.py big`). Each page
-    /// within reader mode's limits is held to a wide margin over what the
-    /// limits promise; the lines are the record. When the runner cannot
-    /// build or run the probe, the test is skipped with its reason, not failed.
+    /// at about 1, 2, 4 and 8 million characters of HTML (`run.py big`).
+    /// Each page within reader mode's limits is held to a wide margin over
+    /// what the limits promise, and within the limits of a search the
+    /// listener asked for to a wider one; the lines are the record. The
+    /// characters counted are the HTML's, more than the text the limits
+    /// count, so a page is held to them early. When the runner cannot build
+    /// or run the probe, the test is skipped with its reason, not failed.
     func testBigPagesInAReleaseBuild() throws {
         try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
 
@@ -373,19 +376,28 @@ final class ReaderModeBigPageTests: XCTestCase {
             line.split(separator: " ").first { $0.hasPrefix(name + "=") }.flatMap { Double($0.dropFirst(name.count + 1)) }
         }
         let lines = result.output.split(separator: "\n").filter { $0.hasPrefix("READERSPEED ") }
-        XCTAssertEqual(lines.count, 54, "eighteen layouts at three sizes")
+        XCTAssertEqual(lines.count, 72, "eighteen layouts at four sizes")
+        /// Whether a page of `characters` and `elements` is within the limits of a search of pages of up to `longest` characters.
+        func within(_ longest: Int, _ characters: Double, _ elements: Double) -> Bool {
+            characters <= Double(longest) && elements <= Double(HTMLReaderMode.mostElements * longest / HTMLReaderMode.longestPageCharacters)
+        }
         for line in lines {
             guard let characters = number("characters", in: line), let elements = number("elements", in: line),
                   let milliseconds = number("extract_ms", in: line), let megabytes = number("peak_mb", in: line) else {
                 XCTFail("no measurement: \(line)")
                 continue
             }
-            // The margins are wide: the limits promise a few seconds and a few hundred MB on the pages they let through.
-            // Pages past the limits (the size of 4 million, and the deep layouts) are recorded, and held only to the timeout.
-            guard characters <= Double(HTMLReaderMode.longestPageCharacters), elements <= Double(HTMLReaderMode.mostElements),
-                  !line.contains(" nested/"), !line.contains(" deepcjk/") else { continue }
-            XCTAssertLessThan(milliseconds, 20_000, String(line))
-            XCTAssertLessThan(megabytes, 1_000, String(line))
+            // The margins are wide: the limits promise a few seconds and a few hundred MB on the pages they let through,
+            // and a search the listener asked for some ten seconds and under 400 MB. Pages past the limits (the deep
+            // layouts, and the largest sizes) are recorded, and held only to the timeout.
+            guard !line.contains(" nested/"), !line.contains(" deepcjk/") else { continue }
+            if within(HTMLReaderMode.longestPageCharacters, characters, elements) {
+                XCTAssertLessThan(milliseconds, 20_000, String(line))
+                XCTAssertLessThan(megabytes, 1_000, String(line))
+            } else if within(HTMLReaderMode.longestChosenPageCharacters, characters, elements) {
+                XCTAssertLessThan(milliseconds, 60_000, String(line))
+                XCTAssertLessThan(megabytes, 1_500, String(line))
+            }
         }
     }
 }
