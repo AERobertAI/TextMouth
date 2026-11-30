@@ -66,11 +66,13 @@ final class RARLegacyDecoderTests: XCTestCase {
     /// A RAR 2.9 member: `programs` filter records, each defining a new
     /// program of `codeSize` zero bytes for the machine (its checksum byte
     /// is 0, the XOR of the rest), over no bytes; then the literal "A".
+    /// With `forgettingEach`, each record names program 0, which forgets
+    /// every program before it defines its own.
     ///
     /// Its main table codes 65 as "0" and 257 (a filter) as "1", by a
     /// length table in which 19 (a long run of zeros) is "0", 1 is "10",
     /// and 18 (a short run) is "11".
-    private func rar29Member(programs: Int, codeSize: Int) -> [UInt8] {
+    private func rar29Member(programs: Int, codeSize: Int, forgettingEach: Bool = false) -> [UInt8] {
         var bits = RARBitWriter()
         bits.write(pattern: "0 0")
         for symbol in 0..<20 {
@@ -88,7 +90,7 @@ final class RARLegacyDecoderTests: XCTestCase {
             // code, its numbers in the 16-bit form.
             var data = RARBitWriter()
             data.write(pattern: "10")
-            data.write(number, bits: 16)
+            data.write(forgettingEach ? 0 : number, bits: 16)
             data.write(pattern: "00 0000 10")
             data.write(codeSize, bits: 16)
             for _ in 0..<codeSize { data.write(0, bits: 8) }
@@ -140,5 +142,18 @@ final class RARLegacyDecoderTests: XCTestCase {
         XCTAssertThrowsError(
             try unpack(rar29Member(programs: 5, codeSize: 65_000), with: RAR29Decoder(), version: .v29, size: 1)
         ) { XCTAssertEqual($0 as? RARError, .tooLarge(.filters)) }
+    }
+
+    func testProgramsAStreamForgetsStillCountWhileItsFiltersMayHoldThem() throws {
+        // Each record forgets the programs before it and defines its own,
+        // and each one's filter waits in the window with its program. When
+        // forgetting gave the code back, 8,192 of the longest could wait at
+        // once: gigabytes of parsed commands.
+        let four = rar29Member(programs: 4, codeSize: 65_000, forgettingEach: true)
+        XCTAssertEqual(try unpack(four, with: RAR29Decoder(), version: .v29, size: 1), Array("A".utf8))
+        let five = rar29Member(programs: 5, codeSize: 65_000, forgettingEach: true)
+        XCTAssertThrowsError(try unpack(five, with: RAR29Decoder(), version: .v29, size: 1)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
+        }
     }
 }

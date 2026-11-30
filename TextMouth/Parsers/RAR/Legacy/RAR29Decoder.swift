@@ -359,8 +359,19 @@ final class RAR29Decoder: RARDecoder {
     private var filters: [RAR3Filter] = []
     private var filterNumber = 0
     private var filterLengths: [Int] = []
-    /// The bytes of code the programs in `filters` hold together.
+    /// The bytes of code the programs in `filters` hold together, and with
+    /// them the machine's programs forgotten since the run began
+    /// (`machineProgramCode`).
     private var heldProgramCode = 0
+    /// The bytes of code of every program for the machine defined since the
+    /// run began. A filter waiting in the window's queue keeps its program,
+    /// parsed, after the stream has forgotten it, so forgetting gives none
+    /// of this back: without it a stream that forgets its programs before
+    /// each new one could keep 8,192 of the longest waiting, gigabytes of
+    /// parsed commands. RAR's standard programs hold no commands and are
+    /// not counted here, so a stream RAR wrote may forget and define them
+    /// for as long as it likes.
+    private var machineProgramCode = 0
     /// The machine commands the current member's programs may still run.
     private let budget = RARVMBudget()
 
@@ -399,6 +410,9 @@ final class RAR29Decoder: RARDecoder {
         memberEnded = false
         budget.refill(forUnpackedSize: unpackedSize)
         if reset {
+            // The window drops its queue with the run, and the queue's
+            // filters their programs.
+            machineProgramCode = 0
             forgetFilters()
             lz.reset()
             ppm.reset()
@@ -444,12 +458,14 @@ final class RAR29Decoder: RARDecoder {
         isInBlock = true
     }
 
-    /// Drops every program, as a stream may ask.
+    /// Drops every program, as a stream may ask. The machine's programs
+    /// still count: a waiting filter may hold each of them yet
+    /// (`machineProgramCode`).
     private func forgetFilters() {
         filters = []
         filterNumber = 0
         filterLengths = []
-        heldProgramCode = 0
+        heldProgramCode = machineProgramCode
     }
 
     /// Parses a filter's data and queues the filter over the output to
@@ -501,6 +517,7 @@ final class RAR29Decoder: RARDecoder {
                 heldProgramCode += code.count
                 guard heldProgramCode <= Self.maxHeldProgramCode else { throw RARError.tooLarge(.filters) }
                 let filter = try RAR3Filter(code: code, recognizingStandard: recognizesStandardFilters)
+                if filter.standard == nil { machineProgramCode += code.count }
                 filters.append(filter)
                 definedFilters.append(filter.standard)
                 filterLengths.append(length)
