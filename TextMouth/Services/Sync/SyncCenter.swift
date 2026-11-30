@@ -40,9 +40,10 @@ struct SyncCenterEnvironment {
     /// after the center was built is used.
     static let renewalThroughFactory: @Sendable (Data) -> Data? = { SyncFolderAccessFactory.renewedBookmark($0) }
 
-    /// Where a folder lives, as sync judges it on this device (R6): from its path, and iCloud Drive's resource keys where
-    /// the path doesn't tell (`UbiquitousItemStatusProvider`). The center's checks and the Sync section's refusals
-    /// (`SyncSettingsModel`) both judge with it, on the Mac and the iPhone, so the two never differ.
+    /// Where a folder lives, as sync judges it on this device (R6): from its path, and where the path doesn't tell, from the
+    /// file system's word on it (`UbiquitousItemStatusProvider`: iCloud Drive's resource keys, and a Mac's volumes). The
+    /// center's checks and the Sync section's refusals (`SyncSettingsModel`) both judge with it, on the Mac and the
+    /// iPhone, so the two never differ.
     ///
     /// Never `CloudServices.itemStatus`: only the Mac's launch installs the real one there, and the placeholder an iPhone
     /// keeps calls every folder local, so the iPhone's Sync section refused every folder chosen in Files, iCloud Drive's
