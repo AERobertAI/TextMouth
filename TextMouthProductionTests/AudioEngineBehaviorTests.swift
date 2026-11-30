@@ -1231,7 +1231,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
         held.suspend()
         let reported = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         var engine: AudioEngineService? = AudioEngineService(renderQueue: held)
-        weak var released = engine
+        weak let released = engine
         engine?.render(SpeechRenderRequest(text: "Tide tables for the outer harbour.", voice: nil)) { installed in
             reported.withLock { $0 = installed }
         }
