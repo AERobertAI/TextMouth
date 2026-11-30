@@ -347,7 +347,12 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         return try decoder.decode(Book.self, from: JSONSerialization.data(withJSONObject: row))
     }
 
-    /// A book added from the web, as its row holds it.
+    /// The ID of the book `webBook()` makes, the same at each call.
+    private static let webBookID = UUID()
+
+    /// A book added from the web, as its row holds it: the same book at
+    /// each call, its ID fixed and its dates on whole seconds, as a row
+    /// keeps them, so its row reads back equal.
     private func webBook() -> Book {
         var source = WebSource(address: WebTestPages.address)
         source.etag = "W/\"v7\""
@@ -356,8 +361,9 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         source.lastChecked = Date(timeIntervalSince1970: 1_796_000_000)
         source.lastProblem = "The server says nothing is at that address (error 404)."
         return Book(
-            title: "Gazette", format: .html, filePath: "/Users/reader/Gazette.html", md5Hash: "web-fixture",
-            tmbDirectoryName: "Gazette.tmb", htmlReading: .article, webSource: source
+            id: Self.webBookID, title: "Gazette", format: .html, filePath: "/Users/reader/Gazette.html", md5Hash: "web-fixture",
+            dateAdded: Date(timeIntervalSince1970: 1_795_000_000), tmbDirectoryName: "Gazette.tmb", htmlReading: .article,
+            webSource: source
         )
     }
 
