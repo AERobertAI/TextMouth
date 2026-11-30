@@ -618,6 +618,9 @@ enum DuplicateReplacement {
         var keptText: URL?
         do {
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
+            // The sync's pointer goes with the book (B37), so the new copy is uploaded as its next version;
+            // an undo removes it with the rest that was carried in. No pointer is read while sync is off (R1).
+            if SyncActivity.isOn { StoreFetch.carryPointer(from: existing.tmbDirectory, to: publishedAt) }
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
                 try FileManager.default.moveItem(at: publishedAt, to: destination)

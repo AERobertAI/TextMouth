@@ -164,6 +164,14 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// Where `book`'s package is on this device; the library's own place for it by default.
+    func syncPackage(of book: Book) -> BookPackage
+    /// Whether the book `id` is in use now (open in a reader, being edited, exported, transcribed, or
+    /// fetched): the sync then neither uploads a change to its files nor takes another device's (B37).
+    func isBookBusyForSync(_ id: UUID) -> Bool
+    /// Called after a book this device holds was brought to another device's version (B37), with the
+    /// content that won and what the update did, for the host to set what the row says of the file.
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
 }
 
 extension SyncLibraryHost {
@@ -175,5 +183,14 @@ extension SyncLibraryHost {
 
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}
+
+    /// A host that keeps its packages where the library does.
+    func syncPackage(of book: Book) -> BookPackage { BookPackage(book) }
+
+    /// A host that opens no book has none in use.
+    func isBookBusyForSync(_ id: UUID) -> Bool { false }
+
+    /// A host that keeps nothing of a book's file in its rows has nothing to do.
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
 }
 

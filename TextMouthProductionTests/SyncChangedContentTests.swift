@@ -1,0 +1,548 @@
+import XCTest
+@testable import TextMouth
+
+/// A library host whose packages are in a folder of the test's own: it makes a
+/// placeholder for each book another device added, as `LibraryViewModel` does,
+/// and notes what the sync tells it of a book's changed files.
+@MainActor private final class PackageHost: SyncLibraryHost {
+    var library = Library()
+    var maySyncNow = true
+    /// Where this device's packages are.
+    let libraryDirectory: URL
+    /// The center, for the store a placeholder's pointer names.
+    weak var center: SyncCenter?
+    /// The books in use now.
+    var busy: Set<UUID> = []
+    /// When set, how many more times the sync finds every book free before each is in use: a book a person
+    /// opens while the sync is at work. Nil leaves `busy` to answer.
+    var freeForLooks: Int?
+    /// Each update the sync reported, in order.
+    var updates: [StoreUpdateOutcome] = []
+
+    init(libraryDirectory: URL) {
+        self.libraryDirectory = libraryDirectory
+    }
+
+    func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
+        var merged = application.library
+        for new in application.booksToAdd where !merged.books.contains(where: { $0.id == new.book.id }) {
+            guard let storeID = center?.storeID,
+                  let book = try? SyncPlaceholder.makePackage(for: new, storeID: storeID, libraryDirectory: libraryDirectory) else { continue }
+            merged.books.append(book)
+        }
+        library = merged
+        return application.appliedKeys
+    }
+
+    func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {}
+
+    func syncPackage(of book: Book) -> BookPackage {
+        BookPackage(
+            bookID: book.id, url: SyncPlaceholder.packageDirectory(of: book, in: libraryDirectory),
+            isPackage: true, isAudio: book.format.isAudio
+        )
+    }
+
+    func isBookBusyForSync(_ id: UUID) -> Bool {
+        guard let left = freeForLooks else { return busy.contains(id) }
+        guard left > 0 else { return true }
+        freeForLooks = left - 1
+        return false
+    }
+
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
+        updates.append(outcome)
+    }
+}
+
+/// A book's changed files reach the other devices (B37). Two `SyncCenter`s, each
+/// with a library of its own, sync through one folder; all of it is in the test's
+/// sandbox, and the folder's place in iCloud Drive is a test's answer. Before B37
+/// a book was uploaded once and never again, and a device that held it never
+/// looked at its content: the first test here failed.
+///
+/// The pure halves are here too: what the merge lists for a held book
+/// (`SyncMerge.apply`), and which version the engine says a device holds.
+@MainActor
+final class SyncChangedContentTests: XCTestCase {
+    private typealias Fixtures = SyncTestFixtures
+
+    // MARK: - Two devices
+
+    /// One device: its center, its host, where its packages are, and the preferences that hold its
+    /// folder's bookmark, its store, and its install's ID.
+    private struct Device {
+        var center: SyncCenter
+        var host: PackageHost
+        var dataDirectory: URL
+        var preferences: UserDefaults
+    }
+
+    /// The names of the files a package of these tests holds.
+    private enum Name {
+        static let book = "book.txt"
+        static let record = "bookInfo.json"
+        static let text = "content.md"
+        static let descriptions = "descriptions.json"
+        static let transcript = "transcript.json"
+    }
+
+    /// Two devices that hold one book whole, synced and at rest.
+    private struct World {
+        var mac: Device
+        var phone: Device
+        /// The sync folder.
+        var folder: URL
+        var bookID: UUID
+        /// The book's package on each device.
+        var macPackage: URL
+        var phonePackage: URL
+    }
+
+    /// A device named `name` in `sandbox`, whose sync folder is in iCloud Drive by the test's answer.
+    ///
+    /// A device started again on a library that is already there (TextMouth launched again, a newer
+    /// TextMouth installed, a library restored from a backup) is given that library's data directory, its
+    /// rows, and the preferences it starts with; its center installs with the rows already in place, as
+    /// `LibraryViewModel` installs it once it has the library.
+    private func makeDevice(
+        _ name: String, in sandbox: URL, drive: URL,
+        preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library()
+    ) throws -> Device {
+        let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
+        let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
+        let preferences = preferences ?? makeSandboxedPreferences("sync-content-\(name)")
+        let drivePath = drive.standardizedFileURL.path
+        let environment = SyncCenterEnvironment(
+            preferences: preferences,
+            deviceName: name, platform: "macos", appVersion: "0.6.2", isPhone: false,
+            makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
+            locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
+            makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
+            // A path nothing costs on, told at once: an update's fetch may start.
+            reachability: NetworkReachability(isOnline: { true }, observe: { $0(NetworkPathReport(isSatisfied: true)) }),
+            now: { Date(timeIntervalSince1970: 1_700_000_000) },
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
+            announce: { _ in },
+            freeSpace: { _ in 100_000_000_000 },
+            pauseWhileJoining: { _ in }
+        )
+        let center = SyncCenter(environment: environment)
+        let host = PackageHost(libraryDirectory: libraryDirectory)
+        host.library = library
+        host.center = center
+        center.install(host: host, dataDirectory: dataDirectory)
+        return Device(center: center, host: host, dataDirectory: dataDirectory, preferences: preferences)
+    }
+
+    /// One sync of `device`, with its backup, and the run after it that sends what the backup recorded.
+    private func sync(_ device: Device) async {
+        for _ in 0..<2 {
+            device.center.moment(.active)
+            await device.center.waitUntilIdle()
+            await device.center.waitUntilBackupEnds()
+        }
+    }
+
+    /// Writes `text` as the file `name` of `package`.
+    private func write(_ text: String, as name: String, in package: URL) throws {
+        try Data(text.utf8).write(to: package.appendingPathComponent(name))
+    }
+
+    /// The text of the file `name` of `package`, or nil when it is not there.
+    private func text(of name: String, in package: URL) -> String? {
+        try? String(contentsOf: package.appendingPathComponent(name), encoding: .utf8)
+    }
+
+    /// The manifests the sync folder holds of the book: one for each version uploaded.
+    private func manifests(_ world: World) -> [String] {
+        let folder = world.folder.appendingPathComponent("Books", isDirectory: true)
+            .appendingPathComponent(world.bookID.uuidString.lowercased(), isDirectory: true)
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".manifest.json") }
+    }
+
+    /// The Mac imports a book and sets sync up; the iPhone joins, gets the book as a placeholder, and
+    /// fetches it. Both then hold it whole, and nothing waits.
+    private func makeWorld() async throws -> World {
+        let sandbox = try makeSandboxDirectory("sync-content")
+        let drive = sandbox.appendingPathComponent("iCloud Drive", isDirectory: true)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        let mac = try makeDevice("Mac", in: sandbox, drive: drive)
+        let phone = try makeDevice("iPhone", in: sandbox, drive: drive)
+
+        // The Mac's book: its file, its record, its text, and its picture descriptions.
+        let bookID = UUID()
+        let macPackage = mac.host.libraryDirectory.appendingPathComponent("A Book.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: macPackage, withIntermediateDirectories: true)
+        try write("The book, as it was first imported.", as: Name.book, in: macPackage)
+        try write("{\"title\":\"A Book\"}", as: Name.record, in: macPackage)
+        try write("The Mac's reading of the book.", as: Name.text, in: macPackage)
+        try write("{\"pictures\":1}", as: Name.descriptions, in: macPackage)
+        mac.host.library.books = [Book(
+            id: bookID, title: "A Book", author: "Test Fixture", format: .txt,
+            filePath: macPackage.appendingPathComponent(Name.book).path, md5Hash: "sync-content-\(bookID.uuidString)",
+            folderPath: "", dateAdded: Date(timeIntervalSince1970: 1_600_000_000), tmbDirectoryName: "A Book.tmb"
+        )]
+
+        try await mac.center.setUp(in: drive)
+        await mac.center.waitUntilIdle()
+        await mac.center.waitUntilBackupEnds()
+        await sync(mac)
+        let folder = drive.appendingPathComponent("TextMouth Sync", isDirectory: true)
+        try await phone.center.join(folder)
+        await phone.center.waitUntilIdle()
+        await sync(phone)
+
+        // The iPhone has the book as a placeholder, and fetches it.
+        let row = try XCTUnwrap(phone.host.library.books.first { $0.id == bookID }, "the book reached the iPhone")
+        let phonePackage = phone.host.syncPackage(of: row).url
+        XCTAssertTrue(StoreFetch.isMissingFiles(phonePackage))
+        let storeID = try XCTUnwrap(phone.center.storeID)
+        let bookmark = try XCTUnwrap(DataDirectoryPreferences.makeBookmark(of: folder))
+        let fetch = StoreFetch(
+            folder: SyncFolder(root: folder, access: PlainSyncFolderAccess(bookmark: bookmark)), storeID: storeID,
+            staging: sandbox.appendingPathComponent("FetchStaging", isDirectory: true)
+        )
+        try await fetch.fetch(package: phonePackage)
+        XCTAssertEqual(text(of: Name.descriptions, in: phonePackage), "{\"pictures\":1}")
+        // The iPhone reads its own text from the book, as each device does.
+        try write("The iPhone's own, longer reading of the same book.", as: Name.text, in: phonePackage)
+        await sync(phone)
+        await sync(mac)
+        let world = World(mac: mac, phone: phone, folder: folder, bookID: bookID, macPackage: macPackage, phonePackage: phonePackage)
+        XCTAssertEqual(manifests(world).count, 1, "one version so far")
+        XCTAssertTrue(phone.host.updates.isEmpty)
+        return world
+    }
+
+    /// B37 itself: picture descriptions written on the Mac after the book's first upload reach the iPhone,
+    /// which keeps its own text; and then nothing more is uploaded or fetched, however often both sync.
+    func testChangedDescriptionsReachTheOtherDevice() async throws {
+        let world = try await makeWorld()
+        try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 2, "the Mac uploaded the book's next version")
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}")
+        XCTAssertEqual(text(of: Name.text, in: world.phonePackage), "The iPhone's own, longer reading of the same book.")
+        XCTAssertEqual(world.phone.host.updates.map(\.changedPaths), [[Name.descriptions]])
+        XCTAssertEqual(world.phone.host.updates.first?.changedContent, false, "the book's own file did not change")
+
+        // Never a loop: both devices sync again and again, and nothing is uploaded or fetched.
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        XCTAssertEqual(manifests(world).count, 2)
+        XCTAssertEqual(world.phone.host.updates.count, 1)
+        XCTAssertTrue(world.mac.host.updates.isEmpty)
+    }
+
+    /// The book's own file, replaced on the Mac (a reload, an edit of its audio), reaches the iPhone, and
+    /// the host is told, so the row follows and the text is read again.
+    func testAChangedBookFileReachesTheOtherDevice() async throws {
+        let world = try await makeWorld()
+        try write("The book, reloaded from its address with a new chapter.", as: Name.book, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, reloaded from its address with a new chapter.")
+        XCTAssertEqual(world.phone.host.updates.map(\.changedContent), [true])
+        XCTAssertEqual(world.phone.host.updates.first?.contentPath, Name.book)
+        XCTAssertEqual(text(of: Name.text, in: world.phonePackage), "The iPhone's own, longer reading of the same book.", "the old text stays, to move the places from")
+    }
+
+    /// Redo Text Extraction, a re-read in another encoding, and a saved place change only the text and the
+    /// record, which each device keeps for itself: nothing is uploaded, and nothing is fetched or read again.
+    func testATextCacheOrRecordChangeUploadsNothing() async throws {
+        let world = try await makeWorld()
+        try write("The Mac's reading of the book, extracted again by a newer reader.", as: Name.text, in: world.macPackage)
+        try write("{\"title\":\"A Book\",\"place\":4321}", as: Name.record, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(manifests(world).count, 1, "no new version of the book")
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+        XCTAssertEqual(text(of: Name.text, in: world.phonePackage), "The iPhone's own, longer reading of the same book.")
+    }
+
+    /// A book open on the iPhone keeps its files while it is open, as Replace Existing leaves a book in
+    /// use alone; the change lands at the first sync after it is closed, with nothing new to read.
+    func testAChangeWaitsWhileTheBookIsInUse() async throws {
+        let world = try await makeWorld()
+        world.phone.host.busy = [world.bookID]
+        try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}", "untouched while the book is open")
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+        world.phone.host.busy = []
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}")
+    }
+
+    /// The book is free when the iPhone's update looks, and open by the time its new files are here: nothing
+    /// moves in under the reader, and the change lands at the first sync after the book is closed.
+    func testAChangeWaitsWhenTheBookIsOpenedWhileItsFilesArrive() async throws {
+        let world = try await makeWorld()
+        let held = StoreFetch.pointer(in: world.phonePackage)?.manifest
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        // One look finds the book free: the one before the fetch.
+        world.phone.host.freeForLooks = 1
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}", "the book was opened while its files arrived")
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+        XCTAssertEqual(StoreFetch.pointer(in: world.phonePackage)?.manifest, held, "the package still names the version it holds")
+        world.phone.host.freeForLooks = nil
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described)
+        XCTAssertEqual(world.phone.host.updates.count, 1)
+    }
+
+    /// A book in use on the device that changed it is not uploaded until it is free: a file half written
+    /// is never a version of the book.
+    func testAChangedBookInUseIsUploadedOnceItIsFree() async throws {
+        let world = try await makeWorld()
+        world.mac.host.busy = [world.bookID]
+        try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 1)
+        world.mac.host.busy = []
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 2)
+    }
+
+    /// Both devices changed the book before either synced: each change stands on both, the store holds
+    /// every version, and the devices come to rest.
+    func testBothDevicesChangedTheBook() async throws {
+        let world = try await makeWorld()
+        try write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: world.macPackage)
+        try write("{\"segments\":[\"written on the iPhone\"]}", as: Name.transcript, in: world.phonePackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        await sync(world.mac)
+        for package in [world.macPackage, world.phonePackage] {
+            XCTAssertEqual(text(of: Name.descriptions, in: package), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}")
+            XCTAssertEqual(text(of: Name.transcript, in: package), "{\"segments\":[\"written on the iPhone\"]}")
+        }
+        XCTAssertEqual(manifests(world).count, 3, "the first copy, the Mac's version, and the two together")
+        for _ in 0..<2 {
+            await sync(world.phone)
+            await sync(world.mac)
+        }
+        XCTAssertEqual(manifests(world).count, 3, "at rest")
+        XCTAssertEqual(world.mac.host.updates.count, 1)
+        XCTAssertEqual(world.phone.host.updates.count, 1)
+    }
+
+    /// The iPhone ran an older TextMouth when the Mac changed the book. It merged the Mac's record, and its record
+    /// took the new version into its baseline (its projection was made from the registers' winner), without the
+    /// files. A newer TextMouth then starts on that library: the package holds an older version than the one the
+    /// iPhone is known to hold. It takes the Mac's version, and sends nothing back; before, it recorded its old
+    /// version over the Mac's, and the Mac lost its descriptions.
+    func testAnUpgradedDeviceTakesTheVersionItsOlderTextMouthOnlyRecorded() async throws {
+        let world = try await makeWorld()
+        let sandbox = world.phone.dataDirectory.deletingLastPathComponent()
+        let drive = world.folder.deletingLastPathComponent()
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+
+        // The older TextMouth reads the Mac's record and leaves the book's files as they are.
+        world.phone.host.busy = [world.bookID]
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}")
+        // Its record takes the winning content into the baseline, as its own.
+        let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.phone.preferences))
+        let files = SyncLocalFiles(
+            syncFolder: world.phone.dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID
+        )
+        let winner = try XCTUnwrap(files.loadRegisters().entries[.book(world.bookID, .content)])
+        var baseline = files.loadBaseline()
+        baseline.absorb([winner])
+        try files.saveBaseline(baseline)
+
+        // The newer TextMouth starts on that library.
+        let upgraded = try makeDevice(
+            "iPhone", in: sandbox, drive: drive, preferences: world.phone.preferences,
+            dataDirectory: world.phone.dataDirectory, library: world.phone.host.library
+        )
+        await sync(upgraded)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described, "the iPhone takes the version it was known to hold")
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the iPhone's old descriptions never went up")
+        XCTAssertEqual(manifests(world).count, 2, "no version of the book was made on the iPhone")
+    }
+
+    /// The iPhone's library is restored from a backup made before the Mac changed the book, onto another install:
+    /// it takes a new identity, which knows no version of any book, and its files are the versions their pointers
+    /// name. It takes the Mac's newer descriptions, and sends none of its old files back: the Mac keeps its change.
+    func testARestoredLibraryTakesTheNewerVersion() async throws {
+        let world = try await makeWorld()
+        let sandbox = world.phone.dataDirectory.deletingLastPathComponent()
+        let drive = world.folder.deletingLastPathComponent()
+        // The backup: the iPhone's library and its sync files as they are now.
+        let restored = sandbox.appendingPathComponent("iPhone restored", isDirectory: true)
+        try FileManager.default.copyItem(at: world.phone.dataDirectory, to: restored)
+
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 2)
+
+        // Put back on another install: the same folder and store, and an install's ID of its own.
+        let preferences = makeSandboxedPreferences("sync-content-restored")
+        SyncPreferences.bookmark.write(SyncPreferences.bookmark.read(from: world.phone.preferences), to: preferences)
+        SyncPreferences.storeID.write(SyncPreferences.storeID.read(from: world.phone.preferences), to: preferences)
+        let device = try makeDevice(
+            "iPhone restored", in: sandbox, drive: drive, preferences: preferences, dataDirectory: restored,
+            library: world.phone.host.library
+        )
+        await sync(device)
+        let row = try XCTUnwrap(device.host.library.books.first { $0.id == world.bookID })
+        let package = device.host.syncPackage(of: row).url
+        XCTAssertEqual(text(of: Name.descriptions, in: package), described, "the restored library takes the Mac's change")
+        XCTAssertEqual(device.host.updates.map(\.keptLocalChanges), [false], "an old file is no change of the restored library's")
+
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the restored library's old descriptions never went up")
+        XCTAssertEqual(manifests(world).count, 2, "no version of the book was made from the backup")
+    }
+
+    // MARK: - What the merge lists
+
+    /// The winning content of a book this device holds, naming another manifest, is listed as an update
+    /// and not applied; the same manifest is none, even stamped again, as an older TextMouth stamps it.
+    func testAnotherDevicesVersionOfAHeldBookIsListed() throws {
+        let book = Fixtures.book()
+        let library = Fixtures.library(books: [book])
+        let held = [book.id: Fixtures.content(of: book, manifest: "m1")]
+        let key = SyncKey.book(book.id, .content)
+        let newer = Fixtures.entry(key, SyncValueCoding.json(Fixtures.content(of: book, manifest: "m2")), wall: 9, device: "b")
+        let changed = SyncMerge.apply(Fixtures.registers([newer]), to: library, voices: nil, held: held)
+        XCTAssertEqual(changed.contentUpdates, [SyncContentUpdate(bookID: book.id, content: Fixtures.content(of: book, manifest: "m2"))])
+        XCTAssertFalse(changed.appliedKeys.contains(key), "applied only once the files are here")
+
+        // An older TextMouth stamps the content it merged again, unchanged: no update.
+        let restamped = Fixtures.entry(key, SyncValueCoding.json(Fixtures.content(of: book, manifest: "m1")), wall: 20, device: "old")
+        XCTAssertTrue(SyncMerge.apply(Fixtures.registers([restamped]), to: library, voices: nil, held: held).contentUpdates.isEmpty)
+
+        // A device that knows no content of the book (a library restored from a backup) is asked too.
+        let unknown = SyncMerge.apply(Fixtures.registers([newer]), to: library, voices: nil)
+        XCTAssertEqual(unknown.contentUpdates.map(\.content.manifest), ["m2"])
+    }
+
+    /// A book this device lacks is still a new book, never an update; a book with no content entry is neither.
+    func testANewBookIsNotAnUpdate() {
+        let book = Fixtures.book()
+        let application = SyncMerge.apply(Fixtures.registers(Fixtures.presence(of: book, wall: 5)), to: Fixtures.library(), voices: nil)
+        XCTAssertEqual(application.booksToAdd.map(\.book.id), [book.id])
+        XCTAssertTrue(application.contentUpdates.isEmpty)
+        let plain = SyncMerge.apply(
+            Fixtures.registers([Fixtures.entry(.book(book.id, .title), .string("T"), wall: 5)]), to: Fixtures.library(books: [book]), voices: nil
+        )
+        XCTAssertTrue(plain.contentUpdates.isEmpty)
+    }
+
+    // MARK: - Which version a device holds
+
+    /// An engine with its files in `sandbox`, whose clock stands at `seconds`.
+    private func makeEngine(_ name: String, in sandbox: URL, at seconds: TimeInterval) throws -> SyncEngine {
+        try SyncEngine(
+            local: SyncLocalFiles(root: sandbox.appendingPathComponent(name, isDirectory: true)),
+            identity: SyncDeviceIdentity(name: name, platform: "test", appVersion: "0.6.2", installID: "install-\(name)"),
+            now: { Date(timeIntervalSince1970: seconds) }
+        )
+    }
+
+    /// Another device's content for a book this device holds is merged, and not stamped again as this
+    /// device's own: the device still holds its version until the apply says the files are here.
+    func testAnotherDevicesContentIsHeldBackUntilItsFilesAreHere() async throws {
+        let sandbox = try makeSandboxDirectory("sync-content-engine")
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let mine = try makeEngine("mine", in: sandbox, at: 1_700_000_000)
+        let theirs = try makeEngine("theirs", in: sandbox, at: 1_700_000_100)
+        let book = Fixtures.book()
+        let library = Fixtures.library(books: [book])
+        let key = SyncKey.book(book.id, .content)
+
+        try await mine.record(library: library)
+        try await mine.recordContent(Fixtures.content(of: book, manifest: "m1"), for: book.id)
+        try await theirs.recordContent(Fixtures.content(of: book, manifest: "m2"), for: book.id)
+        _ = try await theirs.exchange(in: folder)
+        let exchanged = try await mine.exchange(in: folder)
+        XCTAssertTrue(exchanged.changedKeys.contains(key))
+
+        // The record before an apply stamps nothing for the content, and the device still holds m1.
+        let recorded = try await mine.record(library: library)
+        XCTAssertEqual(recorded.recorded, 0)
+        let winning = await mine.contents()
+        var holding = await mine.heldContents()
+        XCTAssertEqual(winning[book.id]?.manifest, "m2")
+        XCTAssertEqual(holding[book.id]?.manifest, "m1")
+        let stamp = await mine.entry(for: key)?.stamp
+        let theirStamp = await theirs.entry(for: key)?.stamp
+        XCTAssertNotNil(stamp)
+        XCTAssertEqual(stamp, theirStamp, "still the other device's entry, not stamped again here")
+
+        // A version this device made from m1 meanwhile is not recorded over the other device's: it waits.
+        let early = try await mine.recordContent(Fixtures.content(of: book, manifest: "m3"), for: book.id, replacing: "m1")
+        XCTAssertFalse(early, "another device's version arrived since the backup looked")
+        let unchanged = await mine.contents()
+        XCTAssertEqual(unchanged[book.id]?.manifest, "m2")
+
+        // The apply lists the update until its key is reported applied.
+        let application = await mine.application(for: library, voices: nil)
+        XCTAssertEqual(application.contentUpdates.map(\.content.manifest), ["m2"])
+        try await mine.didApply(application, keys: application.appliedKeys)
+        let again = await mine.application(for: library, voices: nil)
+        XCTAssertEqual(again.contentUpdates.count, 1, "not landed yet: offered again")
+        try await mine.didApply(again, keys: [key])
+        holding = await mine.heldContents()
+        XCTAssertEqual(holding[book.id]?.manifest, "m2")
+        let settled = await mine.application(for: library, voices: nil)
+        XCTAssertTrue(settled.contentUpdates.isEmpty)
+        let quiet = try await mine.record(library: library)
+        XCTAssertEqual(quiet.recorded, 0)
+
+        // Holding the winning version, this device's next version of the book is recorded.
+        let later = try await mine.recordContent(Fixtures.content(of: book, manifest: "m3"), for: book.id, replacing: "m2")
+        XCTAssertTrue(later)
+        let winningNow = await mine.contents()
+        holding = await mine.heldContents()
+        XCTAssertEqual(winningNow[book.id]?.manifest, "m3")
+        XCTAssertEqual(holding[book.id]?.manifest, "m3")
+    }
+
+    /// A library restored from a backup, whose other devices' files have not downloaded yet, finds no content
+    /// for its books and copies each as a first copy: a version recorded before, which its packages' pointers
+    /// name. Recorded as old as it is, it loses to the version another device recorded, though its clock is
+    /// later and either is merged first; a book no other device recorded keeps it.
+    func testATrackedFirstCopyIsRecordedAsOldAsItIs() async throws {
+        let sandbox = try makeSandboxDirectory("sync-content-joining")
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let other = try makeEngine("other", in: sandbox, at: 1_700_000_000)
+        let restored = try makeEngine("restored", in: sandbox, at: 1_700_000_500)
+        let book = Fixtures.book()
+        try await other.recordContent(Fixtures.content(of: book, manifest: "newer"), for: book.id)
+        try await restored.recordContent(Fixtures.content(of: book, manifest: "older"), for: book.id, joining: true)
+        _ = try await other.exchange(in: folder)
+        _ = try await restored.exchange(in: folder)
+        _ = try await other.exchange(in: folder)
+        let restoredSees = await restored.contents()
+        let otherSees = await other.contents()
+        XCTAssertEqual(restoredSees[book.id]?.manifest, "newer", "the restored library takes the version recorded since its backup")
+        XCTAssertEqual(otherSees[book.id]?.manifest, "newer", "the other device keeps its version")
+
+        // A book no other device recorded keeps the restored library's copy.
+        let alone = Fixtures.book()
+        try await restored.recordContent(Fixtures.content(of: alone, manifest: "only"), for: alone.id, joining: true)
+        _ = try await restored.exchange(in: folder)
+        _ = try await other.exchange(in: folder)
+        let otherSeesAlone = await other.contents()
+        XCTAssertEqual(otherSeesAlone[alone.id]?.manifest, "only")
+    }
+}

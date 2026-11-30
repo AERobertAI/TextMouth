@@ -486,6 +486,33 @@ extension LibraryViewModel: SyncLibraryHost {
         updateBook(id: bookID) { $0.filePath = path }
     }
 
+    /// Called after a book this device holds was brought to another device's version (B37). When one of
+    /// the book's own files changed, the row takes what the other device's content says of it: its format,
+    /// its checksum (unless another book here has that checksum, since the library lists one book for each),
+    /// its counts where the content gives them, and the content file's place in the package. A text book's
+    /// text cache is marked outdated when its file or its picture descriptions changed
+    /// (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the book again with them
+    /// (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old text to the new one,
+    /// as any rebuild of a text does; a text holding the listener's edit is kept, as every automatic re-read
+    /// keeps it (B12). An update that took none of these (a transcript, which the audiobook writes its text
+    /// from by itself) changes nothing here, and neither does a book that is gone.
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
+        let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
+        guard outcome.changedContent || readsTextAgain, let book = bookByID(bookID) else { return }
+        let checksumIsFree = !library.books.contains { $0.id != bookID && $0.md5Hash == content.md5Hash }
+        let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
+        updateBook(id: bookID) { row in
+            if outcome.changedContent {
+                row.format = content.format
+                if checksumIsFree, !content.md5Hash.isEmpty { row.md5Hash = content.md5Hash }
+                if let words = content.totalWordCount { row.totalWordCount = words }
+                if let duration = content.audioDuration { row.audioDuration = duration }
+                if let path { row.filePath = path }
+            }
+            if readsTextAgain { row.cacheFormatVersion = nil }
+        }
+    }
+
     /// Records the books `ids`, placeholders, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
