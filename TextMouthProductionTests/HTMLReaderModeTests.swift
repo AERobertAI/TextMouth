@@ -1,0 +1,328 @@
+import XCTest
+@testable import TextMouth
+
+/// Pages written for the reader-mode and web tests (FR67): none is a real
+/// site's.
+enum WebTestPages {
+    /// The address the pages are said to come from (the string is an address, so the fallback is never used).
+    static let address = URL(string: "https://news.example/harbour/the-morning-ferry") ?? URL(fileURLWithPath: "/")
+
+    /// The article's paragraphs, each long enough for the extractor to count.
+    private static func paragraphs(_ count: Int, about subject: String) -> String {
+        (1...count).map {
+            "<p>Paragraph \($0): \(subject) leaves the north pier at seven each morning, and the passengers who miss it wave from "
+                + "the shore for a long while before they walk back up the hill to wait for the next one.</p>"
+        }.joined(separator: "\n")
+    }
+
+    /// A news page: navigation, a sidebar, an article of `count` paragraphs
+    /// about `subject`, comments, and a footer.
+    static func article(paragraphs count: Int = 6, about subject: String = "the harbour ferry", title: String = "The Morning Ferry") -> String {
+        """
+        <!DOCTYPE html><html><head><title>\(title) - Harbour Gazette</title><meta name="author" content="Odile Brandt"></head>
+        <body><header><nav><a href="/">Home</a> <a href="/about">About the Gazette</a> <a href="/subscribe">Subscribe now</a></nav></header>
+        <aside class="sidebar"><h3>Most read</h3><ul><li><a href="/1">Storm warning for the strait</a></li><li><a href="/2">Lighthouse repairs begin</a></li></ul></aside>
+        <main><article><h1>\(title)</h1><p class="byline">By Odile Brandt</p>
+        \(paragraphs(count, about: subject))
+        <h2>The crossing</h2><p>The crossing takes an hour in fair weather, and the captain likes neither haste nor loud talk on deck, so the passengers drink their tea quietly and watch the grey rocks of the island grow.</p>
+        </article></main>
+        <section class="comments"><h3>Comments</h3><p>First! Great piece.</p></section>
+        <footer><p>Copyright Harbour Gazette. Cookie settings. Privacy policy.</p></footer></body></html>
+        """
+    }
+
+    /// A page of links with no article in it.
+    static let links = "<html><head><title>Links</title></head><body><ul><li><a href='/a'>One</a></li><li><a href='/b'>Two</a></li></ul><p>Short.</p></body></html>"
+}
+
+/// Reader mode (FR67): the article found in a page, the whole page when
+/// none is found, a local HTML book unchanged on Whole page, the Reading
+/// choice re-read, a feed article read by the new reader, and the two
+/// fields a book keeps for it, in its row and its record.
+@MainActor
+final class HTMLReaderModeTests: CloudMaintenanceTestCase {
+
+    // MARK: - Fixtures
+
+    /// An HTML book of the library holding `html`, with its text cached as
+    /// the book says it is read.
+    private func makeHTMLBook(_ title: String, html: String, reading: HTMLReading? = nil, source: WebSource? = nil) throws -> Book {
+        let packageName = "\(title)-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("\(title).html")
+        try html.write(to: file, atomically: true, encoding: .utf8)
+        let book = Book(
+            title: title, format: .html, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", htmlReading: reading, webSource: source
+        )
+        return try commitCache(of: book)
+    }
+
+    /// The text cached for `book`.
+    private func cachedText(of book: Book) throws -> String {
+        try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+    }
+
+    // MARK: - The Article
+
+    /// An article is found: its text without the page's navigation,
+    /// sidebar, comments, and footer, with its title and its author.
+    func testAnArticleIsFoundWithoutThePagesFurniture() throws {
+        let article = try XCTUnwrap(HTMLReaderMode.article(inPage: WebTestPages.article(), pageURL: WebTestPages.address))
+
+        XCTAssertEqual(article.title, "The Morning Ferry - Harbour Gazette")
+        XCTAssertEqual(article.byline, "Odile Brandt")
+        for kept in ["Paragraph 1: the harbour ferry", "Paragraph 6: the harbour ferry", "<h2>The crossing</h2>", "the grey rocks of the island"] {
+            XCTAssertTrue(article.contentHTML.contains(kept), kept)
+        }
+        for dropped in ["Subscribe now", "Most read", "Storm warning", "First! Great piece", "Cookie settings"] {
+            XCTAssertFalse(article.contentHTML.contains(dropped), dropped)
+        }
+    }
+
+    /// Reader mode's page: the title as a heading, where it came from, the
+    /// article, and a link back, as a feed's article is written.
+    func testReaderModesPageHasATitleItsSourceAndALinkBack() throws {
+        let page = HTMLReaderMode.reading(of: WebTestPages.article(), as: HTMLArticleRequest(sourceURL: WebTestPages.address))
+
+        XCTAssertTrue(page.contains("<title>The Morning Ferry - Harbour Gazette</title>"))
+        XCTAssertTrue(page.contains("<meta name=\"author\" content=\"Odile Brandt\">"))
+        XCTAssertTrue(page.contains("<h1>The Morning Ferry - Harbour Gazette</h1>\n<p>From news.example</p>"))
+        XCTAssertTrue(page.contains("<p>Read on the web: <a href=\"https://news.example/harbour/the-morning-ferry\">news.example</a></p>"))
+        XCTAssertFalse(page.contains("Most read"))
+
+        // A page of the listener's own names no source and links nowhere.
+        let local = HTMLReaderMode.reading(of: WebTestPages.article(), as: HTMLArticleRequest(sourceURL: nil))
+        XCTAssertFalse(local.contains("Read on the web:"))
+        XCTAssertFalse(local.contains("<p>From "))
+        XCTAssertTrue(local.contains("Paragraph 6: the harbour ferry"))
+    }
+
+    /// No article found: the whole page is read, byte for byte; so is every
+    /// page read without a request, and a page that can't be parsed.
+    func testAPageWithoutAnArticleIsReadWhole() {
+        XCTAssertNil(HTMLReaderMode.article(inPage: WebTestPages.links))
+        XCTAssertEqual(HTMLReaderMode.reading(of: WebTestPages.links, as: HTMLArticleRequest(sourceURL: WebTestPages.address)), WebTestPages.links)
+        XCTAssertEqual(HTMLReaderMode.reading(of: WebTestPages.article(), as: nil), WebTestPages.article())
+        XCTAssertNil(HTMLReaderMode.article(inPage: ""))
+        // A page with more text than the extractor is run on is read whole, and quickly.
+        let long = WebTestPages.article(paragraphs: 900)
+        XCTAssertGreaterThan(long.utf16.count, HTMLReaderMode.longestPageCharacters)
+        XCTAssertNil(HTMLReaderMode.article(inPage: long))
+        XCTAssertEqual(HTMLReaderMode.reading(of: long, as: HTMLArticleRequest(sourceURL: nil)), long)
+        // An article shorter than the least an article holds is no article.
+        let stub = "<html><body><article><h2>Night trams</h2><p>The tram climbs past the depot.</p></article></body></html>"
+        XCTAssertNil(HTMLReaderMode.article(inPage: stub))
+    }
+
+    // MARK: - Books
+
+    /// A local HTML book records no reading and is read whole, exactly as
+    /// before: the direct parser and the cache both read the whole page.
+    func testALocalHTMLBookIsReadWholeAsBefore() throws {
+        let book = try makeHTMLBook("Gazette", html: WebTestPages.article())
+
+        XCTAssertNil(book.htmlReading)
+        XCTAssertEqual(book.standingHTMLReading, .wholePage)
+        XCTAssertNil(book.htmlArticleRequest)
+        XCTAssertTrue(book.offersHTMLReadingChoice)
+        let cached = try cachedText(of: book)
+        XCTAssertTrue(cached.contains("Most read"))
+        XCTAssertTrue(cached.contains("First! Great piece."))
+        let parsed = try BookParser.parse(url: book.bookFileURL, format: .html)
+        XCTAssertTrue(parsed.chapters.map(\.text).joined().contains("Most read"))
+    }
+
+    /// A book set to Article only is read as its article by both readers,
+    /// naming the web address it came from.
+    func testABookSetToArticleIsReadAsItsArticleByBothReaders() throws {
+        let book = try makeHTMLBook("Gazette", html: WebTestPages.article(), reading: .article, source: WebSource(address: WebTestPages.address))
+
+        XCTAssertEqual(book.htmlArticleRequest, HTMLArticleRequest(sourceURL: WebTestPages.address))
+        let cached = try cachedText(of: book)
+        XCTAssertTrue(cached.contains("# The Morning Ferry - Harbour Gazette"), String(cached.prefix(200)))
+        XCTAssertTrue(cached.contains("From news.example"))
+        XCTAssertTrue(cached.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertFalse(cached.contains("Most read"))
+        XCTAssertFalse(cached.contains("Cookie settings"))
+        let parsed = try BookParser.parse(url: book.bookFileURL, format: .html, htmlArticle: book.htmlArticleRequest)
+        let text = parsed.chapters.map(\.text).joined()
+        XCTAssertTrue(text.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertFalse(text.contains("Most read"))
+        XCTAssertEqual(parsed.title, "The Morning Ferry - Harbour Gazette")
+    }
+
+    /// Only an HTML book or a web archive of the library's own is offered
+    /// the choice, and only they make a request.
+    func testOnlyHTMLBooksOfTheLibraryAreOfferedTheChoice() {
+        func book(_ format: BookFormat, feedLink: FeedBookLink? = nil) -> Book {
+            Book(title: "A", format: format, filePath: "/Users/reader/a", md5Hash: "a", feedLink: feedLink, htmlReading: .article)
+        }
+        XCTAssertTrue(TextRereadChoice.htmlReading(.article).isOffered(to: book(.html)))
+        XCTAssertTrue(TextRereadChoice.htmlReading(.wholePage).isOffered(to: book(.webarchive)))
+        XCTAssertFalse(TextRereadChoice.htmlReading(.article).isOffered(to: book(.txt)))
+        XCTAssertFalse(TextRereadChoice.htmlReading(.article).isOffered(to: book(.epub)))
+        XCTAssertFalse(TextRereadChoice.htmlReading(.article).isOffered(to: book(.html, feedLink: FeedBookLink(feedID: UUID(), itemID: "x"))))
+        XCTAssertNil(book(.txt).htmlArticleRequest)
+        XCTAssertNotNil(book(.webarchive).htmlArticleRequest)
+    }
+
+    // MARK: - The Reading Choice Re-read
+
+    /// Choosing Article only reads the book's file again as its article,
+    /// records the choice in the row and the record, and says so; choosing
+    /// Whole page brings the whole page back.
+    func testTheReadingChoiceReadsTheBookAgain() async throws {
+        let book = try makeHTMLBook("Gazette", html: WebTestPages.article())
+        let model = makeModel(with: [book])
+        var announced: [String] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in announced.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = previous }
+
+        let toArticle = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.article))
+
+        XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
+        let article = try cachedText(of: book)
+        XCTAssertTrue(article.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertFalse(article.contains("Most read"))
+        XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .article)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
+        XCTAssertTrue(announced.contains { $0.contains("Article only") }, "\(announced)")
+        XCTAssertEqual(debugLogLines(containing: "HTML_READING_CHANGED: Gazette: read again as article").count, 1)
+
+        let toWhole = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.wholePage))
+
+        XCTAssertTrue(toWhole.succeeded, String(describing: toWhole))
+        XCTAssertTrue(try cachedText(of: book).contains("Most read"))
+        XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .wholePage)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .wholePage)
+    }
+
+    /// A page without an article set to Article only is read whole, and
+    /// the pop-up's model says so; a page with one says nothing.
+    func testThePopUpSaysWhenNoArticleIsFound() async throws {
+        let links = try makeHTMLBook("Links", html: WebTestPages.links, reading: .article)
+        let gazette = try makeHTMLBook("Gazette", html: WebTestPages.article(), reading: .article)
+        let model = makeModel(with: [links, gazette])
+
+        XCTAssertTrue(try cachedText(of: links).contains("Short."))
+        let withoutArticle = HTMLReadingChoiceModel(book: links, library: model)
+        await withoutArticle.load()
+        XCTAssertEqual(withoutArticle.selection, .article)
+        XCTAssertTrue(withoutArticle.showsNoArticleNote)
+        XCTAssertEqual(HTMLReadingWording.noArticleNote, "No article was found in this page, so the whole page is read.")
+
+        let withArticle = HTMLReadingChoiceModel(book: gazette, library: model)
+        await withArticle.load()
+        XCTAssertFalse(withArticle.showsNoArticleNote)
+        XCTAssertEqual(withArticle.items.map(withArticle.name(of:)), ["Article only", "Whole page"])
+        XCTAssertEqual(withArticle.confirmTitle(for: .wholePage), "Read “Gazette” again as Whole page?")
+    }
+
+    // MARK: - Feed Articles (question 18)
+
+    /// A feed article's page is read by reader mode: a page built of plain
+    /// divisions, which the old rule read whole, loses its furniture; a page
+    /// too short for the extractor keeps the old rule's article element.
+    func testAFeedArticleIsReadByReaderMode() throws {
+        let divisions = WebTestPages.article()
+            .replacingOccurrences(of: "<main><article>", with: "<div class=\"story\">")
+            .replacingOccurrences(of: "</article></main>", with: "</div>")
+        let readable = try XCTUnwrap(FeedEpisodeImporter.readablePart(ofPage: divisions, pageURL: WebTestPages.address))
+        XCTAssertTrue(readable.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertFalse(readable.contains("Most read"), "the sidebar was read")
+        XCTAssertFalse(readable.contains("First! Great piece"), "the comments were read")
+
+        let short = "<html><body><nav>Home</nav><article><h2>Night trams</h2><p>The tram climbs past the depot.</p></article></body></html>"
+        XCTAssertEqual(FeedEpisodeImporter.readablePart(ofPage: short), "<h2>Night trams</h2>\n<p>The tram climbs past the depot.</p>")
+    }
+
+    // MARK: - The Row and the Record
+
+    /// The JSON a library row of `book` is written as.
+    private func row(of book: Book) throws -> [String: Any] {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(book)) as? [String: Any])
+    }
+
+    /// The book a library row's JSON decodes as.
+    private func decoded(_ row: [String: Any]) throws -> Book {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(Book.self, from: JSONSerialization.data(withJSONObject: row))
+    }
+
+    /// A book added from the web, as its row holds it.
+    private func webBook() -> Book {
+        var source = WebSource(address: WebTestPages.address)
+        source.etag = "W/\"v7\""
+        source.lastModified = "Sat, 28 Nov 2026 10:00:00 GMT"
+        source.digest = "abc123"
+        source.lastChecked = Date(timeIntervalSince1970: 1_796_000_000)
+        source.lastProblem = "The server says nothing is at that address (error 404)."
+        return Book(
+            title: "Gazette", format: .html, filePath: "/Users/reader/Gazette.html", md5Hash: "web-fixture",
+            tmbDirectoryName: "Gazette.tmb", htmlReading: .article, webSource: source
+        )
+    }
+
+    /// The row writes both fields only when they are set, and reads them
+    /// back; a later TextMouth's keys in the web record are kept; a damaged
+    /// value of either reads as none and the rest of the book stays.
+    func testTheRowKeepsTheReadingAndTheWebRecord() throws {
+        let written = try row(of: webBook())
+        XCTAssertEqual(written["htmlReading"] as? String, "article")
+        let source = try XCTUnwrap(written["webSource"] as? [String: Any])
+        XCTAssertEqual(source["address"] as? String, "https://news.example/harbour/the-morning-ferry")
+        XCTAssertEqual(source["etag"] as? String, "W/\"v7\"")
+        XCTAssertNil(source["finalAddress"], "a key with nothing to say was written")
+        XCTAssertEqual(try decoded(written), webBook())
+
+        let plain = try row(of: Book(title: "Plain", format: .html, filePath: "/Users/reader/p.html", md5Hash: "p"))
+        XCTAssertNil(plain["htmlReading"])
+        XCTAssertNil(plain["webSource"])
+
+        // Phase 2's and phase 4's keys, as a later TextMouth writes them, come back as they were.
+        var later = written
+        var laterSource = source
+        laterSource["reload"] = ["everyHours": 6]
+        laterSource["runsScripts"] = true
+        later["webSource"] = laterSource
+        let kept = try row(of: try decoded(later))
+        let keptSource = try XCTUnwrap(kept["webSource"] as? [String: Any])
+        XCTAssertEqual(keptSource["runsScripts"] as? Bool, true)
+        XCTAssertEqual((keptSource["reload"] as? [String: Any])?["everyHours"] as? Int, 6)
+
+        var damaged = written
+        damaged["htmlReading"] = "aloud"
+        damaged["webSource"] = ["etag": "no address"]
+        let repaired = try decoded(damaged)
+        XCTAssertNil(repaired.htmlReading)
+        XCTAssertNil(repaired.webSource)
+        XCTAssertEqual(repaired.title, "Gazette")
+    }
+
+    /// The record keeps both fields, and a row that lost them never erases
+    /// them from it; a row rebuilt from the record takes them back.
+    func testTheRecordKeepsTheReadingAndTheWebRecord() throws {
+        let book = webBook()
+        let info = book.makeBookInfo()
+        XCTAssertEqual(info.metadata.htmlReading, .article)
+        XCTAssertEqual(info.metadata.webSource, book.webSource)
+
+        var lost = book
+        lost.htmlReading = nil
+        lost.webSource = nil
+        let stored = StoredBookRecord(info: info, keepsContentIndex: true)
+        let rewritten = lost.bookInfo(replacing: stored, contentIndex: nil).metadata
+        XCTAssertEqual(rewritten.htmlReading, .article)
+        XCTAssertEqual(rewritten.webSource, book.webSource)
+
+        let rebuilt = Book(record: info, filePath: book.filePath, folderPath: "", tmbDirectoryName: book.tmbDirectoryName)
+        XCTAssertEqual(rebuilt.htmlReading, .article)
+        XCTAssertEqual(rebuilt.webSource, book.webSource)
+    }
+}

@@ -24,6 +24,16 @@ enum HTMLReaderMode {
     /// the page is read whole (Readability's own least paragraph length).
     static let minimumArticleCharacters = 140
 
+    /// The most text a page may hold for the extractor to be run on it, in
+    /// characters of its body's text (about 25,000 words, several times a
+    /// long article). The extractor's time and memory grow with the square
+    /// of a page's text: measured on November 30, 2026, a page of 128,000
+    /// characters took 0.7 seconds and 94 MB, one of 256,000 took 2.7
+    /// seconds and 344 MB, and one of 1.3 million took over a minute and
+    /// 8 GB. A longer page, such as a whole book kept as one HTML file, is
+    /// read whole, as a page without an article is.
+    static let longestPageCharacters = 150_000
+
     /// The article found in a page.
     struct Article: Equatable, Sendable {
         /// Its title, when the page names one.
@@ -35,12 +45,15 @@ enum HTMLReaderMode {
     }
 
     /// The article the page `html` holds, or nil when it holds none worth
-    /// trusting: the page can't be parsed, the extractor finds nothing, the
-    /// page does not look like an article (`ReaderArticle.isProbablyReaderable`),
-    /// or what was found is shorter than `minimumArticleCharacters`.
+    /// trusting: the page can't be parsed, it holds more text than the
+    /// extractor is run on (`longestPageCharacters`), the extractor finds
+    /// nothing, the page does not look like an article
+    /// (`ReaderArticle.isProbablyReaderable`), or what was found is shorter
+    /// than `minimumArticleCharacters`.
     /// `pageURL`, the address the page came from, resolves its relative links.
     static func article(inPage html: String, pageURL: URL? = nil) -> Article? {
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
+              let bodyText = try? document.body()?.text(), bodyText.utf16.count <= longestPageCharacters,
               let found = ReaderArticle.extract(from: document),
               found.isProbablyReaderable, found.textLength >= minimumArticleCharacters else { return nil }
         return Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html)
