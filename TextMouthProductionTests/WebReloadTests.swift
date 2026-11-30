@@ -219,6 +219,22 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(after.webSource?.digest, book.webSource?.digest)
     }
 
+    /// The same page reloaded after the book's reading changed is unchanged:
+    /// it is compared with the book's own copy read the same way, not with
+    /// the digest of its text in the reading it was added in.
+    func testThePageAgainAfterAnotherReadingIsUnchanged() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        // Whole page now, as the Reading pop-up records it; the record keeps the article's digest.
+        model.updateBook(id: book.id) { $0.htmlReading = .wholePage }
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .unchanged("“The Morning Ferry - Harbour Gazette” hasn't changed."))
+        XCTAssertEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName, "the package was replaced for the same page")
+    }
+
     // MARK: - Reload: Changed
 
     /// A changed page replaces the book's copy under the same ID, read as

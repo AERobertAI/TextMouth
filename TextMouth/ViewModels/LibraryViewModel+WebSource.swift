@@ -153,17 +153,25 @@ extension LibraryViewModel {
                 host: host
             )
         }
-        // The copy as it will be read, for its digest and, for a page, its size and title.
+        // The copy as it will be read, for its digest and, for a page, its size and title; and, for a page, the
+        // book's own copy read the same way now, which it is compared with. The digest a page was added with is of
+        // its text in the reading and by the reader of that day, so after another choice of reading, or a later
+        // reader, the same page would read as changed; the record's digest serves only when the book's own copy
+        // can't be read here.
         let reading = book.standingHTMLReading
         var page: WebPageText.Reading?
+        var ownDigest: String?
         var fetched = download
         if download.isPage {
-            page = await OffMainWork.run {
-                try? WebPageText.read(pageAt: download.file, reading: reading, sourceURL: download.source.address)
+            let own = book.bookFileURL
+            let address = download.source.address
+            (page, ownDigest) = await OffMainWork.run {
+                (try? WebPageText.read(pageAt: download.file, reading: reading, sourceURL: address),
+                 try? WebPageText.read(pageAt: own, reading: reading, sourceURL: address).digest)
             }
             fetched.source.digest = page?.digest
         }
-        if let digest = fetched.source.digest, digest == book.webSource?.digest {
+        if let digest = fetched.source.digest, digest == (ownDigest ?? book.webSource?.digest) {
             WebFetcher.discard(download)
             // The same copy under new validators: they are kept for the next reload.
             let source = fetched.source
