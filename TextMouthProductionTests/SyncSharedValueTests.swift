@@ -146,9 +146,9 @@ final class SyncSharedValueTests: XCTestCase {
 
         XCTAssertEqual(application.booksToAdd.first?.book.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
         XCTAssertNil(BookSharedValues.textEncoding.reread(guess), "a guess is no choice")
-        guard case .textEncoding(.encoding)? = BookSharedValues.textEncoding.reread(chosenValue("koi8-r")) else {
-            return XCTFail("a chosen encoding is a choice to read the book again in")
-        }
+        XCTAssertEqual(BookSharedValues.textEncoding.reread(chosenValue("koi8-r")), .textEncoding(.encoding("koi8-r")))
+        // An encoding the catalog names alike with another is read again as the option that stands for both.
+        XCTAssertEqual(BookSharedValues.textEncoding.reread(chosenValue("cp950")), .textEncoding(.encoding("big5")))
         let automatic = JSONValue.object(["encoding": .null, "source": .string("automatic")])
         XCTAssertEqual(BookSharedValues.textEncoding.reread(automatic), .textEncoding(.automatic))
     }
