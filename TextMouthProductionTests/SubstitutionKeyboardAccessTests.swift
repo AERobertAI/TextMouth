@@ -271,7 +271,11 @@ final class SubstitutionKeyboardAccessTests: XCTestCase {
         let service = TextSubstitutionService(rules: rules)
 
         try withRenderedRows(of: service) { rows in
-            XCTAssertEqual(rows.map { $0.checkbox.state == .on }, [true, false, true])
+            // From macOS 27 on, SwiftUI draws the checkbox itself (TL33), so
+            // only the command buttons are AppKit's to read there.
+            if swiftUIDrawsAppKitControls() {
+                XCTAssertEqual(rows.map { $0.checkbox?.state == .on }, [true, false, true])
+            }
             XCTAssertEqual(rows.map(\.availableCommands), [
                 [.edit, .moveDown, .delete],
                 [.edit, .moveUp, .moveDown, .delete],
@@ -312,11 +316,12 @@ final class SubstitutionKeyboardAccessTests: XCTestCase {
         }
     }
 
-    /// One rule row as AppKit drew it: its checkbox and its command buttons.
+    /// One rule row as AppKit drew it: its checkbox, nil where SwiftUI draws
+    /// that itself (from macOS 27 on, TL33), and its command buttons.
     /// Main-actor isolated, like the AppKit controls it reads.
     @MainActor
     private struct RenderedRow {
-        let checkbox: NSButton
+        let checkbox: NSButton?
         let buttons: [SubstitutionRuleCommand: NSButton]
 
         /// The commands whose buttons are not dimmed, in button order.
@@ -329,13 +334,16 @@ final class SubstitutionKeyboardAccessTests: XCTestCase {
     /// rule rows, as AppKit drew them, to `body`.
     ///
     /// SwiftUI draws each row's checkbox and borderless buttons with AppKit
-    /// buttons, in row order: the checkbox, then one button per command.
-    /// The test is skipped should a later macOS stop drawing them that way.
+    /// buttons, in row order: the checkbox, then one button per command;
+    /// from macOS 27 on it draws the checkbox itself (TL33), and only the
+    /// command buttons are AppKit's. The test is skipped should a later
+    /// macOS stop drawing the buttons that way too.
     private func withRenderedRows(
         of service: TextSubstitutionService,
         _ body: ([RenderedRow]) throws -> Void
     ) throws {
-        let buttonsPerRow = 1 + SubstitutionRuleCommand.allCases.count
+        let drawsCheckbox = swiftUIDrawsAppKitControls()
+        let buttonsPerRow = (drawsCheckbox ? 1 : 0) + SubstitutionRuleCommand.allCases.count
         let expectedCounts = Array(repeating: buttonsPerRow, count: service.rules.count)
 
         try withHostedView(
@@ -350,16 +358,16 @@ final class SubstitutionKeyboardAccessTests: XCTestCase {
             }
             XCTAssertEqual(
                 rowButtons.map(\.count), expectedCounts,
-                "Each row draws a checkbox and one button per command"
+                drawsCheckbox ? "Each row draws a checkbox and one button per command" : "Each row draws one button per command"
             )
             guard rowButtons.map(\.count) == expectedCounts else { return }
 
             try body(rowButtons.map { buttons in
                 RenderedRow(
-                    checkbox: buttons[0],
+                    checkbox: drawsCheckbox ? buttons.first : nil,
                     buttons: Dictionary(uniqueKeysWithValues: zip(
                         SubstitutionRuleCommand.allCases,
-                        buttons.dropFirst()
+                        buttons.dropFirst(drawsCheckbox ? 1 : 0)
                     ))
                 )
             })
