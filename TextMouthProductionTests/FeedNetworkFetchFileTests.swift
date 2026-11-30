@@ -118,9 +118,10 @@ final class FeedNetworkFetchFileTests: XCTestCase {
     }
 
     /// A redirect from a server beyond the listener's own network to an
-    /// address on it is never followed, by a fetch to a file or a feed's:
-    /// the fetch ends, saying why, and nothing on that network is asked. An
-    /// address on that network may still redirect within it.
+    /// address on it is never followed, by a fetch to a file, a feed's, or
+    /// an episode's download: each ends, saying why, and nothing on that
+    /// network is asked. An address on that network may still redirect
+    /// within it.
     func testARedirectIntoTheLocalNetworkIsNeverFollowed() async throws {
         let lan = FeedStubServer(host: "\(UUID().uuidString.lowercased()).local")
         defer { lan.stop() }
@@ -136,6 +137,14 @@ final class FeedNetworkFetchFileTests: XCTestCase {
             XCTFail("a feed's fetch followed a redirect into the local network")
         } catch {
             XCTAssertEqual(error as? FeedFetchError, refused)
+        }
+        do {
+            _ = try await network.download(
+                server.url("/away"), resumingFrom: nil, to: folder.appendingPathComponent("episode"), discretionary: false
+            ) { _, _ in }
+            XCTFail("an episode's download followed a redirect into the local network")
+        } catch {
+            XCTAssertEqual((error as? FeedTransferFailure)?.error, refused)
         }
         XCTAssertEqual(lan.requests(to: "/admin").count, 0, "an address on the local network was asked")
         XCTAssertEqual(

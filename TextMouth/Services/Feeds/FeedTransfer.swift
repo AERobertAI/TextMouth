@@ -65,8 +65,8 @@ extension FeedNetwork {
     /// `downloadSession`, or goes on from `resumeData` where a download
     /// stopped. `progress` hears the bytes written and the bytes expected (or
     /// -1), on the session's queue, as they arrive. Redirects are followed
-    /// to http and https addresses only, and an answer other than a success
-    /// fails. Cancelling the task that awaits this stops the download, even
+    /// to http and https addresses only, never from beyond the listener's
+    /// own network into it, and an answer other than a success fails. Cancelling the task that awaits this stops the download, even
     /// before it begins; `handle`, when given, can stop it keeping its
     /// resume data instead.
     /// - Throws: `FeedTransferFailure`.
@@ -144,6 +144,9 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
         var failure: FeedFetchError?
         var mimeType: String?
         var finalURL: URL?
+        /// Why a redirect was not followed, after which the download was
+        /// stopped (`FeedFetchError.refusingRedirect`).
+        var refusedRedirect: FeedFetchError?
     }
 
     /// Where the finished file goes.
@@ -213,7 +216,9 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
         }
     }
 
-    /// Follows a redirect only to an http or https address.
+    /// Follows a redirect only to an http or https address, and never from
+    /// an address beyond the listener's own network to one on it
+    /// (`FeedFetchError.refusingRedirect`): the download then stops, saying why.
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -225,6 +230,12 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
             completionHandler(nil)
             return
         }
+        if let refusal = FeedFetchError.refusingRedirect(from: task.originalRequest?.url, by: response, to: url) {
+            state.withLock { $0.refusedRedirect = refusal }
+            completionHandler(nil)
+            task.cancel()
+            return
+        }
         completionHandler(request)
     }
 
@@ -232,7 +243,10 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     /// on from.
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let finished = state.withLock { $0 }
-        if let error {
+        if let refusal = finished.refusedRedirect {
+            // Stopped on purpose at a redirect: why, not the cancellation it caused.
+            continuation.resume(throwing: FeedTransferFailure(error: refusal, resumeData: nil))
+        } else if let error {
             let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
             continuation.resume(throwing: FeedTransferFailure(error: .from(error, host: host), resumeData: resumeData))
         } else if let failure = finished.failure {
