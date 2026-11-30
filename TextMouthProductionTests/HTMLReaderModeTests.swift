@@ -273,16 +273,23 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         VoiceOverAnnouncer.poster = { announcement, _ in announced.append(announcement.message) }
         defer { VoiceOverAnnouncer.poster = previous }
 
-        let toArticle = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.article))
+        // The lines this choice writes, not the log's earlier ones: the same
+        // test run again, as the train runs a new test three times, wrote
+        // the same line.
+        try TextMouthPaths.ensureDirectoryStructure()
+        let bookID = book.id
+        let logged = await debugLogLines(writtenWhile: { @MainActor in
+            let toArticle = await model.readTextAgain(bookID: bookID, choosing: .htmlReading(.article))
+            XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
+        })
 
-        XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
         let article = try cachedText(of: book)
         XCTAssertTrue(article.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
         XCTAssertFalse(article.contains("Most read"))
         XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .article)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
         XCTAssertTrue(announced.contains { $0.contains("Article only") }, "\(announced)")
-        XCTAssertEqual(debugLogLines(containing: "HTML_READING_CHANGED: Gazette: read again as article").count, 1)
+        XCTAssertEqual(logged.filter { $0.contains("HTML_READING_CHANGED: Gazette: read again as article") }.count, 1, "\(logged)")
 
         let toWhole = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.wholePage))
 
