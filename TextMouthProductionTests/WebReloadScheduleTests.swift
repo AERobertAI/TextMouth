@@ -495,6 +495,42 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         )
     }
 
+    /// A Library row on the Mac offers Reload from Web among its VoiceOver
+    /// actions as well as in its context menu, after the audio commands, as
+    /// the iPhone's row offers it among its actions: for one book from a web
+    /// address, never for a row in a selection of several, or another book.
+    func testTheMacRowOffersReloadAsAVoiceOverAction() {
+        let web = Book(
+            title: "Gazette", format: .html, filePath: "/Users/reader/Gazette.html", md5Hash: "web-row",
+            tmbDirectoryName: "Gazette.tmb", webSource: WebSource(address: WebTestPages.address)
+        )
+        let plain = Book(title: "Ledger", format: .txt, filePath: "/Users/reader/Ledger.txt", md5Hash: "plain-row", tmbDirectoryName: "Ledger.tmb")
+        var reloaded: [UUID] = []
+        var actions = LibraryBookRowActions(
+            open: { _ in }, showInfo: { _ in }, select: { _ in }, toggleSelection: { _ in },
+            moveToFolder: { _ in }, moveInManualOrder: { _, _ in }, performCloudCommand: { _ in }, remove: { _ in }
+        )
+        actions.reloadFromWeb = { reloaded.append($0.id) }
+        /// The list's row of `book`, which belongs to the selection `targets`.
+        func row(_ book: Book, targets: [Book]) -> LibraryBookListRow {
+            LibraryBookListRow(
+                book: book, shownTitle: nil, isOpenInWindow: false, wpm: 200, isEditMode: false, isEditSelected: false,
+                cloudState: nil, isKeptOnThisMac: false, targets: targets, cloudCommands: [], manualMoves: nil,
+                removalPreferences: RemovalPreferences(confirmsFirst: true, movesToTrash: true), livePosition: .inert,
+                isInReadingList: false, readingListCommands: [], actions: actions
+            )
+        }
+
+        let single = row(web, targets: [web])
+        XCTAssertNotNil(single.webReload)
+        single.webReload?()
+        XCTAssertEqual(reloaded, [web.id], "the row's command reloaded another book")
+        XCTAssertNil(row(web, targets: [web, plain]).webReload, "offered for a selection of several")
+        XCTAssertNil(row(plain, targets: [plain]).webReload, "offered for a book from no web address")
+        XCTAssertEqual(BookRow(book: web, reloadFromWeb: {}).accessibilityActionNames, ["Reload from Web"])
+        XCTAssertEqual(BookRow(book: plain).accessibilityActionNames, [])
+    }
+
     /// The shortcut action: its stored name, its title, no default key, the
     /// Library group, right after Add from URL…, and its own notification.
     func testTheShortcutAction() {
