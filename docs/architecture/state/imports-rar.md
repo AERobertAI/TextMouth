@@ -54,7 +54,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 ## Limits
 <!-- id: rar-limits; keys: RARLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; src: TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Parsers/RAR/RARHeaders5.swift, TextMouth/Parsers/RAR/RAR5Decoder.swift -->
 
-- `RARLimits.standard`: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
+- `RARLimits.standard`, which the 7z reader uses too: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
   A member that asks for a bigger window is `tooLarge(.dictionary)`.
   The window also bounds the packed bytes a decoder that reads its member whole may hold.
 - RAR 7 is RAR 5's format with a bigger dictionary: the container reads, and `RAR5Decoder` has RAR 7's distance symbols.
@@ -63,6 +63,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 ## In the app: the stand-in
 <!-- id: rar-stand-in; keys: RARStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Services/Import/RARStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
 
+A 7z archive takes this path too (see [Imports: 7z archives](imports-7z.md)): the stand-in, the password question, and the large-archive path are written for both.
 No reader of a ZIP needed code of its own: `RARStandIn` writes a plain ZIP of the RAR archive's files and folders, stored and not compressed, and every ZIP reader (a comic's, a batch import's) reads that.
 - `UnlockedSources.openArchive` gives a ZIP reader the stand-in of any file that starts with a RAR signature, whatever its name; `.cbr` is `BookFormat.comic`, and a `.rar` is imported as a ZIP of the same files is (`RARStandIn.Batch`).
 - Each file is checked against the archive's CRC32 or BLAKE2sp as it is written.
