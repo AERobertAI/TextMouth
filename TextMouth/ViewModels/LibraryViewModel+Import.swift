@@ -693,6 +693,78 @@ extension LibraryViewModel {
         }
     }
 
+    // MARK: - From a Web Address (FR67)
+
+    /// Imports `download`, the file a web address answered with, into the
+    /// library folder `folderPath`, as a file chosen in Open Book… is
+    /// imported, on the import queue, with the import's own progress,
+    /// duplicate question, and failure alert. Its book records the address
+    /// (`Book.webSource`), and a web page starts in reader mode. The
+    /// download's folder is removed once the import ends.
+    ///
+    /// An archive is imported as an archive chosen in Open Book… is: each
+    /// book it holds for itself, none recording the address, since a
+    /// reload could not say which of them it brings. Its folder waits for
+    /// the sweep of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`),
+    /// since the archive's questions may come after its import was queued.
+    func importWebDownload(_ download: WebDownload, toFolder folderPath: String, from origin: ImportOrigin? = nil) {
+        guard !download.isArchive else {
+            importFiles(urls: [download.file], toFolder: folderPath, from: origin)
+            return
+        }
+        let request = importRequest(from: origin)
+        let queue = importOperationQueue
+        let progress = importProgress
+        enqueueImport { [weak self] in
+            defer { WebFetcher.discard(download) }
+            guard let self else { return }
+            do {
+                let imported = try FileImportService.importFileWithReport(
+                    from: download.file,
+                    checksum: nil,
+                    toFolder: folderPath,
+                    observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
+                    web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: .article))
+                )
+                DispatchQueue.main.sync {
+                    self.completeSingleImportedBook(imported, originalURL: download.file, request: request)
+                }
+            } catch {
+                DispatchQueue.main.async { self.presentImportError(error) }
+            }
+        }
+    }
+
+    /// Imports `download` as a copy that is not added to the library: the
+    /// new copy a reload puts in the place of the book it reloads
+    /// (`replaceBook(_:with:prepare:)`), published in a package of its own
+    /// in `folderPath` as a duplicate's new copy is, and read as `web`
+    /// says. It runs on the import queue, after whatever waits there, with
+    /// the import's progress; the download's folder is removed when it ends.
+    /// - Returns: the copy, or why the file could not be imported.
+    func importWebCopy(_ download: WebDownload, as web: WebImportOrigin, toFolder folderPath: String) async -> Result<Book, Error> {
+        let queue = importOperationQueue
+        let progress = importProgress
+        return await withCheckedContinuation { continuation in
+            enqueueImport {
+                defer { WebFetcher.discard(download) }
+                let imported = Result {
+                    try FileImportService.importFileWithReport(
+                        from: download.file,
+                        checksum: nil,
+                        toFolder: folderPath,
+                        observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
+                        web: web
+                    ).book
+                }
+                DispatchQueue.main.async {
+                    progress.clear()
+                    continuation.resume(returning: imported)
+                }
+            }
+        }
+    }
+
     /// Publish one imported book, a document or a DAISY or audio ZIP, through
     /// the same duplicate question. A duplicate's question is queued behind
     /// any already waiting, holding the book, its original, and `request`, so
