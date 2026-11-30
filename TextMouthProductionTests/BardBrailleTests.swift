@@ -821,7 +821,8 @@ final class BardBrailleTests: XCTestCase {
     /// It asserts counts and page numbers only, never a word of the book,
     /// and skips on GitHub's runners, where no ZIP there holds a `.bopf`,
     /// and for a book that shows print pages, whose braille page numbers
-    /// begin again in each volume (Braille Formats 2016, §1.15.1d).
+    /// begin again in each volume (Braille Formats 2016, §1.15.1d): one
+    /// with pages that carry both numbers, or page change lines (§1.11.3).
     ///
     /// The user's sample numbers its braille pages at the end of line 1
     /// (NLS Instruction Manual for Braille Transcribing 2009, 17.7a), the
@@ -843,10 +844,19 @@ final class BardBrailleTests: XCTestCase {
         }
         let pages = try BardBraillePackage.open(at: sample).readPages(code: .northAmerican)
         let structure = BraillePageAnalyzer.structure(of: pages)
-        guard structure.pages.contains(where: { $0.braillePageNumber != nil }),
-              structure.pages.allSatisfy({ $0.printPageNumber == nil && $0.printPageChanges.isEmpty }) else {
+        // Skipped only on the evidence of the other layout, never on the
+        // reading under test: a book whose line-1 numbers are misread as
+        // print page numbers has neither a page with both numbers nor a
+        // page change line, and fails below.
+        let showsPrintPages = structure.pages.contains {
+            ($0.printPageNumber != nil && $0.braillePageNumber != nil) || !$0.printPageChanges.isEmpty
+        }
+        let numbersAPage = structure.pages.contains { $0.braillePageNumber != nil || $0.printPageNumber != nil }
+        guard numbersAPage, !showsPrintPages else {
             throw XCTSkip("the BARD package in HumanFiles/ shows print pages, or numbers none")
         }
+        XCTAssertEqual(structure.pages.filter { $0.printPageNumber != nil }.count, 0,
+                       "pages whose number at the end of line 1 was read as a print page number")
 
         // The pages the reader shows, and their labels.
         let shown = structure.pages.filter { $0.hasText || $0.braillePageNumber != nil }
