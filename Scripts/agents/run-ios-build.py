@@ -51,6 +51,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -102,6 +103,15 @@ TARGET_ERROR = re.compile(r"error: .*\(in target '(?P<target>[^']+)' from projec
 CRASH_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
 CRASH_REPORTS_KEPT = 2
 CRASH_REPORT_LINES_KEPT = 80
+# A Swift compilation's command line under its "SwiftDriver Compilation" task, as xcodebuild prints it.
+SWIFT_COMPILATION = re.compile(r"^ +builtin-Swift-Compilation -- (?P<command>\S.*)$")
+# On a runner, the first Swift compilation of a failed device build's failing targets runs once more on its own
+# (`rerun_swift_compilation`), for at most this many minutes and only with this many left of the build's limit, and
+# the last lines of what it printed go into ios.log: in train 1130-0308 the compile of SwiftSoup_iOS printed nothing
+# inside the build, and no crash report was written, so only the compiler run by itself can say why it ended.
+RERUN_LIMIT_MINUTES = 4
+MINIMUM_RERUN_MINUTES = 2
+RERUN_LINES_KEPT = 150
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
 SCHEME = "TextMouthiOS"
 DESTINATION = "generic/platform=iOS Simulator"
@@ -306,6 +316,39 @@ def failure_digest(log_text, limit=FAILURE_DIGEST_LINES_KEPT, length=FAILURE_DIG
     return kept
 
 
+def failing_swift_compilations(log_text):
+    """The command lines of the Swift compilations of the targets a failed build's errors name, in the log's order:
+    each "SwiftDriver Compilation" task's `builtin-Swift-Compilation -- swiftc ...` line, as xcodebuild printed it."""
+    lines = log_text.splitlines()
+    failing = {match.group("target") for match in map(TARGET_ERROR.search, lines) if match}
+    found = []
+    target = None
+    for line in lines:
+        heading = TASK_HEADING.match(line)
+        if heading:
+            target = heading.group("target")
+            continue
+        command = SWIFT_COMPILATION.match(line)
+        if command and target in failing:
+            found.append(command.group("command"))
+    return found
+
+
+def rerun_swift_compilation(command, log, limit_minutes, kept=RERUN_LINES_KEPT, length=FAILURE_DIGEST_LINE_LENGTH):
+    """Runs a failed build's Swift compilation once more by itself, from the repository's root, as xcodebuild printed
+    its command line but without the parseable output that only Xcode reads, with its output in `log`, for at most
+    `limit_minutes`. Returns a line saying how it ended, then the last `kept` lines it printed, each cut to `length`."""
+    try:
+        argv = [argument for argument in shlex.split(command) if argument != "-use-frontend-parseable-output"]
+    except ValueError as error:
+        return [f"The compilation could not be run again: its command line could not be read ({error})."]
+    status, timed_out = run_build(argv, log, limit_minutes)
+    printed = log.read_text(encoding="utf-8", errors="replace").splitlines()[-kept:]
+    ending = f"stopped after {limit_minutes:g} minutes" if timed_out else f"exit status {status}"
+    return [f"The compilation run again by itself ended with {ending}; the last lines it printed:",
+            *(line[:length] for line in printed)]
+
+
 def compiler_crash_reports(since, folder=CRASH_REPORTS, kept=CRASH_REPORTS_KEPT, lines=CRASH_REPORT_LINES_KEPT):
     """The first `lines` lines of each of the newest `kept` Swift compiler crash reports in `folder` written since
     `since` (seconds since the epoch), newest first, each after a line naming its file: a compiler that crashed may
@@ -355,10 +398,19 @@ def device_size_lines(derived_data, out, limit_minutes):
     with open(out / "ios.log", "a", encoding="utf-8") as joined:
         joined.write(f"\n===== device build for the app's size (the last {SIZE_LOG_LINES_KEPT} lines) =====\n{tail}\n")
         if status != 0 and not timed_out:
-            # What says why, wherever in the log it is, and the compiler's own crash reports, on a runner only.
-            crashes = compiler_crash_reports(started_at) if os.environ.get("GITHUB_ACTIONS") == "true" else []
+            # What says why, wherever in the log it is; on a runner only, the compiler's own crash reports, and its
+            # first failing compilation run again by itself, in what is left of the limit.
+            on_runner = runner_module_cache.on_github_runner(os.environ)
+            crashes = compiler_crash_reports(started_at) if on_runner else []
             joined.write("\n===== the failed device build: every task of the targets its errors name, then the Swift "
                          "compiler's crash reports =====\n" + "\n".join(failure_digest(log_text) + crashes) + "\n")
+            left = limit_minutes - (time.monotonic() - started) / 60
+            compilations = failing_swift_compilations(log_text) if on_runner and left >= MINIMUM_RERUN_MINUTES else []
+            if compilations:
+                joined.flush()
+                rerun = rerun_swift_compilation(compilations[0], out / "ios-size-rerun.log", min(left, RERUN_LIMIT_MINUTES))
+                joined.write("\n===== the failed device build's first failing Swift compilation, run again by itself "
+                             "=====\n" + "\n".join(rerun) + "\n")
     app = Path(derived_data) / "Build" / "Products" / app_size.PRODUCTS_FOLDER / app_size.APP_NAME
     if timed_out:
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build was stopped after {limit_minutes:g} minutes."]
