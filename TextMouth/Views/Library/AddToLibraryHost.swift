@@ -26,14 +26,15 @@ struct AddToLibraryRunner {
     }
 
     /// Runs `choice`. `sourceWindow`, the Library window the sheet was in,
-    /// goes with Add Feed alone, which names its window as the old toolbar
-    /// button did, so the sheet it opens is that window's; the other
-    /// choices are posted exactly as the menus post them, with none.
+    /// goes with Add Feed and Add from URL alone, which name their window
+    /// as the old toolbar button did, so the sheet each opens is that
+    /// window's; the other choices are posted exactly as the menus post
+    /// them, with none.
     func run(_ choice: AddToLibraryChoice, sourceWindow: PlatformWindow?) {
         switch choice.run {
         case .notification(let name):
             var userInfo: [AnyHashable: Any]?
-            if choice == .addFeed, let sourceWindow {
+            if choice == .addFeed || choice == .addFromURL, let sourceWindow {
                 userInfo = ["sourceWindow": sourceWindow]
             }
             post(name, userInfo)

@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 /// The iPhone's Add to Library sheet (the spec's "Adding a book"), rebuilt
 /// for the phone over the Mac's words: its title, a Cancel button, then
-/// "Open Book…", "Import Folder…", "New Recording…", and "Add Feed…", in the
+/// "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", and "Add
+/// from URL…" (FR67), in the
 /// Mac's order and each with the Mac's summary as its hint, and last a note
 /// naming what only the Mac has for now (FR53). Focus lands on Open Book.
 ///
@@ -63,6 +64,7 @@ struct PhoneAddToLibrarySheet: View {
                     row(for: .importFolder, mode: .folder)
                     newRecordingRow
                     addFeedRow
+                    addFromURLRow
                 } footer: {
                     onlyOnTheMacNote
                 }
@@ -116,6 +118,14 @@ struct PhoneAddToLibrarySheet: View {
         }
     }
 
+    /// Add from URL…: the sheet closes, and the Add from URL sheet opens in its place once it has (FR67), its book
+    /// going in the folder the Library showed.
+    private var addFromURLRow: some View {
+        row(for: .addFromURL) {
+            PhoneAddFromURLHub.shared.request(folderPath: folderPath)
+            dismiss()
+        }
+    }
     /// The row of `choice`, which runs `action` when pressed: the Mac's title as its label, and the Mac's summary, shown
     /// under it and given as its hint, so VoiceOver reads it once.
     private func row(for choice: AddToLibraryChoice, action: @escaping () -> Void) -> some View {

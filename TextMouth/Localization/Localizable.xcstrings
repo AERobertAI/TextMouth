@@ -1,157 +1,241 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "addFromURL.addressHelp" : {
+      "comment" : "Help text under the web address field of the Add from URL sheet, also its VoiceOver hint.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type or paste the address of a book, an audio file, or a web page."
+          }
+        }
+      }
+    },
+    "addFromURL.addressLabel" : {
+      "comment" : "Label of the text field of the Add from URL sheet, where a web address is typed or pasted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web address"
+          }
+        }
+      }
+    },
+    "addFromURL.alreadyAdded" : {
+      "comment" : "Why the Add from URL sheet adds nothing: a book in the library already came from this address. %@ is that book's title. Reload is a button in the Book Information sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was already added from this address. Use Reload from Web in its Book Information to update it."
+          }
+        }
+      }
+    },
+    "addFromURL.insecureNote" : {
+      "comment" : "Warning in the Add from URL sheet for an address that starts with http, not https.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address isn't private (http): others on the network can see what you fetch."
+          }
+        }
+      }
+    },
+    "addFromURL.localNote" : {
+      "comment" : "Warning in the Add from URL sheet for an address on the home or office network, such as 192.168.1.5 or printer.local.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address is on your own network. The system may ask for permission to reach it."
+          }
+        }
+      }
+    },
+    "addFromURL.sheetTitle" : {
+      "comment" : "Heading and navigation title of the sheet that adds a book or a web page to the library from its web address. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add from URL"
+          }
+        }
+      }
+    },
+    "addFromURL.summary" : {
+      "comment" : "One-line summary and VoiceOver hint of the Add from URL choice of the Add to Library sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds a book or a web page from its web address."
+          }
+        }
+      }
+    },
     "addToLibrary.buttonHint" : {
-      "comment" : "VoiceOver hint of the Add to Library toolbar button. Names the five choices the sheet offers, in the order the sheet lists them.",
+      "comment" : "VoiceOver hint of the Add to Library toolbar button. Names the six choices the sheet offers, in the order the sheet lists them.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "يفتح ورقة لفتح كتاب، أو استيراد مجلد، أو إنشاء كتاب من نص، أو تسجيل صوت، أو إضافة موجز."
           }
         },
         "bn" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "বই খুলতে, ফোল্ডার আমদানি করতে, টেক্সট থেকে বই বানাতে, অডিও রেকর্ড করতে বা ফিড যোগ করতে একটি শিট খোলে।"
           }
         },
         "de" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Öffnet ein Sheet, um ein Buch zu öffnen, einen Ordner zu importieren, ein Buch aus Text zu erstellen, Audio aufzunehmen oder einen Feed hinzuzufügen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed"
+            "value" : "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Abre una hoja para abrir un libro, importar una carpeta, crear un libro a partir de texto, grabar audio o agregar un canal"
           }
         },
         "fa" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "برگه‌ای باز می‌کند تا کتابی باز کنید، پوشه‌ای وارد کنید، از متن کتاب بسازید، صدا ضبط کنید یا فیدی اضافه کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Ouvre une feuille pour ouvrir un livre, importer un dossier, créer un livre à partir d’un texte, faire un enregistrement audio ou ajouter un flux."
           }
         },
         "he" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "פותח גיליון לפתיחת ספר, לייבוא תיקייה, ליצירת ספר מטקסט, להקלטת שמע או להוספת ערוץ."
           }
         },
         "hi" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "एक शीट खोलता है, जिससे पुस्तक खोली जा सकती है, फ़ोल्डर आयात किया जा सकता है, टेक्स्ट से पुस्तक बनाई जा सकती है, ऑडियो रिकॉर्ड किया जा सकता है, या फ़ीड जोड़ा जा सकता है।"
           }
         },
         "id" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Membuka lembar untuk membuka buku, mengimpor folder, membuat buku dari teks, merekam audio, atau menambahkan feed."
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Apre un foglio per aprire un libro, importare una cartella, creare un libro dal testo, registrare audio o aggiungere un feed."
           }
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "ブックを開く、フォルダを読み込む、テキストからブックを作成する、オーディオを録音する、フィードを追加する、のいずれかを選ぶシートを開きます。"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "책 열기, 폴더 가져오기, 텍스트로 책 만들기, 오디오 녹음, 피드 추가를 위한 시트를 엽니다."
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Opent een blad om een boek te openen, een map te importeren, een boek van tekst te maken, audio op te nemen of een feed toe te voegen."
           }
         },
         "pl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Otwiera arkusz, w którym można otworzyć książkę, zaimportować folder, utworzyć książkę z tekstu, nagrać dźwięk lub dodać kanał."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Abre uma folha para abrir um livro, importar uma pasta, criar um livro a partir de texto, gravar áudio ou adicionar um feed."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Открывает лист, где можно открыть книгу, импортировать папку, создать книгу из текста, записать аудио или добавить ленту."
           }
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Öppnar ett ark där du kan öppna en bok, importera en mapp, skapa en bok av text, spela in ljud eller lägga till ett flöde."
           }
         },
         "th" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "เปิดชีตเพื่อเปิดหนังสือ นำเข้าโฟลเดอร์ สร้างหนังสือจากข้อความ บันทึกเสียง หรือเพิ่มฟีด"
           }
         },
         "tr" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Bir kitap açmak, klasör içe aktarmak, metinden kitap yapmak, ses kaydetmek veya besleme eklemek için bir açılır sayfa açar."
           }
         },
         "uk" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Відкриває аркуш, щоб відкрити книгу, імпортувати папку, створити книгу з тексту, записати аудіо або додати стрічку."
           }
         },
         "ur" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "ایک شیٹ کھولتا ہے جس سے کتاب کھولی جا سکتی ہے، فولڈر درآمد کیا جا سکتا ہے، متن سے کتاب بنائی جا سکتی ہے، آڈیو ریکارڈ کی جا سکتی ہے، یا فیڈ شامل کی جا سکتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "Mở hộp thoại để mở sách, nhập thư mục, tạo sách từ văn bản, ghi âm hoặc thêm nguồn cấp."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "打开表单，以打开图书、导入文件夹、用文本制作图书、录制音频或添加订阅源。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "needs_review",
             "value" : "打開一個工作表，可打開書籍、輸入檔案夾、從文字製作書籍、錄製音訊，或加入訂閱源。"
           }
         }
@@ -120686,7 +120770,7 @@
       }
     },
     "common.add" : {
-      "comment" : "Button of the panel for adding a bookmark: adds it, with the note written.\nTitle of the button that adds a new substitution rule, in the rule editor.",
+      "comment" : "Button of the Add from URL sheet: fetches the address and adds it to the library.\nButton of the panel for adding a bookmark: adds it, with the note written.\nTitle of the button that adds a new substitution rule, in the rule editor.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -282493,8 +282577,20 @@
         }
       }
     },
+    "feedFetchError.addressMessage.notFound" : {
+      "comment" : "Why a web address could not be added or reloaded: the server says nothing is there (error 404).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server says nothing is at that address (error 404)."
+          }
+        }
+      }
+    },
     "feedFetchError.couldntReached" : {
-      "comment" : "Why a feed could not be fetched: the connection failed. The first %@ is the server's host name; the second is the reason, a phrase from the system or from TextMouth, such as \"the server sent no answer\".\nWhy a feed item's download failed: the connection failed. The first %@ is the server's host name; the second is the reason, a phrase from the system or from TextMouth, such as \"the server sent no answer\".",
+      "comment" : "Why a feed could not be fetched: the connection failed. The first %@ is the server's host name; the second is the reason, a phrase from the system or from TextMouth, such as \"the server sent no answer\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -282650,7 +282746,7 @@
       }
     },
     "feedFetchError.didntAnswerSeconds" : {
-      "comment" : "Why a feed could not be fetched: the server took too long. The first %@ is the server's host name; %lld is the number of seconds waited.\nWhy a feed item's download failed: the server took too long. The first %@ is the server's host name; %lld is the number of seconds waited.",
+      "comment" : "Why a feed could not be fetched: the server took too long. The first %@ is the server's host name; %lld is the number of seconds waited.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -285021,6 +285117,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@ 的頁面大於 TextMouth 可讀取的大小。"
+          }
+        }
+      }
+    },
+    "feedFetchError.forbidden" : {
+      "comment" : "Why a feed, a file, or a web page could not be fetched: the server refused (error 403), which for a web page usually means the site blocks apps. %@ is the server's host name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ refused the request (error 403). Some sites block apps like TextMouth."
           }
         }
       }
@@ -289305,6 +289413,30 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Podcast 目錄的回應大於 TextMouth 可讀取的大小。"
+          }
+        }
+      }
+    },
+    "feedFetchError.tooManyRequests" : {
+      "comment" : "Why a feed, a file, or a web page could not be fetched: the server says it gets too many requests (error 429). %@ is the server's host name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is getting too many requests (error 429). Try again later."
+          }
+        }
+      }
+    },
+    "feedFetchError.tooManyRequestsUntil" : {
+      "comment" : "Why a feed, a file, or a web page could not be fetched: the server says it gets too many requests (error 429) and when to try again. The first %@ is the server's host name; the second is a time of day, such as 3:45 PM.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is getting too many requests (error 429). Try again after %@."
           }
         }
       }
@@ -322653,6 +322785,90 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "產生書籍文字的網頁，附有連結到各標題的目錄。"
+          }
+        }
+      }
+    },
+    "htmlReading.article" : {
+      "comment" : "Choice of the Reading pop-up of Book Information: reader mode, which reads only a web page's article, without its menus, sidebars, and comments.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Article only"
+          }
+        }
+      }
+    },
+    "htmlReading.bookInfoLabel" : {
+      "comment" : "Label of the pop-up of Book Information that chooses how much of a web page is read: the article only, or the whole page. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading"
+          }
+        }
+      }
+    },
+    "htmlReading.fromHost" : {
+      "comment" : "Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %@"
+          }
+        }
+      }
+    },
+    "htmlReading.noArticleNote" : {
+      "comment" : "Note under the Reading pop-up of Book Information when the choice is Article only but the page holds no article TextMouth can find.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No article was found in this page, so the whole page is read."
+          }
+        }
+      }
+    },
+    "htmlReading.popUpHint" : {
+      "comment" : "VoiceOver hint of the Reading pop-up of Book Information.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how much of the page is read. The book's file is read again."
+          }
+        }
+      }
+    },
+    "htmlReading.readingAgainRefusal" : {
+      "comment" : "Why a book's text can't be changed now: TextMouth is reading its page again or reloading it from the web. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth is reading “%@” again. Try again when that finishes."
+          }
+        }
+      }
+    },
+    "htmlReading.wholePage" : {
+      "comment" : "Choice of the Reading pop-up of Book Information: everything on the web page is read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole page"
           }
         }
       }
@@ -665653,6 +665869,18 @@
         }
       }
     },
+    "shortcutAction.title.addFromURL" : {
+      "comment" : "Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens a sheet that adds a book or a web page from its web address. Also the title of the menu command and of the choice of the Add to Library sheet. Ends with an ellipsis; URL stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add from URL…"
+          }
+        }
+      }
+    },
     "shortcutAction.title.addToReadingList" : {
       "comment" : "Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Adds the selected books to the end of the reading list. Also the title of the menu command of the same name.",
       "extractionState" : "manual",
@@ -812361,6 +812589,174 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "語音已更改為 %@"
+          }
+        }
+      }
+    },
+    "webSource.addressRow" : {
+      "comment" : "Label of the row of Book Information that shows the web address a book was added from. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Address"
+          }
+        }
+      }
+    },
+    "webSource.changedWhileReloading" : {
+      "comment" : "Why Reload from Web changed nothing: something else changed the book meanwhile. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” changed while it was being reloaded. Try again."
+          }
+        }
+      }
+    },
+    "webSource.confirmMessage" : {
+      "comment" : "Message of the alert that asks before a reloaded web page replaces a book: the new page may not be the real one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The page now holds far less text than your copy, or looks like a sign-in or error page."
+          }
+        }
+      }
+    },
+    "webSource.confirmTitle" : {
+      "comment" : "Title of the alert that asks before a reloaded web page replaces a book. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace “%@” with the page as it is now?"
+          }
+        }
+      }
+    },
+    "webSource.keepButton" : {
+      "comment" : "Button of the alert that asks before a reloaded web page replaces a book: keeps the book as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep My Copy"
+          }
+        }
+      }
+    },
+    "webSource.kindChanged" : {
+      "comment" : "Why Reload from Web changed nothing: the address now gives another kind of file than the book is. %@ is the book's format, such as EPUB or PDF.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The address no longer gives a file of the same kind (%@)."
+          }
+        }
+      }
+    },
+    "webSource.noRoom" : {
+      "comment" : "Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There isn't enough free storage for this file (%@)."
+          }
+        }
+      }
+    },
+    "webSource.notReloaded" : {
+      "comment" : "First sentence said after Reload from Web when the book was not changed. %@ is the book's title. The reason follows as a sentence of its own.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stays as it was."
+          }
+        }
+      }
+    },
+    "webSource.reloadButton" : {
+      "comment" : "Button of Book Information for a book added from a web address: asks the address again and updates the book if it changed. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload from Web"
+          }
+        }
+      }
+    },
+    "webSource.reloadHint" : {
+      "comment" : "VoiceOver hint of the Reload from Web button of Book Information.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks the web address whether this book changed, and updates it if so."
+          }
+        }
+      }
+    },
+    "webSource.replaceButton" : {
+      "comment" : "Button of the alert that asks before a reloaded web page replaces a book: replaces the book's text with the new page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        }
+      }
+    },
+    "webSource.unchanged" : {
+      "comment" : "Said after Reload from Web when the web copy is the same as the book. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” hasn't changed."
+          }
+        }
+      }
+    },
+    "webSource.unreadableKind" : {
+      "comment" : "Why a web address could not be added: it holds a kind of file TextMouth does not read, such as a program or a font.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't read the kind of file at that address."
+          }
+        }
+      }
+    },
+    "webSource.updated" : {
+      "comment" : "Said after Reload from Web when the web copy had changed and the book now holds it. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was updated from the web."
           }
         }
       }

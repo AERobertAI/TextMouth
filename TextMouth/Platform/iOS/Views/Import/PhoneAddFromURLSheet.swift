@@ -1,0 +1,132 @@
+import SwiftUI
+
+// MARK: - Add from URL… on the iPhone (FR67)
+
+/// Opens the Add from URL sheet over the iPhone's one window (FR67), as
+/// `PhoneFeedsHub` opens Add Feed: the Add to Library sheet's row asks for
+/// it and closes, and the sheet opens in its place once that one has gone,
+/// since a sheet opened while another is still closing is refused.
+@MainActor
+final class PhoneAddFromURLHub: ObservableObject {
+    /// The app's hub.
+    static let shared = PhoneAddFromURLHub()
+
+    /// The sheet's work while the sheet shows.
+    @Published var model: AddFromURLModel?
+    /// The library folder a sheet asked for and not yet shown puts its book in.
+    private var requestedFolder: String?
+
+    /// Asks for the sheet, its book going in the folder at `folderPath`,
+    /// for `showRequested(in:)` to open once the Add to Library sheet has gone.
+    func request(folderPath: String) {
+        requestedFolder = folderPath
+    }
+
+    /// Opens the sheet that was asked for, if one was, adding to `library`.
+    func showRequested(in library: LibraryViewModel) {
+        guard let folderPath = requestedFolder else { return }
+        requestedFolder = nil
+        // A turn later, so the sheet that has just closed has finished going.
+        DispatchQueue.main.async { [self] in
+            guard model == nil else { return }
+            model = AddFromURLModel(library: library, folderPath: folderPath)
+        }
+    }
+}
+
+/// The Add from URL sheet on the iPhone (FR67), over the Mac's own
+/// `AddFromURLModel` and in the Mac's words (`AddFromURLWording`).
+///
+/// VoiceOver's order: the heading "Add from URL", Cancel, the address
+/// field, which takes focus and the keyboard as the sheet opens, its help
+/// line, the warnings the address calls for, and Add. A failure and what
+/// the sheet is doing are read where they appear and said once through the
+/// model's own announcements.
+struct PhoneAddFromURLSheet: View {
+    /// The sheet's work.
+    @ObservedObject var model: AddFromURLModel
+    /// Called once the file is handed to the import, and on Cancel; the
+    /// owner closes the sheet.
+    let onClose: () -> Void
+
+    /// Whether VoiceOver's focus is on the address field, where it lands.
+    @AccessibilityFocusState private var isAddressFocused: Bool
+    /// Whether the keyboard is in the address field.
+    @FocusState private var addressHasKeyboard: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(AddFromURLWording.addressLabel, text: $model.address)
+                        .focused($addressHasKeyboard)
+                        .accessibilityFocused($isAddressFocused)
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit { model.add() }
+                        .disabled(model.isWorking)
+                        .accessibilityLabel(AddFromURLWording.addressLabel)
+                        .accessibilityHint(AddFromURLWording.addressHelp)
+                    PhoneReadableCaption(AddFromURLWording.addressHelp)
+                    ForEach(model.notes, id: \.self) { note in
+                        PhoneReadableCaption(note)
+                    }
+                    PhoneActionButton(title: AddFromURLWording.addButton) {
+                        model.add()
+                    }
+                    .disabled(!model.canAdd)
+                }
+                if model.failureMessage != nil || model.isWorking {
+                    Section {
+                        OperationFailureNotice(message: model.failureMessage)
+                        if model.isWorking {
+                            SheetWorkIndicator(label: AddFromURLWording.working)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(AddFromURLWording.sheetTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                PhoneSheetButton(title: AddFromURLWording.cancel) {
+                    model.cancel()
+                    onClose()
+                }
+            }
+            // A fetch under way can't be swiped away: Cancel stops it.
+            .interactiveDismissDisabled(model.isWorking)
+            .clearingFailure($model.failureMessage, whenChanged: model.address)
+            .onChange(of: model.notes) { _, notes in
+                model.announceNotes(notes)
+            }
+            .onChange(of: model.isAdded) { _, added in
+                if added {
+                    onClose()
+                }
+            }
+            .task {
+                // A moment for the sheet to finish sliding in, then VoiceOver goes to the address, which takes the keyboard.
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                isAddressFocused = true
+                addressHasKeyboard = true
+            }
+        }
+    }
+}
+
+/// The Add from URL sheet over every iPhone screen (FR67), shown when the
+/// hub holds its model.
+struct PhoneAddFromURLPresentation: ViewModifier {
+    /// What is presented.
+    @ObservedObject private var hub = PhoneAddFromURLHub.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $hub.model) { shown in
+            PhoneAddFromURLSheet(model: shown) { hub.model = nil }
+        }
+    }
+}

@@ -73,6 +73,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
             (.newFromText, .post(.newFromText, sourceWindow: nil)),
             (.newRecording, .recording),
             (.addFeed, .post(.addFeed, sourceWindow: nil)),
+            (.addFromURL, .post(.addFromURL, sourceWindow: nil)),
         ]
         XCTAssertEqual(expected.map(\.0), AddToLibraryChoice.allCases, "a choice was left untested")
         for (choice, call) in expected {
@@ -222,7 +223,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
         XCTAssertEqual(AddToLibraryWording.buttonLabel, "Add to Library")
         XCTAssertEqual(
             AddToLibraryWording.buttonHint,
-            "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed"
+            "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
         )
     }
 

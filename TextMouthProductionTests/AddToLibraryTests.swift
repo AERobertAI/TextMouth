@@ -12,9 +12,11 @@ final class AddToLibraryTests: XCTestCase {
 
     // MARK: - The Choices
 
-    /// Five ways to add, in the order the sheet lists them.
-    func testTheFiveChoicesAreInTheSheetsOrder() {
-        XCTAssertEqual(AddToLibraryChoice.allCases, [.openBook, .importFolder, .newFromText, .newRecording, .addFeed])
+    /// Six ways to add, in the order the sheet lists them, Add from URL… (FR67) last.
+    func testTheSixChoicesAreInTheSheetsOrder() {
+        XCTAssertEqual(
+            AddToLibraryChoice.allCases, [.openBook, .importFolder, .newFromText, .newRecording, .addFeed, .addFromURL]
+        )
         XCTAssertEqual(AddToLibraryChoice.allCases.map(\.id), AddToLibraryChoice.allCases)
     }
 
@@ -27,6 +29,7 @@ final class AddToLibraryTests: XCTestCase {
             (.newFromText, .newFromText, "New from Text…"),
             (.newRecording, .newRecording, "New Recording…"),
             (.addFeed, .addFeed, "Add Feed…"),
+            (.addFromURL, .addFromURL, "Add from URL…"),
         ]
         for (choice, action, title) in expected {
             XCTAssertEqual(choice.action, action)
@@ -42,6 +45,7 @@ final class AddToLibraryTests: XCTestCase {
         XCTAssertEqual(AddToLibraryChoice.newFromText.run, .notification(.newFromText))
         XCTAssertEqual(AddToLibraryChoice.newRecording.run, .recordingWindow)
         XCTAssertEqual(AddToLibraryChoice.addFeed.run, .notification(.addFeed))
+        XCTAssertEqual(AddToLibraryChoice.addFromURL.run, .notification(.addFromURL))
     }
 
     /// A choice and its menu command cannot drift apart: a choice that posts
@@ -73,7 +77,7 @@ final class AddToLibraryTests: XCTestCase {
         XCTAssertEqual(AddToLibraryWording.buttonLabel, "Add to Library")
         XCTAssertEqual(
             AddToLibraryWording.buttonHint,
-            "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed"
+            "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
         )
         XCTAssertEqual(AddToLibraryWording.cancel, "Cancel")
     }
@@ -94,6 +98,7 @@ final class AddToLibraryTests: XCTestCase {
             "Opens a sheet to type a feed's address and choose its folder"
         )
         XCTAssertEqual(AddToLibraryWording.summary(.addFeed), FeedWording.addFeedButtonHint)
+        XCTAssertEqual(AddToLibraryWording.summary(.addFromURL), "Adds a book or a web page from its web address.")
         for choice in AddToLibraryChoice.allCases {
             XCTAssertEqual(choice.summary, AddToLibraryWording.summary(choice))
         }
