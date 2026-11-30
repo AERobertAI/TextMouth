@@ -178,6 +178,24 @@ final class TarArchiveTests: XCTestCase {
         assertTarError(.damaged(.header), try archive.unpack(memberAt: archive.members.count, limit: .max) { _ in })
     }
 
+    func testTheNamesAnArchiveListsAreHeldToALimitTogether() throws {
+        // Each name may be as long as an extended header (2 MB), and a
+        // compressed archive's headers cost its file almost nothing: without
+        // a limit on their sum, a small file lists names that fill the memory.
+        let bytes = try TarSamples.bytes("ustar.tar")
+        let archive = try TarSamples.open(bytes: bytes)
+        // Every name counts: the members' and those of the members left out.
+        let total = (archive.members.map(\.name) + archive.skipped.map(\.name)).reduce(0) { $0 + $1.utf8.count }
+        XCTAssertEqual(listing(try TarSamples.open(bytes: bytes, nameLimit: total)), listing(archive))
+        assertTarError(.tooLarge(.names), try TarSamples.open(bytes: bytes, nameLimit: total - 1))
+        // A GNU long name counts as its header's name does: 151 bytes here.
+        assertTarError(.tooLarge(.names), try TarSamples.open(bytes: TarSamples.bytes("gnu.tar"), nameLimit: 150))
+        // In a compressed archive too.
+        assertTarError(.tooLarge(.names), try TarSamples.open(bytes: TarSamples.bytes("books.tar.gz"), named: "books.tar.gz", nameLimit: 10))
+        XCTAssertEqual(TarError.tooLarge(.names).errorDescription, "The file is too large for TextMouth to open.")
+        XCTAssertEqual(TarError.tooLarge(.names).refusal, .tooLarge)
+    }
+
     func testNamesComeAsWrittenForTheImportsContainedDestinationCheck() throws {
         let archive = try TarSamples.open("escape.tar")
         XCTAssertEqual(listing(archive), ["inside.txt file 6", "../escape.txt file 6"])

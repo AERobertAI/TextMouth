@@ -74,6 +74,9 @@ enum TarError: Error, Equatable {
         case member
         /// More members than this reader lists.
         case count
+        /// Names that hold more bytes together than this reader keeps
+        /// (`TarArchive.largestNames`).
+        case names
         /// An xz dictionary larger than this device's cap.
         case dictionary
         /// A compressed stream that unpacks to more than any import takes

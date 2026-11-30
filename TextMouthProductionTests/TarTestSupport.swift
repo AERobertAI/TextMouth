@@ -27,9 +27,10 @@ enum TarSamples {
     /// `name`, whose name says whether a compressed one holds one file.
     static func open(
         bytes: [UInt8], named name: String = "sample.tar", limits: ArchiveReaderLimits = .standard,
-        streamLimit: Int64 = TarArchive.largestStream
+        streamLimit: Int64 = TarArchive.largestStream, nameLimit: Int = TarArchive.largestNames
     ) throws -> TarArchive {
-        try TarArchive(volume: ArchiveMemoryVolume(data: bytes), name: name, limits: limits, streamLimit: streamLimit)
+        try TarArchive(
+            volume: ArchiveMemoryVolume(data: bytes), name: name, limits: limits, streamLimit: streamLimit, nameLimit: nameLimit)
     }
 
     /// Every file member of `archive`, unpacked, by name. Each one's size

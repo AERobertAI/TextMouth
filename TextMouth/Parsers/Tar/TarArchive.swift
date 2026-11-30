@@ -78,6 +78,12 @@ final class TarArchive {
     /// The largest pax extended header or GNU long name read: 2 MB, the
     /// largest header the RAR reader reads (rardecode's `maxHeaderSize`).
     static let largestExtendedHeader = 0x20_0000
+    /// The most bytes the names an archive lists may hold together, UTF-8:
+    /// 32 MB, which 100,000 members of 335 bytes each fill. Each name may be
+    /// as long as an extended header, and a compressed archive's headers
+    /// cost its file almost nothing, so without this a file of a megabyte
+    /// could list names that fill the memory.
+    static let largestNames = 1 << 25
     /// How many bytes of a plain archive's member are read at a time.
     fileprivate static let chunkSize = 1 << 20
 
@@ -121,8 +127,11 @@ final class TarArchive {
 
     /// Opens the archive in `volume`, whose file is named `name`, and
     /// lists it.
-    /// - Parameter streamLimit: the most a compressed stream may decode to
-    ///   (`largestStream`); tests give less.
+    /// - Parameters:
+    ///   - streamLimit: the most a compressed stream may decode to
+    ///     (`largestStream`); tests give less.
+    ///   - nameLimit: the most bytes the names listed may hold together
+    ///     (`largestNames`); tests give less.
     /// - Throws: `TarError`: `damaged` for headers that do not hold
     ///   together, a member cut short, or a compressed stream that fails a
     ///   check; `unsupported` for Zstandard or a filter not read;
@@ -130,7 +139,7 @@ final class TarArchive {
     ///   opens it is cancelled while a compressed archive is decoded.
     init(
         volume: any ArchiveVolume, name: String, limits: ArchiveReaderLimits = .standard,
-        streamLimit: Int64 = TarArchive.largestStream
+        streamLimit: Int64 = TarArchive.largestStream, nameLimit: Int = TarArchive.largestNames
     ) throws {
         self.volume = volume
         self.limits = limits
@@ -150,7 +159,7 @@ final class TarArchive {
                 listing = ([TarMember(name: inner, kind: .file, size: bytes.position, dataOffset: 0, checksum: crc.value)], [])
                 endedByMarker = false
             } else {
-                let listed = try Self.list(&bytes, limits: limits, checksumming: true)
+                let listed = try Self.list(&bytes, limits: limits, nameLimit: nameLimit, checksumming: true)
                 listing = (listed.members, listed.skipped)
                 endedByMarker = listed.endedByMarker
                 // The archive ends before its stream does: the rest is
@@ -163,7 +172,7 @@ final class TarArchive {
             if bytes.hasUnreadTail, !endedByMarker { throw TarError.damaged(Self.damage(of: compression)) }
         } else {
             var bytes = PlainTarBytes(volume: volume)
-            let listed = try Self.list(&bytes, limits: limits, checksumming: false)
+            let listed = try Self.list(&bytes, limits: limits, nameLimit: nameLimit, checksumming: false)
             listing = (listed.members, listed.skipped)
         }
         members = listing.members
@@ -230,9 +239,10 @@ final class TarArchive {
     ///   ended the archive rather than the end of its bytes.
     /// - Throws: `damaged` for a header or extension that is not one, or a
     ///   member cut short; `tooLarge` for more members than the limits
-    ///   allow, or an extension past `largestExtendedHeader`.
+    ///   allow, an extension past `largestExtendedHeader`, or names that
+    ///   hold more than `nameLimit` bytes together.
     private static func list<Bytes: TarBytes>(
-        _ bytes: inout Bytes, limits: ArchiveReaderLimits, checksumming: Bool
+        _ bytes: inout Bytes, limits: ArchiveReaderLimits, nameLimit: Int, checksumming: Bool
     ) throws -> (members: [TarMember], skipped: [TarSkippedMember], endedByMarker: Bool) {
         var members: [TarMember] = []
         var skipped: [TarSkippedMember] = []
@@ -240,6 +250,8 @@ final class TarArchive {
         // of the same name replaced.
         var latest: [String: Int] = [:]
         var replaced = Set<Int>()
+        // The bytes of every name listed so far, kept or left out.
+        var nameBytes = 0
         // What the extension headers so far say of the next member.
         var extensions = TarExtensions()
         var endedByMarker = false
@@ -270,6 +282,10 @@ final class TarArchive {
             }
             let name = extensions.name ?? header.name
             let size = extensions.size ?? header.size
+            // Refused before the name is kept: no name is longer than an
+            // extended header, so the sum cannot overflow.
+            nameBytes += name.utf8.count
+            guard nameBytes <= nameLimit else { throw TarError.tooLarge(.names) }
             // A member with no name (a ustar folder may have none) is left out.
             let listed = name.isEmpty ? .skipped(.other) : kind(of: header.type, named: name, isSparse: extensions.isSparse)
             let isPax = extensions.isPax
