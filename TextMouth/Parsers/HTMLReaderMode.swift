@@ -87,10 +87,9 @@ enum HTMLReaderMode {
             // children, so the list read backwards meets every element after
             // all of its own.
             var elements: [Element] = []
-            var pending = [body]
-            while let element = pending.popLast() {
+            FeedHTMLWalk.visit(body) { element in
                 elements.append(element)
-                pending.append(contentsOf: element.children().array())
+                return true
             }
             // The bytes of text under each element counted but whose parent
             // is not yet, dropped as the parent takes them.
