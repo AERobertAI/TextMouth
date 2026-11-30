@@ -313,162 +313,6 @@
         }
       }
     },
-    "addFromURL.alreadyAdded" : {
-      "comment" : "Why the Add from URL sheet adds nothing: a book in the library already came from this address. %@ is that book's title. Reload is a button in the Book Information sheet.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تمت إضافة “%@” من هذا العنوان من قبل. استخدم «إعادة التحميل من الويب» في «معلومات الكتاب» لتحديثه."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” আগেই এই ঠিকানা থেকে যোগ করা হয়েছে। এটি হালনাগাদ করতে এর বইয়ের তথ্যে “ওয়েব থেকে আবার লোড করুন” ব্যবহার করুন।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "„%@“ wurde bereits von dieser Adresse hinzugefügt. Verwende „Neu aus dem Web laden“ in den Buchinformationen, um es zu aktualisieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” was already added from this address. Use Reload from Web in its Book Information to update it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” ya se agregó desde esta dirección. Usa “Volver a cargar desde la web” en su Información del libro para actualizarlo."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "«%@» پیش‌تر از همین نشانی افزوده شده است. برای به‌روزرسانی آن، در اطلاعات کتابش از «بارگیری دوباره از وب» استفاده کنید."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "« %@ » a déjà été ajouté depuis cette adresse. Utilisez « Recharger depuis le web » dans ses Informations sur le livre pour le mettre à jour."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” כבר נוסף מהכתובת הזאת. השתמש ב“טען מחדש מהאינטרנט” בפרטי הספר שלו כדי לעדכן אותו."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” पहले ही इस पते से जोड़ी जा चुकी है। इसे अपडेट करने के लिए इसकी पुस्तक की जानकारी में “वेब से फिर लोड करें” का उपयोग करें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” sudah ditambahkan dari alamat ini. Gunakan Muat Ulang dari Web di Informasi Buku-nya untuk memperbaruinya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” è già stato aggiunto da questo indirizzo. Usa “Ricarica dal web” nelle sue Informazioni sul libro per aggiornarlo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "「%@」はすでにこのアドレスから追加されています。アップデートするには、そのブック情報で「Web から再読み込み」を使ってください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@”은(는) 이미 이 주소에서 추가되었습니다. 업데이트하려면 책 정보에서 ‘웹에서 다시 불러오기’를 사용하십시오."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” is al toegevoegd vanaf dit adres. Gebruik ‘Laad opnieuw van het web’ in de boekinformatie om het bij te werken."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Książka „%@” została już dodana z tego adresu. Aby ją zaktualizować, użyj polecenia „Wczytaj ponownie z sieci” w informacjach o książce."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” já foi adicionado a partir deste endereço. Use “Recarregar da web” nas Informações do livro para atualizá-lo."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Книга «%@» уже добавлена с этого адреса. Чтобы обновить ее, используйте «Загрузить заново из интернета» в сведениях о книге."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "”%@” har redan lagts till från den här adressen. Använd ”Läs in igen från webben” i bokinformationen för att uppdatera den."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” ถูกเพิ่มจากที่อยู่นี้แล้ว ใช้ “โหลดใหม่จากเว็บ” ในข้อมูลหนังสือเพื่ออัปเดต"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” zaten bu adresten eklenmiş. Güncellemek için Kitap Bilgileri’nde “Web’den Yeniden Yükle”yi kullanın."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Книгу «%@» вже додано з цієї адреси. Щоб оновити її, скористайтеся командою «Завантажити знову з інтернету» в інформації про книгу."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” پہلے ہی اس پتے سے شامل کی جا چکی ہے۔ اسے اپ ڈیٹ کرنے کے لیے اس کی کتاب کی معلومات میں “ویب سے دوبارہ لوڈ کریں” استعمال کریں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@” đã được thêm từ địa chỉ này. Hãy dùng Tải lại từ web trong Thông tin sách của nó để cập nhật."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@”已从此地址添加过。若要更新，请在其图书信息中使用“从网页重新载入”。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "「%@」已從此位址加入過。若要更新，請在其書籍資訊中使用「從網頁重新載入」。"
-          }
-        }
-      }
-    },
     "addFromURL.insecureNote" : {
       "comment" : "Warning in the Add from URL sheet for an address that starts with http, not https.",
       "extractionState" : "manual",
@@ -815641,6 +815485,162 @@
         }
       }
     },
+    "webSource.askInBookInformation" : {
+      "comment" : "Said after the Reload from Web menu command kept a book because the page fetched looks wrong: the listener can still replace it from the Book Information sheet, whose Reload from Web button asks first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لاستبداله على أي حال، استخدم «إعادة التحميل من الويب» في «معلومات الكتاب»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "তবুও এটি বদলাতে চাইলে বইয়ের তথ্যে “ওয়েব থেকে আবার লোড করুন” ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um es trotzdem zu ersetzen, verwende „Neu aus dem Web laden“ in den Buchinformationen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To replace it anyway, use Reload from Web in Book Information."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para reemplazarlo de todos modos, usa “Volver a cargar desde la web” en Información del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای جایگزینی آن در هر صورت، در اطلاعات کتاب از «بارگیری دوباره از وب» استفاده کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour le remplacer quand même, utilisez « Recharger depuis le web » dans les Informations sur le livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי להחליף אותו בכל זאת, השתמש ב“טען מחדש מהאינטרנט” בפרטי הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फिर भी इसे बदलने के लिए पुस्तक की जानकारी में “वेब से फिर लोड करें” का उपयोग करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk tetap menggantinya, gunakan Muat Ulang dari Web di Informasi Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per sostituirlo comunque, usa “Ricarica dal web” nelle Informazioni sul libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "それでも置き換えるには、ブック情報で「Web から再読み込み」を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그래도 대치하려면 책 정보에서 ‘웹에서 다시 불러오기’를 사용하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik ‘Laad opnieuw van het web’ in de boekinformatie om het toch te vervangen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby mimo to ją zastąpić, użyj polecenia „Wczytaj ponownie z sieci” w informacjach o książce."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para substituí-lo mesmo assim, use “Recarregar da web” nas Informações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы все же заменить ее, используйте «Загрузить заново из интернета» в сведениях о книге."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du vill ersätta den ändå använder du ”Läs in igen från webben” i bokinformationen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากยังต้องการแทนที่ ให้ใช้ “โหลดใหม่จากเว็บ” ในข้อมูลหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yine de değiştirmek için Kitap Bilgileri’nde “Web’den Yeniden Yükle”yi kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб усе ж замінити її, скористайтеся командою «Завантажити знову з інтернету» в інформації про книгу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پھر بھی اسے بدلنے کے لیے کتاب کی معلومات میں “ویب سے دوبارہ لوڈ کریں” استعمال کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để vẫn thay thế sách, hãy dùng Tải lại từ web trong Thông tin sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若仍要替换，请在图书信息中使用“从网页重新载入”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若仍要取代，請在書籍資訊中使用「從網頁重新載入」。"
+          }
+        }
+      }
+    },
     "webSource.changedWhileReloading" : {
       "comment" : "Why Reload from Web changed nothing: something else changed the book meanwhile. %@ is the book's title.",
       "extractionState" : "manual",
@@ -816105,6 +816105,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "要將「%@」取代為頁面現在的內容嗎？"
+          }
+        }
+      }
+    },
+    "webSource.couldNotBeReloaded" : {
+      "comment" : "Note on a library row, shown as a badge and read by VoiceOver after the book's title: TextMouth's own reloads of this book from its web address have failed several times in a row. Sentence case, no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت إعادة التحميل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আবার লোড করা যায়নি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konnte nicht neu geladen werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't be reloaded"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo volver a cargar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دوباره بارگیری نشد"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rechargement impossible"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לטעון מחדש"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फिर लोड नहीं हो सकी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat dimuat ulang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile ricaricare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "再読み込みできませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다시 불러올 수 없음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kon niet opnieuw worden geladen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się wczytać ponownie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível recarregar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось загрузить заново"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kunde inte läsas in igen"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โหลดใหม่ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yeniden yüklenemedi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося завантажити знову"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دوبارہ لوڈ نہیں ہو سکی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không tải lại được"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法重新载入"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法重新載入"
           }
         }
       }
@@ -816577,6 +816733,474 @@
         }
       }
     },
+    "webSource.notFromWeb" : {
+      "comment" : "Said when the Reload from Web command is chosen for a book that was not added from a web address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«إعادة التحميل من الويب» خاصة بكتاب أُضيف من عنوان ويب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ওয়েব থেকে আবার লোড করুন” শুধু ওয়েব ঠিকানা থেকে যোগ করা বইয়ের জন্য।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Neu aus dem Web laden“ ist für ein Buch gedacht, das von einer Webadresse hinzugefügt wurde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload from Web is for a book added from a web address."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Volver a cargar desde la web” es para un libro agregado desde una dirección web."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«بارگیری دوباره از وب» برای کتابی است که از نشانی وب افزوده شده باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« Recharger depuis le web » concerne un livre ajouté depuis une adresse web."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“טען מחדש מהאינטרנט” מיועד לספר שנוסף מכתובת אינטרנט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“वेब से फिर लोड करें” उस पुस्तक के लिए है जो किसी वेब पते से जोड़ी गई हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Muat Ulang dari Web hanya untuk buku yang ditambahkan dari alamat web."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Ricarica dal web” è per un libro aggiunto da un indirizzo web."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「Web から再読み込み」は、Web アドレスから追加したブックに使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘웹에서 다시 불러오기’는 웹 주소에서 추가한 책에 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘Laad opnieuw van het web’ is voor een boek dat vanaf een webadres is toegevoegd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenie „Wczytaj ponownie z sieci” dotyczy książki dodanej z adresu internetowego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Recarregar da web” serve para um livro adicionado a partir de um endereço da web."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команда «Загрузить заново из интернета» предназначена для книги, добавленной с веб-адреса."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”Läs in igen från webben” är till för en bok som lagts till från en webbadress."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“โหลดใหม่จากเว็บ” ใช้กับหนังสือที่เพิ่มจากที่อยู่เว็บ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Web’den Yeniden Yükle”, bir web adresinden eklenen kitaplar içindir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команда «Завантажити знову з інтернету» призначена для книги, доданої з вебадреси."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ویب سے دوبارہ لوڈ کریں” اس کتاب کے لیے ہے جو کسی ویب پتے سے شامل کی گئی ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tải lại từ web dành cho sách được thêm từ một địa chỉ web."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“从网页重新载入”适用于通过网址添加的图书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「從網頁重新載入」適用於透過網址加入的書籍。"
+          }
+        }
+      }
+    },
+    "webSource.notLoadedYet" : {
+      "comment" : "Note on a library row, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this Mac has not fetched it yet. Sentence case, no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُحمَّل على هذا الـ Mac بعد"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই Mac-এ এখনও লোড হয়নি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Noch nicht auf diesen Mac geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not loaded on this Mac yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aún no se cargó en esta Mac"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنوز روی این Mac بارگیری نشده است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas encore chargé sur ce Mac"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עדיין לא נטען ב-Mac הזה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस Mac पर अभी लोड नहीं हुई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Belum dimuat di Mac ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non ancora caricato su questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この Mac にはまだ読み込まれていません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 Mac에 아직 불러오지 않음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nog niet geladen op deze Mac"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeszcze nie wczytano na tym komputerze Mac"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ainda não carregado neste Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Еще не загружена на этот Mac"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte inläst på den här Mac-datorn än"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่ได้โหลดบน Mac เครื่องนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Henüz bu Mac’e yüklenmedi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ще не завантажено на цей Mac"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس Mac پر ابھی لوڈ نہیں ہوئی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được tải trên máy Mac này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未载入到这台 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未載入到這部 Mac"
+          }
+        }
+      }
+    },
+    "webSource.notLoadedYetPhone" : {
+      "comment" : "Note on a library row on an iPhone, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this iPhone has not fetched it yet. Sentence case, no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُحمَّل على هذا الـ iPhone بعد"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ এখনও লোড হয়নি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Noch nicht auf dieses iPhone geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not loaded on this iPhone yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aún no se cargó en este iPhone"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنوز روی این iPhone بارگیری نشده است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas encore chargé sur cet iPhone"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עדיין לא נטען ב-iPhone הזה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस iPhone पर अभी लोड नहीं हुई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Belum dimuat di iPhone ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non ancora caricato su questo iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この iPhone にはまだ読み込まれていません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 iPhone에 아직 불러오지 않음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nog niet geladen op deze iPhone"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeszcze nie wczytano na tym urządzeniu iPhone"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ainda não carregado neste iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Еще не загружена на этот iPhone"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte inläst på den här iPhone än"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่ได้โหลดบน iPhone เครื่องนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Henüz bu iPhone’a yüklenmedi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ще не завантажено на цей iPhone"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس iPhone پر ابھی لوڈ نہیں ہوئی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được tải trên iPhone này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未载入到这部 iPhone"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未載入到這部 iPhone"
+          }
+        }
+      }
+    },
     "webSource.notReloaded" : {
       "comment" : "First sentence said after Reload from Web when the book was not changed. %@ is the book's title. The reason follows as a sentence of its own.",
       "extractionState" : "manual",
@@ -816889,6 +817513,318 @@
         }
       }
     },
+    "webSource.reloadEvery" : {
+      "comment" : "Label of the number field and stepper of Book Information that say how many hours pass between TextMouth's own reloads of a book added from a web address. A number of hours follows, as in \"Reload every: 6 hours\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إعادة التحميل كل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আবার লোড করার ব্যবধান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neu laden alle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload every"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Volver a cargar cada"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بارگیری دوباره هر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recharger toutes les"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טען מחדש כל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इतने समय बाद फिर लोड करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Muat ulang setiap"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ricarica ogni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "再読み込みする間隔"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다시 불러오기 간격"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laad opnieuw elke"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wczytuj ponownie co"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recarregar a cada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Загружать заново каждые"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läs in igen var"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โหลดใหม่ทุก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Şu aralıkla yeniden yükle"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Завантажувати знову кожні"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دوبارہ لوڈ کریں، ہر"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tải lại sau mỗi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "重新载入的间隔"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "重新載入的間隔"
+          }
+        }
+      }
+    },
+    "webSource.reloadEveryHint" : {
+      "comment" : "VoiceOver hint of the reload interval's number field and stepper in Book Information. The range is the limits of the number, in hours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عدد الساعات بين مرات إعادة التحميل من الويب أثناء تشغيل TextMouth، من 1 إلى 168"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth চলার সময় ওয়েব থেকে আবার লোড করার মধ্যে ঘণ্টার ব্যবধান, 1 থেকে 168"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stunden zwischen dem erneuten Laden aus dem Web, solange TextMouth läuft, von 1 bis 168"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hours between reloads from the web while TextMouth runs, from 1 to 168"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Horas entre recargas desde la web mientras TextMouth está abierto, de 1 a 168"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ساعت‌های میان بارگیری‌های دوباره از وب در زمان اجرای TextMouth، از 1 تا 168"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nombre d’heures entre les rechargements depuis le web tant que TextMouth fonctionne, de 1 à 168"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מספר השעות בין טעינות מחדש מהאינטרנט בזמן ש-TextMouth פועל, מ-1 עד 168"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth चलने के दौरान वेब से दो बार फिर लोड करने के बीच के घंटे, 1 से 168 तक"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jumlah jam antarpemuatan ulang dari web selama TextMouth berjalan, dari 1 hingga 168"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ore tra una ricarica dal web e l’altra mentre TextMouth è in esecuzione, da 1 a 168"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth の実行中に Web から再読み込みする間隔の時間数で、1から168までです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 실행 중 웹에서 다시 불러오는 간격(시간), 1~168"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uren tussen het opnieuw laden van het web terwijl TextMouth actief is, van 1 tot 168"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liczba godzin między ponownymi wczytaniami z sieci, gdy TextMouth działa, od 1 do 168"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Horas entre as recargas da web enquanto o TextMouth está aberto, de 1 a 168"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Число часов между повторными загрузками из интернета, пока работает TextMouth, от 1 до 168"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Timmar mellan inläsningar från webben medan TextMouth körs, från 1 till 168"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "จำนวนชั่วโมงระหว่างการโหลดใหม่จากเว็บขณะ TextMouth ทำงาน ตั้งแต่ 1 ถึง 168"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth çalışırken web’den yeniden yüklemeler arasındaki saat sayısı, 1 ile 168 arası"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Години між повторними завантаженнями з інтернету, поки TextMouth працює, від 1 до 168"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویب سے دوبارہ لوڈ کرنے کے درمیان گھنٹے، جب تک TextMouth چل رہا ہے، 1 سے 168 تک"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Số giờ giữa các lần tải lại từ web khi TextMouth đang chạy, từ 1 đến 168"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 运行期间两次从网页重新载入相隔的小时数，范围为 1 到 168"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 執行期間每次從網頁重新載入之間的小時數，從 1 到 168"
+          }
+        }
+      }
+    },
     "webSource.reloadHint" : {
       "comment" : "VoiceOver hint of the Reload from Web button of Book Information.",
       "extractionState" : "manual",
@@ -817041,6 +817977,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "詢問網址這本書籍是否已更動，若已更動則更新。"
+          }
+        }
+      }
+    },
+    "webSource.reloadOnlyWhenAsked" : {
+      "comment" : "Title of the checkbox of Book Information that turns a book's own reloads off, so it is reloaded from its web address only when the listener asks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عندما أطلب فقط"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শুধু আমি বললে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nur auf Anforderung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when I ask"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo cuando lo pido"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط وقتی خودم بخواهم"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seulement à ma demande"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "רק לפי בקשה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "केवल जब मैं कहूँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya saat saya meminta"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo quando lo chiedo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "指示したときだけ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "요청할 때만"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen op verzoek"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tylko na życzenie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Só quando eu pedir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Только по моей просьбе"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bara när jag ber om det"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เฉพาะเมื่อฉันสั่ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca istediğimde"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Лише на мій запит"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صرف جب میں کہوں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chỉ khi tôi yêu cầu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "仅在我要求时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "僅在我要求時"
+          }
+        }
+      }
+    },
+    "webSource.reloadOnlyWhenAskedHint" : {
+      "comment" : "VoiceOver hint of the checkbox that turns a book's own reloads off. %@ is the name of the Reload from Web command.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يُعاد تحميل الكتاب إلا عندما تختار %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি %@ বেছে নিলে তবেই বইটি আবার লোড হয়"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Buch wird nur neu geladen, wenn du „%@“ wählst"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is reloaded only when you choose %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El libro solo se vuelve a cargar cuando eliges %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب فقط وقتی دوباره بارگیری می‌شود که «%@» را انتخاب کنید"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le livre n’est rechargé que lorsque vous choisissez « %@ »"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספר נטען מחדש רק כשבוחרים ב“%@”"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक तभी फिर लोड होती है जब आप “%@” चुनते हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku hanya dimuat ulang saat Anda memilih %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il libro viene ricaricato solo quando scegli “%@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」を選んだときだけブックを再読み込みします"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’을(를) 선택할 때만 책을 다시 불러옵니다"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het boek wordt alleen opnieuw geladen wanneer je ‘%@’ kiest"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka jest wczytywana ponownie tylko po wybraniu polecenia „%@”"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O livro só é recarregado quando você escolhe “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга загружается заново, только когда вы выбираете «%@»"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Boken läses bara in igen när du väljer ”%@”"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือจะโหลดใหม่เฉพาะเมื่อคุณเลือก “%@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap yalnızca “%@” komutunu seçtiğinizde yeniden yüklenir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга завантажується знову, лише коли ви вибираєте «%@»"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب صرف تب دوبارہ لوڈ ہوتی ہے جب آپ “%@” منتخب کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách chỉ được tải lại khi bạn chọn %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "仅在您选取“%@”时才会重新载入此图书"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "僅在您選擇「%@」時才會重新載入此書籍"
           }
         }
       }
