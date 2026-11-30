@@ -174,6 +174,10 @@ enum BookDataTravel {
         if TextMouthPaths.isKeptTextCopy(name) {
             return .stays("A safety copy of text saved on this device.") // l10n: no (a reason for developers)
         }
+        // The same rule leaves out a copy of an edit history inside audioEdits (`StoreBackup.isDeviceCopy`).
+        if StoreBackup.isDeviceCopy(name) {
+            return .stays("A copy this device keeps for itself: the descriptions a describing run replaced, or a file it could not use.") // l10n: no (a reason for developers)
+        }
         if name.hasPrefix(ProtectionRemoval.temporaryPrefix) {
             return .stays("A book without its password never leaves the library (FR41).") // l10n: no (a reason for developers)
         }

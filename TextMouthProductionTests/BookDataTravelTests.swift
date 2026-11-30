@@ -46,7 +46,7 @@ final class BookDataTravelTests: XCTestCase {
             "Moby-Dick.epub", "Track 01.mp3",
             TextMouthPaths.contentMarkdownFileName + TextMouthPaths.keptTextCopyMarker + "20261130T120000Z",
             ".DS_Store", ProtectionRemoval.temporaryPrefix + "book.pdf",
-        ]
+        ] + Self.deviceCopies
         for name in names {
             guard let verdict = BookDataTravel.verdict(forFile: name) else {
                 XCTFail("\(name) is not classified in BookDataTravel.verdict(forFile:)")
@@ -54,6 +54,37 @@ final class BookDataTravelTests: XCTestCase {
             }
             let backedUp = StoreBackup.travels(name) && !StoreBackup.isLeftOut(name)
             XCTAssertEqual(verdict.travels, backedUp, "\(name): the table and the backup disagree")
+        }
+    }
+
+    /// The copies a device keeps for itself at the top of a package: the descriptions a describing run
+    /// replaced, and copies kept of a transcript and of descriptions it could not use.
+    private static let deviceCopies = [
+        TextMouthPaths.pictureDescriptionsBeforeDescribingFileName,
+        TextMouthPaths.transcriptFileName + LibraryIndexQuarantine.nameMarker + "20261130T120000Z",
+        TextMouthPaths.pictureDescriptionsFileName + LibraryIndexQuarantine.nameMarker + "20261130T120000Z",
+    ]
+
+    /// A copy a device keeps for itself stays on it (question 53 of November 30): the table says so, and
+    /// the backup leaves it out of every manifest and takes no change to it for a change to the book,
+    /// wherever it sits. The files they stand beside travel, and so does the transcript kept before a
+    /// cleanup, which Undo Cleanup reads on any device the cleaned transcript reaches.
+    func testACopyADeviceKeepsForItselfStaysOnIt() {
+        let history = AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName
+        for name in Self.deviceCopies + [history + LibraryIndexQuarantine.nameMarker + "20261130T120000Z"] {
+            XCTAssertTrue(StoreBackup.isLeftOut(name), "\(name) would be copied into the manifest")
+            XCTAssertFalse(StoreBackup.travels(name), "\(name) would be fetched or removed as a change to the book")
+        }
+        for name in Self.deviceCopies {
+            XCTAssertEqual(BookDataTravel.verdict(forFile: name)?.travels, false, "\(name) is classified as traveling")
+        }
+        let travelling = [
+            TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName,
+            TextMouthPaths.transcriptBeforeCleanupFileName, history,
+        ]
+        for name in travelling {
+            XCTAssertTrue(StoreBackup.travels(name), "\(name) no longer travels")
+            XCTAssertFalse(StoreBackup.isLeftOut(name), "\(name) is left out of the manifest")
         }
     }
 
