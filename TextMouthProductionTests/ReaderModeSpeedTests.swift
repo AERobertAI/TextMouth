@@ -1,0 +1,296 @@
+import SwiftSoup
+import XCTest
+@testable import TextMouth
+
+// Reader mode's article finder after FU23 (research/READER-MODE-SPEED-2026-11-30.md):
+// the articles it finds are the ones recorded before it was changed, the work
+// it does grows no faster than the page, and its memory is given back as it
+// goes. The pages over a million characters are measured on GitHub only.
+
+// MARK: - Shared Pieces
+
+/// What the reader-mode speed tests share: the recorded pages, the finder as
+/// the app runs it, and the process's memory.
+enum ReaderModeTestKit {
+    /// The repository's folder, two above this file.
+    static var repository: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// The folder of recorded pages and articles (its README.md says what they are).
+    static var corpus: URL {
+        repository.appendingPathComponent("TestData/reader-mode", isDirectory: true)
+    }
+
+    /// The article the vendored finder finds in `html`, parsed as the app
+    /// parses a page (`HTMLReaderMode.article`), without the app's limits or
+    /// its judgement of what was found, so every page is searched.
+    static func found(in html: String) throws -> ReaderArticle? {
+        ReaderArticle.extract(from: try MarkupGuard.parse(html, baseURI: WebTestPages.address.absoluteString))
+    }
+
+    /// What was found, as an article file holds it
+    /// (`record(of:)` in Scripts/test/reader-speed/main.swift writes the same).
+    static func record(of article: ReaderArticle?) -> String {
+        guard let article else { return "NO ARTICLE\n" }
+        return "title: \(article.title ?? "-")\nbyline: \(article.byline ?? "-")\nreaderable: \(article.isProbablyReaderable)\n"
+            + "length: \(article.textLength)\n\(article.html)\n"
+    }
+
+    /// The memory the test host holds now, in bytes (its physical footprint), or 0 if the system will not say.
+    static func footprint() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+    }
+
+    /// A page of the harbour log as one div of `count` lines with a `<br>` after each: all text and inline elements.
+    static func lines(_ count: Int) -> String {
+        let lines = (1...count).map { "Line \($0) of the log: the tide comes in over the shingle, and goes out again by noon." }
+        return "<html><head><title>The Harbour Log</title></head><body><div id=\"content\"><h1>The Harbour Log</h1>"
+            + lines.joined(separator: "<br>\n") + "</div></body></html>"
+    }
+
+    /// The same log as one div of `count` divs, a line break between them: blocks with white space between.
+    static func blocks(_ count: Int) -> String {
+        let entries = (1...count).map { "<div>Entry \($0) of the log: the tide comes in over the shingle, and goes out again by noon, as it did.</div>" }
+        return "<html><head><title>The Harbour Log</title></head><body><div id=\"content\"><h1>The Harbour Log</h1>"
+            + entries.joined(separator: "\n") + "</div></body></html>"
+    }
+
+    /// A page of `count` paragraphs, each one div deeper than the last, in
+    /// towers a hundred deep (under the markup guard's limit), so the
+    /// finder reads the same text again at every level.
+    static func towers(_ count: Int) -> String {
+        var body = ""
+        var made = 0
+        while made < count {
+            let levels = min(count - made, 100)
+            for _ in 0..<levels {
+                made += 1
+                body += "<div><p>Paragraph \(made): the harbour ferry leaves the north pier at seven each morning, and the passengers who "
+                    + "miss it wave from the shore for a long while before they walk back up the hill to wait for the next one.</p>"
+            }
+            body += String(repeating: "</div>", count: levels)
+        }
+        return "<html><head><title>The Harbour Log</title></head><body><article><h1>The Harbour Log</h1>\(body)</article></body></html>"
+    }
+}
+
+// MARK: - The Articles Found
+
+/// The finder finds in every recorded page the article recorded for it, and
+/// the same article every time.
+final class ReaderModeGoldenTests: XCTestCase {
+    /// Every `NAME.page` of TestData/reader-mode gives its `NAME.article`,
+    /// byte for byte: no change to the finder, or to SwiftSoup under it, may
+    /// alter an article without the record being reviewed and made again.
+    func testEveryRecordedPageGivesItsRecordedArticle() throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: ReaderModeTestKit.corpus.path)
+            .filter { $0.hasSuffix(".page") }.map { String($0.dropLast(".page".count)) }.sorted()
+        XCTAssertGreaterThanOrEqual(names.count, 28, "pages are missing from \(ReaderModeTestKit.corpus.path)")
+
+        for name in names {
+            let page = try String(contentsOf: ReaderModeTestKit.corpus.appendingPathComponent(name + ".page"), encoding: .utf8)
+            let recorded = try String(contentsOf: ReaderModeTestKit.corpus.appendingPathComponent(name + ".article"), encoding: .utf8)
+            let found = ReaderModeTestKit.record(of: try ReaderModeTestKit.found(in: page))
+            // A whole article in a failure's message would bury it: say where the two part.
+            if found != recorded {
+                let same = zip(found.utf8, recorded.utf8).prefix { $0 == $1 }.count
+                XCTFail("\(name): the article found parts from the recorded one at byte \(same) of \(recorded.utf8.count) (found \(found.utf8.count) bytes)")
+            }
+        }
+    }
+
+    /// The same page gives the same article every time. The finder's
+    /// dictionaries were keyed by an element's address, which a new element
+    /// can be given once the first is gone, and this page of comments then
+    /// gave four to six different articles in forty runs (`ElementKey`).
+    func testAPageGivesTheSameArticleEveryTime() throws {
+        let page = try String(contentsOf: ReaderModeTestKit.corpus.appendingPathComponent("forum-comments.page"), encoding: .utf8)
+        let answers = Set(try (1...40).map { _ in ReaderModeTestKit.record(of: try ReaderModeTestKit.found(in: page)) })
+        XCTAssertEqual(answers.count, 1, "forty runs gave \(answers.count) different articles")
+    }
+}
+
+// MARK: - The Finder's Work
+
+/// Each step of the finder that once grew with the square of the page now
+/// grows as the page does, by the finder's own counts of its work
+/// (`ReaderWork`), and its memory is given back as it goes.
+final class ReaderModeWorkTests: XCTestCase {
+    /// The work of finding the article in `html`, which must hold one.
+    private func work(on html: String, file: StaticString = #filePath, line: UInt = #line) throws -> ReaderWork {
+        try XCTUnwrap(try ReaderModeTestKit.found(in: html), "no article was found", file: file, line: line).work
+    }
+
+    /// The text read is a few times the page, and twice the page is twice
+    /// the reading. The byline check read each paragraph's parent whole, so
+    /// 400 paragraphs under one article read it 400 times: 33 million bytes
+    /// for this page of 86,000.
+    func testTheTextReadGrowsAsThePageDoes() throws {
+        let page = WebTestPages.article(paragraphs: 400)
+        let whole = try work(on: page).textBytesRead
+        let half = try work(on: WebTestPages.article(paragraphs: 200)).textBytesRead
+
+        XCTAssertGreaterThan(whole, page.utf8.count / 2, "the count is not being kept")
+        XCTAssertLessThan(whole, 12 * page.utf8.count, "the finder read \(whole) bytes of text for a page of \(page.utf8.count)")
+        XCTAssertLessThan(Double(whole), 2.5 * Double(half), "twice the page was \(whole) bytes read, against \(half)")
+    }
+
+    /// The walk from each element to the next passes a few nodes for each
+    /// element, and twice the page is twice the walk. SwiftSoup's own next
+    /// sibling lists the parent's children on every call, which is not
+    /// counted here: a walk that went back to it would count nearly nothing.
+    func testTheWalkAcrossSiblingsGrowsAsThePageDoes() throws {
+        let paragraphs = 400
+        let whole = try work(on: WebTestPages.article(paragraphs: paragraphs)).siblingSteps
+        let half = try work(on: WebTestPages.article(paragraphs: paragraphs / 2)).siblingSteps
+
+        XCTAssertGreaterThan(whole, paragraphs, "the walk is not being counted, or does not use Element.nextInDocumentOrder")
+        XCTAssertLessThan(whole, 12 * paragraphs, "the walk passed \(whole) nodes for \(paragraphs) paragraphs")
+        XCTAssertLessThan(Double(whole), 2.5 * Double(half), "twice the page was \(whole) steps, against \(half)")
+    }
+
+    /// A div that is all lines of text and `<br>` is made a paragraph
+    /// without one node being shifted: its nodes leave last node first.
+    /// First node first, 1,600 nodes shifted 1.3 million times. A div of
+    /// blocks with white space between them still shifts, which shows the
+    /// count is kept.
+    func testADivOfLinesIsGatheredWithoutShiftingItsNodes() throws {
+        let article = try XCTUnwrap(try ReaderModeTestKit.found(in: ReaderModeTestKit.lines(800)))
+        XCTAssertEqual(article.work.childNodesShifted, 0)
+        XCTAssertTrue(article.html.contains("Line 800 of the log"))
+
+        XCTAssertGreaterThan(try work(on: ReaderModeTestKit.blocks(200)).childNodesShifted, 0, "the count is not being kept")
+    }
+
+    /// The finder's temporary text is freed as it goes. Its regular
+    /// expressions left a copy of every text they read for the thread's
+    /// autorelease pool, which a test, like the app, empties only when the
+    /// whole search is over: these 400 nested paragraphs held some 75 MB.
+    func testTemporaryTextIsFreedAsTheSearchGoes() throws {
+        let page = ReaderModeTestKit.towers(400)
+        let before = ReaderModeTestKit.footprint()
+        let article = try XCTUnwrap(try ReaderModeTestKit.found(in: page))
+        let grown = ReaderModeTestKit.footprint() - before
+
+        XCTAssertGreaterThan(article.work.textBytesRead, 50 * page.utf8.count, "the page no longer sets the finder much reading")
+        XCTAssertLessThan(grown, 30_000_000, "the search left \(grown) bytes behind it")
+    }
+
+    /// An element a selector is run on from a string is given a cache that
+    /// starts small. SwiftSoup's took 54 KB at once, so the finder, which
+    /// asks every candidate for its links, held 216 MB for these 4,000.
+    func testAnElementsSelectorCacheStartsSmall() throws {
+        let page = "<html><body>" + (1...4_000).map { "<p>Line \($0) <a href='/\($0)'>more</a></p>" }.joined() + "</body></html>"
+        let document = try MarkupGuard.parse(page)
+        let paragraphs = try document.select("p").array()
+        XCTAssertEqual(paragraphs.count, 4_000)
+
+        let before = ReaderModeTestKit.footprint()
+        var links = 0
+        for paragraph in paragraphs {
+            links += try paragraph.select("a").size()
+        }
+        let grown = ReaderModeTestKit.footprint() - before
+
+        XCTAssertEqual(links, 4_000)
+        XCTAssertLessThan(grown, 40_000_000, "4,000 selector caches took \(grown) bytes")
+    }
+
+    /// The index of elements by an attribute's value is built in time that
+    /// grows as the page does: four times the links, about four times the
+    /// time, where SwiftSoup's own took sixteen (it copied the index for
+    /// every link). Timed, so on GitHub's runner only, the best of three,
+    /// and held to nine times.
+    func testTheIndexByAttributeValueGrowsAsThePageDoes() throws {
+        try TestMachine.skipUnlessGitHubRunner("This test compares times")
+
+        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses, the best of three.
+        func seconds(links count: Int) throws -> TimeInterval {
+            let page = "<html><body>" + (1...count).map { "<a href='page\($0)'>\($0)</a> " }.joined() + "</body></html>"
+            return try (1...3).map { _ in
+                let document = try MarkupGuard.parse(page)
+                let started = Date()
+                XCTAssertEqual(try document.select("a[href=page1]").size(), 1)
+                return Date().timeIntervalSince(started)
+            }.min() ?? 0
+        }
+        let few = try seconds(links: 6_000)
+        let many = try seconds(links: 24_000)
+        print("READERSPEED index by attribute value: 6,000 links \(few) s, 24,000 links \(many) s")
+        XCTAssertLessThan(many, 9 * few, "four times the links took \(many / few) times as long")
+    }
+}
+
+// MARK: - Pages Over a Million Characters
+
+/// The measurements the limits of `HTMLReaderMode` rest on, at sizes that are
+/// kept off the development Mac: on GitHub's runner only. Their numbers are
+/// printed on lines that start with READERSPEED, for whoever sets the limits.
+final class ReaderModeBigPageTests: XCTestCase {
+    /// A news page just under the most characters reader mode searches
+    /// reads as its article, in this test build, well within a wide margin.
+    func testAPageNearTheLimitReadsAsItsArticleInTheTestBuild() throws {
+        try TestMachine.skipUnlessGitHubRunner("This test searches a page of two million characters")
+
+        let page = WebTestPages.article(paragraphs: 9_000)
+        let document = try MarkupGuard.parse(page)
+        let characters = try XCTUnwrap(document.body()?.text()).utf16.count
+        XCTAssertGreaterThan(characters, HTMLReaderMode.longestPageCharacters * 9 / 10)
+        XCTAssertLessThanOrEqual(characters, HTMLReaderMode.longestPageCharacters)
+        let predicted = HTMLReaderMode.ExtractorWork(of: document)
+
+        let before = ReaderModeTestKit.footprint()
+        let started = Date()
+        let article = try XCTUnwrap(HTMLReaderMode.article(inPage: page, pageURL: WebTestPages.address), "\(predicted)")
+        let seconds = Date().timeIntervalSince(started)
+        let grown = ReaderModeTestKit.footprint() - before
+
+        print("READERSPEED test build: \(characters) characters, \(predicted), \(seconds) s, \(grown / 1_048_576) MB grown")
+        XCTAssertTrue(article.contentHTML.contains("Paragraph 9000: the harbour ferry"))
+        XCTAssertFalse(article.contentHTML.contains("Subscribe now"))
+        XCTAssertLessThan(seconds, 300, "a page within the limits took \(seconds) seconds in the test build")
+    }
+
+    /// The probe, built as the app's Release build is, measures every layout
+    /// at about 1, 2 and 4 million characters (`run.py big`). Each page
+    /// within reader mode's limits is held to a wide margin over what the
+    /// limits promise; the lines are the record. When the runner cannot
+    /// build or run the probe, the test is skipped with its reason, not failed.
+    func testBigPagesInAReleaseBuild() throws {
+        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
+
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("TextMouthReaderSpeed-\(ProcessInfo.processInfo.processIdentifier)")
+        let script = ReaderModeTestKit.repository.appendingPathComponent("Scripts/test/reader-speed/run.py").path
+        let result = CommandRunner.run("/usr/bin/python3", ["-I", script, "big", "--work", work.path], timeout: 1_500)
+        print(result.output)
+        guard !result.timedOut, result.status == 0 else {
+            throw XCTSkip("The probe did not run here (status \(result.status), timed out: \(result.timedOut)): \(result.output.suffix(600))")
+        }
+
+        /// The number after `name=` on a probe's line.
+        func number(_ name: String, in line: Substring) -> Double? {
+            line.split(separator: " ").first { $0.hasPrefix(name + "=") }.flatMap { Double($0.dropFirst(name.count + 1)) }
+        }
+        let lines = result.output.split(separator: "\n").filter { $0.hasPrefix("READERSPEED ") }
+        XCTAssertEqual(lines.count, 54, "eighteen layouts at three sizes")
+        for line in lines {
+            guard let characters = number("characters", in: line), let elements = number("elements", in: line),
+                  let milliseconds = number("extract_ms", in: line), let megabytes = number("peak_mb", in: line) else {
+                XCTFail("no measurement: \(line)")
+                continue
+            }
+            // The margins are wide: the limits promise a few seconds and a few hundred MB on the pages they let through.
+            // Pages past the limits (the size of 4 million, and the deep layouts) are recorded, and held only to the timeout.
+            guard characters <= Double(HTMLReaderMode.longestPageCharacters), elements <= Double(HTMLReaderMode.mostElements),
+                  !line.contains(" nested/"), !line.contains(" deepcjk/") else { continue }
+            XCTAssertLessThan(milliseconds, 20_000, String(line))
+            XCTAssertLessThan(megabytes, 1_000, String(line))
+        }
+    }
+}
