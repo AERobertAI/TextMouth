@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee:
+assignee: zstd2
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-11-30
 found-by: orchestrator
-branch:
+branch: formats/zstd-wiring
 merged:
 reason:
 related: FMT61, FMT60
