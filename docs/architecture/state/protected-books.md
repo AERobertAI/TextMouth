@@ -5,11 +5,15 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 A book whose own file has a password opens through the person's password, from memory, and leaves no plain copy of its text on disk.
 
 ## What opens, and what does not
-<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, OpenDocument; status: incomplete; issues: FR41; src: TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Services/Protection/UnlockedSources.swift -->
+<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, 7zAES; status: incomplete; issues: FR41; src: TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Services/Protection/UnlockedSources.swift -->
 
-- Opens: a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries, a RAR archive or .cbr comic with a password on its files or headers, a PDF with a user password, and a Word document saved with a password (Standard or Agile encryption).
-- Refused with words that say a password is why: Word 97-2003, OpenDocument encrypted by its own manifest, and 7z; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
-- A protected ZIP or RAR collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
+- Opens:
+  - a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries;
+  - a RAR or 7z archive, or a .cbr or .cb7 comic, with a password on its files or headers;
+  - a PDF with a user password;
+  - and a Word document saved with a password (Standard or Agile encryption).
+- Refused with words that say a password is why: Word 97-2003 and OpenDocument encrypted by its own manifest; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
+- A protected ZIP, RAR, or 7z collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
 - Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
@@ -36,8 +40,8 @@ A book whose own file has a password opens through the person's password, from m
   On the Mac the login keychain ignores "this device only"; the item stays this Mac's because it is not synced.
   The data-protection keychain needs a signed build with an access group and is not used.
   Hosted tests always get an in-memory store (`CredentialStores`), and no test calls the Keychain.
-- A RAR archive is `ProtectionScheme.ownArchive`, found by `ProtectionDetector` from its headers.
-  `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
+- A RAR or 7z archive is `ProtectionScheme.rar`, found by `ProtectionDetector` from its headers (see [Imports: 7z archives](imports-7z.md)).
+  `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`RARStandIn.plainArchive`).
   RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
   Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
 - Passwords are `Secret`s: they print "redacted", are never logged or written to a file or record, and are wiped where they are held.
@@ -55,16 +59,16 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-large-collections; keys: FR65, FR66, CollectionArchive, CollectionQuestions, LargeCollectionHandling, ArchiveOutput, large RAR, Large Archive; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift, TextMouth/Models/CollectionWording.swift, TextMouth/Parsers/ArchiveOutput.swift, TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
 A ZIP or RAR archive of books or tracks (a collection) is made ready by `CollectionArchive`, and then `FileImportService.importCollection` detects and imports it as it does a plain ZIP: a DAISY book, a BARD package, a batch of books, or tracks for one audiobook.
-`CollectionArchive.Form` is what the import reads: `.zip(URL)` (the file, a RAR stand-in, or a protected ZIP's plain copy) or `.largeArchive`.
+`CollectionArchive.Form` is what the import reads: `.zip(URL)` (the file, a RAR stand-in, or a protected ZIP's plain copy) or `.largeRAR`.
 - The import asks through `CollectionQuestions` on its own thread and waits; the library answers with panels (`LibraryCollectionQuestions`), and a test answers itself.
   With no questions object a protected archive is refused in words and a large RAR imports as its contents suggest.
 - A protected ZIP is tried against every remembered password first (`CredentialStore.candidates`), then asked for in one panel that stays up between attempts.
   A password typed with Remember on is kept under the archive's checksum.
   The plain copy is written to an extraction directory by `ZipDecryptor.writePlainArchive`, an entry at a time, through an `ArchiveOutput` (the same writers fill memory or a file).
   It holds at most `ZipDecryptor.largestFileArchive`, 4 GB (no ZIP64) and 10,000 entries; a larger protected ZIP is not opened, and extracting it straight to disk is the follow-up (FR66 comments).
-- A protected RAR goes the same way, through `ArchiveStandIn.writeStandIn` in place of the plain copy.
-- A RAR that does not fit a stand-in (`ArchiveStandIn.fits`: past 4 GB or 65,535 members) is never copied.
-  The person is asked "Large Archive" (`LargeCollectionHandling`: `separateBooks` or `oneAudiobook`, the one the contents suggest being the default button), and `extract(ownArchive:into:budget:)` of `ArchiveExtraction` unpacks it once into the directory the books or tracks are read from.
+- A protected RAR or 7z goes the same way, through the stand-in's writer in place of the plain copy.
+- A RAR or 7z archive that does not fit a stand-in (`RARStandIn.fits`: past 4 GB or 65,535 members) is never copied.
+  The person is asked "Large Archive" (`LargeCollectionHandling`: `separateBooks` or `oneAudiobook`, the one the contents suggest being the default button), and `extract(rar:into:budget:)` of `ArchiveExtraction` unpacks it once into the directory the books or tracks are read from.
   The import limits (`ArchiveBudget`) still apply, and a member that fails its checksum refuses the archive.
 - Cancel at any question, or while a typed password is tried, ends the import without a word (`CollectionImportDeclined`).
 
@@ -82,6 +86,6 @@ A ZIP or RAR archive of books or tracks (a collection) is made ready by `Collect
 
 - The checkbox in the panel rewrites the book's own file without its password, never into a second copy: a hidden copy beside it, then one rename.
   A failed write deletes its copy, and the launch deletes one a crash left.
-- A ZIP-based book and a Word document are written from the plain bytes in memory; a PDF is written with empty passwords, which keeps its outline and labels.
+- A ZIP-based book and a Word document are written from the plain bytes in memory, and so is a RAR or 7z comic: a .cbr or .cb7 becomes a plain ZIP under the same name; a PDF is written with empty passwords, which keeps its outline and labels.
 - The row then takes the new file's checksum, its metadata reader's version is cleared (so the next refresh reads the real title and author), and the password kept for the old file is forgotten.
 - The command is only in the panel, which does not show once a password is remembered: a Book menu command and an iPhone Book Information control are still to build.

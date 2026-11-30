@@ -44,6 +44,16 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Before this it was refused as too large.
 - See [Pictures of pages and comic book archives](reads-text-files.md).
 
+### 7z archives and .cb7 comics
+- TextMouth reads 7z archives (.7z) and .cb7 comics, with their passwords, on the Mac and the iPhone.
+  A .cb7 is read as a .cbz is, and a .7z of books or audio is imported as a ZIP or RAR archive of them is.
+  Before this both were refused.
+- A 7z archive with a password asks for it when opened, or once for a collection of books or tracks, as a protected ZIP or RAR archive does.
+  Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name.
+- A 7z archive that unpacks to more than 4 GB asks in the Large Archive dialog, as a RAR archive does.
+- An archive packed with a method TextMouth does not read, such as Deflate64 or Zstandard, is refused with a sentence that names the method.
+- See [7z archives](reads-text-files.md#7z-archives).
+
 ### Recording and editing audio on the iPhone
 - The iPhone records into a new audiobook: Add to Library, New Recording….
   Microphone lists what iOS offers, a headset that records only in call quality says so, and Level is a button that says the level when pressed.

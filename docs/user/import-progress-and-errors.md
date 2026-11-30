@@ -176,12 +176,13 @@ How books are added is in [Adding books](adding-books.md).
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
-- A ZIP or RAR archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
+- A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
   Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
   Once opened, the archive imports as an unprotected one does.
   Cancel ends the import and adds nothing.
-- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
-  7z archives and protected audiobooks are not opened.
+- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
+  A 7z archive with a password opens as a RAR archive does (see [7z archives](reads-text-files.md#7z-archives)).
+  Protected audiobooks are not opened.
 
 ### A Word document's title and author
 <!-- id: word-document-title-author; keys: .docx, core properties, dc:title, dc:creator, Unknown; src: TextMouth/Parsers/DOCXParser+Metadata.swift -->

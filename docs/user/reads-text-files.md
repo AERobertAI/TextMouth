@@ -17,6 +17,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A comic book archive (.cbz, a ZIP of pictures) is read the same way, a chapter for each page, in the natural order of the file names ("page2" before "page10").
   Its ComicInfo.xml, when it has one, gives the title (or the series and number), the writer, which pages to leave out as deleted, the titles of cover pages, and bookmarks.
   A .cbr, which is a RAR archive, is read the same way, and asks for its password when it has one, as a RAR archive of books does (see RAR archives, below).
+  A .cb7, which is a 7z archive, is read the same way, and asks for its password when it has one (see 7z archives, below).
 - Text recognition reads the words on a page from top to bottom and left to right.
   It knows nothing of a comic's panels or speech balloons, so the words of a page of panels may come in another order than the story's.
 - Every picture, TIFF page, and archive picture is a page of the book.
@@ -50,6 +51,27 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - A file inside that is damaged is left out, and the archive's other books import.
   An archive that is damaged, cut short, or past those limits is refused in a sentence of its own, such as "The RAR archive is damaged or incomplete."
 - A RAR 7 archive packed with a very large dictionary is too large to open: the limit is 1 GB on the Mac and 256 MB on the iPhone.
+
+## 7z archives
+<!-- id: sevenzip-archives; keys: .7z, .cb7, 7-Zip, LZMA, PPMd, 7zAES, Deflate64, Zstandard; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Protection/ProtectionRemoval.swift -->
+
+TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
+- A .7z is imported as a ZIP or RAR archive of the same files is: each book in it is added, and the Library window's alert says what was found.
+  A .cb7 is read as a .cbz is, a chapter for each page.
+- It reads archives packed with LZMA, LZMA2, PPMd, Deflate, BZip2, or no compression, with the BCJ, BCJ2, ARM, ARM64, and delta filters, and with a packed header.
+- An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
+  7z holds no check of its password, so a wrong one says "Wrong password, or the archive is damaged."
+  One that holds several books or tracks asks for its password once, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+- Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name, as it does a .cbr.
+- An archive that unpacks to more than 4 GB asks first in the Large Archive dialog, and its limits are a RAR archive's (see [RAR archives](#rar-archives)).
+- A method TextMouth does not read is refused by name: "The 7z archive is packed with Deflate64, which TextMouth can't read."
+  Deflate64 and Zstandard are among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
+  An archive laid out in another way is refused with "The 7z archive is packed in a way TextMouth can't read."
+- An archive that is damaged or cut short is refused with "The 7z archive is damaged or incomplete."
+  A file whose bytes fail the archive's own checksum is not shown.
+- An archive too large is refused with "The 7z archive is too large for TextMouth to open."
+  A dictionary or model that needs more than 1 GB of memory on the Mac, or 256 MB on the iPhone, is too large, all the steps of one folder counted together.
+  The password's key-stretching is capped, too: an archive that asks for more than 2 to the 24th hashing rounds for one key is too large, and 7-Zip itself writes 2 to the 19th.
 
 ## HTML, Markdown, and plain text files
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->
