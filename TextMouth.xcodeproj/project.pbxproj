@@ -231,6 +231,7 @@
 		0EAC87B055D3645C1D6A7206 /* ReadingTextCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D9589C839961150DA506BF /* ReadingTextCacheTests.swift */; };
 		0EB67EB9AA8C6E88BA1020A2 /* PageModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194B729738D0E9397A3FAB0F /* PageModelTests.swift */; };
 		0EBC473B49AB52BDCB835AD3 /* BinarySearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 763ECCD741F811D0A8305B9B /* BinarySearch.swift */; };
+		0ED3F4332DF5F1BDC9D636C6 /* WebSourceSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8ED25FA131ED0183576BA1 /* WebSourceSyncTests.swift */; };
 		0ED49F931CF52BDF717AB827 /* PlaceClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2257309869F015497FA2341 /* PlaceClock.swift */; };
 		0EF9C00780CA29E8BBEFA53B /* SleepTimerHandOverWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168DE24CE2925DE1D87D5D52 /* SleepTimerHandOverWording.swift */; };
 		0F0852F6F63500FCD608EFD4 /* LibraryViewModel+ReadingList.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2DBE415BE4865BFB5F67A3A /* LibraryViewModel+ReadingList.swift */; };
@@ -3647,6 +3648,7 @@
 		F4E419618350C1423F989697 /* M3UPlaylist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05761311914DF3989C757991 /* M3UPlaylist.swift */; };
 		F4EBD2D3307B462BF9C8AD8B /* transcript-cleanup.json in Resources */ = {isa = PBXBuildFile; fileRef = DE6A5C6D0EA499925EF7184E /* transcript-cleanup.json */; };
 		F4ED288DB25CD390EF85B5F1 /* SheetCellFormatterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C061479119C80166826E8D /* SheetCellFormatterTests.swift */; };
+		F4FC7FE4298F102F8F678AD0 /* WebReloadScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D969CEBF916ADCBCE337EC3D /* WebReloadScheduleTests.swift */; };
 		F50A4D7434D25FCB54513F52 /* FFmpegAudioConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD8C95BE65D0E219E04F265 /* FFmpegAudioConverter.swift */; };
 		F527F219B2CB6A5D9D06BABF /* TranscriptionModelInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3513FFEA50E02225F427D2D5 /* TranscriptionModelInstaller.swift */; };
 		F528E0611263BCBC90C02128 /* ZIPTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF6A827A1C13BAD91B094DE /* ZIPTestSupport.swift */; };
@@ -5930,6 +5932,7 @@
 		AF39A136BAFF93C8750A8FAC /* LeadingArticlesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadingArticlesTests.swift; sourceTree = "<group>"; };
 		AF43F1231BD81696BEAE1ADC /* MP3Tag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MP3Tag.swift; sourceTree = "<group>"; };
 		AF5737DE80C0D1C09DC603F5 /* EPUBMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBMetadataTests.swift; sourceTree = "<group>"; };
+		AF8ED25FA131ED0183576BA1 /* WebSourceSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSourceSyncTests.swift; sourceTree = "<group>"; };
 		AFE4F3F35214EACCAAC9FD31 /* PlaybackPolicyProductionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackPolicyProductionTests.swift; sourceTree = "<group>"; };
 		AFF839DB092BC1122088B5B5 /* Preprocessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preprocessor.swift; sourceTree = "<group>"; };
 		B001D14F5B17CACC849FF2E9 /* RefusedFormatAdviceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefusedFormatAdviceTests.swift; sourceTree = "<group>"; };
@@ -6314,6 +6317,7 @@
 		D9278DDF9B4FF1E30BB18F76 /* ArticleGrabber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArticleGrabber.swift; sourceTree = "<group>"; };
 		D93F5F629ACBC2B307ED7831 /* MagicTapWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicTapWindow.swift; sourceTree = "<group>"; };
 		D9531E838078C54F72D1F21B /* LibraryFeedListCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFeedListCountTests.swift; sourceTree = "<group>"; };
+		D969CEBF916ADCBCE337EC3D /* WebReloadScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebReloadScheduleTests.swift; sourceTree = "<group>"; };
 		D9738BA59B7DB8C536C6EBFC /* TranscriptionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionServiceTests.swift; sourceTree = "<group>"; };
 		D9768E0034C371BAC47F0A6E /* ByteSlice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteSlice.swift; sourceTree = "<group>"; };
 		D97891DE98ED1F51332BE51C /* TimedTextMarkup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimedTextMarkup.swift; sourceTree = "<group>"; };
@@ -9470,7 +9474,9 @@
 				38B0904FADF7C22A1FC9DB53 /* WebArchiveReaderTests.swift */,
 				E0FD38E1E9DFA53C8FF13F7F /* WebContentTypeTests.swift */,
 				A6C0FF4E8DF81BEB62E499C4 /* WebFetcherTests.swift */,
+				D969CEBF916ADCBCE337EC3D /* WebReloadScheduleTests.swift */,
 				8601F82816E42CE963B44AD5 /* WebReloadTests.swift */,
+				AF8ED25FA131ED0183576BA1 /* WebSourceSyncTests.swift */,
 				95C74C907B55A606F7F1E0D0 /* WhereAmIAnnouncementEndTests.swift */,
 				1B041751DE7DDE714D5B5F86 /* WhereAmIPolicyTests.swift */,
 				B0557EA7BE31086021AE6596 /* WindowFocusPolicyTests.swift */,
@@ -12021,7 +12027,9 @@
 				5C1AC5D110C105B082A6C90A /* WebArchiveReaderTests.swift in Sources */,
 				36D1CC9929FFFCA4443DF2CC /* WebContentTypeTests.swift in Sources */,
 				B84B7CEC7A0A8FFCA9B1F598 /* WebFetcherTests.swift in Sources */,
+				F4FC7FE4298F102F8F678AD0 /* WebReloadScheduleTests.swift in Sources */,
 				3CE4C69B2E1E3F7CBAAF600B /* WebReloadTests.swift in Sources */,
+				0ED3F4332DF5F1BDC9D636C6 /* WebSourceSyncTests.swift in Sources */,
 				7842AA4798EE66761B51DE55 /* WhereAmIAnnouncementEndTests.swift in Sources */,
 				589CB6E5B84964FDB3CD0F0C /* WhereAmIPolicyTests.swift in Sources */,
 				C405EB54DBD289ABB124D4AD /* WindowFocusPolicyTests.swift in Sources */,

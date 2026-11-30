@@ -1,0 +1,482 @@
+import Combine
+import XCTest
+@testable import TextMouth
+
+/// Phase 2 of Add from URL… from end to end (FR69): scheduled reloads (due
+/// and not due, a book in use passed over, a network that puts the work off,
+/// three failures marking the row, a doubtful copy kept unasked); a book
+/// open in a reader reloaded in place; an address the library already holds
+/// asking what a duplicate file asks; the reload interval; and the one rule
+/// every menu offers Reload from Web by. Every request is answered by a stub
+/// server: none reaches the network.
+@MainActor
+final class WebReloadScheduleTests: CloudMaintenanceTestCase {
+    /// The stub server of one test.
+    private nonisolated let server = FeedStubServer()
+    /// A network whose requests the stub servers answer.
+    private nonisolated let network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
+    /// What was said aloud.
+    private var said: [String] = []
+    /// The time the scheduler reads, which a test moves on.
+    private nonisolated let clock = LockedValue(Date(timeIntervalSince1970: 1_796_000_000))
+
+    override func tearDownWithError() throws {
+        server.stop()
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Fixtures
+
+    /// An answer serving `html` as a web page, with `headers` besides.
+    private func page(_ html: String, headers: [String: String] = [:]) -> StubResponse {
+        var all = ["Content-Type": "text/html; charset=utf-8"]
+        all.merge(headers) { _, given in given }
+        return StubResponse(headers: all, body: Data(html.utf8))
+    }
+
+    /// The article with one more paragraph, which reads as a changed copy.
+    private var changedArticle: String {
+        WebTestPages.article().replacingOccurrences(of: "</article>", with: "<p>A late sailing was added on Sunday evening for the regatta.</p></article>")
+    }
+
+    /// A library model with no books, whose deletions stay out of the Trash.
+    private func makeLibrary() -> LibraryViewModel {
+        keepDeletionsOutOfTheTrash()
+        return makeModel(with: [])
+    }
+
+    /// Adds the page at `path` through the sheet's model and waits for its
+    /// import; the book as the library holds it.
+    private func addPage(_ path: String, to model: LibraryViewModel) async throws -> Book {
+        let before = model.library.books.count
+        let sheet = AddFromURLModel(
+            library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50),
+            announce: { [weak self] in self?.said.append($0) }
+        )
+        sheet.address = server.url(path).absoluteString
+        await sheet.add()?.value
+        XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
+        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + 1 }
+        return try XCTUnwrap(model.library.books.last)
+    }
+
+    /// The book `book` as the library holds it now.
+    private func current(_ book: Book, in model: LibraryViewModel) throws -> Book {
+        try XCTUnwrap(model.bookByID(book.id), "the book left the library")
+    }
+
+    /// A scheduler on this test's clock and network, which never loops by itself.
+    private func makeScheduler(network: FeedNetwork? = nil) -> WebReloadScheduler {
+        let clock = clock
+        return WebReloadScheduler(WebReloadScheduler.Environment(
+            now: { clock.value },
+            sleep: { _ in try await Task.sleep(for: .seconds(3_600)) },
+            isLowPowerMode: { false },
+            network: network ?? self.network,
+            worksOnItsOwn: false
+        ))
+    }
+
+    /// Sets `book` to reload every `hours` hours, as Book Information does.
+    private func schedule(_ book: Book, every hours: Int, in model: LibraryViewModel) {
+        WebReloadModel(book: book, library: model, network: network, announce: { _ in }).setReloadHours(hours)
+    }
+
+    // MARK: - When a Reload Is Due
+
+    /// A book is due once a whole interval has passed since it was last
+    /// asked, successfully or not; one never asked is due at once; one not
+    /// scheduled never is, unless this device has yet to fetch it.
+    func testWhenAScheduledReloadIsDue() {
+        let asked = Date(timeIntervalSince1970: 1_796_000_000)
+        var source = WebSource(address: WebTestPages.address)
+        XCTAssertFalse(source.isDue(at: asked), "a manual book")
+        source.reloadHours = 6
+        XCTAssertTrue(source.isDue(at: asked), "never asked")
+        source.lastChecked = asked
+        XCTAssertFalse(source.isDue(at: asked.addingTimeInterval(6 * 3_600 - 1)))
+        XCTAssertTrue(source.isDue(at: asked.addingTimeInterval(6 * 3_600)))
+        // A failure since then waits a whole interval too.
+        let failed = asked.addingTimeInterval(6 * 3_600)
+        XCTAssertFalse(source.isDue(at: failed.addingTimeInterval(3_600), lastAttempt: failed))
+        XCTAssertTrue(source.isDue(at: failed.addingTimeInterval(6 * 3_600), lastAttempt: failed))
+        // A book not fetched here yet is due whatever its schedule says.
+        var waiting = WebSource(address: WebTestPages.address)
+        waiting.awaitsFirstLoad = true
+        XCTAssertTrue(waiting.isDue(at: asked))
+        XCTAssertFalse(waiting.isDue(at: asked.addingTimeInterval(3_600), lastAttempt: asked))
+        XCTAssertTrue(waiting.isDue(at: asked.addingTimeInterval(24 * 3_600), lastAttempt: asked))
+    }
+
+    /// The record keeps the interval under `reload`, reads one out of range
+    /// as never, writes the first-load flag only while it is set, and keeps
+    /// a key a later TextMouth added.
+    func testTheRecordKeepsItsNewKeys() throws {
+        var source = WebSource(address: WebTestPages.address)
+        source.reloadHours = 12
+        source.failedReloads = 2
+        let stored = try JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any]
+        XCTAssertEqual(stored?["reload"] as? Int, 12)
+        XCTAssertEqual(stored?["failedReloads"] as? Int, 2)
+        XCTAssertNil(stored?["awaitsFirstLoad"])
+        XCTAssertEqual(try JSONDecoder().decode(WebSource.self, from: JSONEncoder().encode(source)), source)
+
+        let later = Data(#"{"address":"https://news.example/a","reload":500,"awaitsFirstLoad":true,"runsScripts":true}"#.utf8)
+        let read = try JSONDecoder().decode(WebSource.self, from: later)
+        XCTAssertNil(read.reloadHours, "an interval outside 1 to 168 reads as never")
+        XCTAssertTrue(read.awaitsFirstLoad)
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(read)) as? [String: Any]
+        XCTAssertEqual(written?["runsScripts"] as? Bool, true, "a later version's key was dropped")
+        XCTAssertEqual(written?["awaitsFirstLoad"] as? Bool, true)
+    }
+
+    // MARK: - The Scheduler
+
+    /// A scheduled book whose interval has passed is reloaded by the
+    /// scheduler, silently; one not due, and a manual one, are left alone.
+    func testADueBookIsReloadedAndOthersAreLeft() async throws {
+        server.serve("/due", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), page(changedArticle, headers: ["ETag": "\"v2\""]))
+        server.serve("/manual", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let due = try await addPage("/due", to: model)
+        let manual = try await addPage("/manual", to: model)
+        schedule(due, every: 1, in: model)
+        let scheduler = makeScheduler()
+        let requests = server.requests.count
+
+        // Not due yet: a whole hour has not passed since it was added.
+        var tried = await scheduler.reloadDueBooks(in: model)
+        XCTAssertTrue(tried.isEmpty)
+        XCTAssertEqual(server.requests.count, requests)
+
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [due.id])
+        tried = await scheduler.reloadDueBooks(in: model)
+
+        XCTAssertEqual(tried.map(\.bookID), [due.id])
+        XCTAssertEqual(tried.first?.outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        XCTAssertEqual(try current(due, in: model).webSource?.etag, "\"v2\"")
+        XCTAssertEqual(try current(due, in: model).webSource?.reloadHours, 1, "the reload lost the interval")
+        XCTAssertEqual(server.requests(to: "/manual").count, 1, "a manual book was reloaded: \(manual.title)")
+        XCTAssertFalse(said.contains { $0.contains("updated") }, "a scheduled reload spoke")
+    }
+
+    /// A due book open in a reader waits for a later turn: nothing is asked.
+    func testADueBookThatIsOpenIsPassedOver() async throws {
+        server.serve("/open", page(WebTestPages.article()), page(changedArticle))
+        let model = makeLibrary()
+        let book = try await addPage("/open", to: model)
+        schedule(book, every: 1, in: model)
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        let scheduler = makeScheduler()
+        model.registerOpenBook(book.id)
+        defer { model.unregisterOpenBook(book.id) }
+
+        let tried = await scheduler.reloadDueBooks(in: model)
+
+        XCTAssertTrue(tried.isEmpty)
+        XCTAssertEqual(server.requests(to: "/open").count, 1)
+    }
+
+    /// Offline, a scheduled reload is only put off: nothing is recorded
+    /// against the book, and it is asked again at the next turn.
+    func testTheNetworkPutsAScheduledReloadOffWithoutCountingIt() async throws {
+        server.serve("/harbour", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 1, in: model)
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        let offline = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self], reachability: .offline)
+        let scheduler = makeScheduler(network: offline)
+
+        let tried = await scheduler.reloadDueBooks(in: model)
+
+        XCTAssertEqual(tried.map(\.outcome), [.kept("")])
+        let source = try XCTUnwrap(try current(book, in: model).webSource)
+        XCTAssertNil(source.failedReloads)
+        XCTAssertNil(source.lastProblem)
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [book.id], "the book waits a whole interval after being put off")
+        // What puts a scheduled reload off, by the feed engine's own rule.
+        XCTAssertTrue(WebFetchError.fetch(.offline).postponesScheduledWork)
+        XCTAssertTrue(WebFetchError.fetch(.constrainedNetwork).postponesScheduledWork)
+        XCTAssertFalse(WebFetchError.fetch(.gone).postponesScheduledWork)
+        XCTAssertFalse(WebFetchError.unreadableKind(nil).postponesScheduledWork)
+    }
+
+    /// Each failed scheduled reload keeps the copy, records why, says
+    /// nothing, and is counted; the third marks the row, in words; and a
+    /// reload that reaches the address clears the mark.
+    func testThreeFailuresInARowMarkTheRow() async throws {
+        server.serve(
+            "/harbour", page(WebTestPages.article()), StubResponse(status: 503), StubResponse(status: 503),
+            StubResponse(status: 503), page(WebTestPages.article())
+        )
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 1, in: model)
+        let scheduler = makeScheduler()
+        said = []
+
+        for failures in 1...3 {
+            // A whole interval after the failure before it.
+            clock.value = clock.value.addingTimeInterval(2 * 3_600)
+            if failures == 1 { clock.value = Date().addingTimeInterval(2 * 3_600) }
+            let tried = await scheduler.reloadDueBooks(in: model)
+            XCTAssertEqual(tried.count, 1, "turn \(failures)")
+            let row = try current(book, in: model)
+            XCTAssertEqual(row.webSource?.failedReloads, failures)
+            XCTAssertNotNil(row.webSource?.lastProblem)
+            XCTAssertEqual(WebSourceWording.rowNote(for: row, isPhone: false), failures == 3 ? "Couldn't be reloaded" : nil)
+        }
+        XCTAssertEqual(said, [], "a scheduled failure spoke")
+        let marked = try current(book, in: model)
+        XCTAssertTrue(BookRow(book: marked).rowAccessibilityLabel.contains("Couldn't be reloaded"), "VoiceOver does not hear the mark")
+
+        clock.value = clock.value.addingTimeInterval(2 * 3_600)
+        _ = await scheduler.reloadDueBooks(in: model)
+        let cleared = try current(book, in: model)
+        XCTAssertNil(cleared.webSource?.failedReloads)
+        XCTAssertNil(WebSourceWording.rowNote(for: cleared, isPhone: false))
+    }
+
+    /// A scheduled reload that brings a doubtful copy keeps the book
+    /// without asking, and Book Information says why.
+    func testAScheduledReloadNeverAsks() async throws {
+        let signIn = "<html><head><title>Sign in</title></head><body><h1>Sign in</h1><p>Enter your password to go on reading.</p></body></html>"
+        server.serve("/harbour", page(WebTestPages.article()), page(signIn))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+
+        let reason = "The page now holds far less text than your copy, or looks like a sign-in or error page."
+        XCTAssertEqual(outcome, .kept("“The Morning Ferry - Harbour Gazette” stays as it was. \(reason)"))
+        let row = try current(book, in: model)
+        XCTAssertEqual(row.webSource?.lastProblem, reason)
+        XCTAssertEqual(row.webSource?.failedReloads, 1)
+        XCTAssertTrue(try String(contentsOf: row.bookFileURL, encoding: .utf8).contains("Most read"), "the sign-in page replaced the book")
+    }
+
+    // MARK: - The Reload Interval
+
+    /// Book Information's control stores 1 to 168 hours, and nothing for
+    /// never; a number out of range is held to the range.
+    func testTheIntervalIsStoredAsBookInformationSetsIt() async throws {
+        server.serve("/harbour", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        let rows = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
+        XCTAssertNil(rows.source?.reloadHours, "a book starts on never")
+
+        rows.setReloadHours(6)
+        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 6)
+        XCTAssertEqual(rows.source?.reloadHours, 6)
+        rows.setReloadHours(900)
+        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 168)
+        rows.setReloadHours(0)
+        XCTAssertNil(try current(book, in: model).webSource?.reloadHours)
+
+        XCTAssertEqual(WebSource.reloadRule.range, 1...168)
+        XCTAssertEqual(WebSourceWording.reloadInterval.label, "Reload every")
+        XCTAssertEqual(WebSourceWording.reloadInterval.offTitle, "Only when I ask")
+        XCTAssertEqual(WebSourceWording.reloadInterval.caption(6, rule: WebSource.reloadRule), "Reload every: 6 hours")
+        XCTAssertEqual(WebSourceWording.reloadInterval.caption(0, rule: WebSource.reloadRule), "Reload every: never")
+    }
+
+    // MARK: - Reload in Place
+
+    /// A text book open in a reader is reloaded in place: it keeps its
+    /// package and its file's name, holds the new text, records the new
+    /// copy, and its reader is given the new text; its bookmark stays.
+    func testABookOpenInAReaderReloadsInPlace() async throws {
+        server.serve("/harbour", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), page(changedArticle, headers: ["ETag": "\"v2\""]))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        model.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 0, label: "Start")
+        model.registerOpenBook(book.id)
+        defer { model.unregisterOpenBook(book.id) }
+        // A reader watching the book, which hears of its new text.
+        model.bookUpdates.watch(book)
+        var textsGiven = 0
+        let listening = model.bookUpdates.events(for: book.id).sink { event in
+            if case .textReplaced = event { textsGiven += 1 }
+        }
+        defer { listening.cancel() }
+        XCTAssertNil(model.webReloadRefusal(of: try current(book, in: model)), "an open text book was refused")
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        let row = try current(book, in: model)
+        XCTAssertEqual(row.tmbDirectoryName, book.tmbDirectoryName, "the package was replaced, not reloaded in place")
+        XCTAssertEqual(row.filePath, book.filePath)
+        XCTAssertEqual(row.webSource?.etag, "\"v2\"")
+        XCTAssertNotNil(row.webSource?.lastChanged)
+        XCTAssertNotEqual(row.md5Hash, book.md5Hash, "the checksum is the old file's")
+        XCTAssertEqual(row.bookmarks.map(\.label), ["Start"])
+        XCTAssertTrue(try String(contentsOf: row.bookFileURL, encoding: .utf8).contains("A late sailing was added"))
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+        XCTAssertTrue(text.contains("A late sailing was added"))
+        XCTAssertEqual(textsGiven, 1, "the reader was not given the new text once")
+        XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: The Morning Ferry - Harbour Gazette: the changed copy took its file's place").count, 1)
+    }
+
+    /// A reloaded file that can't take the book's place leaves the book's
+    /// own file exactly where it was.
+    func testAFailedInstallPutsTheOldFileBack() throws {
+        let folder = folderURL.appendingPathComponent("Install \(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let place = folder.appendingPathComponent("book.html")
+        let new = folder.appendingPathComponent("download.html")
+        try Data("old".utf8).write(to: place)
+        try Data("new".utf8).write(to: new)
+
+        let installed = try ReloadedBookFile.install(new, inPlaceOf: place)
+        XCTAssertEqual(contents(of: place), Data("new".utf8))
+        installed.putBack()
+        XCTAssertEqual(contents(of: place), Data("old".utf8))
+        XCTAssertNil(contents(of: installed.aside))
+
+        // A new file that is not there: the book's file stays.
+        XCTAssertThrowsError(try ReloadedBookFile.install(folder.appendingPathComponent("missing.html"), inPlaceOf: place))
+        XCTAssertEqual(contents(of: place), Data("old".utf8))
+    }
+
+    /// An audiobook open in a reader still waits: its reader plays the file
+    /// a reload would replace.
+    func testAnOpenAudiobookStillWaits() throws {
+        var source = WebSource(address: WebTestPages.address)
+        source.digest = "abc"
+        let audio = Book(
+            title: "Harbour Sounds", format: .audio, filePath: "/Users/reader/Harbour Sounds.mp3", md5Hash: "audio-fixture",
+            tmbDirectoryName: "Harbour Sounds.tmb", webSource: source
+        )
+        let model = makeModel(with: [audio])
+        XCTAssertFalse(audio.reloadsInPlace)
+        XCTAssertNil(model.webReloadRefusal(of: audio))
+        model.registerOpenBook(audio.id)
+        defer { model.unregisterOpenBook(audio.id) }
+        XCTAssertNotNil(model.webReloadRefusal(of: audio), "an audiobook open in a reader was let through")
+    }
+
+    // MARK: - A Known Address (FU24)
+
+    /// An address a book already came from is fetched and asks what a
+    /// duplicate file asks; Replace Existing puts the new copy in the
+    /// book's place, read as the book was, with its reload interval.
+    func testAKnownAddressAsksAsADuplicateAndReplaceExistingReloads() async throws {
+        server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 12, in: model)
+        _ = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.wholePage))
+
+        let sheet = AddFromURLModel(
+            library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50), announce: { _ in }
+        )
+        sheet.address = server.url("/harbour").absoluteString + "#comments"
+        await sheet.add()?.value
+        XCTAssertNil(sheet.failureMessage)
+        XCTAssertTrue(sheet.isAdded)
+        await waitFor("the duplicate's question", timeout: 60) { model.importDecisions.current != nil }
+        let decision = try XCTUnwrap(model.importDecisions.current)
+        guard case .duplicate(let duplicate) = decision.kind else {
+            return XCTFail("the import asked something else")
+        }
+        XCTAssertEqual(duplicate.existing.id, book.id)
+        XCTAssertEqual(duplicate.book.htmlReading, .wholePage, "the new copy is not read as the book is")
+        XCTAssertEqual(model.library.books.count, 1)
+
+        let outcome = await model.answerImportDecisionOffMain(decision.id, with: .replaceExisting)
+
+        XCTAssertNil(outcome.failureMessage)
+        XCTAssertEqual(model.library.books.count, 1)
+        let row = try current(book, in: model)
+        XCTAssertEqual(row.webSource?.reloadHours, 12, "Replace Existing lost the reload interval")
+        XCTAssertTrue(try String(contentsOf: row.bookFileURL, encoding: .utf8).contains("A late sailing was added"))
+    }
+
+    // MARK: - The Menus' One Rule
+
+    /// Reload from Web is offered by one rule everywhere: a book added from
+    /// a web address that is no feed's item.
+    func testEveryMenuOffersReloadByTheSameRule() {
+        let web = Book(
+            title: "Gazette", format: .html, filePath: "/Users/reader/Gazette.html", md5Hash: "web-rule",
+            tmbDirectoryName: "Gazette.tmb", webSource: WebSource(address: WebTestPages.address)
+        )
+        let plain = Book(title: "Ledger", format: .txt, filePath: "/Users/reader/Ledger.txt", md5Hash: "plain-rule", tmbDirectoryName: "Ledger.tmb")
+        let removal = RemovalPreferences(confirmsFirst: true, movesToTrash: true)
+
+        for (book, offered) in [(web, true), (plain, false)] {
+            XCTAssertEqual(book.offersWebReload, offered, book.title)
+            XCTAssertEqual(PhoneBookActionCommand.commands(for: book).contains(.reloadFromWeb), offered, book.title)
+            let row = PhoneLibraryOffer.bookCommands(for: book, isInReadingList: false, moves: nil, removal: removal)
+            XCTAssertEqual(row.contains { $0.action == .reloadFromWeb }, offered, book.title)
+            XCTAssertEqual(TextRereadChoice.reloadedFile(URL(fileURLWithPath: "/Users/reader/new.html")).isOffered(to: book), offered, book.title)
+        }
+        XCTAssertEqual(PhoneBookActionCommand.reloadFromWeb.title, "Reload from Web")
+        XCTAssertEqual(
+            PhoneLibraryOffer.bookCommands(for: web, isInReadingList: false, moves: nil, removal: removal).first { $0.action == .reloadFromWeb }?.title,
+            "Reload from Web"
+        )
+    }
+
+    /// The shortcut action: its stored name, its title, no default key, the
+    /// Library group, right after Add from URL…, and its own notification.
+    func testTheShortcutAction() {
+        XCTAssertEqual(ShortcutAction.reloadFromWeb.rawValue, "Reload from Web")
+        XCTAssertEqual(ShortcutAction.reloadFromWeb.title, "Reload from Web")
+        XCTAssertEqual(ShortcutAction.reloadFromWeb.title, WebSourceWording.reloadButton)
+        XCTAssertEqual(ShortcutAction.defaultBindings[.reloadFromWeb], [])
+        XCTAssertEqual(ShortcutAction.reloadFromWeb.category, ShortcutAction.addFromURL.category)
+        XCTAssertEqual(ShortcutAction.reloadFromWeb.notificationName, .reloadFromWeb)
+        XCTAssertEqual(Notification.Name.reloadFromWeb.rawValue, "reloadFromWeb")
+        let order = ShortcutAction.allCases
+        XCTAssertEqual(order.firstIndex(of: .reloadFromWeb), order.firstIndex(of: .addFromURL).map { $0 + 1 }, "not beside Add from URL…")
+    }
+
+    /// From a menu, a reload says that the address is asked and then what
+    /// came of it; a doubtful copy is given up, and the listener hears
+    /// where to replace it; a book the command is not for says so, and
+    /// nothing is asked of the network.
+    func testAMenusReloadSaysWhatCameOfIt() async throws {
+        let signIn = "<html><head><title>Sign in</title></head><body><h1>Sign in</h1><p>Enter your password to go on reading.</p></body></html>"
+        server.serve("/harbour", page(WebTestPages.article()), page(WebTestPages.article()), page(signIn))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        var heard: [String] = []
+
+        await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }
+        XCTAssertEqual(heard, ["Checking the address…", "“The Morning Ferry - Harbour Gazette” hasn't changed."])
+
+        heard = []
+        await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) { heard.append($0) }
+        XCTAssertEqual(heard.last, "“The Morning Ferry - Harbour Gazette” stays as it was. "
+            + "The page now holds far less text than your copy, or looks like a sign-in or error page. "
+            + "To replace it anyway, use Reload from Web in Book Information.")
+        XCTAssertTrue(try String(contentsOf: try current(book, in: model).bookFileURL, encoding: .utf8).contains("Most read"))
+
+        let plain = try commitCache(of: try makePackagedBook())
+        let other = makeModel(with: [plain])
+        let requests = server.requests.count
+        heard = []
+        await other.reloadFromWebSayingOutcome(bookID: plain.id, network: network) { heard.append($0) }
+        XCTAssertEqual(heard, ["Reload from Web is for a book added from a web address."])
+        XCTAssertEqual(server.requests.count, requests)
+    }
+
+    // MARK: - Drag and Paste
+
+    /// What a paste or a drop takes for a web address: one line that is an
+    /// http or https address, or a host with a dot; never a sentence, a
+    /// file's path, or another scheme.
+    func testWhatAPasteTakesForAWebAddress() {
+        XCTAssertEqual(WebAddressKind.address(inPastedText: " https://news.example/harbour/ferry\n")?.absoluteString, "https://news.example/harbour/ferry")
+        XCTAssertEqual(WebAddressKind.address(inPastedText: "news.example/harbour")?.absoluteString, "https://news.example/harbour")
+        XCTAssertEqual(WebAddressKind.address(inPastedText: "http://192.168.1.5/book.epub")?.absoluteString, "http://192.168.1.5/book.epub")
+        for text in ["", "The morning ferry sails at six.", "ferry", "/Users/reader/book.epub", "file:///Users/reader/book.epub", "ftp://news.example/a", "two\nlines.example"] {
+            XCTAssertNil(WebAddressKind.address(inPastedText: text), text)
+        }
+    }
+}

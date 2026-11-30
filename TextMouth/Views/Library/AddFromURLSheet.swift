@@ -398,7 +398,7 @@ struct LibraryAddFromURLSupport: ViewModifier {
     private func takingAddresses(_ content: Content) -> some View {
         #if os(macOS)
         content
-            .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) })
+            .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) }) // lint-ok: the keyboard's ways are Edit > Paste here and Library > Add from URL…
             .onPasteCommand(of: [.url, .utf8PlainText, .plainText]) { providers in
                 WebAddressDrop.loadAddress(from: providers) { open(with: $0) }
             }

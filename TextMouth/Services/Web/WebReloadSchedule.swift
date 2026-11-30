@@ -66,9 +66,47 @@ final class WebReloadScheduler {
     /// book reloaded every hour to be asked within the quarter hour.
     static let lookInterval: TimeInterval = 15 * 60
 
-    /// The feed engine's environment: its clock, its wait, its Low Power
-    /// Mode check, its network, and whether it works on its own.
-    private let environment: FeedEnvironment
+    /// What the scheduler takes of the feed engine's environment
+    /// (`FeedEnvironment`): its clock, its wait, its Low Power Mode check,
+    /// its network, and whether it works on its own. A test gives its own.
+    struct Environment {
+        /// The time now.
+        var now: @Sendable () -> Date
+        /// Waits between two looks; cancelling the waiting task ends the wait by throwing.
+        var sleep: @Sendable (Duration) async throws -> Void
+        /// Whether Low Power Mode is on, which puts a turn off.
+        var isLowPowerMode: @Sendable () -> Bool
+        /// The network the addresses are asked through.
+        var network: FeedNetwork
+        /// Whether the loop runs by itself: never in a process hosting tests.
+        var worksOnItsOwn: Bool
+
+        /// The feed engine's own.
+        init(_ feeds: FeedEnvironment) {
+            self.init(
+                now: feeds.now, sleep: feeds.sleep, isLowPowerMode: feeds.isLowPowerMode,
+                network: feeds.network, worksOnItsOwn: feeds.worksOnItsOwn
+            )
+        }
+
+        /// One made of its parts, as a test makes it.
+        init(
+            now: @escaping @Sendable () -> Date,
+            sleep: @escaping @Sendable (Duration) async throws -> Void,
+            isLowPowerMode: @escaping @Sendable () -> Bool,
+            network: FeedNetwork,
+            worksOnItsOwn: Bool
+        ) {
+            self.now = now
+            self.sleep = sleep
+            self.isLowPowerMode = isLowPowerMode
+            self.network = network
+            self.worksOnItsOwn = worksOnItsOwn
+        }
+    }
+
+    /// What the scheduler works with.
+    private let environment: Environment
     /// The loop, while it runs.
     private var loop: Task<Void, Never>?
     /// When each book's reload last failed, in this run of the app: a
@@ -79,7 +117,12 @@ final class WebReloadScheduler {
     private var isReloading = false
 
     /// A scheduler working with `environment`, the feed engine's.
-    init(environment: FeedEnvironment) {
+    convenience init(environment: FeedEnvironment) {
+        self.init(Environment(environment))
+    }
+
+    /// A scheduler working with `environment`.
+    init(_ environment: Environment) {
         self.environment = environment
     }
 
