@@ -106,6 +106,7 @@ final class WebSourceSyncTests: XCTestCase {
         after.webSource?.lastChecked = Date(timeIntervalSince1970: 1_796_100_000)
         after.webSource?.lastProblem = nil
         after.webSource?.failedReloads = nil
+        after.webSource?.lastFailed = Date(timeIntervalSince1970: 1_796_100_000)
         let changes = SyncMerge.changes(
             from: SyncProjection.of(Fixtures.library(books: [before]), contents: [:]),
             to: SyncProjection.of(Fixtures.library(books: [after]), contents: [:]),

@@ -184,8 +184,9 @@ final class WebReloadModel: ObservableObject {
     /// Sets how often TextMouth reloads the book by itself (FR69):
     /// `hours` from 1 to 168, or 0 for never. The change is the listener's,
     /// so the sync takes it to their other devices (`SyncBookField.source`).
-    /// Turning the schedule on clears the count of failed reloads, so the
-    /// row's note starts over with it.
+    /// A change of schedule clears the count of failed reloads and when the
+    /// last failed, so the row's note starts over with it and the book is
+    /// asked at the scheduler's next look.
     func setReloadHours(_ hours: Int) {
         let validated = WebSource.reloadRule.validated(hours)
         let stored = WebSource.reloadHoursRange.contains(validated) ? validated : nil
@@ -193,6 +194,7 @@ final class WebReloadModel: ObservableObject {
         library.updateBook(id: bookID) { book in
             book.webSource?.reloadHours = stored
             book.webSource?.failedReloads = nil
+            book.webSource?.lastFailed = nil
         }
         source = library.bookByID(bookID)?.webSource
     }

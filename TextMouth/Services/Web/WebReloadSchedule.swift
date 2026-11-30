@@ -123,10 +123,6 @@ final class WebReloadScheduler {
     private let environment: Environment
     /// The loop, while it runs.
     private var loop: Task<Void, Never>?
-    /// When each book's reload last failed, in this run of the app: a
-    /// failing address is asked again only a whole interval later, as a
-    /// healthy one is (`WebSource.isDue(at:lastAttempt:)`).
-    private var lastFailures: [UUID: Date] = [:]
     /// Whether a pass over the due books is under way, so two never overlap.
     private var isReloading = false
 
@@ -168,8 +164,7 @@ final class WebReloadScheduler {
     /// use (open, edited, exported, transcribed, or downloading).
     func dueBooks(in library: LibraryViewModel, at now: Date) -> [Book] {
         library.library.libraryBooks.filter { book in
-            guard book.offersWebReload, let source = book.webSource,
-                  source.isDue(at: now, lastAttempt: lastFailures[book.id]) else { return false }
+            guard book.offersWebReload, let source = book.webSource, source.isDue(at: now) else { return false }
             return !library.isBookBusyForSync(book.id)
         }
     }
@@ -198,9 +193,11 @@ final class WebReloadScheduler {
                 // Put off, by the network or by the library: nothing recorded, and no other book is asked this turn.
                 return tried
             case .kept:
-                lastFailures[book.id] = now
+                // A failing address waits a whole interval, through relaunches too (`WebSource.lastFailed`).
+                library.updateBook(id: book.id) { $0.webSource?.lastFailed = now }
             case .unchanged, .updated, .asks:
-                lastFailures[book.id] = nil
+                // A reload that reached the address cleared the failures with its record (`noteChecked`, `replace`).
+                break
             }
         }
         return tried

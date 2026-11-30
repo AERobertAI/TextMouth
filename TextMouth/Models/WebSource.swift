@@ -11,8 +11,9 @@ import Foundation
 /// left out of both files then, so they are exactly as they were.
 ///
 /// Phase 2 (FR69) added the reload interval (`reloadHours`), the count of
-/// scheduled reloads that failed in a row (`failedReloads`), and whether
-/// this device has yet to fetch the book at all (`awaitsFirstLoad`). Later
+/// scheduled reloads that failed in a row (`failedReloads`) and when the
+/// last of them failed (`lastFailed`), and whether this device has yet to
+/// fetch the book at all (`awaitsFirstLoad`). Later
 /// phases add keys here, and an older TextMouth keeps them as it found them
 /// (`unknownKeys`, V04): phase 4 whether the page's scripts run before it
 /// is read (`runsScripts`).
@@ -49,6 +50,12 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// for none. Three mark the book's row (`couldNotBeReloaded`), and any
     /// reload that reaches the address clears it.
     var failedReloads: Int?
+    /// When TextMouth's own reload of the book last failed (FR69): a failing
+    /// address is asked again only a whole interval later (`isDue(at:)`),
+    /// as a healthy one is after `lastChecked`, through relaunches too; nil
+    /// once a reload reaches the address. This device's own, as the other
+    /// times are.
+    var lastFailed: Date?
     /// Whether this device has not fetched the book yet: another device
     /// reloads it on a schedule, so its file is no part of the sync's
     /// backup, and this device's row was made from the synced registers
@@ -99,12 +106,12 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// scheduled, or still to be fetched here (`awaitsFirstLoad`), and
     /// either was never asked here (a book this device has yet to fetch, or
     /// one just scheduled) or was last asked, successfully or not, a whole
-    /// interval ago or more. A failure waits a whole interval too, so a
-    /// server in trouble is asked no more often than a healthy one
-    /// (`lastAttempt`).
-    func isDue(at now: Date, lastAttempt: Date? = nil) -> Bool {
+    /// interval ago or more. A failure waits a whole interval too
+    /// (`lastFailed`), so a server in trouble is asked no more often than a
+    /// healthy one, however often TextMouth is opened.
+    func isDue(at now: Date) -> Bool {
         guard let hours = reloadHours ?? (awaitsFirstLoad ? Self.firstLoadRetryHours : nil) else { return false }
-        guard let asked = [lastChecked, lastAttempt].compactMap({ $0 }).max() else { return true }
+        guard let asked = [lastChecked, lastFailed].compactMap({ $0 }).max() else { return true }
         return now.timeIntervalSince(asked) >= TimeInterval(hours) * 3_600
     }
 
@@ -145,7 +152,7 @@ extension WebSource {
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case address, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
         case reloadHours = "reload"
-        case failedReloads, awaitsFirstLoad
+        case failedReloads, lastFailed, awaitsFirstLoad
     }
 
     /// The names of a record's keys that this version knows.
@@ -174,6 +181,7 @@ extension WebSource {
         let hours = try? container.decodeIfPresent(Int.self, forKey: .reloadHours)
         reloadHours = hours.flatMap { Self.reloadHoursRange.contains($0) ? $0 : nil }
         failedReloads = try? container.decodeIfPresent(Int.self, forKey: .failedReloads)
+        lastFailed = try? container.decodeIfPresent(Date.self, forKey: .lastFailed)
         awaitsFirstLoad = (try? container.decodeIfPresent(Bool.self, forKey: .awaitsFirstLoad)) ?? false
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
@@ -193,6 +201,7 @@ extension WebSource {
         try container.encodeIfPresent(lastProblem, forKey: .lastProblem)
         try container.encodeIfPresent(reloadHours, forKey: .reloadHours)
         try container.encodeIfPresent(failedReloads, forKey: .failedReloads)
+        try container.encodeIfPresent(lastFailed, forKey: .lastFailed)
         if awaitsFirstLoad {
             try container.encode(true, forKey: .awaitsFirstLoad)
         }

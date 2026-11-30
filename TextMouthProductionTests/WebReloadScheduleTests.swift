@@ -114,16 +114,18 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         source.lastChecked = asked
         XCTAssertFalse(source.isDue(at: asked.addingTimeInterval(6 * 3_600 - 1)))
         XCTAssertTrue(source.isDue(at: asked.addingTimeInterval(6 * 3_600)))
-        // A failure since then waits a whole interval too.
+        // A failure since then waits a whole interval too, as the record keeps it.
         let failed = asked.addingTimeInterval(6 * 3_600)
-        XCTAssertFalse(source.isDue(at: failed.addingTimeInterval(3_600), lastAttempt: failed))
-        XCTAssertTrue(source.isDue(at: failed.addingTimeInterval(6 * 3_600), lastAttempt: failed))
+        source.lastFailed = failed
+        XCTAssertFalse(source.isDue(at: failed.addingTimeInterval(3_600)))
+        XCTAssertTrue(source.isDue(at: failed.addingTimeInterval(6 * 3_600)))
         // A book not fetched here yet is due whatever its schedule says.
         var waiting = WebSource(address: WebTestPages.address)
         waiting.awaitsFirstLoad = true
         XCTAssertTrue(waiting.isDue(at: asked))
-        XCTAssertFalse(waiting.isDue(at: asked.addingTimeInterval(3_600), lastAttempt: asked))
-        XCTAssertTrue(waiting.isDue(at: asked.addingTimeInterval(24 * 3_600), lastAttempt: asked))
+        waiting.lastFailed = asked
+        XCTAssertFalse(waiting.isDue(at: asked.addingTimeInterval(3_600)))
+        XCTAssertTrue(waiting.isDue(at: asked.addingTimeInterval(24 * 3_600)))
     }
 
     /// The record keeps the interval under `reload`, reads one out of range
@@ -133,9 +135,11 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         var source = WebSource(address: WebTestPages.address)
         source.reloadHours = 12
         source.failedReloads = 2
+        source.lastFailed = Date(timeIntervalSince1970: 1_796_000_000)
         let stored = try JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any]
         XCTAssertEqual(stored?["reload"] as? Int, 12)
         XCTAssertEqual(stored?["failedReloads"] as? Int, 2)
+        XCTAssertNotNil(stored?["lastFailed"])
         XCTAssertNil(stored?["awaitsFirstLoad"])
         XCTAssertEqual(try JSONDecoder().decode(WebSource.self, from: JSONEncoder().encode(source)), source)
 
@@ -332,7 +336,10 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
                 let row = try current(book, in: model)
                 XCTAssertEqual(row.webSource?.failedReloads, failures)
                 XCTAssertNotNil(row.webSource?.lastProblem)
+                XCTAssertEqual(row.webSource?.lastFailed, clock.value, "the failure's time was not kept")
                 XCTAssertEqual(WebSourceWording.rowNote(for: row, isPhone: false), failures == 3 ? "Couldn't be reloaded" : nil)
+                // A relaunch's scheduler, which remembers nothing of its own, waits a whole interval too.
+                XCTAssertEqual(makeScheduler().dueBooks(in: model, at: clock.value.addingTimeInterval(1_800)).map(\.id), [])
             }
         }
         XCTAssertEqual(heard, [], "a scheduled failure spoke")
@@ -343,6 +350,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         _ = await scheduler.reloadDueBooks(in: model)
         let cleared = try current(book, in: model)
         XCTAssertNil(cleared.webSource?.failedReloads)
+        XCTAssertNil(cleared.webSource?.lastFailed)
         XCTAssertNil(WebSourceWording.rowNote(for: cleared, isPhone: false))
     }
 

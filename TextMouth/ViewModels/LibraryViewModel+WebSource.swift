@@ -344,6 +344,7 @@ extension LibraryViewModel {
         var source = download.source
         source.lastChanged = now
         source.failedReloads = nil
+        source.lastFailed = nil
         source.awaitsFirstLoad = false
         let isFirstLoad = book.awaitsFirstWebLoad
         // In place only for a file that can stand where the book's does: a compressed one is unpacked by an import.
@@ -455,6 +456,7 @@ extension LibraryViewModel {
             source.lastChecked = now
             source.lastProblem = nil
             source.failedReloads = nil
+            source.lastFailed = nil
             change(&source)
             book.webSource = source
         }
