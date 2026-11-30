@@ -49,22 +49,22 @@ PASSED_LOG = ("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.
               "** TEST SUCCEEDED **\n")
 
 RUNTIMES = [
-    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-0", "version": "26.0.1", "isAvailable": True},
-    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-2", "version": "26.2", "isAvailable": True},
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "version": "27.2.1", "isAvailable": True},
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-4", "version": "27.4", "isAvailable": True},
     {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-6", "version": "18.6", "isAvailable": True},
-    {"identifier": "com.apple.CoreSimulator.SimRuntime.tvOS-26-0", "version": "26.0", "isAvailable": True},
+    {"identifier": "com.apple.CoreSimulator.SimRuntime.tvOS-27-2", "version": "27.2", "isAvailable": True},
 ]
 
 
 class ChoosingTheSimulatorTests(unittest.TestCase):
-    """The runtime is the downloaded iOS 26.0; the device an iPhone 17 on it."""
+    """The runtime is the iOS 27.2 the image has; the device an iPhone 17 on it."""
 
     def test_the_wanted_runtime_is_chosen_over_a_newer_one(self):
-        self.assertEqual(uitests.choose_runtime(RUNTIMES)["identifier"], "com.apple.CoreSimulator.SimRuntime.iOS-26-0")
+        self.assertEqual(uitests.choose_runtime(RUNTIMES)["identifier"], "com.apple.CoreSimulator.SimRuntime.iOS-27-2")
 
     def test_without_it_the_newest_ios_runtime_is_used_and_never_another_platforms(self):
         newer = [RUNTIMES[1], RUNTIMES[2], RUNTIMES[3]]
-        self.assertEqual(uitests.choose_runtime(newer)["version"], "26.2")
+        self.assertEqual(uitests.choose_runtime(newer)["version"], "27.4")
 
     def test_an_unavailable_runtime_is_not_chosen(self):
         broken = [{**RUNTIMES[0], "isAvailable": False}, RUNTIMES[2]]
@@ -75,19 +75,46 @@ class ChoosingTheSimulatorTests(unittest.TestCase):
         self.assertIsNone(uitests.choose_runtime([]))
 
     def test_versions_order_by_number_and_not_by_text(self):
-        self.assertGreater(uitests.version_key("26.10"), uitests.version_key("26.9"))
-        self.assertEqual(uitests.version_key("26.x"), (26, 0))
+        self.assertGreater(uitests.version_key("27.10"), uitests.version_key("27.9"))
+        self.assertEqual(uitests.version_key("27.x"), (27, 0))
 
     def test_an_existing_iphone_17_on_the_runtime_is_used(self):
-        devices = {"com.apple.CoreSimulator.SimRuntime.iOS-26-0": [
+        devices = {"com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
             {"name": "iPhone 16", "udid": "A", "isAvailable": True}, {"name": "iPhone 17", "udid": "B", "isAvailable": True}]}
-        self.assertEqual(uitests.choose_device(devices, "com.apple.CoreSimulator.SimRuntime.iOS-26-0"), "B")
+        self.assertEqual(uitests.choose_device(devices, "com.apple.CoreSimulator.SimRuntime.iOS-27-2"), "B")
 
     def test_no_device_on_the_runtime_is_none_and_so_is_an_unavailable_one(self):
-        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-26-0"
+        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
         self.assertIsNone(uitests.choose_device({}, runtime))
         self.assertIsNone(uitests.choose_device({runtime: [{"name": "iPhone 17", "udid": "B", "isAvailable": False}]}, runtime))
         self.assertIsNone(uitests.choose_device({"other": [{"name": "iPhone 17", "udid": "B"}]}, runtime))
+
+    # The xcode-27 image's two iOS 27.2 runtimes, of one version (its README lists both): the one with the iPhone 17, and
+    # one that holds only an iPhone Duo. The Duo's identifier is made up here, since the README does not print identifiers.
+    MAIN_27_2 = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "version": "27.2", "isAvailable": True,
+                 "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17e"},
+                                          {"identifier": uitests.DEVICE_TYPE}]}
+    DUO_27_2 = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2-Duo", "version": "27.2", "isAvailable": True,
+                "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"}]}
+
+    def test_of_two_runtimes_of_the_wanted_version_the_one_that_runs_an_iphone_17_is_chosen_in_either_order(self):
+        # Equal versions used to be decided by simctl's order, so the Duo's runtime listed first won.
+        for runtimes in ([self.DUO_27_2, self.MAIN_27_2], [self.MAIN_27_2, self.DUO_27_2]):
+            with self.subTest(first=runtimes[0]["identifier"]):
+                self.assertEqual(uitests.choose_runtime(runtimes)["identifier"], self.MAIN_27_2["identifier"])
+
+    def test_when_only_a_runtime_that_cannot_run_an_iphone_17_has_the_wanted_version_the_newest_that_can_is_used(self):
+        older = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-0", "version": "27.0", "isAvailable": True,
+                 "supportedDeviceTypes": [{"identifier": uitests.DEVICE_TYPE}]}
+        self.assertEqual(uitests.choose_runtime([self.DUO_27_2, older])["identifier"], older["identifier"])
+
+    def test_a_runtime_that_lists_no_device_types_counts_as_able_and_with_none_able_the_choice_is_as_before(self):
+        # A listing without "supportedDeviceTypes" is read as it was; with no runtime able, simctl's create says why.
+        self.assertTrue(uitests.runs_device(RUNTIMES[0]))
+        self.assertTrue(uitests.runs_device({**RUNTIMES[0], "supportedDeviceTypes": []}))
+        self.assertTrue(uitests.runs_device(self.MAIN_27_2))
+        self.assertFalse(uitests.runs_device(self.DUO_27_2))
+        self.assertEqual(uitests.choose_runtime([self.DUO_27_2])["identifier"], self.DUO_27_2["identifier"])
 
 
 # A log of one run of both bundles (its paths under this checkout, whose sources say which bundle a class is in): three unit tests (one failed), two interface tests (one passed in xcodebuild's form).
@@ -465,7 +492,7 @@ class TheSummaryTests(unittest.TestCase):
     def lines(self, verdict="FAILED", reasons=("1 test(s) failed",), classes=()):
         """The summary lines for the sample log."""
         return uitests.summary_lines(verdict, uitests.parse_results(LOG, RUNNER_ROOT), 120.0, 60.0,
-                                     "iPhone 17, iOS 26.0.1 (ABC)", list(classes), list(reasons))
+                                     "iPhone 17, iOS 27.2.1 (ABC)", list(classes), list(reasons))
 
     def test_the_first_line_is_the_verdict_and_the_second_the_executed_line_with_the_counts(self):
         lines = self.lines()
@@ -883,7 +910,7 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
 class SettingUpTheSimulatorTests(unittest.TestCase):
     """ready_simulator with a stand-in for simctl: what it asks of the tool, in order, and what it does when a step fails."""
 
-    RUNTIME = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-0", "version": "26.0.1", "isAvailable": True}
+    RUNTIME = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "version": "27.2.1", "isAvailable": True}
 
     def run_setup(self, devices=None, runtimes=None, boot_status=0, create=("NEWUDID\n", 0)):
         """Runs ready_simulator; returns (its answer, the simctl calls made, the log text)."""
@@ -915,7 +942,7 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
     def test_an_existing_iphone_17_is_booted_and_no_keyboard_setting_is_written(self):
         (udid, sentence), calls, _ = self.run_setup()
         self.assertEqual(udid, "OLDUDID")
-        self.assertIn("iPhone 17, iOS 26.0.1 (OLDUDID)", sentence)
+        self.assertIn("iPhone 17, iOS 27.2.1 (OLDUDID)", sentence)
         self.assertNotIn("create", [call[0] for call in calls])
         self.assertIn(("bootstatus", "OLDUDID", "-b"), calls)
         self.assertNotIn("spawn", [call[0] for call in calls], "no `defaults write` goes into the simulator")
@@ -924,6 +951,16 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         (udid, _), calls, _ = self.run_setup(devices={})
         self.assertEqual(udid, "NEWUDID")
         self.assertIn(("create", "TextMouth iPhone 17", uitests.DEVICE_TYPE, self.RUNTIME["identifier"]), calls)
+
+    def test_the_image_s_iphone_17_is_booted_though_the_iphone_duo_s_runtime_of_its_version_is_listed_first(self):
+        # The xcode-27 image's two iOS 27.2 runtimes (see ChoosingTheSimulatorTests): no iPhone 17 is made on the Duo's.
+        duo, main = ChoosingTheSimulatorTests.DUO_27_2, ChoosingTheSimulatorTests.MAIN_27_2
+        devices = {duo["identifier"]: [{"name": "iPhone Duo", "udid": "DUOUDID", "isAvailable": True}],
+                   main["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}
+        (udid, sentence), calls, _ = self.run_setup(runtimes=[duo, main], devices=devices)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertEqual(sentence, "iPhone 17, iOS 27.2 (OLDUDID)", "the wanted runtime was there")
+        self.assertNotIn("create", [call[0] for call in calls])
 
     def test_a_tolerated_timeout_is_answered_as_a_failed_call_and_an_untolerated_one_is_a_failure(self):
         import subprocess
@@ -1007,9 +1044,9 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIn("bootstatus", log)
 
     def test_a_different_ios_version_than_the_wanted_one_is_said(self):
-        other = {**self.RUNTIME, "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-2", "version": "26.2"}
+        other = {**self.RUNTIME, "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-4", "version": "27.4"}
         (_, sentence), _, _ = self.run_setup(runtimes=[other], devices={other["identifier"]: [{"name": "iPhone 17", "udid": "X"}]})
-        self.assertIn("the wanted iOS 26.0 runtime was not there", sentence)
+        self.assertIn("the wanted iOS 27.2 runtime was not there", sentence)
 
 
 class TheSearchTestsRulesTests(unittest.TestCase):
@@ -1065,7 +1102,7 @@ class RunningTheScriptTests(unittest.TestCase):
         """Writes the request file the script reads."""
         (self.root / ".github" / "test-request.json").write_text(json.dumps(request))
 
-    def run_main(self, script="print('** TEST SUCCEEDED **')", ready=("UDID", "iPhone 17, iOS 26.0.1 (UDID)"), arguments=()):
+    def run_main(self, script="print('** TEST SUCCEEDED **')", ready=("UDID", "iPhone 17, iOS 27.2.1 (UDID)"), arguments=()):
         """Runs main with the simulator ready (or failing, when `ready` is an exception) and the tests replaced by
         `script` (Python source); returns (status, the summary text, the printed text)."""
         fake = [sys.executable, "-c", script]

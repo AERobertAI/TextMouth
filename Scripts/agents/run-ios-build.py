@@ -125,8 +125,11 @@ LOCATED_ERROR = re.compile(r"^(?P<path>/[^:\n]+?):(?P<line>\d+):(?P<column>\d+):
 UNLOCATED_ERROR = re.compile(r"^(?:xcodebuild: error: |error: |ld: |clang: error: |fatal error: |<unknown>:0: error: )"
                              r"(?P<message>.*)$")
 # What xcodebuild prints when the runner image has no iOS Simulator SDK or platform.
-MISSING_PLATFORM = ("iOS 26.0 is not installed", "is not installed. To use with Xcode", "Unable to find a destination",
+# "iOS 26.0 is not installed" named the SDK's version, which each Xcode changes (27.2 is "iOS 27.2 is not installed"), so
+# the version is matched, not written.
+MISSING_PLATFORM = ("is not installed. To use with Xcode", "Unable to find a destination",
                     "SDK \"iphonesimulator\" cannot be located")
+MISSING_PLATFORM_VERSIONED = re.compile(r"\biOS [0-9]+(?:\.[0-9]+)* is not installed")
 
 
 def host_architecture(machine=None):
@@ -182,7 +185,7 @@ def files_of(errors):
 
 def platform_missing(log_text):
     """Whether the log says the runner image lacks the iOS Simulator platform or SDK the build needs."""
-    return any(phrase in log_text for phrase in MISSING_PLATFORM)
+    return any(phrase in log_text for phrase in MISSING_PLATFORM) or bool(MISSING_PLATFORM_VERSIONED.search(log_text))
 
 
 def run_build(command, log, limit_minutes, append=False):

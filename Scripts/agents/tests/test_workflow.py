@@ -143,7 +143,7 @@ class JobsTests(unittest.TestCase):
 
     def test_only_the_test_and_iphone_jobs_use_a_macos_runner_and_the_others_are_cheap_linux_jobs(self):
         for name in ("test", "ios"):
-            self.assertIn("runs-on: macos-26", self.job(name))
+            self.assertIn("runs-on: xcode-27", self.job(name), "the runner-images Xcode 27 image (macos-26 has Xcode 26 only)")
         for name in ("plan", "collect"):
             self.assertRegex(self.job(name), r"runs-on: ubuntu-24\.04\n")
         for name in ("plan", "test", "ios", "collect"):
@@ -154,6 +154,16 @@ class JobsTests(unittest.TestCase):
             self.assertIn("uses: ./.github/actions/setup-xcode", self.job(name))
         self.assertNotIn("xcodegen.zip", self.code, "the toolchain is pinned in the local action alone")
         self.assertNotIn("XCODE_VERSION", self.code)
+
+    def test_the_caches_name_the_xcode_the_action_selected_and_no_version_is_written_in_a_workflow(self):
+        # One place pins the version (the local action); the keys read it from the step's output, so a new Xcode
+        # needs no second edit and an old cache of another Xcode is never restored.
+        self.assertNotRegex(self.code, r"-xcode-\d")
+        for name in ("test", "ios"):
+            job = self.job(name)
+            self.assertIn("id: xcode\n        uses: ./.github/actions/setup-xcode", job)
+            for key in re.findall(r"key: (build-.+)", job):
+                self.assertIn("xcode-${{ steps.xcode.outputs.xcode-version }}-", key)
 
     def test_the_tests_run_through_the_shared_runner_and_the_project_is_generated_first(self):
         self.assertLess(self.code.index("make generate"), self.code.index("run-on-runner.py"))
@@ -219,6 +229,19 @@ class JobsTests(unittest.TestCase):
         self.assertIn("steps.upload.outcome == 'failure'", again.split("uses:")[0])
         for attempt in (first, again):
             self.assertIn("name: ios-results", attempt)
+
+    def test_every_upload_overwrites_so_that_a_rerun_of_a_job_can_upload_again(self):
+        # github_run.rerun_lost_jobs re-runs the jobs no runner took, and the join after them, in the same run. An upload
+        # of a name the first attempt already made fails without `overwrite`, and the join would then hand on the first
+        # attempt's results (github_run.rerun_supported reads the join's step for this). The six uploads are each shard's
+        # results and failed result bundle, the iPhone job's results and their one retry, its interface tests' result
+        # bundle, and the join's results.
+        uploads = re.split(r"(?m)^      - name: ", self.code)
+        steps = [step for step in uploads if "uses: actions/upload-artifact@" in step]
+        self.assertGreaterEqual(len(steps), 6)
+        for step in steps:
+            with self.subTest(step=step.split("\n")[0]):
+                self.assertIn("overwrite: true", step)
 
     def test_the_artifact_the_mac_downloads_is_made_by_the_join_alone(self):
         self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("test"))
@@ -355,7 +378,7 @@ class JobsTests(unittest.TestCase):
         for key in keys:
             self.assertTrue(key.endswith("-${{ steps.day.outputs.day }}-${{ github.sha }}"), key)
         fallback = job[job.index("restore-keys:"):].splitlines()[1].strip()
-        self.assertEqual(fallback, "build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-")
+        self.assertEqual(fallback, "build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-")
         for key in keys:
             self.assertTrue(key.split("key: ")[1].startswith(fallback), "the prefix must match the keys it falls back to")
 
@@ -448,6 +471,13 @@ class GateTests(unittest.TestCase):
         for weaker in ("runner-skips.conf", "KF8HostileFileTests", "-onlyUsePackageVersionsFromResolvedFile"):
             self.assertIn(weaker, check, f"the ways the suite is weaker than make check's must be said: {weaker}")
 
+    def test_the_gate_runs_on_the_xcode_27_image_and_its_swiftpm_cache_names_the_selected_xcode(self):
+        self.assertIn("runs-on: xcode-27", self.code)
+        self.assertNotIn("macos-26", self.code)
+        self.assertIn("id: xcode\n        uses: ./.github/actions/setup-xcode", self.code)
+        self.assertIn("-xcode-${{ steps.xcode.outputs.xcode-version }}-", self.code)
+        self.assertNotRegex(self.code, r"-xcode-\d")
+
     def test_the_gate_workflow_repeats_neither_the_toolchain_nor_the_suites_jobs(self):
         self.assertNotIn("xcodegen.zip", self.code)
         self.assertNotIn("run-on-runner.py", self.code)
@@ -466,9 +496,21 @@ class SetupActionTests(unittest.TestCase):
         cls.code = code_of(SETUP_ACTION)
 
     def test_it_pins_xcode_and_checks_the_xcodegen_download_against_its_digest(self):
-        self.assertRegex(self.code, r'XCODE_VERSION: "26\.')
+        self.assertRegex(self.code, r'XCODE_VERSION: "27\.')
+        self.assertIn("xcode-version:", self.code, "the version is the action's output, for the cache keys")
+        self.assertIn('echo "version=${XCODE_VERSION}" >> "$GITHUB_OUTPUT"', self.code)
         self.assertRegex(self.code, r"XCODEGEN_SHA256: [0-9a-f]{64}")
         self.assertIn("shasum -a 256 --check", self.code)
+
+    def test_the_simulator_runtime_the_ui_tests_want_is_the_selected_xcodes_ios(self):
+        # Xcode 27.2 builds with the iOS 27.2 SDK, and run-ios-ui-tests.py boots that runtime; a new Xcode needs both changed.
+        # The runtime is named by the SDK's major and minor version, which an Xcode's patch release keeps (26.0.1 built with
+        # iOS 26.0, and "26.0" chose its 26.0.1 runtime), so the comparison drops the patch. An Xcode may also ship an older
+        # minor's SDK (26.3 built with iOS 26.2): the image's README lists each Xcode's SDKs.
+        xcode = re.search(r'XCODE_VERSION: "([0-9.]+)"', self.code).group(1)
+        script = (test_command.AGENTS / "run-ios-ui-tests.py").read_text(encoding="utf-8")
+        wanted = re.search(r'^RUNTIME_VERSION = "([0-9.]+)"', script, re.M).group(1)
+        self.assertEqual(wanted, ".".join(xcode.split(".")[:2]))
 
     def test_it_uses_no_other_action_and_no_secret(self):
         self.assertEqual(re.findall(r"uses:\s*(\S+)", self.code), [])

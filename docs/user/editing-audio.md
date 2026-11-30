@@ -226,11 +226,12 @@ What follows is how it differs.
 ### Opening it
 <!-- id: audio-editor-iphone-opening; keys: Edit Audio…, track list, Start Over, closing the reader; src: TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Views/AudioEditor/AudioEditorOpening.swift -->
 
-Edit Audio… is among an audiobook's actions in the Library, for the books the Mac edits, and refuses the same ones with the same sentences.
+Edit Audio… is among an audiobook's actions in the Library and in the reader's Book Actions, for the books the Mac edits, by one rule, and refuses the same ones with the same sentences.
 The editor covers the whole screen, and one is open at a time.
 A book of several tracks asks which to edit in a list numbered "1.", "2.", and so on, so two tracks of one name stay apart; an edit history that can't be read asks Start Over or Cancel in an alert.
 Whatever book is playing is paused, since the editor plays audio of its own, and the book's reader is closed first, VoiceOver saying "Closing the reader of" the book's title.
-The reader does not open again when the editor closes; VoiceOver's focus returns to the book's row in the Library.
+The reader does not open again when the editor closes, whether Edit Audio… was chosen in the Library or in the reader's Book Actions; you are in the Library, and VoiceOver's focus returns to the book's row.
+A book that was playing stays paused.
 
 ### The screen
 <!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift -->

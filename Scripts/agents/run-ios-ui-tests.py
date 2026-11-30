@@ -59,11 +59,14 @@ ROOT = AGENTS.parents[1]
 SCHEME = "TextMouthiOS"
 # The two test bundles, the scheme's (the unit tests first, as the scheme lists them).
 BUNDLES = (ios_ui_tests.UNIT_BUNDLE, ios_ui_tests.UI_BUNDLE)
-# The simulator: an iPhone 17, as on the development Mac, on the iOS runtime the job downloaded (the one of the SDK
-# Xcode 26.0.1 builds with). A different iOS version is used only when the wanted one is not there, and the summary says so.
+# The simulator: an iPhone 17, as on the development Mac, on the iOS runtime of the SDK Xcode 27.2 builds with. The
+# xcode-27 runner image has an iPhone 17 on its iOS 27.0 and 27.2 runtimes, and two more runtimes that hold only an iPhone Duo,
+# a 27.1 and a second 27.2 (images/macos/xcode-27-arm64-Readme.md of actions/runner-images), which choose_runtime passes over;
+# the platform download of the workflow adds the wanted one if it is missing. A different iOS version is used only when the
+# wanted one is not there, and the summary says so.
 DEVICE_NAME = "iPhone 17"
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
-RUNTIME_VERSION = "26.0"
+RUNTIME_VERSION = "27.2"
 # The environment variable that lets a test make sound or type, and the name xcodebuild takes it by.
 SOUND_VARIABLE = "TEXTMOUTH_UI_SOUND"
 RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
@@ -142,14 +145,29 @@ def version_key(version):
     return tuple(int(part) if part.isdigit() else 0 for part in str(version).split("."))
 
 
-def choose_runtime(runtimes, wanted=RUNTIME_VERSION):
+def runs_device(runtime, device_type=DEVICE_TYPE):
+    """Whether `runtime` (one of `simctl list runtimes -j`'s "runtimes") can run a device of `device_type`: whether that
+    identifier is among its "supportedDeviceTypes". A runtime that lists none counts as able, so that a listing without
+    the list is read as it was before."""
+    supported = runtime.get("supportedDeviceTypes")
+    if not isinstance(supported, list) or not supported:
+        return True
+    return any(isinstance(kind, dict) and kind.get("identifier") == device_type for kind in supported)
+
+
+def choose_runtime(runtimes, wanted=RUNTIME_VERSION, device_type=DEVICE_TYPE):
     """The iOS runtime to use from `simctl list runtimes -j`'s "runtimes": one that is available and whose version is
     `wanted` or begins with `wanted` and a dot (the newest of those), else the newest iOS runtime there is; None when
-    there is no iOS runtime. Each is a dictionary with "identifier", "version" and "isAvailable"."""
+    there is no iOS runtime. Each is a dictionary with "identifier", "version", "isAvailable" and "supportedDeviceTypes".
+    Only the runtimes that can run `device_type` count (runs_device), unless none can: the xcode-27 image has two iOS 27.2
+    runtimes, and the one that holds only an iPhone Duo would tie with the iPhone 17's, a tie that simctl's order decided."""
     ios = [runtime for runtime in runtimes
            if "SimRuntime.iOS-" in runtime.get("identifier", "") and runtime.get("isAvailable", True)]
     if not ios:
         return None
+    # With no runtime able, the choice is the one made before the device types were read, and simctl's create says why
+    # it cannot make the device there.
+    ios = [runtime for runtime in ios if runs_device(runtime, device_type)] or ios
     exact = [runtime for runtime in ios
              if runtime.get("version") == wanted or str(runtime.get("version", "")).startswith(wanted + ".")]
     return max(exact or ios, key=lambda runtime: version_key(runtime.get("version", "0")))
