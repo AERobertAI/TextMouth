@@ -167,10 +167,10 @@ final class ArticleGrabber: ProcessorBase {
     private let linkDensityModifier: Double
 
     // Dictionaries keyed by Element identity
-    private var readabilityObjects: [ObjectIdentifier: ReadabilityObject] = [:]
-    private var readabilityDataTable: [ObjectIdentifier: Bool] = [:]
+    private var readabilityObjects: [ElementKey: ReadabilityObject] = [:]
+    private var readabilityDataTable: [ElementKey: Bool] = [:]
     private final class LinkDensityCache {
-        var map: [ObjectIdentifier: Double] = [:]
+        var map: [ElementKey: Double] = [:]
         var textMutationVersion: Int = -1
     }
 
@@ -204,7 +204,7 @@ final class ArticleGrabber: ProcessorBase {
         outputSettings.prettyPrint(pretty: originalPrettyPrint)
 
         var attempts: [(Element, Int)] = []
-        var textLengthCache: [ObjectIdentifier: Int] = [:]
+        var textLengthCache: [ElementKey: Int] = [:]
         let linkDensityCache = LinkDensityCache()
         while true {
             let elementsToScore: [Element]
@@ -329,6 +329,13 @@ final class ArticleGrabber: ProcessorBase {
                 // dictionaries must be cleared between attempts to avoid stale lookups (and pointer reuse).
                 readabilityObjects.removeAll(keepingCapacity: true)
                 readabilityDataTable.removeAll(keepingCapacity: true)
+                // TextMouth (FU23): these two hold their elements (ElementKey),
+                // so the entries of the nodes just replaced go, or they would
+                // keep the old tree in memory through every attempt. The
+                // entries of elements still in the document (the body and
+                // above) stay, as they always have.
+                textLengthCache = textLengthCache.filter { $0.key.element.ownerDocument() != nil }
+                linkDensityCache.map = linkDensityCache.map.filter { $0.key.element.ownerDocument() != nil }
 
                 if options.stripUnlikelyCandidates {
                     options.stripUnlikelyCandidates = false
@@ -366,7 +373,7 @@ final class ArticleGrabber: ProcessorBase {
                               metadata: ArticleMetadata,
                               options: ArticleGrabberOptions,
                               timing: TimingSink? = nil,
-                              textLengthCache: inout [ObjectIdentifier: Int],
+                              textLengthCache: inout [ElementKey: Int],
                               linkDensityCache: LinkDensityCache) -> [Element] {
         var elementsToScore: [Element] = []
         var node: Element? = doc.body()
@@ -769,14 +776,14 @@ final class ArticleGrabber: ProcessorBase {
     private func scoreElements(elementsToScore: [Element],
                                options: ArticleGrabberOptions,
                                timing: TimingSink? = nil,
-                               textLengthCache: inout [ObjectIdentifier: Int]) -> [Element] {
+                               textLengthCache: inout [ElementKey: Int]) -> [Element] {
         var candidates: [Element] = []
         for element in elementsToScore {
             if element.parent() == nil { continue }
             let innerText = timing?.measure("grab.scoreElements.innerText") {
                 getInnerText(element, regEx: regEx)
             } ?? getInnerText(element, regEx: regEx)
-            let key = ObjectIdentifier(element)
+            let key = ElementKey(element)
             if textLengthCache[key] == nil {
                 textLengthCache[key] = innerText.count
             }
@@ -820,7 +827,7 @@ final class ArticleGrabber: ProcessorBase {
 
     private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
         let readability = ReadabilityObject()
-        readabilityObjects[ObjectIdentifier(node)] = readability
+        readabilityObjects[ElementKey(node)] = readability
 
         switch node.tagNameUTF8() {
         case ReadabilityUTF8Arrays.div: readability.contentScore += 5
@@ -880,8 +887,8 @@ final class ArticleGrabber: ProcessorBase {
 
     private func textLength(of element: Element,
                             normalizeSpaces: Bool,
-                            cache: inout [ObjectIdentifier: Int]) -> Int {
-        let key = ObjectIdentifier(element)
+                            cache: inout [ElementKey: Int]) -> Int {
+        let key = ElementKey(element)
         if let cached = cache[key] { return cached }
         let length: Int
         if normalizeSpaces {
@@ -945,7 +952,7 @@ final class ArticleGrabber: ProcessorBase {
                                  candidates: [Element],
                                  options: ArticleGrabberOptions,
                                  timing: TimingSink? = nil,
-                                 textLengthCache: inout [ObjectIdentifier: Int],
+                                 textLengthCache: inout [ElementKey: Int],
                                  linkDensityCache: LinkDensityCache) -> (Element, Bool) {
         var topCandidates: [Element] = []
 
@@ -1069,7 +1076,7 @@ final class ArticleGrabber: ProcessorBase {
             cache.map.removeAll(keepingCapacity: true)
             cache.textMutationVersion = currentVersion
         }
-        let cacheKey = ObjectIdentifier(element)
+        let cacheKey = ElementKey(element)
         if let cached = cache.map[cacheKey] {
             return cached
         }
@@ -2099,14 +2106,14 @@ final class ArticleGrabber: ProcessorBase {
     }
 
     private func getReadabilityObject(element: Element) -> ReadabilityObject? {
-        readabilityObjects[ObjectIdentifier(element)]
+        readabilityObjects[ElementKey(element)]
     }
 
     private func getReadabilityDataTable(element: Element) -> Bool {
-        readabilityDataTable[ObjectIdentifier(element)] ?? false
+        readabilityDataTable[ElementKey(element)] ?? false
     }
 
     private func setReadabilityDataTable(table: Element, value: Bool) {
-        readabilityDataTable[ObjectIdentifier(table)] = value
+        readabilityDataTable[ElementKey(table)] = value
     }
 }
