@@ -473,6 +473,42 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
     }
 
+    /// An update that stops between two files (here the second cannot be written) leaves a pointer that says
+    /// what each holds: the file that came in is named by its new digest, under the old manifest's name. A later
+    /// version that changes that file again is then taken, never kept as a change of this device's.
+    func testAStopBetweenTwoFilesLeavesAPointerThatSaysWhatEachHolds() async throws {
+        let world = try await makeWorld()
+        let reloaded = "The book, reloaded from its address with a new chapter."
+        let next = try nextVersion(world) { package in
+            try self.write(reloaded, as: Name.book, in: package)
+            try FileManager.default.createDirectory(at: package.appendingPathComponent("notes", isDirectory: true), withIntermediateDirectories: true)
+            try self.write("{\"note\":1}", as: "notes/first.json", in: package)
+        }
+        // A file where the new version has a folder stops the update once the book's file has moved in.
+        try write("in the way", as: "notes", in: world.second)
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTFail("the second file could not be written")
+        } catch {}
+        XCTAssertEqual(text(of: Name.book, in: world.second), reloaded)
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        XCTAssertEqual(
+            pointer.files.first { $0.path == Name.book }?.sha256, next.manifest.files.first { $0.path == Name.book }?.sha256,
+            "the pointer follows the file that came in"
+        )
+        XCTAssertEqual(pointer.manifest, world.manifest, "and names the version before until the update ends")
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path)) ?? [], [], "nothing is left in staging")
+
+        // The first device changes the book again before the second device's next sync.
+        let again = "The book, reloaded once more, with a second new chapter."
+        let third = try nextVersion(world) { try self.write(again, as: Name.book, in: $0) }
+        try FileManager.default.removeItem(at: world.second.appendingPathComponent("notes"))
+        let outcome = try await world.fetch.update(package: world.second, to: third.manifestName, takesDerivedText: false)
+        XCTAssertFalse(outcome.keptLocalChanges, "the file that came from the first device is no change of the second's")
+        XCTAssertEqual(text(of: Name.book, in: world.second), again)
+        XCTAssertEqual(text(of: "notes/first.json", in: world.second), "{\"note\":1}")
+    }
+
     /// Replace Existing, and a reload, put a new package in a book's place: the old package's pointer goes
     /// with it, so the new copy is found changed and uploaded, and never reads as a book with files away.
     func testAReplacedPackageCarriesThePointerAndIsUploaded() async throws {

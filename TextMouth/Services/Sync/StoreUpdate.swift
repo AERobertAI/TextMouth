@@ -203,9 +203,10 @@ extension StoreFetch {
     /// library restored from a backup knows none, and its files are the version its pointers name.
     ///
     /// Every blob is fetched into `Staging/` and checked first; nothing in the package changes until all of
-    /// them are here. Then the files move in, the dropped ones go, and the pointer is written last, naming
-    /// the new manifest. A stop in between leaves files the next call finds already in the new version, so
-    /// it goes on; the pointer never names a version the package does not hold.
+    /// them are here. Then the files move in, each named by its new digest in the pointer as it lands, the
+    /// dropped ones go, and the pointer is written last naming the new manifest. A stop in between leaves a
+    /// pointer that still names the old manifest and says what each file holds, so the next call goes on
+    /// from there, whichever version it brings; the pointer never names a version the package does not hold.
     ///
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
@@ -266,8 +267,25 @@ extension StoreFetch {
             throw UpdateDeferred()
         }
 
-        // The files move in, the dropped ones go, and the pointer comes last.
-        for item in staged { try Self.moveIn(item.url, to: package.appendingPathComponent(item.file.path)) }
+        // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
+        // says what every file holds, so a file that came in is never taken for this device's own change by the
+        // next update, which may bring yet another version. The pointer names the old manifest until the end.
+        var following = pointer
+        for (index, item) in staged.enumerated() {
+            let destination = package.appendingPathComponent(item.file.path)
+            do {
+                try Self.moveIn(item.url, to: destination)
+            } catch {
+                for left in staged[index...] { try? FileManager.default.removeItem(at: left.url) }
+                throw error
+            }
+            following.files.removeAll { $0.path == item.file.path }
+            following.files.append(StorePointer.File(
+                path: item.file.path, sha256: item.file.sha256, size: item.file.size, modified: Self.modified(destination), onThisDevice: true
+            ))
+            try Self.write(following, in: package)
+        }
+        // Then the dropped ones go, and the pointer names the new version last.
         for path in plan.remove { try? FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
         let here = (plan.present + plan.fetch).map { file in
             StorePointer.File(
