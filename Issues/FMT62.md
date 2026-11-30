@@ -41,3 +41,7 @@ User, Nov 29: Zstandard "would be good to add later" (question 6). That evening 
 ### 2026-11-29, orchestrator, 1 line
 
 zstdcheck (Fable, Nov 29) for phase 2: (1) a streaming caller holds a frame's last block before checksumMismatch can be thrown, so the importer must not commit a member until read(from:) returns its empty array; (2) streaming has no cap on decoded size (only the one-shot decode has outputLimit), so the archive entry limits must bound it; (3) the BSD notice ships in the same branch as the first caller, held by the licence tests; (4) fold zstdLittleEndian and ForwardBits (about 40 lines) into the shared readers. Phase 1 tip after the check: 8c3b38152.
+
+### 2026-11-29, orchestrator, 1 line
+
+Phase 1 merged 8b8b2d609 on Nov 29 (full suite 15471 tests, 177 skipped, 0 failures; iPhone 3883, 2 skipped, 0 failures). Its licence ships in both apps. Phase 2 (brief zstd2.md) starts once FMT61 is on main.
