@@ -97,9 +97,10 @@ final class AddToLibraryToolbarTests: XCTestCase {
         XCTAssertEqual(recording.calls.count, 1, "the choice ran twice")
     }
 
-    /// Add Feed names the window the sheet was in, as the old toolbar button
-    /// did, so the Add Feed sheet is that window's; no other choice does.
-    func testAddFeedNamesTheWindowAndNoOtherChoiceDoes() {
+    /// Add Feed and Add from URL name the window the sheet was in, as the
+    /// old toolbar button did, so the sheet each opens is that window's; no
+    /// other choice does.
+    func testAddFeedAndAddFromURLNameTheWindowAndNoOtherChoiceDoes() {
         let (host, recording) = makeHost("runner-source-window")
         let window = NSWindow()
         host.attach(window: window, library: LibraryViewModel(initializeServices: false))
@@ -112,6 +113,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
             .post(.newFromText, sourceWindow: nil),
             .recording,
             .post(.addFeed, sourceWindow: window),
+            .post(.addFromURL, sourceWindow: window),
         ])
     }
 
