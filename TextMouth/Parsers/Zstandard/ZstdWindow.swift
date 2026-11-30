@@ -72,7 +72,9 @@ struct ZstdWindow {
         }
         let end = min(position + maximum, capacity)
         if buffer.count < end {
-            buffer.append(contentsOf: repeatElement(0, count: min(capacity, max(buffer.count * 2, end)) - buffer.count))
+            // A zeroed array is made in one stroke, and appended in
+            // another; `repeatElement` is appended a byte at a time.
+            buffer += [UInt8](repeating: 0, count: min(capacity, max(buffer.count * 2, end)) - buffer.count)
         }
         // The writer's settings are taken first, so nothing in the closure
         // reads `self` while the buffer is borrowed.

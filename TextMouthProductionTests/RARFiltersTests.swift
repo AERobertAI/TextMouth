@@ -168,7 +168,9 @@ final class RARFiltersTests: XCTestCase {
         // how many bits of its last byte count; and its check byte.
         let flags = 0x80 | 0x40 | (bits.bitCount - 1) % 8
         let size = bits.bytes.count
-        return [UInt8(flags), UInt8(0x5A ^ flags ^ size), UInt8(size)] + bits.bytes
+        var member: [UInt8] = [UInt8(flags), UInt8(0x5A ^ flags ^ size), UInt8(size)]
+        member += bits.bytes
+        return member
     }
 
     /// Unpacks a RAR 5 member of one byte in the smallest window.
