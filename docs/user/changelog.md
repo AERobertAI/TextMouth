@@ -51,18 +51,20 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A 7z archive with a password asks for it when opened, or once for a collection of books or tracks, as a protected ZIP or RAR archive does.
   Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name.
 - A 7z archive that unpacks to more than 4 GB asks in the Large Archive dialog, as a RAR archive does.
-- An archive packed with a method TextMouth does not read, such as Deflate64 or Zstandard, is refused with a sentence that names the method.
+- A 7z archive packed with Zstandard (the 7-Zip-zstd fork's method) is read, with or without a password.
+- An archive packed with a method TextMouth does not read, such as Deflate64 or Brotli, is refused with a sentence that names the method.
 - See [7z archives](reads-text-files.md#7z-archives).
 
 ### Tar archives, compressed files, and .cbt comics
-- TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2), or xz (.tar.xz, .txz), and .cbt comics, on the Mac and the iPhone.
+- TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst), and .cbt comics, on the Mac and the iPhone.
   A .cbt is read as a .cbz is, and a tar archive of books or audio is imported as a ZIP, RAR, or 7z archive of them is.
   A tar archive that unpacks to more than 4 GB asks in the Large Archive dialog, and none asks for a password, since tar has none.
-- A file compressed alone (.gz, .bz2, .xz, such as book.epub.gz) is imported as the book inside it, named by the file's own name.
+- A file compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz) is imported as the book inside it, named by the file's own name.
   A compressed file or a tar archive inside a ZIP of books is unpacked as an archive inside it is.
 - A compressed file that is damaged or cut short, or that needs more memory than the device allows, is refused with a sentence of its own.
-- Zstandard files (.zst, .tzst) are still refused, now with "TextMouth can't read Zstandard files yet."
-  TextMouth's own Zstandard decoder is in the app, and its credits name zstd; reading these files comes later.
+- A Zstandard file is read to its last checksum before anything in it is listed, so one that fails it adds nothing to the library.
+  One that needs a dictionary, or was made by a Zstandard from before 2016, is refused with a sentence of its own.
+  TextMouth's own Zstandard decoder reads them, and its credits name zstd.
 - See [Tar archives and compressed files](reads-text-files.md#tar-archives-and-compressed-files).
 
 ### Recording and editing audio on the iPhone
