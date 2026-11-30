@@ -14,13 +14,18 @@ extension SyncMerge {
     ///     the device lacks leaves the book's own voice as it is.
     ///   - feeds: this device's subscriptions (FR56), or nil when the host has none to give yet:
     ///     no feed key is then applied, and `SyncFeedApplication.waitsForFeeds` says whether any waits.
+    ///   - held: the content this device holds of each book (`SyncEngine.heldContents`): the version it
+    ///     uploaded or took last. A book whose winning content names another manifest is listed in
+    ///     `SyncApplication.contentUpdates` (B37), and so is a book this device knows no content of.
     /// - Note: In `SyncApplication.library` the books to remove are gone and
     ///   the reading list names the books to add, whose rows the host adds
     ///   (so the list is whole once it has). A new book's row has no
     ///   package: its `filePath` and `tmbDirectoryName` are empty, for the
     ///   host to fill when it makes the placeholder.
-    static func apply(_ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
-        var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices)
+    static func apply(
+        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?, held: [UUID: SyncContent] = [:]
+    ) -> SyncApplication {
+        var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
         return applier.run()
     }
 }
@@ -32,6 +37,8 @@ private struct SyncApplier {
     /// This device's subscriptions, or nil when the host gave none (FR56).
     let sourceFeeds: [Feed]?
     let voices: Set<String>?
+    /// The content this device holds of each book, by book.
+    let held: [UUID: SyncContent]
 
     /// The library as it is being made.
     var library: Library
@@ -42,17 +49,19 @@ private struct SyncApplier {
     var entriesToRecord: [SyncKey: JSONValue] = [:]
     var appliedKeys: Set<SyncKey> = []
     var feeds = SyncFeedApplication()
+    var contentUpdates: [SyncContentUpdate] = []
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
     /// The winning entries of each feed, by feed and field.
     private let entriesOfFeed: [UUID: [SyncFeedField: SyncEntry]]
 
-    init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?) {
+    init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent]) {
         self.entries = entries
         self.source = source
         sourceFeeds = feeds
         self.voices = voices
+        self.held = held
         library = source
         plan = SyncFolderPlan(library: source, entries: entries)
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
@@ -75,7 +84,7 @@ private struct SyncApplier {
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
-            feeds: feeds
+            feeds: feeds, contentUpdates: contentUpdates
         )
     }
 
@@ -128,6 +137,7 @@ private struct SyncApplier {
             }
             let updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
             if updated != book { library.books[position] = updated }
+            noteContentUpdate(of: book.id)
         }
         booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
@@ -135,6 +145,21 @@ private struct SyncApplier {
             movesPackages = true
         }
         addNewBooks()
+    }
+
+    /// Lists the book `id`, which this device holds, when the winning content names another manifest than
+    /// the one it holds (B37): another device changed the book's files. Only the manifest is compared, so a
+    /// content stamped again with the same manifest (an older TextMouth does that) is no change.
+    ///
+    /// A book this device knows no content of (its library took a new identity, as one restored from a
+    /// backup does, or the copy was never this store's) is listed too: the update starts from the version
+    /// its pointer names, and a package without a pointer is left as it is.
+    private mutating func noteContentUpdate(of id: UUID) {
+        // The manifest's name is read first, so a book whose version stands costs no decoding.
+        guard let entry = entries[.book(id, .content)],
+              let manifest = entry.value["manifest"]?.stringValue, manifest != held[id]?.manifest,
+              let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) else { return }
+        contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
     }
 
     /// Changes `book`, a row of this library, to what the winners say.

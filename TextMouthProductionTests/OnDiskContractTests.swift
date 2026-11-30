@@ -177,6 +177,7 @@ final class OnDiskContractTests: XCTestCase {
                 "New Recording: Record",
                 "New Recording: Pause or Resume",
                 "New Recording: Stop",
+                "New Recording: Add Marker",
                 "Audio Editor: Play / Pause",
                 "Audio Editor: Stop",
                 "Audio Editor: Back One Second",
@@ -647,14 +648,17 @@ final class OnDiskContractTests: XCTestCase {
                     // DAISY is at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
                     "daisy": "1.0.1",
-                    // Braille is at 1.1.2 (November 23, 2026): a running head that
+                    // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
                     // Roman-numeral print page change line too, a centered
                     // Chapter row that runs into an indented row is a heading,
                     // and a stray long line on up to one page in twenty does not
-                    // widen the page (FMT56).
-                    "braille": "1.1.2",
+                    // widen the page (FMT56). At 1.2.0 (November 30, 2026) the
+                    // page numbers are read where each layout puts them: on
+                    // line 1 in a book that shows no print page, Roman
+                    // numerals included, and implied where left off (B25).
+                    "braille": "1.2.0",
                 ]
                 // Kindle books (.mobi and .azw3) are at 1.1.0: soft hyphens left out of MOBI 6 books, and the KF8 chapter rule.
                 return (name, raised[name] ?? (name == "mobi" ? "1.1.0" : "1.0.0"))

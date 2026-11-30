@@ -42,6 +42,8 @@ final class MenuKeyShortcutTests: XCTestCase {
             (.recordingRecord, "Record", "New Recording", KeyBinding(key: "r", command: true)),
             (.recordingPauseOrResume, "Pause or Resume", "New Recording", commandP),
             (.recordingStop, "Stop", "New Recording", KeyBinding(key: ".", command: true)),
+            // The Record window's Add Marker (FR60), last of its group.
+            (.recordingAddMarker, "Add Marker", "New Recording", KeyBinding(key: "k", command: true)),
         ]
 
         XCTAssertEqual(ShortcutAction.allCases.filter(\.isKeyEquivalent), expected.map(\.action), "in Settings order")
@@ -55,6 +57,13 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutAction.recordingWindowCategory, RecordingWording.windowTitle, "the group is named as VoiceOver names the window")
         XCTAssertEqual(ShortcutAction.recordingRecord.title, RecordingWording.recordTitle)
         XCTAssertEqual(ShortcutAction.recordingStop.title, RecordingWording.stopTitle)
+        // Add Marker (FR60) is the button's own title and the audio editor's command's, and config.json tells the
+        // two apart by their groups.
+        XCTAssertEqual(ShortcutAction.recordingAddMarker.title, RecordingWording.addMarkerTitle)
+        XCTAssertEqual(ShortcutAction.recordingAddMarker.title, ShortcutAction.editorAddMarker.title)
+        XCTAssertEqual(ShortcutAction.recordingAddMarker.rawValue, "New Recording: Add Marker")
+        XCTAssertEqual(ShortcutAction.recordingAddMarker.fullTitle, "New Recording: Add Marker")
+        XCTAssertEqual(ShortcutAction.recordingAddMarker.availableScopes, [.recording], "it works in the Record window alone")
         XCTAssertEqual(ShortcutAction.allCases.filter { $0.category == "Playback" }.suffix(2), [.copyReadingPosition, .searchInBook])
         // Search Library… is Edit's, but the Shortcuts tab lists it whole with
         // the Library group, last of it (`testEveryActionIsListedWithItsGroup`).
@@ -78,6 +87,7 @@ final class MenuKeyShortcutTests: XCTestCase {
             .recordingRecord: .actsWithoutNotification,
             .recordingPauseOrResume: .actsWithoutNotification,
             .recordingStop: .actsWithoutNotification,
+            .recordingAddMarker: .actsWithoutNotification,
         ]
         for (action, name) in posted {
             XCTAssertEqual(action.notificationName, name, action.rawValue)

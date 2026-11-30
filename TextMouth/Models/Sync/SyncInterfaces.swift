@@ -283,6 +283,14 @@ struct SyncNewBook: Sendable {
     var content: SyncContent
 }
 
+/// Another device's version of a book this device holds (B37): the content that won, for the sync to
+/// bring the book's files to (`StoreFetch.update`), from the version the book's pointer names. Its key is
+/// applied only once the files are here.
+struct SyncContentUpdate: Equatable, Sendable {
+    var bookID: UUID
+    var content: SyncContent
+}
+
 /// What applying a merge does to the library.
 struct SyncApplication: Sendable {
     var library: Library
@@ -295,6 +303,9 @@ struct SyncApplication: Sendable {
     var appliedKeys: Set<SyncKey>
     /// What the merge does to the feeds (FR56); nothing for a merge made without them.
     var feeds = SyncFeedApplication()
+    /// The books this device holds whose winning content names another version than the one it holds
+    /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
+    var contentUpdates: [SyncContentUpdate] = []
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

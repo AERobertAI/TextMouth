@@ -273,6 +273,29 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(model.bookByID(book.id)?.filePath, row.filePath)
     }
 
+    /// Picture descriptions another device made reach this device's text (B37): its text is written with them,
+    /// so it is marked to be read again, and nothing else of the row changes. An update that only kept this
+    /// device's own files changes nothing.
+    func testDescriptionsFromAnotherDeviceMarkTheTextToBeReadAgain() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        var book = try makePlaceholder("Described")
+        book.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        model.library = Library(books: [book])
+        let content = makeNewBook("Described").content
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: StoreUpdateOutcome(contentPath: "Described.txt", keptLocalChanges: true))
+        XCTAssertEqual(model.bookByID(book.id)?.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, "nothing came in")
+
+        model.syncDidUpdateContent(
+            bookID: book.id, content: content,
+            outcome: StoreUpdateOutcome(contentPath: "Described.txt", changedPaths: [TextMouthPaths.pictureDescriptionsFileName])
+        )
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertNil(row.cacheFormatVersion, "the text is written with the descriptions, so it must be read again to hold them")
+        XCTAssertEqual(row.filePath, book.filePath, "the book's own file did not change")
+        XCTAssertEqual(row.md5Hash, book.md5Hash)
+        XCTAssertEqual(row.format, book.format)
+    }
+
     /// A book busy in the synchronous sense (a reader open now, its audio
     /// being edited) is not removed, though the published set lags (review item 8).
     func testABusyBookIsNotRemoved() async throws {

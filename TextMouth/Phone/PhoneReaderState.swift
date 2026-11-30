@@ -100,7 +100,9 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// The items of the Book Actions menu, in its order (FR51): the book's
     /// less frequent actions, each opening its sheet as its button did, Search
     /// in Book first (FR54: the menu is the iPhone's equivalent of the Mac's
-    /// toolbar, the user's answer of November 27).
+    /// toolbar, the user's answer of November 27). The menu's commands that
+    /// open no sheet of the reader's follow these, each only for a book it
+    /// applies to (`PhoneBookActionCommand`).
     static let bookActionItems: [PhoneReaderControl] = [.searchInBook, .sleepTimer, .voice, .bookInfo, .export]
 
     /// Where VoiceOver's focus goes back to, for a sheet that `control`
@@ -167,6 +169,48 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         case .export: return .export
         default: return nil
         }
+    }
+}
+
+/// A command of the reader's Book Actions menu that opens none of the reader's
+/// sheets, offered after the menu's own items (`PhoneReaderControl
+/// .bookActionItems`) and only for a book it applies to. A plain type, so the
+/// Mac's test host reads what the menu offers for a book.
+enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
+    /// Edit Audio… (FR61): closes the reader and opens its audiobook in the
+    /// audio editor, as the command of the book's Library row does.
+    case editAudio
+    /// Describe Pictures…: describes the book's pictures that have no
+    /// description, with no sheet.
+    case describePictures
+
+    /// The command's name in the menu: the Mac's command's own.
+    var title: String {
+        switch self {
+        case .editAudio: return AudioEditorWording.editAudioCommand
+        case .describePictures: return PictureWording.describeCommand
+        }
+    }
+
+    /// Whether the menu offers the command for `book`, by the rule the rest
+    /// of the app offers it by, never a copy of it: Edit Audio… for the books
+    /// whose Library row offers it (`LibraryAudioCommand.isAudioEditable`),
+    /// an audiobook in a package of its own that is no feed's episode, and
+    /// Describe Pictures… for the books the Mac's Book menu offers it for
+    /// (`LibraryViewModel.canDescribePictures(of:)`).
+    func isOffered(for book: Book) -> Bool {
+        switch self {
+        case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
+        case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
+        }
+    }
+
+    /// The commands the menu offers for `book`, in its order: Edit Audio…
+    /// right after Export this book, as on the Library row, then Describe
+    /// Pictures…. No book has both: one is for audiobooks, the other for
+    /// books with pictures.
+    static func commands(for book: Book) -> [PhoneBookActionCommand] {
+        allCases.filter { $0.isOffered(for: book) }
     }
 }
 

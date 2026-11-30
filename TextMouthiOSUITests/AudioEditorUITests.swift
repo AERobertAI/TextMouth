@@ -1,15 +1,16 @@
 import XCTest
 
 /// The audio editor on the iPhone, as XCUITest reads it in the simulator
-/// (FR53, phases E1 and E2): Edit Audio… on an audiobook's row, the editor's
-/// screen in VoiceOver's order with its audit, an edit, the question about
-/// unsaved edits as it closes, and an export into a folder.
+/// (FR53, phases E1 and E2): Edit Audio… on an audiobook's row and in its
+/// reader's Book Actions (FR61), the editor's screen in VoiceOver's order
+/// with its audit, an edit, the question about unsaved edits as it closes,
+/// and an export into a folder.
 ///
 /// **The book.** Each test writes a silent WAV file and sends it to the app
 /// as another app would, so the library holds one audiobook in a package of
 /// its own, whose audio can be edited.
 ///
-/// **Sound.** The first test presses nothing that plays. The others move the
+/// **Sound.** The first test, and the one from the reader, press nothing that plays. The others move the
 /// cursor, and the editor plays half a second of the audio after a move, so
 /// they run only where nobody is listening, as every test that plays does
 /// (`requireSound`); the file is silent, but the simulator plays through the
@@ -95,6 +96,41 @@ final class AudioEditorUITests: TextMouthUITestCase {
         app.buttons["Close"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Close did not return to the Library:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["Position"].exists)
+    }
+
+    // MARK: - From the Reader
+
+    /// The reader's Book Actions menu offers Edit Audio… for an audiobook, after Export this book (FR61). It closes
+    /// the book's reader and opens the same editor as the row's command; Close, with nothing edited, returns to the
+    /// Library, where the reader's screen is gone and nothing plays. Nothing here plays: Play is never pressed.
+    func testEditAudioInTheReadersBookActionsOpensTheEditor() throws {
+        let book = try writeSilentWAV(named: "\(Self.title).wav", seconds: 6)
+        let app = try launchIntoTheReader(sendingBookAt: book)
+
+        let command = app.buttons["Edit Audio…"]
+        XCTAssertFalse(command.exists, "Edit Audio… is loose on the reader:\n\(app.debugDescription)")
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        // An audiobook's menu names its settings item differently from a text book's, so only the neighbors are fixed.
+        assertOrder(["Search in Book", "Sleep Timer", "Book Info", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
+        keepScreenshot(of: app, named: "Book Actions of an audiobook")
+        command.tap()
+
+        XCTAssertTrue(
+            app.buttons["Position"].waitForExistence(timeout: Self.patience),
+            "Edit Audio… in Book Actions never opened the editor:\n\(app.debugDescription)"
+        )
+        XCTAssertEqual(app.buttons["Position"].value as? String, "0 seconds of 6 seconds")
+        _ = try elementsOfSheet(titled: Self.editorTitle, in: app)
+
+        app.buttons["Close"].tap()
+        XCTAssertTrue(
+            app.navigationBars["Library"].waitForExistence(timeout: Self.patience),
+            "Close did not return to the Library:\n\(app.debugDescription)"
+        )
+        XCTAssertFalse(app.buttons["Position"].exists)
+        XCTAssertFalse(app.buttons["Book Actions"].exists, "The reader's screen is still there, with its book closed:\n\(app.debugDescription)")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook after the editor:\n\(app.debugDescription)")
     }
 
     // MARK: - Editing

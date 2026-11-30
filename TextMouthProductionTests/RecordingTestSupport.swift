@@ -315,6 +315,9 @@ struct RecordingWindowHarness {
     let store: UserDefaults
     let saver: FakeRecordingSaver
     let announcements: SentenceLog
+    /// Whether the app counts as active, which the window reads as an
+    /// interruption ends: active until a test says otherwise.
+    let activity: AppActivity
     /// The folder the window's recorder records into, where it finds the
     /// takes recordings left behind.
     let takesFolder: URL
@@ -351,6 +354,7 @@ struct RecordingWindowHarness {
         RecordingInputChoice.preference.write(remembered, to: store)
         let saver = FakeRecordingSaver()
         let announcements = SentenceLog()
+        let activity = AppActivity()
         let opened = BookLog()
         let folder = try takesFolder ?? RecordingAudioFixtures.makeTakesFolder(for: test)
         let service = RecordingService(
@@ -371,13 +375,15 @@ struct RecordingWindowHarness {
             announcementLead: .zero,
             pauseReaders: { readers?.pauseEveryPlayingReader() ?? 0 },
             recovered: recovered,
-            offersLevelAnnouncements: offersLevelAnnouncements
+            offersLevelAnnouncements: offersLevelAnnouncements,
+            appIsActive: { activity.isActive }
         )
         self.backend = backend
         self.catalog = catalog
         self.store = store
         self.saver = saver
         self.announcements = announcements
+        self.activity = activity
         self.takesFolder = folder
         self.opened = opened
     }
@@ -390,6 +396,13 @@ struct RecordingWindowHarness {
 @MainActor
 final class SentenceLog {
     var sentences: [String] = []
+}
+
+/// Whether the app counts as active, as the iPhone's app state says: false
+/// stands for the listener being in another app, or the phone locked.
+@MainActor
+final class AppActivity {
+    var isActive = true
 }
 
 /// The books a window opened, in order.
