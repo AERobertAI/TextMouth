@@ -636783,7 +636783,7 @@
     },
     "refusedFormatAdvice.zstandard" : {
       "comment" : "Advice after the refusal of a file compressed with Zstandard (.zst), a compression format's name; TextMouth will read them in a later version.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

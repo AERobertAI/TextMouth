@@ -95,6 +95,14 @@ struct ZstdDecoder {
         self.decodedSize = decodedSize.map { max($0, 0) }
     }
 
+    /// Whether `magic`, a stream's first four bytes read little-endian,
+    /// begins a Zstandard stream (FMT62): a frame, a skippable frame, or a
+    /// frame of Zstandard 0.1 to 0.7, which the decoder refuses in words of
+    /// its own (`oldFormat`) rather than as a file of another kind.
+    static func startsStream(_ magic: UInt32) -> Bool {
+        magic == frameMagic || magic & 0xFFFF_FFF0 == skippableMagic || oldMagics.contains(magic)
+    }
+
     /// The bytes the window's buffer holds now.
     var windowBytes: Int { window.buffer.count }
 

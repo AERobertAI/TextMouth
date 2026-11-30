@@ -16,10 +16,7 @@ final class RefusedFormatAdviceTests: XCTestCase {
             ("chm", "Convert Compiled HTML Help files to HTML files or PDF files, then import those."),
             ("djvu", "Convert DjVu documents to PDF files, then import those."),
             ("xps", "Convert XPS documents to PDF files, then import those."),
-            ("aax", "TextMouth cannot open copy-protected files."),
-            // Zstandard is read later (FMT61): its files, and tar archives compressed with it.
-            ("zst", "TextMouth can't read Zstandard files yet."),
-            ("tzst", "TextMouth can't read Zstandard files yet.")
+            ("aax", "TextMouth cannot open copy-protected files.")
         ]
         for (ext, sentence) in expected {
             XCTAssertEqual(RefusedFormatAdvice.advice(forExtension: ext), sentence, ext)
@@ -29,8 +26,8 @@ final class RefusedFormatAdviceTests: XCTestCase {
         // The three formats TextMouth reads since November 28, 2026 are no
         // longer refused, nor are RAR archives and the comics in them (FMT58),
         // nor 7z archives and theirs (FMT60), nor tar archives and theirs, and
-        // files compressed by gzip, bzip2, and xz (FMT61).
-        for read in ["pages", "key", "numbers", "cbr", "rar", "cb7", "7z", "cbt", "tar", "tgz", "gz", "bz2", "tbz2", "xz", "txz"] {
+        // files compressed by gzip, bzip2, and xz (FMT61), or Zstandard (FMT62).
+        for read in ["pages", "key", "numbers", "cbr", "rar", "cb7", "7z", "cbt", "tar", "tgz", "gz", "bz2", "tbz2", "xz", "txz", "zst", "tzst"] {
             XCTAssertNil(RefusedFormatAdvice.advice(forExtension: read), read)
         }
         // Their sentences are kept, word for word, for a document that cannot be read.

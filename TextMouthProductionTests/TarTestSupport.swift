@@ -57,7 +57,7 @@ enum TarSamples {
     static func decoded(_ bytes: [UInt8], limits: ArchiveReaderLimits = .standard) throws -> (bytes: [UInt8], pieces: [Int]) {
         let start = Array(bytes.prefix(StreamCompression.signatureLength))
         guard let compression = StreamCompression(start: start) else { throw TestError.assertionFailed("no compression's start") }
-        let stream = try compression.decoder(of: ArchiveMemoryVolume(data: bytes), limits: limits)
+        let stream = compression.decoder(of: ArchiveMemoryVolume(data: bytes), limits: limits)
         var decoded: [UInt8] = []
         var pieces: [Int] = []
         while true {
