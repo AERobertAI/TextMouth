@@ -61,6 +61,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
   - [Slides, sheets, and iWork](docs/architecture/state/imports-slides-sheets.md): the slide, sheet, compound-file, and iWork readers.
   - [RAR archives](docs/architecture/state/imports-rar.md): the RAR decoders, passwords, and the stand-in ZIP.
+  - [7z archives](docs/architecture/state/imports-7z.md): the 7z container, coders, filters, and passwords.
   - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
   - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
