@@ -70,6 +70,16 @@ enum ReaderModeTestKit {
             + entries.joined(separator: "\n") + "</div></body></html>"
     }
 
+    /// A log of `count` short entries, each under the byline check's 100
+    /// characters, in one article of a page that names its author with
+    /// `rel="author"`, so that the byline check weighs every entry against
+    /// the text of the article around it.
+    static func shortEntries(_ count: Int) -> String {
+        let entries = (1...count).map { "<p>Entry \($0): the tide came in at noon, and went out by six.</p>" }
+        return "<html><head><title>The Harbour Log</title></head><body><header><a rel=\"author\" href=\"/odile\">Odile Brandt</a></header>"
+            + "<article><h1>The Harbour Log</h1>" + entries.joined(separator: "\n") + "</article></body></html>"
+    }
+
     /// A page of `count` paragraphs, each one div deeper than the last, in
     /// towers a hundred deep (under the markup guard's limit), so the
     /// finder reads the same text again at every level.
@@ -144,6 +154,21 @@ final class ReaderModeWorkTests: XCTestCase {
         let page = WebTestPages.article(paragraphs: 400)
         let whole = try work(on: page).textBytesRead
         let half = try work(on: WebTestPages.article(paragraphs: 200)).textBytesRead
+
+        XCTAssertGreaterThan(whole, page.utf8.count / 2, "the count is not being kept")
+        XCTAssertLessThan(whole, 12 * page.utf8.count, "the finder read \(whole) bytes of text for a page of \(page.utf8.count)")
+        XCTAssertLessThan(Double(whole), 2.5 * Double(half), "twice the page was \(whole) bytes read, against \(half)")
+    }
+
+    /// On a page that names its author, each short paragraph is still
+    /// weighed against its parent's text read once, not once for each
+    /// paragraph. The test above names no author, and the check then reads
+    /// no parent at all; with one, the memory of parents' text is what keeps
+    /// these 1,000 entries at 402,384 bytes read, not 58 million.
+    func testTheBylineCheckReadsEachParentOnce() throws {
+        let page = ReaderModeTestKit.shortEntries(1_000)
+        let whole = try work(on: page).textBytesRead
+        let half = try work(on: ReaderModeTestKit.shortEntries(500)).textBytesRead
 
         XCTAssertGreaterThan(whole, page.utf8.count / 2, "the count is not being kept")
         XCTAssertLessThan(whole, 12 * page.utf8.count, "the finder read \(whole) bytes of text for a page of \(page.utf8.count)")
