@@ -308,6 +308,45 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.count, 1)
     }
 
+    /// The iPhone ran an older TextMouth when the Mac changed the book. It merged the Mac's record, and its record
+    /// took the new version into its baseline (its projection was made from the registers' winner), without the
+    /// files. A newer TextMouth then starts on that library: the package holds an older version than the one the
+    /// iPhone is known to hold. It takes the Mac's version, and sends nothing back; before, it recorded its old
+    /// version over the Mac's, and the Mac lost its descriptions.
+    func testAnUpgradedDeviceTakesTheVersionItsOlderTextMouthOnlyRecorded() async throws {
+        let world = try await makeWorld()
+        let sandbox = world.phone.dataDirectory.deletingLastPathComponent()
+        let drive = world.folder.deletingLastPathComponent()
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+
+        // The older TextMouth reads the Mac's record and leaves the book's files as they are.
+        world.phone.host.busy = [world.bookID]
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), "{\"pictures\":1}")
+        // Its record takes the winning content into the baseline, as its own.
+        let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.phone.preferences))
+        let files = SyncLocalFiles(
+            syncFolder: world.phone.dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID
+        )
+        let winner = try XCTUnwrap(files.loadRegisters().entries[.book(world.bookID, .content)])
+        var baseline = files.loadBaseline()
+        baseline.absorb([winner])
+        try files.saveBaseline(baseline)
+
+        // The newer TextMouth starts on that library.
+        let upgraded = try makeDevice(
+            "iPhone", in: sandbox, drive: drive, preferences: world.phone.preferences,
+            dataDirectory: world.phone.dataDirectory, library: world.phone.host.library
+        )
+        await sync(upgraded)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described, "the iPhone takes the version it was known to hold")
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the iPhone's old descriptions never went up")
+        XCTAssertEqual(manifests(world).count, 2, "no version of the book was made on the iPhone")
+    }
+
     /// The iPhone's library is restored from a backup made before the Mac changed the book, onto another install:
     /// it takes a new identity, which knows no version of any book, and its files are the versions their pointers
     /// name. It takes the Mac's newer descriptions, and sends none of its old files back: the Mac keeps its change.

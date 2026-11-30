@@ -28,6 +28,18 @@ struct StoreBackupCandidate: Equatable, Sendable {
     var bytes: Int64
 }
 
+/// What the backup's scan finds of a book whose content is recorded (B37, `StoreBackup.look(at:)`).
+enum StoreBackupLook: Equatable, Sendable {
+    /// Nothing to upload: the book is as its pointer says, or not this device's to upload now.
+    case unchanged
+    /// The book's own files, descriptions, or transcript changed on this device since the version it holds:
+    /// they go up as the book's next version.
+    case changed
+    /// The package holds another version than the one recorded, though this device is known to hold that one,
+    /// as an older TextMouth leaves it: it takes the recorded version (`StoreFetch.update`), and uploads nothing.
+    case holdsAnotherVersion
+}
+
 /// How much the backup may hold copied but not yet evicted, so a first
 /// backup of a large library doesn't fill the disk (section 8): 2 GB, or the
 /// free space less 1 GB if that is smaller. The spike may raise it.
@@ -338,20 +350,24 @@ struct StoreBackup: Sendable {
         return local.contains { file in recorded[file.path].map { !isAsRecorded(file.url, by: $0) } ?? true }
     }
 
-    /// Whether the book at `package` has a change of this device's own to upload (B37). `recorded` is the
-    /// manifest the registers name for it, and `held` the one this device last uploaded or took.
+    /// What the backup's scan finds of the book at `package`, whose content is recorded (B37). `recorded` is the
+    /// manifest the registers name for it, and `held` the one this device is known to hold (the baseline's).
     ///
-    /// - A book with no pointer, a pointer of another store or another book, or a file away is left alone:
-    ///   what is here is not a copy this store tracks whole.
-    /// - While `held` is not `recorded`, another device's version waits to be taken first (`StoreFetch.update`),
-    ///   so nothing is uploaded over it.
-    /// - A pointer naming another manifest is a copy made here and never recorded (a stop between the copy and
-    ///   its record), or one that kept this device's files beside another device's version: it goes up.
+    /// - While `held` is not `recorded`, another device's version waits for the apply to take it
+    ///   (`SyncApplication.contentUpdates`), so nothing is uploaded over it.
+    /// - A book with no pointer, or a pointer of another store or another book, is left alone: what is here is
+    ///   not a copy this store tracks.
+    /// - A pointer naming another manifest than the one recorded and held is a package an older TextMouth left
+    ///   behind: it merged another device's record without that device's files. The package holds an older
+    ///   version, which must never be uploaded over the newer one: it takes the recorded version first.
+    /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
-    static func hasChangeToUpload(_ package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?) -> Bool {
+    static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),
-              pointer.storeID == storeID, pointer.bookID == bookID, !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return false }
-        return pointer.manifest != recorded || looksChanged(package, since: pointer)
+              pointer.storeID == storeID, pointer.bookID == bookID else { return .unchanged }
+        guard pointer.manifest == recorded else { return .holdsAnotherVersion }
+        guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
+        return looksChanged(package, since: pointer) ? .changed : .unchanged
     }
 
     // MARK: The pointer

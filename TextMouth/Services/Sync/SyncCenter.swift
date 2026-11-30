@@ -803,7 +803,11 @@ struct SyncCenterEnvironment {
         let budget = StoreBackupBudget.limit(freeSpace: free)
         // The books to back up are found in one scan, off the main actor: the library's rows are read here, and
         // the packages (their pointers, their existence, their sizes) are looked at there, once for the run.
-        let scanned = await scanBooksForBackup(engine: engine)
+        let scan = await scanBooksForBackup(engine: engine)
+        // A package holding another version than the one recorded (an older TextMouth merged a record without its
+        // files) takes the recorded version first, and nothing of it is uploaded (B37).
+        if !scan.otherVersions.isEmpty, let host { _ = await updateContents(scan.otherVersions, host: host) }
+        let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
         do {
             try await access.withFolder { root in
@@ -902,14 +906,22 @@ struct SyncCenterEnvironment {
         var held: String?
     }
 
+    /// What the backup's scan found: the books to back up, and the books whose package holds another version
+    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`).
+    private struct BackupScan {
+        var candidates: [BackupCandidate] = []
+        var otherVersions: [SyncContentUpdate] = []
+    }
+
     /// The books to back up, text books first and smaller first, not awaited and not refused:
     /// - those whose content isn't in the registers and that are whole here (a first copy);
     /// - those backed up before whose own files changed on this device since (B37,
-    ///   `StoreBackup.hasChangeToUpload`), unless the book is in use now.
-    /// The rows are read on the main actor; each package's pointer, existence, files' sizes and times, and
-    /// size are looked at once, off it, and no file of an unchanged book is read.
-    private func scanBooksForBackup(engine: SyncEngine) async -> [BackupCandidate] {
-        guard let host, let storeID else { return [] }
+    ///   `StoreBackup.look(at:)`), unless the book is in use now.
+    /// And the books whose package holds another version than the one recorded and held, each with the content
+    /// it is to take. The rows are read on the main actor; each package's pointer, existence, files' sizes and
+    /// times, and size are looked at once, off it, and no file of an unchanged book is read.
+    private func scanBooksForBackup(engine: SyncEngine) async -> BackupScan {
+        guard let host, let storeID else { return BackupScan() }
         let contents = await engine.contents()
         let held = await engine.heldContents()
         let rows: [BackupRow] = host.library.libraryBooks.compactMap { book in
@@ -924,23 +936,35 @@ struct SyncCenterEnvironment {
                 recorded: recorded, held: held[book.id]?.manifest
             )
         }
-        let found = await Task.detached { () -> [(BackupRow, Int64)] in
-            rows.compactMap { row in
-                guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { return nil }
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64)], otherVersions: [UUID]) in
+            var found: [(BackupRow, Int64)] = []
+            var otherVersions: [UUID] = []
+            for row in rows {
+                guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 if let recorded = row.recorded {
-                    guard StoreBackup.hasChangeToUpload(row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held) else { return nil }
+                    switch StoreBackup.look(at: row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held) {
+                    case .unchanged:
+                        continue
+                    case .holdsAnotherVersion:
+                        otherVersions.append(row.bookID)
+                        continue
+                    case .changed:
+                        break
+                    }
                 } else if StoreFetch.isMissingFiles(row.package) {
-                    return nil
+                    continue
                 }
-                return (row, StoreBackup.bytes(of: row.package))
+                found.append((row, StoreBackup.bytes(of: row.package)))
             }
+            return (found, otherVersions)
         }.value
+        let found = looked.found
         // The status counts books: a changed book's next version adds none.
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: $0.0.isText, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
-        return ordered.compactMap { candidate in
+        let candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded) { manifest in
                 SyncContent(
@@ -949,6 +973,8 @@ struct SyncCenterEnvironment {
                 )
             }
         }
+        let otherVersions = looked.otherVersions.compactMap { id in contents[id].map { SyncContentUpdate(bookID: id, content: $0) } }
+        return BackupScan(candidates: candidates, otherVersions: otherVersions)
     }
 
     /// Once the drive reports a book's blobs uploaded (or reports nothing), stamps its content, notes the

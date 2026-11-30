@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 
 /// A book's changed files in the store (B37): what counts as a change to upload
-/// (`StoreBackup.hasChangeToUpload`, `StoreBackup.back(up:)`), and how a device that
+/// (`StoreBackup.look(at:)`, `StoreBackup.back(up:)`), and how a device that
 /// holds the book takes another device's version (`StoreFetch.update`). Every folder
 /// is in the test's sandbox, and the drive is `SyncTestDrive`.
 final class StoreUpdateTests: XCTestCase {
@@ -76,11 +76,14 @@ final class StoreUpdateTests: XCTestCase {
         )
     }
 
+    /// What the backup's scan finds of `package`, for a device that holds `held` while the registers name `recorded`.
+    private func look(_ package: URL, _ world: World, recorded: String? = nil, held: String? = nil) -> StoreBackupLook {
+        StoreBackup.look(at: package, bookID: bookID, storeID: world.storeID, recorded: recorded ?? world.manifest, held: held ?? world.manifest)
+    }
+
     /// Whether `package` has a change to upload, for a device that holds `held` while the registers name `recorded`.
     private func hasChange(_ package: URL, _ world: World, recorded: String? = nil, held: String? = nil) -> Bool {
-        StoreBackup.hasChangeToUpload(
-            package, bookID: bookID, storeID: world.storeID, recorded: recorded ?? world.manifest, held: held ?? world.manifest
-        )
+        look(package, world, recorded: recorded, held: held) == .changed
     }
 
     /// The manifests the store holds of the book.
@@ -169,13 +172,13 @@ final class StoreUpdateTests: XCTestCase {
         let world = try await makeWorld()
         try write("{\"pictures\":3,\"described\":\"a lighthouse\"}", as: Name.descriptions, in: world.second)
         XCTAssertTrue(hasChange(world.second, world))
-        XCTAssertFalse(hasChange(world.second, world, recorded: "another.manifest.json"), "another device's version comes first")
-        XCTAssertFalse(
-            StoreBackup.hasChangeToUpload(world.second, bookID: bookID, storeID: world.storeID, recorded: world.manifest, held: nil),
+        XCTAssertEqual(look(world.second, world, recorded: "another.manifest.json"), .unchanged, "another device's version comes first")
+        XCTAssertEqual(
+            StoreBackup.look(at: world.second, bookID: bookID, storeID: world.storeID, recorded: world.manifest, held: nil), .unchanged,
             "a device that knows no content of the book"
         )
-        XCTAssertFalse(StoreBackup.hasChangeToUpload(world.second, bookID: bookID, storeID: UUID(), recorded: world.manifest, held: world.manifest), "another store's pointer")
-        XCTAssertFalse(StoreBackup.hasChangeToUpload(world.second, bookID: UUID(), storeID: world.storeID, recorded: world.manifest, held: world.manifest), "another book's pointer")
+        XCTAssertEqual(StoreBackup.look(at: world.second, bookID: bookID, storeID: UUID(), recorded: world.manifest, held: world.manifest), .unchanged, "another store's pointer")
+        XCTAssertEqual(StoreBackup.look(at: world.second, bookID: UUID(), storeID: world.storeID, recorded: world.manifest, held: world.manifest), .unchanged, "another book's pointer")
         var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
         pointer.files = pointer.files.map { entry in
             var entry = entry
@@ -186,6 +189,23 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world), "a file is away")
         try FileManager.default.removeItem(at: world.second.appendingPathComponent(StorePointer.fileName))
         XCTAssertFalse(hasChange(world.second, world), "no pointer")
+    }
+
+    /// An older TextMouth merged the first device's next version into its registers and baseline without that
+    /// version's files: the second device is known to hold the version recorded, and its pointer names the one
+    /// before. Its package is never uploaded, which would put the old version back on every device; it takes the
+    /// recorded version, and is then quiet.
+    func testAPackageHoldingAnOlderVersionTakesTheRecordedOne() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
+        XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName), .holdsAnotherVersion)
+        // The same with a file of the older version changed here: still nothing to upload until the recorded version is in.
+        try write("{\"segments\":[\"spoken on the second device\"]}", as: Name.transcript, in: world.second)
+        XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName), .holdsAnotherVersion)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(outcome.changedPaths, [Name.descriptions])
+        XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":2,\"described\":\"a harbour at dusk\"}")
+        XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName), .changed, "now the transcript goes up")
     }
 
     /// A copy made and never recorded (a stop between the copy and its record) is found again and named the same:
