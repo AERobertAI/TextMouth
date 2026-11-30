@@ -34,6 +34,7 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.
 - Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; iPhone: yes; Tested with made samples.
 - Comic book archive (.cbr, a RAR archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
+- Comic book archive (.cb7, a 7z archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
 
 ## Web pages
 <!-- id: formats-list-web-pages; keys: HTML, XHTML, Safari web archive, webarchive; src: TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift -->
@@ -134,6 +135,7 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
 - A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… on the Text tab in Settings reads it (see [Settings](settings.md)).
 - CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
+- 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; Deflate64, Zstandard, and a few other methods are refused by name; iPhone: yes; Tested with real files.
 - ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes, except for tracks that need converting; Tested with made samples.
 - manifest.json in such a ZIP: the book's name and author, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.

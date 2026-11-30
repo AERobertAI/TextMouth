@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 TextMouth itself is under the MIT License, in LICENSE at the top of the repository.
-It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, and uses two Swift packages, ZIPFoundation and swift-cmark.
+It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, follows 7-Zip's public-domain LZMA SDK in its 7z reader, and uses two Swift packages, ZIPFoundation and swift-cmark.
 The licence files of all twelve ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
 - Licenses/LAME holds COPYING and LICENSE;
 - Licenses/liblouis holds COPYING.LESSER and README;
@@ -90,6 +90,20 @@ Nothing of RARLAB's unrar is read or used.
 - Both apps carry the two texts in Licenses/rardecode and Licenses/rars.
   `make check-ios-licenses` and BundledLicenseTests check them like the others.
 - No other RAR code is in the repository, and TextMouth never runs a RAR program.
+
+## 7-Zip's LZMA SDK, the 7z reader it follows
+<!-- id: lzma-sdk-7z; keys: 7-Zip, LZMA SDK, Igor Pavlov, public domain, 7zFormat.txt, FMT60, 7zAES, Ppmd7; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/LZMADecoder.swift, TextMouth/Parsers/SevenZip/SevenZipFilters.swift, TextMouth/Parsers/SevenZip/SevenZipPPMd.swift, TextMouth/Parsers/SevenZip/SevenZipStreams.swift -->
+
+TextMouth's 7z reader (FMT60; see [Imports: 7z archives](../architecture/state/imports-7z.md)) is Swift written after 7-Zip's LZMA SDK by Igor Pavlov (https://www.7-zip.org), which he has placed in the public domain.
+Nothing of 7-Zip's program is read or used, and no C is copied.
+- The container follows DOC/7zFormat.txt, with C/7zArcIn.c for what the description leaves open and C/7zDec.c for how a folder is decoded; method IDs are DOC/Methods.txt's.
+- The LZMA and LZMA2 decoders follow DOC/lzma-specification.txt, C/LzmaDec.c, and C/Lzma2Dec.c.
+- The filters follow C/Bra86.c (BCJ), C/Bra.c (ARM and ARM64), C/Delta.c, and C/Bcj2.c (BCJ2).
+- PPMd's range decoder follows C/Ppmd7Dec.c; its model is the RAR reader's, which follows rardecode (above).
+- 7zAES's key and cipher are as 7zFormat.txt and Methods.txt name them, with CommonCrypto's SHA-256 and AES; Deflate is zlib and BZip2 the system's libbz2.
+- Public domain asks for nothing: no licence text or credit travels with the app, so there is no entry in Licenses, and `make check-ios-licenses` has none to check.
+  Each file's head names the SDK file it follows.
+- The test archives in TestData/format-samples/7z come from libarchive's tests (BSD 2-Clause) or are made here; that folder's README names each file's source and licence.
 
 ## foliate-js's mobi.js, the Kindle reader it follows
 <!-- id: foliate-js-mobi-js-kindle; keys: mobi.js, foliate-js, Kindle reader, PalmDOC, HUFF/CDIC, NCX, KF8; src: Vendor/foliate-js/LICENSE, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIPalmDatabase.swift -->
