@@ -31,6 +31,15 @@ A book's files are not carried at once.
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
 
+A change to a book you added earlier travels too, once the book is free.
+This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
+Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words, and leaves a book that is open in a reader alone until you close it.
+The text each device reads for itself, and its own record, do not travel.
+If you changed the book on two devices before either saw the other's change, the later version wins whole, and the earlier one's changed files stay in the sync folder, unlisted.
+If only one device has a change still waiting, the two are merged file by file.
+A device that holds the book waits for Wi-Fi or Ethernet, as other unasked downloads do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
+An older TextMouth on another device reads the book's record as before but has no part in this.
+
 ## Setting up
 <!-- id: sync-setting-up; keys: Set Up Sync, Join Sync Folder, Storage tab, folder panel, TextMouth Sync folder, first sync; src: TextMouth/Platform/macOS/Views/SyncSettingsSection.swift, TextMouth/ViewModels/SyncSettingsModel.swift, TextMouth/Models/Sync/SyncWording.swift -->
 

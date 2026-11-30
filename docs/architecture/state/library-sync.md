@@ -84,6 +84,7 @@ A device's first record in a store (a joining, restored, or copied library) is s
 
 A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, and `feed/<id>/<field>`.
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, and `keep`.
+  A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
@@ -118,17 +119,18 @@ It does nothing while a merge is applied.
 A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
 Until `FeedStore.hasLoaded`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
-`record` makes the library's `SyncProjection` and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
+`record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
 Its first run after launch stamps what an older TextMouth left in library.json (`SyncLaunchHold`; see R7 in the next page).
 
 Applying a merge, on the main actor:
-1. The engine records the library as it is, and `SyncMerge.apply` works the merge out from it: rows changed, books to add and remove, and whether packages move.
+1. The engine records the library as it is, and `SyncMerge.apply` works the merge out from it: rows changed, books to add and remove, whether packages move, and the held books whose files another device changed (`contentUpdates`).
 2. `LibraryViewModel.applySync` makes a placeholder for each new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 3. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 4. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`).
 5. Books another device removed are removed by the delete path with this device's Trash setting, unasked, except a book that is busy.
-6. The baseline takes the applied values key by key, so a change made meanwhile is still found.
+6. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
+7. The baseline takes the applied values key by key, so a change made meanwhile is still found.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
 A voice this device lacks isn't applied (`availableVoiceIDs`).

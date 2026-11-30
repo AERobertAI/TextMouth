@@ -252,6 +252,8 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 .storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
+For a book backed up before, it also says which version of the book the files are, so a later change to the package uploads only what changed, and another device's change is taken over the files here without writing over a change made here and not yet uploaded.
+A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.
 
 ## .import- folders, imports in progress

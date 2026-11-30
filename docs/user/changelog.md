@@ -6,6 +6,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## Next version (November 29, 2026)
 
+### A changed book travels between devices
+- With sync on, a change to a book you added earlier now reaches your other devices: its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
+  Only the changed files upload, and a device that holds the book takes the new version, with your places moved, once the book is not open.
+- If both devices changed the book before either saw the other's change, the later version wins whole; if only one has a change still waiting, the two are merged file by file.
+- A changed book waits for Wi-Fi or Ethernet before it downloads, as other unasked downloads do.
+- See [Syncing your library](syncing-your-library.md).
+
 ### Braille page numbers
 - A braille book that shows no print pages, as a BARD book does, numbers its pages at the end of the top line, and Go to Page and the page labels now use those numbers.
   Before, they were a count that drifted from the book's pages by about 60 pages by the last volume of a long one.
