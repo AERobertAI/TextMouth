@@ -31,7 +31,7 @@ A book's files are not carried at once.
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
 
-A change to a book you added earlier travels too, once the book is free.
+A change to a book you added earlier travels too.
 This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
 Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words, and leaves a book that is open in a reader alone until you close it.
 The text each device reads for itself, and its own record, do not travel.
