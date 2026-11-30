@@ -143,7 +143,7 @@ enum EditedTextTravel {
     /// Taking an edit:
     /// - waits while this device's text of the book is outdated, and while the book's file is not
     ///   the one the text was read from, since the check that takes an edit compares both; a book
-    ///   with no text here yet takes the edit as its first reading, so it is never read here without;
+    ///   never read here takes the edit as its first reading, so it is never read here without it;
     /// - keeps a copy beside content.md of any text there that TextMouth did not write (an edit of
     ///   this device's own that lost, or a save no edit took), before anything is replaced;
     /// - writes the traveling text as content.md and runs `BookTextEditSessions.check`, which
@@ -190,9 +190,10 @@ enum EditedTextTravel {
 
     /// Takes `text`, an edit made on another device at `takenAt`, as the text of `book`, whose
     /// content.md holds `oldBytes` now, as `reconcile` describes. A book whose text this device has
-    /// never read (no content.md at all) takes the edit as its first reading, checked against the
-    /// book's own file as it is now: there is no text of its own to keep, and no place saved in one,
-    /// so the places stay as they traveled and a reader finds them by their words.
+    /// never read (`hasNoReadingHere`) takes the edit as its first reading, checked against the
+    /// book's own file as it is now: its content.md, if any, is another device's, fetched with the
+    /// book, and no place was saved in a reading of this device's, so the places stay as they
+    /// traveled and a reader finds them by their words.
     private static func take(
         _ text: String, takenAt: Date, as book: Book, replacing oldBytes: Data?,
         access: MaintenanceFileAccess, readingTexts: ReadingTextCache
@@ -200,15 +201,15 @@ enum EditedTextTravel {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let newBytes = Data(text.utf8)
         let sourceURL = BookTextEditSessions.sourceURL(of: book)
-        guard let oldBytes else {
-            // A content.md that is there but could not be read is never written over.
-            guard FileStamp(of: cacheURL) == nil, !access.isInCloud(sourceURL),
-                  let source = FileFingerprint(of: sourceURL, hasher: access.hasher) else { return .waits }
+        // A content.md that is there but could not be read is never written over.
+        if oldBytes == nil, FileStamp(of: cacheURL) != nil { return .waits }
+        if hasNoReadingHere(book, access: access) {
+            guard !access.isInCloud(sourceURL), let source = FileFingerprint(of: sourceURL, hasher: access.hasher) else { return .waits }
             let baseline = BookTextBaseline(source: source, cache: noText)
-            return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: nil, access: access, readingTexts: readingTexts)
+            return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: oldBytes, access: access, readingTexts: readingTexts)
         }
         // The text this device read from the book's file, with what both files held then.
-        guard book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
+        guard let oldBytes, book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
               let fingerprint = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) else { return .waits }
         // The edit is this device's own reading already: there is nothing to take.
         if oldBytes == newBytes { return .nothing }
@@ -228,7 +229,17 @@ enum EditedTextTravel {
         return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: snapshot, keptCopy: keptCopy, putBack: oldBytes, access: access, readingTexts: readingTexts)
     }
 
-    /// The fingerprint of no text: the baseline of a book with no content.md, which any text differs from.
+    /// Whether this device has never read `book`'s text: its row records no reading (no cache format, no
+    /// fingerprints, which every reading here records, an old one included) and no edit, and neither does
+    /// its record. Only a book that came by sync and was never opened here is so; its content.md, if any,
+    /// is the reading of the device it was fetched from.
+    static func hasNoReadingHere(_ book: Book, access: MaintenanceFileAccess) -> Bool {
+        book.cacheFormatVersion == nil && book.textCacheFingerprint == nil && book.editedText == nil
+            && BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) == nil
+            && BookTextEditSessions.recordedEdit(of: book, access: access) == nil
+    }
+
+    /// The fingerprint of no text: the baseline of a book with no reading here, which any text differs from.
     private static let noText = FileFingerprint(stamp: FileStamp(byteCount: -1, modificationTimeNanoseconds: 0), digest: "")
 
     /// Writes `newBytes` as `book`'s content.md and has the check take them as an edit made at `takenAt`

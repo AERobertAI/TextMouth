@@ -172,33 +172,48 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path))
     }
 
-    /// A book whose text this device has never read (it arrived by sync, with no content.md) takes the
-    /// traveling edit as its first reading, with the edit's own time, so it is never read here without
-    /// it; a traveling text that is no book leaves it with no text, to be read from its own file.
+    /// A book that came by sync and was never read here takes the traveling edit as its first reading,
+    /// with the edit's own time, so it is never read here without it: with no content.md, and with the
+    /// content.md a first fetch brings from the other device, its plain reading or its edit.
     @MainActor
     func testABookNeverReadHereTakesTheEditAsItsFirstReading() async throws {
         let world = try makeIntegrationWorld("Edited Text First Reading")
-        let book = try importMarkdown(Self.original, named: "Pilot Notes Eight.md", into: world)
-        let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        try FileManager.default.removeItem(at: cacheURL)
         let envelope = EditedTextEnvelope(takenAt: Date(timeIntervalSince1970: 1_800_000_000), digest: "d", text: Self.edited)
-        try EditedTextTravel.write(envelope, in: book.tmbDirectory)
+        let cases: [(name: String, fetchedText: String?)] = [
+            ("Pilot Notes Eight", nil), ("Pilot Notes Twelve", Self.original), ("Pilot Notes Thirteen", Self.edited),
+        ]
+        for (name, fetchedText) in cases {
+            let book = try fetchedBook(name, cameWithText: fetchedText, in: world)
+            try EditedTextTravel.write(envelope, in: book.tmbDirectory)
+            XCTAssertTrue(EditedTextTravel.hasNoReadingHere(book, access: .live), name)
 
-        guard case .taken(let committed, _, let keptCopy) = await reconcile(book) else {
-            return XCTFail("a book never read here waited for a reading of its own")
+            guard case .taken(let committed, _, let keptCopy) = await reconcile(book) else {
+                XCTFail("\(name), never read here, waited for a reading of its own")
+                continue
+            }
+            XCTAssertNil(keptCopy, "\(name): nothing of this device's own was replaced")
+            XCTAssertEqual(try text(of: book), Self.edited, name)
+            XCTAssertEqual(committed.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, name)
+            XCTAssertEqual(committed.editedText?.takenAt.timeIntervalSince1970 ?? 0, envelope.takenAt.timeIntervalSince1970, accuracy: 1, name)
+            guard case .nothing = await reconcile(committed) else { return XCTFail("\(name): the edit taken was not settled") }
         }
-        XCTAssertNil(keptCopy, "there was no text of this device's own to keep")
-        XCTAssertEqual(try text(of: book), Self.edited)
-        XCTAssertEqual(committed.cacheFormatVersion, MarkdownCacheService.currentCacheVersion)
-        XCTAssertEqual(committed.editedText?.takenAt.timeIntervalSince1970 ?? 0, envelope.takenAt.timeIntervalSince1970, accuracy: 1)
-        guard case .nothing = await reconcile(committed) else { return XCTFail("the edit taken was not settled") }
+    }
 
-        // A traveling text that is no book is refused, and the book keeps no text of its own yet.
-        let other = try importMarkdown(Self.original, named: "Pilot Notes Nine.md", into: world)
-        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: other))
-        try EditedTextTravel.write(EditedTextEnvelope(takenAt: Date(), digest: "x", text: "  \n\n "), in: other.tmbDirectory)
-        guard case .refused = await reconcile(other) else { return XCTFail("a text with nothing in it was taken") }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: other).path), "the refused text was left as the book's")
+    /// A traveling text that is no book is refused for a book never read here, which keeps no text of its
+    /// own yet; and a book read here whose text is missing waits, never taken for one never read.
+    @MainActor
+    func testAFirstReadingIsRefusedForNoBookAndNeverForABookReadHere() async throws {
+        let world = try makeIntegrationWorld("Edited Text First Reading Refused")
+        let fetched = try fetchedBook("Pilot Notes Nine", cameWithText: nil, in: world)
+        try EditedTextTravel.write(EditedTextEnvelope(takenAt: Date(), digest: "x", text: "  \n\n "), in: fetched.tmbDirectory)
+        guard case .refused = await reconcile(fetched) else { return XCTFail("a text with nothing in it was taken") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: fetched).path), "the refused text was left as the book's")
+
+        let read = try importMarkdown(Self.original, named: "Pilot Notes Fourteen.md", into: world)
+        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: read))
+        try EditedTextTravel.write(EditedTextEnvelope(takenAt: Date(), digest: "y", text: Self.edited), in: read.tmbDirectory)
+        XCTAssertFalse(EditedTextTravel.hasNoReadingHere(read, access: .live))
+        guard case .waits = await reconcile(read) else { return XCTFail("a book read here was taken for one never read") }
     }
 
     // MARK: - The library
@@ -255,8 +270,7 @@ final class EditedTextTravelTests: XCTestCase {
     func testABookThatArrivesWithAnEditTakesItBeforeItsFirstReading() async throws {
         let world = try makeIntegrationWorld("Edited Text Arrives")
         world.library.textRereads = TextRereads()
-        let book = try importMarkdown(Self.original, named: "Pilot Notes Eleven.md", into: world)
-        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book))
+        let book = try fetchedBook("Pilot Notes Eleven", cameWithText: Self.original, in: world)
         let envelope = EditedTextEnvelope(takenAt: Date(timeIntervalSince1970: 1_800_000_000), digest: "f", text: Self.edited)
         try EditedTextTravel.write(envelope, in: book.tmbDirectory)
         let wasOn = SyncActivity.isOn
@@ -277,6 +291,28 @@ final class EditedTextTravelTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A book that came by sync and was never opened here, its files just fetched: a placeholder made
+    /// from its row, as a merge makes one, then its own file and, when given, `fetchedText` as the
+    /// content.md of the device it came from, as a first fetch brings both. Listed in `world`'s library.
+    @MainActor
+    private func fetchedBook(_ name: String, cameWithText fetchedText: String?, in world: IntegrationWorld) throws -> Book {
+        let id = UUID()
+        let row = Book(
+            id: id, title: name, author: "An Author", format: .markdown, filePath: "/Users/reader/\(name).md",
+            md5Hash: id.uuidString, folderPath: world.folder.path, dateAdded: Date(timeIntervalSince1970: 1_000), tmbDirectoryName: ""
+        )
+        let content = SyncContent(
+            manifest: "m1", format: .markdown, dateAdded: row.dateAdded, md5Hash: row.md5Hash, totalWordCount: 20, audioDuration: nil
+        )
+        let book = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: UUID())
+        try Data(Self.original.utf8).write(to: book.bookFileURL)
+        if let fetchedText {
+            try Data(fetchedText.utf8).write(to: MarkdownCacheService.cacheURL(for: book))
+        }
+        world.library.library.addBook(book)
+        return book
+    }
 
     /// Reconciles `book`'s edit with its traveling one off the main thread, as the library does.
     private func reconcile(_ book: Book) async -> EditedTextTravel.Outcome {

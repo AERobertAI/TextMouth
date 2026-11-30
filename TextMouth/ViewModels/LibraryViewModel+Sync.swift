@@ -615,16 +615,17 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Has a book that has just arrived take the edit another device made of its text before this device
-    /// first reads it (FU26): when its package holds a traveling edit and no text of this device's own,
-    /// the book is marked as being read again at once, so a reader that waited for the download waits for
-    /// the edited text too, and the edit is taken off the main thread. A book read here before is left to
-    /// the backup's next look, which takes the edit once nothing uses the book.
+    /// first reads it (FU26): when its package holds a traveling edit and its row records no reading here
+    /// (`EditedTextTravel.hasNoReadingHere`, which the take asks of the record too), the book is marked as
+    /// being read again at once, so a reader that waited for the download waits for the edited text too,
+    /// and the edit is taken off the main thread. A book read here before is left to the backup's next
+    /// look, which takes the edit once nothing uses the book.
     private func takeTravelingEditBeforeFirstReading(of book: Book) {
         guard SyncActivity.isOn, !book.format.isAudio, !book.isFeedItem, !book.tmbDirectoryName.isEmpty,
+              book.cacheFormatVersion == nil, book.textCacheFingerprint == nil, book.editedText == nil,
               !editedTextsRefused.contains(book.id), !textEditSessions.isEditing(book.id),
               textEncodingChangeRefusal(of: book) == nil,
-              FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path),
-              !FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: book).path) else { return }
+              FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path) else { return }
         textRereads.begin(book.id, for: .travelingEdit)
         Task { @MainActor in
             defer { self.textRereads.end(book.id) }
