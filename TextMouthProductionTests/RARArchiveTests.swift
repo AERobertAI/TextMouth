@@ -161,6 +161,20 @@ final class RARArchiveTests: XCTestCase {
         XCTAssertEqual(try RARSamples.open(volumeBytes: [RAR5Builder.archive(Array(members.prefix(4)))], limits: limits).members.count, 4)
     }
 
+    func testNamesThatHoldMoreBytesTogetherThanTheLimitAreRefused() throws {
+        // A name may be as long as a header, 2 MB, so the names of an
+        // archive of a gigabyte could hold a gigabyte of memory.
+        XCTAssertEqual(ArchiveReaderLimits.standard.names, 1 << 25)
+        XCTAssertEqual(TarArchive.largestNames, ArchiveReaderLimits.largestNames)
+        // Two names of 6 and 9 bytes, the second with a letter of two.
+        let bytes = RAR5Builder.archive([RAR5Builder.file("a/b.md", data: [1]), RAR5Builder.file("caf\u{E9}.txt", data: [2])])
+        var limits = ArchiveReaderLimits(memory: 1 << 20, members: 4, volumes: 4)
+        limits.names = 15
+        XCTAssertEqual(try RARSamples.open(volumeBytes: [bytes], limits: limits).members.map(\.name), ["a/b.md", "caf\u{E9}.txt"])
+        limits.names = 14
+        assertThrows(.tooLarge(.names), try RARSamples.open(volumeBytes: [bytes], limits: limits))
+    }
+
     func testBlocksOfAMemberMustFollowOneAnother() {
         // Flag 0x0010: the member continues in the next volume. A new member
         // then starts before that one has ended.

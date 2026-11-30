@@ -16,9 +16,19 @@ struct ArchiveReaderLimits: Equatable, Sendable {
     var members: Int
     /// The most volumes an archive may span.
     var volumes: Int
+    /// The most bytes the names an archive lists may hold together, UTF-8
+    /// (`largestNames`); tests give less.
+    var names = ArchiveReaderLimits.largestNames
+
+    /// The most bytes of names every reader keeps: 32 MB, which 100,000
+    /// members of 335 bytes each fill. A name may be as long as a header (2
+    /// MB in a RAR archive or a tar archive's extended header), so without
+    /// this an archive's listing could hold as much memory as its file has
+    /// bytes, or, where headers are compressed, far more.
+    static let largestNames = 1 << 25
 
     /// The limits every reader uses: 1 GB of window on the Mac and 256 MB
-    /// on the iPhone, 100,000 members, 1,000 volumes.
+    /// on the iPhone, 100,000 members, 1,000 volumes, 32 MB of names.
     static let standard: ArchiveReaderLimits = {
         #if os(iOS)
         let memory: Int64 = 256 << 20
@@ -120,6 +130,8 @@ final class RARArchive {
 
         var volumes: [any ArchiveVolume] = []
         var members: [RARMember] = []
+        // The bytes of every member's name listed so far.
+        var nameBytes = 0
         var blockCount = 0
         // Whether the last member listed still waits for blocks.
         var memberIsOpen = false
@@ -153,6 +165,10 @@ final class RARArchive {
                     }
                     if block.isFirst {
                         guard !memberIsOpen else { throw RARError.damaged(.fileBlocks) }
+                        // Refused before the name is kept: no name is longer
+                        // than a header, so the sum cannot overflow.
+                        nameBytes += block.member.name.utf8.count
+                        guard nameBytes <= limits.names else { throw RARError.tooLarge(.names) }
                         members.append(block.member)
                     } else {
                         // A first volume that opens inside a member is a later volume.
