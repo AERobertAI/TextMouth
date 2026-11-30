@@ -252,9 +252,9 @@ struct ZstdDecoder {
         guard header.dictionaryID == 0 else { throw ZstdError.needsDictionary }
         // No match reaches past the frame's first byte, so a window larger
         // than the frame's declared size, or the stream's known size, is
-        // never needed whole. The buffer never wraps with a window cut so,
-        // since a frame that decodes past the stream's size is refused
-        // first, so no match can reach a byte the buffer has let go.
+        // never needed whole. A buffer sized by the known size never wraps:
+        // the stream is refused at the block that passes that size, before
+        // a wrap could let go of a byte a match may reach.
         let knownSize = decodedSize.map { UInt64($0) } ?? .max
         let history = min(header.windowSize, header.contentSize ?? .max, knownSize)
         guard history <= UInt64(windowLimit) else { throw ZstdError.tooLarge(.window) }
