@@ -302,6 +302,10 @@ targetTemplates:
     requiresObjCLinking: false
     sources:
       - path: Vendor/SwiftSoup/Sources
+      # SwiftReadability, reader mode's article extractor (FR67), vendored in
+      # Vendor/SwiftReadability and compiled inside this module, because it
+      # uses names SwiftSoup keeps internal (see its README.md).
+      - path: Vendor/SwiftReadability/Sources
     settings:
       base:
         PRODUCT_NAME: SwiftSoup
@@ -433,6 +437,14 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/SwiftSoup
+      # SwiftReadability's BSD 3-Clause licence, from the vendored copy, which
+      # is compiled into the app inside the SwiftSoup module (FR67,
+      # Vendor/SwiftReadability/README.md).
+      - path: Vendor/SwiftReadability/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/SwiftReadability
       # The Swift packages' licences, from the one copy in Vendor/package-licenses that the iPhone app copies too. Each
       # package has its own entries, so a dropped package takes them with it.
       - path: Vendor/package-licenses/ZIPFoundation/LICENSE
@@ -769,6 +781,14 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/SwiftSoup
+      # SwiftReadability's BSD 3-Clause licence, from the vendored copy, which
+      # is compiled into the app inside the SwiftSoup module (FR67,
+      # Vendor/SwiftReadability/README.md).
+      - path: Vendor/SwiftReadability/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/SwiftReadability
       # The Swift packages' licences (Vendor/package-licenses holds each as
       # the package's release has it, at the versions Package.resolved pins).
       - path: Vendor/package-licenses/ZIPFoundation/LICENSE

@@ -63,6 +63,14 @@ final class BundledLicenseTests: XCTestCase {
         XCTAssertTrue(licence.contains("Nabil Chatbi"), String(licence.prefix(160)))
     }
 
+    /// SwiftReadability's licence is in the app: the BSD 3-Clause License, naming its copyright holder. Reader
+    /// mode's extractor is vendored in Vendor/SwiftReadability and compiled into the app (FR67).
+    func testSwiftReadabilityLicenseShipsWithTheApp() throws {
+        let licence = try licenseText("SwiftReadability", "LICENSE")
+        XCTAssertTrue(licence.hasPrefix("BSD 3-Clause License"), String(licence.prefix(80)))
+        XCTAssertTrue(licence.contains("LAKE OF FIRE"), String(licence.prefix(160)))
+    }
+
     /// ZIPFoundation's licence is in the app: the MIT License. The iPhone app ships the same file.
     func testZIPFoundationLicenseShipsWithTheApp() throws {
         let licence = try licenseText("ZIPFoundation", "LICENSE")
