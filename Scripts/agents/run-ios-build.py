@@ -108,8 +108,10 @@ SWIFT_COMPILATION = re.compile(r"^ +builtin-Swift-Compilation -- (?P<command>\S.
 # On a runner, the first Swift compilation of a failed device build's failing targets runs once more on its own
 # (`rerun_swift_compilation`), for at most this many minutes and only with this many left of the build's limit, and
 # the last lines of what it printed go into ios.log: in train 1130-0308 the compile of SwiftSoup_iOS printed nothing
-# inside the build, and no crash report was written, so only the compiler run by itself can say why it ended.
-RERUN_LIMIT_MINUTES = 4
+# inside the build, and no crash report was written, so only the compiler run by itself can say why it ended. Eight
+# minutes, since the second try emptied the module caches, which the compiler run again builds first; it comes out of
+# the device build's own limit, so the job's limit is never reached.
+RERUN_LIMIT_MINUTES = 8
 MINIMUM_RERUN_MINUTES = 2
 RERUN_LINES_KEPT = 150
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
