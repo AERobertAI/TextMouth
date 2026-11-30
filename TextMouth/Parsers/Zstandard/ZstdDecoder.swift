@@ -57,7 +57,8 @@ struct ZstdDecoder {
     let windowLimit: Int
     /// The size the whole stream decodes to, when the caller knows it: a 7z
     /// coder's declared size (FMT62). No frame then needs a window larger
-    /// than it, and a stream that decodes past it is damaged.
+    /// than it, a stream that decodes past it is damaged, and the stream
+    /// ends with the frame that decodes its last byte (`hasReachedKnownEnd`).
     let decodedSize: Int?
 
     /// The bytes the stream has decoded, all its frames', counted only
@@ -113,6 +114,18 @@ struct ZstdDecoder {
     /// How many bytes of input wait to be decoded.
     private var available: Int { input.count - inputStart }
 
+    /// Whether a stream of known size has ended: every byte of
+    /// `decodedSize` is decoded, and the frame that held the last of them
+    /// has ended, its sizes and checksum checked. What follows that frame is
+    /// not the stream's and is never read: an encrypted 7z folder's AES
+    /// stage hands on the zeros that pad its last block, which every coder
+    /// after it leaves by its own size. Always false for a stream of no
+    /// known size, which ends where its input does.
+    var hasReachedKnownEnd: Bool {
+        guard let decodedSize, decoded == decodedSize, header != nil, case .frameStart = stage else { return false }
+        return true
+    }
+
     // MARK: Pieces in, blocks out
 
     /// Gives the decoder the next piece of the stream. Feed a piece when
@@ -134,7 +147,8 @@ struct ZstdDecoder {
         while true {
             switch stage {
             case .frameStart:
-                guard available >= 4 else { return nil }
+                // A stream of known size reads no frame after its end.
+                guard !hasReachedKnownEnd, available >= 4 else { return nil }
                 let magic = UInt32(truncatingIfNeeded: input.littleEndian(at: inputStart, count: 4))
                 if magic == Self.frameMagic {
                     guard let header = try ZstdFrameHeader.parse(input[(inputStart + 4)...]) else { return nil }
@@ -201,19 +215,23 @@ struct ZstdDecoder {
     /// Says the input has ended. Call it once `next` has returned nil after
     /// the last piece.
     /// - Throws: `truncated` when the input ended inside a frame, or held no
-    ///   frame at all.
+    ///   frame at all. Bytes left over are a frame cut short too, except
+    ///   after the end of a stream of known size, where they are not its own.
     mutating func finish() throws {
-        guard case .frameStart = stage, available == 0, sawFrame else { throw ZstdError.truncated }
+        guard case .frameStart = stage, available == 0 || hasReachedKnownEnd, sawFrame else { throw ZstdError.truncated }
     }
 
     /// The next decoded bytes, a block's at most, taking input from `source`
-    /// as it is needed; an empty array once the stream has ended soundly.
+    /// as it is needed; an empty array once the stream has ended soundly:
+    /// at the input's end, or at the end of a stream of known size, past
+    /// which `source` is not asked for more.
     /// - Parameter source: gives the next piece of input, and an empty piece
     ///   at the input's end.
     /// - Throws: `ZstdError` for a stream it refuses; `source`'s errors.
     mutating func read(from source: () throws -> [UInt8]) throws -> [UInt8] {
         while true {
             if let piece = try next() { return piece }
+            if hasReachedKnownEnd { return [] }
             let more = try source()
             guard !more.isEmpty else {
                 try finish()

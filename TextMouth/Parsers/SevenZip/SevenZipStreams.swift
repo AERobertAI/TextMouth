@@ -313,9 +313,12 @@ final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStre
 ///
 /// The stream is held to the coder's declared size: no frame's window is
 /// larger than that size needs (`ZstdDecoder.decodedSize`), and a byte past
-/// it is damage. Once the last byte is decoded, the stream's end is read,
-/// and the last frame's checksum with it, before that byte is given, so the
+/// it is damage. Once the last byte is decoded, the rest of its frame is
+/// read, and the frame's checksum with it, before that byte is given, so the
 /// folder's last file is never given whole when its frame fails its check.
+/// What follows that frame is left unread, as every coder leaves what
+/// follows its declared size: in an encrypted folder it is the zeros that
+/// pad the last AES block (`SevenZipAESStream`).
 final class SevenZipZstdStream: SevenZipMemoryHolder {
     /// The most memory it may hold: its window and one block, never more
     /// than the size the coder declares needs, nor than the folder's cap.
@@ -344,7 +347,8 @@ final class SevenZipZstdStream: SevenZipMemoryHolder {
             left -= Int64(piece.count)
             if left == 0 {
                 // The decoder refuses a byte past the declared size itself,
-                // so the stream must end here, its checks passed.
+                // so only the end of the last byte's frame can follow: it is
+                // read here, and its checks made.
                 guard try decoder.read(from: source.read).isEmpty else { throw SevenZipError.damaged(.zstandard) }
             }
             return piece

@@ -222,6 +222,29 @@ final class ZstdImportTests: XCTestCase {
         }
     }
 
+    func testAnEncrypted7zFolderOfZstandardDecodesThroughTheAESPadding() throws {
+        // 7-Zip compresses, then encrypts: the AES stage's last block is padded with zeros, which reach the Zstandard
+        // coder after its last frame. A frame of 39 bytes leaves 9 of them; one of 48 leaves none.
+        let password = "tide tables"
+        for length in [26, 35] {
+            let text = Array(String(repeating: "A file of twenty-six bytes", count: 2).utf8.prefix(length))
+            let frame = rawFrame(text)
+            XCTAssertEqual(frame.count, length + 13)
+            let zstandard = SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])
+            let folder = try SevenZipBuilder.Folder.encrypted([("text.txt", text)], packedBy: [zstandard], as: frame, password: password)
+            let bytes = SevenZipBuilder.archive([folder])
+            var given: [UInt8] = []
+            try SevenZipSamples.open(bytes: bytes, password: password).unpack(memberAt: 0) { given += $0 }
+            XCTAssertEqual(given, text, "\(length) bytes")
+            // A wrong password decrypts to no frame: refused as a wrong password or damage, with nothing given.
+            given = []
+            XCTAssertThrowsError(try SevenZipSamples.open(bytes: bytes, password: "not it").unpack(memberAt: 0) { given += $0 }) {
+                XCTAssertEqual($0 as? SevenZipError, .wrongPasswordOrDamaged)
+            }
+            XCTAssertEqual(given, [])
+        }
+    }
+
     func testA7zZstandardCoderReservesItsWindowAndABlockWithinTheCap() {
         let source = SevenZipPackStream(volume: ArchiveMemoryVolume(data: []), offset: 0, size: 0)
         XCTAssertEqual(SevenZipZstdStream(source: source, unpackedSize: 100, memoryLimit: 1 << 20).reservedMemory,

@@ -194,12 +194,27 @@ enum SevenZipBuilder {
         /// `files` encrypted with 7zAES under `password`, at 2^`power`
         /// rounds, with a salt of eight bytes and an IV of sixteen.
         static func encrypted(_ files: [(name: String, data: [UInt8])], password: String, power: UInt8 = 6) throws -> Folder {
+            try encrypted(files, packedBy: [], as: files.flatMap(\.data), password: password, power: power)
+        }
+
+        /// `files` packed by `coders` as `stream`, and that stream encrypted
+        /// with 7zAES as above: the chain 7-Zip writes for a folder both
+        /// compressed and encrypted. The stream is padded with zeros to
+        /// whole AES blocks, as 7-Zip pads it, and the AES coder's declared
+        /// size is the stream's own, without the padding.
+        static func encrypted(
+            _ files: [(name: String, data: [UInt8])], packedBy coders: [Coder], as stream: [UInt8], password: String, power: UInt8 = 6
+        ) throws -> Folder {
             let salt: [UInt8] = Array(0x10..<0x18)
             let iv: [UInt8] = Array(0x40..<0x50)
-            var plain = files.flatMap(\.data)
+            var plain = stream
             plain += [UInt8](repeating: 0, count: (16 - plain.count % 16) % 16)
             let packed = try encrypt(plain, key: key(password: password, salt: salt, power: power), iv: iv)
-            return Folder(coders: [.aes(aesProperties(power: power, salt: salt, iv: iv))], packed: packed, files: files.map { File($0.name, $0.data) })
+            var sizes = [UInt64](repeating: UInt64(files.reduce(0) { $0 + $1.data.count }), count: coders.count)
+            sizes.append(UInt64(stream.count))
+            var chain = coders
+            chain.append(.aes(aesProperties(power: power, salt: salt, iv: iv)))
+            return Folder(coders: chain, packed: packed, files: files.map { File($0.name, $0.data) }, unpackedSizes: sizes)
         }
 
         /// The folder's bytes in a header.
