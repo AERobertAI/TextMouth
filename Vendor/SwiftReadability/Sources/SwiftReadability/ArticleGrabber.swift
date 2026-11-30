@@ -550,9 +550,9 @@ final class ArticleGrabber: ProcessorBase {
                 start -= 1
             }
             var fragment = children[start..<end]
-            // Each node taken out moves the nodes after the run along one place.
-            work.childNodesShifted += fragment.count * (div.childNodeSize() - end)
             for node in fragment.reversed() {
+                // Taking a node out moves every node after it along one place.
+                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
                 _ = try? node.remove()
             }
 
@@ -568,7 +568,9 @@ final class ArticleGrabber: ProcessorBase {
                     _ = try? p.appendChild(n)
                 }
                 // The children before the run are untouched, so the run's
-                // first place is still `start`.
+                // first place is still `start`. Putting the paragraph in
+                // moves every node after that place along one.
+                work.childNodesShifted += div.childNodeSize() - start
                 _ = try? div.insertChildren(start, [p])
             }
             end = start

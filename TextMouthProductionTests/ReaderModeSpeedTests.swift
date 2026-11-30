@@ -166,9 +166,10 @@ final class ReaderModeWorkTests: XCTestCase {
 
     /// A div that is all lines of text and `<br>` is made a paragraph
     /// without one node being shifted: its nodes leave last node first.
-    /// First node first, 1,600 nodes shifted 1.3 million times. A div of
-    /// blocks with white space between them still shifts, which shows the
-    /// count is kept.
+    /// The count is taken at each removal and insertion as SwiftSoup makes
+    /// it, so taking them first node first counts its 1,277,601 shifts. A
+    /// div of blocks with white space between them still shifts, which
+    /// shows the count is kept.
     func testADivOfLinesIsGatheredWithoutShiftingItsNodes() throws {
         let article = try XCTUnwrap(try ReaderModeTestKit.found(in: ReaderModeTestKit.lines(800)))
         XCTAssertEqual(article.work.childNodesShifted, 0)

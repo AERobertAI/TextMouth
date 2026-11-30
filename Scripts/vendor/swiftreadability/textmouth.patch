@@ -46,7 +46,7 @@
                                linkDensityCache: LinkDensityCache) -> [Element] {
          var elementsToScore: [Element] = []
          var node: Element? = doc.body()
-@@ -521,42 +528,50 @@
+@@ -521,42 +528,52 @@
          guard let doc = div.ownerDocument() else { return }
          var phrasingCache: [ObjectIdentifier: Bool] = [:]
  
@@ -108,9 +108,9 @@
 +                start -= 1
 +            }
 +            var fragment = children[start..<end]
-+            // Each node taken out moves the nodes after the run along one place.
-+            work.childNodesShifted += fragment.count * (div.childNodeSize() - end)
 +            for node in fragment.reversed() {
++                // Taking a node out moves every node after it along one place.
++                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
 +                _ = try? node.remove()
 +            }
 +
@@ -126,14 +126,16 @@
 +                    _ = try? p.appendChild(n)
 +                }
 +                // The children before the run are untouched, so the run's
-+                // first place is still `start`.
++                // first place is still `start`. Putting the paragraph in
++                // moves every node after that place along one.
++                work.childNodesShifted += div.childNodeSize() - start
 +                _ = try? div.insertChildren(start, [p])
 +            }
 +            end = start
          }
      }
  
-@@ -769,14 +784,14 @@
+@@ -769,14 +786,14 @@
      private func scoreElements(elementsToScore: [Element],
                                 options: ArticleGrabberOptions,
                                 timing: TimingSink? = nil,
@@ -150,7 +152,7 @@
              if textLengthCache[key] == nil {
                  textLengthCache[key] = innerText.count
              }
-@@ -820,7 +835,7 @@
+@@ -820,7 +837,7 @@
  
      private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
          let readability = ReadabilityObject()
@@ -159,7 +161,7 @@
  
          switch node.tagNameUTF8() {
          case ReadabilityUTF8Arrays.div: readability.contentScore += 5
-@@ -880,8 +895,8 @@
+@@ -880,8 +897,8 @@
  
      private func textLength(of element: Element,
                              normalizeSpaces: Bool,
@@ -170,7 +172,7 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -928,7 +943,21 @@
+@@ -928,7 +945,21 @@
                                              length: inout Int,
                                              lastWasWhitespace: inout Bool) {
          for scalar in text.unicodeScalars {
@@ -193,7 +195,7 @@
                  lastWasWhitespace = true
                  continue
              }
-@@ -945,7 +974,7 @@
+@@ -945,7 +976,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -202,7 +204,7 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1098,7 @@
+@@ -1069,7 +1100,7 @@
              cache.map.removeAll(keepingCapacity: true)
              cache.textMutationVersion = currentVersion
          }
@@ -211,7 +213,7 @@
          if let cached = cache.map[cacheKey] {
              return cached
          }
-@@ -1747,8 +1776,15 @@
+@@ -1747,8 +1778,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -228,7 +230,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1850,22 @@
+@@ -1814,10 +1852,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -255,7 +257,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1890,10 @@
+@@ -1842,8 +1892,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -267,7 +269,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1940,8 @@
+@@ -1890,7 +1942,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -277,7 +279,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1951,7 @@
+@@ -1900,7 +1953,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -286,7 +288,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2119,10 @@
+@@ -2068,17 +2121,10 @@
          return nextNode
      }
  
@@ -307,7 +309,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2143,15 @@
+@@ -2099,15 +2145,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {

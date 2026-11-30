@@ -53,8 +53,9 @@ public struct ReaderWork: Equatable, Sendable {
     /// elements (`Element.nextElementSiblingFromHere`).
     public var siblingSteps = 0
     /// The child nodes SwiftSoup moved along one place while runs of text
-    /// and inline nodes were taken out of their divs
-    /// (`ArticleGrabber.putPhrasingContentIntoParagraphs`).
+    /// and inline nodes were taken out of their divs and put back as
+    /// paragraphs (`ArticleGrabber.putPhrasingContentIntoParagraphs`),
+    /// counted at each removal and insertion as it is made.
     public var childNodesShifted = 0
 
     /// No work.
