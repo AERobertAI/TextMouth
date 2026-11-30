@@ -914,12 +914,16 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     }
 
     /// Press `key` in the panel's window, which hands it to the control
-    /// with keyboard focus.
+    /// with keyboard focus: down, then up, as the keyboard sends a press.
+    /// The key-up matters to a control that acts only once its key is let
+    /// go: on macOS 27, Space sent down alone did not press the focused
+    /// bookmark's button, which SwiftUI draws itself there (TL33).
     private func press(_ key: KeyEquivalent, in hostingView: NSView) {
-        guard let window = hostingView.window, let event = keyDown(key, in: window) else {
-            return XCTFail("No key-down event for \(key.character.unicodeScalars.map(\.value))")
+        guard let window = hostingView.window, let down = keyDown(key, in: window), let up = keyUp(key, in: window) else {
+            return XCTFail("No key events for \(key.character.unicodeScalars.map(\.value))")
         }
-        window.sendEvent(event)
+        window.sendEvent(down)
+        window.sendEvent(up)
     }
 
     /// Waits until keyboard focus is on a control of the panel, as a focus

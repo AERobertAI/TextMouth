@@ -157,6 +157,23 @@ extension XCTestCase {
     /// for a key the tests never press.
     @MainActor
     func keyDown(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+        keyEvent(.keyDown, for: key, in: window)
+    }
+
+    /// The key-up event that ends a press of `key` in `window`, as the
+    /// keyboard sends it when the key is let go; nil for a key the tests
+    /// never press. A control that acts when its key is let go, as
+    /// SwiftUI's own buttons do on Space from macOS 27 on (TL33), needs it
+    /// after the key-down.
+    @MainActor
+    func keyUp(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+        keyEvent(.keyUp, for: key, in: window)
+    }
+
+    /// A key event of `type` (key-down or key-up) for `key` in `window`, as
+    /// the keyboard sends it; nil for a key the tests never press.
+    @MainActor
+    private func keyEvent(_ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
         // Virtual key codes of the keys the tests press.
         let keyCodes: [Character: UInt16] = [
             KeyEquivalent.return.character: 36,
@@ -170,7 +187,7 @@ extension XCTestCase {
         // The keyboard flags arrow keys as function keys on the numeric pad.
         let isArrow = key == .upArrow || key == .downArrow
         return NSEvent.keyEvent(
-            with: .keyDown,
+            with: type,
             location: .zero,
             modifierFlags: isArrow ? [.function, .numericPad] : [],
             timestamp: ProcessInfo.processInfo.systemUptime,
