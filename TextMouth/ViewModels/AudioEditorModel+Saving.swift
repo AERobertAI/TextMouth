@@ -349,9 +349,11 @@ extension AudioEditorModel {
 
     // MARK: The Book's Original Policy
 
-    /// The global original policy, in Storage settings.
+    /// The setting the book follows while it has no policy of its own: the
+    /// one its audio was last edited under, which travels with the book
+    /// (FU29), or else the global original policy, in Storage settings.
     var globalPolicy: AudioOriginalPolicy {
-        AudioOriginalPolicy.global(in: store)
+        session.policyAtLastEdit ?? AudioOriginalPolicy.global(in: store)
     }
 
     /// The book's Original audio choice, as Audio Info shows it.
@@ -368,6 +370,9 @@ extension AudioEditorModel {
     /// number of days", or the global setting's days.
     var policyDays: Int {
         if case .deleteAfter(let days)? = session.policyOverride {
+            return Int(days.rounded())
+        }
+        if case .deleteAfter(let days) = globalPolicy {
             return Int(days.rounded())
         }
         return Int(AudioOriginalPolicy.daysPreference.read(from: store).rounded())
