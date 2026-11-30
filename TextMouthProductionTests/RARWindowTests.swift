@@ -31,6 +31,105 @@ final class RARWindowTests: XCTestCase {
         XCTAssertEqual(RARWindow(size: RARWindow.minimumSize + 1).size, RARWindow.minimumSize + 1)
     }
 
+    // MARK: - Memory
+
+    func testAWindowHoldsMemoryOnlyForWhatIsWritten() {
+        // A header may declare a dictionary of a gigabyte for a member of a
+        // few bytes: a window that took its size at once cost that much,
+        // and the time to zero it, for every such member.
+        let size = 64 << 20
+        var window = RARWindow(size: size)
+        XCTAssertEqual(window.size, size)
+        XCTAssertEqual(window.bytes.count, 0)
+        window.append(7)
+        // A copy from bytes never written, far past those held, reads zeros.
+        window.copy(length: 5, distance: size - 1_000)
+        window.copy(length: 2, distance: 6)
+        XCTAssertEqual(drain(&window), [7, 0, 0, 0, 0, 0, 7, 0])
+        XCTAssertLessThanOrEqual(window.bytes.count, 1 << 16)
+        // The bytes held double as they are written, never past the size.
+        for _ in 0..<200_000 { window.append(1) }
+        XCTAssertGreaterThanOrEqual(window.bytes.count, 200_008)
+        XCTAssertLessThanOrEqual(window.bytes.count, 2 * 200_008)
+    }
+
+    func testAWindowThatGrowsReadsAsOneHeldWholeFromTheStart() {
+        /// The window as it was before it grew: every byte held, and zero,
+        /// from the start.
+        struct WholeWindow {
+            var bytes: [UInt8]
+            var writeIndex = 0
+            var pending: (length: Int, distance: Int) = (0, 0)
+
+            mutating func append(_ byte: UInt8) {
+                guard writeIndex < bytes.count else { return }
+                bytes[writeIndex] = byte
+                writeIndex += 1
+            }
+
+            mutating func copy(length: Int, distance: Int) {
+                let size = bytes.count
+                var remaining = length > 0 ? length % size : 0
+                var source = ((writeIndex - distance % size) % size + size) % size
+                while remaining > 0, writeIndex < size {
+                    bytes[writeIndex] = bytes[source]
+                    writeIndex += 1
+                    source = (source + 1) % size
+                    remaining -= 1
+                }
+                pending = (remaining, distance)
+            }
+
+            /// Starts again at the first byte, finishing the copy cut at the end.
+            mutating func wrap() {
+                writeIndex = 0
+                if pending.length > 0 { copy(length: pending.length, distance: pending.distance) }
+            }
+        }
+
+        // The same literals and copies through both, across four wraps:
+        // near and far distances, some from bytes never written, and
+        // lengths that reach past the window's end.
+        var state: UInt64 = 0x5EED_CAFE
+        /// The next number below `bound`, the same in every run.
+        func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int(truncatingIfNeeded: state >> 33) % bound
+        }
+        let size = RARWindow.minimumSize
+        var window = RARWindow(size: size)
+        var whole = WholeWindow(bytes: [UInt8](repeating: 0, count: size))
+        var readIndex = 0
+        var wraps = 0
+        while wraps < 4 {
+            switch next(4) {
+            case 0:
+                let byte = UInt8(truncatingIfNeeded: next(256))
+                window.append(byte)
+                whole.append(byte)
+            case 1:
+                let (length, distance) = (next(300) + 1, next(64) + 1)
+                window.copy(length: length, distance: distance)
+                whole.copy(length: length, distance: distance)
+            default:
+                let (length, distance) = (next(9_000), next(size + 5_000))
+                window.copy(length: length, distance: distance)
+                whole.copy(length: length, distance: distance)
+            }
+            XCTAssertEqual(window.writeIndex, whole.writeIndex)
+            guard window.writeIndex == whole.writeIndex else { return }
+            let taken = drain(&window)
+            XCTAssertTrue(taken[...] == whole.bytes[readIndex..<whole.writeIndex], "the bytes written before \(whole.writeIndex), wrap \(wraps)")
+            readIndex = whole.writeIndex
+            if window.isFull {
+                window.wrapIfFull()
+                whole.wrap()
+                readIndex = 0
+                wraps += 1
+            }
+        }
+    }
+
     // MARK: - Literals and copies
 
     func testLiteralsAreReadInTheOrderWritten() {

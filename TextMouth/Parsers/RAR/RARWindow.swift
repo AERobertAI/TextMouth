@@ -30,6 +30,12 @@ struct RARFilterBlock {
 /// wraps the window, and asks the decoder for more. A copy that runs past
 /// the window's end is finished after the wrap.
 ///
+/// The window holds memory only for what has been written to it: its bytes
+/// grow as the write index does, up to its size. A header may declare a
+/// dictionary of a gigabyte for a member of a few bytes, and an archive may
+/// hold thousands of such members, so a window that took all its bytes at
+/// once would cost a gigabyte, and the time to zero it, for each of them.
+///
 /// No call traps, whatever distances, lengths, or filters hostile data asks
 /// for.
 struct RARWindow {
@@ -38,8 +44,14 @@ struct RARWindow {
     /// The most filters that may wait (rardecode's `maxQueuedFilters`).
     static let maxQueuedFilters = 8192
 
-    /// The dictionary, `size` bytes, zero until written.
-    private(set) var bytes: [UInt8]
+    /// The first bytes a window takes when it is written to; after them it
+    /// doubles, up to its size.
+    private static let firstGrowth = 0x10000
+
+    /// The dictionary's bytes held so far, zero until written: as many as
+    /// have been written, or more, and `size` of them once the window has
+    /// filled. The bytes past them were never written, and read as zero.
+    private(set) var bytes: [UInt8] = []
     /// The window's size in bytes.
     let size: Int
     /// The index of the first byte not yet passed on.
@@ -59,11 +71,18 @@ struct RARWindow {
     /// the filter queued last starts.
     private var waitingOffsetTotal = 0
 
-    /// A zeroed window of `size` bytes, or of `minimumSize` if that is more.
-    /// The caller bounds `size`: see `RARUnpacker`.
+    /// A window of `size` bytes, or of `minimumSize` if that is more, which
+    /// holds none of them yet. The caller bounds `size`: see `RARUnpacker`.
     init(size: Int) {
         self.size = max(size, Self.minimumSize)
-        bytes = [UInt8](repeating: 0, count: self.size)
+    }
+
+    /// Holds at least `count` bytes, `size` at most: the bytes double, so
+    /// growing costs each byte written a constant, and the new ones are zero.
+    private mutating func hold(_ count: Int) {
+        guard count > bytes.count else { return }
+        let grown = min(size, max(count, bytes.count * 2, Self.firstGrowth))
+        bytes += [UInt8](repeating: 0, count: grown - bytes.count)
     }
 
     // MARK: Writing (the decoders)
@@ -78,7 +97,10 @@ struct RARWindow {
     /// Appends one literal byte (rardecode's `writeByte`). A decoder calls
     /// it only while `isFull` is false; on a full window it does nothing.
     mutating func append(_ byte: UInt8) {
-        guard writeIndex < size else { return }
+        if writeIndex >= bytes.count {
+            guard writeIndex < size else { return }
+            hold(writeIndex + 1)
+        }
         bytes[writeIndex] = byte
         writeIndex += 1
     }
@@ -96,10 +118,27 @@ struct RARWindow {
         if source >= size { source -= size }
         let end = min(writeIndex + remaining, size)
         remaining -= end - writeIndex
+        hold(end)
+        // Copied in runs that end where the source leaves the bytes held, or
+        // the window. Each run has a byte at least: the source is below the
+        // window's size, and the write index below `end`.
         while writeIndex < end {
-            bytes[writeIndex] = bytes[source]
-            writeIndex += 1
-            source += 1
+            if source < bytes.count {
+                let stop = writeIndex + min(end - writeIndex, bytes.count - source)
+                while writeIndex < stop {
+                    bytes[writeIndex] = bytes[source]
+                    writeIndex += 1
+                    source += 1
+                }
+            } else {
+                // The source lies past the bytes held: never written, so
+                // zero. Nor were the bytes from the write index on, which
+                // are zero already; only a window that has not filled yet
+                // has bytes it does not hold.
+                let run = min(end - writeIndex, size - source)
+                writeIndex += run
+                source += run
+            }
             if source == size { source = 0 }
         }
         pendingCopyLength = remaining
@@ -188,8 +227,9 @@ struct RARWindow {
 
     /// Readies the window for the next member (the window's part of
     /// rardecode's `init`). With `reset`, as for a member that is not solid,
-    /// the dictionary is zeroed and the filters dropped; without, the
-    /// dictionary and the queue carry on from the member before.
+    /// the dictionary's bytes held so far are zeroed and the filters
+    /// dropped; without, the dictionary and the queue carry on from the
+    /// member before.
     mutating func startMember(reset: Bool) {
         pendingCopyLength = 0
         if reset {
