@@ -1,6 +1,7 @@
 # SwiftReadability, vendored
 
 This folder holds SwiftReadability (commit `dc2f411e5aefeadd56c19f5a7664f5c9ae509a96` of https://github.com/lake-of-fire/swift-readability), a Swift port of Mozilla's Readability (Firefox's Reader View), under its own BSD 3-Clause licence (`LICENSE`, copied unchanged).
+Mozilla's Readability is under the Apache License 2.0, and its notice travels with the port (`NOTICE-Mozilla-Readability`, copied unchanged from the checkout's `tmp-readability/LICENSE.md`).
 TextMouth's reader mode for web pages and HTML books uses it (FR67).
 
 Do not edit the files in `Sources/SwiftReadability/`: `Scripts/vendor/swiftreadability/make_vendor.py` writes them, and `--check` says whether they are still what it writes.

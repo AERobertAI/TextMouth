@@ -28,6 +28,10 @@ The copy is SwiftReadability's own source with these edits AND NOTHING ELSE:
   3. `@_spi(Bench)` lines are removed: the attribute is refused on a
      declaration that is no longer public.
 
+Copied unchanged: the port's LICENSE (BSD 3-Clause), and, as NOTICE-Mozilla-Readability,
+the Apache 2.0 notice of Mozilla's Readability, which the port follows and whose
+notice the checkout keeps in tmp-readability/LICENSE.md.
+
 Left out: ReadabilityJavaScriptResource.swift with Resources/ (Mozilla's
 JavaScript, which TextMouth never runs), the benchmark target, and the tests
 with their fixtures (real sites' pages, which stay out of this repository).
@@ -49,6 +53,9 @@ DEFAULT_OUTPUT = REPOSITORY / "Vendor" / "SwiftReadability"
 
 # The package's own folder of sources, and where its copy goes in the output.
 PACKAGE_SOURCES = Path("Sources") / "SwiftReadability"
+# Where the checkout keeps the notice of Mozilla's Readability, and the name its copy gets.
+UPSTREAM_NOTICE = Path("tmp-readability") / "LICENSE.md"
+UPSTREAM_NOTICE_COPY = Path("NOTICE-Mozilla-Readability")
 # The files of the package that are not copied.
 LEFT_OUT = {"ReadabilityJavaScriptResource.swift"}
 
@@ -65,12 +72,13 @@ def vendored(text):
 
 
 def planned(source):
-    """What the output holds, as {relative path: text}: each copied source file, edited, and the licence, unchanged."""
+    """What the output holds, as {relative path: text}: each copied source file, edited, and the two notices, unchanged."""
     files = {}
     for path in sorted((source / PACKAGE_SOURCES).glob("*.swift")):
         if path.name not in LEFT_OUT:
             files[PACKAGE_SOURCES / path.name] = vendored(path.read_text(encoding="utf-8"))
     files[Path("LICENSE")] = (source / "LICENSE").read_text(encoding="utf-8")
+    files[UPSTREAM_NOTICE_COPY] = (source / UPSTREAM_NOTICE).read_text(encoding="utf-8")
     return files
 
 
