@@ -515,4 +515,34 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(winningNow[book.id]?.manifest, "m3")
         XCTAssertEqual(holding[book.id]?.manifest, "m3")
     }
+
+    /// A library restored from a backup, whose other devices' files have not downloaded yet, finds no content
+    /// for its books and copies each as a first copy: a version recorded before, which its packages' pointers
+    /// name. Recorded as old as it is, it loses to the version another device recorded, though its clock is
+    /// later and either is merged first; a book no other device recorded keeps it.
+    func testATrackedFirstCopyIsRecordedAsOldAsItIs() async throws {
+        let sandbox = try makeSandboxDirectory("sync-content-joining")
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let other = try makeEngine("other", in: sandbox, at: 1_700_000_000)
+        let restored = try makeEngine("restored", in: sandbox, at: 1_700_000_500)
+        let book = Fixtures.book()
+        try await other.recordContent(Fixtures.content(of: book, manifest: "newer"), for: book.id)
+        try await restored.recordContent(Fixtures.content(of: book, manifest: "older"), for: book.id, joining: true)
+        _ = try await other.exchange(in: folder)
+        _ = try await restored.exchange(in: folder)
+        _ = try await other.exchange(in: folder)
+        let restoredSees = await restored.contents()
+        let otherSees = await other.contents()
+        XCTAssertEqual(restoredSees[book.id]?.manifest, "newer", "the restored library takes the version recorded since its backup")
+        XCTAssertEqual(otherSees[book.id]?.manifest, "newer", "the other device keeps its version")
+
+        // A book no other device recorded keeps the restored library's copy.
+        let alone = Fixtures.book()
+        try await restored.recordContent(Fixtures.content(of: alone, manifest: "only"), for: alone.id, joining: true)
+        _ = try await restored.exchange(in: folder)
+        _ = try await other.exchange(in: folder)
+        let otherSeesAlone = await other.contents()
+        XCTAssertEqual(otherSeesAlone[alone.id]?.manifest, "only")
+    }
 }

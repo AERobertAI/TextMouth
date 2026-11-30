@@ -305,8 +305,15 @@ actor SyncEngine {
 
     /// Records a book's content, once the backup has it uploaded (section 8). The projection holds a
     /// book's content, so the baseline takes it too, or the next record would stamp it again.
-    func recordContent(_ content: SyncContent, for bookID: UUID) throws {
-        try append([PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)], updatingBaseline: true)
+    /// - Parameter joining: true for a first copy of a package that held this store's pointer already: a
+    ///   version recorded before, as a library restored from a backup holds it while the other devices' files
+    ///   have yet to download. It is stamped as old as it is (`SyncMerge.joiningStamp`), so any version another
+    ///   device recorded wins over it, and it stands only where there is none.
+    func recordContent(_ content: SyncContent, for bookID: UUID, joining: Bool = false) throws {
+        try append(
+            [PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)],
+            updatingBaseline: true, joining: joining
+        )
     }
 
     /// Whether `manifest` is both the winning content of the book `bookID` and the version this device holds:

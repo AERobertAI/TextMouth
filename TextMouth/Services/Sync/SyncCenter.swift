@@ -164,6 +164,8 @@ struct SyncCenterEnvironment {
         /// The manifest this copy was made to replace: the one the registers named when the backup looked
         /// (B37). Nil for the book's first copy, which the status counts.
         var replaces: String?
+        /// Whether a first copy is recorded as old as it is (`BackupCandidate.tracked`).
+        var joining: Bool
     }
 
     /// A book chosen for the backup, with what is needed to back it up and finish it off the main actor.
@@ -174,6 +176,9 @@ struct SyncCenterEnvironment {
         var bytes: Int64
         /// The manifest the registers name for the book already, or nil for a book never backed up.
         var recorded: String?
+        /// Whether a book whose content the registers lack holds this store's pointer already: a version
+        /// recorded before, as a library restored from a backup holds it, which is recorded as old as it is.
+        var tracked: Bool
         /// The book's content for a manifest name.
         var content: @Sendable (String) -> SyncContent
     }
@@ -840,7 +845,7 @@ struct SyncCenterEnvironment {
                         }
                         let waiting = AwaitingBook(
                             result: result, bytes: result.bytesCopied, package: next.package,
-                            content: next.content(result.manifestName), replaces: next.recorded
+                            content: next.content(result.manifestName), replaces: next.recorded, joining: next.tracked
                         )
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
@@ -936,11 +941,13 @@ struct SyncCenterEnvironment {
                 recorded: recorded, held: held[book.id]?.manifest
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64)], otherVersions: [UUID]) in
-            var found: [(BackupRow, Int64)] = []
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [UUID]) in
+            var found: [(BackupRow, Int64, Bool)] = []
             var otherVersions: [UUID] = []
             for row in rows {
                 guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { continue }
+                // Whether a first copy's package names this store's version of the book already.
+                var tracked = false
                 if let recorded = row.recorded {
                     switch StoreBackup.look(at: row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held) {
                     case .unchanged:
@@ -951,10 +958,11 @@ struct SyncCenterEnvironment {
                     case .changed:
                         break
                     }
-                } else if StoreFetch.isMissingFiles(row.package) {
-                    continue
+                } else {
+                    guard !StoreFetch.isMissingFiles(row.package) else { continue }
+                    tracked = StoreFetch.pointer(in: row.package).map { $0.storeID == storeID && $0.bookID == row.bookID } ?? false
                 }
-                found.append((row, StoreBackup.bytes(of: row.package)))
+                found.append((row, StoreBackup.bytes(of: row.package), tracked))
             }
             return (found, otherVersions)
         }.value
@@ -965,8 +973,8 @@ struct SyncCenterEnvironment {
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: $0.0.isText, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
         let candidates = ordered.compactMap { candidate -> BackupCandidate? in
-            guard let (row, bytes) = byID[candidate.bookID] else { return nil }
-            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded) { manifest in
+            guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
+            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
                 SyncContent(
                     manifest: manifest, format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
                     totalWordCount: row.totalWordCount, audioDuration: row.audioDuration
@@ -1002,7 +1010,9 @@ struct SyncCenterEnvironment {
             try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
         } else {
             try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
-            try? await engine.recordContent(waiting.content, for: id)
+            // A copy of a version this store had (a restored library whose other devices' files have not arrived)
+            // must not pass for a newer one: it is stamped as old as it is, and stands only where nothing else does.
+            try? await engine.recordContent(waiting.content, for: id, joining: waiting.joining)
         }
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
