@@ -730,6 +730,11 @@ struct BookRow: View {
                     if let transcriptionNote {
                         RowNoteBadge(symbolName: transcriptionNote.symbolName, text: transcriptionNote.text)
                     }
+
+                    // "Couldn't be reloaded", or "Not loaded on this Mac yet", for a book from a web address (FR69).
+                    if let webNote = WebSourceWording.rowNote(for: book) {
+                        RowNoteBadge(symbolName: "exclamationmark.arrow.triangle.2.circlepath", text: webNote)
+                    }
                 }
                 HStack {
                     Text(Book.displayAuthor(book.author))
@@ -843,6 +848,10 @@ struct BookRow: View {
         }
         if let transcriptionNote {
             parts.append(transcriptionNote.text)
+        }
+        // What the row says of a book from a web address, in words (FR69).
+        if let webNote = WebSourceWording.rowNote(for: book) {
+            parts.append(webNote)
         }
         let besideDownloadPercentage = cloudState?.speaksPercentage ?? false
         if let progress = Self.spokenProgress(for: shownBook, besideDownloadPercentage: besideDownloadPercentage) {
@@ -1009,6 +1018,9 @@ struct LibraryBookRowActions {
     /// Runs Add to Reading List or Remove from Reading List (FR09). Doing
     /// nothing unless the list supplies it.
     var performReadingListCommand: (ReadingListCommand) -> Void = { _ in }
+    /// Reloads a book from the web address it was added from (FR69). Doing
+    /// nothing unless the list supplies it.
+    var reloadFromWeb: (Book) -> Void = { _ in }
 }
 
 /// One book's row in the library list: the row, its context menu, its
@@ -1207,6 +1219,13 @@ struct LibraryBookListRow: View, Equatable {
         ForEach(audioCommands) { command in
             Button(command.title) {
                 actions.performAudioCommand(command)
+            }
+        }
+        // Reload from Web, for one book added from a web address (FR69):
+        // the Book menu's command, by the same rule.
+        if !isMulti && book.offersWebReload {
+            Button(ShortcutAction.reloadFromWeb.title) {
+                actions.reloadFromWeb(book)
             }
         }
         // Move Up and Move Down: single book only, where the list shows an

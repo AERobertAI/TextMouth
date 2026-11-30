@@ -144,6 +144,10 @@ struct ReaderBookCommandsSupport: ViewModifier {
                 guard takesCommand(notification) else { return }
                 requestMoveToLibrary()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .reloadFromWeb)) { notification in
+                guard takesCommand(notification) else { return }
+                reloadFromWeb()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .closeReaderForAudioEditing)) { notification in
                 // The audio editor is opening on this reader's book.
                 guard notification.object as? UUID == viewModel.book.id else { return }
@@ -185,6 +189,20 @@ struct ReaderBookCommandsSupport: ViewModifier {
             // An episode or article in its feed moves into the library
             // (FR11, branch D); once it has, it is the library's own.
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
+            // A book added from a web address reloads from it, here in place (FR69).
+            .focusedSceneValue(\.canReloadBookFromWeb, viewModel.book.offersWebReload)
+    }
+
+    /// Reloads the reader's book from the web address it was added from
+    /// (FR69), in place: the reader shows the new text at its place moved,
+    /// and VoiceOver hears what the reload came to.
+    private func reloadFromWeb() {
+        let library = viewModel.libraryViewModel
+        let bookID = viewModel.book.id
+        let window = viewModel.hostWindow
+        Task {
+            await library.reloadFromWebSayingOutcome(bookID: bookID) { VoiceOverAnnouncer.announce($0, from: window) }
+        }
     }
 
     /// Whether the reader's book is a transcribed audiobook, whose

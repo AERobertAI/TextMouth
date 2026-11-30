@@ -736,6 +736,13 @@ struct LibraryView: View {
             folderPath: currentFolderPath,
             takesCommand: takesCommand
         ))
+        // Book > Reload from Web for the one selected book, and its key (FR69).
+        .modifier(LibraryWebReloadSupport(
+            library: libraryViewModel,
+            hostWindow: hostWindow,
+            selectedBooks: selectedBooks,
+            takesCommand: takesCommand
+        ))
         // Library > Folder or Feed Settings, and the Folder Settings sheet
         // (FR19).
         .modifier(LibraryFolderSettingsSupport(
@@ -1640,7 +1647,10 @@ struct LibraryView: View {
                 transcription.perform(command, library: libraryViewModel, window: hostWindow)
             },
             performFeedAction: performFeedItemAction,
-            performReadingListCommand: performReadingListCommand
+            performReadingListCommand: performReadingListCommand,
+            reloadFromWeb: { book in
+                LibraryWebReloadSupport.reload(book, in: libraryViewModel, from: hostWindow)
+            }
         )
     }
 

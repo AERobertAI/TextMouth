@@ -181,6 +181,22 @@ final class WebReloadModel: ObservableObject {
         take(await library.reloadFromWeb(bookID: bookID, network: network))
     }
 
+    /// Sets how often TextMouth reloads the book by itself (FR69):
+    /// `hours` from 1 to 168, or 0 for never. The change is the listener's,
+    /// so the sync takes it to their other devices (`SyncBookField.source`).
+    /// Turning the schedule on clears the count of failed reloads, so the
+    /// row's note starts over with it.
+    func setReloadHours(_ hours: Int) {
+        let validated = WebSource.reloadRule.validated(hours)
+        let stored = WebSource.reloadHoursRange.contains(validated) ? validated : nil
+        guard stored != source?.reloadHours else { return }
+        library.updateBook(id: bookID) { book in
+            book.webSource?.reloadHours = stored
+            book.webSource?.failedReloads = nil
+        }
+        source = library.bookByID(bookID)?.webSource
+    }
+
     /// Answers the question asked: `replacing` puts the copy fetched in the
     /// book's place; otherwise the book stays, and nothing is said.
     func answer(_ asked: WebReloadQuestion, replacing: Bool) async {
@@ -223,11 +239,13 @@ final class WebReloadModel: ObservableObject {
 /// - the Reading pop-up, for an HTML book or a web archive ("Article only,
 ///   Reading, pop-up button"), with a note under it when no article is found;
 /// - the web address the book came from;
+/// - "Reload every", the hours between TextMouth's own reloads, with its
+///   "Only when I ask" checkbox, which is how a book starts (FR69);
 /// - Reload from Web, with its hint;
 /// - what the last reload came to, or why an earlier one kept the copy.
 ///
-/// Phase 2's reload interval and phase 4's "run the page's scripts" switch
-/// belong between the address and Reload from Web.
+/// Phase 4's "run the page's scripts" switch belongs between the interval
+/// and Reload from Web.
 ///
 /// The rows own their models, and tell their sheet through `isBusy` while a
 /// re-read or a reload runs, so the sheet can stay open until it ends.
@@ -298,6 +316,16 @@ struct BookWebRows: View {
                 .textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
+        // How often the book reloads by itself, as the feeds' number settings are drawn (FR69).
+        FeedThresholdControl(
+            rule: WebSource.reloadRule,
+            wording: WebSourceWording.reloadInterval,
+            value: Binding(
+                get: { source.reloadHours ?? WebSource.reloadRule.offValue },
+                set: { reload.setReloadHours($0) }
+            ),
+            isDisabled: reload.isWorking
+        )
         Button(WebSourceWording.reloadButton) {
             Task { await reload.reload() }
         }
