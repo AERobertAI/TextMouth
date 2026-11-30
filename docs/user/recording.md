@@ -37,9 +37,10 @@ Save in chooses the library folder, the top of the library, Library, by default.
 <!-- id: new-recording-record-controls; keys: record button, start recording, microphone permission; src: TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Services/RecordingService.swift, TextMouth/Views/Recording/RecordingWording.swift -->
 
 ### Record, Pause, and Stop
-<!-- id: new-recording-record-pause-stop; keys: Command-R, Command-P, Command-Period, Privacy & Security, microphone access, shortcuts; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Services/RecordingService.swift -->
+<!-- id: new-recording-record-pause-stop; keys: Command-R, Command-P, Command-Period, Command-K, Add Marker, Privacy & Security, microphone access, shortcuts; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Services/RecordingService.swift -->
 
-Record (Command-R), Pause or Resume (Command-P), and Stop (Command-Period), unless you give them other keys in the Shortcuts tab of Settings, under New Recording.
+Record (Command-R), Pause or Resume (Command-P), Stop (Command-Period), and Add Marker (Command-K), unless you give them other keys in the Shortcuts tab of Settings, under New Recording.
+The window has no menu of its own, so the keys work only while it is the front window.
 Each button's hint names its key in force, in words, as in "Starts recording from AirPods Pro.
 Shortcut: Command + R.", and names none while the button has no key.
 The first recording asks macOS's permission to use the microphone, once.
@@ -171,13 +172,17 @@ The elapsed time is read when you move to it, and Level is a button whose value 
 Add Marker, while recording or paused, marks the moment and says "Marker 2 at 1 minute, 4 seconds."
 Saving makes each marker a chapter of the audiobook named "Marker 1", "Marker 2", and so on, and the sound before the first begins a chapter named for the book's title.
 A marker at the very start or at the end marks nothing, and a recording with no marker has no chapters.
-The Mac's window has no Add Marker.
+The Mac's window has the same Add Marker button, after Stop, which VoiceOver finds by the same label and which says the same sentence.
+It is dimmed until a take is under way, and its hint says what a marker becomes and ends with its key in force, as in "Shortcut: Command + K".
+When you have given Command-K to another action, the hint names no key.
+Markers become chapters named as on the iPhone, "Marker 1", "Marker 2", the first chapter being named for the recording, by the same saver.
 
 ### Calls and interruptions
 <!-- id: new-recording-iphone-interruptions; keys: phone call, Siri, AirPods case, headphones plugged in, media services reset, Resume, pause for system; src: TextMouth/Phone/PhoneRecordingEventPolicy.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
 
 A call never ends a recording: it pauses it and keeps everything recorded, and it resumes only when you press Resume.
 - A call, Siri, or another app taking the microphone pauses the recording; when that ends, the screen says "A call or another app interrupted the recording", that it is paused, and how much is kept, "12 minutes, 4 seconds".
+  Another app that begins to play pauses the recording the same way but never says it is over, so the screen says why once you come back to TextMouth; an interruption that ends while you are in another app is said on your return too, never while you are away, and each pause is said once.
   If Resume can't start the microphone yet, the screen says "The recording can't continue yet", that a call or another app is using the microphone, and that it stays paused; Resume can be pressed again.
 - The microphone going away, as AirPods put back in their case do, pauses and keeps the recording, and the screen says so at once, as in "AirPods Pro was disconnected, so the recording is paused with 12 minutes, 4 seconds kept", and that Resume continues with another microphone.
   Resume goes on with the same microphone if it is back, and otherwise with the one iOS gives.

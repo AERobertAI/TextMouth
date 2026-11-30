@@ -37,6 +37,10 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
+- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, follows it.
+  Neither opens a sheet of the reader's.
+  Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
+  See [Editing audio](editing-audio.md).
 - While a timer runs, the Sleep Timer shows after Skip forward with the time left.
   Double tap it to open the Sleep Timer sheet, or choose one of its actions first:
   - Reset Timer starts it again at its full length and plays the book, and VoiceOver's focus stays on the control;
