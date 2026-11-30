@@ -1938,6 +1938,20 @@ extension BraillePageAnalyzerTests {
         XCTAssertEqual(unread.pages.suffix(7).map(\.braillePageLabel), ["i", "ii", "iii", nil, nil, nil, "11"])
     }
 
+    /// NLS manual 17.1d: line 1 holds the running head and the page number
+    /// together, so a page whose only row is line 1 loses its head as every
+    /// other page does, and keeps its number.
+    func testARunningHeadAloneOnItsPageLeavesTheText() {
+        let head = "      ,! ,SALT ,L$G]"
+        let pages = ["#A", "#B", "#C", "#D"].enumerated().map { index, number in
+            index == 2 ? [rightAligned(number, text: head)] : [rightAligned(number, text: head), row(0, "A ROW OF TEXT")]
+        }
+        let structure = bookStructure(pages)
+        XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
+        XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(",SALT")) },
+                       "blocks: \(structure.blocks.map(\.text))")
+    }
+
     // MARK: A PEF
 
     /// A PEF's pages go through the same reading: one in each layout.

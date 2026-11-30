@@ -973,8 +973,13 @@ enum BraillePageAnalyzer {
             // repeats on several pages is no part of the book's text. A
             // number word at its left is the braille page number when the
             // page's last row held none (a book may put it at the top left).
-            if let head = pageHead(ofRows: rawRows, width: width),
-               !(firstIndex == lastIndex && lastIndex != nil && numbers.braillePageNumber != nil),
+            // Where the book shows print pages, a page whose one row ended in
+            // its braille page number has no head: that row was the last
+            // line. Where it shows none, that row is line 1, which holds the
+            // head and the braille page number together (NLS manual 2009,
+            // 17.1d).
+            let onlyRowIsLastLine = !numbersTopLine && firstIndex == lastIndex && numbers.braillePageNumber != nil
+            if let head = pageHead(ofRows: rawRows, width: width), !onlyRowIsLastLine,
                runningHeads.contains(headKey(of: head.text)) {
                 if numbers.braillePageNumber == nil, let left = head.left {
                     numbers.braillePageNumber = BrailleFilePages.string(of: cells[left.range])
