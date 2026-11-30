@@ -36,6 +36,8 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
 
     // MARK: The Flow's State
 
+    /// The choice the listener made and has not confirmed yet, while the
+    /// confirmation asks.
     var pending: RereadConfirmation<HTMLReading>? { flow.pending }
     /// Whether a re-read is under way.
     var isWorking: Bool { flow.isWorking }
@@ -49,7 +51,9 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
 
     /// Article only, then Whole page.
     var items: [HTMLReading] { HTMLReading.allCases }
+    /// The item shown as selected: how the book is read now.
     var selection: HTMLReading { reading }
+    /// The name `item` is listed by: "Article only" or "Whole page".
     func name(of item: HTMLReading) -> String { HTMLReadingWording.name(of: item) }
     /// Not while a re-read is under way.
     var isEnabled: Bool { !isWorking }
@@ -105,6 +109,8 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
         )
     }
 
+    /// The confirmation's message: what the re-read does to the book's
+    /// text and places, an edit kept and Edit Text stopping included.
     func confirmMessage(for confirmation: RereadConfirmation<HTMLReading>) -> String {
         HTMLReadingWording.confirmMessage(keepsText: confirmation.keepsText, stopsEditing: confirmation.stopsEditing)
     }
@@ -115,6 +121,8 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
         await flow.confirm(choosing: .htmlReading(option)) { await self.load() }
     }
 
+    /// The confirmation closed without the listener confirming: nothing
+    /// changes.
     func cancel() {
         flow.cancel()
     }
