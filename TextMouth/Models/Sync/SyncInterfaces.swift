@@ -95,6 +95,21 @@ enum SyncBookField: String, Codable, Sendable, CaseIterable {
     /// Keep on All Devices (section 16): `true` or `false`, stamped by `SyncCenter.setKeep`. Never projected
     /// from the library (`SyncProjection.of` leaves it out) and applied to no row (`SyncMerge.apply`).
     case keep
+    /// Where on the web the book came from, and how often it is reloaded by itself (FR69): `address`
+    /// and `reload` (`SyncSourceValue`), or null for a book added any other way. What a server said of
+    /// a copy (validators, digests, check times) stays on each device. A TextMouth before it knows no
+    /// such field, and leaves its entries out.
+    case source
+}
+
+/// The value of a book's `source` register (FR69): what a person decided of a book added from a web
+/// address, which every device takes. A device lacking a book whose `reload` is set makes its row from
+/// the registers and fetches `address` itself, as each device fetches a feed's items.
+struct SyncSourceValue: Codable, Equatable, Sendable {
+    /// The address the book is fetched from (`WebSource.address`).
+    var address: URL
+    /// The hours between the book's own reloads (`WebSource.reloadHours`); nil when only a person reloads it.
+    var reload: Int?
 }
 
 /// The fields of a folder that sync.
@@ -306,6 +321,11 @@ struct SyncApplication: Sendable {
     /// The books this device holds whose winning content names another version than the one it holds
     /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
     var contentUpdates: [SyncContentUpdate] = []
+    /// The books another device reloads from the web on a schedule, which this device lacks (FR69):
+    /// their rows, made from the registers alone, for the host to give a package that waits for its
+    /// first fetch from the address (`SyncPlaceholder.makeWebPackage`). Their files are in no backup,
+    /// so they are never among `booksToAdd`.
+    var webBooksToAdd: [Book] = []
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

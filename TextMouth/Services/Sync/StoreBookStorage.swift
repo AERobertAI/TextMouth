@@ -63,7 +63,7 @@ final class StoreBookStorage: BookCloudStorage {
         case .failed(let message): return .downloadFailed(message)
         case nil: break
         }
-        return StoreFetch.isMissingFiles(package.url) ? .inCloud : nil
+        return SyncPlaceholder.filesAreAway(package.url) ? .inCloud : nil
     }
 
     func bytesToDownload(of package: BookPackage) -> Int64? {
@@ -103,7 +103,7 @@ final class StoreBookStorage: BookCloudStorage {
     // MARK: Downloading
 
     func download(_ package: BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
-        guard isSyncOn(), StoreFetch.isMissingFiles(package.url) else { return live.download(package) }
+        guard isSyncOn(), SyncPlaceholder.filesAreAway(package.url) else { return live.download(package) }
         let fetches = fetcher(package)
         return AsyncThrowingStream { continuation in
             let task = Task {

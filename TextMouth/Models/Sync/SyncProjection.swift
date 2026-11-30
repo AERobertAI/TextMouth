@@ -49,8 +49,31 @@ enum SyncBookValues {
         case .position: return book.readingPosition.map { SyncValueCoding.json($0, using: encoder) } ?? .null
         case .skippedHeadings: return SyncValueCoding.json(SyncSkippedHeadingsValue(book), using: encoder)
         case .lastOpened: return SyncValueCoding.json(date: book.lastOpened, using: encoder)
+        case .source: return sourceValue(of: book, using: encoder)
         case .presence, .content, .folder, .keep: return nil
         }
+    }
+
+    /// The value of a book's `source` register (FR69): its web address and reload interval, or null
+    /// for a book added any other way.
+    private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
+        guard let source = book.webSource else { return .null }
+        return SyncValueCoding.json(SyncSourceValue(address: source.address, reload: source.reloadHours), using: encoder)
+    }
+
+    /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
+    /// record is never taken away by a device that holds none. Otherwise the book's record takes the
+    /// address and the interval, keeping what its own server said of its copy; a book without a record
+    /// gets one, with nothing fetched under it yet. False for a value that is no source.
+    private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
+        if value == .null { return true }
+        guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
+        var source = book.webSource ?? WebSource(address: decoded.address)
+        source.address = decoded.address
+        // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
+        source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
+        book.webSource = source
+        return true
     }
 
     /// Writes `value` to `field` of `book`. Returns false, changing nothing,
@@ -93,6 +116,8 @@ enum SyncBookValues {
                 guard let date = SyncValueCoding.date(from: value) else { return false }
                 book.lastOpened = date
             }
+        case .source:
+            return setSource(value, in: &book)
         case .presence, .content, .folder, .keep:
             return false
         }

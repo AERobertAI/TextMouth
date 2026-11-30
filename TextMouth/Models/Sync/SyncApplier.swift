@@ -50,6 +50,7 @@ private struct SyncApplier {
     var appliedKeys: Set<SyncKey> = []
     var feeds = SyncFeedApplication()
     var contentUpdates: [SyncContentUpdate] = []
+    var webBooksToAdd: [Book] = []
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
@@ -84,7 +85,7 @@ private struct SyncApplier {
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
-            feeds: feeds, contentUpdates: contentUpdates
+            feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd
         )
     }
 
@@ -264,9 +265,29 @@ private struct SyncApplier {
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
+        // The books reloaded from the web on a schedule, which come without files (FR69).
+        var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         for (id, group) in entriesOfBook where !known.contains(id) {
-            guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id),
-                  let contentEntry = group[.book(id, .content)],
+            guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
+            if let source = scheduledSource(in: group, of: id) {
+                // Its files are in no backup, or no longer follow it: this device fetches the address itself.
+                var book = Book(
+                    id: id, title: "", format: .html, filePath: "", md5Hash: Self.webPlaceholderHash(of: id),
+                    dateAdded: Date(timeIntervalSince1970: TimeInterval(presence.stamp.wall) / 1000)
+                )
+                let notedKeys = appliedKeys, notedRecords = entriesToRecord
+                appliedKeys = []
+                entriesToRecord = [:]
+                book = apply(to: book, folderID: nil)
+                book.webSource?.awaitsFirstLoad = true
+                // A row needs a name until its page is fetched: its address's host.
+                if book.title.isEmpty { book.title = source.address.host ?? source.address.absoluteString }
+                webCandidates.append((book, appliedKeys, entriesToRecord))
+                appliedKeys = notedKeys
+                entriesToRecord = notedRecords
+                continue
+            }
+            guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
             if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
@@ -297,7 +318,35 @@ private struct SyncApplier {
             entriesToRecord.merge(candidate.records, uniquingKeysWith: { _, new in new })
         }
         booksToAdd = offered.map { $0.new }
-        if !booksToAdd.isEmpty { movesPackages = true }
+        // A web address this library already holds a book of stays one book here, as a feed's address stays
+        // one feed; of two new books of one address the older, then the lower ID, is added, on every device.
+        var seenAddresses = Set(source.books.compactMap { $0.webSource?.comparisonKey })
+        let offeredWeb = webCandidates
+            .sorted { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
+            .filter { candidate in candidate.book.webSource.map { seenAddresses.insert($0.comparisonKey).inserted } ?? false }
+        for candidate in offeredWeb {
+            appliedKeys.formUnion(candidate.keys)
+            entriesToRecord.merge(candidate.records, uniquingKeysWith: { _, new in new })
+        }
+        webBooksToAdd = offeredWeb.map(\.book)
+        if !booksToAdd.isEmpty || !webBooksToAdd.isEmpty { movesPackages = true }
+    }
+
+    /// The `source` of the book `id` among its winning entries `group`, when it says the book is reloaded
+    /// from the web on a schedule (FR69): such a book's files stay off the backup, so a device lacking it
+    /// makes its row from the registers alone, whether or not an earlier copy of it was ever uploaded.
+    private func scheduledSource(in group: [SyncKey: SyncEntry], of id: UUID) -> SyncSourceValue? {
+        guard let entry = group[.book(id, .source)],
+              let source = SyncValueCoding.decode(SyncSourceValue.self, from: entry.value),
+              let hours = source.reload, WebSource.reloadHoursRange.contains(hours) else { return nil }
+        return source
+    }
+
+    /// The checksum a book not fetched from its web address yet is listed under (FR69): one of its own, since
+    /// the library lists one book for each checksum (`Library.addBook`) and its real one is known only once it
+    /// is fetched, when the copy's takes its place.
+    static func webPlaceholderHash(of id: UUID) -> String {
+        "web-" + id.uuidString.lowercased() // l10n: no (a stored placeholder checksum)
     }
 
     // MARK: - The reading list

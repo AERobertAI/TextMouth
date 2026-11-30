@@ -1639,7 +1639,7 @@ final class ReaderViewModel: ObservableObject {
         let syncIsOn = cloudServices.states.syncIsOn
         loadQueue.async { [weak self] in
             let location = storage.libraryLocation()
-            if location.isCloud || (syncIsOn && package.isPackage && StoreFetch.isMissingFiles(package.url)) {
+            if location.isCloud || (syncIsOn && package.isPackage && SyncPlaceholder.filesAreAway(package.url)) {
                 let state = storage.state(of: package)
                 DispatchQueue.main.async { [weak self] in
                     self?.continueOpening(in: location, found: state, at: bookCopy.filePath)

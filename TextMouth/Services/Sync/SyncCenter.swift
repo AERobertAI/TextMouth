@@ -934,6 +934,9 @@ struct SyncCenterEnvironment {
         let held = await engine.heldContents()
         let rows: [BackupRow] = host.library.libraryBooks.compactMap { book in
             guard awaitingUpload[book.id] == nil, !refusedBackups.contains(book.id) else { return nil }
+            // A book reloaded from the web on a schedule stays off the backup, as a feed's items do: each
+            // device fetches its address itself (FR69). Set back to manual, it is looked at again.
+            if book.staysOffSyncBackup { return nil }
             let recorded = contents[book.id]?.manifest
             // A book in use is looked at once it is free: a file half written is never a version of the book.
             if recorded != nil, host.isBookBusyForSync(book.id) { return nil }
@@ -1071,6 +1074,12 @@ struct SyncCenterEnvironment {
             let key = SyncKey.book(update.bookID, .content)
             guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
             let id = book.id
+            // A book this device reloads from the web itself takes no other device's files (FR69): whatever
+            // version the store still holds of it is from before it was scheduled.
+            if book.staysOffSyncBackup {
+                landed.insert(key)
+                continue
+            }
             guard mayReplaceFiles(of: id), !booksUpdating.contains(id) else { continue }
             booksUpdating.insert(id)
             defer { booksUpdating.remove(id) }
@@ -1162,6 +1171,12 @@ struct SyncCenterEnvironment {
 
     /// Fetches `package`'s missing files, telling `progress` after each.
     private func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
+        // A book to be fetched from its web address is the library's to fetch (FR69): the store holds no copy.
+        if SyncPlaceholder.awaitsWebLoad(package.url) {
+            guard let host else { throw SyncProblem.folderMissing }
+            try await host.loadWebBookForSync(package.bookID)
+            return
+        }
         guard let access, let storeID, let local else { throw SyncProblem.folderMissing }
         let contentPath = try await access.withFolder { root -> String? in
             let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: local.stagingFolder)
