@@ -14,18 +14,14 @@ import XCTest
 final class RecordingUITests: TextMouthUITestCase {
 
     /// Opens Add to Library, then New Recording…, and waits for the screen.
+    ///
+    /// Both taps go through `tap(_:until:in:what:)`, which taps again when a tap does nothing. In the full suite of
+    /// November 30 (run 46411195653) the simulator dropped the tap on New Recording…: the Add to Library sheet stayed up
+    /// for the whole minute, so the row's action, which closes the sheet first, never ran. The same code passed in two
+    /// trains and in every earlier suite. A row that never works still fails, after three taps.
     private func openNewRecording(in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
-        app.buttons["Add to Library"].tap()
-        XCTAssertTrue(
-            app.buttons["New Recording…"].waitForExistence(timeout: Self.patience),
-            "No New Recording… in the sheet:\n\(app.debugDescription)"
-        )
-        app.buttons["New Recording…"].tap()
-        XCTAssertTrue(
-            app.buttons["Record"].waitForExistence(timeout: Self.patience),
-            "The New Recording screen never opened:\n\(app.debugDescription)"
-        )
+        tap(app.buttons["Add to Library"], until: app.buttons["New Recording…"], in: app, what: "Add to Library")
+        tap(app.buttons["New Recording…"], until: app.buttons["Record"], in: app, what: "New Recording…")
     }
 
     /// The words inside the Level button, "Level: not recording", a plain `Text` in the body style that grows and
