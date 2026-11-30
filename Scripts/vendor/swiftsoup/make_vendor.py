@@ -105,6 +105,45 @@ FIXES = [
         "                    // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.\n"
         "                    newIndex[key, default: [:]][value, default: []].append(Weak(element))\n",
     ),
+    # FU23, November 30, 2026: every element a selector is run on from a
+    # string (`element.select("a")`) is given a cache of its results and a
+    # record of its last 512 queries, and both took all their room at once:
+    # 54 KB an element, 173 MB for a table of 3,200 rows whose rows were each
+    # asked for their links. The three fixes below let that room grow as it is
+    # used, so an element asked a dozen queries holds about a kilobyte. What
+    # the cache keeps, admits, and answers is the same.
+    (
+        "Element.swift",
+        "        doorkeeperCapacity = max(1, capacity)\n"
+        "        doorkeeper.reserveCapacity(doorkeeperCapacity)\n"
+        "        doorkeeperOrder.reserveCapacity(doorkeeperCapacity)\n",
+        "        // TextMouth (FU23): no room is reserved ahead; the set and its order grow as queries come.\n"
+        "        doorkeeperCapacity = max(1, capacity)\n",
+    ),
+    (
+        "Element.swift",
+        "        self.queries = Array(repeating: \"\", count: self.windowSize)\n"
+        "        self.hits = Array(repeating: 0, count: self.windowSize)\n"
+        "        self.uniqueCounts.reserveCapacity(self.windowSize)\n",
+        "        // TextMouth (FU23): the window starts empty and grows to windowSize as `record` fills it.\n"
+        "        self.queries = []\n"
+        "        self.hits = []\n",
+    ),
+    (
+        "Element.swift",
+        "        queries[index] = query\n"
+        "        let hitByte: UInt8 = hit ? 1 : 0\n"
+        "        hits[index] = hitByte\n",
+        "        let hitByte: UInt8 = hit ? 1 : 0\n"
+        "        // TextMouth (FU23): a place not yet in the window is added to it (`index` never passes its end).\n"
+        "        if index < queries.count {\n"
+        "            queries[index] = query\n"
+        "            hits[index] = hitByte\n"
+        "        } else {\n"
+        "            queries.append(query)\n"
+        "            hits.append(hitByte)\n"
+        "        }\n",
+    ),
 ]
 
 # Everything that may stand before a declaration's keyword.

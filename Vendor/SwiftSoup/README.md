@@ -45,6 +45,10 @@ answers (`research/READER-MODE-SPEED-2026-11-30.md`).
   inner dictionary out, added to the copy, and stored it back, which copied
   the whole inner dictionary on every addition: the square of the page's
   different `href` values. It is added to in place.
+- **The cache of selector results each element is given** (`Element.swift`,
+  three places). An element a selector is run on from a string got a results
+  cache and a record of its last 512 queries, with all their room taken at
+  once: 54 KB an element. The room now grows as it is used.
 
 ## Why
 
