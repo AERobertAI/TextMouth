@@ -13,12 +13,24 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   A header packed inside another (up to 4 deep) is unpacked first, and a header that is encrypted needs the password to open.
 - A folder is a chain of coders over packed streams.
   Each stage pulls from the one before it (`SevenZipStream`), so a folder is decoded as its bytes are asked for and never held whole; a solid folder is decoded once, and a member is skipped by reading past it.
-- The coders are LZMA and LZMA2 (`LZMADecoder.swift`), PPMd (`SevenZipPPMd.swift`), Deflate (zlib), BZip2 (the system's libbz2), and Copy.
+- The coders are LZMA and LZMA2 (`LZMADecoder.swift`), PPMd (`SevenZipPPMd.swift`), Deflate (zlib), BZip2 (the system's libbz2), Zstandard, and Copy.
   The filters are BCJ (x86), BCJ2, ARM, ARM64, and delta (`SevenZipFilters.swift`).
 - PPMd's model is the RAR reader's PPMd variant H, made generic over its range decoder (`PPMdRangeDecoder`), so 7z brings only its own range decoder.
 - A member is checked against the archive's CRC32; a failure is `checksumMismatch` and nothing of the member is shown.
-- Anything else is `unsupported(.method(name))` for a method named in `unreadMethods` (Deflate64, Zstandard, Brotli, LZ4, and others), `unsupported(.coderLayout)` for coders bound in a way it does not follow, and `unsupported(.formatVersion)` for a version after 0.
+- Anything else is `unsupported(.method(name))` for a method named in `unreadMethods` (Deflate64, Brotli, LZ4, and others), `unsupported(.coderLayout)` for coders bound in a way it does not follow, and `unsupported(.formatVersion)` for a version after 0.
   Names are the same in every language (`// l10n: no`).
+
+## The Zstandard coder
+<!-- id: sevenzip-zstd-coder; keys: 04F71101, 7-Zip-zstd, SevenZipZstdStream, ZstdDecoder, decodedSize, AES padding, reservedMemory, FMT62; src: TextMouth/Parsers/SevenZip/SevenZipStreams.swift, TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/SevenZip/SevenZipError.swift -->
+
+- Method `04 F7 11 01` is the 7-Zip-zstd fork's (listed in 7-Zip's `DOC/Methods.txt` and read by libarchive's 7-Zip reader); `SevenZipZstdStream` decodes it with TextMouth's own decoder (see [Imports: Zstandard](imports-zstd.md)).
+  The coder's properties, the zstd version and level that packed it, are not needed to decode and are not read.
+- The decoder is given the coder's declared size (`decodedSize`): no frame's window is larger than the size needs, a byte past it is damage, and the stream ends with the frame that decodes its last byte.
+  The rest of that frame is read, and its checksum checked, before the last bytes are given, so a folder's last file is never shown whole when its frame fails its check.
+- Nothing after that frame is read, so an encrypted folder works: the zeros that pad its last AES block (`SevenZipAESStream`) are never seen, and a further frame is ignored, as LZMA ignores what follows its size.
+  The archive's own CRC32 still guards the member's bytes.
+- It reserves `min(cap, size + 128 KB)` of the folder's memory, its window and one block, from what the folder has left; a window past that is `tooLarge(.dictionary)`.
+- Refusals are `SevenZipError`s: damage or a failed frame checksum is `damaged(.zstandard)`, which a password is judged by, a cut stream is `truncated`, and a dictionary or an old format is `unsupported(.zstandard)`.
 
 ## Passwords
 <!-- id: sevenzip-passwords; keys: 7zAES, SevenZipKeys, NumCyclesPower, key derivation, UTF-16LE, standardRoundBudget, wrongPasswordOrDamaged; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Protection/Secret.swift -->
