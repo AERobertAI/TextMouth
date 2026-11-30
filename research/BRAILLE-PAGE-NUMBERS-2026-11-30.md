@@ -81,7 +81,7 @@ And in either layout an even page whose number is left off had no number, so its
    "Anywhere else" is a last line, the left end of line 1, or a numbered page change indicator: at most one page in eight, for the stray row of text that ends in a number.
    The one in eight is judgment, not rule: the BARD book has no stray of either kind (1,533 of 1,533 neighbours count its pages; 0 of 1,561 numbered pages is numbered elsewhere), and the repository's samples number no page on line 1.
    A book of several volumes is judged whole.
-   Print page numbers cannot pass: a print page takes several braille pages, and its later pages carry continuation letters, which are another kind.
+   Print page numbers cannot pass both: where a print page takes several braille pages, its later pages carry continuation letters, which are another kind, and where each fits one braille page, the last lines carry the braille page numbers.
    One page with a number proves nothing, and reads as before.
 2. **One reading of line 1** (`Book.pageNumberAtRight(ofFirstRow:width:)`): the same word comes off the first row in both layouts, and is filed as the braille page number in a top-line book and the print page number in any other.
    The running heads and the tally read line 1 through the same function.
