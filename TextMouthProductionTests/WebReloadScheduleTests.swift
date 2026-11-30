@@ -36,7 +36,13 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
 
     /// The article with one more paragraph, which reads as a changed copy.
     private var changedArticle: String {
-        WebTestPages.article().replacingOccurrences(of: "</article>", with: "<p>A late sailing was added on Sunday evening for the regatta.</p></article>")
+        changed(WebTestPages.article())
+    }
+
+    /// `html`, a page of `WebTestPages.article`'s, with one more paragraph
+    /// at the end of its article, which reads as a changed copy.
+    private func changed(_ html: String) -> String {
+        html.replacingOccurrences(of: "</article>", with: "<p>A late sailing was added on Sunday evening for the regatta.</p></article>")
     }
 
     /// A library model with no books, whose deletions stay out of the Trash.
@@ -349,7 +355,13 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     /// package and its file's name, holds the new text, records the new
     /// copy, and its reader is given the new text; its bookmark stays.
     func testABookOpenInAReaderReloadsInPlace() async throws {
-        server.serve("/harbour", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), page(changedArticle, headers: ["ETag": "\"v2\""]))
+        // A title of this run's own, so the log line the reload writes is this run's: the train runs a new
+        // test three times, and the log keeps the lines of the runs before.
+        let headline = "The Morning Ferry \(UUID().uuidString.prefix(8))"
+        // The book is named by the page's own title, the headline and the paper's name.
+        let title = "\(headline) - Harbour Gazette"
+        let first = WebTestPages.article(title: headline)
+        server.serve("/harbour", page(first, headers: ["ETag": "\"v1\""]), page(changed(first), headers: ["ETag": "\"v2\""]))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
         model.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 0, label: "Start")
@@ -363,10 +375,11 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         }
         defer { listening.cancel() }
         XCTAssertNil(model.webReloadRefusal(of: try current(book, in: model)), "an open text book was refused")
+        XCTAssertEqual(book.title, title)
 
         let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
 
-        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        XCTAssertEqual(outcome, .updated("“\(title)” was updated from the web."))
         let row = try current(book, in: model)
         XCTAssertEqual(row.tmbDirectoryName, book.tmbDirectoryName, "the package was replaced, not reloaded in place")
         XCTAssertEqual(row.filePath, book.filePath)
@@ -378,7 +391,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
         XCTAssertTrue(text.contains("A late sailing was added"))
         XCTAssertEqual(textsGiven, 1, "the reader was not given the new text once")
-        XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: The Morning Ferry - Harbour Gazette: the changed copy took its file's place").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: \(title): the changed copy took its file's place").count, 1)
     }
 
     /// A reloaded file that can't take the book's place leaves the book's
