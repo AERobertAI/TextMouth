@@ -54,6 +54,17 @@ enum SyncBookValues {
         }
     }
 
+    /// The value `SyncProjection.of` records for `field` of `book`: `value(of:in:using:)`, except that a
+    /// book added any other way than from a web address records no `source` at all (FR69). Its null would
+    /// apply as nothing (`setSource`), yet every book projecting one would make the first sync after the
+    /// register arrived stamp an entry for each book of the library, on each device, and an older
+    /// TextMouth would meet the key for every book. The applier and the row merge still read null
+    /// (`value(of:in:using:)`), so a book without a record takes one from another device's register.
+    static func projectedValue(of field: SyncBookField, in book: Book, using encoder: JSONEncoder? = nil) -> JSONValue? {
+        if field == .source, book.webSource == nil { return nil }
+        return value(of: field, in: book, using: encoder)
+    }
+
     /// The value of a book's `source` register (FR69): its web address and reload interval, or null
     /// for a book added any other way.
     private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
@@ -351,7 +362,7 @@ extension SyncProjection {
             }
             values[.book(book.id, .folder)] = SyncValueCoding.id(index.id(atPath: book.folderPath))
             for field in SyncBookValues.rowFields {
-                values[.book(book.id, field)] = SyncBookValues.value(of: field, in: book, using: encoder)
+                values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book, using: encoder)
                 // The details a person edited by hand outrank any other change to them.
                 if let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) == true {
                     byHand.insert(.book(book.id, field))

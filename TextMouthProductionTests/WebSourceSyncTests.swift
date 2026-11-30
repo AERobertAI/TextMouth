@@ -57,7 +57,8 @@ final class WebSourceSyncTests: XCTestCase {
     // MARK: - The Register
 
     /// The register holds the address and the interval, and nothing a
-    /// server said; a book added any other way holds null.
+    /// server said; a book added any other way records none, though the
+    /// applier still reads its null, so it can take another device's.
     func testTheSourceRegisterHoldsOnlyWhatAPersonDecided() throws {
         let scheduled = try XCTUnwrap(sourceValue(of: webBook(reloadEvery: 6)))
         XCTAssertEqual(SyncValueCoding.decode(SyncSourceValue.self, from: scheduled), SyncSourceValue(address: Self.address, reload: 6))
@@ -66,8 +67,33 @@ final class WebSourceSyncTests: XCTestCase {
 
         let manual = try XCTUnwrap(sourceValue(of: webBook()))
         XCTAssertEqual(SyncValueCoding.decode(SyncSourceValue.self, from: manual), SyncSourceValue(address: Self.address, reload: nil))
-        XCTAssertEqual(sourceValue(of: Fixtures.book()), .null)
+        XCTAssertNil(sourceValue(of: Fixtures.book()), "a book added any other way recorded a source")
+        XCTAssertEqual(SyncBookValues.value(of: .source, in: Fixtures.book()), .null)
         XCTAssertEqual(SyncKey(text: SyncKey.book(Fixtures.id(7), .source).text), .book(Fixtures.id(7), .source))
+    }
+
+    /// Only a book from a web address records a source, so the register's
+    /// arrival stamps no entry for each of the library's other books on the
+    /// first sync after the upgrade, and an older TextMouth meets the new
+    /// key only for books from the web.
+    func testOnlyBooksFromTheWebRecordASource() {
+        let plain = Fixtures.book(title: "Ledger")
+        let web = webBook(reloadEvery: 6)
+        let keys = SyncProjection.of(Fixtures.library(books: [plain, web]), contents: [:]).values.keys
+        let sources = keys.filter { key in
+            if case .book(_, .source) = key { return true }
+            return false
+        }
+        XCTAssertEqual(sources, [.book(web.id, .source)])
+
+        // A baseline a TextMouth before the register recorded (no source key at all) has no change to stamp now.
+        let now = SyncProjection.of(Fixtures.library(books: [plain]), contents: [:])
+        var recordedBefore = SyncProjection()
+        recordedBefore.absorb(now.values.compactMap { key, value -> SyncEntry? in
+            if case .book(_, .source) = key { return nil }
+            return Fixtures.entry(key, value, wall: 1_000)
+        })
+        XCTAssertEqual(SyncMerge.changes(from: recordedBefore, to: now, atLaunch: false), [:])
     }
 
     /// A reload's own record (validators, check times, failures) changes no
