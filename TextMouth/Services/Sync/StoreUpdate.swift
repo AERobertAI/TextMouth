@@ -162,12 +162,12 @@ extension StoreFetch {
     /// package is whole, and must not read as a book with files away. A package with no pointer hands
     /// nothing on. Nothing is thrown: a pointer that can't be written leaves the copy untracked, as before.
     static func carryPointer(from old: URL, to new: URL) {
-        guard var pointer = pointer(in: old) else { return }
-        pointer.files = pointer.files.filter(\.onThisDevice)
-        if !pointer.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
-            pointer.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
+        guard var carried = Self.pointer(in: old) else { return }
+        carried.files = carried.files.filter(\.onThisDevice)
+        if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
+            carried.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
         }
-        try? write(pointer, in: new)
+        try? Self.write(carried, in: new)
     }
 
     /// The update was not made now, with the package as it was: there is no room, or the network is one

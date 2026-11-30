@@ -228,7 +228,9 @@ actor SyncEngine {
     ///   key is then recorded, and no feed is reported added or removed.
     @discardableResult
     func record(library: Library, feeds: [Feed]? = nil) throws -> SyncRecordResult {
-        let projection = SyncProjection.of(library, contents: contents(), feeds: feeds)
+        // A book's content is what this device holds of it, never the registers' winner: another device's
+        // version is no change of this device's, and stays out of the baseline until its files are here (B37).
+        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
 
@@ -289,7 +291,7 @@ actor SyncEngine {
     /// reported as removed (R7).
     /// The feeds' hold ends at the first settle given the feeds (FR56).
     func settleLaunch(library: Library, feeds: [Feed]? = nil) throws {
-        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: contents(), feeds: feeds))
+        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds))
         try local.saveBaseline(baseline)
     }
 
@@ -307,11 +309,25 @@ actor SyncEngine {
         try append([PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)], updatingBaseline: true)
     }
 
-    /// The contents of every book in the registers, for `SyncProjection.of`.
+    /// The winning content of every book in the registers: the version of each book the store holds now.
     func contents() -> [UUID: SyncContent] {
+        Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) })
+    }
+
+    /// The content this device holds of each book, from the baseline: the version it uploaded itself
+    /// (`recordContent`) or took from another device (`didApply`). Where it names another manifest than
+    /// `contents()` does, another device's version waits to be taken (B37). `SyncProjection.of` is made
+    /// from these.
+    func heldContents() -> [UUID: SyncContent] {
+        Self.contents(in: baseline.values)
+    }
+
+    /// The contents among `values`, by book.
+    private static func contents<Values: Sequence>(in values: Values) -> [UUID: SyncContent]
+    where Values.Element == (key: SyncKey, value: JSONValue) {
         var found: [UUID: SyncContent] = [:]
-        for (key, entry) in registers.entries {
-            if case .book(let id, .content) = key, let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) {
+        for (key, value) in values {
+            if case .book(let id, .content) = key, let content = SyncValueCoding.decode(SyncContent.self, from: value) {
                 found[id] = content
             }
         }
@@ -462,7 +478,7 @@ actor SyncEngine {
 
     /// What the merged registers do to `library`.
     func application(for library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
-        SyncMerge.apply(registers, to: library, feeds: feeds, voices: voices)
+        SyncMerge.apply(registers, to: library, feeds: feeds, voices: voices, held: heldContents())
     }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made

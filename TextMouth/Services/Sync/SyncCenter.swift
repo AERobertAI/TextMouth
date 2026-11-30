@@ -161,6 +161,8 @@ struct SyncCenterEnvironment {
         var bytes: Int64
         var package: URL
         var content: SyncContent
+        /// Whether this is the book's first copy, which the status counts; false for a changed book's next version (B37).
+        var isFirstCopy: Bool
     }
 
     /// A book chosen for the backup, with what is needed to back it up and finish it off the main actor.
@@ -169,6 +171,8 @@ struct SyncCenterEnvironment {
         var package: URL
         /// The package's size in bytes, scanned once for the run.
         var bytes: Int64
+        /// The manifest the registers name for the book already, or nil for a book never backed up.
+        var recorded: String?
         /// The book's content for a manifest name.
         var content: @Sendable (String) -> SyncContent
     }
@@ -737,10 +741,15 @@ struct SyncCenterEnvironment {
             deviceNames.merge(result.read.names) { _, new in new }
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
             writers = writerIDs.compactMapValues { deviceNames[$0] }
-            let applied = await host.applySync(application, from: source)
+            var applied = await host.applySync(application, from: source)
+            // The books another device changed take its files (B37); each one's content key is applied only
+            // once they are here, so the baseline keeps saying which version this device holds.
+            let updated = await updateContents(application.contentUpdates, host: host)
+            applied.formUnion(updated)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
-            // that waited for the host's feeds to load (FR56).
+            // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
             applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
+                || updated.count < application.contentUpdates.count
             try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
@@ -812,7 +821,16 @@ struct SyncCenterEnvironment {
                     if held > 0, held + next.bytes > budget { break }
                     do {
                         let result = try backup.back(up: next.package, bookID: next.bookID, budget: held == 0 ? .max : budget - held)
-                        let waiting = AwaitingBook(result: result, bytes: result.bytesCopied, package: next.package, content: next.content(result.manifestName))
+                        // None of the book's traveling files differs after all (a file was only touched): the
+                        // registers name this version already, and nothing is recorded.
+                        if result.manifestName == next.recorded {
+                            await self.noteBackupDone(next.bookID)
+                            continue
+                        }
+                        let waiting = AwaitingBook(
+                            result: result, bytes: result.bytesCopied, package: next.package,
+                            content: next.content(result.manifestName), isFirstCopy: next.recorded == nil
+                        )
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
                         await self.noteBackupDone(next.bookID)
@@ -872,35 +890,52 @@ struct SyncCenterEnvironment {
         var md5Hash: String
         var totalWordCount: Int?
         var audioDuration: TimeInterval?
+        /// The manifest the registers name for the book, and the one this device holds; nil for none.
+        var recorded: String?
+        var held: String?
     }
 
-    /// The books to back up, text books first and smaller first: those whose content isn't in the registers,
-    /// whole here, not awaited, not refused. The rows are read on the main actor; each package's pointer,
-    /// existence, and size are looked at once, off it.
+    /// The books to back up, text books first and smaller first, not awaited and not refused:
+    /// - those whose content isn't in the registers and that are whole here (a first copy);
+    /// - those backed up before whose own files changed on this device since (B37,
+    ///   `StoreBackup.hasChangeToUpload`), unless the book is in use now.
+    /// The rows are read on the main actor; each package's pointer, existence, files' sizes and times, and
+    /// size are looked at once, off it, and no file of an unchanged book is read.
     private func scanBooksForBackup(engine: SyncEngine) async -> [BackupCandidate] {
-        guard let host else { return [] }
+        guard let host, let storeID else { return [] }
         let contents = await engine.contents()
+        let held = await engine.heldContents()
         let rows: [BackupRow] = host.library.libraryBooks.compactMap { book in
-            guard contents[book.id] == nil, awaitingUpload[book.id] == nil, !refusedBackups.contains(book.id) else { return nil }
+            guard awaitingUpload[book.id] == nil, !refusedBackups.contains(book.id) else { return nil }
+            let recorded = contents[book.id]?.manifest
+            // A book in use is looked at once it is free: a file half written is never a version of the book.
+            if recorded != nil, host.isBookBusyForSync(book.id) { return nil }
             let package = host.syncPackage(of: book)
             return BackupRow(
                 bookID: book.id, package: package.url, isPackage: package.isPackage, isText: !book.format.isAudio, format: book.format,
-                dateAdded: book.dateAdded, md5Hash: book.md5Hash, totalWordCount: book.totalWordCount, audioDuration: book.audioDuration
+                dateAdded: book.dateAdded, md5Hash: book.md5Hash, totalWordCount: book.totalWordCount, audioDuration: book.audioDuration,
+                recorded: recorded, held: held[book.id]?.manifest
             )
         }
         let found = await Task.detached { () -> [(BackupRow, Int64)] in
             rows.compactMap { row in
-                guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path), !StoreFetch.isMissingFiles(row.package) else { return nil }
+                guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { return nil }
+                if let recorded = row.recorded {
+                    guard StoreBackup.hasChangeToUpload(row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held) else { return nil }
+                } else if StoreFetch.isMissingFiles(row.package) {
+                    return nil
+                }
                 return (row, StoreBackup.bytes(of: row.package))
             }
         }.value
-        status.booksToBackUp = contents.count + found.count
+        // The status counts books: a changed book's next version adds none.
+        status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: $0.0.isText, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
         return ordered.compactMap { candidate in
             guard let (row, bytes) = byID[candidate.bookID] else { return nil }
-            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes) { manifest in
+            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded) { manifest in
                 SyncContent(
                     manifest: manifest, format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
                     totalWordCount: row.totalWordCount, audioDuration: row.audioDuration
@@ -927,7 +962,7 @@ struct SyncCenterEnvironment {
         try? await engine.recordContent(waiting.content, for: id)
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
-        await self.bookBackedUp(id)
+        await self.bookBackedUp(id, isFirstCopy: waiting.isFirstCopy)
     }
 
     /// Says a backup problem in the status.
@@ -935,15 +970,71 @@ struct SyncCenterEnvironment {
         status.problem = status.problem ?? problem
     }
 
-    /// A book's backup is complete.
-    private func bookBackedUp(_ id: UUID) {
+    /// A book's backup is complete: its content is recorded. A first copy is counted in the status. A
+    /// changed book's next version (B37) makes a sync due as any change does, so its record reaches the
+    /// other devices without waiting for the hour.
+    private func bookBackedUp(_ id: UUID, isFirstCopy: Bool) {
         awaitingUpload[id] = nil
-        status.booksBackedUp = (status.booksBackedUp ?? 0) + 1
+        if isFirstCopy {
+            status.booksBackedUp = (status.booksBackedUp ?? 0) + 1
+        } else {
+            scheduler.noteChange(at: environment.now())
+            rearm()
+        }
     }
 
     /// Waits until the backup going now, if any, has ended. A test uses it instead of guessing a time.
     func waitUntilBackupEnds() async {
         await backupTask?.value
+    }
+
+    // MARK: Another device's version of a book (B37)
+
+    /// Brings each book of `updates`, which this device holds, to the version another device uploaded
+    /// (`StoreFetch.update`), and tells the host. Returns the content keys that landed; the others are
+    /// offered again at the next sync. A book waits while it is in use, while this device's own copy of it
+    /// is on its way up, while the files can't be fetched (offline, not downloaded, a costly network, no
+    /// room), and while the library may not sync. A book with no package, or whose package this store does
+    /// not track, has nothing to update: its key lands, so it is not asked about again.
+    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost) async -> Set<SyncKey> {
+        guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
+        let staging = local.stagingFolder
+        // Nothing unasked downloads on a costly path, or before the network has said what it is.
+        let mayDownload = lastPath?.allowsBackgroundDownloads ?? false
+        let room = environment.freeSpace(dataDirectory) - StoreBackupBudget.reserve
+        var landed = Set<SyncKey>()
+        for update in updates {
+            // The library is read anew for each book: the fetch before it took time.
+            guard status.isOn, host.maySyncNow else { break }
+            let key = SyncKey.book(update.bookID, .content)
+            guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
+            if host.isBookBusyForSync(book.id) || awaitingUpload[book.id] != nil || backupQueued.contains(book.id) { continue }
+            let package = host.syncPackage(of: book)
+            guard package.isPackage else {
+                landed.insert(key)
+                continue
+            }
+            // An audiobook's index says what its files hold (tracks, times, chapters), the same on every device,
+            // so it comes with them. A text book's text never does: this device reads the new file itself, from
+            // its own old text, so every saved place moves by the words around it.
+            let takesDerivedText = update.content.format.isAudio
+            do {
+                let outcome = try await access.withFolder { root -> StoreUpdateOutcome in
+                    let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
+                    return try await fetch.update(
+                        package: package.url, to: update.content.manifest, held: update.held, takesDerivedText: takesDerivedText
+                    ) { bytes in mayDownload && bytes <= room }
+                }
+                host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
+                landed.insert(key)
+            } catch SyncProblem.notASyncFolder {
+                // No pointer: the copy here was never this store's, and stays as it is.
+                landed.insert(key)
+            } catch {
+                DiagnosticLog.event(.storage, "SYNC_RUN: a book another device changed keeps its files for now (\(type(of: error)))") // l10n: no (debug log text)
+            }
+        }
+        return landed
     }
 
     // MARK: Fetching a book
