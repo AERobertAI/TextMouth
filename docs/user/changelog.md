@@ -103,6 +103,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A book that is playing is paused and its reader closed first.
 - See [Recording from a microphone](recording.md#on-the-iphone) and [Editing audio](editing-audio.md#on-the-iphone).
 
+### Testing on GitHub with Xcode 27
+- GitHub's builds and tests use Xcode 27.2 on macOS 27, the Xcode TextMouth is developed with, and iOS 27.2 simulators.
+- A test run whose jobs GitHub gave no machine runs those jobs again once.
+
 ## 0.6.2 (November 28, 2026)
 
 ### Chapters and spoken exports on macOS 27
