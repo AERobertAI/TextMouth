@@ -10,13 +10,18 @@ import XCTest
 /// media, which could crash the session, are read only on GitHub
 /// (`FFmpegHelperHostileFileTests`). Shared with the iPhone's unit bundle.
 final class FFmpegHelperProtocolTests: XCTestCase {
-    /// Runs the app's session as the helper's command line `arguments` asks,
-    /// under limits of a few seconds, and returns how it ended and everything
-    /// it wrote (`runFFmpegHelper`).
-    private func runHelper(_ arguments: [String]) async throws -> (ending: WatchedProcess.Ending, bytes: [UInt8]) {
+    /// The limits of every run of the helper here: a few seconds (longer
+    /// where the machine is slower, `TestMachine.allowed`) and 1 GB.
+    private var helperLimits: WatchedProcess.Limits {
         let seconds = TestMachine.allowed(20)
-        let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 1_073_741_824, maximumStalledSeconds: seconds)
-        return try await runFFmpegHelper(try bundledFFmpegHelper(), arguments, limits: limits)
+        return WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 1_073_741_824, maximumStalledSeconds: seconds)
+    }
+
+    /// Runs the app's session as the helper's command line `arguments` asks,
+    /// under `helperLimits`, and returns how it ended and everything it wrote
+    /// (`runFFmpegHelper`).
+    private func runHelper(_ arguments: [String]) async throws -> (ending: WatchedProcess.Ending, bytes: [UInt8]) {
+        try await runFFmpegHelper(try bundledFFmpegHelper(), arguments, limits: helperLimits)
     }
 
     /// Once its file is open the helper confines itself (a sandbox profile
@@ -42,6 +47,29 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         let refused = try await runHelper(["confinement", "asf", missing.path])
         XCTAssertEqual(refused.ending, WatchedProcess.Ending(outcome: .exited(status: 2)))
         XCTAssertEqual(refused.bytes, [])
+    }
+
+    /// A helper that cannot confine itself reads nothing (B30). Started in a
+    /// sandbox already, one whose profile allows everything, it opens its
+    /// file as ever, the system refuses its own confinement (a process in a
+    /// sandbox cannot take another: sandbox_init(3)), and it ends with exit
+    /// status 12 (`TMFF_EXIT_NOT_CONFINED`) having written nothing, in a
+    /// probe and in a decode. A helper that went on without its confinement
+    /// would write the file's stream and exit 0, and one that asked for a
+    /// built-in profile, which macOS 27 kills, would end by SIGKILL. The
+    /// system's `sandbox-exec` starts it in that sandbox, run as the helper
+    /// is run (`runFFmpegHelper` starts any program on the Mac); a macOS
+    /// without it fails here, as it could not start, rather than skip.
+    func testAHelperThatCannotConfineItselfReadsNothing() async throws {
+        let sandboxExec = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+        let helper = try bundledFFmpegHelper()
+        let wma = try formatSampleURL("wma/tones-wma1.wma")
+        for mode in ["probe", "decode"] {
+            let arguments = ["-p", "(version 1)(allow default)", helper.path, mode, "asf", wma.path]
+            let run = try await runFFmpegHelper(sandboxExec, arguments, limits: helperLimits)
+            XCTAssertEqual(run.ending, WatchedProcess.Ending(outcome: .exited(status: 12)), "a \(mode) in a sandbox already")
+            XCTAssertEqual(run.bytes.count, 0, "a \(mode) in a sandbox already wrote: \(String(decoding: run.bytes.prefix(64), as: UTF8.self))")
+        }
     }
     #endif
 
