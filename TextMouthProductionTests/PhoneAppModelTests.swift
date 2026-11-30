@@ -43,6 +43,48 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertTrue(reader.hasClosed, "Leaving the screen did not reach the session")
     }
 
+    /// The audio editor closes the reader of the book it opens on. When
+    /// that reader's screen shows, as when Edit Audio… was chosen in its Book
+    /// Actions (FR61), the screen is left for the one it was opened from, so
+    /// the editor closes onto the Library; another book's reader, and its
+    /// screen, are left alone.
+    func testClosingABooksReaderForEditingLeavesItsScreen() throws {
+        let parts = try makeParts("PhoneModelEditAudio")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.path = [.folder(path: "Charts")]
+        model.showReader()
+        XCTAssertEqual(model.path, [.folder(path: "Charts"), .reader])
+
+        // Another book's editor closes nothing here.
+        model.closeReader(ofBook: UUID())
+        XCTAssertEqual(model.path, [.folder(path: "Charts"), .reader])
+        XCTAssertFalse(reader.hasClosed)
+
+        model.closeReader(ofBook: book.id)
+        XCTAssertTrue(reader.hasClosed, "the reader of the book being edited stayed open")
+        XCTAssertNil(parts.session.reader)
+        XCTAssertEqual(model.path, [.folder(path: "Charts")], "the reader's screen stayed, with no book to show")
+    }
+
+    /// Edit Audio… on a Library row, with the book's reader open but its
+    /// screen left, closes the reader and changes no screen.
+    func testClosingAReaderWhoseScreenIsNotShownKeepsThePath() throws {
+        let parts = try makeParts("PhoneModelEditAudioRow")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.path = [.folder(path: "Charts")]
+
+        model.closeReader(ofBook: book.id)
+
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertEqual(model.path, [.folder(path: "Charts")])
+    }
+
     /// A book the session opens for an import pushes the reader's screen.
     func testABookOpenedForAnImportShowsItsScreen() throws {
         let parts = try makeParts("PhoneModelImport")

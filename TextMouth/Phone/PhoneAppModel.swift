@@ -107,6 +107,25 @@ final class PhoneAppModel: ObservableObject {
         path = PhoneRoute.showingReader(on: path)
     }
 
+    /// Closes the reader of the book `bookID`, as the audio editor asks
+    /// before it opens on that book, since a save replaces the file the
+    /// reader plays (`AudioEditorLauncher.open`). Another open book is left
+    /// as it was.
+    ///
+    /// When that book's reader was the one the reader's screen shows, as when
+    /// Edit Audio… was chosen in its Book Actions (FR61), the screen is left
+    /// too, for the one it was opened from: it would otherwise stay, showing
+    /// no book, or the book that went on behind. So the editor always closes
+    /// onto the Library, whichever way it was opened, and the Library puts
+    /// VoiceOver's focus on the edited book's row.
+    func closeReader(ofBook bookID: UUID) {
+        let wasOnScreen = session.reader?.book.id == bookID && PhoneRoute.showsReader(path)
+        session.closeBook(id: bookID)
+        if wasOnScreen {
+            path = PhoneRoute.leavingReader(path)
+        }
+    }
+
     /// What the app starts once the first screen shows, rather than before it,
     /// once for the process: listing the voices, off the main thread, as the
     /// Mac's first window does, without which "No voices are installed" would be
