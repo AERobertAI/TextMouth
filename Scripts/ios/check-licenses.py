@@ -72,6 +72,8 @@ FOLLOWED_CODE = {
     "rardecode": ("rardecode", ["Vendor/package-licenses/rardecode/LICENSE"]),
     # rars, which the reader of RAR 1.5 members follows, under the Apache License 2.0.
     "rars": ("rars", ["Vendor/package-licenses/rars/COPYING"]),
+    # zstd, whose educational decoder the Zstandard decoder follows (FMT62), under the BSD License.
+    "zstd": ("zstd", ["Vendor/package-licenses/zstd/LICENSE"]),
 }
 
 
