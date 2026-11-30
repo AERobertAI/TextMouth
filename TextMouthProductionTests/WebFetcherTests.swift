@@ -205,6 +205,47 @@ final class WebFetcherTests: XCTestCase {
         )
     }
 
+    /// What an answer is admitted up to before its body comes, row by row:
+    /// a page a feed's size and any other file the most a fetch keeps,
+    /// while it comes as well as by what it declares; a body of no declared
+    /// size no further than the room on the disk, past which it fails for
+    /// want of room; and a declared size the disk has no room for, or a kind
+    /// TextMouth does not read, refused.
+    func testAnAnswerIsAdmittedUpToItsKindsLimitAndTheRoomOnTheDisk() throws {
+        let page = Int64(FeedParser.maximumBytes)
+        let file = WebFetcher.maximumFileBytes
+        let plenty = 10 * file
+        let overAPage = page + 1
+        let reserve = ArchiveLimits.standard.freeSpaceReserve
+        let rows: [(type: String, length: Int64?, room: Int64, limit: Int64?, reason: WebFetchError?)] = [
+            ("text/html; charset=utf-8", nil, plenty, page, nil),
+            ("application/epub+zip", nil, plenty, file, nil),
+            ("text/html", overAPage, plenty, page, nil),
+            ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: 50_000_000)),
+            ("application/epub+zip", 40_000_000, 50_000_000, file, nil),
+            ("application/epub+zip", 60_000_000, 50_000_000, nil, .noRoom(bytes: 60_000_000)),
+            ("application/x-msdownload", nil, plenty, nil, .unreadableKind("application/x-msdownload")),
+        ]
+        let address = try XCTUnwrap(URL(string: "https://news.example/harbour/ferry"))
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("admission", isDirectory: true)
+        for row in rows {
+            var limits = ArchiveLimits.standard
+            let free = row.room + reserve
+            limits.freeSpace = { _ in free }
+            let headers = ["Content-Type": row.type, "Content-Length": row.length.map { "\($0)" } ?? "-1"]
+            let response = try XCTUnwrap(HTTPURLResponse(url: address, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers))
+            let admitted: (limit: Int64?, reason: WebFetchError?)
+            switch WebFetcher.admission(of: response, savingIn: folder, limits: limits) {
+            case .admit(let limit, let overLimit):
+                admitted = (limit, overLimit as? WebFetchError)
+            case .refuse(let reason):
+                admitted = (nil, reason as? WebFetchError)
+            }
+            XCTAssertEqual(admitted.limit, row.limit, "\(row)")
+            XCTAssertEqual(admitted.reason, row.reason, "\(row)")
+        }
+    }
+
     // MARK: - Left on Disk
 
     /// A download's folder that waited longer than a day is removed when

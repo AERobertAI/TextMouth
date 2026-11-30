@@ -36,7 +36,7 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         etag: String? = nil,
         lastModified: String? = nil,
         limit: Int64 = 1_000_000,
-        admit: @escaping @Sendable (HTTPURLResponse) -> (any Error & Sendable)? = { _ in nil }
+        admit: @escaping @Sendable (HTTPURLResponse) -> FeedFileAdmission = { _ in .admit(limit: .max) }
     ) async throws -> FeedFileFetchResult {
         try await network.fetchFile(
             server.url(path), etag: etag, lastModified: lastModified, headers: ["Accept": "text/html"],
@@ -127,7 +127,7 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         server.serve("/gone", StubResponse(status: 404, headers: ["Content-Type": "text/html"], body: Data("<html>Nope</html>".utf8)))
 
         do {
-            _ = try await fetchFile("/tool", admit: { NotWanted(type: $0.mimeType) })
+            _ = try await fetchFile("/tool", admit: { .refuse(NotWanted(type: $0.mimeType)) })
             XCTFail("the answer was admitted")
         } catch {
             XCTAssertEqual(error as? NotWanted, NotWanted(type: "application/x-msdownload"))
@@ -135,7 +135,7 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("download").path), "a refused body was written")
 
         do {
-            _ = try await fetchFile("/gone", admit: { _ in NotWanted(type: "asked about an error page") })
+            _ = try await fetchFile("/gone", admit: { _ in .refuse(NotWanted(type: "asked about an error page")) })
             XCTFail("an error status came back as a file")
         } catch {
             XCTAssertEqual(error as? FeedFetchError, .notFound)
@@ -156,6 +156,52 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         XCTAssertEqual(declared, .tooLarge(host: host))
         let grown = await failure(fetching: "/growing", limit: 4_000)
         XCTAssertEqual(grown, .tooLarge(host: host))
+    }
+
+    /// The limit an admission sets holds the body as it comes, under the
+    /// fetch's own, and the fetch then fails with the admission's reason
+    /// when it names one; within it, the whole body is written.
+    func testTheAdmittedLimitHoldsTheBodyAsItComes() async throws {
+        struct NoRoom: Error, Equatable {}
+        var growing = StubResponse(headers: ["Content-Type": "text/html", "Content-Length": "-1"], body: Data(count: 6_000))
+        growing.chunkSize = 1_000
+        server.serve("/growing", growing)
+
+        do {
+            _ = try await fetchFile("/growing", admit: { _ in .admit(limit: 2_500) })
+            XCTFail("a body past its admitted limit was kept")
+        } catch {
+            XCTAssertEqual(error as? FeedFetchError, .tooLarge(host: server.host))
+        }
+        do {
+            _ = try await fetchFile("/growing", admit: { _ in .admit(limit: 2_500, overLimit: NoRoom()) })
+            XCTFail("a body past its admitted limit was kept")
+        } catch {
+            XCTAssertEqual(error as? NoRoom, NoRoom())
+        }
+        guard case .file(let fetched) = try await fetchFile("/growing", admit: { _ in .admit(limit: 6_000) }) else {
+            return XCTFail("no file came")
+        }
+        XCTAssertEqual(fetched.byteCount, 6_000)
+    }
+
+    /// The body of an answer that is no success is never downloaded: the
+    /// fetch ends at once with the answer's status, though its body would
+    /// never end (it waits at a gate the test opens only afterwards).
+    func testTheBodyOfAnErrorPageIsNeverDownloaded() async {
+        let gate = WorkGate()
+        gate.arm()
+        defer { gate.release() }
+        var endless = StubResponse(status: 404, headers: ["Content-Type": "text/html", "Content-Length": "-1"], body: Data(count: 4_096))
+        endless.chunkSize = 1_024
+        endless.failAfterBytes = 2_048
+        endless.failureGate = gate
+        server.serve("/missing", endless)
+
+        let found = await failure(fetching: "/missing")
+
+        XCTAssertEqual(found, .notFound)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("download").path), "an error page was written")
     }
 
     // MARK: - 403, 404, 429 (FU19)
@@ -203,7 +249,7 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         XCTAssertEqual(server.requests(to: "/other").count, 0)
 
         _ = try await network.fetchFile(
-            elsewhere.url("/page"), to: folder.appendingPathComponent("elsewhere"), limit: 1_000, admit: { _ in nil }
+            elsewhere.url("/page"), to: folder.appendingPathComponent("elsewhere"), limit: 1_000, admit: { _ in .admit(limit: 1_000) }
         )
         XCTAssertEqual(elsewhere.requests(to: "/page").count, 1)
     }

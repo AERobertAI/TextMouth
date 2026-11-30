@@ -86,7 +86,8 @@ extension MachineLocalPaths {
 /// The kind is decided from the answer (`WebContentType`), and a kind
 /// TextMouth does not read, a page over a feed's size limit, a file over
 /// `maximumFileBytes`, and a disk without room are refused before the body
-/// is downloaded, wherever the answer's headers already say so.
+/// is downloaded, wherever the answer's headers already say so, and while
+/// it comes otherwise (`admission(of:savingIn:limits:)`).
 enum WebFetcher {
     /// The largest file fetched from the web: past it the fetch stops,
     /// whatever the disk holds. A web page is held to a feed's limit
@@ -130,7 +131,7 @@ enum WebFetcher {
                 headers: ["Accept": acceptHeader, "Accept-Language": InterfaceLanguage.current.language], // l10n: no (HTTP header names)
                 to: body,
                 limit: maximumFileBytes,
-                admit: { response in refusal(of: response, savingIn: folder, limits: limits) }
+                admit: { response in admission(of: response, savingIn: folder, limits: limits) }
             )
             switch result {
             case .notModified(let permanentURL):
@@ -151,26 +152,33 @@ enum WebFetcher {
         }
     }
 
-    /// Why the answer `response` is refused before its body, or nil when it
-    /// may come: a kind its headers already say TextMouth does not read, a
-    /// web page declared larger than a feed may be, or a file declared
-    /// larger than the disk holding `folder` has room for, the reserve every
-    /// import keeps free left free (`limits`, the imports' own).
-    private static func refusal(of response: HTTPURLResponse, savingIn folder: URL, limits: ArchiveLimits) -> WebFetchError? {
+    /// What becomes of the answer `response` before its body comes:
+    /// - refused, when its headers already say it is a kind TextMouth does
+    ///   not read, or it declares a size the disk holding `folder` has no
+    ///   room for, the reserve every import keeps free left free (`limits`,
+    ///   the imports' own);
+    /// - otherwise admitted up to a web page's size (a feed's,
+    ///   `FeedParser.maximumBytes`) when its headers name a page, or any
+    ///   file's (`maximumFileBytes`), before it comes and while it comes;
+    ///   and a body whose size is not declared up to the room on the disk
+    ///   too, so it can never fill the disk.
+    static func admission(of response: HTTPURLResponse, savingIn folder: URL, limits: ArchiveLimits) -> FeedFileAdmission {
         let headers = headers(of: response)
         if WebContentType.isKnownUnreadable(headers) {
-            return .unreadableKind(WebContentType.describedKind(of: headers))
+            return .refuse(WebFetchError.unreadableKind(WebContentType.describedKind(of: headers)))
         }
+        let kindLimit = WebContentType.extensionFromHeaders(headers) == "html" ? Int64(FeedParser.maximumBytes) : maximumFileBytes
         let expected = response.expectedContentLength
-        guard expected > 0 else { return nil }
-        if WebContentType.extensionFromHeaders(headers) == "html", expected > Int64(FeedParser.maximumBytes) {
-            return .fetch(.tooLarge(host: FeedHost.of(headers.finalURL)))
+        // A body declared larger than its kind's limit is refused as too large, by the fetch.
+        guard expected <= kindLimit,
+              let available = limits.freeSpace(folder.deletingLastPathComponent().deletingLastPathComponent()) else {
+            return .admit(limit: kindLimit)
         }
-        if let available = limits.freeSpace(folder.deletingLastPathComponent().deletingLastPathComponent()),
-           available - limits.freeSpaceReserve < expected {
-            return .noRoom(bytes: expected)
+        let room = max(available - limits.freeSpaceReserve, 0)
+        if expected > 0 {
+            return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit)
         }
-        return nil
+        return room < kindLimit ? .admit(limit: room, overLimit: WebFetchError.noRoom(bytes: room)) : .admit(limit: kindLimit)
     }
 
     /// What `response` says of itself, for `WebContentType`.

@@ -520,12 +520,24 @@ enum FeedFileFetchResult: Sendable {
 enum FeedBodySink: Sendable {
     /// Kept in memory, up to `limit` bytes: a feed, or a page of feeds.
     case memory(limit: Int)
-    /// Written to the file at this address, up to `limit` bytes, once
-    /// `admit` has seen the successful answer's headers and refused nothing
-    /// (nil): the place to refuse a type TextMouth does not read, a file too
-    /// large for its type, or a disk too full, before any of the body is
-    /// downloaded. The body of an answer that is no success is dropped.
-    case file(URL, limit: Int64, admit: @Sendable (HTTPURLResponse) -> (any Error & Sendable)?)
+    /// Written to the file at this address once `admit` has admitted the
+    /// successful answer by its headers, up to the limit it set and never
+    /// more than `limit` bytes: the place to refuse a type TextMouth does
+    /// not read, or a disk too full, and to hold a web page to a page's
+    /// size, before any of the body is downloaded and while it comes. The
+    /// body of an answer that is no success is never downloaded.
+    case file(URL, limit: Int64, admit: @Sendable (HTTPURLResponse) -> FeedFileAdmission)
+}
+
+/// What a file sink's `admit` makes of a successful answer by its headers,
+/// before any of its body comes (FR67).
+enum FeedFileAdmission: Sendable {
+    /// The body may come, up to `limit` bytes. Past it the fetch fails with
+    /// `overLimit`, or as too large (`FeedFetchError.tooLarge`) when that is
+    /// nil, whether the answer declared the size or the body grew past it.
+    case admit(limit: Int64, overLimit: (any Error & Sendable)? = nil)
+    /// The answer is refused, and `reason` is thrown as it is.
+    case refuse(any Error & Sendable)
 }
 
 /// What a sink's `admit` refused, carried out of the data task unchanged, so
@@ -638,12 +650,13 @@ extension FeedNetwork {
     /// followed to http and https addresses only; and no cookie, cache, or
     /// Referer is used. `headers` are sent besides (an `Accept`). `admit`
     /// sees the successful answer's headers before any of its body comes,
-    /// and what it returns refuses the answer and is thrown as it is; the
-    /// body is written up to `limit` bytes. Whatever the fetch leaves at
-    /// `destination` when it throws is the caller's to remove. The work is
-    /// the listener's own, never discretionary. Cancelling the task that
-    /// awaits this stops the fetch.
-    /// - Throws: `FeedFetchError`, or what `admit` returned.
+    /// and refuses the answer, its reason thrown as it is, or admits it up
+    /// to a limit of its own (`FeedFileAdmission`); the body is written up
+    /// to that limit, and never past `limit` bytes. Whatever the fetch
+    /// leaves at `destination` when it throws is the caller's to remove. The
+    /// work is the listener's own, never discretionary. Cancelling the task
+    /// that awaits this stops the fetch.
+    /// - Throws: `FeedFetchError`, or what `admit` gave.
     func fetchFile(
         _ url: URL,
         etag: String? = nil,
@@ -651,7 +664,7 @@ extension FeedNetwork {
         headers: [String: String] = [:],
         to destination: URL,
         limit: Int64,
-        admit: @escaping @Sendable (HTTPURLResponse) -> (any Error & Sendable)?
+        admit: @escaping @Sendable (HTTPURLResponse) -> FeedFileAdmission
     ) async throws -> FeedFileFetchResult {
         let answer = try await answer(
             to: url, etag: etag, lastModified: lastModified, discretionary: false, headers: headers,
@@ -800,12 +813,20 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
         var redirects: [Int] = []
         var exceededLimit = false
         /// Why the answer was refused before its body, or while it was
-        /// written: what a file sink's `admit` returned, or a write's failure.
+        /// written: what a file sink's `admit` gave, or a write's failure.
         var refusal: (any Error & Sendable)?
         /// The file a file sink writes, once a successful answer opened it.
         var handle: FileHandle?
         /// How many bytes were written to it.
         var written: Int64 = 0
+        /// The most bytes a file sink writes of the answer it admitted.
+        var bodyLimit: Int64 = 0
+        /// What a file sink's fetch fails with past `bodyLimit`, when its
+        /// admission named a reason; too large otherwise.
+        var overLimit: (any Error & Sendable)?
+        /// Whether a file sink stopped the task at an answer that is no
+        /// success, which is then the fetch's answer, its body never read.
+        var endsAtItsAnswer = false
     }
 
     /// Where the body goes, and how much of it.
@@ -823,7 +844,7 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
 
     /// Refuses a body declared larger than the limit before any of it
     /// comes; for a file sink, asks `admit` about a successful answer first,
-    /// then opens the file.
+    /// then opens the file, and stops at once at any other answer.
     func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
@@ -839,14 +860,27 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
             }
         case .file(let file, let limit, let admit):
             // The body of an answer that is no success (an error page, a
-            // 304) is no file of anyone's: it is let through and dropped.
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { break }
-            if let refusal = admit(http) {
-                state.withLock { $0.refusal = refusal }
+            // 304) is no file of anyone's: the answer is the fetch's, and its
+            // body, which may never end, is never downloaded.
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                state.withLock { $0.endsAtItsAnswer = true }
                 completionHandler(.cancel)
                 return
             }
-            if response.expectedContentLength > limit {
+            let bodyLimit: Int64
+            switch admit(http) {
+            case .refuse(let reason):
+                state.withLock { $0.refusal = reason }
+                completionHandler(.cancel)
+                return
+            case .admit(let admitted, let overLimit):
+                bodyLimit = min(limit, admitted)
+                state.withLock { state in
+                    state.bodyLimit = bodyLimit
+                    state.overLimit = overLimit
+                }
+            }
+            if response.expectedContentLength > bodyLimit {
                 state.withLock { $0.exceededLimit = true }
                 completionHandler(.cancel)
                 return
@@ -879,11 +913,11 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
                     state.exceededLimit = true
                     state.data = Data()
                 }
-            case .file(_, let limit, _):
+            case .file:
                 // No file is open for an answer that is no success.
                 guard let handle = state.handle else { return false }
                 state.written += Int64(data.count)
-                if state.written > limit {
+                if state.written > state.bodyLimit {
                     state.exceededLimit = true
                 } else {
                     do {
@@ -928,10 +962,15 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
             return state
         }
         let host = task.originalRequest?.url.map(FeedHost.of) ?? FeedHost.serverName
-        if finished.exceededLimit {
+        if finished.exceededLimit, let overLimit = finished.overLimit {
+            continuation.resume(throwing: FeedFetchRefused(reason: overLimit))
+        } else if finished.exceededLimit {
             continuation.resume(throwing: FeedFetchError.tooLarge(host: host))
         } else if let refusal = finished.refusal {
             continuation.resume(throwing: FeedFetchRefused(reason: refusal))
+        } else if finished.endsAtItsAnswer, let response = task.response as? HTTPURLResponse {
+            // Stopped at its answer on purpose: the answer, without its body.
+            continuation.resume(returning: FeedDataTaskOutcome(response: response, data: Data(), redirects: finished.redirects))
         } else if let error {
             continuation.resume(throwing: error)
         } else {
