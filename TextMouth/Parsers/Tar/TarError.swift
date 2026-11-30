@@ -1,0 +1,132 @@
+// tar archives and compressed files (FMT61): what a refusal says. The cases
+// gather what the formats' own descriptions name (POSIX ustar and pax, the
+// GNU tar manual's "Basic Tar Format", RFC 1952, the xz file format) into
+// what a listener can be told.
+
+import Foundation
+
+/// Why a tar archive, a compressed file, or one member of either could not
+/// be read (FMT61). Every such file is treated as hostile: each reader
+/// throws one of these and never traps.
+enum TarError: Error, Equatable {
+    /// The bytes contradict the format; `Damage` says where, for the debug
+    /// log and for tests, and whether the tar archive or the compression
+    /// around it is at fault, which decides the sentence a listener hears.
+    case damaged(Damage)
+    /// Sound as far as it was read, but compressed with something this
+    /// reader does not read.
+    case unsupported(Unsupported)
+    /// Past what this reader allows; nothing of that size was allocated.
+    case tooLarge(Limit)
+
+    /// Where the bytes contradict the format.
+    enum Damage: String, Equatable {
+        /// A tar header: its checksum, a number field, or a name.
+        case header
+        /// A pax extended header's records, or a GNU long name.
+        case extendedHeader
+        /// The archive ends inside a header or a member's bytes.
+        case truncated
+        /// A member's bytes are not the ones the archive was listed with:
+        /// its file changed since it was opened.
+        case changedMember
+        /// A gzip member: its header, its Deflate data, its CRC32, or its
+        /// size (zlib checks all four).
+        case gzip
+        /// A bzip2 stream, which checks each of its blocks and itself.
+        case bzip2
+        /// An xz stream's header, a block's header, padding, or sizes, the
+        /// index, or the footer.
+        case xz
+        /// An xz block's LZMA2 data.
+        case lzma2
+        /// An xz block's check: its CRC32, CRC64, or SHA-256.
+        case xzCheck
+        /// A compressed stream that ends before its own end.
+        case truncatedStream
+
+        /// Whether the damage lies in the compression around the archive or
+        /// file rather than in a tar archive's own records.
+        var isInCompression: Bool {
+            switch self {
+            case .header, .extendedHeader, .truncated, .changedMember: return false
+            case .gzip, .bzip2, .xz, .lzma2, .xzCheck, .truncatedStream: return true
+            }
+        }
+    }
+
+    /// What this reader does not read.
+    enum Unsupported: Equatable {
+        /// An xz filter with no decoder here, named for the listener
+        /// ("SPARC", "PowerPC").
+        case method(String)
+        /// Zstandard, which TextMouth reads later: a stream found by its
+        /// first bytes, whatever its file is named.
+        case zstandard
+    }
+
+    /// A limit a file may not pass.
+    enum Limit: String, Equatable {
+        /// A pax extended header or a GNU long name larger than this reader
+        /// holds (`TarArchive.largestExtendedHeader`).
+        case header
+        /// A member larger than a reader takes from one entry.
+        case member
+        /// More members than this reader lists.
+        case count
+        /// An xz dictionary larger than this device's cap.
+        case dictionary
+        /// A compressed stream that unpacks to more than any import takes
+        /// (`TarArchive.largestStream`).
+        case stream
+    }
+}
+
+// MARK: - What a Listener Hears
+
+/// `TarError` in words (FMT61). Each kind of refusal has one sentence, none
+/// of which names the file: an import's failure does (`ImportFailure`).
+extension TarError: LocalizedError, LogDescribing {
+    var errorDescription: String? {
+        switch self {
+        case .damaged(let damage):
+            return damage.isInCompression ? TarWording.compressedDamaged : TarWording.damaged
+        case .unsupported(.method(let name)):
+            return TarWording.unsupportedMethod(name)
+        case .unsupported(.zstandard):
+            return RefusedFormatAdvice.zstandard
+        case .tooLarge:
+            return TarWording.tooLarge
+        }
+    }
+
+    /// The error in English for the debug log, with the detail a sentence
+    /// leaves out; it holds no name from inside the file.
+    var logDescription: String {
+        "tar or compressed file: \(self)" // l10n: no (debug log)
+    }
+}
+
+/// The sentences of a tar archive's, or a compressed file's, refusals.
+enum TarWording {
+    /// A tar archive whose own records do not hold together.
+    static var damaged: String {
+        // Translators: Why a tar archive (or a comic in one) could not be opened: its file is damaged or cut short. Tar is a format's name.
+        InterfaceText.line("tar.damaged", "The tar archive is damaged or incomplete.")
+    }
+    /// A compressed file (gzip, bzip2, or xz) that does not decompress.
+    static var compressedDamaged: String {
+        // Translators: Why a compressed file (gzip, bzip2, or xz, or a tar archive compressed with one) could not be opened: it is damaged or cut short.
+        InterfaceText.line("tar.compressedDamaged", "The compressed file is damaged or incomplete.")
+    }
+    /// A compressed file that uses a filter this reader does not read, named.
+    static func unsupportedMethod(_ name: String) -> String {
+        // Translators: Why a compressed file could not be opened. %@ is the technical name of what it was compressed with, such as SPARC or PowerPC.
+        InterfaceText.line("tar.unsupportedMethod", "The file is compressed with \(name), which TextMouth can't read.")
+    }
+    /// A tar archive or compressed file past what TextMouth holds or unpacks.
+    static var tooLarge: String {
+        // Translators: Why a tar archive or a compressed file could not be opened: it is larger than TextMouth can open.
+        InterfaceText.line("tar.tooLarge", "The file is too large for TextMouth to open.")
+    }
+}
