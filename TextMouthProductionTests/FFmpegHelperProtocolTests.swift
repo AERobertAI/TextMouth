@@ -19,9 +19,9 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         return try await runFFmpegHelper(try bundledFFmpegHelper(), arguments, limits: limits)
     }
 
-    /// Once its file is open the helper confines itself (the pure-computation
-    /// sandbox): the file it holds still reads, and the hosts file is not
-    /// opened and no network connection is made, both refused by the sandbox
+    /// Once its file is open the helper confines itself (a sandbox profile
+    /// that denies every operation): the file it holds still reads, and the
+    /// hosts file is not opened and no network connection is made, both refused by the sandbox
     /// (EPERM), and the processor features FFmpeg found before it (which its
     /// sysctl calls could not find after) are kept. The Debug helper's own proof of it (`confinement`, which a
     /// Release helper does not have) says so, and exits 0 only when all
