@@ -138,8 +138,13 @@ final class WebContentTypeTests: XCTestCase {
         let long = try named(marked + ".pdf")
         XCTAssertLessThanOrEqual(long.utf8.count, 255, "\(long.utf8.count) bytes")
         XCTAssertLessThanOrEqual(long.utf8.count - ".pdf".utf8.count, WebFetcher.longestNameStemBytes)
-        XCTAssertTrue(long.hasPrefix("e\u{301}"), long)
         XCTAssertTrue(long.hasSuffix(".pdf"), long)
+        // Cut at whole characters: what is left is the name's first
+        // characters, each with all forty of its marks. (A String compares
+        // whole characters, so no part of one is a prefix of it.)
+        let stem = String(long.dropLast(".pdf".count))
+        XCTAssertFalse(stem.isEmpty, long)
+        XCTAssertTrue(marked.hasPrefix(stem), long)
     }
 
     /// Addresses on the listener's own network are known by their host, in
