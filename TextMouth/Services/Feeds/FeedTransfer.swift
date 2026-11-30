@@ -97,6 +97,11 @@ extension FeedNetwork {
         guard reachability.isOnline() else {
             throw FeedTransferFailure(error: .offline, resumeData: resumeData)
         }
+        // A server that said 429 with a Retry-After is left alone until
+        // then (FU19), as a fetch leaves it; the part downloaded is kept.
+        if let until = hostWaits.wait(for: url) {
+            throw FeedTransferFailure(error: .tooManyRequests(host: host, retryAfter: until), resumeData: resumeData)
+        }
         let task = resumeData.map { downloadSession.downloadTask(withResumeData: $0) }
             ?? downloadSession.downloadTask(with: request(for: url, discretionary: discretionary))
         handle?.attach(task)
@@ -106,6 +111,7 @@ extension FeedNetwork {
                 let delegate = FeedDownloadTaskDelegate(
                     destination: destination,
                     host: host,
+                    hostWaits: hostWaits,
                     progress: progress,
                     continuation: continuation
                 )
@@ -144,6 +150,8 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     private let destination: URL
     /// The host a failure names.
     private let host: String
+    /// Notes a 429's Retry-After for the requests that follow (FU19).
+    private let hostWaits: FeedHostWaits
     /// Hears the bytes written and expected.
     private let progress: @Sendable (Int64, Int64) -> Void
     /// The download waiting for the task, resumed once at most.
@@ -155,11 +163,13 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     init(
         destination: URL,
         host: String,
+        hostWaits: FeedHostWaits,
         progress: @escaping @Sendable (Int64, Int64) -> Void,
         continuation: CheckedContinuation<FeedDownloadedFile, Error>
     ) {
         self.destination = destination
         self.host = host
+        self.hostWaits = hostWaits
         self.progress = progress
         self.continuation = FeedOnceContinuation(continuation)
     }
@@ -181,7 +191,8 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let response = downloadTask.response as? HTTPURLResponse
         let finalHost = response?.url.map(FeedHost.of) ?? host
-        if let failure = FeedFetchError.from(status: response?.statusCode ?? 0, host: finalHost) {
+        let retryAfter = response.flatMap { hostWaits.note($0) }
+        if let failure = FeedFetchError.from(status: response?.statusCode ?? 0, host: finalHost, retryAfter: retryAfter) {
             state.withLock { $0.failure = failure }
             return
         }
