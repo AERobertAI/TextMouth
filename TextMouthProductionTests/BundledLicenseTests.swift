@@ -150,6 +150,7 @@ final class BundledLicenseTests: XCTestCase {
         ("rardecode", "rardecode", nil),
         ("rars", "rars", nil),
         ("zstd", "Zstandard", nil),
+        ("SwiftReadability", "SwiftReadability", nil),
     ]
 
     /// The text of the app's Credits.rtf, which AppKit's standard About
