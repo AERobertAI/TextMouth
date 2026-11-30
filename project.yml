@@ -414,6 +414,13 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/rars
+      # zstd, whose educational decoder TextMouth's Zstandard decoder follows
+      # (FMT62): its LICENSE, the BSD text.
+      - path: Vendor/package-licenses/zstd/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/zstd
       - path: Vendor/foliate-js/LICENSE
         buildPhase:
           copyFiles:
@@ -750,6 +757,13 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/rars
+      # zstd, whose educational decoder TextMouth's Zstandard decoder follows
+      # (FMT62): its LICENSE, the BSD text.
+      - path: Vendor/package-licenses/zstd/LICENSE
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/zstd
       - path: Vendor/SwiftSoup/LICENSE
         buildPhase:
           copyFiles:

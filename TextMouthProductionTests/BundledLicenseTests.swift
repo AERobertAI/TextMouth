@@ -141,6 +141,7 @@ final class BundledLicenseTests: XCTestCase {
         ("MonkeysAudio", "Monkey's Audio", nil),
         ("rardecode", "rardecode", nil),
         ("rars", "rars", nil),
+        ("zstd", "Zstandard", nil),
     ]
 
     /// The text of the app's Credits.rtf, which AppKit's standard About
