@@ -38,7 +38,7 @@ final class SevenZipHostileBytesTests: XCTestCase {
         ("libarchive-lzma2_arm64.7z", nil), ("libarchive-lzma2_arm.7z", nil), ("libarchive-symbolic_name.7z", nil),
         ("libarchive-win_attrib.7z", nil), ("libarchive-packinfo_digests.7z", nil), ("libarchive-encryption.7z", "12345678"),
         ("libarchive-encryption_header.7z", "12345678"), ("libarchive-encryption_partially.7z", "12345678"),
-        ("tar-ppmd.7z", nil), ("tar-lzma2.7z", nil), ("tar-bzip2.7z", nil), ("two-books.7z", nil)
+        ("tar-ppmd.7z", nil), ("tar-lzma2.7z", nil), ("tar-bzip2.7z", nil), ("two-books.7z", nil), ("libarchive-zstd.7z", nil)
     ]
 
     /// Opens `bytes` as an archive and unpacks every member, within small
@@ -118,18 +118,26 @@ final class SevenZipHostileBytesTests: XCTestCase {
         // Each coder, alone and behind a filter, over random packed bytes
         // that claim to unpack to far more.
         let lzma: [UInt8] = [0x5D, 0x00, 0x00, 0x01, 0x00]
+        // Zstandard (FMT62), whose random bytes start as a frame does, so the decoder reads past the magic number.
+        let zstandard = SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x01], properties: [1, 5, 3, 0, 0])
         let coders: [[SevenZipBuilder.Coder]] = [
             [.lzma(lzma)], [.lzma2(8)], [SevenZipBuilder.Coder(method: [0x03, 0x04, 0x01], properties: [6, 0, 0, 16, 0])],
             [SevenZipBuilder.Coder(method: [0x04, 0x01, 0x08])], [SevenZipBuilder.Coder(method: [0x04, 0x02, 0x02])],
             [SevenZipBuilder.Coder(method: [0x03, 0x03, 0x01, 0x03]), .lzma(lzma)], [SevenZipBuilder.Coder(method: [0x03], properties: [3]), .lzma2(8)],
             [SevenZipBuilder.Coder(method: [0x0A]), .copy], [SevenZipBuilder.Coder(method: [0x07]), .copy],
-            [.aes(SevenZipBuilder.aesProperties(power: 3, salt: [1, 2], iv: [3, 4])), .copy], [.lzma(lzma), .aes([0x03])]
+            [.aes(SevenZipBuilder.aesProperties(power: 3, salt: [1, 2], iv: [3, 4])), .copy], [.lzma(lzma), .aes([0x03])],
+            [zstandard], [SevenZipBuilder.Coder(method: [0x03, 0x03, 0x01, 0x03]), zstandard]
         ]
         for round in 0..<4_000 {
             let chain = coders[round % coders.count]
             var packed = noise(Int.random(in: 1..<500, using: &generator), &generator)
             // A range decoder's first byte is 0, or it stops at once.
             if round % 2 == 0 { packed[0] = 0 }
+            if chain.last?.method == zstandard.method {
+                var frame = StreamCompression.zstandard.magic
+                frame += packed
+                packed = frame
+            }
             var folder = SevenZipBuilder.Folder(coders: chain, packed: packed, files: [
                 SevenZipBuilder.File("a.bin", size: 60_000, checksum: 0), SevenZipBuilder.File("b.bin", size: 40_000, checksum: 0)
             ])
