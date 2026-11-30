@@ -2,24 +2,32 @@
 # (tests.yml's test and iPhone jobs, and check.yml's gate), so that the toolchain is pinned in this one file.
 #
 # The toolchain matches the development Mac, and changes only deliberately:
-# - XCODE_VERSION is what `xcodebuild -version` reports there (26.0.1, build 17A400). The macos-26 image
-#   installs it beside a newer default, so the step selects it through DEVELOPER_DIR, which xcode-select(1)
-#   documents as the per-process override of the active developer directory. Every later step's xcodebuild,
-#   xcrun, and swift use it.
+# - XCODE_VERSION is what `xcodebuild -version` reports there (27.2, build 27B52). Its runner label is `xcode-27`
+#   (runs-on in the workflows): the runner-images repository's Xcode 27 image, whose default Xcode is 27.1 and which
+#   installs 27.2 beside it, so the step selects it through DEVELOPER_DIR, which xcode-select(1) documents as the
+#   per-process override of the active developer directory. Every later step's xcodebuild, xcrun, and swift use it.
+#   The version is also this action's output `xcode-version`, which the workflows' cache keys name, so a new
+#   version is changed here and in the runs-on labels, and nowhere else. The image's list of Xcodes and simulators
+#   is images/macos/xcode-27-arm64-Readme.md in github.com/actions/runner-images.
 # - XCODEGEN_VERSION is the development Mac's XcodeGen, and XCODEGEN_SHA256 is the digest GitHub publishes for
 #   that release's xcodegen.zip; the download is checked against it before it is unpacked.
 #
 # A local action runs the repository's own code, from the commit being tested, as the workflows' other steps do:
 # it uses no secret and the token of every caller only reads the repository.
 name: Set up Xcode and XcodeGen
-description: Selects Xcode 26.0.1 and installs XcodeGen 2.45.3 (checked against its published digest).
+description: Selects Xcode 27.2 and installs XcodeGen 2.45.3 (checked against its published digest).
+outputs:
+  xcode-version:
+    description: The version of Xcode this action selected, such as 27.2, for the workflows' cache keys.
+    value: ${{ steps.select.outputs.version }}
 runs:
   using: composite
   steps:
     - name: Select Xcode
+      id: select
       shell: bash
       env:
-        XCODE_VERSION: "26.0.1"
+        XCODE_VERSION: "27.2"
       run: |
         developer_dir="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
         if [ ! -d "$developer_dir" ]; then
@@ -27,6 +35,7 @@ runs:
           exit 1
         fi
         echo "DEVELOPER_DIR=$developer_dir" >> "$GITHUB_ENV"
+        echo "version=${XCODE_VERSION}" >> "$GITHUB_OUTPUT"
         DEVELOPER_DIR="$developer_dir" xcodebuild -version
         sw_vers
 

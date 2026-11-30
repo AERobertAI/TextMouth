@@ -1,5 +1,5 @@
 # Tests on GitHub Actions
-<!-- id: tests-github-actions; keys: CI, hosted runner, macos-26, workflow, remote train; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
+<!-- id: tests-github-actions; keys: CI, hosted runner, xcode-27, workflow, remote train; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -42,12 +42,12 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    Each uploads its log and summary as `shard-results-N`.
 
 ### The iPhone job
-<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 26.0.1, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
+<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
 
 4. **The iPhone app** (macOS, beside the shards).
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
    It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
-   The runner image's Xcode 26.0.1 lists the iOS SDKs but says "iOS 26.0 is not installed", so the job first downloads the platform (`xcodebuild -downloadPlatform iOS`, about 3 minutes).
+   The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
    It uploads `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
    Before the build a stamp of the toolchain empties a restored module cache made on another runner image.
@@ -58,8 +58,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
 
    - **The iPhone tests.**
-     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with one `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS 26.0.1 runtime that the job downloaded.
-     The platform download leaves an iPhone 17 ready, and the script makes one if it is missing.
+     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with one `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+     The image has an iPhone 17 there, and the script makes one if it is missing.
      It does so when the request asks for them (`ios_ui_tests.py` decides):
      - every full suite,
      - a request for the area `phone` or `all`, or
@@ -133,7 +133,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, .github/workflows/tests.yml -->
 
-The runner is a virtual machine: macOS 26.7.2 on arm64 (this Mac runs 26.3.1), no display session, no sound hardware that works, and no Accessibility permission.
+The runner is a virtual machine: macOS 27.0.1 on arm64 (this Mac runs 27.2.1), no display session, no sound hardware that works, and no Accessibility permission.
+These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), not yet on `xcode-27`.
 
 - **Audio.**
   AudioQueue cannot start there ("_Start: Error (-4) getting reporterIDs"), though the machine lists an Apple Virtual Sound Device.
@@ -194,7 +195,7 @@ The runner is a virtual machine: macOS 26.7.2 on arm64 (this Mac runs 26.3.1), n
 ## Time
 <!-- id: time; keys: duration, how long, speed, performance, cache, bootstatus, simctl, minutes; src: TextMouthiOSUITests/TextMouthUITestCase.swift, .github/workflows/tests.yml, Scripts/agents/class-times.json, Scripts/agents/run-ios-ui-tests.py -->
 
-Measured on the `macos-26` runner (Xcode 26.0.1).
+Measured on the `macos-26` runner (Xcode 26.0.1), not yet on `xcode-27`.
 The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); the numbers here are the ones that matter.
 
 - **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
@@ -212,7 +213,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
     Putting the time back to one fixed value fails `test_the_same_text_has_the_same_time_whichever_run_it_is_checked_out_in`.
   - The shards are dealt out by the times in `class-times.json` (refreshed: 3 shards of about 574 seconds each, one shard per 600 seconds of tests).
   - **Building once and sharing the products** would not help: a build is now 2 to 3 minutes, and uploading and downloading the products would cost as much.
-- **The iPhone job** (beside the shards): the platform download takes 3.4 to 4.9 minutes, the build 3.5 (7.3 before the file-time fix), and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
+- **The iPhone job** (beside the shards): the build takes 3.5 minutes (7.3 before the file-time fix) and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
     The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
     `Scripts/agents/ios-class-times.json` holds the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stays two iPhone jobs (a third comes past 1,200 seconds of tests).

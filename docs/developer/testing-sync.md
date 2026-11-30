@@ -17,7 +17,9 @@ By part, in `TextMouthProductionTests`:
 - Stamps, registers, and the merge, which are pure: `SyncStampTests`, `SyncRegistersTests`, `SyncMergePropertyTests` (random orders of merging give one result, and merging twice changes nothing), `SyncProjectionTests`, `SyncApplyTests`, `SyncBaselineTests`, `SyncOrderKeyTests`, `SyncReviewFixTests`.
 - The stored formats and the words: `SyncFormatTests`, `OnDiskContractTests` (the names and key sets), `FileDigestTests`, `SyncWordingTests`, `SyncStatusLineTests`.
 - The engine and the folder: `SyncEngineTests`, `SyncOutboxTests`, `SyncFolderTests`, `SyncFolderIOTests`, `PlainSyncFolderAccessTests`, `SyncCenterTests`, `SyncSchedulerTests`.
-- Books: `StoreBackupTests`, `StoreFetchTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`.
+- Books: `StoreBackupTests`, `StoreFetchTests`, `StoreUpdateTests`, `SyncChangedContentTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`.
+  - `StoreUpdateTests` covers the update plan and `StoreFetch.update`, including a file changed on both devices.
+  - `SyncChangedContentTests` runs two devices over one drive: changed descriptions, a transcript, a book file, text-cache changes that upload nothing, a book in use, both devices changing, an upgraded device, and a restored library.
 - Feeds: `SyncFeedTests` (keys, projection, merge, duplicates of one address, folds, the launch, an older TextMouth's reading), `SyncFeedTwoDeviceTests` (two real engines over one drive), and `SyncFeedHostTests` (`FeedCenter.applySync` against a real feed store).
 - The interface: `SyncSettingsSectionTests` (the Mac), and `PhoneSyncSettingsTests`, `PhoneSyncLifeCycleTests`, and `PhoneReaderCloudPhaseTests` (the phone's decisions, run on the Mac's host).
 

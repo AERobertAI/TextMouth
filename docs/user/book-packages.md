@@ -146,6 +146,8 @@ A transcribed audiobook's content.md holds its transcript's text instead (see tr
 
 The first launch of version 0.2.2 reads every braille, plain text, EPUB, and HTML book again, once, in the way just described.
 Braille and plain text books gain their pages.
+Every braille book is read again once more with braille page reader 1.2.0, which names a book's pages by the braille page numbers it shows where its layout puts them.
+It also gives a page whose number the book left off the number its place gives it; a book that ends every page with its braille page number reads as before.
 An EPUB or HTML book loses the number of a page break from the name of any heading that held one.
 A braille book is read with that version's better reading of emphasis and of some words (see [What TextMouth reads](reads-daisy-and-braille.md) and [Reader windows](reader-windows.md)).
 A braille book whose new reading differs from its text, by its words or by its emphasis alone, as one whose braille holds emphasis signs may, keeps a copy of its old text beside it, as any book whose content.md differs from what its file gives does.
@@ -250,6 +252,8 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 .storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
+For a book backed up before, it also says which version of the book the files are, so a later change to the package uploads only what changed, and another device's change is taken over the files here without writing over a change made here and not yet uploaded.
+A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.
 
 ## .import- folders, imports in progress

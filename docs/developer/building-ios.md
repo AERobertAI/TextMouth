@@ -100,7 +100,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
   `.github/workflows/test-build.yml` runs for a push to the branch `TestBuild`, and for nothing else: not a pull request, not a fork.
   It only calls `.github/workflows/tests.yml`, which holds the jobs and which `check.yml` calls too (so the repository has one way to run its suite on GitHub), and the local action `.github/actions/setup-xcode` holds the toolchain pins once.
   A job:
-  - selects Xcode 26.0.1 on the `macos-26` image;
+  - selects Xcode 27.2 on the `xcode-27` image;
   - installs XcodeGen 2.45.3 (checked against its published digest);
   - runs `make generate`;
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
@@ -113,7 +113,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
 It names the runner's own architecture (`ARCHS=arm64`), since both would compile every file twice.
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
   A request that says `"ios": false` leaves it out.
-  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and the interface tests (`TextMouthiOSUITests`) in one `xcodebuild` run, in an iPhone 17 simulator on the downloaded iOS 26.0.1 runtime.
+  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and the interface tests (`TextMouthiOSUITests`) in one `xcodebuild` run, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
   It does so when the request asks for them (every full suite, the phone area, or a class of either bundle).
   The interface tests press Play and type as a person does, which is why the iPhone tests run there and not here: no iPhone test of either bundle needs a simulator on this Mac.
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
@@ -254,7 +254,7 @@ The command prints the fixes for the errors a person is likely to meet:
 ## Building TextMouthiOS for the simulator
 <!-- id: building-textmouthios-simulator; keys: xcodebuild, simctl, iPhone 17, DerivedData-ios.noindex, xcresult; src: project.yml, TextMouth.xcodeproj/xcshareddata/xcschemes/TextMouthiOS.xcscheme, Scripts/agents/run_locked.py, Scripts/agents/run-ios-ui-tests.py, TextMouth/Phone/PhoneLaunchRequest.swift -->
 
-The simulator needs the iOS platform and the iPhone 17 simulator runtime that Xcode 26.0.1 installs.
+The simulator needs the iOS platform and the iPhone 17 simulator runtime that Xcode 27.2 installs.
 This is how the iPhone team builds and runs the app there.
 
 ### The scheme, the build folder, and the device

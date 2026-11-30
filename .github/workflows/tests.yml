@@ -90,7 +90,7 @@ jobs:
   test:
     name: test (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.shards }})
     needs: plan
-    runs-on: macos-26
+    runs-on: xcode-27
     # The longest one job may take. The runner script stops the tests
     # before this, at 80 minutes, so that the results are written and uploaded.
     timeout-minutes: 100
@@ -111,8 +111,9 @@ jobs:
           REQUEST_JSON: ${{ needs.plan.outputs.request }}
         run: printf '%s\n' "$REQUEST_JSON" > .github/test-request.json
 
-      # Xcode 26.0.1 and XcodeGen, as the development Mac has them.
+      # Xcode 27.2 (the runner label `xcode-27`) and XcodeGen, as the development Mac has them.
       - name: Set up Xcode and XcodeGen
+        id: xcode
         uses: ./.github/actions/setup-xcode
 
       # The day, UTC, for the cache key below: one cache a day, not one for every push (each was 0.6 to 0.9 GB,
@@ -135,9 +136,9 @@ jobs:
             build/remote-DerivedData
             !build/remote-DerivedData/Logs
             build/remote-cache
-          key: build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-${{ steps.day.outputs.day }}
+          key: build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ steps.day.outputs.day }}
           restore-keys: |
-            build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-
+            build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-
 
       # The runner image starts macOS's audio service before anyone is logged in, and with that
       # service as it starts, every test that reads an audio file hangs: the first trial run
@@ -192,7 +193,7 @@ jobs:
             build/remote-DerivedData
             !build/remote-DerivedData/Logs
             build/remote-cache
-          key: build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-${{ steps.day.outputs.day }}
+          key: build-test-build-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ steps.day.outputs.day }}
 
       # What the last job joins: this shard's log, summary, and request.
       - name: Upload this shard's results
@@ -200,6 +201,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: shard-results-${{ matrix.shard }}
+          overwrite: true
           path: |
             build/remote/request.json
             build/remote/run.log
@@ -214,6 +216,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: test-build-result-bundle-${{ matrix.shard }}
+          overwrite: true
           path: build/remote/result.xcresult
           if-no-files-found: ignore
           retention-days: 3
@@ -223,7 +226,7 @@ jobs:
     needs: plan
     # A request that says "ios": false leaves the iPhone build out.
     if: ${{ needs.plan.outputs.ios == 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       # A job that fails must not cancel the others: the results of all are wanted. The plan says how many there are (one for
       # each 8 minutes of interface tests, at most 3), and keeps these and the test shards within the 5 macOS jobs run at once.
@@ -247,6 +250,7 @@ jobs:
         run: printf '%s\n' "$REQUEST_JSON" > .github/test-request.json
 
       - name: Set up Xcode and XcodeGen
+        id: xcode
         uses: ./.github/actions/setup-xcode
 
       - name: Name today's cache
@@ -267,9 +271,9 @@ jobs:
             build/remote-DerivedData-ios
             !build/remote-DerivedData-ios/Logs
             build/remote-cache-ios
-          key: build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-${{ steps.day.outputs.day }}-${{ github.sha }}
+          key: build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ steps.day.outputs.day }}-${{ github.sha }}
           restore-keys: |
-            build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-
+            build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-
 
       - name: Generate the Xcode project
         run: make generate
@@ -278,10 +282,13 @@ jobs:
         if: ${{ needs.plan.outputs.cold != 'true' }}
         run: python3 -I -B Scripts/agents/restore_mtimes.py build/remote-cache-ios/manifest.json
 
-      # Xcode 26 keeps the iOS platform (the Simulator SDK's contents and runtime) apart from the app: the runner image's
-      # Xcode 26.0.1 lists the iOS SDKs but says "iOS 26.0 is not installed. Please download and install the platform"
-      # (run 42856695469), so it is downloaded here, as `xcodebuild -downloadPlatform iOS` does on a Mac. A failed
-      # download does not stop the job: the build that follows says what is missing, in the result the Mac reads.
+      # Xcode keeps the iOS platform (the Simulator SDK's contents and runtime) apart from the app. The macos-26 image's
+      # Xcode 26.0.1 listed the iOS SDKs but said "iOS 26.0 is not installed. Please download and install the platform"
+      # (run 42856695469), so the platform is downloaded here, as `xcodebuild -downloadPlatform iOS` does on a Mac. The
+      # xcode-27 image lists iOS 27.0 and 27.2 simulator runtimes as installed (images/macos/xcode-27-arm64-Readme.md of
+      # actions/runner-images), so this should find nothing to fetch; it stays as the safety net until a run shows how
+      # long it takes there. A failed download does not stop the job: the build that follows says what is missing, in
+      # the result the Mac reads.
       - name: Download the iOS platform
         continue-on-error: true
         timeout-minutes: 15
@@ -338,7 +345,7 @@ jobs:
             build/remote-DerivedData-ios
             !build/remote-DerivedData-ios/Logs
             build/remote-cache-ios
-          key: build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-${{ steps.day.outputs.day }}-${{ github.sha }}
+          key: build-ios-v2-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ steps.day.outputs.day }}-${{ github.sha }}
 
       # The upload failed once on GitHub's side ("Failed to CreateArtifact: Unable to make request: ETIMEDOUT", run
       # 42932008427), which left the join saying the iPhone build was NOT RUN. So it is tried again once if it failed. Neither
@@ -350,6 +357,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ios-results-${{ matrix.shard }}
+          overwrite: true
           path: |
             build/remote-ios/ios-summary.txt
             build/remote-ios/ios-errors.txt
@@ -365,6 +373,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ios-results-${{ matrix.shard }}
+          overwrite: true
           path: |
             build/remote-ios/ios-summary.txt
             build/remote-ios/ios-errors.txt
@@ -381,6 +390,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ios-ui-result-bundle-${{ matrix.shard }}
+          overwrite: true
           path: build/remote-ios/ios-ui-result.xcresult
           if-no-files-found: ignore
           retention-days: 3
@@ -442,6 +452,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: test-build-results
+          overwrite: true
           path: |
             build/remote/request.json
             build/remote/run.log

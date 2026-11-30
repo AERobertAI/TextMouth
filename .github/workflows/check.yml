@@ -52,7 +52,7 @@ concurrency:
 jobs:
   gate:
     name: make check (without the suite)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
 
     steps:
@@ -62,6 +62,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Xcode and XcodeGen
+        id: xcode
         uses: ./.github/actions/setup-xcode
 
       # The gate's own tests take seconds and need no build tools, so a broken
@@ -78,7 +79,7 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             build/DerivedData/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-26.0.1-${{ hashFiles('TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.xcode-version }}-${{ hashFiles('TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
 
       - name: Run the gate
         run: make check CHECK_ARGS=--without-tests

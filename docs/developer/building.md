@@ -7,7 +7,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: what-you-need; keys: prerequisites, requirements, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
 
 - A Mac with macOS 14 or later runs TextMouth.
-  Development uses macOS 26 and Xcode 26.0.1, the version the continuous-integration job selects.
+  Development uses Xcode 27.2 (build 27B52), the version the continuous-integration job selects.
 - XcodeGen generates TextMouth.xcodeproj from project.yml.
   Install it with `brew install xcodegen`; the development Mac and CI use version 2.45.3.
 - `make check` reads the package pins with jq, which macOS 15 and later include as /usr/bin/jq.
@@ -261,7 +261,7 @@ Both builds start from scratch: the gate first removes `build/DerivedData/Build`
 It prints one line per step and ends with PASSED or FAILED, with full logs in `build/check/` and the Release build's in `build/xcodebuild-Release.log`.
 On the development Mac the hosted suite's tests alone take about 30 minutes.
 To upgrade a package, change its version in `project.yml`, run `make update-packages`, review the `Package.resolved` diff, run `make check`, and commit both files.
-GitHub Actions runs the gate's checks in two sets of jobs side by side (`.github/workflows/check.yml`, on macOS 26 with Xcode 26.0.1, for every push to main and every pull request).
+GitHub Actions runs the gate's checks in two sets of jobs side by side (`.github/workflows/check.yml`, on the `xcode-27` runner image with Xcode 27.2, for every push to main and every pull request).
 The `gate` job runs `make check CHECK_ARGS=--without-tests` (`Scripts/check.sh --without-tests`: steps 1 to 3, the project, the pins, and the Release build with its warnings and size).
 The `suite` job runs the hosted suite through `.github/workflows/tests.yml`, the shared jobs a push to `TestBuild` uses, dealt out among 4 parallel shards.
 It runs only for a push and for a pull request from this repository, not from a fork, because it starts 5 macOS jobs and GitHub runs 5 at once.

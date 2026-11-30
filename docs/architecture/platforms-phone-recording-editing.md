@@ -30,6 +30,8 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
 - `PhoneRecordingInputCatalog` takes the Mac's `SystemRecordingInputCatalog` name on the iPhone (that class is `#if os(macOS)`), listing the audio session's inputs, which iOS gives only while the session's category records, hence the hold; `PhoneRecordingInputs` names a call-quality headset.
 - `PhoneRecordingEventPolicy.response(to:take:microphoneIsAvailable:)` decides what each `PhoneAudioEvent` does to a take and is plain, so the Mac's tests cover it; the controller's `heard(_:)` carries it out through the model's `pauseForSystem`, `recoverCapture`, and the interruption methods.
   A call pauses and keeps a take, and only the listener resumes it.
+- Why a take is paused is said by `RecordingWindowModel.saysWhyPaused(_:alreadySaid:appIsActive:)`, once per pause and only while TextMouth is active.
+  `interruptionEnded()` asks it when an interruption ends (`appIsActive` is `PlatformApplication.isActive`), and `returnedToApp()` when the controller hears the app become active, for another app's playing, which iOS never reports as ended.
 
 ## Markers and chapters
 <!-- id: phone-recording-markers; keys: addMarker, writeMarkers, markers file, chapteredEncodingURL, ChapterTrackWriter, Marker 1; src: TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingTake.swift, TextMouth/Services/RecordingEncoder.swift -->
@@ -39,7 +41,10 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   `RecordingTakeFiles.remove` of a take removes its markers file, and of an encoding does not, since Save Again may need them.
 - A save's `RecordingEncoder.addChapters` writes them as chapters through `ChapterTrackWriter` into `chapteredEncodingURL`, which then replaces the encoding.
   The chapters are named "Marker 1", "Marker 2" by `AudioEditorWording.markerName`; a failure is a log line (`RECORDING_CHAPTERS_NOT_WRITTEN`) that leaves the encoding as it was.
-- Only the iPhone's screen has the Add Marker button.
+- Both apps' windows have the Add Marker button (FR60), after Stop.
+  `RecordingWindowModel.addMarker()` calls the service's and says `RecordingWording.markerAdded`, the editor's sentence; `canAddMarker` is true while a take is under way.
+  The Mac's key is `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force through `RecordingWording.addMarkerHint(key:)`.
+  Both apps save through `RecordingWindowModel.librarySaver`, which calls `addChapters` (the iPhone wraps it in `heldSaver`), so the Mac's markers become the same chapters.
 
 ## The editor's way in
 <!-- id: phone-editor-opening; keys: AudioEditorOpening, AudioEditorWindowing, AudioEditorLauncher.Services.phone, AudioEditorTracks, closeReader, PhoneAudioEditorPresentations; src: TextMouth/Views/AudioEditor/AudioEditorOpening.swift, TextMouth/Services/AudioEditing/AudioEditorTracks.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/App/PhoneAudioEditorPresentations.swift -->
@@ -49,6 +54,8 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   `AudioEditorTracks.of` reads a book's tracks for the Mac and the iPhone alike.
 - On the iPhone `PhoneAudioEditorHub` is the launcher's "windows" (`AudioEditorWindowing`): one editor at a time, the track question's sheet, and the Start Over alert, which the root presents (`PhoneAudioEditorPresentations`).
   `present` pauses the playing book and loads the preview; the reader the launcher closed is not opened again.
+- The reader's Book Actions menu reaches the launcher through `PhoneBookActionCommand` (FR61), whose `isOffered(for:)` reuses `LibraryAudioCommand.isAudioEditable`, and `PhoneReaderView.perform(_:in:)` calls `AudioEditorLauncher.edit`.
+  `hub.closeReader` is `PhoneAppModel.closeReader(ofBook:)`: it leaves the reader's screen first (`PhoneRoute.leavingReader`), then closes the book, so the editor closes onto the Library whichever way it was opened.
 - `AudioEditorWindowController` on iOS is a stand-in that holds nothing: edits are in the book's history as they are made, and an iPhone app is never asked to quit.
 
 ## The editor's screen

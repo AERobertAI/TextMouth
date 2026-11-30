@@ -98,9 +98,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pages-braille-files; keys: braille page number, form feed, print page, preliminary page, p1; src: TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BraillePageAnalyzer.swift -->
 
 - In BRF and PEF braille files, every braille page is a page, the pages an embosser or a braille display counts.
-- A page is named by its braille page number read as print, as ⠼⠁⠃ reads 12 and ⠏⠼⠁, a preliminary page, reads p1.
-- A page with no braille page number, or none that TextMouth can read, is named by its place among the book's pages, the first being 1.
-- A print page number, such as a transcription of a print book carries, is no page here, and is left out of the text.
+- A page is named by its braille page number read as print, as ⠼⠁⠃ reads 12 and ⠏⠼⠁, a preliminary page, reads p1, and a Roman numeral reads as itself, iii.
+  Go to Page and the page labels use it, whichever number the book also shows.
+- The braille page number stands where the book's layout puts it: at the end of the top line in a book that shows no print pages, as BARD books do (EBAE Rule III §16), and at the end of the last line in a book that shows them (Braille Formats 2016, section 1.15.1).
+- A page whose number the book left off, as the even pages of a two-sided book, is named by the number its place gives it, but only where the numbers around it leave no doubt.
+  Otherwise it is named by its place among the book's pages, the first being 1, as is a page with no braille page number that TextMouth can read.
+- A book of several volumes may number its pages on from one volume to the next, as BARD books do, or begin again in each volume; a page is named as its book numbers it.
+- A print page number, such as a transcription of a print book carries, is kept with the page but names none, and is left out of the text.
 - A page that begins in the middle of a paragraph begins at its first word there.
 - A page with neither words nor a number, such as the blank back of a two-sided page or the empty page a form feed leaves at a file's start or end, is not a page.
 - A BRF without form feeds, which TextMouth cuts every 25 lines only to read its layout, has pages only when braille page numbers end most of those 25-line pieces.
