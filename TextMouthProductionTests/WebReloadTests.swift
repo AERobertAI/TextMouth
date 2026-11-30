@@ -49,7 +49,10 @@ final class WebReloadTests: CloudMaintenanceTestCase {
 
     /// The sheet's model adding to `model`, speaking into `said`.
     private func makeSheet(for model: LibraryViewModel) -> AddFromURLModel {
-        AddFromURLModel(library: model, folderPath: folderPath, network: network, announce: { [weak self] in self?.said.append($0) })
+        AddFromURLModel(
+            library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50),
+            announce: { [weak self] in self?.said.append($0) }
+        )
     }
 
     /// Adds the page at `path` through the sheet's model and waits for its
@@ -158,17 +161,31 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(debugLogLines(containing: "WEB_ADD_FAILED: \(server.host):").count, 2)
     }
 
-    /// The sheet warns of plain http and of the listener's own network.
-    func testTheSheetWarnsOfPlainHTTPAndLocalAddresses() {
+    /// The sheet warns of plain http and of the listener's own network, and
+    /// says each warning once typing pauses: never while an address is still
+    /// being typed (its first letter alone reads as a name on that network),
+    /// and not again for the next address that calls for it.
+    func testTheSheetWarnsOfPlainHTTPAndLocalAddresses() async {
         let sheet = makeSheet(for: makeLibrary())
         XCTAssertEqual(sheet.notes, [])
         sheet.address = "example.com/essay"
         XCTAssertEqual(sheet.url?.absoluteString, "https://example.com/essay")
         XCTAssertEqual(sheet.notes, [])
+
+        sheet.address = "e"
+        XCTAssertEqual(sheet.notes, [AddFromURLWording.localNote])
+        sheet.addressChanged()
+        sheet.address = "example.com"
+        await sheet.addressChanged().value
+        XCTAssertEqual(said, [], "a warning was said while the address was typed")
+
         sheet.address = "http://nas.local/books/ledger.epub"
         XCTAssertEqual(sheet.notes, [AddFromURLWording.insecureNote, AddFromURLWording.localNote])
-        sheet.announceNotes(sheet.notes)
+        await sheet.addressChanged().value
         XCTAssertEqual(said, [AddFromURLWording.insecureNote + " " + AddFromURLWording.localNote])
+        sheet.address = "http://nas.local/books/other.epub"
+        await sheet.addressChanged().value
+        XCTAssertEqual(said.count, 1, "the same warnings were said again: \(said)")
     }
 
     // MARK: - Reload: Unchanged

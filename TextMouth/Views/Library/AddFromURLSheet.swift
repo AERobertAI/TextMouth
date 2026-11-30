@@ -43,21 +43,34 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     private let announce: @MainActor (String) -> Void
     /// The fetch under way, which Cancel stops.
     private var fetch: Task<Void, Never>?
+    /// How long the address stays as it is before its warnings are said: a
+    /// pause in typing, so that no warning is said over the letters
+    /// VoiceOver echoes while an address is still being typed (its first
+    /// letter alone reads as a name on the listener's own network).
+    private let notePause: Duration
+    /// The warnings the address called for when they were last said.
+    private var notesSaid: [String] = []
+    /// The wait before the warnings are said, which each change of the
+    /// address starts again.
+    private var noteWait: Task<Void, Never>?
 
     /// A sheet adding to `library`, into the folder at `folderPath`, from
     /// the Library window `origin`, saying what happens through `announce`:
-    /// VoiceOver, unless a test listens instead.
+    /// VoiceOver, unless a test listens instead; the address's warnings are
+    /// said once it has stayed as it is for `notePause`.
     init(
         library: LibraryViewModel,
         folderPath: String,
         origin: ImportOrigin? = nil,
         network: FeedNetwork = .app,
+        notePause: Duration = .seconds(1),
         announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
     ) {
         self.library = library
         self.folderPath = folderPath
         self.origin = origin
         self.network = network
+        self.notePause = notePause
         self.announce = announce
     }
 
@@ -78,10 +91,34 @@ final class AddFromURLModel: ObservableObject, Identifiable {
         !isWorking && url != nil
     }
 
-    /// Says the warnings `notes` once, as they appear under the field.
-    func announceNotes(_ notes: [String]) {
-        guard !notes.isEmpty else { return }
-        announce(SentenceWording.joined(notes))
+    /// The address changed: its warnings are said once it has stayed as it
+    /// is for `notePause`, as when typing pauses or an address is pasted,
+    /// and only those not said for the address before it. Returns the wait,
+    /// which tests await.
+    @discardableResult
+    func addressChanged() -> Task<Void, Never> {
+        noteWait?.cancel()
+        let pause = notePause
+        let wait = Task { [weak self] in
+            try? await Task.sleep(for: pause)
+            guard !Task.isCancelled else { return }
+            self?.sayNewNotes()
+        }
+        noteWait = wait
+        return wait
+    }
+
+    /// Says, in one announcement, the warnings the address calls for that
+    /// were not said for the address before it, and then `then`, if given;
+    /// says nothing when there is nothing to say.
+    private func sayNewNotes(then: String? = nil) {
+        let notes = self.notes
+        let new = notes.filter { !notesSaid.contains($0) }
+        notesSaid = notes
+        let sentences = new + (then.map { [$0] } ?? [])
+        if !sentences.isEmpty {
+            announce(SentenceWording.joined(sentences))
+        }
     }
 
     /// Fetches the address and hands its file to the library's import, and
@@ -99,7 +136,10 @@ final class AddFromURLModel: ObservableObject, Identifiable {
             return nil
         }
         isWorking = true
-        announce(AddFromURLWording.working)
+        // A warning not said yet, as when Add follows a paste at once, is
+        // said before the work.
+        noteWait?.cancel()
+        sayNewNotes(then: AddFromURLWording.working)
         let host = FeedHost.of(url)
         let logHost = FeedHost.logName(url)
         let work = Task {
@@ -132,10 +172,12 @@ final class AddFromURLModel: ObservableObject, Identifiable {
         return work
     }
 
-    /// Stops the fetch under way, as the sheet closes on Cancel.
+    /// Stops the fetch under way, and any warning still to be said, as the
+    /// sheet closes on Cancel.
     func cancel() {
         fetch?.cancel()
         fetch = nil
+        noteWait?.cancel()
     }
 
     /// Shows `message` in the sheet and says it once.
@@ -153,12 +195,39 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     nonisolated static let addFailedLogTag = "WEB_ADD_FAILED"
 }
 
+// MARK: - What Both Sheets Do
+
+/// What the Mac's and the iPhone's Add from URL sheets both do around their
+/// controls (FR67): a failure is cleared once the address changes, the
+/// address's warnings are said once typing pauses
+/// (`AddFromURLModel.addressChanged()`), and the owner is told once the file
+/// is handed to the import.
+struct AddFromURLSheetBehaviour: ViewModifier {
+    /// The sheet's work.
+    @ObservedObject var model: AddFromURLModel
+    /// Called once the file is handed to the import; the owner closes the sheet.
+    let onAdded: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .clearingFailure($model.failureMessage, whenChanged: model.address)
+            .onChange(of: model.address) { _, _ in
+                model.addressChanged()
+            }
+            .onChange(of: model.isAdded) { _, added in
+                if added {
+                    onAdded()
+                }
+            }
+    }
+}
+
 // MARK: - The Mac's Sheet
 
 /// The Add from URL sheet (FR67): a heading; the address field, which
 /// VoiceOver's focus and the keyboard start in; its help line; the warnings
 /// the address calls for, each a line VoiceOver reads after the field and
-/// hears once as it appears; a failure, beside the address that caused it;
+/// hears once typing pauses; a failure, beside the address that caused it;
 /// and Add, which Return presses, and Cancel, which Escape presses.
 struct AddFromURLSheet: View {
     /// The sheet's work.
@@ -221,15 +290,7 @@ struct AddFromURLSheet: View {
         .padding()
         .frame(width: 480)
         .navigationTitle(AddFromURLWording.sheetTitle)
-        .clearingFailure($model.failureMessage, whenChanged: model.address)
-        .onChange(of: model.notes) { _, notes in
-            model.announceNotes(notes)
-        }
-        .onChange(of: model.isAdded) { _, added in
-            if added {
-                onAdded()
-            }
-        }
+        .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onAdded))
         .onAppear {
             // After the sheet's own animation, as the Add Feed sheet does.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

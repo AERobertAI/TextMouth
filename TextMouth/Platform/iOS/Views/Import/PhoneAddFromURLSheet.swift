@@ -41,7 +41,8 @@ final class PhoneAddFromURLHub: ObservableObject {
 /// field, which takes focus and the keyboard as the sheet opens, its help
 /// line, the warnings the address calls for, and Add. A failure and what
 /// the sheet is doing are read where they appear and said once through the
-/// model's own announcements.
+/// model's own announcements, the warnings once typing pauses; what both
+/// sheets do around their controls is `AddFromURLSheetBehaviour`'s.
 struct PhoneAddFromURLSheet: View {
     /// The sheet's work.
     @ObservedObject var model: AddFromURLModel
@@ -98,15 +99,7 @@ struct PhoneAddFromURLSheet: View {
             }
             // A fetch under way can't be swiped away: Cancel stops it.
             .interactiveDismissDisabled(model.isWorking)
-            .clearingFailure($model.failureMessage, whenChanged: model.address)
-            .onChange(of: model.notes) { _, notes in
-                model.announceNotes(notes)
-            }
-            .onChange(of: model.isAdded) { _, added in
-                if added {
-                    onClose()
-                }
-            }
+            .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onClose))
             .task {
                 // A moment for the sheet to finish sliding in, then VoiceOver goes to the address, which takes the keyboard.
                 try? await Task.sleep(for: .milliseconds(600))
