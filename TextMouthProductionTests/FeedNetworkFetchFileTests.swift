@@ -30,6 +30,18 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    /// A fetch into a file has a download's time, which only a server's
+    /// silence ends, not a feed's two minutes in all: a file may be as large
+    /// as an audiobook. A fetch held in memory keeps a feed's.
+    func testAFileIsFetchedWithADownloadsTimeAndAFeedWithAFeeds() {
+        let file = network.session(for: .file(folder.appendingPathComponent("f"), limit: 1, admit: { _ in .admit(limit: 1) }))
+        XCTAssertEqual(file.configuration.timeoutIntervalForResource, FeedNetwork.downloadResourceTimeout)
+        XCTAssertEqual(file.configuration.timeoutIntervalForRequest, FeedNetwork.requestTimeout)
+        let memory = network.session(for: .memory(limit: 1))
+        XCTAssertEqual(memory.configuration.timeoutIntervalForResource, FeedNetwork.feedResourceTimeout)
+        XCTAssertEqual(memory.configuration.timeoutIntervalForRequest, FeedNetwork.requestTimeout)
+    }
+
     /// Fetches `path` of the stub server into a file of the test's folder.
     private func fetchFile(
         _ path: String,

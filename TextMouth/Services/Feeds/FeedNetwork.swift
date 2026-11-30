@@ -20,9 +20,10 @@ import os
 /// (`stubbed(protocolClasses:reachability:)`) answers, so no test reaches
 /// the network.
 struct FeedNetwork: Sendable {
-    /// Fetches feeds and web pages.
+    /// Fetches feeds and web pages into memory.
     let feedSession: URLSession
-    /// Downloads episodes and articles' pages.
+    /// Downloads episodes and articles' pages, and fetches Add from URL's
+    /// and Reload's files (FR67, `session(for:)`).
     let downloadSession: URLSession
     /// Whether this Mac can reach the network now.
     let reachability: NetworkReachability
@@ -676,7 +677,9 @@ extension FeedNetwork {
     /// to that limit, and never past `limit` bytes. Whatever the fetch
     /// leaves at `destination` when it throws is the caller's to remove. The
     /// work is the listener's own, never discretionary. Cancelling the task
-    /// that awaits this stops the fetch.
+    /// that awaits this stops the fetch. It runs on the download session
+    /// (`session(for:)`), so only a server that sends nothing for
+    /// `requestTimeout` seconds times it out.
     /// - Throws: `FeedFetchError`, or what `admit` gave.
     func fetchFile(
         _ url: URL,
@@ -705,6 +708,20 @@ extension FeedNetwork {
             suggestedFilename: answer.response.suggestedFilename,
             contentDisposition: answer.response.value(forHTTPHeaderField: "Content-Disposition")
         ))
+    }
+
+    /// The session a fetch into `sink` runs on. A body held in memory, a
+    /// feed's, is held to the feed session's two minutes in all, as a feed's
+    /// fetch always has been. A body written to a file, Add from URL's and
+    /// Reload's (FR67), may be as large as an audiobook
+    /// (`WebFetcher.maximumFileBytes`), so it has as long as an episode's
+    /// download, and only a server that sends nothing for `requestTimeout`
+    /// seconds ends it, as the design has it.
+    func session(for sink: FeedBodySink) -> URLSession {
+        switch sink {
+        case .memory: feedSession
+        case .file: downloadSession
+        }
     }
 
     /// A successful answer to one GET, or the word that nothing changed.
@@ -765,7 +782,7 @@ extension FeedNetwork {
             request.setValue(value, forHTTPHeaderField: name)
         }
 
-        let task = feedSession.dataTask(with: request)
+        let task = session(for: sink).dataTask(with: request)
         let outcome: FeedDataTaskOutcome
         do {
             outcome = try await withTaskCancellationHandler {
