@@ -18,6 +18,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Its ComicInfo.xml, when it has one, gives the title (or the series and number), the writer, which pages to leave out as deleted, the titles of cover pages, and bookmarks.
   A .cbr, which is a RAR archive, is read the same way, and asks for its password when it has one, as a RAR archive of books does (see RAR archives, below).
   A .cb7, which is a 7z archive, is read the same way, and asks for its password when it has one (see 7z archives, below).
+  A .cbt, which is a tar archive, is read the same way (see Tar archives and compressed files, below).
 - Text recognition reads the words on a page from top to bottom and left to right.
   It knows nothing of a comic's panels or speech balloons, so the words of a page of panels may come in another order than the story's.
 - Every picture, TIFF page, and archive picture is a page of the book.
@@ -72,6 +73,31 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
 - An archive too large is refused with "The 7z archive is too large for TextMouth to open."
   A dictionary or model that needs more than 1 GB of memory on the Mac, or 256 MB on the iPhone, is too large, all the steps of one folder counted together.
   The password's key-stretching is capped, too: an archive that asks for more than 2 to the 24th hashing rounds for one key is too large, and 7-Zip itself writes 2 to the 19th.
+
+## Tar archives and compressed files
+<!-- id: tar-archives; keys: .tar, .tgz, .tar.gz, .tbz2, .txz, .cbt, gzip, bzip2; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Parsers/Tar/TarError.swift, TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
+
+TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), or xz (.tar.xz, .txz), and .cbt comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
+- A tar archive is imported as a ZIP, RAR, or 7z archive of the same files is: each book in it is added, an audiobook's tracks become one audiobook, and the Library window's alert says what was found.
+  A .cbt is read as a .cbz is, a chapter for each page.
+- A tar archive has no password, so none is asked for.
+  One that unpacks to more than 4 GB asks first in the Large Archive dialog, and its limits are a RAR archive's (see [RAR archives](#rar-archives)).
+- A file compressed alone (.gz, .bz2, .xz) imports as the book inside it, named by the file's own name: "book.epub.gz" is the book "book.epub", whatever name the compressed stream stores.
+  A compressed file or a tar archive inside a ZIP of books is unpacked as a ZIP inside it is.
+- Links are listed but never followed, and devices, named pipes, sparse files, and members of a kind TextMouth does not know are left out.
+  When an archive holds two members of one name, the last is the one read.
+- A name that climbs out of the archive's folder is refused as it is in a ZIP.
+- A compressed archive is checked as it is unpacked: gzip's and bzip2's checks, and all four of xz's (none, CRC32, CRC64, and SHA-256).
+  A file that fails its check is not shown.
+- An xz file that needs a dictionary of more than 1 GB on the Mac or 256 MB on the iPhone is too large.
+  So is a compressed archive that unpacks to more than 9 GB.
+- Refusals have sentences of their own:
+  - "The tar archive is damaged or incomplete.";
+  - "The compressed file is damaged or incomplete.", for a gzip, bzip2, or xz file;
+  - "The file is compressed with SPARC, which TextMouth can't read.", naming the filter of an xz file that uses one TextMouth does not read (PowerPC, IA-64, ARM-Thumb, and RISC-V are the others);
+  - "The file is too large for TextMouth to open."
+- Zstandard files (.zst, .tzst, and .tar.zst) are refused with "TextMouth can't read Zstandard files yet."
+  The decoder is in the app, but nothing calls it yet.
 
 ## HTML, Markdown, and plain text files
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->

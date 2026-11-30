@@ -41,6 +41,7 @@ A book whose own file has a password opens through the person's password, from m
   The data-protection keychain needs a signed build with an access group and is not used.
   Hosted tests always get an in-memory store (`CredentialStores`), and no test calls the Keychain.
 - A RAR or 7z archive is `ProtectionScheme.ownArchive`, found by `ProtectionDetector` from its headers (see [Imports: 7z archives](imports-7z.md)).
+  Its stored value is still "rar", the one the files already on disk (`ProtectionLooks.json`) hold, though the scheme now stands for every archive of TextMouth's own reader; a tar archive keeps no password, so none has this scheme.
   `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
   RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
   Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
@@ -58,7 +59,7 @@ A book whose own file has a password opens through the person's password, from m
 ## Protected and large collections
 <!-- id: protected-large-collections; keys: FR65, FR66, CollectionArchive, CollectionQuestions, LargeCollectionHandling, ArchiveOutput, large RAR, Large Archive; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift, TextMouth/Models/CollectionWording.swift, TextMouth/Parsers/ArchiveOutput.swift, TextMouth/Parsers/ZipDecryptor.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
-A ZIP or RAR archive of books or tracks (a collection) is made ready by `CollectionArchive`, and then `FileImportService.importCollection` detects and imports it as it does a plain ZIP: a DAISY book, a BARD package, a batch of books, or tracks for one audiobook.
+A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready by `CollectionArchive`, and then `FileImportService.importCollection` detects and imports it as it does a plain ZIP: a DAISY book, a BARD package, a batch of books, or tracks for one audiobook.
 `CollectionArchive.Form` is what the import reads: `.zip(URL)` (the file, a RAR stand-in, or a protected ZIP's plain copy) or `.largeArchive`.
 - The import asks through `CollectionQuestions` on its own thread and waits; the library answers with panels (`LibraryCollectionQuestions`), and a test answers itself.
   With no questions object a protected archive is refused in words and a large RAR imports as its contents suggest.
@@ -67,7 +68,7 @@ A ZIP or RAR archive of books or tracks (a collection) is made ready by `Collect
   The plain copy is written to an extraction directory by `ZipDecryptor.writePlainArchive`, an entry at a time, through an `ArchiveOutput` (the same writers fill memory or a file).
   It holds at most `ZipDecryptor.largestFileArchive`, 4 GB (no ZIP64) and 10,000 entries; a larger protected ZIP is not opened, and extracting it straight to disk is the follow-up (FR66 comments).
 - A protected RAR or 7z goes the same way, through the stand-in's writer in place of the plain copy.
-- A RAR or 7z archive that does not fit a stand-in (`ArchiveStandIn.fits`: past 4 GB or 65,535 members) is never copied.
+- A RAR, 7z, or tar archive that does not fit a stand-in (`ArchiveStandIn.fits`: past 4 GB or 65,535 members) is never copied.
   The person is asked "Large Archive" (`LargeCollectionHandling`: `separateBooks` or `oneAudiobook`, the one the contents suggest being the default button), and `extract(ownArchive:into:budget:)` of `ArchiveExtraction` unpacks it once into the directory the books or tracks are read from.
   The import limits (`ArchiveBudget`) still apply, and a member that fails its checksum refuses the archive.
 - Cancel at any question, or while a typed password is tried, ends the import without a word (`CollectionImportDeclined`).

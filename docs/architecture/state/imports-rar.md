@@ -63,7 +63,8 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 ## In the app: the stand-in
 <!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
 
-A 7z archive takes this path too (see [Imports: 7z archives](imports-7z.md)): the stand-in, the password question, and the large-archive path are written for both.
+A 7z archive (see [Imports: 7z archives](imports-7z.md)) and a tar archive or compressed file (see [Imports: tar archives and compressed files](imports-tar.md)) take this path too: the stand-in, the password question, and the large-archive path are written once against `OwnArchive`.
+A tar archive keeps no password, so it is never asked one.
 No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP of the RAR archive's files and folders, stored and not compressed, and every ZIP reader (a comic's, a batch import's) reads that.
 - `UnlockedSources.openArchive` gives a ZIP reader the stand-in of any file that starts with a RAR signature, whatever its name; `.cbr` is `BookFormat.comic`, and a `.rar` is imported as a ZIP of the same files is (`ArchiveStandIn.Batch`).
 - Each file is checked against the archive's CRC32 or BLAKE2sp as it is written.
