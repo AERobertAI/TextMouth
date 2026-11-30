@@ -11,6 +11,8 @@ enum ScheduleLoop {
     /// Starts the loop.
     /// - Parameters:
     ///   - interval: The seconds between two pieces of work.
+    ///   - firstWait: The seconds before the first piece of work, when
+    ///     sooner than a whole interval; nil waits a whole interval first.
     ///   - sleep: Waits; cancelling the task ends the wait by throwing.
     ///   - isLowPowerMode: Whether Low Power Mode is on now.
     ///   - putOffNote: The debug log's trace line for a turn put off by
@@ -20,18 +22,21 @@ enum ScheduleLoop {
     @MainActor
     static func start(
         every interval: TimeInterval,
+        firstAfter firstWait: TimeInterval? = nil,
         sleep: @escaping @Sendable (Duration) async throws -> Void,
         isLowPowerMode: @escaping @Sendable () -> Bool,
         putOffNote: String,
         work: @escaping @MainActor () async -> Bool
     ) -> Task<Void, Never> {
         Task { @MainActor in
+            var wait = firstWait ?? interval
             while !Task.isCancelled {
                 do {
-                    try await sleep(.seconds(interval))
+                    try await sleep(.seconds(wait))
                 } catch {
                     return
                 }
+                wait = interval
                 guard !Task.isCancelled else { return }
                 if isLowPowerMode() {
                     DiagnosticLog.trace(.feeds, putOffNote)
@@ -50,10 +55,12 @@ enum ScheduleLoop {
 /// device schedules that this one has yet to fetch (`Book.awaitsFirstWebLoad`).
 ///
 /// It rides on the feed engine's own environment and loop
-/// (`FeedEnvironment`, `ScheduleLoop`), so the rules are the feeds': it runs
-/// only while TextMouth runs, never in a process hosting tests unless a test
-/// asks, never in Low Power Mode, never on a network with data limits (the
-/// fetch is discretionary), and one book at a time. It never touches a book
+/// (`FeedEnvironment`, `ScheduleLoop`), so the rules are the feeds': it looks
+/// a minute after launch, as the feeds refresh at launch, and every quarter
+/// hour after; it runs only while TextMouth runs, never in a process hosting
+/// tests unless a test asks, never in Low Power Mode, never on a network
+/// with data limits (the fetch is discretionary), and one book at a time.
+/// It never touches a book
 /// that is open, being edited, exported, or transcribed
 /// (`LibraryViewModel.isBookBusyForSync(_:)`): that book waits for a later
 /// turn. A failure keeps the copy, records why, and says nothing aloud;
@@ -65,6 +72,13 @@ final class WebReloadScheduler {
     /// How often the loop looks for books that are due: often enough for a
     /// book reloaded every hour to be asked within the quarter hour.
     static let lookInterval: TimeInterval = 15 * 60
+
+    /// How long after it starts the loop first looks: a minute, once the
+    /// launch's own work is under way, as the feeds refresh at launch, so a
+    /// session shorter than a quarter of an hour (often so on the iPhone)
+    /// still reloads the books that fell due while TextMouth was closed,
+    /// and a book another device added is fetched soon after it arrives.
+    static let firstLookDelay: TimeInterval = 60
 
     /// What the scheduler takes of the feed engine's environment
     /// (`FeedEnvironment`): its clock, its wait, its Low Power Mode check,
@@ -132,6 +146,7 @@ final class WebReloadScheduler {
         guard loop == nil, environment.worksOnItsOwn else { return }
         loop = ScheduleLoop.start(
             every: Self.lookInterval,
+            firstAfter: Self.firstLookDelay,
             sleep: environment.sleep,
             isLowPowerMode: environment.isLowPowerMode,
             putOffNote: "scheduled reloads put off while Low Power Mode is on" // l10n: no (debug log text)

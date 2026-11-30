@@ -167,6 +167,34 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertFalse(said.contains { $0.contains("updated") }, "a scheduled reload spoke")
     }
 
+    /// The scheduler first looks a minute after it starts, so a session
+    /// shorter than a quarter of an hour still reloads what fell due while
+    /// TextMouth was closed, then every quarter hour; the feeds' own
+    /// schedule, on the same loop, still waits a whole interval first.
+    func testTheSchedulerLooksSoonAfterLaunchThenEveryQuarterHour() async {
+        let waits = LockedValue<[Duration]>([])
+        let model = makeLibrary()
+        let scheduler = WebReloadScheduler(WebReloadScheduler.Environment(
+            now: { Date() },
+            sleep: { duration in
+                var recorded = waits.value
+                recorded.append(duration)
+                waits.value = recorded
+                // The third wait ends the loop, as a quit would.
+                if recorded.count == 3 { throw CancellationError() }
+            },
+            isLowPowerMode: { false },
+            network: network,
+            worksOnItsOwn: true
+        ))
+        scheduler.start(library: model)
+        defer { scheduler.stop() }
+
+        await waitFor("the loop's third wait") { waits.value.count == 3 }
+
+        XCTAssertEqual(waits.value, [.seconds(60), .seconds(15 * 60), .seconds(15 * 60)])
+    }
+
     /// A due book open in a reader waits for a later turn: nothing is asked.
     func testADueBookThatIsOpenIsPassedOver() async throws {
         server.serve("/open", page(WebTestPages.article()), page(changedArticle))
