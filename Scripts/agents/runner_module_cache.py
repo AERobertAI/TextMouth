@@ -47,9 +47,9 @@ STAMP_NAME = "toolchain-stamp.json"
 # The folders of a derived-data folder that hold modules built against the toolchain, each relative to it:
 #   ModuleCache.noindex                                  Clang's implicit module cache (the failing one of train 1116-1349)
 #   SDKStatCaches.noindex                                the SDK's stat caches, which record file times too
-#   Build/Intermediates.noindex/ExplicitPrecompiledModules   the modules Xcode 26 builds explicitly for each target
+#   Build/Intermediates.noindex/ExplicitPrecompiledModules   the modules Xcode 26 and 27 build explicitly for each target
 #   Build/Intermediates.noindex/PrecompiledHeaders       precompiled headers, which embed the modules they were built with
-#   Build/Intermediates.noindex/SwiftExplicitPrecompiledModules   the .pcm files Xcode 26's Swift driver builds explicitly
+#   Build/Intermediates.noindex/SwiftExplicitPrecompiledModules   the .pcm files Xcode 26's and 27's Swift driver builds explicitly
 #                                                        for each module a target imports: the SDK's and toolchain's (a new
 #                                                        toolchain makes them stale) and the repository's own (TextMouthBraille's
 #                                                        module.modulemap changing in size left train 1116-2122's iPhone build
@@ -94,7 +94,7 @@ def run_text(command, run=subprocess.run):
 
 
 def xcodebuild_version(run=subprocess.run):
-    """What `xcodebuild -version` prints, as one line ("Xcode 26.0.1 Build version 17A400"), or None."""
+    """What `xcodebuild -version` prints, as one line ("Xcode 27.2 Build version 27B52"), or None."""
     return run_text(["xcodebuild", "-version"], run)
 
 
