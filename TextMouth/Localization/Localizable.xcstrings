@@ -294145,6 +294145,162 @@
         }
       }
     },
+    "feedNetwork.redirectedToLocalNetwork" : {
+      "comment" : "The reason a connection to a server failed: the server on the internet redirected TextMouth to an address on the listener's own home or office network, such as 192.168.1.1, which TextMouth refuses to follow. Follows \"<server> couldn't be reached:\". Lower case, without a full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أعاد الخادم التوجيه إلى عنوان على شبكتك الخاصة، ولا يتبع TextMouth هذا التوجيه"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সার্ভার আপনার নিজের নেটওয়ার্কের একটি ঠিকানায় পুনর্নির্দেশ করেছে, যা TextMouth অনুসরণ করে না"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "der Server hat an eine Adresse in deinem eigenen Netzwerk weitergeleitet, der TextMouth nicht folgt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it redirected to an address on your own network, which TextMouth doesn't follow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "el servidor redirigió a una dirección de tu propia red, que TextMouth no sigue"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سرور به نشانی‌ای در شبکه‌ی خود شما هدایت کرد که TextMouth آن را دنبال نمی‌کند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "le serveur a redirigé vers une adresse de votre propre réseau, que TextMouth ne suit pas"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השרת הפנה לכתובת ברשת שלך, ו־TextMouth אינו עובר אליה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सर्वर ने आपके अपने नेटवर्क के एक पते पर पुनर्निर्देशित किया, जिसका TextMouth पालन नहीं करता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "server mengalihkan ke alamat di jaringan Anda sendiri, yang tidak diikuti TextMouth"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "il server ha reindirizzato a un indirizzo della tua rete, che TextMouth non segue"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "サーバがお使いのネットワーク上のアドレスにリダイレクトしましたが、TextMouthはこれに従いません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서버가 사용자 네트워크의 주소로 리디렉션했으며 TextMouth는 이를 따르지 않음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de server stuurde door naar een adres in je eigen netwerk, dat TextMouth niet volgt"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "serwer przekierował na adres w Twojej własnej sieci, a TextMouth nie podąża za takimi przekierowaniami"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "o servidor redirecionou para um endereço da sua própria rede, que o TextMouth não segue"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "сервер перенаправил на адрес в вашей собственной сети, а TextMouth по таким адресам не переходит"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "servern omdirigerade till en adress i ditt eget nätverk, som TextMouth inte följer"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เซิร์ฟเวอร์เปลี่ยนเส้นทางไปยังที่อยู่บนเครือข่ายของคุณเอง ซึ่ง TextMouth ไม่ติดตาม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sunucu kendi ağınızdaki bir adrese yönlendirdi; TextMouth bu yönlendirmeyi izlemez"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "сервер переспрямував на адресу у вашій власній мережі, а TextMouth за такими адресами не переходить"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سرور نے آپ کے اپنے نیٹ ورک کے ایک پتے پر بھیج دیا، جس کی TextMouth پیروی نہیں کرتا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "máy chủ chuyển hướng đến một địa chỉ trong mạng của chính bạn, mà TextMouth không đi theo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "服务器重定向到了你自己网络上的地址，TextMouth 不会跟随"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "伺服器重新導向到你自己網路上的位址，TextMouth 不會跟隨"
+          }
+        }
+      }
+    },
     "feedNetwork.serverSentNo" : {
       "comment" : "The reason a connection to a feed's server failed: it sent nothing back. Follows \"<server> couldn't be reached:\". Lower case, without a full stop.",
       "extractionState" : "manual",

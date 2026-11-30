@@ -117,6 +117,65 @@ final class FeedNetworkFetchFileTests: XCTestCase {
         XCTAssertNil(lent.permanentURL)
     }
 
+    /// A redirect from a server beyond the listener's own network to an
+    /// address on it is never followed, by a fetch to a file or a feed's:
+    /// the fetch ends, saying why, and nothing on that network is asked. An
+    /// address on that network may still redirect within it.
+    func testARedirectIntoTheLocalNetworkIsNeverFollowed() async throws {
+        let lan = FeedStubServer(host: "\(UUID().uuidString.lowercased()).local")
+        defer { lan.stop() }
+        lan.serve("/admin", StubResponse(headers: ["Content-Type": "text/html"], body: Data("<html>Router</html>".utf8)))
+        lan.serve("/start", .redirect(302, to: lan.url("/admin")))
+        server.serve("/away", .redirect(302, to: lan.url("/admin")))
+        let refused = FeedFetchError.connectionFailed(host: server.host, reason: FeedFetchError.redirectedToLocalNetworkReason)
+
+        let byFile = await failure(fetching: "/away")
+        XCTAssertEqual(byFile, refused)
+        do {
+            _ = try await network.fetch(server.url("/away"), discretionary: false)
+            XCTFail("a feed's fetch followed a redirect into the local network")
+        } catch {
+            XCTAssertEqual(error as? FeedFetchError, refused)
+        }
+        XCTAssertEqual(lan.requests(to: "/admin").count, 0, "an address on the local network was asked")
+        XCTAssertEqual(
+            refused.message(for: .address(name: server.host), isPhone: false),
+            "\(server.host) couldn't be reached: it redirected to an address on your own network, which TextMouth doesn't follow"
+        )
+
+        // Within the local network, a redirect is followed.
+        let result = try await network.fetchFile(
+            lan.url("/start"), to: folder.appendingPathComponent("inside"), limit: 1_000, admit: { _ in .admit(limit: 1_000) }
+        )
+        guard case .file(let inside) = result else { return XCTFail("no file came") }
+        XCTAssertEqual(inside.finalURL, lan.url("/admin"))
+    }
+
+    /// Which addresses are on the listener's own network, in every form the
+    /// system reads an address in: names, IPv4 in its short and numeric
+    /// forms, and IPv6, an IPv4 address carried in one included. Each row is
+    /// checked.
+    func testWhichAddressesAreOnTheListenersOwnNetwork() throws {
+        let local = [
+            "http://localhost/", "http://LOCALHOST:8080/", "http://app.localhost/", "http://printer.local/", "http://printer.local./",
+            "http://nas/", "http://10.0.0.5/", "http://172.16.0.1/", "http://172.31.255.255/", "http://192.168.1.20/",
+            "http://127.0.0.1/", "http://127.1/", "http://0x7f.1/", "http://2130706433/", "http://0.0.0.0/",
+            "http://169.254.169.254/", "http://100.64.1.1/", "http://[::1]/", "http://[::]/", "http://[fe80::1]/",
+            "http://[fe80::1%25en0]/", "http://[fd12:3456::1]/", "http://[fec0::1]/", "http://[::ffff:192.168.0.1]/",
+            "http://[::ffff:7f00:1]/",
+        ]
+        let beyond = [
+            "https://example.com/", "https://172.32.0.1/", "https://8.8.8.8/", "https://192.169.0.1/", "https://100.128.0.1/",
+            "https://[2001:db8::1]/", "https://[::ffff:8.8.8.8]/", "https://news.example/", "https://10.example/", "https://1.2.3/",
+        ]
+        for (expected, addresses) in [(true, local), (false, beyond)] {
+            for address in addresses {
+                let url = try XCTUnwrap(URL(string: address), address)
+                XCTAssertEqual(WebAddressKind.isLocal(url), expected, address)
+            }
+        }
+    }
+
     /// What `admit` returns refuses a successful answer before its body, and
     /// is thrown as it is; an error status never reaches `admit`.
     func testAdmitRefusesAnAnswerByItsHeadersBeforeItsBody() async throws {

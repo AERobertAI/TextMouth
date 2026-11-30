@@ -396,6 +396,15 @@ enum FeedFetchError: Error, Equatable, Sendable {
         }
     }
 
+    /// Why a fetch ended when a server beyond the listener's own network
+    /// redirected it to an address on that network, which TextMouth never
+    /// follows (FR67): the reason of a `connectionFailed`, after
+    /// "<server> couldn't be reached:".
+    static var redirectedToLocalNetworkReason: String {
+        // Translators: The reason a connection to a server failed: the server on the internet redirected TextMouth to an address on the listener's own home or office network, such as 192.168.1.1, which TextMouth refuses to follow. Follows "<server> couldn't be reached:". Lower case, without a full stop.
+        InterfaceText.line("feedNetwork.redirectedToLocalNetwork", "it redirected to an address on your own network, which TextMouth doesn't follow")
+    }
+
     /// The error a final HTTP status means, or nil for a success.
     /// `retryAfter` is when a 429's Retry-After says to ask again, if it
     /// said (`FeedHostWaits.date(ofRetryAfter:now:)`).
@@ -937,7 +946,13 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
         }
     }
 
-    /// Follows a redirect only to an http or https address, noting its status.
+    /// Follows a redirect only to an http or https address, noting its
+    /// status. A redirect from an address beyond the listener's own network
+    /// to one on it (`WebAddressKind.isLocal`) is never followed, since a
+    /// server on the internet has no business sending TextMouth to the
+    /// devices of a home or office: the fetch ends, saying why
+    /// (`FeedFetchError.redirectedToLocalNetworkReason`). An address on that
+    /// network may redirect anywhere.
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -947,6 +962,15 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
     ) {
         guard let url = request.url, FeedTransport.isWebAddress(url) else {
             completionHandler(nil)
+            return
+        }
+        if let start = task.originalRequest?.url, !WebAddressKind.isLocal(start), WebAddressKind.isLocal(url) {
+            let refusal = FeedFetchError.connectionFailed(
+                host: FeedHost.of(response.url ?? start), reason: FeedFetchError.redirectedToLocalNetworkReason
+            )
+            state.withLock { $0.refusal = refusal }
+            completionHandler(nil)
+            task.cancel()
             return
         }
         state.withLock { $0.redirects.append(response.statusCode) }
