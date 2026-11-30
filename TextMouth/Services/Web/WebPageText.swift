@@ -28,12 +28,22 @@ enum WebPageText {
         let text = try HTMLToMarkdownConverter.convert(
             HTMLReaderMode.reading(of: html, as: request), stripDuplicateNavigation: true, includesPages: false
         )
+        return Reading(title: title(of: html), wordCount: FeedEpisodeImporter.wordCount(text), digest: WebFetcher.digest(ofText: text))
+    }
+
+    /// The page's own title, its white space run together, or nil when it
+    /// names none or can't be parsed.
+    static func title(of html: String) -> String? {
         let title = (try? MarkupGuard.parse(html).title())?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Reading(
-            title: title?.isEmpty == false ? title : nil,
-            wordCount: FeedEpisodeImporter.wordCount(text),
-            digest: WebFetcher.digest(ofText: text)
-        )
+        return title?.isEmpty == false ? title : nil
+    }
+
+    /// The title of the page in the file at `file`, decoded as an import
+    /// decodes an HTML file: what names a book added from the web, and its
+    /// copy after a reload (FR67). Nil when the file can't be read, or the
+    /// page names no title.
+    static func title(ofPageAt file: URL) -> String? {
+        (try? TextFileDecoder.readText(at: file, format: .html, policy: .guess)).flatMap(title(of:))
     }
 
     /// `download`'s record with the digest a later reload compares: the one

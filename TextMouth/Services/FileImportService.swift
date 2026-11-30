@@ -1254,7 +1254,7 @@ enum FileImportService {
             let metadata = ImportedFileMetadata.read(
                 from: package?.entryURL ?? sourceURL,
                 format: format,
-                fallbackTitle: package?.untitledName,
+                fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
                 readingTextutilNames: false,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
@@ -1352,6 +1352,17 @@ enum FileImportService {
             imported.isFromWeb = web != nil
             return imported
         }
+    }
+
+    /// The title a page fetched from a web address is named by (FR67): the
+    /// page's own, where it names one, in place of the name its file was
+    /// given from the address. A reload's copy is named so too, and the book
+    /// takes it where the listener edited no title, as Replace Existing
+    /// gives a book its new copy's title. Nil for any other file, which
+    /// keeps its own name.
+    private static func webPageTitle(of file: URL, format: BookFormat, web: WebImportOrigin?) -> String? {
+        guard web != nil, format == .html else { return nil }
+        return WebPageText.title(ofPageAt: file)
     }
 
     /// The braille file characters the import of the braille book whose file

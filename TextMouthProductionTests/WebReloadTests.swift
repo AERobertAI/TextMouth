@@ -105,6 +105,22 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(debugLogLines(containing: "WEB_ADDED: \(server.host): fetched html").count, 1)
     }
 
+    /// A page is named by its own title, its white space run together, not
+    /// by the name its file was given from the address; a page that names
+    /// no title is named by its address, as any file is.
+    func testAPageIsNamedByItsOwnTitleOrElseByItsAddress() async throws {
+        let title = "<title>The Morning Ferry - Harbour Gazette</title>"
+        server.serve("/harbour/spaced", page(WebTestPages.article().replacingOccurrences(of: title, with: "<title>\n  The Morning\n   Ferry </title>")))
+        server.serve("/harbour/untitled", page(WebTestPages.article().replacingOccurrences(of: title, with: "")))
+        let model = makeLibrary()
+
+        let spaced = try await addPage("/harbour/spaced", to: model)
+        let untitled = try await addPage("/harbour/untitled", to: model)
+
+        XCTAssertEqual(spaced.title, "The Morning Ferry")
+        XCTAssertEqual(untitled.title, "untitled")
+    }
+
     /// An address a book already came from adds nothing and fetches
     /// nothing, however it is written; the sheet says which book.
     func testAnAddressAlreadyAddedIsRefusedBeforeAnyFetch() async throws {
@@ -251,6 +267,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
         XCTAssertEqual(model.library.books.count, 1)
         let after = try current(book, in: model)
+        XCTAssertEqual(after.title, "The Morning Ferry - Harbour Gazette", "the new copy was named by its file")
         XCTAssertEqual(after.dateAdded, book.dateAdded)
         XCTAssertEqual(after.htmlReading, .article)
         XCTAssertEqual(after.webSource?.etag, "\"v2\"")
