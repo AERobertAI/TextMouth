@@ -192,6 +192,16 @@ final class ZstdImportTests: XCTestCase {
         XCTAssertThrowsError(try unpacked(rawFrame(text), file: ("text.txt", Array(text.prefix(5))))) {
             XCTAssertEqual($0 as? SevenZipError, .damaged(.zstandard))
         }
+        // A stream that ends before the size its coder declares, at a frame's end or inside a block, is cut short:
+        // the file is refused, and nothing waits for bytes that never come. A whole frame's bytes may be given
+        // first, as any coder's are before a file's own CRC32 is read; the error is what discards them.
+        let longer = text + Array(" and more".utf8)
+        for cut in [rawFrame(text), Array(rawFrame(longer).dropLast(12))] {
+            let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([zstandardFolder([("text.txt", longer)], packed: cut)]))
+            XCTAssertThrowsError(try archive.unpack(memberAt: 0) { _ in }) {
+                XCTAssertEqual($0 as? SevenZipError, .truncated)
+            }
+        }
         // A wrong checksum at the frame's end: the end is read before the file's last bytes are given.
         var checksum = rawFrame(text)
         checksum[checksum.count - 1] ^= 0x01
