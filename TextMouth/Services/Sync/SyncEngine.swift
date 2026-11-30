@@ -196,8 +196,11 @@ actor SyncEngine {
         let deviceID = outbox.device.deviceID
         // A device's first record in a store is a joining, restored, or copied library: its old places and
         // undated values are stamped as old as they are, so they lose to what the store holds already.
+        // So is this device's first record of its books' shared values (FU25): what each book held before
+        // they traveled is no fresh choice.
+        let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         let stamped = pairs.map { pair -> SyncEntry in
-            let stamp = joining
+            let stamp = joining || (joinsSharedValues && pair.key.isSharedValue)
                 ? SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: now())
                 : clock.next(at: now())
             return SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
@@ -258,6 +261,10 @@ actor SyncEngine {
         )
         if joining && recorded > 0 {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
+        }
+        // Every book's shared values were looked at: from now on one that changes is a person's choice.
+        if outbox.device.hasRecordedSharedValues != true {
+            try outbox.updateDevice { $0.hasRecordedSharedValues = true }
         }
         try stopAfter?(.record)
         return SyncRecordResult(recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count)

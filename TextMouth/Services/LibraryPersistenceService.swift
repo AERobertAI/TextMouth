@@ -142,6 +142,10 @@ enum LibraryPersistenceService {
     /// record holds, since a merge may choose an earlier place than the
     /// record's. Confined to bookInfoSaveQueue.
     nonisolated(unsafe) private static var mergedBookIDs: Set<UUID> = []
+    /// The books whose next record write decides how their file is read anew
+    /// (`saveBookInfo(for:decidingReadingChoices:)`, FU25): the row holds another
+    /// device's choice, which stands over the record's. Confined to bookInfoSaveQueue.
+    nonisolated(unsafe) private static var decidingBookIDs: Set<UUID> = []
     /// Packages retired by Remove from Library Only: those retired in this
     /// session, and those whose marker a write has already found. Confined
     /// to bookInfoSaveQueue, where every package metadata write checks it.
@@ -611,6 +615,20 @@ enum LibraryPersistenceService {
             // The queue is serial, so the mark is in place before the write
             // that the next call queues.
             bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) }
+        }
+        enqueueBookInfoSave(book: book, contentIndex: nil)
+    }
+
+    /// Saves a single book's record after a sync gave its row another device's choice of how its
+    /// file is read (FU25), for a book whose file has not been read on this device: as
+    /// `saveBookInfo(for:)`, but the write decides the text encoding and the braille file characters
+    /// anew, so the row's choice stands over an older one the record holds, and the book's first
+    /// reading here uses it.
+    static func saveBookInfo(for book: Book, decidingReadingChoices: Bool) {
+        guard !book.tmbDirectoryName.isEmpty else { return }
+        if decidingReadingChoices {
+            // The queue is serial, so the mark is in place before the write that the next call queues.
+            bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) }
         }
         enqueueBookInfoSave(book: book, contentIndex: nil)
     }
@@ -1150,12 +1168,14 @@ enum LibraryPersistenceService {
         guard !isRetired(book) else { return nil }
         // A merge's write keeps the row's place (FR43).
         let merged = mergedBookIDs.remove(book.id) != nil
+        // A write after a sync's choice of how the file is read decides both anew (FU25).
+        let decides = decidingBookIDs.remove(book.id) != nil
         let record = book.bookInfo(
             replacing: replaced,
             contentIndex: contentIndex,
             revisionFloor: bookInfoRevisions[book.id] ?? 0,
-            decidingTextEncoding: decidingTextEncoding,
-            decidingBrailleFileCode: decidingBrailleFileCode,
+            decidingTextEncoding: decidingTextEncoding || decides,
+            decidingBrailleFileCode: decidingBrailleFileCode || decides,
             takingStandingReadingState: !merged
         )
         try record.saveRecord(to: book.tmbDirectory)

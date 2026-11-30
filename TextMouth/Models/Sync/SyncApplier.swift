@@ -50,6 +50,7 @@ private struct SyncApplier {
     var appliedKeys: Set<SyncKey> = []
     var feeds = SyncFeedApplication()
     var contentUpdates: [SyncContentUpdate] = []
+    var sharedValueUpdates: [SyncSharedValueUpdate] = []
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
@@ -84,7 +85,7 @@ private struct SyncApplier {
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
-            feeds: feeds, contentUpdates: contentUpdates
+            feeds: feeds, contentUpdates: contentUpdates, sharedValueUpdates: sharedValueUpdates
         )
     }
 
@@ -138,6 +139,7 @@ private struct SyncApplier {
             let updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
             if updated != book { library.books[position] = updated }
             noteContentUpdate(of: book.id)
+            noteSharedValueUpdates(of: book)
         }
         booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
@@ -160,6 +162,34 @@ private struct SyncApplier {
               let manifest = entry.value["manifest"]?.stringValue, manifest != held[id]?.manifest,
               let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) else { return }
         contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
+    }
+
+    /// Notes the shared values of `book`, a row this device holds, against the winners (FU25). A value
+    /// that is the book's own already is applied. One that differs, and that this device can use, is
+    /// listed for the host (`SyncApplication.sharedValueUpdates`), which reads the book again where it
+    /// must; its key stays unapplied until then. A value this device can't use, a removal mark, and a
+    /// name this TextMouth does not know are left alone, and the book keeps its own.
+    private mutating func noteSharedValueUpdates(of book: Book) {
+        for shared in BookSharedValues.all {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let entry = entries[key], entry.value != .null else { continue }
+            if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
+                appliedKeys.insert(key)
+            } else if shared.isUsableHere(entry.value) {
+                sharedValueUpdates.append(SyncSharedValueUpdate(bookID: book.id, name: shared.name, value: entry.value))
+            }
+        }
+    }
+
+    /// Gives `book`, the row of a book new to this device, the shared values the winners hold
+    /// (FU25): nothing of the book has been read here, so its first reading uses them.
+    private mutating func setSharedValues(on book: inout Book) {
+        for shared in BookSharedValues.all {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
+                  shared.set(entry.value, &book) else { continue }
+            appliedKeys.insert(key)
+        }
     }
 
     /// Changes `book`, a row of this library, to what the winners say.
@@ -280,6 +310,7 @@ private struct SyncApplier {
             appliedKeys = []
             entriesToRecord = [:]
             book = apply(to: book, folderID: nil)
+            setSharedValues(on: &book)
             let keys = appliedKeys.union([.book(id, .content)]), records = entriesToRecord
             appliedKeys = notedKeys
             entriesToRecord = notedRecords

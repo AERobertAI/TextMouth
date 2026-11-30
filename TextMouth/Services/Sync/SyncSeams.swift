@@ -196,6 +196,11 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Brings a book this device holds to a shared value another device chose for it (FU25): a text
+    /// encoding, a braille table, or braille file characters. A book whose file has not been read here
+    /// takes the value for its first reading; one that has is read again with it, its places moving with
+    /// the text, when it is free.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
 }
 
 extension SyncLibraryHost {
@@ -216,5 +221,8 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host that reads no book has nothing to read again: the value counts as followed.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome { .landed }
 }
 

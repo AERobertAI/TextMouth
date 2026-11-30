@@ -146,6 +146,8 @@ struct SyncCenterEnvironment {
     private var recordWantedAfterApply = false
     private var observingNetwork = false
     private var lastPath: NetworkPathReport?
+    /// The shared values the host left alone in this run of the app, by key (`applySharedValues`).
+    private var sharedValuesLeft: [SyncKey: JSONValue] = [:]
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
@@ -755,10 +757,14 @@ struct SyncCenterEnvironment {
             // once they are here, so the baseline keeps saying which version this device holds.
             let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             applied.formUnion(updated)
+            // The choices another device made of how a book is read (FU25): each key lands once its book
+            // follows it, and a book that is busy is asked again at the next sync.
+            let values = await applySharedValues(application.sharedValueUpdates, host: host)
+            applied.formUnion(values.landed)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
             applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
-                || updated.count < application.contentUpdates.count
+                || updated.count < application.contentUpdates.count || values.waiting
             try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
@@ -1105,6 +1111,31 @@ struct SyncCenterEnvironment {
             }
         }
         return landed
+    }
+
+    // MARK: Another device's choice of how a book is read (FU25)
+
+    /// Has the host carry out each of `updates` (`SyncLibraryHost.syncApplySharedValue`), one at a time.
+    /// Returns the keys that landed, and whether any book was busy and waits for the next sync. A value
+    /// the host left alone (an import's guess for a book already read here, a file the value does not
+    /// read) is not offered again in this run of the app, so no sync reads a book again for nothing.
+    private func applySharedValues(
+        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost
+    ) async -> (landed: Set<SyncKey>, waiting: Bool) {
+        var landed = Set<SyncKey>()
+        var waiting = false
+        for update in updates where sharedValuesLeft[update.key] != update.value {
+            guard status.isOn, host.maySyncNow else {
+                waiting = true
+                break
+            }
+            switch await host.syncApplySharedValue(update) {
+            case .landed: landed.insert(update.key)
+            case .waits: waiting = true
+            case .left: sharedValuesLeft[update.key] = update.value
+            }
+        }
+        return (landed, waiting)
     }
 
     /// Whether a sync's downloads may start now (FU27, `NetworkPathReport.allowsDownloads`). What Sync Now

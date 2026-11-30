@@ -132,11 +132,16 @@ enum SyncKey: Hashable, Codable, Sendable {
     case folder(UUID, SyncFolderField), readingList(book: UUID), readingListOption(SyncListOption)
     /// A feed's field (FR56). A TextMouth before it knows no `feed/` key and leaves its entries out.
     case feed(UUID, SyncFeedField)
+    /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
+    /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
+    /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
+    case bookValue(UUID, name: String)
 
     /// The key as one line of text, which is how a file holds it and how
     /// keys are sorted: `book/<id>/<field>`, `bookmark/<book id>/<id>`,
     /// `folder/<id>/<field>`, `readingList/<book id>`,
-    /// `readingListOption/<option>`, and `feed/<id>/<field>`, with lower-case IDs.
+    /// `readingListOption/<option>`, `feed/<id>/<field>`, and `bookValue/<book id>/<name>`, with
+    /// lower-case IDs.
     var text: String {
         switch self {
         case .book(let id, let field): return "book/\(Self.text(of: id))/\(field.rawValue)"
@@ -145,6 +150,7 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingList(let book): return "readingList/\(Self.text(of: book))"
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
+        case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         }
     }
 
@@ -171,6 +177,9 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feed", 3):
             guard let id = UUID(uuidString: parts[1]), let field = SyncFeedField(rawValue: parts[2]) else { return nil }
             self = .feed(id, field)
+        case ("bookValue", 3):
+            guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
+            self = .bookValue(id, name: parts[2])
         default:
             return nil
         }
@@ -306,6 +315,10 @@ struct SyncApplication: Sendable {
     /// The books this device holds whose winning content names another version than the one it holds
     /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
     var contentUpdates: [SyncContentUpdate] = []
+    /// The shared values another device chose for books this device holds, each differing from the
+    /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
+    /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
+    var sharedValueUpdates: [SyncSharedValueUpdate] = []
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

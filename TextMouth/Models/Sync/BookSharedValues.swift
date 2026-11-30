@@ -1,0 +1,181 @@
+import Foundation
+
+// BookSharedValues.swift: the per-book choices that travel as shared values (FU25): one register
+// each, `bookValue/<book id>/<name>`, for a choice of how a book is read that no typed register
+// carries. A later per-book choice travels by one entry in `BookSharedValues.all` and one line in
+// `BookDataTravel.rowKeys`; the projection, the merge, and the host need no code of its own.
+// research/SYNC-BOOK-DATA-2026-11-30.md is the design.
+
+/// One per-book choice that travels as a shared value.
+struct BookSharedValue: Sendable {
+    /// The value's name in its key, letters and digits only: permanent, as a stored name is.
+    let name: String
+    /// The row's keys the value holds, which `BookDataTravel.rowKeys` classifies as this value's.
+    let rowKeys: [String]
+    /// The value `book` holds, or nil for a book that holds none: such a book projects no key, so a
+    /// library of thousands of books stamps an entry only for the few that made a choice.
+    let value: @Sendable (Book) -> JSONValue?
+    /// Writes `value` to `book`, a row whose file has not been read on this device yet (a book new
+    /// here, or one still in the cloud), so its first reading uses it. False, changing nothing, for
+    /// a value this TextMouth cannot read.
+    let set: @Sendable (JSONValue, inout Book) -> Bool
+    /// `value` without what differs between two devices that made the same choice (a guess each
+    /// device makes for itself, the version of a table), so two such values are one.
+    let comparable: @Sendable (JSONValue) -> JSONValue
+    /// The re-read that brings a book whose file this device has read to `value`
+    /// (`LibraryViewModel.readTextAgain`), or nil for a value that is no person's choice (an
+    /// import's guess), which a device that has read the book keeps its own reading of.
+    let reread: @Sendable (JSONValue) -> TextRereadChoice?
+    /// Whether this device can read a book with `value`: it knows the encoding, the braille file
+    /// characters, or the braille table. A value it can't use is left unapplied, and the book keeps
+    /// its own, as a book keeps its voice where another device's voice is missing.
+    let isUsableHere: @Sendable (JSONValue) -> Bool
+}
+
+/// The shared values, and their look-ups.
+enum BookSharedValues {
+    /// Every shared value, in a fixed order.
+    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode]
+
+    /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
+    /// TextMouth's, whose entries are kept in the registers and applied to nothing).
+    static func named(_ name: String) -> BookSharedValue? {
+        all.first { $0.name == name }
+    }
+
+    /// Whether `name` may be a shared value's name in a key: letters and digits, so a key's text
+    /// splits at its slashes.
+    static func isName(_ name: String) -> Bool {
+        !name.isEmpty && name.unicodeScalars.allSatisfy { $0.isASCII && CharacterSet.alphanumerics.contains($0) }
+    }
+
+    // MARK: The text encoding (encodingchoice, FMT16)
+
+    /// A text book's encoding and who decided it, as one value: `{"encoding": "koi8-r", "source":
+    /// "chosen"}`. A person's choice travels to every device, which reads the file again in it; an
+    /// import's guess (no `source`) travels to a device that has not read the file yet, so its
+    /// first reading is the same, and Automatic is compared by `source` alone, since each device
+    /// guesses for itself.
+    static let textEncoding = BookSharedValue(
+        name: "textEncoding",
+        rowKeys: ["textEncoding", "textEncodingSource"],
+        value: { book in
+            let record = book.textEncodingRecord
+            guard !record.isEmpty else { return nil }
+            return .object([
+                "encoding": SyncValueCoding.string(record.identifier),
+                "source": SyncValueCoding.string(record.source?.rawValue),
+            ])
+        },
+        set: { value, book in
+            guard let record = encodingRecord(from: value) else { return false }
+            book.textEncodingRecord = record
+            return true
+        },
+        comparable: { value in
+            // Automatic is the choice; the encoding it guessed is each device's own.
+            value["source"]?.stringValue == TextEncodingSource.automatic.rawValue ? .object(["source": value["source"] ?? .null]) : value
+        },
+        reread: { value in
+            guard let record = encodingRecord(from: value) else { return nil }
+            switch record.source {
+            case .automatic?: return .textEncoding(.automatic)
+            case .chosen?: return record.identifier.flatMap(TextEncodingChoices.option(forIdentifier:)).map { .textEncoding($0) }
+            case nil: return nil
+            }
+        },
+        isUsableHere: { value in
+            guard let record = encodingRecord(from: value) else { return false }
+            guard let identifier = record.identifier else { return record.source == .automatic }
+            return identifier == TextFileDecoder.utf8Identifier || TextEncodingCatalog.entry(forIdentifier: identifier) != nil
+        }
+    )
+
+    /// The record a text encoding value holds, or nil for a value that is none: no object, or a
+    /// source this TextMouth does not know.
+    private static func encodingRecord(from value: JSONValue) -> TextEncodingRecord? {
+        guard case .object(let members) = value else { return nil }
+        let rawSource = members["source"]?.stringValue
+        let source = rawSource.flatMap(TextEncodingSource.init(rawValue:))
+        if rawSource != nil, source == nil { return nil }
+        let record = TextEncodingRecord(identifier: members["encoding"]?.stringValue, source: source)
+        return record.isEmpty ? nil : record
+    }
+
+    // MARK: The braille table (FMT21)
+
+    /// The braille table a braille book's cells are translated to print by, with the version of a
+    /// Mac's table and whether the import guessed it: `{"table": "en-ueb-g2.ctb"}`. Two devices are
+    /// compared by the table alone. A device that has read the book reads it again with the table.
+    static let brailleTable = BookSharedValue(
+        name: "brailleTable",
+        rowKeys: ["brailleTable", "brailleTableVersion", "brailleTableOrigin"],
+        value: { book in
+            guard let table = book.brailleTable else { return nil }
+            return .object([
+                "table": .string(table),
+                "version": SyncValueCoding.string(book.brailleTableVersion),
+                "origin": SyncValueCoding.string(book.brailleTableOrigin?.rawValue),
+            ])
+        },
+        set: { value, book in
+            guard let table = value["table"]?.stringValue else { return false }
+            book.brailleTable = table
+            // The version is of the tables the reading used: this device's own, at its first reading.
+            book.brailleTableVersion = BrailleTableCatalog.versionToRecord(forTable: table)
+            book.brailleTableOrigin = value["origin"]?.stringValue.flatMap(BrailleTableOrigin.init(rawValue:))
+            return true
+        },
+        comparable: { value in .object(["table": value["table"] ?? .null]) },
+        reread: { value in
+            value["table"]?.stringValue.flatMap(BrailleTableCatalog.table(withID:)).map { .brailleTable($0) }
+        },
+        isUsableHere: { value in
+            value["table"]?.stringValue.flatMap(BrailleTableCatalog.table(withID:)) != nil
+        }
+    )
+
+    // MARK: The braille file characters (braillecodes)
+
+    /// The braille file characters a BRF or BRL book's file writes its cells in, by the code's id,
+    /// such as `"ascii-eurobraille"`. A device that has read the book reads it again with them.
+    static let brailleFileCode = BookSharedValue(
+        name: "brailleFileCode",
+        rowKeys: ["brailleFileCode"],
+        value: { book in book.brailleFileCode.map(JSONValue.string) },
+        set: { value, book in
+            guard let id = value.stringValue else { return false }
+            book.brailleFileCode = id
+            return true
+        },
+        comparable: { $0 },
+        reread: { value in value.stringValue.flatMap(BrailleFileCode.code(withID:)).map { .brailleFileCode($0) } },
+        isUsableHere: { value in value.stringValue.flatMap(BrailleFileCode.code(withID:)) != nil }
+    )
+}
+
+/// A shared value another device chose for a book this device holds, which differs from the book's
+/// own here (FU25): for the host to carry out (`SyncLibraryHost.syncApplySharedValue`). Its key is
+/// applied only once the book follows it, so the baseline keeps saying what this device reads with.
+struct SyncSharedValueUpdate: Equatable, Sendable {
+    var bookID: UUID
+    /// The value's name (`BookSharedValue.name`).
+    var name: String
+    /// The value that won.
+    var value: JSONValue
+
+    /// The key the update is for.
+    var key: SyncKey { .bookValue(bookID, name: name) }
+}
+
+/// What carrying out a shared value's update did.
+enum SyncSharedValueOutcome: Equatable, Sendable {
+    /// The book follows the value now: its key is applied.
+    case landed
+    /// The book is busy, or its files can't be read now: the next sync tries again.
+    case waits
+    /// The value is not for this book on this device (an import's guess for a book already read
+    /// here, a book that left the library, a file the value does not read): nothing is tried again
+    /// in this run of the app, and the book keeps its own.
+    case left
+}

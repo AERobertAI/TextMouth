@@ -513,6 +513,41 @@ extension LibraryViewModel: SyncLibraryHost {
         }
     }
 
+    /// Brings the book of `update` to a shared value another device chose for it (FU25).
+    /// - A book whose file is not on this device has read nothing with its own value: its row takes
+    ///   the value, and its record takes it as decided, so the first reading here uses it.
+    /// - A book whose file is here is read again with the value, as Book Information's own choice
+    ///   reads it (`readTextAgain`), silently: its places move with the text, a reader that has it
+    ///   open shows the new text, and text TextMouth did not write is kept beside the new one.
+    ///   An import's guess is no choice to read again for, and such a book keeps its own reading.
+    /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
+        guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
+        let package = book.tmbDirectory, file = book.bookFileURL
+        let fileIsHere = await OffMainWork.run {
+            !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
+        }
+        guard fileIsHere else {
+            var changed = book
+            guard shared.set(update.value, &changed) else { return .left }
+            guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
+            library.books[index] = changed
+            save()
+            LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)
+            return .landed
+        }
+        guard let choice = shared.reread(update.value) else { return .left }
+        if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
+        switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
+        case .success:
+            return .landed
+        case .failure(let reason):
+            // The title only, never text: the reason is the listener's own sentence of the refusal.
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading; another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            return .left
+        }
+    }
+
     /// Records the books `ids`, placeholders, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
