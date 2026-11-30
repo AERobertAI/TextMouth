@@ -865,7 +865,10 @@ final class ContentAnalysisMergeTests: XCTestCase {
             textEncodingSource: seed.isMultiple(of: 2) ? .automatic : .chosen,
             // One case only (`.guessed`), so an even seed leaves it unset: books
             // of an odd and an even seed still differ in it.
-            brailleTableOrigin: seed.isMultiple(of: 2) ? nil : .guessed
+            brailleTableOrigin: seed.isMultiple(of: 2) ? nil : .guessed,
+            // Two values, as the encoding's source has, and an address of the seed's own (FR67).
+            htmlReading: seed.isMultiple(of: 2) ? .wholePage : .article,
+            webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book-\(seed).html"))
         )
         // A key a later TextMouth added to the row (V04), which no
         // initializer sets: a row holds one only when it was read from a

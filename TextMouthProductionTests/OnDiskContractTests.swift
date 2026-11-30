@@ -322,6 +322,12 @@ final class OnDiskContractTests: XCTestCase {
             // in Book Information. An optional key, read leniently, written only for such a book; an older
             // TextMouth drops it, and the chosen encoding then reads as a guess of the same encoding.
             "textEncodingSource",
+            // FR67: how an HTML book's page is read ("article" or "wholePage"), and the web address a book
+            // was added from, with what its server said of the copy. Optional keys, read leniently, written
+            // only for such books; an older TextMouth drops them from the row, and the record keeps them
+            // only until that TextMouth writes it: the book then reads the whole page and has no address
+            // to reload.
+            "htmlReading", "webSource",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -358,6 +364,8 @@ final class OnDiskContractTests: XCTestCase {
             "brailleFileCode",
             // FMT16, and encodingchoice's source, as in a library row.
             "textEncoding", "textEncodingSource",
+            // FR67: the HTML reading and the web address, as in a library row.
+            "htmlReading", "webSource",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -825,7 +833,9 @@ final class OnDiskContractTests: XCTestCase {
             brailleFileCode: "ascii-eurobraille",
             textEncoding: "windows-1251",
             textEncodingSource: .chosen,
-            brailleTableOrigin: .guessed
+            brailleTableOrigin: .guessed,
+            htmlReading: .article,
+            webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book.html"))
         )
     }
 
