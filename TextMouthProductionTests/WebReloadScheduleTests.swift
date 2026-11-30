@@ -178,6 +178,66 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(server.requests(to: "/open").count, 1)
     }
 
+    /// A book the listener opens while its scheduled reload is being
+    /// fetched is left as it was: the reload never changes the text under
+    /// the listener, the copy fetched is given up, nothing is recorded
+    /// against the book, and it waits for a later turn.
+    func testABookOpenedDuringAScheduledFetchIsLeftAlone() async throws {
+        let gate = WorkGate()
+        gate.arm()
+        // Let go however the test ends, so the fetch never waits for good.
+        defer { gate.release() }
+        var held = page(changedArticle, headers: ["ETag": "\"v2\""])
+        held.answerGate = gate
+        server.serve("/harbour", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), held)
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 1, in: model)
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        let scheduler = makeScheduler()
+
+        let turn = Task { await scheduler.reloadDueBooks(in: model) }
+        await waitFor("the scheduled reload's answer is held", timeout: 60) { gate.wasReached }
+        model.registerOpenBook(book.id)
+        defer { model.unregisterOpenBook(book.id) }
+        gate.release()
+        let tried = await turn.value
+
+        XCTAssertEqual(tried.map(\.outcome), [.kept("")], "the reload went on with the book open")
+        let row = try current(book, in: model)
+        XCTAssertEqual(row.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(row.webSource?.etag, "\"v1\"", "the open book took the new copy's record")
+        XCTAssertNil(row.webSource?.failedReloads)
+        XCTAssertNil(row.webSource?.lastProblem)
+        XCTAssertFalse(try String(contentsOf: row.bookFileURL, encoding: .utf8).contains("A late sailing was added"), "the open book was reloaded")
+        XCTAssertEqual(model.library.books.count, 1, "the copy fetched was left in the library")
+    }
+
+    /// A scheduled reload the library's own work refuses (a folder edit
+    /// moving books) asks nothing of the network, records nothing, and is
+    /// due again at the next turn, not a whole interval later as after a
+    /// failure of the address.
+    func testTheLibrarysOwnWorkOnlyPutsAScheduledReloadOff() async throws {
+        server.serve("/harbour", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour", to: model)
+        schedule(book, every: 168, in: model)
+        clock.value = Date().addingTimeInterval(169 * 3_600)
+        let scheduler = makeScheduler()
+        let requests = server.requests.count
+
+        let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+        // Released however the test ends (a second release does nothing), so no later test meets the hold.
+        defer { hold.release() }
+        let tried = await scheduler.reloadDueBooks(in: model)
+        hold.release()
+
+        XCTAssertEqual(tried.map(\.outcome), [.kept("")])
+        XCTAssertEqual(server.requests.count, requests, "the address was asked while the library's work held it")
+        XCTAssertNil(try current(book, in: model).webSource?.lastProblem)
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [book.id], "the book now waits a whole week")
+    }
+
     /// Offline, a scheduled reload is only put off: nothing is recorded
     /// against the book, and it is asked again at the next turn.
     func testTheNetworkPutsAScheduledReloadOffWithoutCountingIt() async throws {

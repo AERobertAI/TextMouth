@@ -166,8 +166,10 @@ extension LibraryViewModel {
     ///
     /// A `.scheduled` reload (FR69) is discretionary: on a network with
     /// data limits, or offline, it is only put off (`.kept("")`, nothing
-    /// recorded); it never asks, a doubtful copy being kept with its reason
-    /// recorded; and each failure is counted for the book's row
+    /// recorded); so is one the library's own work refuses, or whose book
+    /// the listener took up while it was fetched (`scheduledReloadWaits`);
+    /// it never asks, a doubtful copy being kept with its reason recorded;
+    /// and each failure is counted for the book's row
     /// (`WebSource.failedReloads`).
     ///
     /// A book this device has yet to fetch (`Book.awaitsFirstWebLoad`)
@@ -180,7 +182,9 @@ extension LibraryViewModel {
             return .kept(TextEncodingWording.bookGoneRefusal)
         }
         if let refusal = webReloadRefusal(of: book) {
-            return .kept(refusal)
+            // The library's own work stands in the way, not the address: TextMouth's own reload waits for a
+            // later turn, rather than a whole interval as after a failure.
+            return origin == .scheduled ? .kept("") : .kept(refusal)
         }
         let host = FeedHost.logName(source.address)
         let result: WebFetchResult
@@ -327,10 +331,16 @@ extension LibraryViewModel {
     /// it. A failure of either keeps the book as it was, with its reason.
     /// A text book a reader has open now is reloaded in place instead
     /// (`reloadInPlace`), and a book this device has yet to fetch is
-    /// replaced even while its reader waits for it.
+    /// replaced even while its reader waits for it. TextMouth's own reload
+    /// of a book the listener took up meanwhile waits instead
+    /// (`scheduledReloadWaits`).
     private func replace(
         _ book: Book, with download: WebDownload, now: Date, host: String, origin: WebReloadOrigin
     ) async -> WebReloadOutcome {
+        if scheduledReloadWaits(for: book, origin: origin) {
+            WebFetcher.discard(download)
+            return .kept("")
+        }
         var source = download.source
         source.lastChanged = now
         source.failedReloads = nil
@@ -359,12 +369,30 @@ extension LibraryViewModel {
                 origin: origin
             )
         }
+        // Asked again: the import took time, and the listener may have opened the book or begun editing it.
+        if scheduledReloadWaits(for: book, origin: origin) {
+            try? FileImportService.deleteBookPackage(copy)
+            return .kept("")
+        }
         let outcome = await replaceBook(book.id, with: copy, whileOpenInReader: isFirstLoad)
         if let reason = outcome.failureMessage {
             return keepCopy(of: book, because: reason, logging: "the new copy could not take its place", host: host, origin: origin) // l10n: no (debug log text)
         }
         DiagnosticLog.event(.storage, "\(Self.webReloadedLogTag): \(book.title) (\(host)): the changed copy took its place")
         return .updated(WebSourceWording.updated(bookTitle: book.title))
+    }
+
+    /// Whether TextMouth's own reload of `book` (`origin` `.scheduled`)
+    /// must wait for a later turn because the listener took the book up
+    /// after the reload began: opened it, or began editing, exporting, or
+    /// transcribing it (`isBookBusyForSync(_:)`, what the scheduler asks
+    /// before it starts). A fetch or an import takes time, and the design's
+    /// rule is that a scheduled reload never touches a book that is open or
+    /// being edited: it would change the text under the listener, or end
+    /// their Edit Text session, unasked. Nothing is recorded against the
+    /// book, as for a reload the network puts off.
+    private func scheduledReloadWaits(for book: Book, origin: WebReloadOrigin) -> Bool {
+        origin == .scheduled && isBookBusyForSync(book.id)
     }
 
     /// Reloads `book`, which a reader has open, in place (FR69, the user's

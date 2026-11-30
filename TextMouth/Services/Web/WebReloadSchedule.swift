@@ -161,8 +161,10 @@ final class WebReloadScheduler {
 
     /// One turn of the loop: reloads each due book of `library`, one at a
     /// time, as TextMouth's own work (`WebReloadOrigin.scheduled`). Stops at
-    /// the first book the network puts off (offline, or a network with data
-    /// limits): the rest would be put off too, and all wait for the next turn.
+    /// the first book that is put off (offline, a network with data limits,
+    /// the library's own work, or the book taken up by the listener while it
+    /// was fetched): the rest would mostly be put off too, and all wait for
+    /// the next turn, a quarter of an hour on, with nothing recorded.
     /// - Returns: the books a reload was tried for, with what each came to.
     @discardableResult
     func reloadDueBooks(in library: LibraryViewModel) async -> [(bookID: UUID, outcome: WebReloadOutcome)] {
@@ -178,7 +180,7 @@ final class WebReloadScheduler {
             tried.append((book.id, outcome))
             switch outcome {
             case .kept(let said) where said.isEmpty:
-                // Put off by the network: nothing recorded, and no other book is asked this turn.
+                // Put off, by the network or by the library: nothing recorded, and no other book is asked this turn.
                 return tried
             case .kept:
                 lastFailures[book.id] = now
