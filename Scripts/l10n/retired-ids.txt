@@ -3,3 +3,9 @@ phoneSync.otherDeviceName
 phoneSync.announce.stoppedKeeping
 encryptedArchive.namesMore
 phoneReader.sleepTimerAdjustHint
+phoneReader.bookActionsHint
+phoneReader.nextHeadingHint
+phoneReader.previousHeadingHint
+refusedFormatAdvice.rarArchive
+refusedFormatAdvice.rarComic
+refusedFormatAdvice.zstandard
