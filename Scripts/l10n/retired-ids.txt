@@ -10,3 +10,6 @@ refusedFormatAdvice.rarArchive
 refusedFormatAdvice.rarComic
 refusedFormatAdvice.zstandard
 addFromURL.alreadyAdded
+webSource.reloadEvery
+webSource.reloadEveryHint
+webSource.reloadOnlyWhenAskedHint

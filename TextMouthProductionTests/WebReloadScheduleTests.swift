@@ -83,9 +83,9 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         ))
     }
 
-    /// Sets `book` to reload every `hours` hours, as Book Information does.
-    private func schedule(_ book: Book, every hours: Int, in model: LibraryViewModel) {
-        WebReloadModel(book: book, library: model, network: network, announce: { _ in }).setReloadHours(hours)
+    /// Sets `book` to reload on `choice`, as Book Information's Reload pop-up does.
+    private func schedule(_ book: Book, every choice: WebReloadChoice, in model: LibraryViewModel) {
+        WebReloadModel(book: book, library: model, network: network, announce: { _ in }).setReloadChoice(choice)
     }
 
     /// What VoiceOver was asked to say while `work` ran, by any part of the
@@ -163,7 +163,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let model = makeLibrary()
         let due = try await addPage("/due", to: model)
         let manual = try await addPage("/manual", to: model)
-        schedule(due, every: 1, in: model)
+        schedule(due, every: .everyHour, in: model)
         let scheduler = makeScheduler()
         let requests = server.requests.count
 
@@ -218,7 +218,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 1, in: model)
+        schedule(book, every: .everyHour, in: model)
         clock.value = Date().addingTimeInterval(2 * 3_600)
         let requests = server.requests.count
         let waits = LockedValue(0)
@@ -248,7 +248,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/open", page(WebTestPages.article()), page(changedArticle))
         let model = makeLibrary()
         let book = try await addPage("/open", to: model)
-        schedule(book, every: 1, in: model)
+        schedule(book, every: .everyHour, in: model)
         clock.value = Date().addingTimeInterval(2 * 3_600)
         let scheduler = makeScheduler()
         model.registerOpenBook(book.id)
@@ -274,7 +274,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/harbour", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), held)
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 1, in: model)
+        schedule(book, every: .everyHour, in: model)
         clock.value = Date().addingTimeInterval(2 * 3_600)
         let scheduler = makeScheduler()
 
@@ -303,7 +303,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/harbour", page(WebTestPages.article()))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 168, in: model)
+        schedule(book, every: .weekly, in: model)
         clock.value = Date().addingTimeInterval(169 * 3_600)
         let scheduler = makeScheduler()
         let requests = server.requests.count
@@ -326,7 +326,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/harbour", page(WebTestPages.article()))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 1, in: model)
+        schedule(book, every: .everyHour, in: model)
         clock.value = Date().addingTimeInterval(2 * 3_600)
         let offline = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self], reachability: .offline)
         let scheduler = makeScheduler(network: offline)
@@ -355,7 +355,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         )
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 1, in: model)
+        schedule(book, every: .everyHour, in: model)
         let scheduler = makeScheduler()
 
         let heard = try await spoken {
@@ -425,30 +425,60 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(copies.count, 1, "the edit was not kept beside the new text")
     }
 
-    // MARK: - The Reload Interval
+    // MARK: - The Reload Pop-Up
 
-    /// Book Information's control stores 1 to 168 hours, and nothing for
-    /// never; a number out of range is held to the range.
+    /// Book Information's Reload pop-up offers the user's six choices
+    /// (question 13 of November 29), in this order, Only when I ask first
+    /// and the default; each stores its hours, none for the first; and an
+    /// interval none of them is, as a record edited by hand may hold, shows
+    /// as the nearest choice, the shorter of two as near.
+    func testTheReloadPopUpOffersTheUsersSixChoices() {
+        XCTAssertEqual(WebReloadChoice.allCases, [.onlyWhenAsked, .everyHour, .every6Hours, .every12Hours, .every24Hours, .weekly])
+        XCTAssertEqual(
+            WebReloadChoice.allCases.map { WebSourceWording.reloadChoiceName($0) },
+            ["Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", "Weekly"]
+        )
+        XCTAssertEqual(WebReloadChoice.allCases.map(\.hours), [nil, 1, 6, 12, 24, 168])
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: WebSource(address: WebTestPages.address).reloadHours), .onlyWhenAsked, "the default")
+        for choice in WebReloadChoice.allCases {
+            XCTAssertEqual(WebReloadChoice.shown(forStoredHours: choice.hours), choice)
+        }
+        // Intervals none of the choices is.
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: 3), .everyHour)
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: 9), .every6Hours, "the shorter of two as near")
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: 48), .every24Hours)
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: 100), .weekly)
+        XCTAssertEqual(WebSourceWording.reloadScheduleLabel, "Reload")
+        XCTAssertEqual(WebSourceWording.reloadScheduleHint, "How often TextMouth reloads the book from the web while it runs")
+    }
+
+    /// The pop-up's choice is stored as hours, none for Only when I ask, so
+    /// the record keeps its form; an interval none of the choices is stays
+    /// as stored, shown as the nearest choice, until the listener picks one.
     func testTheIntervalIsStoredAsBookInformationSetsIt() async throws {
         server.serve("/harbour", page(WebTestPages.article()))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
         let rows = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
-        XCTAssertNil(rows.source?.reloadHours, "a book starts on never")
+        XCTAssertNil(rows.source?.reloadHours, "a book starts on Only when I ask")
 
-        rows.setReloadHours(6)
-        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 6)
-        XCTAssertEqual(rows.source?.reloadHours, 6)
-        rows.setReloadHours(900)
-        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 168)
-        rows.setReloadHours(0)
-        XCTAssertNil(try current(book, in: model).webSource?.reloadHours)
+        for choice in WebReloadChoice.allCases.reversed() {
+            rows.setReloadChoice(choice)
+            XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, choice.hours, "\(choice)")
+            XCTAssertEqual(rows.source?.reloadHours, choice.hours, "\(choice)")
+        }
+        // The loop ends on Only when I ask, which leaves the record without the key.
+        let record = try XCTUnwrap(try current(book, in: model).webSource)
+        let stored = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any]
+        XCTAssertNil(stored?["reload"], "Only when I ask wrote an interval")
 
-        XCTAssertEqual(WebSource.reloadRule.range, 1...168)
-        XCTAssertEqual(WebSourceWording.reloadInterval.label, "Reload every")
-        XCTAssertEqual(WebSourceWording.reloadInterval.offTitle, "Only when I ask")
-        XCTAssertEqual(WebSourceWording.reloadInterval.caption(6, rule: WebSource.reloadRule), "Reload every: 6 hours")
-        XCTAssertEqual(WebSourceWording.reloadInterval.caption(0, rule: WebSource.reloadRule), "Reload every: never")
+        // A record edited by hand to every 3 hours.
+        model.updateBook(id: book.id) { $0.webSource?.reloadHours = 3 }
+        let edited = WebReloadModel(book: try current(book, in: model), library: model, network: network, announce: { _ in })
+        XCTAssertEqual(WebReloadChoice.shown(forStoredHours: edited.source?.reloadHours), .everyHour)
+        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 3, "showing the nearest choice wrote it")
+        edited.setReloadChoice(.everyHour)
+        XCTAssertEqual(try current(book, in: model).webSource?.reloadHours, 1)
     }
 
     // MARK: - Reload in Place
@@ -588,7 +618,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
-        schedule(book, every: 12, in: model)
+        schedule(book, every: .every12Hours, in: model)
         _ = await model.readTextAgain(bookID: book.id, choosing: .htmlReading(.wholePage))
 
         let sheet = AddFromURLModel(

@@ -181,15 +181,15 @@ final class WebReloadModel: ObservableObject {
         take(await library.reloadFromWeb(bookID: bookID, network: network))
     }
 
-    /// Sets how often TextMouth reloads the book by itself (FR69):
-    /// `hours` from 1 to 168, or 0 for never. The change is the listener's,
-    /// so the sync takes it to their other devices (`SyncBookField.source`).
-    /// A change of schedule clears the count of failed reloads and when the
-    /// last failed, so the row's note starts over with it and the book is
-    /// asked at the scheduler's next look.
-    func setReloadHours(_ hours: Int) {
-        let validated = WebSource.reloadRule.validated(hours)
-        let stored = WebSource.reloadHoursRange.contains(validated) ? validated : nil
+    /// Sets how often TextMouth reloads the book by itself (FR69) to
+    /// `choice`, the Reload pop-up's: its hours, or none for only when
+    /// asked. The change is the listener's, so the sync takes it to their
+    /// other devices (`SyncBookField.source`). A change of schedule clears
+    /// the count of failed reloads and when the last failed, so the row's
+    /// note starts over with it and the book is asked at the scheduler's
+    /// next look.
+    func setReloadChoice(_ choice: WebReloadChoice) {
+        let stored = choice.hours
         guard stored != source?.reloadHours else { return }
         library.updateBook(id: bookID) { book in
             book.webSource?.reloadHours = stored
@@ -241,13 +241,13 @@ final class WebReloadModel: ObservableObject {
 /// - the Reading pop-up, for an HTML book or a web archive ("Article only,
 ///   Reading, pop-up button"), with a note under it when no article is found;
 /// - the web address the book came from;
-/// - "Reload every", the hours between TextMouth's own reloads, with its
-///   "Only when I ask" checkbox, which is how a book starts (FR69);
+/// - the Reload pop-up, how often TextMouth reloads the book by itself
+///   ("Only when I ask, Reload, pop-up button", how a book starts, FR69);
 /// - Reload from Web, with its hint;
 /// - what the last reload came to, or why an earlier one kept the copy.
 ///
-/// Phase 4's "run the page's scripts" switch belongs between the interval
-/// and Reload from Web.
+/// Phase 4's "run the page's scripts" switch belongs between the Reload
+/// pop-up and Reload from Web.
 ///
 /// The rows own their models, and tell their sheet through `isBusy` while a
 /// re-read or a reload runs, so the sheet can stay open until it ends.
@@ -318,16 +318,24 @@ struct BookWebRows: View {
                 .textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
-        // How often the book reloads by itself, as the feeds' number settings are drawn (FR69).
-        FeedThresholdControl(
-            rule: WebSource.reloadRule,
-            wording: WebSourceWording.reloadInterval,
-            value: Binding(
-                get: { source.reloadHours ?? WebSource.reloadRule.offValue },
-                set: { reload.setReloadHours($0) }
-            ),
-            isDisabled: reload.isWorking
-        )
+        // How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
+        // November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
+        Picker(
+            WebSourceWording.reloadScheduleLabel,
+            selection: Binding(
+                get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
+                set: { reload.setReloadChoice($0) }
+            )
+        ) {
+            ForEach(WebReloadChoice.allCases) { choice in
+                Text(WebSourceWording.reloadChoiceName(choice)).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
+        .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
+        .accessibilityHint(WebSourceWording.reloadScheduleHint)
+        .disabled(reload.isWorking)
         Button(WebSourceWording.reloadButton) {
             Task { await reload.reload() }
         }

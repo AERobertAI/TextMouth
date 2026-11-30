@@ -217,24 +217,39 @@ enum WebSourceWording {
     /// What Book Information says while the address is asked.
     static var working: String { FeedWording.checkingAddress }
 
-    // MARK: The Reload Interval (FR69)
+    // MARK: The Reload Pop-Up (FR69)
 
-    /// The words of Book Information's "Reload every" setting, drawn as the
-    /// feeds' number settings are (`FeedThresholdControl`): a number of
-    /// hours, and a checkbox for never, which is how a book starts.
-    static var reloadInterval: FeedThresholdWording {
-        FeedThresholdWording(
-            // Translators: Label of the number field and stepper of Book Information that say how many hours pass between TextMouth's own reloads of a book added from a web address. A number of hours follows, as in "Reload every: 6 hours".
-            label: InterfaceText.line("webSource.reloadEvery", "Reload every"),
-            valuePhrase: { CountWording.hours($0) },
-            offPhrase: FeedThresholdWording.deleteDownloadsAfterPlaying.offPhrase,
-            // Translators: Title of the checkbox of Book Information that turns a book's own reloads off, so it is reloaded from its web address only when the listener asks.
-            offTitle: InterfaceText.line("webSource.reloadOnlyWhenAsked", "Only when I ask"),
-            // Translators: VoiceOver hint of the reload interval's number field and stepper in Book Information. The range is the limits of the number, in hours.
-            hint: InterfaceText.line("webSource.reloadEveryHint", "Hours between reloads from the web while TextMouth runs, from 1 to 168"),
-            // Translators: VoiceOver hint of the checkbox that turns a book's own reloads off. %@ is the name of the Reload from Web command.
-            offHint: InterfaceText.line("webSource.reloadOnlyWhenAskedHint", "The book is reloaded only when you choose \(reloadButton)")
-        )
+    /// The label of Book Information's Reload pop-up, which says how often
+    /// TextMouth reloads the book by itself (`WebReloadChoice`).
+    static var reloadScheduleLabel: String {
+        // Translators: Label of a pop-up button in Book Information for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are "Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", and "Weekly". A noun, as in "Reload: Every 6 hours"; Title case.
+        InterfaceText.line("webSource.reloadSchedule", "Reload")
+    }
+
+    /// The VoiceOver hint of the Reload pop-up.
+    static var reloadScheduleHint: String {
+        // Translators: VoiceOver hint of the Reload pop-up button in Book Information, whose choices say how often TextMouth reloads a book from its web address by itself.
+        InterfaceText.line("webSource.reloadScheduleHint", "How often TextMouth reloads the book from the web while it runs")
+    }
+
+    /// The name of `choice` in the Reload pop-up, which VoiceOver reads as
+    /// the pop-up's value.
+    static func reloadChoiceName(_ choice: WebReloadChoice) -> String {
+        switch choice {
+        case .onlyWhenAsked:
+            // Translators: The first choice, and the default, of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address only when the listener asks.
+            return InterfaceText.line("webSource.reloadOnlyWhenAsked", "Only when I ask")
+        case .everyHour:
+            // Translators: A choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once an hour.
+            return InterfaceText.line("webSource.reloadEveryHour", "Every hour")
+        case .every6Hours, .every12Hours, .every24Hours:
+            let hours = CountWording.hours(choice.rawValue)
+            // Translators: A choice of the Reload pop-up button in Book Information: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as "6 hours", "12 hours", or "24 hours".
+            return InterfaceText.line("webSource.reloadEveryHours", "Every \(hours)")
+        case .weekly:
+            // Translators: The last choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once a week.
+            return InterfaceText.line("webSource.reloadWeekly", "Weekly")
+        }
     }
 
     // MARK: The Library Row's Notes (FR69)

@@ -816577,314 +816577,314 @@
         }
       }
     },
-    "webSource.reloadEvery" : {
-      "comment" : "Label of the number field and stepper of Book Information that say how many hours pass between TextMouth's own reloads of a book added from a web address. A number of hours follows, as in \"Reload every: 6 hours\".",
+    "webSource.reloadEveryHour" : {
+      "comment" : "A choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once an hour.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "إعادة التحميل كل"
+            "value" : "كل ساعة"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আবার লোড করার ব্যবধান"
+            "value" : "প্রতি ঘণ্টায়"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Neu laden alle"
+            "value" : "Jede Stunde"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reload every"
+            "value" : "Every hour"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Volver a cargar cada"
+            "value" : "Cada hora"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "بارگیری دوباره هر"
+            "value" : "هر ساعت"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Recharger toutes les"
+            "value" : "Toutes les heures"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "טען מחדש כל"
+            "value" : "כל שעה"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इतने समय बाद फिर लोड करें"
+            "value" : "हर घंटे"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Muat ulang setiap"
+            "value" : "Setiap jam"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ricarica ogni"
+            "value" : "Ogni ora"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "再読み込みする間隔"
+            "value" : "1時間ごと"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "다시 불러오기 간격"
+            "value" : "매시간"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Laad opnieuw elke"
+            "value" : "Elk uur"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wczytuj ponownie co"
+            "value" : "Co godzinę"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Recarregar a cada"
+            "value" : "A cada hora"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Загружать заново каждые"
+            "value" : "Каждый час"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Läs in igen var"
+            "value" : "Varje timme"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "โหลดใหม่ทุก"
+            "value" : "ทุกชั่วโมง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Şu aralıkla yeniden yükle"
+            "value" : "Saatte bir"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Завантажувати знову кожні"
+            "value" : "Щогодини"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "دوبارہ لوڈ کریں، ہر"
+            "value" : "ہر گھنٹے"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tải lại sau mỗi"
+            "value" : "Mỗi giờ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "重新载入的间隔"
+            "value" : "每小时"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "重新載入的間隔"
+            "value" : "每小時"
           }
         }
       }
     },
-    "webSource.reloadEveryHint" : {
-      "comment" : "VoiceOver hint of the reload interval's number field and stepper in Book Information. The range is the limits of the number, in hours.",
+    "webSource.reloadEveryHours" : {
+      "comment" : "A choice of the Reload pop-up button in Book Information: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as \"6 hours\", \"12 hours\", or \"24 hours\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عدد الساعات بين مرات إعادة التحميل من الويب أثناء تشغيل TextMouth، من 1 إلى 168"
+            "value" : "كل %@"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth চলার সময় ওয়েব থেকে আবার লোড করার মধ্যে ঘণ্টার ব্যবধান, 1 থেকে 168"
+            "value" : "প্রতি %@ পরপর"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Stunden zwischen dem erneuten Laden aus dem Web, solange TextMouth läuft, von 1 bis 168"
+            "value" : "Alle %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hours between reloads from the web while TextMouth runs, from 1 to 168"
+            "value" : "Every %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Horas entre recargas desde la web mientras TextMouth está abierto, de 1 a 168"
+            "value" : "Cada %@"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ساعت‌های میان بارگیری‌های دوباره از وب در زمان اجرای TextMouth، از 1 تا 168"
+            "value" : "هر %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nombre d’heures entre les rechargements depuis le web tant que TextMouth fonctionne, de 1 à 168"
+            "value" : "Toutes les %@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מספר השעות בין טעינות מחדש מהאינטרנט בזמן ש-TextMouth פועל, מ-1 עד 168"
+            "value" : "כל %@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth चलने के दौरान वेब से दो बार फिर लोड करने के बीच के घंटे, 1 से 168 तक"
+            "value" : "हर %@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jumlah jam antarpemuatan ulang dari web selama TextMouth berjalan, dari 1 hingga 168"
+            "value" : "Setiap %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ore tra una ricarica dal web e l’altra mentre TextMouth è in esecuzione, da 1 a 168"
+            "value" : "Ogni %@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth の実行中に Web から再読み込みする間隔の時間数で、1から168までです"
+            "value" : "%@ごと"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 실행 중 웹에서 다시 불러오는 간격(시간), 1~168"
+            "value" : "%@마다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Uren tussen het opnieuw laden van het web terwijl TextMouth actief is, van 1 tot 168"
+            "value" : "Elke %@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Liczba godzin między ponownymi wczytaniami z sieci, gdy TextMouth działa, od 1 do 168"
+            "value" : "Co %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Horas entre as recargas da web enquanto o TextMouth está aberto, de 1 a 168"
+            "value" : "A cada %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Число часов между повторными загрузками из интернета, пока работает TextMouth, от 1 до 168"
+            "value" : "Каждые %@"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Timmar mellan inläsningar från webben medan TextMouth körs, från 1 till 168"
+            "value" : "Var %@"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "จำนวนชั่วโมงระหว่างการโหลดใหม่จากเว็บขณะ TextMouth ทำงาน ตั้งแต่ 1 ถึง 168"
+            "value" : "ทุก %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth çalışırken web’den yeniden yüklemeler arasındaki saat sayısı, 1 ile 168 arası"
+            "value" : "%@te bir"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Години між повторними завантаженнями з інтернету, поки TextMouth працює, від 1 до 168"
+            "value" : "Кожні %@"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ویب سے دوبارہ لوڈ کرنے کے درمیان گھنٹے، جب تک TextMouth چل رہا ہے، 1 سے 168 تک"
+            "value" : "ہر %@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Số giờ giữa các lần tải lại từ web khi TextMouth đang chạy, từ 1 đến 168"
+            "value" : "Mỗi %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 运行期间两次从网页重新载入相隔的小时数，范围为 1 到 168"
+            "value" : "每 %@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 執行期間每次從網頁重新載入之間的小時數，從 1 到 168"
+            "value" : "每 %@"
           }
         }
       }
@@ -817046,7 +817046,7 @@
       }
     },
     "webSource.reloadOnlyWhenAsked" : {
-      "comment" : "Title of the checkbox of Book Information that turns a book's own reloads off, so it is reloaded from its web address only when the listener asks.",
+      "comment" : "The first choice, and the default, of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address only when the listener asks.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -817201,158 +817201,470 @@
         }
       }
     },
-    "webSource.reloadOnlyWhenAskedHint" : {
-      "comment" : "VoiceOver hint of the checkbox that turns a book's own reloads off. %@ is the name of the Reload from Web command.",
+    "webSource.reloadSchedule" : {
+      "comment" : "Label of a pop-up button in Book Information for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are \"Only when I ask\", \"Every hour\", \"Every 6 hours\", \"Every 12 hours\", \"Every 24 hours\", and \"Weekly\". A noun, as in \"Reload: Every 6 hours\"; Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لا يُعاد تحميل الكتاب إلا عندما تختار %@"
+            "value" : "إعادة التحميل"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপনি %@ বেছে নিলে তবেই বইটি আবার লোড হয়"
+            "value" : "আবার লোড"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Buch wird nur neu geladen, wenn du „%@“ wählst"
+            "value" : "Neu laden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The book is reloaded only when you choose %@"
+            "value" : "Reload"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El libro solo se vuelve a cargar cuando eliges %@"
+            "value" : "Volver a cargar"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب فقط وقتی دوباره بارگیری می‌شود که «%@» را انتخاب کنید"
+            "value" : "بارگیری دوباره"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le livre n’est rechargé que lorsque vous choisissez « %@ »"
+            "value" : "Rechargement"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הספר נטען מחדש רק כשבוחרים ב“%@”"
+            "value" : "טעינה מחדש"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक तभी फिर लोड होती है जब आप “%@” चुनते हैं"
+            "value" : "फिर लोड"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Buku hanya dimuat ulang saat Anda memilih %@"
+            "value" : "Muat ulang"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Il libro viene ricaricato solo quando scegli “%@”"
+            "value" : "Ricarica"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」を選んだときだけブックを再読み込みします"
+            "value" : "再読み込み"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "‘%@’을(를) 선택할 때만 책을 다시 불러옵니다"
+            "value" : "다시 불러오기"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het boek wordt alleen opnieuw geladen wanneer je ‘%@’ kiest"
+            "value" : "Opnieuw laden"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest wczytywana ponownie tylko po wybraniu polecenia „%@”"
+            "value" : "Ponowne wczytywanie"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O livro só é recarregado quando você escolhe “%@”"
+            "value" : "Recarregamento"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книга загружается заново, только когда вы выбираете «%@»"
+            "value" : "Повторная загрузка"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Boken läses bara in igen när du väljer ”%@”"
+            "value" : "Ny inläsning"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสือจะโหลดใหม่เฉพาะเมื่อคุณเลือก “%@”"
+            "value" : "โหลดใหม่"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitap yalnızca “%@” komutunu seçtiğinizde yeniden yüklenir"
+            "value" : "Yeniden yükleme"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Книга завантажується знову, лише коли ви вибираєте «%@»"
+            "value" : "Повторне завантаження"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب صرف تب دوبارہ لوڈ ہوتی ہے جب آپ “%@” منتخب کریں"
+            "value" : "دوبارہ لوڈ"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sách chỉ được tải lại khi bạn chọn %@"
+            "value" : "Tải lại"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "仅在您选取“%@”时才会重新载入此图书"
+            "value" : "重新载入"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "僅在您選擇「%@」時才會重新載入此書籍"
+            "value" : "重新載入"
+          }
+        }
+      }
+    },
+    "webSource.reloadScheduleHint" : {
+      "comment" : "VoiceOver hint of the Reload pop-up button in Book Information, whose choices say how often TextMouth reloads a book from its web address by itself.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كم مرة يعيد TextMouth تحميل الكتاب من الويب أثناء تشغيله"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth চলার সময় কত ঘন ঘন ওয়েব থেকে বইটি আবার লোড করে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wie oft TextMouth das Buch aus dem Web neu lädt, solange es läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How often TextMouth reloads the book from the web while it runs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con qué frecuencia TextMouth vuelve a cargar el libro desde la web mientras está abierto"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هر چند وقت یک بار TextMouth هنگام اجرا کتاب را دوباره از وب بارگیری می‌کند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fréquence à laquelle TextMouth recharge le livre depuis le web pendant qu’il est ouvert"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "באיזו תדירות TextMouth טוען מחדש את הספר מהאינטרנט בזמן שהוא פועל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth चलते समय वेब से किताब कितनी बार फिर लोड करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seberapa sering TextMouth memuat ulang buku dari web selama berjalan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ogni quanto TextMouth ricarica il libro dal web mentre è aperto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth の起動中に Web から再読み込みする間隔"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 실행 중일 때 웹에서 책을 다시 불러오는 빈도"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hoe vaak TextMouth het boek opnieuw van het web laadt terwijl het actief is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jak często TextMouth ponownie wczytuje książkę z sieci podczas działania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com que frequência o TextMouth recarrega o livro da web enquanto está aberto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Как часто TextMouth заново загружает книгу из интернета, пока он запущен"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hur ofta TextMouth läser in boken från webben igen medan det körs"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ความถี่ที่ TextMouth โหลดหนังสือใหม่จากเว็บขณะทำงาน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth çalışırken kitabı web’den ne sıklıkla yeniden yüklediği"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Як часто TextMouth знову завантажує книгу з інтернету, поки він працює"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth چلتے ہوئے ویب سے کتاب کتنی بار دوبارہ لوڈ کرتا ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mức thường xuyên TextMouth tải lại sách từ web khi đang chạy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 运行时从网页重新载入这本书的频率"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 執行時從網頁重新載入這本書的頻率"
+          }
+        }
+      }
+    },
+    "webSource.reloadWeekly" : {
+      "comment" : "The last choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once a week.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أسبوعيًا"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সাপ্তাহিক"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wöchentlich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Semanalmente"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هفتگی"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chaque semaine"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פעם בשבוע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "साप्ताहिक"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mingguan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ogni settimana"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "毎週"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "매주"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wekelijks"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Co tydzień"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Semanalmente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Еженедельно"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Varje vecka"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ทุกสัปดาห์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Haftada bir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щотижня"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہفتہ وار"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hằng tuần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每周"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每週"
           }
         }
       }

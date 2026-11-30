@@ -72,15 +72,10 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
 
     // MARK: The Reload Schedule (FR69)
 
-    /// The hours a reload interval may be: every hour to every week.
+    /// The hours a stored reload interval may be: every hour to every week.
+    /// Book Information sets one of `WebReloadChoice`'s; a record edited by
+    /// hand may hold any other in this range, which is kept as it is.
     static let reloadHoursRange = 1...168
-
-    /// The reload interval as Book Information's control keeps it
-    /// (`FeedThresholdControl`): 1 to 168 hours, 0 for never, and 24 as the
-    /// number the control starts from. No setting is stored under its key.
-    static let reloadRule = ThresholdSettingRule(
-        key: "webReloadHours", range: reloadHoursRange, offValue: 0, defaultValue: 24 // l10n: no (a rule's name, never stored)
-    )
 
     /// How many scheduled reloads must fail in a row before the book's
     /// library row says so.
@@ -148,6 +143,45 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // MARK: - Coding
 
 // In an extension, so the struct keeps its own initializer.
+/// One choice of Book Information's Reload pop-up (FR69), the user's own
+/// list (question 13 of November 29): only when the listener asks, the
+/// default, or every hour, 6, 12, or 24 hours, or weekly. Its raw value is
+/// the hours it stores in `WebSource.reloadHours` (0 for none), so the
+/// record keeps the form it had before the pop-up.
+enum WebReloadChoice: Int, CaseIterable, Identifiable, Sendable {
+    /// Only when the listener asks: no interval, how a book starts.
+    case onlyWhenAsked = 0
+    /// Every hour.
+    case everyHour = 1
+    /// Every 6 hours.
+    case every6Hours = 6
+    /// Every 12 hours.
+    case every12Hours = 12
+    /// Every 24 hours.
+    case every24Hours = 24
+    /// Every week: 168 hours.
+    case weekly = 168
+
+    /// The choice's identity in the pop-up: its hours.
+    var id: Int { rawValue }
+
+    /// The interval the choice stores, in hours; nil for only when asked.
+    var hours: Int? {
+        self == .onlyWhenAsked ? nil : rawValue
+    }
+
+    /// The choice the pop-up shows for `hours`, a stored interval: its own
+    /// choice, only when asked for none, or, for an interval that is none
+    /// of the choices (a record edited by hand), the scheduled choice
+    /// nearest to it, the shorter of two as near. Showing it writes nothing:
+    /// the interval stays as stored until the listener picks a choice.
+    static func shown(forStoredHours hours: Int?) -> WebReloadChoice {
+        guard let hours else { return .onlyWhenAsked }
+        // `min(by:)` keeps the first of equals, and the choices run from the shortest interval.
+        return allCases.filter { $0 != .onlyWhenAsked }.min { abs($0.rawValue - hours) < abs($1.rawValue - hours) } ?? .weekly
+    }
+}
+
 extension WebSource {
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case address, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
