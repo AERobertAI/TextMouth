@@ -13,20 +13,6 @@ enum PhoneRecordingTake: Equatable, Sendable, CaseIterable {
     case paused
 }
 
-/// What paused the iPhone's take, as far as saying why goes.
-enum PhoneRecordingPause: Equatable, Sendable, CaseIterable {
-    /// The take is not paused: there is none, or it records.
-    case none
-    /// The listener pressed Pause, which says "Paused." itself.
-    case byListener
-    /// A call, Siri, or another app that began to play took the audio. The
-    /// reason is shown at once and said later, since nothing of TextMouth's
-    /// can be heard meanwhile.
-    case byInterruption
-    /// The microphone in use went away, which is said at once.
-    case byLostMicrophone
-}
-
 /// What the Record screen does about something the system did to the audio.
 enum PhoneRecordingResponse: Equatable, Sendable {
     /// Nothing.
@@ -75,6 +61,11 @@ enum PhoneRecordingResponse: Equatable, Sendable {
 /// idempotent, since one disconnect gives an interruption, a route change,
 /// and the audio engine's own notice, in an order nothing states: whichever
 /// comes first pauses the take, and the others find it paused.
+///
+/// Whether a paused take's reason is then said, at an interruption's end or
+/// as the listener comes back to TextMouth (answer 20), is the shared
+/// model's rule (`RecordingWindowModel.saysWhyPaused`), since the shared
+/// model may name no type of this folder (`IOSBranchTests`).
 enum PhoneRecordingEventPolicy {
     /// What happens on `event`.
     ///
@@ -144,35 +135,6 @@ enum PhoneRecordingEventPolicy {
             case .paused, .none: return .nothing
             }
         }
-    }
-
-    /// Whether the Record screen now says why its take is paused: that a call
-    /// or another app interrupted it, and how much is kept.
-    ///
-    /// Asked at the two moments the sentence can be heard: when the
-    /// interruption ends, and when the listener comes back to TextMouth (the
-    /// app becomes active again). The second is for an interruption that has
-    /// no end: another app that begins to play pauses the take, and iOS
-    /// never says that it stopped, so until the user's answer 20 of November
-    /// 29, 2026 only the status line said why.
-    ///
-    /// - Said once for each pause, whichever moment comes first: after a
-    ///   call the two come moments apart, in no stated order.
-    /// - Said only while TextMouth is the active app. Words an app posts
-    ///   from the background are taken as lost (the iPhone's interface spec,
-    ///   under Announcements), so an end that comes while the listener is
-    ///   elsewhere, as a call that ends with the phone locked, leaves the
-    ///   sentence for their return rather than spending it unheard.
-    /// - Never for a take the listener paused, nor for a lost microphone:
-    ///   each was said at once, in its own sentence.
-    ///
-    /// - Parameters:
-    ///   - pause: What paused the take, if it is paused.
-    ///   - alreadySaid: Whether this pause's sentence was said already.
-    ///   - appIsActive: Whether TextMouth is the active app now, whose words
-    ///     VoiceOver speaks: always so as the listener comes back.
-    static func saysWhyPaused(_ pause: PhoneRecordingPause, alreadySaid: Bool, appIsActive: Bool) -> Bool {
-        pause == .byInterruption && !alreadySaid && appIsActive
     }
 
     /// What a take does once the audio hardware changed.

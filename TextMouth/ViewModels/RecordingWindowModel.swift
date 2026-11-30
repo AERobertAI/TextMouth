@@ -450,6 +450,52 @@ final class RecordingWindowModel: ObservableObject {
         case lostMicrophone
     }
 
+    /// What paused the take, as far as saying why goes (`currentPause`).
+    enum Pause: Equatable, Sendable, CaseIterable {
+        /// The take is not paused: there is none, or it records.
+        case none
+        /// The listener pressed Pause, which says "Paused." itself.
+        case byListener
+        /// A call, Siri, or another app that began to play took the audio. The
+        /// reason is shown at once and said later, since nothing of TextMouth's
+        /// can be heard meanwhile.
+        case byInterruption
+        /// The microphone in use went away, which is said at once.
+        case byLostMicrophone
+    }
+
+    /// Whether the window now says why its take is paused: that a call or
+    /// another app interrupted it, and how much is kept. A rule of the shared
+    /// model rather than of the iPhone's `PhoneRecordingEventPolicy`, which no
+    /// shared file may name (`IOSBranchTests`), and tested on the Mac with no
+    /// device all the same.
+    ///
+    /// Asked at the two moments the sentence can be heard: when the
+    /// interruption ends, and when the listener comes back to TextMouth (the
+    /// app becomes active again). The second is for an interruption that has
+    /// no end: another app that begins to play pauses the take, and iOS
+    /// never says that it stopped, so until the user's answer 20 of November
+    /// 29, 2026 only the status line said why.
+    ///
+    /// - Said once for each pause, whichever moment comes first: after a
+    ///   call the two come moments apart, in no stated order.
+    /// - Said only while TextMouth is the active app. Words an app posts
+    ///   from the background are taken as lost (the iPhone's interface spec,
+    ///   under Announcements), so an end that comes while the listener is
+    ///   elsewhere, as a call that ends with the phone locked, leaves the
+    ///   sentence for their return rather than spending it unheard.
+    /// - Never for a take the listener paused, nor for a lost microphone:
+    ///   each was said at once, in its own sentence.
+    ///
+    /// - Parameters:
+    ///   - pause: What paused the take, if it is paused.
+    ///   - alreadySaid: Whether this pause's sentence was said already.
+    ///   - appIsActive: Whether TextMouth is the active app now, whose words
+    ///     VoiceOver speaks: always so as the listener comes back.
+    nonisolated static func saysWhyPaused(_ pause: Pause, alreadySaid: Bool, appIsActive: Bool) -> Bool {
+        pause == .byInterruption && !alreadySaid && appIsActive
+    }
+
     /// Pauses the take because the system took the microphone away, keeping
     /// what it holds; it resumes only when the listener asks (the user's
     /// answer 15 of November 27, 2026). A lost microphone is said at once.
@@ -555,9 +601,9 @@ final class RecordingWindowModel: ObservableObject {
         sayInterruptionOnce(appIsActive: true)
     }
 
-    /// What paused the take, for the policy that decides what is said of it
-    /// (`PhoneRecordingEventPolicy.saysWhyPaused`).
-    var currentPause: PhoneRecordingPause {
+    /// What paused the take, for the rule that decides what is said of it
+    /// (`saysWhyPaused(_:alreadySaid:appIsActive:)`).
+    var currentPause: Pause {
         guard service.state == .paused else { return .none }
         switch systemPause {
         case .interruption: return .byInterruption
@@ -567,11 +613,11 @@ final class RecordingWindowModel: ObservableObject {
     }
 
     /// Says that a call or another app interrupted the take, and how much is
-    /// kept, when the policy says so: for a take an interruption paused,
-    /// once, and only while the app is active (`appIsActive`). The take
-    /// stays paused.
+    /// kept, when the rule says so (`saysWhyPaused(_:alreadySaid:appIsActive:)`):
+    /// for a take an interruption paused, once, and only while the app is
+    /// active. The take stays paused.
     private func sayInterruptionOnce(appIsActive: Bool) {
-        guard PhoneRecordingEventPolicy.saysWhyPaused(
+        guard Self.saysWhyPaused(
             currentPause,
             alreadySaid: saidInterruptionEnded,
             appIsActive: appIsActive

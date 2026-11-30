@@ -118,6 +118,38 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard, "the take is still the screen's to save")
     }
 
+    /// Why a take is paused is said, as the interruption ends or as the
+    /// listener comes back to TextMouth, only for a take an interruption
+    /// paused, and only when that pause was not said yet (the user's answer
+    /// 20 of November 29, 2026: another app that begins to play pauses the
+    /// take with no end to wait for). The listener's own pause and a lost
+    /// microphone were said at once, in their own sentences; a take that
+    /// records, and no take, have nothing to say. Nothing is said while
+    /// TextMouth is not the active app, where VoiceOver would not speak it.
+    func testOnlyAnInterruptionsPauseIsSaidAndOnce() {
+        typealias Pause = RecordingWindowModel.Pause
+        XCTAssertTrue(RecordingWindowModel.saysWhyPaused(.byInterruption, alreadySaid: false, appIsActive: true))
+        XCTAssertFalse(
+            RecordingWindowModel.saysWhyPaused(.byInterruption, alreadySaid: true, appIsActive: true),
+            "said twice"
+        )
+        XCTAssertFalse(
+            RecordingWindowModel.saysWhyPaused(.byInterruption, alreadySaid: false, appIsActive: false),
+            "said while TextMouth was not the active app"
+        )
+        for pause in [Pause.none, .byListener, .byLostMicrophone] {
+            for alreadySaid in [false, true] {
+                for appIsActive in [false, true] {
+                    XCTAssertFalse(
+                        RecordingWindowModel.saysWhyPaused(pause, alreadySaid: alreadySaid, appIsActive: appIsActive),
+                        "\(pause), alreadySaid \(alreadySaid), appIsActive \(appIsActive)"
+                    )
+                }
+            }
+        }
+        XCTAssertEqual(Pause.allCases.count, 4, "a new kind of pause needs its answer here")
+    }
+
     /// Another app that begins to play pauses the take with no end to wait
     /// for, so nothing says the interruption is over: the reason, which the
     /// status line shows at once, is said when the listener comes back to
