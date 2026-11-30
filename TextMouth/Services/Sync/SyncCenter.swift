@@ -161,8 +161,9 @@ struct SyncCenterEnvironment {
         var bytes: Int64
         var package: URL
         var content: SyncContent
-        /// Whether this is the book's first copy, which the status counts; false for a changed book's next version (B37).
-        var isFirstCopy: Bool
+        /// The manifest this copy was made to replace: the one the registers named when the backup looked
+        /// (B37). Nil for the book's first copy, which the status counts.
+        var replaces: String?
     }
 
     /// A book chosen for the backup, with what is needed to back it up and finish it off the main actor.
@@ -820,6 +821,12 @@ struct SyncCenterEnvironment {
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
                     do {
+                        // Another device's version of a changed book arrived since the scan: it is taken first,
+                        // by the next apply, and the two go up together.
+                        if let recorded = next.recorded, !(await engine.holdsWinningContent(recorded, of: next.bookID)) {
+                            await self.noteBackupDone(next.bookID)
+                            continue
+                        }
                         let result = try backup.back(up: next.package, bookID: next.bookID, budget: held == 0 ? .max : budget - held)
                         // None of the book's traveling files differs after all (a file was only touched): the
                         // registers name this version already, and nothing is recorded.
@@ -829,7 +836,7 @@ struct SyncCenterEnvironment {
                         }
                         let waiting = AwaitingBook(
                             result: result, bytes: result.bytesCopied, package: next.package,
-                            content: next.content(result.manifestName), isFirstCopy: next.recorded == nil
+                            content: next.content(result.manifestName), replaces: next.recorded
                         )
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
@@ -958,11 +965,27 @@ struct SyncCenterEnvironment {
         case .uploaded, .notReported:
             break
         }
-        try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
-        try? await engine.recordContent(waiting.content, for: id)
+        if let replaced = waiting.replaces {
+            // A changed book's next version stands only if no other device's arrived while it uploaded. When
+            // one did, nothing is recorded and the pointer keeps naming this copy: the next apply takes the
+            // other version, keeps this device's changed files, and the backup uploads the two together.
+            guard (try? await engine.recordContent(waiting.content, for: id, replacing: replaced)) == true else {
+                await self.forgetAwaiting(id)
+                return
+            }
+            try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
+        } else {
+            try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
+            try? await engine.recordContent(waiting.content, for: id)
+        }
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
-        await self.bookBackedUp(id, isFirstCopy: waiting.isFirstCopy)
+        await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
+    }
+
+    /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
+    private func forgetAwaiting(_ id: UUID) {
+        awaitingUpload[id] = nil
     }
 
     /// Says a backup problem in the status.

@@ -309,6 +309,25 @@ actor SyncEngine {
         try append([PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)], updatingBaseline: true)
     }
 
+    /// Whether `manifest` is both the winning content of the book `bookID` and the version this device holds:
+    /// no other device's version has arrived since the backup looked (B37).
+    func holdsWinningContent(_ manifest: String, of bookID: UUID) -> Bool {
+        let key = SyncKey.book(bookID, .content)
+        return registers.entries[key]?.value["manifest"]?.stringValue == manifest
+            && baseline.values[key]?["manifest"]?.stringValue == manifest
+    }
+
+    /// Records the next version of a book this device changed (B37), in place of `manifest`, the version
+    /// the backup made it from. Returns false, recording nothing, when another device's version has arrived
+    /// meanwhile: this device takes that one first, keeping its own changed files, and uploads the two
+    /// together (`StoreFetch.update`), so no device's change is dropped by a version made without it. The
+    /// look and the record are one step of the actor, so no merge comes between them.
+    func recordContent(_ content: SyncContent, for bookID: UUID, replacing manifest: String) throws -> Bool {
+        guard holdsWinningContent(manifest, of: bookID) else { return false }
+        try recordContent(content, for: bookID)
+        return true
+    }
+
     /// The winning content of every book in the registers: the version of each book the store holds now.
     func contents() -> [UUID: SyncContent] {
         Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) })

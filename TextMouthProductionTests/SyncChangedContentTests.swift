@@ -373,6 +373,12 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertNotNil(stamp)
         XCTAssertEqual(stamp, theirStamp, "still the other device's entry, not stamped again here")
 
+        // A version this device made from m1 meanwhile is not recorded over the other device's: it waits.
+        let early = try await mine.recordContent(Fixtures.content(of: book, manifest: "m3"), for: book.id, replacing: "m1")
+        XCTAssertFalse(early, "another device's version arrived since the backup looked")
+        let unchanged = await mine.contents()
+        XCTAssertEqual(unchanged[book.id]?.manifest, "m2")
+
         // The apply lists the update until its key is reported applied.
         let application = await mine.application(for: library, voices: nil)
         XCTAssertEqual(application.contentUpdates.map(\.content.manifest), ["m2"])
@@ -386,5 +392,13 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertTrue(settled.contentUpdates.isEmpty)
         let quiet = try await mine.record(library: library)
         XCTAssertEqual(quiet.recorded, 0)
+
+        // Holding the winning version, this device's next version of the book is recorded.
+        let later = try await mine.recordContent(Fixtures.content(of: book, manifest: "m3"), for: book.id, replacing: "m2")
+        XCTAssertTrue(later)
+        let winningNow = await mine.contents()
+        holding = await mine.heldContents()
+        XCTAssertEqual(winningNow[book.id]?.manifest, "m3")
+        XCTAssertEqual(holding[book.id]?.manifest, "m3")
     }
 }
