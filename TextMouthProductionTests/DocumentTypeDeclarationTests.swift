@@ -47,6 +47,63 @@ final class DocumentTypeDeclarationTests: XCTestCase {
             contentTypes: ["public.png", "public.jpeg", "public.heic", "public.heif", "public.tiff"]
         ),
         Declaration(name: "Comic Book Archive (CBZ)", extensions: ["cbz"], contentTypes: ["com.textmouth.cbz"]),
+        // Comics kept as RAR archives, and RAR archives of books (FMT58).
+        Declaration(name: "Comic Book Archive (CBR)", extensions: ["cbr"], contentTypes: ["com.textmouth.cbr"]),
+        Declaration(name: "RAR Archive", extensions: ["rar"], contentTypes: ["com.rarlab.rar-archive"]),
+        // The same kept as 7z archives (FMT60).
+        Declaration(name: "Comic Book Archive (CB7)", extensions: ["cb7"], contentTypes: ["com.textmouth.cb7"]),
+        Declaration(name: "7z Archive", extensions: ["7z"], contentTypes: ["org.7-zip.7-zip-archive"]),
+        // The same kept as tar archives, and tar archives, plain or compressed, and files compressed alone (FMT61).
+        Declaration(name: "Comic Book Archive (CBT)", extensions: ["cbt"], contentTypes: ["com.textmouth.cbt"]),
+        Declaration(name: "Tar Archive", extensions: ["tar"], contentTypes: ["public.tar-archive"]),
+        Declaration(name: "Gzip Compressed File", extensions: ["gz", "gzip", "tgz"],
+                    contentTypes: ["org.gnu.gnu-zip-archive", "org.gnu.gnu-zip-tar-archive"]),
+        Declaration(name: "Bzip2 Compressed File", extensions: ["bz2", "bz", "tbz2", "tbz"],
+                    contentTypes: ["public.bzip2-archive", "public.tar-bzip2-archive"]),
+        Declaration(name: "XZ Compressed File", extensions: ["xz", "txz"], contentTypes: ["org.tukaani.xz-archive", "org.tukaani.tar-xz-archive"]),
+        // Zstandard's, for which macOS declares no type: the app imports both (FMT62).
+        Declaration(name: "Zstandard Compressed File", extensions: ["zst", "tzst"],
+                    contentTypes: ["com.textmouth.zstd-archive", "com.textmouth.tar-zstd-archive"]),
+        // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
+        // flat XML form the system declares no type for, so the app imports one.
+        Declaration(
+            name: "PowerPoint Presentation (PPTX)", extensions: ["pptx", "ppsx", "potx", "pptm", "ppsm", "potm"],
+            contentTypes: [
+                "org.openxmlformats.presentationml.presentation", "org.openxmlformats.presentationml.slideshow",
+                "org.openxmlformats.presentationml.template", "org.openxmlformats.presentationml.presentation.macroenabled",
+                "org.openxmlformats.presentationml.slideshow.macroenabled",
+                "org.openxmlformats.presentationml.template.macroenabled",
+            ]
+        ),
+        Declaration(
+            name: "OpenDocument Presentation (ODP)", extensions: ["odp", "otp", "fodp"],
+            contentTypes: [
+                "org.oasis-open.opendocument.presentation", "org.oasis-open.opendocument.presentation-template",
+                "com.textmouth.fodp",
+            ]
+        ),
+        // Spreadsheets (FMT35, FMT36) and delimited text (FMT15): a Viewer at rank Alternate, so a workbook
+        // still opens in the spreadsheet program.
+        Declaration(
+            name: "Spreadsheet (Excel or OpenDocument)", extensions: ["xlsx", "xlsm", "xltx", "xltm", "ods", "ots", "fods"],
+            contentTypes: [
+                "org.openxmlformats.spreadsheetml.sheet", "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+                "org.openxmlformats.spreadsheetml.template", "org.openxmlformats.spreadsheetml.template.macroenabled",
+                "org.oasis-open.opendocument.spreadsheet", "org.oasis-open.opendocument.spreadsheet-template",
+                "com.textmouth.fods",
+            ]
+        ),
+        Declaration(
+            name: "Comma-Separated or Tab-Separated Values (CSV, TSV)", extensions: ["csv", "tsv"],
+            contentTypes: ["public.comma-separated-values-text", "public.tab-separated-values-text"]
+        ),
+        // Pages, Keynote, and Numbers documents: macOS's own two types for each, the single file and the package.
+        Declaration(name: "Pages Document", extensions: ["pages"],
+                    contentTypes: ["com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages"]),
+        Declaration(name: "Keynote Presentation", extensions: ["key"],
+                    contentTypes: ["com.apple.iwork.keynote.sffkey", "com.apple.iwork.keynote.key"]),
+        Declaration(name: "Numbers Spreadsheet", extensions: ["numbers"],
+                    contentTypes: ["com.apple.iwork.numbers.sffnumbers", "com.apple.iwork.numbers.numbers"]),
         // Video files whose audio is the book (an audio-only .mp4, .m4v, or .mov is read as an audiobook). A Viewer at
         // rank Alternate puts TextMouth in Open With without ever making it the default app for a video.
         Declaration(name: "MP4 / QuickTime Video", extensions: ["mp4", "m4v", "mov"],
@@ -104,6 +161,23 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         XCTAssertTrue(type.conforms(to: .xml))
         XCTAssertEqual(type.preferredMIMEType, "application/ssml+xml")
         XCTAssertEqual(UTType(filenameExtension: "ssml"), type)
+    }
+
+    // MARK: - Zstandard's types
+
+    /// macOS declares no type for .zst or .tzst (FMT62), so the app imports
+    /// both: each is known, is an archive, and tags its extension, the
+    /// file's with Zstandard's registered MIME type (RFC 8878, 7.1).
+    func testZstandardsTypesAreDeclaredAsArchivesOfTheirExtensions() throws {
+        let file = try XCTUnwrap(UTType("com.textmouth.zstd-archive"))
+        XCTAssertTrue(file.isDeclared)
+        XCTAssertTrue(file.conforms(to: .archive))
+        XCTAssertEqual(file.tags[.filenameExtension], ["zst"])
+        XCTAssertEqual(file.preferredMIMEType, "application/zstd")
+        let tar = try XCTUnwrap(UTType("com.textmouth.tar-zstd-archive"))
+        XCTAssertTrue(tar.isDeclared)
+        XCTAssertTrue(tar.conforms(to: .archive))
+        XCTAssertEqual(tar.tags[.filenameExtension], ["tzst"])
     }
 
     // MARK: - An RTFD in a folder or a ZIP

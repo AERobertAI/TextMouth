@@ -17,6 +17,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [DAISY and braille books](docs/user/reads-daisy-and-braille.md): DAISY, XML, BRF, BRL, PEF, and BARD braille.
   - [Text, HTML, and PDF files](docs/user/reads-text-files.md): encodings, web archives, and SSML.
   - [Pages, tables, and limits](docs/user/reads-pages-and-limits.md): page numbering, and the 64 MB limit.
+  - [Slides, sheets, and iWork documents](docs/user/reads-slides-and-sheets.md): PowerPoint, Excel, CSV, Pages, Keynote.
   - [Audiobooks](docs/user/reads-audiobooks.md): audio formats, conversion, playlists, and ZIPs of tracks.
   - [Transcripts, feeds, and packages](docs/user/reads-transcripts-and-feeds.md): transcribing, subscribing, and TextMouth packages.
 - [The audiobook manifest](docs/user/audiobook-manifest.md): manifest.json, and Edit Manifest.
@@ -38,12 +39,14 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Media keys and the sleep timer](docs/user/reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.
   - [When speech or audio goes wrong](docs/user/reader-speech-problems.md): refusals, stalls, memory limits.
+  - [The reader on the iPhone](docs/user/reader-on-iphone.md): VoiceOver's order, Book Actions, the timer, settings.
 - [Exporting books](docs/user/exporting-books.md): what Export copies, and the Convert to menu.
   - [Exporting on the iPhone](docs/user/exporting-on-iphone.md): the sheet, the kept folder, braille rows.
   - [Exporting braille files](docs/user/exporting-braille.md): BRF and PEF options, layout, and emphasis.
   - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT and SubRip files.
   - [Exporting text as spoken audio](docs/user/exporting-spoken-audio.md): M4B, M4A, and MP3 files.
 - [Editing a book's text](docs/user/editing-book-text.md): Edit Text in your own editor.
+- [Describing pictures](docs/user/describing-pictures.md): Describe Pictures, the Pictures read setting, and editing a description.
 - [Transcribing an audiobook](docs/user/transcribing.md): Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Attach Transcript.
 
 ### Settings, recording, and feeds
@@ -56,6 +59,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Recording from a microphone](docs/user/recording.md): the New Recording window.
 - [Editing audio](docs/user/editing-audio.md): the audio editor.
 - [Podcasts and article feeds](docs/user/feeds.md): subscribing, downloading, and reading feeds.
+  - [Feeds on the iPhone](docs/user/feeds-on-iphone.md): Add Feed, the Library's feeds, downloads.
 
 ### The library, its files, and its speed
 
@@ -83,6 +87,10 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Reusable test tools](docs/developer/testing-tools.md): the `Scripts/test/` tools.
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
+  - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
+  - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
+  - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
+  - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.

@@ -6,17 +6,22 @@ import Foundation
 /// archive or folder that held no book (`ImportProgressWording
 /// .noBooksFound(in:holding:)`), so the two never differ.
 ///
+/// Pages, Keynote, and Numbers documents are read now (`IWorkDocumentReader`)
+/// and have left the table; their sentences stay, for the one of them that
+/// cannot be read (`IWorkUnreadableError`).
+///
 /// Each sentence names the kind of file in the plural and uses no pronoun,
 /// so it reads the same after one file and after a list of kinds. VoiceOver
 /// speaks it, so it holds no symbols and no letter-by-letter abbreviations
 /// beyond those people say aloud (PDF, EPUB, HTML, CBZ).
 enum RefusedFormatAdvice {
-    /// Pages documents, whose newer form is a ZIP of undocumented files.
+    /// Pages documents: for one that cannot be read (an old one without a
+    /// PDF of its pages, a package folder, a damaged file).
     static var pages: String {
         // Translators: Advice after the refusal of a Pages document: how to get the book out of Pages.
         InterfaceText.line("refusedFormatAdvice.pages", "Export Pages documents from Pages as Word documents or EPUB books, then import those.")
     }
-    /// Keynote presentations. TextMouth reads no slide format, so a PDF is the way.
+    /// Keynote presentations that cannot be read, in the same way.
     static var keynote: String {
         // Translators: Advice after the refusal of a Keynote presentation, which TextMouth reads in no slide format.
         InterfaceText.line("refusedFormatAdvice.keynote", "Export Keynote presentations from Keynote as PDF files, then import those.")
@@ -46,16 +51,6 @@ enum RefusedFormatAdvice {
         // Translators: Advice after the refusal of an XPS document.
         InterfaceText.line("refusedFormatAdvice.xps", "Convert XPS documents to PDF files, then import those.")
     }
-    /// A comic whose pages are in a RAR archive, which TextMouth does not open.
-    static var rarComic: String {
-        // Translators: Advice after the refusal of a comic whose pages are in a RAR archive.
-        InterfaceText.line("refusedFormatAdvice.rarComic", "Repack the pages of RAR comics as CBZ comics, then import those.")
-    }
-    /// A RAR archive that is no comic.
-    static var rarArchive: String {
-        // Translators: Advice after the refusal of a RAR archive that is no comic.
-        InterfaceText.line("refusedFormatAdvice.rarArchive", "TextMouth does not open RAR archives. Unpack them, then import what they hold.")
-    }
     /// Audio that is locked to a store's own player.
     static var copyProtected: String {
         // Translators: Advice after the refusal of audio that is locked to a store's own player, such as Audible's .aa and .aax files.
@@ -66,15 +61,10 @@ enum RefusedFormatAdvice {
     /// table behind `advice(forExtension:)` and `advice(for:)`.
     static var sentencesByExtension: [String: String] {
         [
-            "pages": pages,
-            "key": keynote,
-            "numbers": numbers,
             "wpd": wordPerfect, "wp": wordPerfect,
             "chm": compiledHelp,
             "djvu": djVu, "djv": djVu,
             "xps": xps, "oxps": xps,
-            "cbr": rarComic,
-            "rar": rarArchive,
             // Audible's .aa and .aax (and .aaxc), and Apple's old protected .m4p.
             "aa": copyProtected, "aax": copyProtected, "aaxc": copyProtected, "m4p": copyProtected,
         ]

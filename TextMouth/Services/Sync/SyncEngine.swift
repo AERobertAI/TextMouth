@@ -34,6 +34,8 @@ struct SyncRecordResult: Equatable, Sendable {
     /// How many book removals were held back, not sent: a library emptied at once (index recovery, a
     /// wrong folder) is not a person's removal of every book.
     var heldRemovals = 0
+    /// How many feed removals were held back, not sent, the same way (FR56).
+    var heldFeedRemovals = 0
 }
 
 /// What names this device in the store.
@@ -222,29 +224,32 @@ actor SyncEngine {
     /// record after launch learns which books and folders the library lacks (`SyncLaunchHold`),
     /// and none of those is reported removed until `settleLaunch` (R7). A record that would remove
     /// a great many books at once is held back and reported, not sent.
+    /// - Parameter feeds: the subscriptions (FR56), or nil while the host has none to give: no feed
+    ///   key is then recorded, and no feed is reported added or removed.
     @discardableResult
-    func record(library: Library) throws -> SyncRecordResult {
-        let projection = SyncProjection.of(library, contents: contents())
+    func record(library: Library, feeds: [Feed]? = nil) throws -> SyncRecordResult {
+        // A book's content is what this device holds of it, never the registers' winner: another device's
+        // version is no change of this device's, and stays out of the baseline until its files are here (B37).
+        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
 
-        // A mass removal is not a person's: index recovery or a wrong folder empties the library at once.
-        let removals = changes.filter { key, value in
-            if case .book(_, .presence) = key { return value == .null }
-            return false
-        }.keys
-        let known = baseline.values.keys.filter { if case .book(_, .presence) = $0 { return true } else { return false } }.count
-        var held = 0
-        // The removals the person confirmed with Sync Now (`confirmHeldRemovals`) are theirs; any other is held.
-        let unconfirmed = removals.filter { !confirmedKeys.contains($0) }
-        if removals.count > Self.massRemovalLimit || (known >= 4 && removals.count * 2 > known), !unconfirmed.isEmpty {
-            for key in unconfirmed { changes[key] = nil }
-            held = unconfirmed.count
-            heldKeys = Set(unconfirmed)
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(held) book removals were held back, not sent, as they are most of the library or too many at once") // l10n: no (debug log text)
+        // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
+        // feeds (FR56), at once. Books and feeds are each measured against their own number.
+        let heldBooks = massRemoval(in: changes) { if case .book(_, .presence) = $0 { return true } else { return false } }
+        let heldFeeds = massRemoval(in: changes) { if case .feed(_, .presence) = $0 { return true } else { return false } }
+        heldKeys = heldBooks.union(heldFeeds)
+        for key in heldKeys { changes[key] = nil }
+        if !heldKeys.isEmpty {
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(heldBooks.count) book and \(heldFeeds.count) feed removals were held back, not sent, as they are most of the library or too many at once") // l10n: no (debug log text)
+        }
+        // A feed deleted here takes the copies of it that other devices subscribed apart (FR56), once its own
+        // removal is sent: a copy is never counted toward a mass removal, nor sent while its feed's is held.
+        if let feeds {
+            let copies = SyncFeedValues.removalsOfCopies(removedBy: changes, baseline: baseline, winners: registers.entries, feeds: feeds)
+            changes.merge(copies, uniquingKeysWith: { reported, _ in reported })
         }
 
-        if held == 0 { heldKeys = [] }
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let joining = outbox.device.hasRecordedLibrary != true
         let recorded = try append(
@@ -255,7 +260,19 @@ actor SyncEngine {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
         try stopAfter?(.record)
-        return SyncRecordResult(recorded: recorded, heldRemovals: held)
+        return SyncRecordResult(recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count)
+    }
+
+    /// The removals of one kind (`isKind`: the presence keys of books, or of feeds) that `changes`
+    /// reports and that look like a mass removal, to be held back: more than `massRemovalLimit` at
+    /// once, or more than half of the kind's at least four in the baseline. Empty when they look
+    /// like a person's, and empty of the removals the person confirmed with Sync Now
+    /// (`confirmHeldRemovals`), which are theirs.
+    private func massRemoval(in changes: [SyncKey: JSONValue], ofKind isKind: (SyncKey) -> Bool) -> Set<SyncKey> {
+        let removals = changes.filter { key, value in isKind(key) && value == .null }.keys
+        let known = baseline.values.keys.filter(isKind).count
+        guard removals.count > Self.massRemovalLimit || (known >= 4 && removals.count * 2 > known) else { return [] }
+        return Set(removals.filter { !confirmedKeys.contains($0) })
     }
 
     /// The person chose Sync Now while removals were held: exactly those removals are now theirs to send. Any other
@@ -272,10 +289,14 @@ actor SyncEngine {
     /// Ends the launch hold, once the first apply after launch has had its chance to put books back:
     /// a book or folder still missing is forgotten by the baseline, so it is neither put back nor
     /// reported as removed (R7).
-    func settleLaunch(library: Library) throws {
-        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: contents()))
+    /// The feeds' hold ends at the first settle given the feeds (FR56).
+    func settleLaunch(library: Library, feeds: [Feed]? = nil) throws {
+        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds))
         try local.saveBaseline(baseline)
     }
+
+    /// Whether the launch hold of the feeds has yet to end (FR56): until a settle is given them.
+    var launchHoldAwaitsFeeds: Bool { launchHold.awaitsFeeds }
 
     /// Records Keep on All Devices on or off, as a person chose (section 16): never projected from the library.
     func recordKeep(_ keep: Bool, for bookIDs: [UUID]) throws {
@@ -284,15 +305,55 @@ actor SyncEngine {
 
     /// Records a book's content, once the backup has it uploaded (section 8). The projection holds a
     /// book's content, so the baseline takes it too, or the next record would stamp it again.
-    func recordContent(_ content: SyncContent, for bookID: UUID) throws {
-        try append([PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)], updatingBaseline: true)
+    /// - Parameter joining: true for a first copy of a package that held this store's pointer already: a
+    ///   version recorded before, as a library restored from a backup holds it while the other devices' files
+    ///   have yet to download. It is stamped as old as it is (`SyncMerge.joiningStamp`), so any version another
+    ///   device recorded wins over it, and it stands only where there is none.
+    func recordContent(_ content: SyncContent, for bookID: UUID, joining: Bool = false) throws {
+        try append(
+            [PendingChange(key: .book(bookID, .content), value: SyncValueCoding.json(content), byHand: false)],
+            updatingBaseline: true, joining: joining
+        )
     }
 
-    /// The contents of every book in the registers, for `SyncProjection.of`.
+    /// Whether `manifest` is both the winning content of the book `bookID` and the version this device holds:
+    /// no other device's version has arrived since the backup looked (B37).
+    func holdsWinningContent(_ manifest: String, of bookID: UUID) -> Bool {
+        let key = SyncKey.book(bookID, .content)
+        return registers.entries[key]?.value["manifest"]?.stringValue == manifest
+            && baseline.values[key]?["manifest"]?.stringValue == manifest
+    }
+
+    /// Records the next version of a book this device changed (B37), in place of `manifest`, the version
+    /// the backup made it from. Returns false, recording nothing, when another device's version has arrived
+    /// meanwhile: this device takes that one first, keeping its own changed files, and uploads the two
+    /// together (`StoreFetch.update`), so no device's change is dropped by a version made without it. The
+    /// look and the record are one step of the actor, so no merge comes between them.
+    func recordContent(_ content: SyncContent, for bookID: UUID, replacing manifest: String) throws -> Bool {
+        guard holdsWinningContent(manifest, of: bookID) else { return false }
+        try recordContent(content, for: bookID)
+        return true
+    }
+
+    /// The winning content of every book in the registers: the version of each book the store holds now.
     func contents() -> [UUID: SyncContent] {
+        Self.contents(in: registers.entries.lazy.map { (key: $0.key, value: $0.value.value) })
+    }
+
+    /// The content this device holds of each book, from the baseline: the version it uploaded itself
+    /// (`recordContent`) or took from another device (`didApply`). Where it names another manifest than
+    /// `contents()` does, another device's version waits to be taken (B37). `SyncProjection.of` is made
+    /// from these.
+    func heldContents() -> [UUID: SyncContent] {
+        Self.contents(in: baseline.values)
+    }
+
+    /// The contents among `values`, by book.
+    private static func contents<Values: Sequence>(in values: Values) -> [UUID: SyncContent]
+    where Values.Element == (key: SyncKey, value: JSONValue) {
         var found: [UUID: SyncContent] = [:]
-        for (key, entry) in registers.entries {
-            if case .book(let id, .content) = key, let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) {
+        for (key, value) in values {
+            if case .book(let id, .content) = key, let content = SyncValueCoding.decode(SyncContent.self, from: value) {
                 found[id] = content
             }
         }
@@ -442,8 +503,8 @@ actor SyncEngine {
     // MARK: Applying
 
     /// What the merged registers do to `library`.
-    func application(for library: Library, voices: Set<String>?) -> SyncApplication {
-        SyncMerge.apply(registers, to: library, voices: voices)
+    func application(for library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
+        SyncMerge.apply(registers, to: library, feeds: feeds, voices: voices, held: heldContents())
     }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made

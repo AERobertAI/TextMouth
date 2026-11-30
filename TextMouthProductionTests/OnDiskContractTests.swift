@@ -57,13 +57,21 @@ final class OnDiskContractTests: XCTestCase {
     /// the orchestrator raises the version's MINOR and the changelog cautions
     /// the user. "kfx" (FMT52, November 6, 2026) was added deliberately after
     /// it, for the same reason, and so were "picture" and "comic" (FMT34,
-    /// November 15, 2026), which 0.2.1 to 0.4.11 open without.
+    /// November 15, 2026), which 0.2.1 to 0.4.11 open without, and
+    /// "spreadsheet" and "csv" (FMT35, FMT36, FMT15, November 28, 2026),
+    /// which 0.2.1 to 0.6.2 open without. "iworkPages", "iworkKeynote", and
+    /// "iworkNumbers" (November 28, 2026) were added after those, for the
+    /// same reason: 0.2.1 to 0.6.2 open a library that holds one without it.
     func testEveryBookFormatIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             BookFormat.allCases.map(\.rawValue),
             [
                 "epub", "txt", "markdown", "html", "webarchive", "ssml", "docx", "rtf", "rtfd", "doc", "odt",
                 "wordml", "braille", "daisy", "pdf", "audio", "mobi", "kfx", "picture", "comic",
+                // A slide deck (FMT33, FMT36, November 28, 2026), which 0.2.1 to 0.6.2 open without.
+                "slides",
+                "spreadsheet", "csv",
+                "iworkPages", "iworkKeynote", "iworkNumbers",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -169,6 +177,7 @@ final class OnDiskContractTests: XCTestCase {
                 "New Recording: Record",
                 "New Recording: Pause or Resume",
                 "New Recording: Stop",
+                "New Recording: Add Marker",
                 "Audio Editor: Play / Pause",
                 "Audio Editor: Stop",
                 "Audio Editor: Back One Second",
@@ -262,7 +271,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshIntervalHours", "feedItems", "feedNewestCount", "feedDeleteDownloadsDaysAfterPlayed",
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
-            "leadingArticles",
+            "leadingArticles", "pictureReading", "pictureDescriptionInstructions",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -598,6 +607,10 @@ final class OnDiskContractTests: XCTestCase {
         let withPages = [
             "epub", "html", "pdf", "docx", "daisy", "rtf", "rtfd", "doc", "odt", "wordml", "braille", "txt", "kfx", "mobi",
             "picture", "comic",
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
+            "slides",
+            // A Keynote presentation's slides are its pages, from its first reading.
+            "iworkKeynote",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]
@@ -635,23 +648,28 @@ final class OnDiskContractTests: XCTestCase {
                     // DAISY is at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
                     "daisy": "1.0.1",
-                    // Braille is at 1.1.2 (November 23, 2026): a running head that
+                    // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
                     // Roman-numeral print page change line too, a centered
                     // Chapter row that runs into an indented row is a heading,
                     // and a stray long line on up to one page in twenty does not
-                    // widen the page (FMT56).
-                    "braille": "1.1.2",
+                    // widen the page (FMT56). At 1.2.0 (November 30, 2026) the
+                    // page numbers are read where each layout puts them: on
+                    // line 1 in a book that shows no print page, Roman
+                    // numerals included, and implied where left off (B25).
+                    "braille": "1.2.0",
                 ]
                 // Kindle books (.mobi and .azw3) are at 1.1.0: soft hyphens left out of MOBI 6 books, and the KF8 chapter rule.
                 return (name, raised[name] ?? (name == "mobi" ? "1.1.0" : "1.0.0"))
             }),
             Self.because("a page reader's version, or the formats with pages", forces)
         )
+        // A spreadsheet and a delimited text (FMT35, FMT36, FMT15) have sheets and rows, and no pages.
         XCTAssertEqual(
             withoutPages,
-            ["markdown", "webarchive", "ssml", "audio"],
+            // Pages keeps no pages in its file, and a Numbers sheet is a heading.
+            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers"],
             Self.because("the formats without pages", forces)
         )
     }
@@ -660,9 +678,12 @@ final class OnDiskContractTests: XCTestCase {
     /// a newer TextMouth could write, and an older one would refuse or
     /// ignore.
     func testTheLayoutVersions() {
+        // 3 since each chapter's pictures (`PictureLine`), raised on purpose
+        // by the picture descriptions: a kept reading text of layout 2 is
+        // not read, and the book's text is parsed again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            2,
+            3,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"
@@ -738,6 +759,7 @@ final class OnDiskContractTests: XCTestCase {
         config.feedRefreshAlert = true
         config.feedNotifications = true
         config.offerTranscriptionAfterImport = true
+        config.pictureDescriptionInstructions = "Keep it short."
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
     }

@@ -46,7 +46,7 @@ The debug log names these playback events: AUDIO_PLAYBACK_STALLED (a player whos
 textmouth_timer.log, the sleep timer's log.
 
 ## textmouth_transition.log, the speech engine's log
-<!-- id: textmouth-transition-log-speech-engine; keys: speech engine, voice, watchdog, refused passage; src: TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift -->
+<!-- id: textmouth-transition-log-speech-engine; keys: speech engine, voice, watchdog, refused passage; src: TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/Services/AudioEngineService.swift -->
 
 textmouth_transition.log, the speech engine's log.
 - Its DIRECT_CANCEL_UNEXPECTED, DIRECT_RETRY_ENGINE, DIRECT_RETRY_ENGINE_FAILED, DIRECT_RETRY, DIRECT_RETRY_AT_RESUME, SLEEP_FADE_DIRECT_SEGMENT_REFUSED, DIRECT_RETRY_FAILED, RENDER_REFUSED, and RENDER_RETRY_RENDERED lines tell of a passage the speech engine refused and what TextMouth did then;
@@ -57,6 +57,8 @@ textmouth_transition.log, the speech engine's log.
 - all by offsets and lengths, never the passage's words.
 
 Its SPEECH_REFUSAL_REPORTED line tells of the report shown when speech stopped, with how many times that place was refused and whether VoiceOver was told.
+Its RENDER_QUIET_END line tells of a write of prepared speech that the speech engine never said it had finished: TextMouth took it as finished 10 seconds after the engine's last segment ended, and the line gives the frames, the segment ends, and the seconds the write took, never the words.
+So each such write took 10 seconds longer than its speech needed.
 
 ## Trace lines
 <!-- id: trace-lines; keys: tracing, verbose logging, defaults write, environment variable; src: TextMouth/Services/DiagnosticLog.swift -->

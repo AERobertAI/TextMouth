@@ -56,15 +56,13 @@ How books are added is in [Adding books](adding-books.md).
 - A kind with advice adds its sentence once, after the ones that name the files.
   A single refused file gets the same sentence after "Unsupported file format".
   A folder named like a refused kind, such as an old Pages package, gets it too.
+  - Pages, Keynote, and Numbers files that can be read are imported; the advice below follows only those that cannot be.
   - Pages: "Export Pages documents from Pages as Word documents or EPUB books, then import those."
   - Keynote and Numbers: "Export Keynote presentations from Keynote as PDF files, then import those." and "Export Numbers spreadsheets from Numbers as PDF files, then import those."
   - WordPerfect (.wpd, .wp): "Save WordPerfect documents as Word or HTML files in a program that reads them, such as LibreOffice, then import those."
   - Compiled HTML Help (.chm): "Convert Compiled HTML Help files to HTML files or PDF files, then import those."
   - DjVu (.djvu, .djv): "Convert DjVu documents to PDF files, then import those."
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
-  - RAR comics (.cbr): "Repack the pages of RAR comics as CBZ comics, then import those."
-  - Other RAR archives (.rar): "TextMouth does not open RAR archives.
-    Unpack them, then import what they hold."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
 - The alert waits on screen, and VoiceOver reads it as it appears, so it is never missed as an announcement made while you were in another app could be.
 - One with a failure says so in its alert instead.
@@ -168,7 +166,7 @@ How books are added is in [Adding books](adding-books.md).
 - Every other kind of document, Word 6 and Word 95 since version 0.4.1 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password; src: TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/EncryptedArchive.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/EncryptedArchive.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
@@ -178,8 +176,13 @@ How books are added is in [Adding books](adding-books.md).
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
-- A ZIP archive whose files a password protects, when it holds several books, is refused with "This ZIP archive is protected by a password." and the names of the files it could not read.
-  7z and RAR archives, and protected audiobooks, are not opened.
+- A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
+  Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
+  Once opened, the archive imports as an unprotected one does.
+  Cancel ends the import and adds nothing.
+- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
+  A 7z archive with a password opens as a RAR archive does (see [7z archives](reads-text-files.md#7z-archives)).
+  Protected audiobooks are not opened.
 
 ### A Word document's title and author
 <!-- id: word-document-title-author; keys: .docx, core properties, dc:title, dc:creator, Unknown; src: TextMouth/Parsers/DOCXParser+Metadata.swift -->

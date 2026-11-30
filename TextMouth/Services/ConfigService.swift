@@ -439,6 +439,16 @@ final class ConfigService: ObservableObject {
         /// sorting too, the rows showing "Hobbit, The". Empty keeps the
         /// current choice, as does a name that is none of these.
         var leadingArticles: String = ""
+        /// Which descriptions of pictures are spoken (`PictureReading`):
+        /// "all", the author's and the computer's; "authorOnly", never the
+        /// computer's; or "none". Empty keeps the current choice, as does a
+        /// name that is none of these.
+        var pictureReading: String = ""
+        /// The user's own instructions to the language model that
+        /// describes pictures (`PictureInstructions`), on one line and at
+        /// most 500 characters; longer text is cut. Empty means none. A
+        /// file without the key leaves the instructions as they are.
+        var pictureDescriptionInstructions: String?
         /// The braille table TextMouth reads and writes braille with
         /// (`BraillePreferences`), by its stored value: a bundled table's
         /// file name, such as "en-ueb-g2.ctb", or "mac:" and the file name of
@@ -615,6 +625,10 @@ final class ConfigService: ObservableObject {
                 entries.isEmpty ? nil : entries
             }
             leadingArticles = fields.rawChoice(.leadingArticles, rule: SettingsPolicy.leadingArticles)
+            pictureReading = fields.rawChoice(.pictureReading, rule: SettingsPolicy.pictureReading)
+            pictureDescriptionInstructions = fields.optionalValue(.pictureDescriptionInstructions) { (text: String) in
+                PictureInstructions.validated(text)
+            }
             // Without reading this Mac's tables (review R3): decoding runs on
             // the main thread at every launch. A bare table name this platform
             // lacks, such as the iPhone's `en-nz-g2.ctb` on the Mac, is not
@@ -719,6 +733,9 @@ final class ConfigService: ObservableObject {
                 // And what a title's leading article does in its lists, which
                 // the Library windows read (`LeadingArticles`, November 13, 2026).
                 mirrored += sameNames([SettingsPolicy.leadingArticles.key])
+                // Pictures: which descriptions are spoken, and the user's
+                // instructions to the language model (`PicturePreferences`).
+                mirrored += sameNames(PicturePreferences.keys)
                 // Braille (FMT21): the table braille files are read and written with.
                 // And the braille file characters a BRF or BRL file is imported in (braillecodes).
                 mirrored += sameNames(["brailleTable", "brailleFileCode"])

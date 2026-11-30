@@ -8,32 +8,97 @@ import XCTest
 final class PhoneReaderControlsTests: XCTestCase {
     // MARK: - Order
 
-    /// The elements after Back and the title, in VoiceOver's order, and the
-    /// grid of three columns under Play: five full rows, and a sixth holding
-    /// the two skips, since Search in Book follows Headings and Export this
-    /// book follows Book Info.
+    /// The elements after Back and the title, in VoiceOver's order: Book
+    /// content, Skip backward just before Play and Skip forward just after it
+    /// (FR54), and the grid of three columns under Play, Book Actions in
+    /// place of the four actions it gathers (FR51).
     func testTheControlsAreInTheSpecsOrder() {
-        XCTAssertEqual(PhoneReaderControl.allCases, [
-            .bookContent, .play, .whereAmI, .navigationUnit, .speed,
-            .previousHeading, .nextHeading, .addBookmark, .bookmarks, .headings,
-            .searchInBook, .goTo, .returnToPlace, .sleepTimer, .voice, .bookInfo, .export,
-            .skipBackward, .skipForward,
+        XCTAssertEqual(PhoneReaderControl.playRow, [.skipBackward, .play, .skipForward])
+        XCTAssertEqual(PhoneReaderControl.screen(timerRuns: false), [
+            .bookContent, .skipBackward, .play, .skipForward,
+            .whereAmI, .navigationUnit, .speed,
+            .addBookmark, .bookmarks, .headings,
+            .goTo, .returnToPlace, .bookActions,
         ])
-        XCTAssertEqual(PhoneReaderControl.grid.count, 17)
+        XCTAssertEqual(PhoneReaderControl.grid.count, 9)
         XCTAssertEqual(PhoneReaderControl.grid.first, .whereAmI)
-        XCTAssertEqual(PhoneReaderControl.grid.last, .skipForward)
+        XCTAssertEqual(PhoneReaderControl.grid.last, .bookActions)
+    }
+
+    /// Book Actions holds Search in Book (FR54), Sleep Timer, Voice, Book
+    /// Info, and Export this book, in that order, none of them on the screen
+    /// as well; every control is on the screen or in the menu, never both
+    /// (FR51).
+    func testBookActionsGathersTheLessFrequentActions() {
+        XCTAssertEqual(PhoneReaderControl.bookActionItems, [.searchInBook, .sleepTimer, .voice, .bookInfo, .export])
+        let screen = PhoneReaderControl.screen(timerRuns: false)
+        XCTAssertTrue(Set(screen).isDisjoint(with: PhoneReaderControl.bookActionItems), "\(screen)")
+        XCTAssertEqual(Set(screen).union(PhoneReaderControl.bookActionItems), Set(PhoneReaderControl.allCases))
+        for item in PhoneReaderControl.bookActionItems {
+            XCTAssertNotNil(item.sheet, "\(item) opens no sheet from the menu")
+        }
+        let actions = describe(.bookActions, in: state())
+        XCTAssertEqual(actions.label, "Book Actions")
+        XCTAssertEqual(actions.hint, "Search, sleep timer, voice, book information, and export.")
+        XCTAssertEqual(actions.value, "")
+        XCTAssertEqual(actions.traits, .button)
+        XCTAssertNil(PhoneReaderControl.bookActions.sheet, "Book Actions opens a menu, not a sheet")
+    }
+
+    /// VoiceOver reaches Skip backward and Skip forward by default, around
+    /// Play (FR54); with Settings' "Hide skip buttons from VoiceOver" on, it
+    /// passes over them while it runs, and without VoiceOver every control on
+    /// the screen is reachable either way. Play stays adjustable.
+    func testVoiceOverReachesTheSkipsUnlessSettingsHideThem() {
+        XCTAssertEqual(PhoneReaderControl.allCases.filter { $0.isHiddenFromVoiceOver(hidingSkips: false) }, [])
+        let hidden = PhoneReaderControl.allCases.filter { $0.isHiddenFromVoiceOver(hidingSkips: true) }
+        XCTAssertEqual(hidden, [.skipBackward, .skipForward])
+        for timerRuns in [false, true] {
+            let screen = PhoneReaderControl.screen(timerRuns: timerRuns)
+            XCTAssertEqual(PhoneReaderControl.voiceOverOrder(timerRuns: timerRuns, voiceOverRuns: true, hidingSkips: false), screen)
+            XCTAssertEqual(PhoneReaderControl.voiceOverOrder(timerRuns: timerRuns, voiceOverRuns: false, hidingSkips: true), screen)
+            let withoutSkips = PhoneReaderControl.voiceOverOrder(timerRuns: timerRuns, voiceOverRuns: true, hidingSkips: true)
+            XCTAssertEqual(withoutSkips, screen.filter { !hidden.contains($0) })
+            XCTAssertEqual(Array(withoutSkips.prefix(2)), [.bookContent, .play], "\(withoutSkips)")
+        }
+        XCTAssertTrue(describe(.play, in: state()).traits.contains(.adjustable), "Play must still move back and forward")
+    }
+
+    /// While a timer runs, the Sleep Timer shows under Play as well as in the
+    /// menu, its value the time left; with none it is only in the menu.
+    func testTheSleepTimerShowsUnderPlayOnlyWhileATimerRuns() {
+        let running = PhoneReaderControl.screen(timerRuns: true)
+        XCTAssertEqual(Array(running.prefix(5)), [.bookContent, .skipBackward, .play, .skipForward, .sleepTimer])
+        XCTAssertEqual(Array(running.dropFirst(5)), PhoneReaderControl.grid)
+        XCTAssertFalse(PhoneReaderControl.screen(timerRuns: false).contains(.sleepTimer))
+    }
+
+    /// Focus goes back to the Sleep Timer under Play while a timer still runs,
+    /// and to Play once it has gone (turned off in its sheet, or run out under
+    /// VoiceOver's focus), never to a control no longer on the screen. Every
+    /// other control on the screen gets focus back itself.
+    func testFocusReturnsToPlayWhenTheSleepTimerHasGone() {
+        XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .sleepTimer, timerRuns: true), .sleepTimer)
+        XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .sleepTimer, timerRuns: false), .play)
+        for timerRuns in [false, true] {
+            for control in PhoneReaderControl.screen(timerRuns: timerRuns) {
+                XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: control, timerRuns: timerRuns), control)
+            }
+            // The menu's items have no button on the screen but the timer's.
+            XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .voice, timerRuns: timerRuns), .play)
+        }
     }
 
     /// The grid's rows hold the controls in the grid's order, at most three
-    /// to a row, with each pair kept in one row: the headings, the skips, and
-    /// Bookmarks with Headings.
+    /// to a row, with Add bookmark, Bookmarks, and Headings kept in one row.
+    /// The skips have left the grid for Play's row (FR54).
     func testTheGridRowsKeepOrderAndPairs() {
         XCTAssertEqual(PhoneReaderControl.gridRows.flatMap { $0 }, PhoneReaderControl.grid, "The rows change VoiceOver's order")
         for row in PhoneReaderControl.gridRows {
             XCTAssertLessThanOrEqual(row.count, 3, "\(row)")
         }
         let together: [[PhoneReaderControl]] = [
-            [.previousHeading, .nextHeading], [.skipBackward, .skipForward], [.bookmarks, .headings, .searchInBook],
+            [.addBookmark, .bookmarks, .headings],
         ]
         for group in together {
             XCTAssertTrue(
@@ -41,10 +106,10 @@ final class PhoneReaderControlsTests: XCTestCase {
                 "\(group) are split across rows: \(PhoneReaderControl.gridRows)"
             )
         }
-        XCTAssertEqual(PhoneReaderControl.gridRows.last, [.skipBackward, .skipForward], "The skips aren't the last row")
-        // Voice, Book Info, and Export this book are the fifth row, the third of it the Export control (FR31).
-        XCTAssertEqual(PhoneReaderControl.gridRows.count, 6, "The grid changed its shape")
-        XCTAssertEqual(PhoneReaderControl.gridRows.dropFirst(4).first, [.voice, .bookInfo, .export])
+        XCTAssertFalse(PhoneReaderControl.grid.contains { $0.isSkip }, "A skip is still in the grid")
+        // Book Actions ends the last row (FR51).
+        XCTAssertEqual(PhoneReaderControl.gridRows.count, 3, "The grid changed its shape")
+        XCTAssertEqual(PhoneReaderControl.gridRows.last, [.goTo, .returnToPlace, .bookActions])
     }
 
     /// Every control has a focus kind of its own, and every kind belongs to
@@ -70,8 +135,8 @@ final class PhoneReaderControlsTests: XCTestCase {
     // MARK: - Search in Book
 
     /// Search in Book is the Mac's command, a button with a hint saying what
-    /// it opens, no value, and no actions; it follows Headings and comes
-    /// before Go To, in every state.
+    /// it opens, no value, and no actions; it is under Book Actions, first
+    /// (FR54), and no longer on the screen.
     func testSearchInBook() {
         let search = describe(.searchInBook, in: state())
         XCTAssertEqual(search.label, "Search in Book")
@@ -79,9 +144,13 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(search.hint, "Opens a search of the book's text.")
         XCTAssertEqual(search.traits, .button)
         XCTAssertEqual(search.actions, [])
-        let order = PhoneReaderControl.allCases
-        XCTAssertEqual(order.firstIndex(of: .searchInBook), order.firstIndex(of: .headings).map { $0 + 1 })
-        XCTAssertEqual(order.firstIndex(of: .goTo), order.firstIndex(of: .searchInBook).map { $0 + 1 })
+        XCTAssertEqual(PhoneReaderControl.bookActionItems.first, .searchInBook)
+        for timerRuns in [false, true] {
+            XCTAssertFalse(PhoneReaderControl.screen(timerRuns: timerRuns).contains(.searchInBook))
+        }
+        // Focus comes back to Book Actions after the search sheet, as for the
+        // menu's other items: Search in Book has no button to come back to.
+        XCTAssertEqual(PhoneReaderControl.focusTarget(returningTo: .bookActions, timerRuns: false), .bookActions)
     }
 
     // MARK: - Play
@@ -95,6 +164,35 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(play.hint, "Moves back or forward by sentence.")
         XCTAssertEqual(play.traits, [.button, .adjustable, .startsMediaSession])
         XCTAssertEqual(play.actions, [])
+    }
+
+    /// Play has no actions in any state (FR55, replacing FR52's Sleep Timer
+    /// action): a swipe up or down moves and a double tap plays or pauses, so
+    /// VoiceOver never says "Actions available" on it.
+    func testPlayHasNoActions() {
+        let changes: [(inout PhoneReaderState) -> Void] = [
+            { _ in }, { $0.isPlaying = true }, { $0.isLoading = true }, { $0.sleepTimerStatus = "9:57 remaining" },
+        ]
+        for change in changes {
+            XCTAssertEqual(describe(.play, in: state(change)).actions, [])
+        }
+    }
+
+    /// The three adjustable controls, and what a swipe up or down on each
+    /// does: Play moves, Navigation unit and Speed step. Each says it is
+    /// adjustable, and no other control does: not the Sleep Timer under Play,
+    /// whose swipes pick its actions (the user's correction to FR55).
+    func testWhatAdjustingEachControlDoes() {
+        let adjustable: [PhoneReaderControl: PhoneControlAdjustment] = [
+            .play: .move, .navigationUnit: .unit, .speed: .speed,
+        ]
+        for control in PhoneReaderControl.allCases {
+            XCTAssertEqual(control.adjustment, adjustable[control], "\(control)")
+            XCTAssertEqual(
+                describe(control, in: state()).traits.contains(.adjustable), adjustable[control] != nil,
+                "\(control)'s adjustable trait and its adjustment disagree"
+            )
+        }
     }
 
     /// Playing: "Pause", with an empty value, and without the media trait,
@@ -204,15 +302,14 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     // MARK: - The Grid's Buttons
 
-    /// The heading buttons: the Mac's menu words and the spec's hints.
-    func testTheHeadingButtons() {
-        XCTAssertEqual(describe(.previousHeading, in: state()).label, "Previous Heading")
-        XCTAssertEqual(describe(.nextHeading, in: state()).label, "Next Heading")
-        XCTAssertEqual(
-            describe(.nextHeading, in: state()).hint,
-            "Moves to the next heading, keeping the navigation unit."
-        )
-        XCTAssertEqual(describe(.previousHeading, in: state()).traits, .button)
+    /// The heading buttons are gone for everyone (FR54): Play adjusted by
+    /// the heading unit makes their moves, and Headings and Search in Book's
+    /// neighbors are what the grid's second row holds now.
+    func testTheHeadingButtonsAreGone() {
+        let labels = PhoneReaderControl.allCases.map { describe($0, in: state()).label }
+        XCTAssertFalse(labels.contains(ShortcutAction.previousHeading.title), "\(labels)")
+        XCTAssertFalse(labels.contains(ShortcutAction.nextHeading.title), "\(labels)")
+        XCTAssertTrue(PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: false).contains(.heading))
     }
 
     /// Add bookmark becomes Remove bookmark near a bookmark.
@@ -247,6 +344,32 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.bookInfo, in: state()).hint, "Show book information")
     }
 
+    /// Book content keeps its twelve lines while they fit in 55 percent of the
+    /// screen, and is cut to that share at the largest text sizes, so Play
+    /// still shows under it; an unmeasured screen leaves the twelve lines.
+    func testBookContentLeavesRoomForPlayAtTheLargestTextSizes() {
+        // The default size on the smallest iPhone: 300 points of 560 fits.
+        XCTAssertEqual(PhoneReaderControls.bookContentHeight(scaled: 300, visible: 560), 300)
+        // The largest accessibility size, about 3.1 times the body's: cut.
+        XCTAssertEqual(PhoneReaderControls.bookContentHeight(scaled: 935, visible: 750), 412.5, accuracy: 0.001)
+        XCTAssertEqual(PhoneReaderControls.bookContentHeight(scaled: 300, visible: 0), 300)
+    }
+
+    /// Go To's value is the place, as the sheet's Page and Time fields start:
+    /// the page and the time, the page left out in a book without pages, and
+    /// nothing while loading (FR50). It is no button's visible title: Go To
+    /// shows its name alone.
+    func testGoToSaysThePageAndTheTime() {
+        let place = state { $0.goToPage = "Page 112 of 300"; $0.goToTime = "1:02:03" }
+        XCTAssertEqual(describe(.goTo, in: place).value, "Page 112 of 300, 1:02:03")
+        XCTAssertEqual(describe(.goTo, in: state { $0.goToTime = "0:05:00" }).value, "0:05:00")
+        XCTAssertEqual(describe(.goTo, in: state()).value, "")
+        var loading = place
+        loading.isLoading = true
+        XCTAssertEqual(describe(.goTo, in: loading).value, "")
+        XCTAssertEqual(describe(.goTo, in: place).label, "Go To", "The place belongs in the value, after the name")
+    }
+
     /// Export this book is the Mac's toolbar button: its spoken label, its drawn
     /// title "Export", and its hint, a button with no value and no actions; it
     /// follows Book Info and comes before the skips.
@@ -266,14 +389,22 @@ final class PhoneReaderControlsTests: XCTestCase {
         }
     }
 
-    /// Sleep Timer says "Off", or the Mac's spoken status.
+    /// Sleep Timer says "Off", or the Mac's spoken status; it is a button,
+    /// not adjustable, that opens the sheet, with the sheet's Reset Timer and
+    /// Cancel Timer as its actions, by the Mac's names (FR55).
     func testSleepTimerValue() {
         XCTAssertEqual(describe(.sleepTimer, in: state()).value, "Off")
         XCTAssertEqual(
             describe(.sleepTimer, in: state { $0.sleepTimerStatus = "stops at the end of this heading" }).value,
             "stops at the end of this heading"
         )
-        XCTAssertEqual(describe(.sleepTimer, in: state()).hint, "Opens the sleep timer.")
+        let timer = describe(.sleepTimer, in: state { $0.sleepTimerStatus = "9:57 remaining" })
+        XCTAssertEqual(timer.label, "Sleep Timer")
+        XCTAssertEqual(timer.value, "9:57 remaining")
+        XCTAssertEqual(timer.hint, "Opens the sleep timer.")
+        XCTAssertEqual(timer.traits, .button)
+        XCTAssertEqual(timer.actions, [.resetSleepTimer, .cancelSleepTimer])
+        XCTAssertEqual(timer.actions.map(\.name), ["Reset Timer", "Cancel Timer"])
     }
 
     /// Voice for a text book, with the Mac's label as its hint; Audio
@@ -297,13 +428,14 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.skipForward, in: state()).label, "Skip forward: Sentence")
     }
 
-    /// No control but Where Am I? has actions, so VoiceOver never says
-    /// "Actions available" after one that has none to offer; none but Play
-    /// and Where Am I? start a media session.
-    func testOnlyWhereAmIHasActionsAndOnlyPlayAndWhereAmIStartMedia() {
+    /// No control but Where Am I? and the Sleep Timer has actions (Play lost
+    /// its Sleep Timer action, FR55), so VoiceOver never says "Actions
+    /// available" after one that has none to offer; none but Play and Where
+    /// Am I? start a media session.
+    func testOnlyWhereAmIAndTheTimerHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
         for control in PhoneReaderControl.allCases {
             let description = describe(control, in: state())
-            if control != .whereAmI {
+            if control != .whereAmI && control != .sleepTimer {
                 XCTAssertEqual(description.actions, [], "\(control)")
             }
             if control != .play && control != .whereAmI {

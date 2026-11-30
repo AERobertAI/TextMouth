@@ -162,8 +162,20 @@ enum PageReaderVersions {
             // shipped in 0.4.9, so every braille book is read again once
             // more. A book of fewer than 20 pages, or one whose longest line
             // is on more of its pages than that, reads byte for byte as
-            // before.
-            return "1.1.2"
+            // before. At "1.2.0" the page numbers are read where each of the
+            // two layouts puts them (B25, `BraillePageAnalyzer.TopLineTally`):
+            // a book that numbers its braille pages on line 1 and shows no
+            // print page is labelled by those numbers, where its labels were
+            // counts; a front matter page's Roman numeral at the end of line
+            // 1 is a page number and leaves the text; and a page whose
+            // number is left off, as the even pages of a two-sided book's
+            // are, takes the number its place gives it
+            // (`BraillePageNumbers.fillImpliedLabels(in:)`). 1.1.2 shipped
+            // in 0.5.11, so every braille book is read again once more. A
+            // book that ends every page with its braille page number, and
+            // has no Roman numeral at the end of a first line, reads byte
+            // for byte as before.
+            return "1.2.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -206,6 +218,19 @@ enum PageReaderVersions {
             // reading: each picture, each page of a TIFF, and each picture of
             // a comic book archive is a page of the book. Each format has its
             // own case and version.
+            return "1.0.0"
+        case .slides:
+            // A slide deck (FMT33, FMT36) has its pages from its first
+            // reading: each slide that is shown is a page, labelled with its
+            // number in the deck (`SlideBookWriter`). Raise this when either
+            // slide reader or the writer changes what a deck's book holds.
+            return "1.0.0"
+        case .iworkKeynote:
+            // A Keynote presentation's pages are its slides, from its first
+            // reading. Pages keeps no pages in its file, and a Numbers
+            // sheet is a heading, so neither format writes any; a Pages
+            // document of iWork '09, read from the PDF it carries, is the
+            // one exception, and is not read again for a version.
             return "1.0.0"
         default:
             return nil

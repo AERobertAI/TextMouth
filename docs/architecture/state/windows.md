@@ -220,7 +220,7 @@ Menus.
   Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)); no menu item shows a double press, so the two full summaries' menu items show no key.
   FileCommands, PlaybackCommands, and LibraryCommands give each menu command whose key is a shortcut action (ShortcutAction.keyEquivalentActions) View.menuCommandKey(_:shortcuts:frontKind:).
   The item shows the key in force while its action's scope admits the kind of window in front (FrontWindowKind.shared, ShortcutScope.admitsMenuCommand(in:), which admits every scope while no window is in front), and otherwise shows no key and is dimmed, so the key reaches that window's own shortcut.
-  The Record window's Record, Pause or Resume, and Stop buttons take their keys from StoredKeyEquivalents, and their hints name the keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
+  The Record window's Record, Pause or Resume, Stop, and Add Marker buttons take their keys from StoredKeyEquivalents, and their hints name the keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
   The File and Library menus' New Recording… and the Library menu's Add Feed… are titled by their actions (ShortcutAction.newRecording.title, ShortcutAction.addFeed.title), one name for the menu, the Shortcuts tab, and config.json.
   The Edit menu stays AppKit's: in an audio editor window its Undo, Redo, Cut, Copy, Paste, and Select All are the editor's ([The editor window](audio-edits.md)).
 

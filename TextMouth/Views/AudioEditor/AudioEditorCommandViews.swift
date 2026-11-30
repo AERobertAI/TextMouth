@@ -66,6 +66,69 @@ struct AudioEditorCommandGroup: View {
     }
 }
 
+// MARK: - A Sheet's Size, on a Mac and on a Phone
+
+extension View {
+    /// The frame of one of the editor's sheets (FR04; FR53 on the iPhone). On
+    /// the Mac, the sheet's least width and height, as each sheet had. On
+    /// iOS a sheet is as wide as the phone, so the content fills that width,
+    /// its lines wrapping, and scrolls when it is taller than the sheet,
+    /// unless `scrollsOnPhone` is false for a sheet whose own list scrolls.
+    @ViewBuilder
+    func audioEditorSheetFrame(minWidth: CGFloat, minHeight: CGFloat? = nil, scrollsOnPhone: Bool = true) -> some View {
+        #if os(macOS)
+        frame(minWidth: minWidth, minHeight: minHeight)
+        #else
+        if scrollsOnPhone {
+            ScrollView {
+                frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        #endif
+    }
+
+    /// The style of a button that shares a list's row with other buttons. On
+    /// iOS a touch on a row presses every plain button in it at once, and a
+    /// borderless button is pressed alone; the Mac's rows need nothing.
+    @ViewBuilder
+    func listRowButtonStyle() -> some View {
+        #if os(macOS)
+        self
+        #else
+        buttonStyle(.borderless)
+        #endif
+    }
+}
+
+/// How a row of the editor's lists lays out its words and its buttons: side
+/// by side on the Mac, whose sheet is wide; on iOS the buttons go under the
+/// words, since a phone's width can't hold both in one line.
+struct AudioEditorRowLayout<Words: View, Buttons: View>: View {
+    /// The row's words.
+    @ViewBuilder let words: () -> Words
+    /// The row's buttons, in order.
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        #if os(macOS)
+        HStack {
+            words()
+            Spacer()
+            buttons()
+        }
+        #else
+        VStack(alignment: .leading, spacing: 6) {
+            words()
+            HStack(spacing: 16) {
+                buttons()
+            }
+        }
+        #endif
+    }
+}
+
 /// The sheet of a question the editor asks with one text field (FR04), such
 /// as Go to Time's: a heading, the field, where VoiceOver starts, what to
 /// type, and the buttons. An answer that won't do keeps the sheet open,
@@ -129,7 +192,7 @@ struct AudioEditorPromptSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 380)
+        .audioEditorSheetFrame(minWidth: 380)
         .onAppear { fieldFocused = true }
     }
 

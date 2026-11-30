@@ -25,7 +25,7 @@ enum TitleFolding {
     /// `text` folded for comparison.
     static func fold(_ text: String) -> String {
         folds.withLock { $0 += 1 }
-        return FilingTitle.plainApostrophes(text).folding(
+        return text.foldingApostrophes().folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
             locale: nil
         )

@@ -171,6 +171,19 @@ enum PhoneImportWording {
     /// (`AddToLibraryWording.buttonLabel`).
     static var addToLibraryButtonHint: String {
         // Translators: Hint of the iPhone Library's Add to Library button.
-        InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book or import a folder.")
+        InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
+    }
+
+    // MARK: - What the Phone Has Not Yet
+
+    /// The note at the end of the phone's Add to Library sheet, after its
+    /// rows: it names the Mac's features the phone has not yet, so a person
+    /// looking for them here learns they are the Mac's for now, rather than
+    /// wondering whether they are hidden or broken (FR53). Each feature's
+    /// iPhone phase shortens it (feeds left it with phase F1, recording with
+    /// R2, and editing audio with E1), and the last removes it.
+    static var onlyOnTheMacNote: String {
+        // Translators: Note at the end of the iPhone's Add to Library sheet, after its choices, saying which features the iPhone app does not have yet and the Mac app does. "For now": they are planned for the iPhone.
+        InterfaceText.line("phoneImport.onlyOnTheMacNote", "Transcribing audio is only on the Mac for now.")
     }
 }

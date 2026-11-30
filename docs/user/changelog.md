@@ -4,6 +4,154 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## Next version (November 29, 2026)
+
+### A changed book travels between devices
+- With sync on, a change to a book you added earlier now reaches your other devices: its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
+  Only the changed files upload, and a device that holds the book takes the new version, with your places moved, once the book is not open.
+- If both devices changed the book before either saw the other's change, the later version wins whole; if only one has a change still waiting, the two are merged file by file.
+- A changed book waits for Wi-Fi or Ethernet before it downloads, as other unasked downloads do.
+- See [Syncing your library](syncing-your-library.md).
+
+### Braille page numbers
+- A braille book that shows no print pages, as a BARD book does, numbers its pages at the end of the top line, and Go to Page and the page labels now use those numbers.
+  Before, they were a count that drifted from the book's pages by about 60 pages by the last volume of a long one.
+- A Roman numeral at the end of the top line is a page number and leaves the text.
+- A page whose number the book left off, as the even pages of a two-sided book, takes the number its place gives it, when the numbers around it leave no doubt.
+- Every braille book is read again once, at the first launch after the update, with no action from you.
+- See [Pages](reads-pages-and-limits.md) and [DAISY and braille books](reads-daisy-and-braille.md).
+
+### Recording on the Mac and the iPhone alike
+- The Mac's New Recording window has Add Marker, after Stop, on Command-K.
+  Each marker starts a chapter of the saved audiobook, "Marker 1", "Marker 2", and so on, as on the iPhone, and VoiceOver says "Marker 2 at 1 minute, 4 seconds."
+  If you have given Command-K to another action, the button's hint names no key.
+- The iPhone reader's Book Actions menu has Edit Audio…, for the audiobooks whose Library row offers it.
+  Closing the editor brings you to the Library, with VoiceOver on the book's row; a book that was playing stays paused.
+- A recording that another app's playing paused now says why once you come back to TextMouth, with the sentence a call uses.
+- See [Recording](recording.md) and [Editing audio](editing-audio.md).
+
+### Describing pictures
+- Describe Pictures… (Book menu on the Mac, Book Actions on the iPhone) writes a description for each picture an EPUB leaves undescribed, on the device.
+  A run describes up to 1,000 pictures, says its progress about once a minute, and says how many are "left for another run".
+  A description is read after "Image, described by the computer:", and shows in the text, braille, search, and exports.
+- With Apple's language model, English books get a sentence checked against what was found in the picture.
+  Other languages get plain facts.
+- The Pictures read setting chooses all descriptions, the author's only, or none, and Description instructions holds up to 500 characters of your own words for the model.
+- Changing a description in Edit Text makes it yours.
+  A book whose text you edited can't be described yet.
+- See [Describing pictures](describing-pictures.md).
+
+### Presentations, spreadsheets, and Apple's documents
+- TextMouth reads PowerPoint presentations (.pptx, .ppsx, .potx, and .ppt, .pps, .pot from PowerPoint 97-2003) and OpenDocument presentations (.odp).
+  Each slide is a heading and a page, so Go to Page and Next Heading move by slide.
+  Hidden slides are not read, and the speaker's notes follow each slide after "Speaker notes:".
+- TextMouth reads Excel workbooks (.xlsx, and .xls from Excel 97-2003), OpenDocument spreadsheets (.ods), and comma-separated and tab-separated files (.csv, .tsv).
+  Each sheet is a heading and each row a paragraph of its cells, with numbers and dates read as the sheet shows them.
+  A sheet of more than 10,000 rows is cut there, and a sentence says so.
+- TextMouth reads Pages, Keynote, and Numbers documents of 2013 and later, with no Apple app.
+  Before this they were refused with advice to export them.
+- The Library's Format column names these books Presentation, Spreadsheet, CSV, Pages Document, Keynote Presentation, and Numbers Spreadsheet.
+- A presentation or workbook saved with a password is added locked, as a Word document is.
+- See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
+
+### RAR archives and .cbr comics
+- TextMouth reads RAR archives (.rar) and .cbr comics, with their passwords.
+  A .cbr is read as a .cbz is, a chapter for each page, and a .rar of books is imported as a ZIP of them is.
+  Before this both were refused with advice to repack them.
+- An archive in several volumes opens from its first volume, with the others beside it.
+- A RAR archive with a password is added locked and asks for it when opened.
+- A ZIP or RAR archive of several books, or of an audiobook's tracks, that a password protects asks for its password once.
+  With Remember this password on, a later archive with the same password opens without asking.
+  Before this a protected ZIP archive of books was refused.
+  A protected ZIP archive that unpacks to more than 4 GB is not opened yet.
+- A RAR archive that unpacks to more than 4 GB asks, in a Large Archive dialog, whether to import separate books or one audiobook, and is extracted straight into the library with no copy kept.
+  Before this it was refused as too large.
+- See [Pictures of pages and comic book archives](reads-text-files.md).
+
+### 7z archives and .cb7 comics
+- TextMouth reads 7z archives (.7z) and .cb7 comics, with their passwords, on the Mac and the iPhone.
+  A .cb7 is read as a .cbz is, and a .7z of books or audio is imported as a ZIP or RAR archive of them is.
+  Before this both were refused.
+- A 7z archive with a password asks for it when opened, or once for a collection of books or tracks, as a protected ZIP or RAR archive does.
+  Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name.
+- A 7z archive that unpacks to more than 4 GB asks in the Large Archive dialog, as a RAR archive does.
+- A 7z archive packed with Zstandard (the 7-Zip-zstd fork's method) is read, with or without a password.
+- An archive packed with a method TextMouth does not read, such as Deflate64 or Brotli, is refused with a sentence that names the method.
+- See [7z archives](reads-text-files.md#7z-archives).
+
+### Tar archives, compressed files, and .cbt comics
+- TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst), and .cbt comics, on the Mac and the iPhone.
+  A .cbt is read as a .cbz is, and a tar archive of books or audio is imported as a ZIP, RAR, or 7z archive of them is.
+  A tar archive that unpacks to more than 4 GB asks in the Large Archive dialog, and none asks for a password, since tar has none.
+- A file compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz) is imported as the book inside it, named by the file's own name.
+  A compressed file or a tar archive inside a ZIP of books is unpacked as an archive inside it is.
+- A compressed file that is damaged or cut short, or that needs more memory than the device allows, is refused with a sentence of its own.
+- A Zstandard file is read to its last checksum before anything in it is listed, so one that fails it adds nothing to the library.
+  One that needs a dictionary, or was made by Zstandard 0.7 or older, is refused with a sentence of its own.
+  TextMouth's own Zstandard decoder reads them, and its credits name zstd.
+- See [Tar archives and compressed files](reads-text-files.md#tar-archives-and-compressed-files).
+
+### Recording and editing audio on the iPhone
+- The iPhone records into a new audiobook: Add to Library, New Recording….
+  Microphone lists what iOS offers, a headset that records only in call quality says so, and Level is a button that says the level when pressed.
+  Pause and Resume, and the magic tap, do the first button's work.
+- Add Marker marks a moment, saying "Marker 1 at" its time, and saving makes the markers chapters of the audiobook.
+- A call, Siri, or a microphone that goes away pauses a recording and keeps it, and it resumes only when you press Resume.
+  The iPhone stops a recording on its own, saving it, when less than 200 megabytes is free.
+- A recording that iOS cut off is listed the next time TextMouth opens, with its markers, to save or discard.
+- The iPhone edits an audiobook's audio: Edit Audio… among a book's actions opens the Mac's editor, with Position and Step to move by, rotors for chapters, markers, and pauses, cuts, silence, punch-in, undo, saving, and export into a folder.
+  A book that is playing is paused and its reader closed first.
+- See [Recording from a microphone](recording.md#on-the-iphone) and [Editing audio](editing-audio.md#on-the-iphone).
+
+## 0.6.2 (November 28, 2026)
+
+### Chapters and spoken exports on macOS 27
+- A book read aloud on macOS 27 no longer skips ahead to the next chapter after one sentence of each.
+  The speech engine marks the end of every sentence there, and TextMouth had taken the first mark for the end of the chapter.
+  It now waits for the engine to say the chapter is done, and a spoken export is whole for the same reason.
+- A chapter you leave while it is being prepared stops at once on macOS 27, where the engine cannot be told to stop.
+
+### Feeds sync between your devices
+- Your feeds, their folders, and their own settings (List and download, days after playing, and listening options) sync with the rest of your library, and so does Unsubscribe and Resubscribe.
+  A feed you subscribe to on one device appears on the other, and it is checked at once.
+- Each device keeps its own downloaded episodes, and each reads the feed itself.
+- Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately; its downloads go where that device's own removal setting sends them.
+
+### Feeds on the iPhone
+- Add Feed… is in the Add to Library sheet. The Library lists your feeds in a Feeds section, and each feed's folder lists its episodes or articles, newest first.
+- Episodes and feeds have the Mac's commands in the Actions menu: Download, Open, Mark Played, Show Description…, Delete Download, Check Feed, Feed Info…, Unsubscribe…, and Delete Feed….
+- A Feed Downloads card at the top of the Library shows the downloads under way, with Cancel Feed Downloads.
+  VoiceOver says when a download you asked for ends, and where focus goes after a row is deleted.
+- Downloads run while TextMouth is open. Checking feeds and downloading in the background, OPML, and a feed's own settings on the iPhone come later.
+
+### The iPhone's reader, round 2
+- VoiceOver passes Skip backward, Play, and Skip forward in that order. Play adjusts by the navigation unit, and Previous Heading and Next Heading are gone, since a heading is a unit.
+  A Settings switch, Hide skip buttons from VoiceOver, passes over the skips again.
+- The running Sleep Timer, after Skip forward, offers Reset Timer and Cancel Timer in its actions, and a double tap opens it. Focus stays on it after Reset Timer.
+- Within a minute after a sleep timer ends by itself, shaking the iPhone starts it again, wherever a book is open. Settings has a switch, Shake to restart the timer.
+- Search in Book is in Book Actions.
+- Settings has Book content height: Short, Medium, or Tall, about 6, 12, or 18 lines.
+
+## 0.6.1 (November 27, 2026)
+
+### Choosing a voice while a book is playing
+- A voice you choose in the reader, in Settings, or in a book's own settings now takes effect at once, most of all on the iPhone.
+  Speech goes on in the new voice from the start of the word you were at, where before the old voice played to the end of the text.
+- A book that is paused starts in the new voice when you press Play.
+- While a sleep timer is fading the sound, the change waits until the fade is cancelled.
+
+### A quieter reader on the iPhone
+- Book content is one element for VoiceOver, about twelve lines tall and never more than 55% of the screen, so Play is always in view. The sentence being spoken is highlighted.
+  The text follows it while the book plays, unless VoiceOver is reading the text or you scrolled it by hand in the last 5 seconds.
+- Book Actions, after Return, holds Sleep Timer, Voice, Book Info, and Export this book. While a sleep timer runs, it also shows under Play with the time left, and focus goes to Play when it ends.
+- Play opens the Sleep Timer from its actions, with a one-finger triple tap, or with a touch and hold.
+- VoiceOver passes over Skip backward and Skip forward, since swiping up or down on Play does the same; they stay for touch, Voice Control, and Switch Control.
+- Go To says the page and time at your place, as in "Page 112 of 300, 1:02:03".
+
+### Building with Xcode 27
+- TextMouth builds with Xcode 27.2, and the helper program that reads audio formats starts under macOS 27.
+- Installing on your iPhone skips simulators, accepts device=, team=, and launch= in lower case, and says how to finish an Apple ID sign-in that Xcode left unfinished.
+
 ## 0.6.0 (November 26, 2026)
 
 ### Your library on your Mac and your iPhone

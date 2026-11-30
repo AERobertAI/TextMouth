@@ -84,10 +84,28 @@ enum BookParser {
         case .kfx:
             // A DRM-free Kindle KFX book, read by TextMouth's own reader (FMT52).
             return try KFXParser.parse(url: url)
+        case .spreadsheet:
+            // An Excel workbook or an OpenDocument spreadsheet, read by
+            // TextMouth's own readers (FMT35, FMT36).
+            return try SpreadsheetReader.parse(url: url)
+        case .csv:
+            // Delimited text, decoded as the Markdown cache decodes it (FMT15).
+            let text = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
+            return try DelimitedTextReader.parse(
+                text: text, fileExtension: url.pathExtension, title: url.deletingPathExtension().lastPathComponent
+            )
         case .picture, .comic:
             // A picture of a page, or a comic book archive, read by text
             // recognition as the Markdown cache reads it (FMT34).
             return try PageImageReader.parse(url: url, format: format)
+        case .slides:
+            // A slide deck, read by TextMouth's own readers as a book of its
+            // slides (FMT33, FMT36), as the Markdown cache reads it.
+            return try SlideBookReader.parse(url: url)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // A Pages, Keynote, or Numbers document, read by TextMouth's own
+            // reader as the Markdown cache reads it.
+            return try IWorkDocumentReader.parse(url: url, format: format)
         case .audio:
             // Audio parsing is async, so wait for it through the shared bridge.
             return try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {

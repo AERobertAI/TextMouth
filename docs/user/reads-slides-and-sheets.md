@@ -1,0 +1,61 @@
+# What TextMouth reads: slides, sheets, and iWork documents
+<!-- id: reads-slides-sheets; keys: PowerPoint, Excel, OpenDocument, spreadsheet, CSV, TSV, Keynote, Numbers; src: TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Services/Import/IWork/IWorkBytes.swift -->
+
+Part of [TextMouth's documentation](../../README.md).
+Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
+These readers are TextMouth's own, so they read the same on the Mac and the iPhone, with no Office or iWork app and no helper process.
+The file's bytes say what it is, never its name: a deck saved under a spreadsheet's extension is still read as a deck.
+
+## Slide decks
+<!-- id: slide-decks; keys: PowerPoint, .pptx, .ppsx, .odp, .fodp, .ppt, speaker notes, hidden slide; src: TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift -->
+
+- Read: PowerPoint presentations, shows, and templates (.pptx, .ppsx, .potx, and the macro-enabled .pptm, .ppsm, .potm), OpenDocument presentations (.odp, .otp, and flat .fodp), and PowerPoint 97-2003 presentations (.ppt, .pps, .pot).
+  No macro ever runs.
+- Each slide that is shown is a heading of level 1, its title, or "Slide 12" when it has none.
+- A hidden slide is not read, and keeps its number.
+- Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
+  A deck of more slides than a book may have pages has no pages.
+- A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
+- A table is read a row at a time, each row one paragraph of its cells joined by ", ".
+- A picture is read by its description, and a picture without one says nothing.
+  The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
+- Text of a diagram (SmartArt) or chart that a slide links to is read where the slide holds it.
+- The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
+- A deck of more than 10,000 slides is refused, as is a damaged one: a deck read in part is never taken for the whole.
+- A deck saved with a password is added locked, as a Word document is (see [Adding books](import-progress-and-errors.md)).
+- A PowerPoint 97-2003 file is read whole, with its pictures, up to 256 MB, and its text counts toward the 64 MB limit.
+
+## Spreadsheets and delimited text
+<!-- id: spreadsheets-delimited-text; keys: Excel, .xlsx, .xls, .ods, CSV, TSV, rows, merged cells; src: TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SheetCellFormatter.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/XLSXReader.swift, TextMouth/Parsers/ODSReader.swift, TextMouth/Parsers/LegacyExcelSheets.swift, TextMouth/Parsers/DelimitedTextReader.swift -->
+
+- Read: Excel workbooks and templates (.xlsx, .xltx, and the macro-enabled .xlsm, .xltm), OpenDocument spreadsheets (.ods, .ots, and flat .fods), Excel 97-2003 workbooks (.xls, .xlt), and comma-separated and tab-separated values (.csv, .tsv).
+- Each sheet is a heading of level 1, its name; a sheet with no words is left out with its heading, and a .csv or .tsv has no heading.
+- Each row is one paragraph, its cells joined by ", ", the header row first as the sheet has it.
+- An empty cell between two others keeps its place ("Pens, , 12"); empty cells at a row's end and rows with no words are dropped.
+- A cell's line breaks and runs of spaces are one space.
+- Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
+- A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
+  The decimal point, the grouping, and the date's words are those of the interface language.
+- A formula is read as the value last calculated for it, and is never worked out.
+- Delimited text keeps each cell as written: nothing is read as a number or a date.
+  The delimiter (comma, semicolon, tab, or pipe) is found in the file, whatever its name, and a first line `sep=;` names it without being read aloud.
+- The limits for one workbook: 10,000 rows for a sheet, 1,000 cells for a row, 1,000 sheets, and 32,767 characters for a cell.
+  A sheet cut at the row limit ends with the sentence "TextMouth read only the first 10,000 rows of this sheet." read aloud, so the last row read is not taken for the last row there is.
+  An Excel 97-2003 sheet is cut at 2,000,000 values, with the same sentence.
+- A workbook saved with a password is added locked; a workbook or file that cannot be read is refused with a sentence that says it may be damaged or another kind of file.
+- A .csv or .tsv kept beside audio tracks, in a ZIP or a folder, is not taken for a book of its own.
+
+## Pages, Keynote, and Numbers
+<!-- id: pages-keynote-numbers; keys: iWork, .pages, .key, .numbers, Apple, slides, tables, footnotes; src: TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Services/Import/IWork/IWorkContentReader.swift, TextMouth/Services/Import/IWork/IWorkBytes.swift, TextMouth/Models/RefusedFormatAdvice.swift, research/IWORK-READING-2026-11-28.md -->
+
+- Read: documents of 2013 and later, from their own files, with no Apple app.
+- Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
+  Pages keeps no page numbers in its file, so a Pages book has no pages.
+- Keynote: a heading and a page for each slide, its title or "Slide 3", then what is on the slide, then the presenter notes after "Notes:".
+  A slide skipped in the show is not read and keeps its number.
+- Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ".
+  Hidden sheets, rows, and columns are left out, and a formula is read as its last result.
+- A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
+- A document is titled by its file's name, since these files name no title or author.
+- A password-protected document is refused as a protected one.
+- A Pages '09 file is read from the PDF of its pages that it carries; Keynote '09 and Numbers '09 files, a package kept as a folder, and a damaged file are refused with the advice to export from the app (see [Adding books](import-progress-and-errors.md)).

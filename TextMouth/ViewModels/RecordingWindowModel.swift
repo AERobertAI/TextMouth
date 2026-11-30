@@ -119,6 +119,9 @@ final class RecordingWindowModel: ObservableObject {
     /// the app's readers in the app (`NowPlayingService`), stand-ins in
     /// tests.
     private let pauseReaders: @MainActor () -> Int
+    /// Whether TextMouth is the active app now, whose words VoiceOver
+    /// speaks, as an interruption's end asks (`interruptionEnded()`).
+    private let appIsActive: @MainActor () -> Bool
 
     /// Reads the time and level once a second while a take is under way.
     private var ticker: Task<Void, Never>?
@@ -131,6 +134,25 @@ final class RecordingWindowModel: ObservableObject {
     private var silentSeconds = 0
     /// Whether this take's silence was already announced.
     private var warnedOfSilence = false
+    /// Why the system paused the take, while it is paused for the system and
+    /// not by the listener: its status says why, not only "Paused.".
+    private var systemPause: SystemPause?
+    /// Whether the interruption that paused the take was already said, which
+    /// happens once: as it ends with TextMouth the active app, or as the
+    /// listener comes back to the app, whichever is first
+    /// (`sayInterruptionOnce(appIsActive:)`).
+    private var saidInterruptionEnded = false
+    /// Whether an interruption that began while the take was starting is
+    /// still in force: set as it begins, and cleared when it ends or once
+    /// the take has started and was looked at
+    /// (`interruptionBeganWhileStarting()`).
+    private var interruptionInForceSinceStart = false
+    /// Whether `recoverCapture()` is at work: a second call meanwhile only
+    /// notes that the hardware changed again (`hardwareChangedAgain`).
+    private var isRecoveringCapture = false
+    /// Whether the audio hardware changed again while capture was being
+    /// recovered, so that it is looked at once more.
+    private var hardwareChangedAgain = false
     /// The take being saved, while it is, so the takes left behind read
     /// meanwhile leave it out.
     private var takeBeingSaved: URL?
@@ -165,6 +187,16 @@ final class RecordingWindowModel: ObservableObject {
     ///     many it paused, as a recording starts or resumes.
     ///   - recovered: The takes left behind that launch found, which the
     ///     window opens on; it reads the folder again itself either way.
+    ///   - offersLevelAnnouncements: Whether the window has the switch that
+    ///     makes VoiceOver announce the level every few seconds. The iPhone's
+    ///     screen has none (the level is spoken on request there), so its
+    ///     model never announces it, whatever the Mac's switch was left at.
+    ///   - appIsActive: Whether TextMouth is the active app now, so that an
+    ///     interruption's end, which may come while the listener is in
+    ///     another app, says nothing unheard (`interruptionEnded()`): the
+    ///     iPhone's app state there (`PlatformApplication.isActive`); a
+    ///     test's own. Always true unless given, as for the Mac's window,
+    ///     which no interruption reaches.
     init(
         service: RecordingService,
         catalog: RecordingInputCatalog,
@@ -176,7 +208,9 @@ final class RecordingWindowModel: ObservableObject {
         now: @escaping @MainActor () -> Date = { Date() },
         announcementLead: Duration = .seconds(1),
         pauseReaders: @escaping @MainActor () -> Int = { NowPlayingService.shared.pauseEveryPlayingReader() },
-        recovered: [RecoveredTake] = []
+        recovered: [RecoveredTake] = [],
+        offersLevelAnnouncements: Bool = true,
+        appIsActive: @escaping @MainActor () -> Bool = { true }
     ) {
         self.service = service
         self.catalog = catalog
@@ -188,7 +222,10 @@ final class RecordingWindowModel: ObservableObject {
         self.now = now
         self.announcementLead = announcementLead
         self.pauseReaders = pauseReaders
-        announcesLevel = RecordingLevelAnnouncements.enabled.read(from: store)
+        self.appIsActive = appIsActive
+        // Read, never written here: a property's observer does not run in
+        // its type's initializer, so the stored switch stays as it was.
+        announcesLevel = offersLevelAnnouncements && RecordingLevelAnnouncements.enabled.read(from: store)
         levelAnnouncementInterval = RecordingLevelAnnouncements.interval.read(from: store)
         recoveredTakes = recovered
         recoveredTakeFocusedAtOpen = recovered.first?.id
@@ -219,6 +256,13 @@ final class RecordingWindowModel: ObservableObject {
     /// The microphone a recording uses, if any is connected.
     var selectedDevice: AudioInputDevice? {
         devices.first { $0.id == selectedDeviceID }
+    }
+
+    /// Whether the microphone a recording uses is among those connected
+    /// now, read afresh: the iPhone asks as the audio hardware changes
+    /// under a take, when the list itself stays as it was.
+    var chosenMicrophoneIsConnected: Bool {
+        catalog.devices().contains { $0.id == selectedDeviceID }
     }
 
     /// The user chose the microphone `id` in the pop-up: it is used and
@@ -322,6 +366,17 @@ final class RecordingWindowModel: ObservableObject {
         }
     }
 
+    /// What the iPhone's first button, and its magic tap, does: pauses or
+    /// resumes the take under way, and otherwise starts one when one can
+    /// start.
+    func recordOrTogglePause() async {
+        if service.isRecording {
+            await togglePause()
+        } else {
+            await record()
+        }
+    }
+
     /// Pauses a recording, or resumes a paused one: "Paused" is announced
     /// once capture stops, and "Resuming" a moment before it starts again,
     /// after pausing any reader started meanwhile, as a recording's start
@@ -337,9 +392,21 @@ final class RecordingWindowModel: ObservableObject {
             defer { isResuming = false }
             tell(RecordingWording.afterPausingReaders(pauseReaders(), RecordingWording.resuming))
             try? await Task.sleep(for: announcementLead)
+            // Also a microphone that left while the listener had the take
+            // paused, which pauses nothing and so was never said: the take
+            // goes on with another, and the screen names that one.
+            if systemPause == .lostMicrophone || !chosenMicrophoneIsConnected {
+                adoptMicrophoneInUse()
+            }
             // `recorderChanged(to:)` shows the recording status once it has
             // resumed.
-            await service.resume()
+            if await service.resume() {
+                systemPause = nil
+            } else if service.state == .paused {
+                // Capture could not start again, as during a call: the take
+                // stays paused, and Resume can be tried again.
+                tell(RecordingWording.couldNotResume)
+            }
         default:
             break
         }
@@ -357,21 +424,293 @@ final class RecordingWindowModel: ObservableObject {
         }
     }
 
+    // MARK: Markers
+
+    /// Whether Add Marker can be pressed: a take is under way, recording or
+    /// paused.
+    var canAddMarker: Bool {
+        service.isRecording
+    }
+
+    /// Marks this moment of the take under way, and says which marker it is
+    /// and where: "Marker 2 at 1 minute, 4 seconds." The markers become the
+    /// audiobook's chapters when the take is saved.
+    func addMarker() async {
+        guard let marker = await service.addMarker() else { return }
+        tell(RecordingWording.markerAdded(marker.number, at: marker.time))
+    }
+
+    // MARK: Paused by the System (the iPhone)
+
+    /// Why the system, not the listener, paused a take.
+    enum SystemPause: Equatable, Sendable {
+        /// A call, Siri, or another app took the microphone.
+        case interruption
+        /// The microphone in use went away, as AirPods put in their case do.
+        case lostMicrophone
+    }
+
+    /// What paused the take, as far as saying why goes (`currentPause`).
+    enum Pause: Equatable, Sendable, CaseIterable {
+        /// The take is not paused: there is none, or it records.
+        case none
+        /// The listener pressed Pause, which says "Paused." itself.
+        case byListener
+        /// A call, Siri, or another app that began to play took the audio. The
+        /// reason is shown at once and said later, since nothing of TextMouth's
+        /// can be heard meanwhile.
+        case byInterruption
+        /// The microphone in use went away, which is said at once.
+        case byLostMicrophone
+    }
+
+    /// Whether the window now says why its take is paused: that a call or
+    /// another app interrupted it, and how much is kept. A rule of the shared
+    /// model rather than of the iPhone's `PhoneRecordingEventPolicy`, which no
+    /// shared file may name (`IOSBranchTests`), and tested on the Mac with no
+    /// device all the same.
+    ///
+    /// Asked at the two moments the sentence can be heard: when the
+    /// interruption ends, and when the listener comes back to TextMouth (the
+    /// app becomes active again). The second is for an interruption that has
+    /// no end: another app that begins to play pauses the take, and iOS
+    /// never says that it stopped, so until the user's answer 20 of November
+    /// 29, 2026 only the status line said why.
+    ///
+    /// - Said once for each pause, whichever moment comes first: after a
+    ///   call the two come moments apart, in no stated order.
+    /// - Said only while TextMouth is the active app. Words an app posts
+    ///   from the background are taken as lost (the iPhone's interface spec,
+    ///   under Announcements), so an end that comes while the listener is
+    ///   elsewhere, as a call that ends with the phone locked, leaves the
+    ///   sentence for their return rather than spending it unheard.
+    /// - Never for a take the listener paused, nor for a lost microphone:
+    ///   each was said at once, in its own sentence.
+    ///
+    /// - Parameters:
+    ///   - pause: What paused the take, if it is paused.
+    ///   - alreadySaid: Whether this pause's sentence was said already.
+    ///   - appIsActive: Whether TextMouth is the active app now, whose words
+    ///     VoiceOver speaks: always so as the listener comes back.
+    nonisolated static func saysWhyPaused(_ pause: Pause, alreadySaid: Bool, appIsActive: Bool) -> Bool {
+        pause == .byInterruption && !alreadySaid && appIsActive
+    }
+
+    /// Pauses the take because the system took the microphone away, keeping
+    /// what it holds; it resumes only when the listener asks (the user's
+    /// answer 15 of November 27, 2026). A lost microphone is said at once.
+    /// An interruption is shown at once and said when it ends, or when the
+    /// listener comes back to TextMouth, whichever is first
+    /// (`interruptionEnded()`, `returnedToApp()`), since nothing can be heard
+    /// during a call.
+    ///
+    /// - Returns: whether it paused the take: false when no take was
+    ///   recording, or one was stopped meanwhile.
+    @discardableResult
+    func pauseForSystem(_ reason: SystemPause) async -> Bool {
+        guard service.state == .recording else { return false }
+        // Set first, so the recorder's own "Paused." never replaces the reason.
+        systemPause = reason
+        saidInterruptionEnded = false
+        await service.pause()
+        guard service.state == .paused else {
+            systemPause = nil
+            return false
+        }
+        let kept = service.elapsed
+        switch reason {
+        case .interruption:
+            setStatus { RecordingWording.pausedByInterruption(kept: kept) }
+        case .lostMicrophone:
+            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept))
+        }
+        return true
+    }
+
+    /// Pauses the take for an interruption that has no end to wait for, as
+    /// a reset of the system's media services, and says so at once, or, with
+    /// TextMouth not the active app, once the listener comes back.
+    func pauseForInterruptionWithoutEnd() async {
+        guard await pauseForSystem(.interruption) else { return }
+        interruptionEnded()
+    }
+
+    /// An interruption began while the take was starting, as a call or Siri
+    /// can in the second or two a start takes. It is noted at once; once the
+    /// take has started, a take whose interruption is still in force is
+    /// paused and kept, as a call pauses one, since its capture is stopped
+    /// and it would otherwise count as recording and hold nothing. A take
+    /// whose interruption ended meanwhile goes on: that end had its capture
+    /// looked at (`interruptionEndedUnderATake()`).
+    /// - Returns: the work that waits for the start, for a test to await.
+    @discardableResult
+    func interruptionBeganWhileStarting() -> Task<Void, Never> {
+        // Noted before any wait, so an end heard later always finds it.
+        interruptionInForceSinceStart = true
+        return Task {
+            await startSettled()
+            guard interruptionInForceSinceStart else { return }
+            interruptionInForceSinceStart = false
+            // Does nothing when the start failed: there is no take to keep.
+            await pauseForSystem(.interruption)
+        }
+    }
+
+    /// An interruption ended under a take that is starting or counts as
+    /// recording, as one that began while the take started does: it no
+    /// longer pauses the take, and capture, which it may have stopped, is
+    /// started again once the take has started (`recoverCapture()`).
+    /// - Returns: the recovery, for a test to await.
+    @discardableResult
+    func interruptionEndedUnderATake() -> Task<Void, Never> {
+        interruptionInForceSinceStart = false
+        return Task { await recoverCapture() }
+    }
+
+    /// The system's media services were reset while the take was starting.
+    /// Once it has started, a take whose capture stopped with them is paused
+    /// and kept, and that is said at once, as a reset under a recording take
+    /// is (`pauseForInterruptionWithoutEnd()`). A take whose capture was
+    /// built after the reset, and runs, goes on.
+    func mediaServicesResetWhileStarting() async {
+        await startSettled()
+        guard service.state == .recording, !(await service.isCapturing) else { return }
+        await pauseForInterruptionWithoutEnd()
+    }
+
+    /// The interruption that paused the take is over: says what happened and
+    /// how much is kept, once. The take stays paused. Nothing is said when
+    /// the listener has resumed or stopped it meanwhile, nor while TextMouth
+    /// is not the active app, as when a call ends with the phone locked: the
+    /// words would go unheard, so they wait for the return
+    /// (`returnedToApp()`).
+    func interruptionEnded() {
+        sayInterruptionOnce(appIsActive: appIsActive())
+    }
+
+    /// The listener came back to TextMouth: the app is active again. A take
+    /// that an interruption paused, and whose reason was only shown so far,
+    /// has it said now (the user's answer 20 of November 29, 2026). That is
+    /// the one chance for an interruption with no end, as another app that
+    /// began to play: iOS never says such a one is over, so
+    /// `interruptionEnded()` never comes. After a call both come, and
+    /// whichever is second says nothing; an end that came while the
+    /// listener was away said nothing, so this says it.
+    func returnedToApp() {
+        // The app has just become active, so the listener is in TextMouth.
+        sayInterruptionOnce(appIsActive: true)
+    }
+
+    /// What paused the take, for the rule that decides what is said of it
+    /// (`saysWhyPaused(_:alreadySaid:appIsActive:)`).
+    var currentPause: Pause {
+        guard service.state == .paused else { return .none }
+        switch systemPause {
+        case .interruption: return .byInterruption
+        case .lostMicrophone: return .byLostMicrophone
+        case nil: return .byListener
+        }
+    }
+
+    /// Says that a call or another app interrupted the take, and how much is
+    /// kept, when the rule says so (`saysWhyPaused(_:alreadySaid:appIsActive:)`):
+    /// for a take an interruption paused, once, and only while the app is
+    /// active. The take stays paused.
+    private func sayInterruptionOnce(appIsActive: Bool) {
+        guard Self.saysWhyPaused(
+            currentPause,
+            alreadySaid: saidInterruptionEnded,
+            appIsActive: appIsActive
+        ) else { return }
+        saidInterruptionEnded = true
+        announce(RecordingWording.pausedByInterruption(kept: service.elapsed))
+    }
+
+    /// After the system changed the audio hardware under a take that counts
+    /// as recording: capture is started again when it stopped, and a take
+    /// whose capture cannot start again is paused for a lost microphone,
+    /// keeping what it holds. A change that comes while the take is still
+    /// starting is acted on once it has started, since capture can stop in
+    /// that moment too.
+    ///
+    /// One at a time: a single change of hardware arrives as a route change
+    /// and as the engine's own notice, moments apart. A call that comes
+    /// while another is at work only has it look once more, so capture is
+    /// never started twice at once, and a lost microphone is said once. It
+    /// is said only when this recovery paused the take itself: a take the
+    /// listener or a call paused meanwhile keeps that pause's own words.
+    func recoverCapture() async {
+        guard !isRecoveringCapture else {
+            hardwareChangedAgain = true
+            return
+        }
+        isRecoveringCapture = true
+        defer { isRecoveringCapture = false }
+        repeat {
+            hardwareChangedAgain = false
+            await startSettled()
+            guard service.state == .recording else { return }
+            guard await service.recoverCapture() == .pausedForFailure else { continue }
+            // Set before it is said, so the recorder's own "Paused." never
+            // replaces the reason.
+            systemPause = .lostMicrophone
+            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
+            return
+        } while hardwareChangedAgain
+    }
+
+    /// How often `startSettled()` looks whether the take has started, and
+    /// how many times at most: ten seconds in all, the time a start is given
+    /// before it counts as failed.
+    private static let startSettlingStep: Duration = .milliseconds(100)
+    private static let startSettlingTries = 100
+
+    /// Returns once the take is no longer starting, or after ten seconds.
+    private func startSettled() async {
+        var tries = 0
+        while service.state == .starting, tries < Self.startSettlingTries {
+            try? await Task.sleep(for: Self.startSettlingStep)
+            tries += 1
+        }
+    }
+
+    /// Before a take whose microphone went away resumes: reads the
+    /// microphones again and, the chosen one being gone, shows the one the
+    /// take goes on with, the system's own, without remembering it in the
+    /// chosen one's place. The list otherwise stays as it was while a take
+    /// is under way (`refreshDevices`).
+    private func adoptMicrophoneInUse() {
+        devices = RecordingInputChoice.distinctlyNamed(catalog.devices())
+        guard selectedDevice == nil else { return }
+        let resolution = RecordingInputChoice.resolve(
+            remembered: "",
+            among: devices,
+            systemDefault: catalog.systemDefaultDeviceID()
+        )
+        selectedDeviceID = resolution.device?.id ?? ""
+    }
+
+    /// The name of the microphone in use, or, when none is known, the word
+    /// for one.
+    private var selectedMicrophoneName: String {
+        selectedDevice?.name ?? RecordingWording.microphoneLabel.lowercased()
+    }
+
     /// Opens the saved recording in a reader window.
     func openInReader() {
         guard case .saved(let book) = phase else { return }
         openBook(book.id)
     }
 
-    /// Opens System Settings at the Microphone privacy list.
+    /// Opens System Settings at the Microphone privacy list; on the iPhone,
+    /// TextMouth's own page of Settings, which holds the Microphone switch.
     func openPrivacySettings() {
-        guard let url = AudioInputPermission.privacySettingsURL else { return }
         #if os(macOS)
+        guard let url = AudioInputPermission.privacySettingsURL else { return }
         NSWorkspace.shared.open(url)
         #else
-        // Phase 1 opens this app's page in iOS Settings; until then there
-        // is nothing to open.
-        _ = url
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
         #endif
     }
 
@@ -468,8 +807,11 @@ final class RecordingWindowModel: ObservableObject {
             tell(failure.errorDescription ?? "")
             service.reset()
         case .paused:
+            // A take the system paused says why instead (`pauseForSystem`).
+            guard systemPause == nil else { break }
             setStatus { RecordingWording.paused }
         case .recording:
+            systemPause = nil
             let device = selectedDevice?.name ?? ""
             setStatus { RecordingWording.recording(device: device) }
         case .idle, .starting, .stopping, .finished:
@@ -589,6 +931,7 @@ final class RecordingWindowModel: ObservableObject {
         guard canHandleRecoveredTakes, recoveredTakes.contains(recovered) else { return }
         RecordingTakeFiles.remove(recovered.url)
         RecordingTakeFiles.remove(RecordingTakeFiles.encodingURL(for: recovered.url))
+        RecordingTakeFiles.remove(RecordingTakeFiles.chapteredEncodingURL(for: recovered.url))
         recoveredTakes.removeAll { $0.id == recovered.id }
         tell(RecordingWording.recoveredDiscarded(startedAt: recovered.startedAt, duration: recovered.duration))
     }
@@ -633,7 +976,7 @@ final class RecordingWindowModel: ObservableObject {
         }
         if silentSeconds >= Self.silenceWarningSeconds, !warnedOfSilence {
             warnedOfSilence = true
-            tell(RecordingWording.noSound(device: selectedDevice?.name ?? RecordingWording.microphoneLabel.lowercased()))
+            tell(RecordingWording.noSound(device: selectedMicrophoneName))
         }
         guard announcesLevel else { return }
         secondsSinceLevelAnnouncement += 1
@@ -709,6 +1052,14 @@ final class RecordingWindowModel: ObservableObject {
             let encoded = RecordingTakeFiles.encodingURL(for: take.url)
             defer { RecordingTakeFiles.remove(encoded) }
             try await RecordingEncoder.encode(take: take.url, to: encoded, title: title)
+            // The take's markers become the audiobook's chapters (Add Marker).
+            await RecordingEncoder.addChapters(
+                for: take.markers,
+                to: encoded,
+                through: RecordingTakeFiles.chapteredEncodingURL(for: take.url),
+                lasting: take.duration,
+                title: title
+            )
             let book = try await library.saveRecording(
                 take,
                 encodedAudio: encoded,

@@ -7,7 +7,7 @@ TextMouth is a Mac app, and, since phase 0 of the iOS port, a second app, for iO
 The design is in research/IOS-PORT-RESEARCH-2026-11-03.md, in the repository root, whose sections "How one codebase builds both apps" and "A plan in phases" this page follows.
 Phase 0 had one goal: the iOS app compiles and links, and the Mac app does exactly what it did.
 This page says how the code is divided between the two, and then how the iPhone app built on that division is put together (see "The iPhone app", below).
-The iPhone interface of research/IOS-INTERFACE-SPEC-2026-11-07.md has run in the iOS simulator; nothing has run on a phone.
+Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-feeds.md).
 
 ## One source folder, two apps
 <!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthProductionTests/UncheckedConcurrencyPolicyTests.swift -->
@@ -145,7 +145,7 @@ Each of the four closures is a one-line default or argument made into a closure 
     - VoiceOverAnnouncer posts `AccessibilityNotification.Announcement`, mapping the shared high and medium priorities to iOS's default and low to iOS's low (see [The announcement priorities on iOS](platforms-phone-interface.md));
     - `NSAccessibilityPriorityLevel` exists on iOS as an enum.
   - Text: ReadOnlyTextArea is a read-only, selectable `UITextView` with the Mac's label.
-  - Recording and editing audio: the Record window and audio editor controllers and the audio editor launcher do nothing; the capture backend's `start` throws `IOSUnavailable` for "Recording"; FFmpeg's `run` throws that ffmpeg is missing.
+  - Recording and editing audio are real on the iPhone (see [Recording and the audio editor on the iPhone](platforms-phone-recording-editing.md)); the audio editor's window controller is a stand-in that holds nothing, and FFmpeg's `run` throws that ffmpeg is missing.
   - Now Playing: audio-device queries answer "no device", and the device listeners are never installed.
   - Smaller ones: PDF text reading's bold and italic traits (`UIFontDescriptorSymbolicTraits+iOS`), and `isMainWindow` on UIWindow.
 - Some Mac-only work has no stand-in file, only an `#else` branch where it is called:

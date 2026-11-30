@@ -109,11 +109,16 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A line at cell 5 is a level-2 heading, and a line at cell 7 is level 3.
 - Paragraphs and list items are found from their indents, and each list item is read as a paragraph.
 - Page numbers are left out of the text, so they are never spoken.
+  A Roman numeral that ends the top line is a page number too, and is left out.
+  Where each number stands depends on the book's layout.
+  A book with print pages shows the print page at the end of the top line and the braille page at the end of the last (Braille Formats 2016, sections 1.11 and 1.15).
+  A book without them, such as a BARD book, shows the braille page at the end of the top line (EBAE Rule III §16).
 - A running head is left out of the text too.
   A running head is the line at the top of each page that repeats the book's title or the chapter's, with a page number at one end of it.
   TextMouth takes it for one only when its words repeat on three or more pages, so a line of the book's own text is never left out for looking like one.
   A head that changes from page to page only by a part or volume number, such as "life of pi. part1" and "life of pi. part2", counts as one head, and a line with no page number at either end is never taken for one.
 - A page number at the left of the top line becomes the braille page number when the page's last line has none.
+- Braille files, PEF files, and the volumes of a BARD braille book are read by one rule for the number line.
 - A line that marks where a print page changes, a row of dashes with a number after it, is left out of the text, whether the number is Arabic or Roman, as in ";IX" for the print page ix.
 - A chapter heading that stands on the line above its text is a heading.
   When one to three centered lines run straight into a line indented to cell 3, with no blank line between, they are a level-1 heading, as "Chapter 1" on the line above a paragraph.
@@ -187,6 +192,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Every braille book is read again once for this, at the first launch after the update that added it (0.4.8), so a BRF added before it gets its title and author, and its text loses its running heads and change lines.
   Every braille book is read again once more at the first launch of 0.4.9 (braille page reader 1.1.1), for the running heads that differ only by a number.
   Every braille book is read again once more at the first launch of 0.5.11 (braille page reader 1.1.2), so a few stray long lines no longer widen its pages (see Braille layout, above).
+  Every braille book is read again once more at the first launch after braille page reader 1.2.0, so its pages are named by its braille page numbers, wherever its layout puts them (see [Pages](reads-pages-and-limits.md)).
 
 ### BARD braille books
 <!-- id: bard-braille-books; keys: BARD, .bopf, braille package, volumes, NLS BARD Braille Package, Volume 1, spine, Import Folder; src: TextMouth/Parsers/BardBraillePackage.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift -->
@@ -206,6 +212,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Unified English Braille, contracted (Grade 2) or uncontracted (Grade 1).
   - For any other code, or none, the book is read as any BRF is, with the Braille tab's code or the guess described above.
 - The width of a page is measured from the volumes' own pages (see Braille layout, above), and never taken from the package, whose line length need not be the width the braille was laid out in.
+- Its pages are named by their braille page numbers, which run on across the volumes, and each volume's front pages are numbered in Roman numerals (see [Pages](reads-pages-and-limits.md)).
 - A ZIP and its folder are one book: whichever you add second is found a duplicate of the first (see [Duplicate books](duplicate-books.md)).
 - A volume that the package lists and the book lacks, an empty volume, or one that is not braille in the book's code is refused by name, as in "The file “NAME.brf” in this book is damaged or incomplete: the book's package lists it, but it is not there.
   Get a fresh copy of the book, then import it again."

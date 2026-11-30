@@ -135,11 +135,64 @@ struct ArchiveInspection: Equatable, Sendable {
             entryCount += 1
             declaredSize = Self.saturatingSum(declaredSize, Int64(clamping: entry.uncompressedSize))
             if !holdsAudioOrArchives, entry.type == .file {
-                holdsAudioOrArchives = ArchiveEntryLimits.isAudio(entry.path)
-                    || (entry.path as NSString).pathExtension.lowercased() == "zip"
+                holdsAudioOrArchives = Self.holdsAudioOrArchive(atPath: entry.path)
             }
         }
         self.init(entryCount: entryCount, declaredSize: declaredSize, holdsAudioOrArchives: holdsAudioOrArchives)
+    }
+
+    /// Inspects the RAR or 7z archive `archive` from its headers: every
+    /// member counts as an entry, and its files' declared sizes as the size
+    /// (FMT58, FMT60). A file that declares no size counts as none here; its
+    /// unpacking is held to the budget as it is written.
+    init<Source: OwnArchive>(of archive: Source) {
+        let files = archive.members.filter(\.isFile)
+        self.init(
+            entryCount: archive.members.count,
+            declaredSize: files.reduce(Int64(0)) { Self.saturatingSum($0, $1.unpackedSize ?? 0) },
+            holdsAudioOrArchives: files.contains { Self.holdsAudioOrArchive(atPath: $0.name) }
+        )
+    }
+
+    /// The extensions of the archives a batch unpacks when it finds them
+    /// inside an archive: ZIP, RAR (FMT58), 7z (FMT60), and tar, plain or
+    /// compressed whole (FMT61), Zstandard's .tzst too (FMT62).
+    static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz", "tzst"]
+
+    /// Whether the file named `name` is an archive of books, which an import
+    /// unpacks as a collection: by `archiveExtensions`, or a compressed file
+    /// whose name before its compression's extension is one's
+    /// ("books.tar.gz", "books.zip.xz"; FMT61).
+    static func isArchive(named name: String) -> Bool {
+        let fileExtension = (name as NSString).pathExtension.lowercased()
+        if archiveExtensions.contains(fileExtension) { return true }
+        guard TarArchive.compressionExtensions.contains(fileExtension) else { return false }
+        return archiveExtensions.contains(((name as NSString).deletingPathExtension as NSString).pathExtension.lowercased())
+    }
+
+    /// Whether a batch unpacks the file named `name` when it finds it inside
+    /// an archive: an archive of books, or a compressed file of one book
+    /// ("book.epub.gz"), whose one file is unpacked as an archive's are.
+    static func isArchiveOrCompressedFile(named name: String) -> Bool {
+        isArchive(named: name) || TarArchive.compressionExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// The name of the archive at `url` less its extension: both of a
+    /// compressed archive's ("Talks" of "Talks.tar.gz", "Shelf" of
+    /// "Shelf.zip.xz"; FMT61), as a stand-in, or an audiobook of tracks, is
+    /// named for it.
+    static func baseName(ofArchive url: URL) -> String {
+        let name = url.deletingPathExtension()
+        guard TarArchive.compressionExtensions.contains(url.pathExtension.lowercased()),
+              archiveExtensions.contains(name.pathExtension.lowercased()) else { return name.lastPathComponent }
+        return name.deletingPathExtension().lastPathComponent
+    }
+
+    /// Whether the file at `path` inside an archive is an audio file, or
+    /// another archive or a compressed file, which may hold some: either
+    /// gives its archive the larger expansion limit.
+    static func holdsAudioOrArchive(atPath path: String) -> Bool {
+        ArchiveEntryLimits.isAudio(path) || isArchiveOrCompressedFile(named: (path as NSString).lastPathComponent)
     }
 
     /// `first` plus `second`, or the largest size when the sum overflows.

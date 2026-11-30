@@ -164,6 +164,95 @@ struct AudioEditorTestBook {
     }
 }
 
+extension AudioEditorTestBook {
+    /// A book of two tracks, a.wav and b.wav, each a quarter second of an
+    /// identity ramp, in a folder with `manifest`, as an imported folder of
+    /// audio files is kept.
+    static func tracks(manifest: AudioManifest, for test: XCTestCase) throws -> AudioEditorTestBook {
+        try make(named: "audio", for: test) { folder in
+            for name in ["a.wav", "b.wav"] {
+                try AudioTestFixtures.writeIdentityRamp(
+                    to: folder.appendingPathComponent(name),
+                    frames: Int(rate / 4),
+                    sampleRate: rate
+                )
+            }
+            try JSONEncoder().encode(manifest).write(to: folder.appendingPathComponent("manifest.json"))
+        }
+    }
+}
+
+// MARK: - A Recorder That Needs No Microphone
+
+/// What an editor's punch-ins record with in tests: a capture backend that
+/// needs no microphone, two stand-in microphones, a count-in that makes no
+/// sound, and takes kept in a folder of the test's own.
+@MainActor
+struct SilentEditorRecorder {
+    /// The capture backend punch-ins record through.
+    let backend: FakeCaptureBackend
+    /// The microphones punch-ins choose from.
+    let catalog: FakeRecordingInputCatalog
+    /// The recorder to hand a model.
+    let recorder: AudioEditorRecorder
+
+    /// A recorder for `test`, whose microphones say yes unless `permission`
+    /// says otherwise, and whose count-in is `countIn`: nothing, unless a
+    /// test holds it open (`HeldCountIn`).
+    init(
+        for test: XCTestCase,
+        permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized),
+        countIn: @escaping @MainActor () async -> Void = {}
+    ) throws {
+        backend = FakeCaptureBackend(sampleRate: AudioEditorTestBook.rate)
+        catalog = FakeRecordingInputCatalog([TestMicrophones.builtIn, TestMicrophones.airPods])
+        let service = RecordingService(
+            backend: backend,
+            permission: permission.permission,
+            takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: test),
+            pollInterval: nil
+        )
+        recorder = AudioEditorRecorder(service: service, catalog: catalog, countIn: countIn, announcementLead: .zero)
+    }
+}
+
+/// A count-in a test holds open: a punch-in stays in it, as one waits for
+/// VoiceOver and the tone on the iPhone, until the test ends it. It makes no
+/// sound, is ended as the test ends, and ends by itself at its limit, so
+/// nothing waits for good.
+@MainActor
+final class HeldCountIn {
+    /// The longest a count-in is held, in seconds: far longer than a test
+    /// needs, and short enough that a test gone wrong still ends.
+    static let limit: TimeInterval = 10
+
+    /// Whether a punch-in is in the count-in now.
+    private(set) var isWaiting = false
+    /// Whether the count-in has been ended: one begun afterwards ends at once.
+    private var isEnded = false
+
+    /// A count-in held until `end()`, or until `test` ends.
+    init(for test: XCTestCase) {
+        test.addTeardownBlock { @MainActor [self] in end() }
+    }
+
+    /// The count-in itself: returns once the test has ended it, or at the
+    /// limit.
+    func hold() async {
+        isWaiting = true
+        let deadline = Date().addingTimeInterval(Self.limit)
+        while !isEnded, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        isWaiting = false
+    }
+
+    /// Ends the count-in, now and for every later punch-in.
+    func end() {
+        isEnded = true
+    }
+}
+
 // MARK: - An Editor on a Ramp
 
 extension XCTestCase {

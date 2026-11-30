@@ -28,7 +28,7 @@ After each sync the host records its placeholders as In Cloud (`LibraryViewModel
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
 - each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile;
 - a blob already in the folder isn't copied again, and nothing is written over a file (R4);
-- the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the files' digests differ from the existing one's, ignoring the record;
+- the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up, and one with `cachedAudio` leaves that out.
 
@@ -36,6 +36,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - text books first, then smaller first, ties by ID, so the order is the same every run;
 - `StoreBackupBudget` limits what is copied but not yet evicted to 2 GB, or the free space less 1 GB when that is smaller; a book over the budget waits unless nothing is held, and then goes alone;
 - the book's `content` register is recorded only once its copy has uploaded, so another device never sees a row whose files aren't there;
+- a book backed up before is looked at again (`StoreBackup.look(at:)`, below), so its changes go up too;
 - a book that can't be backed up is passed by for the launch, with a `SYNC_BACKUP` line.
 
 `StoreFetch.fetch` fills a placeholder:
@@ -44,6 +45,37 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
 - on the iPhone the package is left out of iCloud Backup.
+
+## A book's changed files
+<!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
+
+After a book's first copy its package can change, and the change travels as the book's next version.
+`StoreBackup.travels(_:)` says which files count: every file but `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
+So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
+
+Backing up (`SyncCenter.scanBooksForBackup`):
+- a book with a recorded `content` is looked at by `StoreBackup.look(at:)`, which compares each file's size and time with the pointer's and reads no file of an unchanged book; the result is `.unchanged`, `.changed`, or `.holdsAnotherVersion`;
+- a book in use (`isBookBusyForSync`: open, edited, exported, transcribed, fetched) is looked at once it is free;
+- `back(up:)` hashes only a file the pointer doesn't vouch for, and when no traveling file differs it names the pointer's manifest and uploads nothing;
+- the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
+- `SyncEngine.recordContent(_:for:replacing:)` records the next version only while the registers' winner is still the manifest it was made from, and otherwise records nothing: the next apply takes the other device's version first;
+- Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
+
+The baseline and the registers part ways here.
+`SyncEngine.heldContents()` is the content from the baseline: the version this device uploaded or took.
+`SyncProjection` is made from it, never from the winner, and `SyncMerge.apply(held:)` lists in `SyncApplication.contentUpdates` each held book whose winning manifest differs (`noteContentUpdate`), and each book of which the device knows no content, as a library restored from a backup.
+A listed key stays out of `appliedKeys` until its files are here, so the baseline always says which version the device holds.
+
+Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.make`), for each book:
+- it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path that is costly or unreported (`allowsBackgroundDownloads`), the rule of unasked downloads;
+- a file whose digest the pointer names stays; a changed file that is away stays away; a changed file this device also changed and has not uploaded is kept, and the backup then uploads the two together (`keptLocalChanges`); any other changed file is fetched, a dropped one removed;
+- every blob is checked in `Staging/` before anything in the package changes, `mayReplace` is asked again, the files move in, and the pointer is written last;
+- the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
+- `syncDidUpdateContent` then sets the row from the content (format, checksum if free, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed.
+
+When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
+`.holdsAnotherVersion` is a package an older TextMouth left: it merged another device's record without the files, so the package holds an older version than the one recorded, which is taken first and never uploaded.
+A first copy of a package holding this store's pointer, as a restored library has, is recorded as old as it is (`recordContent(_:for:joining:)`), so any version another device recorded wins over it.
 
 ## SyncFolderIO and each platform's folder access
 <!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
@@ -136,9 +168,10 @@ Each rule has a test in the branch that first needed it.
 - R2, the library never waits: `SyncEngine` is an actor opened off the main actor; every coordinated call has a limit (`SyncFolderIO.coordinationLimit`, the reader's `SyncReadLimits`, `waitUntilHere`); offline is an ordinary state.
 - R3, the outbox first: `SyncEngine.append` writes the outbox file before the registers or the baseline, and nothing is copied that isn't in the outbox.
 - R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; `device.json` alone is written with `replacing: true`; blobs, manifests, change files, and snapshots are written once.
-- R5, no new key in library.json, config.json, or bookInfo.json: `OnDiskContractTests` key sets pass unchanged; Keep on All Devices and a book's content live in the registers.
+- R5, no new key in library.json, config.json, bookInfo.json, or a feed's record: `OnDiskContractTests` key sets pass unchanged; Keep on All Devices, a book's content, and a feed's synced fields live in the registers.
 - R6, a local library and an iCloud Drive folder: `SyncCenter.requireLocalLibrary` and `requireICloudDrive` refuse otherwise, and `SyncSettingsModel.refusal` says so before anything is made.
 - R7, a removal crosses only when a person made it in a running TextMouth:
-  `SyncLaunchHold` puts back a book or folder missing at launch unless its package holds a removal marker, and `massRemovalLimit` holds a mass removal until Sync Now confirms it.
+  `SyncLaunchHold` puts back a book, folder, or feed missing at launch unless its package holds a removal marker.
+  `massRemovalLimit` holds a mass removal until Sync Now confirms it, counting books and feeds each against their own number.
 - R8, iCloud decides: TextMouth never forces an upload, and asks for a download only of the file it is about to read; it reads upload states at moments and during a fetch.
 - R9, everything spoken: every state, refusal, and result is a `SyncWording` line, pinned by `SyncWordingTests`, and translated into every interface language before its branch merges.

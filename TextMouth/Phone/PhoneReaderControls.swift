@@ -40,18 +40,6 @@ enum PhoneReaderControls {
             )
         case .speed:
             return speed(in: state)
-        case .previousHeading:
-            return PhoneControlDescription(
-                label: ShortcutAction.previousHeading.title,
-                hint: PhoneReaderWording.previousHeadingHint,
-                traits: .button
-            )
-        case .nextHeading:
-            return PhoneControlDescription(
-                label: ShortcutAction.nextHeading.title,
-                hint: PhoneReaderWording.nextHeadingHint,
-                traits: .button
-            )
         case .addBookmark:
             return PhoneControlDescription(
                 label: state.isNearBookmark ? PhoneReaderVocabulary.removeBookmark : PhoneReaderVocabulary.addBookmark,
@@ -81,6 +69,9 @@ enum PhoneReaderControls {
         case .goTo:
             return PhoneControlDescription(
                 label: PhoneReaderWording.goTo,
+                // The place, as the sheet's fields start (FR50): read when
+                // VoiceOver asks, never announced as it changes.
+                value: goToValue(in: state),
                 hint: PhoneReaderWording.goToHint,
                 traits: .button
             )
@@ -90,12 +81,23 @@ enum PhoneReaderControls {
                 hint: PhoneReaderWording.returnHint,
                 traits: .button
             )
+        case .bookActions:
+            return PhoneControlDescription(
+                label: PhoneReaderWording.bookActions,
+                hint: PhoneReaderWording.bookActionsHint,
+                traits: .button
+            )
         case .sleepTimer:
             return PhoneControlDescription(
                 label: PhoneReaderVocabulary.sleepTimer,
                 value: state.sleepTimerStatus.isEmpty ? PhoneReaderWording.sleepTimerOff : state.sleepTimerStatus,
                 hint: PhoneReaderWording.sleepTimerHint,
-                traits: .button
+                traits: .button,
+                // It is on the screen only while a timer runs (FR55): its
+                // actions are the sheet's, picked on the Actions rotor and
+                // done with a double tap, as a Library row's are; a double tap
+                // with none picked opens the sheet.
+                actions: [.resetSleepTimer, .cancelSleepTimer]
             )
         case .voice:
             return voice(in: state)
@@ -147,6 +149,8 @@ enum PhoneReaderControls {
             label: PhoneAppWording.playButton(isPlaying: state.isPlaying),
             value: value,
             hint: PhoneReaderWording.playHint(movingBy: state.unit),
+            // No actions (FR55): a swipe up or down moves, a double tap plays
+            // or pauses, and VoiceOver says nothing of an Actions rotor here.
             traits: traits
         )
     }
@@ -186,6 +190,39 @@ enum PhoneReaderControls {
             hint: macLabel == label ? "" : macLabel,
             traits: .button
         )
+    }
+
+    // MARK: - Book Content's Height
+
+    /// The most of the reader's visible height Book content may take, so
+    /// that Play always shows below it on the first screen.
+    static let bookContentShareOfScreen = 0.55
+
+    /// Book content's height (FR48): the lines Settings choose, twelve by
+    /// default (`scaled`, which grows with the text size, FR54), but never more than
+    /// `bookContentShareOfScreen` of the `visible` height. At the largest
+    /// accessibility sizes twelve lines are taller than the screen, and a text
+    /// area that fills it leaves a finger nothing outside it to scroll the
+    /// screen by, so Play could not be reached by touch.
+    ///
+    /// - Parameters:
+    ///   - scaled: The chosen lines' height at the text size in force, in
+    ///     points (`PhoneBookContentHeight.scaled(fromTwelveLines:)`).
+    ///   - visible: The height of the reader's scrolling column, in points.
+    static func bookContentHeight(scaled: Double, visible: Double) -> Double {
+        guard visible > 0 else { return scaled }
+        return min(scaled, visible * bookContentShareOfScreen)
+    }
+
+    // MARK: - Go To
+
+    /// Go To's value (FR50): the page at the place and the time there, the
+    /// starting texts of the sheet's Page and Time fields, "Page 112 of 300,
+    /// 1:02:03"; the page left out in a book of fewer than two pages, and
+    /// nothing while the book loads, when there's no place yet.
+    static func goToValue(in state: PhoneReaderState) -> String {
+        guard !state.isLoading else { return "" }
+        return SentenceWording.commaJoined([state.goToPage, state.goToTime].filter { !$0.isEmpty })
     }
 
     // MARK: - Where Am I?

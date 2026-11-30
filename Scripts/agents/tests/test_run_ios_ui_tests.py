@@ -363,8 +363,23 @@ class TheVerdictTests(unittest.TestCase):
         self.assertIn("so it \\(Self.soundSkipMarker)", swift, "requireSound writes the marker in its reason")
 
     def test_the_counts_of_tests_are_read_from_the_swift_files_of_each_class(self):
+        # A tree whose answer is known, so the test does not break when a real class gains a test: two test methods in a
+        # test class, a helper there that is not a test, and a class that is no test class (its "test" method counts nowhere).
+        with tempfile.TemporaryDirectory() as folder:
+            ui = Path(folder) / uitests.ios_ui_tests.UI_FOLDER
+            ui.mkdir()
+            (ui / "ReaderUITests.swift").write_text(
+                "final class ReaderUITests: TextMouthUITestCase {\n"
+                "    func testOne() throws {}\n"
+                "    func testTwo() throws {}\n"
+                "    func helper() {}\n"
+                "}\n"
+                "final class Helper: NSObject {\n"
+                "    func testNotATest() {}\n"
+                "}\n")
+            self.assertEqual(uitests.ios_ui_tests.test_counts(folder), {"ReaderUITests": 2})
+        # The real tree: every interface test class has a count, and together they hold the many interface tests.
         counts = uitests.ios_ui_tests.test_counts(ROOT)
-        self.assertEqual(counts["ReaderUITests"], 4)
         self.assertEqual(set(counts), set(uitests.ios_ui_tests.ui_classes(ROOT)))
         self.assertGreaterEqual(sum(counts.values()), 30)
 
@@ -555,8 +570,8 @@ class TheSoundRuleTests(unittest.TestCase):
     })
     # The exact files that may name it in comments only: the shared workflow and the project file.
     COMMENT_ONLY_FILES = frozenset({".github/workflows/tests.yml", "project.yml"})
-    # Where prose may name it: the documents.
-    DOCUMENT_PREFIXES = ("docs/", "Scripts/agents/briefs/")
+    # Where prose may name it: the documents, the issues and the research notes among them (Markdown, which sets nothing).
+    DOCUMENT_PREFIXES = ("docs/", "Scripts/agents/briefs/", "Issues/", "research/")
     DOCUMENT_FILES = frozenset({"AGENTS.md", "README.md", "ARCHITECTURE.md", "CLAUDE.md"})
     # What a setter looks like in any file: the name (with or without the runner's prefix) followed by ":" or "=" (a YAML or
     # scheme key, an environment assignment), or `setenv`/`export` beside it.
@@ -813,6 +828,56 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             files = uitests.ios_ui_tests.unit_source_files(root)
             self.assertEqual(sorted(path.name for path in files), ["Own.swift", "Shared.swift"])
             self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {"Shared.swift": "playOrResume"})
+
+    # A write-only speech test, as SpeechRenderCompletenessTests writes: the speech types, a write, the render engine.
+    SPEECH_WRITE = (
+        "import AVFoundation\n"
+        "final class WriteTests: XCTestCase {\n"
+        "    func testA() throws {\n"
+        "        let synthesizer = AVSpeechSynthesizer()\n"
+        "        synthesizer.write(AVSpeechUtterance(string: \"Ready.\")) { buffer in _ = buffer as? AVAudioPCMBuffer }\n"
+        "        let engine = AudioEngineService()\n"
+        "        engine.render(SpeechRenderRequest(text: \"Ready.\", voice: nil)) { _ in }\n"
+        "        synthesizer.stopSpeaking(at: .immediate)\n"
+        "    }\n"
+        "}\n"
+    )
+
+    def test_a_speech_write_file_may_name_the_speech_types_and_only_when_it_is_named(self):
+        """The second allowance (question 5 of November 28): a file in SPEECH_WRITE_FILES may write speech; the same
+        source under any other name is a false red, as before; the real files pass."""
+        allowed = sorted(uitests.ios_ui_tests.SPEECH_WRITE_FILES)
+        for name in allowed:
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, name), "", name)
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, "OtherTests.swift"), "AVFoundation")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE), "AVFoundation")
+        # The user's answer covers a write into a file as well as into memory: writing the buffers to an AVAudioFile
+        # plays nothing either.
+        to_file = self.SPEECH_WRITE.replace(
+            "        synthesizer.stopSpeaking",
+            "        let file = try AVAudioFile(forWriting: url, settings: format.settings)\n"
+            "        try file.write(from: buffer)\n"
+            "        synthesizer.stopSpeaking",
+        )
+        for name in allowed:
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
+        for name in allowed:
+            real = ROOT / "TextMouthProductionTests" / name
+            self.assertTrue(real.is_file(), f"{name} is named in the allowance but is not in the tree")
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files([real]), {}, name)
+
+    def test_a_speech_write_file_still_may_not_play_speak_record_or_resume(self):
+        """The breaks: anything that would make the written speech heard, or any other sound, fails a named file too."""
+        name = sorted(uitests.ios_ui_tests.SPEECH_WRITE_FILES)[0]
+        for call in ("synthesizer.speak(utterance)", "engine.play(fromCharOffset: 0)", "let e = AVAudioEngine()",
+                     "let n = AVAudioPlayerNode()", "let m = AVAudioMixerNode()", "let p = AVAudioPlayer()",
+                     "engine.prepareGraph()", "try AVAudioSession.sharedInstance().setActive(true)", "engine.resume()",
+                     "let s = PhoneAudioSession()", "let v = SpeechService()", "let r = ReaderViewModel()",
+                     "recorder.startRecording()", "model.togglePlay()", "let q = AVQueuePlayer()"):
+            loud = self.SPEECH_WRITE.replace("        synthesizer.stopSpeaking", f"        {call}\n        synthesizer.stopSpeaking")
+            self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "", call)
+        loud = self.SPEECH_WRITE.replace("import AVFoundation\n", "import AVFoundation\nimport Speech\n")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "import Speech")
 
 
 class SettingUpTheSimulatorTests(unittest.TestCase):

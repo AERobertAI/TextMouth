@@ -143,12 +143,13 @@ extension LibraryViewModel {
         }
         // A WebVTT or SubRip file opened with its audio is attached to that
         // audio's book as it is imported, not refused as a book.
-        for url in TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls) {
-            let ext = url.pathExtension.lowercased()
-
+        // The volumes of a RAR archive opened together are one archive (FMT58).
+        // A tar archive, plain or compressed, is one too (FMT61); a single
+        // compressed file is imported as the book it holds.
+        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
-            } else if ext == "zip" {
+            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
                 importZipAsync(from: url, toFolder: "", origin: origin)
             } else {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
@@ -462,16 +463,24 @@ extension LibraryViewModel {
     /// (`FileImportService.liesInTMBPackage(_:)`).
     nonisolated static func isAudioZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
+        return holdsOnlyTracks(archive.lazy.map(\.path))
+    }
+
+    /// Whether an archive whose entries are at `paths` holds an audiobook's
+    /// tracks and no book beside them: what makes a ZIP archive one
+    /// audiobook (`isAudioZip(url:)`), and the answer a large RAR archive's
+    /// question suggests (FR66, `CollectionArchive`).
+    nonisolated static func holdsOnlyTracks(_ paths: some Sequence<String>) -> Bool {
         let audioExtensions = Set(BookFormat.audio.fileExtensions)
         var hasAudio = false
         var hasNonAudio = false
-        for entry in archive {
-            guard !FileImportService.liesInTMBPackage(entry.path) else { return false }
-            let ext = URL(fileURLWithPath: entry.path).pathExtension.lowercased()
+        for path in paths {
+            guard !FileImportService.liesInTMBPackage(path) else { return false }
+            let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
             if ext.isEmpty || ext == "json" { continue } // Skip directories and manifest
             if audioExtensions.contains(ext) {
                 hasAudio = true
-            } else if BookFormat.detect(from: URL(fileURLWithPath: entry.path))?.isBookBesideTracks == true {
+            } else if BookFormat.detect(from: URL(fileURLWithPath: path))?.isBookBesideTracks == true {
                 // A cover picture, or a comic book archive, beside the tracks
                 // leaves them one audiobook, as before TextMouth read either
                 // (FMT34).
@@ -586,64 +595,57 @@ extension LibraryViewModel {
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
+                // A RAR archive is unpacked once, into the ZIP archive that
+                // stands in for it (FMT58), or straight to disk when it is
+                // too large for one (FR66); a protected archive asks for its
+                // password once and is read plain (FR65). Each is then
+                // imported as a plain ZIP archive is.
+                let questions = LibraryCollectionQuestions(library: self, cancellation: cancellation)
+                let collection = try CollectionArchive(of: url, questions: questions, isCancelled: cancellation.check)
+                defer { collection.remove() }
                 // An archive holding one book, a DAISY book or an audiobook's
                 // tracks, is named in the overlay with each step it begins,
                 // as a single file is (FR10).
-                if DAISYParser.isDAISYZip(url: url) {
-                    let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
-                    let imported: ImportedBook
-                    if let archive = Archive.openedForReading(at: url),
-                       DAISYAudioConverter.hasAudio(in: ArchiveFileProvider(archive: archive)) {
-                        imported = try FileImportService.importDAISYAudioZipWithReport(
-                            from: url,
-                            toFolder: folderPath,
-                            observer: observer
-                        )
-                    } else {
-                        imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
-                    }
-                    DispatchQueue.main.sync {
-                        self.completeSingleImportedBook(imported, originalURL: url, request: request)
-                    }
-                    return
-                }
-                if Self.isAudioZip(url: url) {
-                    // Its extraction's items and bytes show on its line
-                    // while it is extracted (FR10).
-                    let imported = try FileImportService.importAudioZipWithReport(
-                        from: url,
-                        toFolder: folderPath,
-                        observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver),
-                        extraction: progress.observeExtraction()
-                    )
-                    DispatchQueue.main.sync {
-                        self.completeSingleImportedBook(imported, originalURL: url, request: request)
-                    }
-                    return
-                }
-
-                var existingHashes: Set<String> = []
-                var existingBookIDs: Set<UUID> = []
-                DispatchQueue.main.sync {
-                    // The library's own books: a feed's item never keeps a
-                    // book of the same file out (FR11).
-                    existingHashes = Set(self.library.libraryBooks.map(\.md5Hash))
-                    // Every row, feed items too: a package in the archive
-                    // naming a listed book never becomes a second row of it.
-                    existingBookIDs = Set(self.library.books.map(\.id))
-                }
-                let result = try FileImportService.importZip(
-                    from: url,
+                let observers = CollectionImportObservers(
+                    book: { progress.observeBook(url.lastPathComponent, then: queue.stepObserver) },
+                    extraction: { progress.observeExtraction() },
+                    batch: { report in DispatchQueue.main.async { progress.receive(report) } }
+                )
+                let imported = try FileImportService.importCollection(
+                    collection,
+                    chosen: url,
                     toFolder: folderPath,
-                    existingHashes: existingHashes,
-                    existingBookIDs: existingBookIDs,
-                    progress: { report in
-                        DispatchQueue.main.async { progress.receive(report) }
+                    observers: observers,
+                    existingBooks: {
+                        DispatchQueue.main.sync {
+                            // The library's own books: a feed's item never
+                            // keeps a book of the same file out (FR11). Every
+                            // row, feed items too: a package in the archive
+                            // naming a listed book never becomes a second row of it.
+                            (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
+                        }
                     },
                     isCancelled: cancellation.check
                 )
                 DispatchQueue.main.sync {
-                    self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
+                    switch imported {
+                    case .book(let book):
+                        self.completeSingleImportedBook(book, originalURL: url, request: request)
+                    case .batch(let result):
+                        self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
+                    }
+                }
+            } catch is CollectionImportDeclined {
+                // The person cancelled the archive's question: nothing is
+                // added, and nothing more is said.
+                ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
+            } catch is ImportCancelled {
+                // Cancelled while the RAR archive was unpacked: said as a ZIP
+                // batch cancelled while it was extracted is.
+                DispatchQueue.main.sync {
+                    self.completeZIPImport(
+                        ZipImportResult(books: [], failures: [], cancellation: .whileExtracting),
+                        originalURL: url, folderPath: folderPath, request: request)
                 }
             } catch {
                 DispatchQueue.main.async { self.presentImportError(error) }
@@ -933,8 +935,8 @@ extension LibraryViewModel {
         var hasOpenedPackage = false
         // A WebVTT or SubRip file chosen with its audio is attached to that
         // audio's book as it is imported, not refused as a book.
-        for url in TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls) {
-            let ext = url.pathExtension.lowercased()
+        // The volumes of a RAR archive chosen together are one archive (FMT58).
+        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,
@@ -944,7 +946,7 @@ extension LibraryViewModel {
                     opensReader: !hasOpenedPackage
                 )
                 hasOpenedPackage = true
-            } else if ext == "zip" {
+            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
                 importZipAsync(from: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
             } else {
                 importBooks(in: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)

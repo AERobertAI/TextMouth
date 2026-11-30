@@ -752,6 +752,21 @@ extension FocusedValues {
     }
 }
 
+/// Whether the book of the reader whose window is key is one whose
+/// pictures Describe Pictures… can describe
+/// (`LibraryViewModel.canDescribePictures(of:)`). The reader publishes it
+/// as a scene value (`ReaderBookCommandsSupport`).
+struct CanDescribeBookPicturesKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var canDescribeBookPictures: Bool? {
+        get { self[CanDescribeBookPicturesKey.self] }
+        set { self[CanDescribeBookPicturesKey.self] = newValue }
+    }
+}
+
 /// Whether the book of the reader whose window is key is an audiobook that
 /// Transcribe Audio… can transcribe (FR05). The reader publishes it as a
 /// scene value (`ReaderBookCommandsSupport`).
@@ -826,6 +841,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canDeleteBookTranscript) var canDeleteBookTranscript
     @FocusedValue(\.canEditBookAudio) var canEditBookAudio
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
+    @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
 
     var body: some Commands {
         CommandGroup(after: .importExport) {
@@ -886,6 +902,16 @@ struct BookCommands: Commands {
                 NotificationCenter.default.post(name: .deleteBookTranscript, object: nil)
             }
             .disabled(canDeleteBookTranscript != true)
+
+            Divider()
+
+            // The book's pictures that have no description, described on
+            // this device; unavailable for a book whose pictures TextMouth
+            // cannot find yet (any but an EPUB).
+            Button(PictureWording.describeCommand) {
+                NotificationCenter.default.post(name: .describeBookPictures, object: nil)
+            }
+            .disabled(canDescribeBookPictures != true)
 
             Divider()
 
@@ -1139,6 +1165,9 @@ extension Notification.Name {
     /// Posted by Book > Edit Manifest With… (FR17): the key reader asks
     /// which app to open its audiobook's manifest.json in.
     static let editBookManifestWith = Notification.Name("editBookManifestWith")
+    /// Posted by Book > Describe Pictures…: the key reader describes its
+    /// book's pictures that have no description.
+    static let describeBookPictures = Notification.Name("describeBookPictures")
     /// Posted by Book > Transcribe Audio… (FR05): the key reader opens the
     /// Transcribe Audio sheet for its audiobook.
     static let transcribeBookAudio = Notification.Name("transcribeBookAudio")

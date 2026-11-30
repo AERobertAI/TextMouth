@@ -158,6 +158,50 @@ final class CompoundFileTests: XCTestCase {
         assertDamaged(built.data.prefix(built.data.count - 1), "one byte short")
     }
 
+    func testAFileThatEndsInsideItsLastStreamsLastSectorIsStillRead() throws {
+        // Some programs end a file at the last byte they wrote, not at the
+        // end of its sector, and Excel opens such a workbook. The builder
+        // writes the FAT last, so the stream's last sector and the FAT's
+        // change places here: the file then ends with stream data.
+        let medium = pattern(5000, seed: 2)
+        var builder = CompoundFileBuilder()
+        builder.streams = [("Medium", medium)]
+        let built = builder.build()
+        let sectorSize = built.layout.sectorSize
+        XCTAssertEqual(built.layout.fatSectors.count, 1)
+        let fatSector = try XCTUnwrap(built.layout.fatSectors.first)
+        let last = try XCTUnwrap(built.layout.startSectors["Medium"]) + (medium.count - 1) / sectorSize
+        XCTAssertEqual(built.layout.offset(ofSector: fatSector) + sectorSize, built.data.count, "the FAT's sector is the file's last")
+
+        var bytes = [UInt8](built.data)
+        let lastRange = built.layout.offset(ofSector: last)..<built.layout.offset(ofSector: last) + sectorSize
+        let fatRange = built.layout.offset(ofSector: fatSector)..<built.layout.offset(ofSector: fatSector) + sectorSize
+        let streamEnd = Array(bytes[lastRange])
+        bytes.replaceSubrange(lastRange, with: Array(bytes[fatRange]))
+        bytes.replaceSubrange(fatRange, with: streamEnd)
+        // The FAT, now in sector `last`: that sector is a FAT sector, the
+        // stream's chain ends in the sector the FAT left, the sector before
+        // leads there, and the header names the FAT's new sector.
+        let fatOffset = built.layout.offset(ofSector: last)
+        let moved = Data(bytes)
+            .patched(at: fatOffset + last * 4, to: 0xFFFF_FFFD)
+            .patched(at: fatOffset + fatSector * 4, to: 0xFFFF_FFFE)
+            .patched(at: fatOffset + (last - 1) * 4, to: fatSector)
+            .patched(at: 76, to: last)
+        XCTAssertEqual(try readAll(moved)["Medium"], Data(medium), "the moved file reads whole")
+
+        // The stream's last sector holds 392 bytes of it. Cut inside the
+        // padding after them, the stream is whole; cut 80 bytes into the
+        // stream, its end reads as zeros; with the whole sector gone, its
+        // chain leads nowhere.
+        XCTAssertEqual(try readAll(moved.prefix(moved.count - 100))["Medium"], Data(medium))
+        XCTAssertEqual(
+            try readAll(moved.prefix(moved.count - 200))["Medium"],
+            Data(medium.prefix(medium.count - 80) + [UInt8](repeating: 0, count: 80))
+        )
+        assertDamaged(moved.prefix(moved.count - sectorSize), "the last sector missing")
+    }
+
     func testTruncatedRealSamplesNeverCrash() throws {
         for sample in ["doc/headings.doc", "doc/libreoffice-tdf81705_outlineLevel.doc", "dot/libreoffice-tdf120761_zOrder.dot"] {
             let bytes = try Data(contentsOf: formatSampleURL(sample))

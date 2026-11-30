@@ -28,10 +28,27 @@ struct BrailleVolumeStart: Equatable, Sendable {
 /// The numbers a braille page carries, each braille cells such as "⠼⠁", and
 /// where the page begins in the book's blocks. The braille page number names
 /// the page in the reader (PG12, `braillePageLabel`); the print page numbers
-/// are kept for navigation by print page, which is a follow-up.
+/// are kept beside it, so that naming pages by print page needs no other
+/// reading of the rows (B25, research/BRAILLE-PAGE-NUMBERS-2026-11-30.md).
 struct BraillePageNumbers: Equatable, Sendable {
+    /// The braille page number as the page writes it: at the right of its
+    /// last line where the book shows print pages (Braille Formats 2016,
+    /// §1.15.1a), and at the right of its first line where it shows none
+    /// (NLS Instruction Manual for Braille Transcribing 2009, 17.7a).
     var braillePageNumber: String?
+    /// The print page number at the right of the page's first line (Braille
+    /// Formats 2016, §1.11.1), its continuation letter included (§1.11.7);
+    /// nil in a book that shows no print pages.
     var printPageNumber: String?
+    /// The braille page number of a page that writes none, read as print
+    /// ("190", "iv"), where the numbers around it give it one: the side of a
+    /// two-sided leaf whose number is left off (Braille Formats 2016,
+    /// §1.15.1f; Appendix E, §E.3.5), or a title page counted and not
+    /// numbered (English Braille American Edition, Rule III §16). Nil where
+    /// none can be worked out (`fillImpliedLabels(in:)`), and for a page
+    /// whose written number counts pages (`BraillePageCount`); a written
+    /// number that reads names its page before this one.
+    var impliedBraillePageLabel: String?
     /// The number of each print page change line on the page, in order.
     var printPageChanges: [String] = []
     /// The index in `blocks` of the first block with text on this page
@@ -102,6 +119,11 @@ enum BraillePageAnalyzer {
     private static let minHeadRepeats = 3
     /// The fewest dots-3-6 cells a print page change line starts with.
     private static let minChangeDashes = 3
+    /// A front matter page's Roman numeral at the end of a first line is
+    /// under this number (`Book.isFrontMatterNumeral`): four hundred pages of
+    /// front matter are more than any book has, and a numeral from 400 on
+    /// has a letter d or m, as words do.
+    private static let frontMatterNumeralLimit = 400
     /// The indent of a level-2 heading's rows: it starts in cell 5.
     static let cellFiveIndent = 4
     /// The indent of a level-3 heading's rows: it starts in cell 7.
@@ -148,7 +170,11 @@ enum BraillePageAnalyzer {
         // pages and running heads, so no paragraph runs over from a volume
         // into the next: the blocks and pages are joined, and each volume
         // that has text says where it begins.
-        guard file.volumeStarts.count > 1 else { return structureOfOneFile(file) }
+        guard file.volumeStarts.count > 1 else {
+            var structure = structureOfOneFile(file)
+            BraillePageNumbers.fillImpliedLabels(in: &structure.pages)
+            return structure
+        }
         //
         // The volumes are laid out at one width, the one most of them
         // measure (the longer on a tie), as one book's volumes are: a volume
@@ -157,11 +183,21 @@ enum BraillePageAnalyzer {
         // whose line length need not be the width the braille was laid out
         // in (the sample of the review says 40 and is laid out at 38).
         let width = commonWidth(ofVolumesIn: file)
-        var joined = BrailleStructure(blocks: [], pages: [])
-        for index in file.volumeStarts.indices {
+        /// Volume `index` as a file of its own, at the book's width.
+        func volume(at index: Int) -> BrailleFilePages {
             var volume = file.volume(at: index)
             volume.lineWidth = width
-            let part = structureOfOneFile(volume)
+            return volume
+        }
+        // Where the braille page numbers stand is one answer for the book,
+        // from the numbers of all its volumes (`TopLineTally`): a short last
+        // volume has too few of its own to say.
+        let numbersTopLine = file.volumeStarts.indices.reduce(into: TopLineTally()) { tally, index in
+            tally.add(Book(file: volume(at: index)).topLineTally(width: width))
+        }.countsThePages
+        var joined = BrailleStructure(blocks: [], pages: [])
+        for index in file.volumeStarts.indices {
+            let part = structureOfOneFile(volume(at: index), numbersTopLine: numbersTopLine)
             let blockBase = joined.blocks.count
             if !part.blocks.isEmpty {
                 joined.volumeStarts.append(BrailleVolumeStart(
@@ -177,6 +213,9 @@ enum BraillePageAnalyzer {
                 return moved
             }
         }
+        // The numbers left off are worked out over the whole book, since a
+        // book's text pages may be numbered on from volume to volume.
+        BraillePageNumbers.fillImpliedLabels(in: &joined.pages)
         return joined
     }
 
@@ -199,8 +238,12 @@ enum BraillePageAnalyzer {
     }
 
     /// The structure of the book `file` holds, as one braille file
-    /// (`structure(of:)`).
-    private static func structureOfOneFile(_ file: BrailleFilePages) -> BrailleStructure {
+    /// (`structure(of:)`), each page with the numbers it writes.
+    ///
+    /// - Parameter numbersTopLine: whether the book's braille page numbers
+    ///   stand on line 1 (`TopLineTally`), for a volume of a book that was
+    ///   judged whole; nil for a file judged by its own pages.
+    private static func structureOfOneFile(_ file: BrailleFilePages, numbersTopLine: Bool? = nil) -> BrailleStructure {
         let book = Book(file: file)
         guard file.kind != .brl else { return book.unformattedStructure() }
 
@@ -210,6 +253,8 @@ enum BraillePageAnalyzer {
         let width = measure.width
         // The running heads: first rows whose text repeats on several pages.
         let runningHeads = book.runningHeads(width: width)
+        // Which of the two layouts the book's page numbers follow.
+        let numbersTopLine = numbersTopLine ?? book.topLineTally(width: width).countsThePages
 
         // One page at a time: take its numbers and change lines out, keeping
         // the rows left, and read its rows into blocks.
@@ -219,7 +264,7 @@ enum BraillePageAnalyzer {
         for pageIndex in 0..<file.pageCount {
             let (numbers, kept) = book.extractNumbers(
                 fromPage: pageIndex, width: width, dropsTopBlankRows: measure.dropsPageTopBlankRows,
-                runningHeads: runningHeads)
+                runningHeads: runningHeads, numbersTopLine: numbersTopLine)
             pageNumbers.append(numbers)
             reader.read(kept, onPage: pageIndex)
         }
@@ -237,6 +282,66 @@ enum BraillePageAnalyzer {
             pageNumbers[index].firstCellOffset = nextPlace.cellOffset
         }
         return BrailleStructure(blocks: blocks, pages: pageNumbers)
+    }
+
+    // MARK: The two layouts of page numbers
+
+    /// What a book's page numbers say about which of the two layouts it is
+    /// in (B25; research/BRAILLE-PAGE-NUMBERS-2026-11-30.md, section 2).
+    ///
+    /// - A book that shows print pages ends line 1 with the print page
+    ///   number and its last line with the braille page number (Braille
+    ///   Formats 2016, §1.11.1 and §1.15.1a).
+    /// - A book that shows none ends line 1 with the braille page number, and
+    ///   has no other (NLS Instruction Manual for Braille Transcribing 2009,
+    ///   17.7 and 17.7a).
+    ///
+    /// The number that ends line 1 is taken off the same way in both; the
+    /// tally says which number it is.
+    struct TopLineTally {
+        /// The pages whose first row ends in a page number.
+        var numbered = 0
+        /// The pages numbered where only a book that shows print pages has a
+        /// number: on the last row, at the left of the first, or on a page
+        /// change line.
+        var numberedElsewhere = 0
+        /// The numbers of line 1 that follow another of their kind (Arabic
+        /// after Arabic, Roman after Roman), and how many of those are as
+        /// much greater as there are pages between the two.
+        var neighbours = 0
+        var countingNeighbours = 0
+
+        /// Adds the counts of another file of the same book.
+        mutating func add(_ other: TopLineTally) {
+            numbered += other.numbered
+            numberedElsewhere += other.numberedElsewhere
+            neighbours += other.neighbours
+            countingNeighbours += other.countingNeighbours
+        }
+
+        /// Whether the numbers of line 1 are the braille page numbers: they
+        /// count the pages, and almost nothing says otherwise. At most one in
+        /// `strayShare` of them is not as much greater than the one before
+        /// as there are pages between (a number repeated or left out), and at
+        /// most one page in `strayShare` is numbered anywhere else (a row of
+        /// text that happens to end in a number).
+        ///
+        /// Print page numbers cannot count braille pages for long: a print
+        /// page takes several braille pages, and the later ones carry a
+        /// continuation letter (Braille Formats 2016, §1.11.7), which is
+        /// another kind. And a book that shows print pages numbers every
+        /// page, or every second one, on its last line (§1.15.1). A single
+        /// numbered page says nothing, and reads as it always has.
+        var countsThePages: Bool {
+            countingNeighbours > 0
+                && (neighbours - countingNeighbours) * Self.strayShare <= neighbours
+                && numberedElsewhere * Self.strayShare <= numbered
+        }
+
+        /// The strays the tally allows: one in eight. This is judgment, not
+        /// rule: the user's sample has none of either kind, and a book that
+        /// shows print pages is far past it on one count or the other.
+        private static let strayShare = 8
     }
 
     // MARK: The title page
@@ -576,14 +681,37 @@ enum BraillePageAnalyzer {
             return zip(slice, slice.dropFirst()).contains { $0 == numberSign && digits.contains($1) }
         }
 
-        /// Whether `word` is a Roman numeral word: a letter sign (or a capital
-        /// sign) and then one to `maxNumberWordLength` Roman numeral letters,
-        /// the way a front matter page's number is written (";IX" is "ix").
+        /// Whether `word` is a Roman numeral word: a letter sign, or one or
+        /// two capital signs, and then Roman numeral letters, at most
+        /// `maxNumberWordLength` cells in all, the way a front matter page's
+        /// number is written (";IX" is "ix"; Braille Formats 2016, Example
+        /// 1-12, writes the capitals of "IV49" with two capital signs).
         private func isRomanNumeralWord(_ word: Span) -> Bool {
             guard word.count >= 2, word.count <= maxNumberWordLength else { return false }
-            let slice = cells[word.range]
-            guard let sign = slice.first, sign == letterSign || sign == capitalSign else { return false }
-            return slice.dropFirst().allSatisfy { romanLetters.contains($0) }
+            var letters = cells[word.range]
+            guard let sign = letters.first, sign == letterSign || sign == capitalSign else { return false }
+            letters = letters.dropFirst()
+            if sign == capitalSign, letters.first == capitalSign { letters = letters.dropFirst() }
+            return !letters.isEmpty && letters.allSatisfy { romanLetters.contains($0) }
+        }
+
+        /// Whether `word` is a front matter page's Roman numeral as a page's
+        /// first line may end with one (English Braille American Edition,
+        /// Rule III §16; Braille Formats 2016, §2.7.1c): a Roman numeral
+        /// word that writes a number under `frontMatterNumeralLimit` in its
+        /// canonical form, which no letter d or m is part of. So a word that
+        /// only happens to be made of such letters is not taken out of the
+        /// text for one.
+        private func isFrontMatterNumeral(_ word: Span) -> Bool {
+            guard isRomanNumeralWord(word), let count = pageCount(of: word), case .roman = count.kind else { return false }
+            return count.value < BraillePageAnalyzer.frontMatterNumeralLimit
+        }
+
+        /// The place the page number `word` has among page numbers
+        /// (`BraillePageCount`); nil for a word that does not read as one.
+        private func pageCount(of word: Span) -> BraillePageCount? {
+            BraillePageNumbers.printLabel(of: BrailleFilePages.string(of: cells[word.range]))
+                .flatMap(BraillePageCount.init(label:))
         }
 
         /// Whether `row` is a print page change line: its leading blanks, then at
@@ -609,9 +737,27 @@ enum BraillePageAnalyzer {
             return numberWordAtRight(of: row)
         }
 
+        /// The page number that ends the first row `row` of a page, and the
+        /// row before it: a number word (`numberAtRight(of:width:)`), or a
+        /// front matter page's Roman numeral (`isFrontMatterNumeral`). It is
+        /// the print page number where the book shows print pages (Braille
+        /// Formats 2016, §1.11.2) and the braille page number where it shows
+        /// none (NLS manual 2009, 17.7a): which, `TopLineTally` says.
+        private func pageNumberAtRight(ofFirstRow row: Span, width: Int) -> (word: Span, rest: Span)? {
+            guard row.count == width else { return nil }
+            return wordAtRight(of: row) { isNumberWord($0) || isFrontMatterNumeral($0) }
+        }
+
         /// `numberAtRight(of:width:)` for a row of any length: the number word
         /// that ends `row` after at least 3 blank cells, and the row before it.
         func numberWordAtRight(of row: Span) -> (word: Span, rest: Span)? {
+            wordAtRight(of: row, where: isNumberWord)
+        }
+
+        /// The last word of `row` when `isPageNumber` says it is a page
+        /// number and at least 3 blank cells stand before it (Braille Formats
+        /// 2016, §1.11.2 and §1.15.1g), and the row before those blanks.
+        private func wordAtRight(of row: Span, where isPageNumber: (Span) -> Bool) -> (word: Span, rest: Span)? {
             // The last word starts after the last blank cell; a word of more
             // cells than a number word has is no number, so the search for
             // its start stops one cell past that.
@@ -621,12 +767,46 @@ enum BraillePageAnalyzer {
                 start -= 1
             }
             let word = Span(start..<row.range.upperBound)
-            guard isNumberWord(word) else { return nil }
+            guard isPageNumber(word) else { return nil }
             // Count the blank cells directly before the word.
             var gapStart = start
             while gapStart > rowStart, cells[gapStart - 1] == blank { gapStart -= 1 }
             guard start - gapStart >= minGap else { return nil }
             return (word, Span(rowStart..<gapStart))
+        }
+
+        // MARK: Which line holds the braille page number
+
+        /// Counts what the page numbers of the book say about their layout,
+        /// before any is taken out (`TopLineTally`), at the line width `width`.
+        func topLineTally(width: Int) -> TopLineTally {
+            var tally = TopLineTally()
+            // The last page whose first row ended in a number that reads.
+            var previous: (page: Int, count: BraillePageCount)?
+            for page in 0..<file.pageCount {
+                let rows = self.rows(ofPage: page)
+                guard let first = rows.firstIndex(where: { !$0.isEmpty }),
+                      let last = rows.lastIndex(where: { !$0.isEmpty }) else { continue }
+                // A numbered page change line, or a number on the last row,
+                // is the layout that shows print pages.
+                var isNumberedElsewhere = rows.contains { changeLineNumber(of: $0) != nil }
+                    || (last != first && numberAtRight(of: rows[last], width: width) != nil)
+                if changeLineNumber(of: rows[first]) == nil,
+                   let (word, rest) = pageNumberAtRight(ofFirstRow: rows[first], width: width) {
+                    tally.numbered += 1
+                    // A number at the row's left as well is a head's own.
+                    isNumberedElsewhere = isNumberedElsewhere || numberWordAtLeft(of: rest) != nil
+                    if let count = pageCount(of: word) {
+                        if let previous, previous.count.kind == count.kind {
+                            tally.neighbours += 1
+                            if count.value - previous.count.value == page - previous.page { tally.countingNeighbours += 1 }
+                        }
+                        previous = (page, count)
+                    }
+                }
+                if isNumberedElsewhere { tally.numberedElsewhere += 1 }
+            }
+            return tally
         }
 
         // MARK: Running heads
@@ -685,7 +865,7 @@ enum BraillePageAnalyzer {
                   changeLineNumber(of: rows[index]) == nil else { return nil }
             var body = rows[index]
             var hasRight = false
-            if body.count == width, let (_, rest) = numberWordAtRight(of: body) {
+            if let (_, rest) = pageNumberAtRight(ofFirstRow: body, width: width) {
                 body = rest
                 hasRight = true
             }
@@ -735,13 +915,17 @@ enum BraillePageAnalyzer {
 
         /// Takes a page's numbers out of its rows: the braille page number from
         /// the last row, the print page number from the first, and every print
-        /// page change line. Returns the numbers and the rows left, in order: a
-        /// row that held nothing but a number is dropped (it is not a blank row,
-        /// and must not end a paragraph that goes on over the page), a row that
-        /// was blank stays blank (except at the page's top, where blank rows
-        /// go when `dropsTopBlankRows`), and the rows after the braille page number go.
+        /// page change line; or, in a book that numbers its braille pages on
+        /// line 1 (`numbersTopLine`, `TopLineTally`), the braille page number
+        /// from the first row and no other. Returns the numbers and the rows
+        /// left, in order: a row that held nothing but a number is dropped (it
+        /// is not a blank row, and must not end a paragraph that goes on over
+        /// the page), a row that was blank stays blank (except at the page's
+        /// top, where blank rows go when `dropsTopBlankRows`), and the rows
+        /// after a braille page number on the last row go.
         func extractNumbers(
-            fromPage page: Int, width: Int, dropsTopBlankRows: Bool, runningHeads: Set<[UInt8]> = []
+            fromPage page: Int, width: Int, dropsTopBlankRows: Bool, runningHeads: Set<[UInt8]> = [],
+            numbersTopLine: Bool = false
         ) -> (BraillePageNumbers, [Row]) {
             let rawRows = rows(ofPage: page)
             var numbers = BraillePageNumbers(firstBlockIndex: 0)
@@ -755,30 +939,47 @@ enum BraillePageAnalyzer {
             }
             let changeRows = Set(changeWords.map(\.row))
 
-            /// Takes the number word off the right of row `index`, if it has one
-            /// there, and returns it.
-            func takeNumber(at index: Int?) -> String? {
-                guard let index, !changeRows.contains(index),
-                      let (word, rest) = numberAtRight(of: rawRows[index], width: width) else { return nil }
+            /// Takes the page number off the right of row `index`, if it has
+            /// one there, and returns it: a number word, or on a page's first
+            /// row (`isFirstRow`) a front matter page's Roman numeral too.
+            func takeNumber(at index: Int?, isFirstRow: Bool) -> String? {
+                guard let index, !changeRows.contains(index) else { return nil }
+                let found = isFirstRow
+                    ? pageNumberAtRight(ofFirstRow: rawRows[index], width: width)
+                    : numberAtRight(of: rawRows[index], width: width)
+                guard let (word, rest) = found else { return nil }
                 if rest.isEmpty { dropped.insert(index) } else { shortened[index] = rest }
                 return BrailleFilePages.string(of: cells[word.range])
             }
 
-            // The braille page number: the last row that is not blank.
-            let lastIndex = rawRows.lastIndex { !$0.isEmpty }
-            numbers.braillePageNumber = takeNumber(at: lastIndex)
-            // The print page number: the first row that is not blank, unless the
-            // braille page number came from it.
             let firstIndex = rawRows.firstIndex { !$0.isEmpty }
-            if firstIndex != lastIndex || numbers.braillePageNumber == nil {
-                numbers.printPageNumber = takeNumber(at: firstIndex)
+            let lastIndex = rawRows.lastIndex { !$0.isEmpty }
+            if numbersTopLine {
+                // A book that shows no print pages: the number that ends line
+                // 1 is the braille page number (NLS manual 2009, 17.7a), and
+                // the page has no other.
+                numbers.braillePageNumber = takeNumber(at: firstIndex, isFirstRow: true)
+            } else {
+                // The braille page number: the last row that is not blank
+                // (Braille Formats 2016, §1.15.1a).
+                numbers.braillePageNumber = takeNumber(at: lastIndex, isFirstRow: false)
+                // The print page number: the first row that is not blank
+                // (§1.11.1), unless the braille page number came from it.
+                if firstIndex != lastIndex || numbers.braillePageNumber == nil {
+                    numbers.printPageNumber = takeNumber(at: firstIndex, isFirstRow: true)
+                }
             }
             // A running head leaves the page, row and numbers: the text that
             // repeats on several pages is no part of the book's text. A
             // number word at its left is the braille page number when the
             // page's last row held none (a book may put it at the top left).
-            if let head = pageHead(ofRows: rawRows, width: width),
-               !(firstIndex == lastIndex && lastIndex != nil && numbers.braillePageNumber != nil),
+            // Where the book shows print pages, a page whose one row ended in
+            // its braille page number has no head: that row was the last
+            // line. Where it shows none, that row is line 1, which holds the
+            // head and the braille page number together (NLS manual 2009,
+            // 17.1d).
+            let onlyRowIsLastLine = !numbersTopLine && firstIndex == lastIndex && numbers.braillePageNumber != nil
+            if let head = pageHead(ofRows: rawRows, width: width), !onlyRowIsLastLine,
                runningHeads.contains(headKey(of: head.text)) {
                 if numbers.braillePageNumber == nil, let left = head.left {
                     numbers.braillePageNumber = BrailleFilePages.string(of: cells[left.range])
@@ -803,7 +1004,8 @@ enum BraillePageAnalyzer {
             // before the page's first row with text (after the numbers are
             // out) are dropped. In a book of block-style paragraphs (see
             // `ParagraphStarts`) they are kept, and end the paragraph before.
-            let end = numbers.braillePageNumber != nil ? (lastIndex ?? -1) + 1 : rawRows.count
+            // A braille page number on line 1 ends no page: every row stays.
+            let end = !numbersTopLine && numbers.braillePageNumber != nil ? (lastIndex ?? -1) + 1 : rawRows.count
             var kept: [Row] = []
             for index in 0..<end where !dropped.contains(index) {
                 let row = makeRow(shortened[index] ?? rawRows[index])
@@ -1163,11 +1365,17 @@ enum BraillePageAnalyzer {
 extension BraillePageNumbers {
     /// The page's label in the reader (PG12): its braille page number read
     /// as print, as "⠼⠁⠃" reads "12" and "⠏⠼⠁" reads "p1"
-    /// (`printLabel(of:)`). Nil for a page without a braille page number, or
-    /// with one that reading does not know, which the reader labels by the
-    /// page's place among the file's pages instead.
+    /// (`printLabel(of:)`), or the number its place gives a page that writes
+    /// none (`impliedBraillePageLabel`). Nil for a page with neither, or
+    /// with a number that reading does not know, which the reader labels by
+    /// the page's place among the file's pages instead.
     var braillePageLabel: String? {
-        braillePageNumber.flatMap(Self.printLabel(of:))
+        braillePageNumber.flatMap(Self.printLabel(of:)) ?? impliedBraillePageLabel
+    }
+
+    /// Whether the page has a braille page number, written or implied.
+    var hasBraillePageNumber: Bool {
+        braillePageNumber != nil || impliedBraillePageLabel != nil
     }
 
     /// The print that the number word `number` writes, read the same way in
@@ -1188,7 +1396,60 @@ extension BraillePageNumbers {
     /// number, a cell outside these, an indicator with no letter after it, or
     /// no digit at all is not read: a reading that guessed could name a page
     /// wrongly, while the page's place names it rightly.
+    ///
+    /// Two more forms are read (B25):
+    /// - a Roman numeral, as a front matter page is numbered
+    ///   (`romanNumeralLabel(of:)`);
+    /// - a number with the repetition sign (dots 5-6) or the omission sign
+    ///   (dot 5) unspaced before it, which mark a braille page number that
+    ///   was written twice, or that follows one left out (Braille Formats
+    ///   2011, §1.14.2; NLS manual 2009, 17.7c and 17.7d): the sign is passed
+    ///   over, and the page is named by its number.
     static func printLabel(of number: String) -> String? {
+        if let numeral = romanNumeralLabel(of: number) { return numeral }
+        let scalars = number.unicodeScalars
+        if let first = scalars.first, first == repetitionSign || first == omissionSign {
+            return numberLabel(of: String(scalars.dropFirst()))
+        }
+        return numberLabel(of: number)
+    }
+
+    /// The print of the Roman numeral word `number`: a letter sign, or one
+    /// or two capital signs, before the letters of a Roman numeral in its
+    /// canonical form ("⠰⠊⠊⠊" reads "iii", "⠠⠠⠊⠭" reads "IX"); nil for
+    /// anything else. The numeral is in capitals after a capital sign and
+    /// lowercase after the letter sign, the form of English Braille American
+    /// Edition's front matter pages, numbered "in uncapitalized Roman
+    /// numerals" (Rule III §16). A word with no sign is not read: it is a
+    /// word.
+    static func romanNumeralLabel(of number: String) -> String? {
+        // The word's cells by their North American Braille ASCII, as
+        // `numberLabel(of:)` reads them: ";" is the letter sign, "," the
+        // capital sign, and a capital letter that letter's cell.
+        var bytes: [UInt8] = []
+        for scalar in number.unicodeScalars {
+            guard let byte = SevenBitBrailleTable.northAmerican.byte(forCell: scalar) else { return nil }
+            bytes.append(byte)
+        }
+        // The sign: the letter sign, or the capital sign once or twice.
+        var letters = bytes[...]
+        let isCapital = letters.first == UInt8(ascii: ",")
+        guard isCapital || letters.first == UInt8(ascii: ";") else { return nil }
+        letters = letters.dropFirst()
+        if isCapital, letters.first == UInt8(ascii: ",") { letters = letters.dropFirst() }
+        let numeral = String(decoding: letters, as: UTF8.self)
+        guard MarkdownPageMarker.romanNumeralValue(numeral) != nil else { return nil }
+        return isCapital ? numeral : numeral.lowercased()
+    }
+
+    /// The repetition sign, dots 5-6 (U+2830), and the omission sign, dot 5
+    /// (U+2810), as they stand before a braille page number (`printLabel(of:)`).
+    private static let repetitionSign: Unicode.Scalar = "\u{2830}"
+    private static let omissionSign: Unicode.Scalar = "\u{2810}"
+
+    /// The print of a number word, by the three parts `printLabel(of:)`
+    /// describes; nil for a word that is none.
+    private static func numberLabel(of number: String) -> String? {
         var label = ""
         // While the number's digits go on: after the number sign, until a
         // cell that is no digit.
@@ -1245,5 +1506,201 @@ extension BraillePageNumbers {
         }
         guard readNumber, !capitalizesNext, !letterSignWaits else { return nil }
         return label
+    }
+}
+
+// MARK: - Numbers left off
+
+extension BraillePageNumbers {
+    /// Gives each page that writes no braille page number the number its
+    /// place gives it, where the numbers written around it leave no doubt
+    /// (`impliedBraillePageLabel`), over the pages of a whole book in order,
+    /// volume by volume (`volumeIndex`). Every page is counted, blank ones
+    /// too: a blank page has "either an actual or implied braille page
+    /// number" (Braille Formats 2016, Appendix E, §E.3.5).
+    ///
+    /// Three cases are filled, and no other:
+    /// 1. **Between two numbers of one kind** that differ by exactly the
+    ///    pages between them, each page takes its place: two-sided braille
+    ///    may leave the even number off (§1.15.1f; §E.3.4).
+    /// 2. **Straight after a numbered page**, in a book that case 1 has
+    ///    shown to leave numbers off, the next page is the other side of
+    ///    its leaf: the number plus one.
+    /// 3. **Before the first number of a kind**, the pages back to the
+    ///    numbered page before or to the volume's start, when counting back
+    ///    lands on a start a rule gives
+    ///    (`BraillePageCount.startsARun(after:twoSided:)`).
+    ///
+    /// Between a number and one of another kind, the gap is named only when
+    /// one reading explains all of it: case 2's page and case 3's pages, or,
+    /// where that page is missing from the file, case 3's alone. A gap
+    /// neither explains names no page, since either reading would name a
+    /// page wrongly. At a volume's end, with no number after, case 2's page
+    /// is named alone. A gap between two numbers of one kind that do not
+    /// agree is a number repeated or left out (§1.15.2): nothing in it is
+    /// guessed. The work is linear in the number of pages.
+    static func fillImpliedLabels(in pages: inout [BraillePageNumbers]) {
+        /// A number a page writes, with the page's index.
+        typealias Written = (index: Int, count: BraillePageCount)
+        // Each volume's pages, and the numbers they write that count pages.
+        var volumes: [(pages: Range<Int>, written: [Written])] = []
+        var start = pages.startIndex
+        while start < pages.endIndex {
+            var end = start
+            while end < pages.endIndex, pages[end].volumeIndex == pages[start].volumeIndex { end += 1 }
+            volumes.append((start..<end, (start..<end).compactMap { index in
+                pages[index].braillePageNumber.flatMap(printLabel(of:)).flatMap(BraillePageCount.init(label:)).map { (index, $0) }
+            }))
+            start = end
+        }
+        /// Numbers the pages `range`, the first as `first` and each after it one more.
+        func number(_ range: Range<Int>, from first: BraillePageCount) {
+            for index in range {
+                pages[index].impliedBraillePageLabel = first.advanced(by: index - range.lowerBound).label
+            }
+        }
+
+        // Case 1: the pages between two numbers of one kind that differ by
+        // exactly the pages between them.
+        var leavesNumbersOff = false
+        for volume in volumes {
+            for (left, right) in zip(volume.written, volume.written.dropFirst())
+            where right.index - left.index > 1 && left.count.kind == right.count.kind
+                && right.count.value - left.count.value == right.index - left.index {
+                number((left.index + 1)..<right.index, from: left.count.advanced(by: 1))
+                leavesNumbersOff = true
+            }
+        }
+
+        // Cases 2 and 3: each other gap of a volume, from the number before
+        // it (none at the volume's start) to the number after it (none at
+        // its end).
+        var lastTextPage: Int?
+        for volume in volumes {
+            for position in 0...volume.written.count {
+                let before = position > 0 ? volume.written[position - 1] : nil
+                let after = position < volume.written.count ? volume.written[position] : nil
+                // Two numbers of one kind: filled by case 1, or a break in the numbering.
+                if let before, let after, before.count.kind == after.count.kind { continue }
+                let gap = (before.map { $0.index + 1 } ?? volume.pages.lowerBound)..<(after?.index ?? volume.pages.upperBound)
+                guard !gap.isEmpty else { continue }
+                // Case 2: whether the gap's first page may be the other side
+                // of the numbered leaf before it, in a book that leaves
+                // numbers off.
+                let mayBeBack = before != nil && leavesNumbersOff
+                guard let after else {
+                    // At the volume's end, no number after goes against it.
+                    if let before, mayBeBack { number(gap.prefix(1), from: before.count.advanced(by: 1)) }
+                    continue
+                }
+                // Case 3: the rest counted back from the number after, read
+                // with case 2's page and then without it (it may be missing
+                // from the file); the first reading that lands on a start a
+                // rule gives names the pages, and none names no page.
+                for back in mayBeBack ? [1, 0] : [0] {
+                    let rest = (gap.lowerBound + back)..<gap.upperBound
+                    let first = after.count.advanced(by: -rest.count)
+                    guard rest.isEmpty || first.startsARun(after: lastTextPage, twoSided: leavesNumbersOff) else { continue }
+                    if let before, back == 1 { number(gap.prefix(1), from: before.count.advanced(by: 1)) }
+                    number(rest, from: first)
+                    break
+                }
+            }
+            // The volume's last page numbered as text, written or implied,
+            // which the next volume's text may go on from.
+            lastTextPage = pages[volume.pages].lazy.reversed()
+                .compactMap { $0.braillePageLabel.flatMap(BraillePageCount.init(label:)) }
+                .first { $0.kind == .textPage }?.value ?? lastTextPage
+        }
+    }
+}
+
+/// A page number as a place among page numbers: its kind, and its value.
+/// Numbers of one kind count on from one another ("iii", "iv"; "p1", "p2";
+/// "12", "13"); numbers of two kinds never do.
+struct BraillePageCount: Equatable, Sendable {
+    /// The kinds of page number that count pages.
+    enum Kind: Equatable, Sendable {
+        /// Arabic digits after the letters `prefix`: none for a text page,
+        /// "p" for a front matter page, "t" for a transcriber's page
+        /// (Braille Formats 2016, §1.15.1b and c), or a print page's
+        /// continuation letter (§1.11.7).
+        case arabic(prefix: String)
+        /// A Roman numeral, in capitals or lowercase.
+        case roman(capitals: Bool)
+
+        /// The kind of a text page's number: digits alone.
+        static let textPage = Kind.arabic(prefix: "")
+    }
+
+    var kind: Kind
+    var value: Int
+
+    /// The most digits a page number that counts has: no book has a million pages.
+    private static let maximumDigits = 6
+
+    /// The place of the page labelled `label` (`BraillePageNumbers
+    /// .printLabel(of:)`): letters and then digits ("12", "p3"), or a Roman
+    /// numeral in one case ("iv", "IV"). Nil for any other label ("12a",
+    /// "6-12"), which names its page and counts nothing.
+    init?(label: String) {
+        let prefix = label.prefix { $0.isASCII && $0.isLetter }
+        let digits = label[prefix.endIndex...]
+        if digits.isEmpty {
+            let capitals = label.uppercased()
+            guard label == capitals || label == label.lowercased(),
+                  let value = MarkdownPageMarker.romanNumeralValue(capitals) else { return nil }
+            self.init(kind: .roman(capitals: label == capitals), value: value)
+        } else {
+            guard digits.count <= Self.maximumDigits, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let value = Int(digits) else { return nil }
+            self.init(kind: .arabic(prefix: String(prefix)), value: value)
+        }
+    }
+
+    /// A place of `kind` with the value `value`.
+    init(kind: Kind, value: Int) {
+        self.kind = kind
+        self.value = value
+    }
+
+    /// The place `distance` pages on (back, when negative).
+    func advanced(by distance: Int) -> BraillePageCount {
+        BraillePageCount(kind: kind, value: value + distance)
+    }
+
+    /// The place's label, as `init(label:)` reads it; nil for a value no
+    /// page number writes (under 1, or a Roman numeral past 3999).
+    var label: String? {
+        guard value >= 1 else { return nil }
+        switch kind {
+        case let .arabic(prefix):
+            return prefix + String(value)
+        case let .roman(capitals):
+            return MarkdownPageMarker.romanNumeral(value).map { capitals ? $0 : $0.lowercased() }
+        }
+    }
+
+    /// Whether a run of pages of this kind begins at this place, so that
+    /// pages may be counted back to it:
+    /// - at 1, where every kind begins: a volume's title page is "i"
+    ///   (English Braille American Edition, Rule III §16), "p1" (NLS manual
+    ///   2009, 19.2a), or "t1" (Braille Formats 2016, §2.2.1b), and its text
+    ///   begins at 1 in the first volume (Rule III §16) or in each (Braille
+    ///   Formats 2016, §1.15.1d);
+    /// - for a text page, at the one place the text goes on from
+    ///   `previousEnd`, the last text page of the volume before, where the
+    ///   text is numbered "consecutively throughout all volumes" (Rule III
+    ///   §16): the next page, or in a two-sided book (`twoSided`) the next
+    ///   right-hand page. A volume's text begins on a right-hand page
+    ///   (Braille Formats 2016, Appendix E, §E.3.1), page 1 among them, and
+    ///   with every page counted, blank ones too (§E.3.5), the right-hand
+    ///   pages are the odd ones; the blank back a volume may end with is
+    ///   counted, and may not be in its file.
+    func startsARun(after previousEnd: Int?, twoSided: Bool) -> Bool {
+        if value == 1 { return true }
+        guard kind == .textPage, let previousEnd else { return false }
+        let next = previousEnd + 1
+        return value == (twoSided && next.isMultiple(of: 2) ? next + 1 : next)
     }
 }

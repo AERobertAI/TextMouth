@@ -22,6 +22,14 @@ enum PhoneRoute: Hashable, Sendable {
         return Array(path[...index])
     }
 
+    /// `path` without the reader's screen, and without whatever was pushed
+    /// over it: the screen the reader was opened from is on top again. A path
+    /// that never showed the reader is returned as it is.
+    static func leavingReader(_ path: [PhoneRoute]) -> [PhoneRoute] {
+        guard let index = path.firstIndex(of: .reader) else { return path }
+        return Array(path[..<index])
+    }
+
     /// Whether `path` shows the reader's screen, on top or under another.
     static func showsReader(_ path: [PhoneRoute]) -> Bool {
         path.contains(.reader)

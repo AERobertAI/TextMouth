@@ -1,0 +1,62 @@
+# Picture descriptions
+<!-- id: picture-descriptions; keys: FR42, Describe Pictures, descriptions.json, alt text, Vision, language model; status: incomplete; issues: FR42; src: TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
+
+Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
+The user's side is [Describing pictures](../../user/describing-pictures.md).
+Phase 1 reads EPUB pictures only (`LibraryViewModel.canDescribePictures(of:)`); the other formats are later phases, and a book with a taken text edit is refused (`PictureWording.textEdited`).
+
+## The evidence engine
+<!-- id: picture-evidence-engine; keys: PictureEvidence, PictureKind, Vision, classifier, tables, QR code; src: TextMouth/Models/PictureEvidence.swift, TextMouth/Services/Pictures/PictureEvidenceReader.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift, TextMouth/Models/PictureWording.swift -->
+
+`PictureEvidenceReader` finds the facts in one decoded picture: `VisionPictureEvidenceReader` runs Vision's classifier, text recognition (`VisionTextRecognition`), barcode detector, attention saliency, and, on OS 26, table recognition.
+Rules (`PictureEvidenceRules.standard`) turn the observations into `PictureEvidence`: a `PictureKind`, labels, text, table rows, and codes.
+Nothing leaves the device and no model is downloaded.
+`PictureDescriptionText` writes the template description from the evidence alone, in the interface language, with the words in `PictureWording`; it is what stands whenever no model sentence does.
+`PictureDescriber` loads one picture at a time (a book's pictures are never all in memory) and stops at `maximumPicturesPerRun`, 1,000; the rest are counted as left.
+Tests replace the reader, so no test but `PictureVisionSmokeTests` runs Vision.
+
+## The model sentence and its check
+<!-- id: picture-model-sentence; keys: SystemPictureSentenceWriter, PictureEvidenceCheck, Foundation Models, plainWords, uncheckedLanguage, caption; src: TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/SystemPictureSentenceWriter.swift -->
+
+On OS 26 with the system language model available, `SystemPictureSentenceWriter` writes one sentence from the evidence.
+The instructions are a fixed part, the user's text (`PictureInstructions`, one line, 500 characters), and a fixed closing line.
+The picture's own text goes in the prompt as data.
+`PictureEvidenceCheck` holds the sentence to the facts: one short sentence, every number among the facts, every word a word of the facts or one of `plainWords`.
+A sentence that fails is thrown away and the template stands, so the model raises fluency and never accuracy.
+Only English can be checked, so in any other language no sentence is asked for or kept (`Failure.uncheckedLanguage`).
+`PictureSentenceWriter.caption(of:)`, for the 27 releases, is a seam and is not built; `PictureDescriptionTier` already names it.
+The code is under `#if compiler(>=6.4)` where it needs the newer SDK.
+
+## descriptions.json
+<!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore; src: TextMouth/Models/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/TextMouthPaths.swift -->
+
+`PictureDescriptionStore` reads and writes the package's descriptions.json, `PictureDescriptionRecord` (layout `currentVersion`, 1), as `TranscriptStore` does for transcript.json.
+It is a record, not a cache, written atomically; a damaged file is kept beside itself (log tag `DESCRIPTIONS_FILE`), a file of a newer layout is not read, and the book reads without descriptions until it is described again.
+The previous file is kept beside it when a run replaces it (`pictureDescriptionsBeforeDescribingPath`).
+One `PictureDescription` per picture holds the SHA-256 of the picture's bytes (what finds it again after a rebuild), its chapter and order, and its `source` (`author`, `machine`, `edited`).
+It also holds its `tier`, `engine`, and `language`, the `mark` in the words written then, the text, and the `system` and `createdAt`.
+The author's own alt text is never recorded: the book holds it.
+It syncs as transcript.json does, with the package; a second device that already holds the book was not traced.
+A run that ends logs counts only, under `PICTURES_DESCRIBED`.
+A description edited while a run goes on is kept, not written over.
+
+## The picture marker and Chapter.pictures
+<!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, content.md, check, edited; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Models/DocumentContent.swift -->
+
+`HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source (`PictureMarkdown`, `EPUBPictures`).
+A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited <digest16> <check8> -->`.
+The check covers the words TextMouth wrote, so a change made in Edit Text no longer matches and the reader takes the description for the user's, `edited` (`readSource(ofText:)`).
+The marker is inert and adds no reading text, so no saved place moves.
+`MarkdownParser` reads each image through `readImage` into `Chapter.pictures`: `PictureLine`s, each with its UTF-16 range in the reading text, its source, and its digest.
+The reading text never depends on the Pictures read setting: `PictureLineFilter` removes unspoken words in speech preparation (`ChapterSpeechInputs.prepare()`) and in spoken export.
+`ReadingTextCache` layout 3 stores each chapter's pictures; an older file is re-parsed once (`ReadingTextCache.formatVersion`).
+After a run, `rewriteText(afterDescribingPicturesOf:)` rewrites that one book's text, and saved places move as in a Redo Text Extraction.
+
+## Settings keys
+<!-- id: picture-settings-keys; keys: pictureReading, pictureDescriptionInstructions, PicturePreferences, PictureReading; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+
+`PicturePreferences` holds both as `StoredPreference`s.
+`pictureReading` (`PictureReading`: `all`, `authorOnly`, `none`; `SettingsPolicy.pictureReading` reads a bad value as `all`).
+`pictureDescriptionInstructions` (`PictureInstructions.validated(_:)`: one line, control characters dropped, 500 characters).
+Both ride in config.json and its mirror (`sameNames(PicturePreferences.keys)`), so they sync like other settings.
+The controls are `PictureSettingsSection` on the Mac's Playback tab and `PictureSettingsRows` on the iPhone.

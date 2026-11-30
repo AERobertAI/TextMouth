@@ -34,6 +34,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 - **`make typecheck-ios`** copies the committed sources of HEAD into a work folder of its own, writes a Swift package around them, and builds it with SwiftPM and the iOS SDK, for iOS 26.0, compiling the sources the iOS app compiles and linking its four C libraries.
   It never changes the repository.
+  Xcode 27's compiler colors and links its diagnostics even in a log file, so `typecheck.py` strips those escapes before it matches them.
   It builds no FFmpeg: its package links a C stand-in for the session's functions, written against the session's real header (see [The FFmpeg build](building.md#the-ffmpeg-build)).
   A clean run means the iOS app's sources compile and link; because it builds a package of its own and not the Xcode target, it does not test the target's build settings.
   It takes about two minutes once it has the lock.
@@ -60,10 +61,10 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
-A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, and 3 when the lock stayed busy for the whole wait.
+A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](#the-heavy-work-lock)).
 
 ## The heavy-work lock
-<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py -->
+<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py, free disk, resource_guard.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/resource_guard.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py -->
 
 **The heavy-work lock.**
 The Mac has 8 GB of memory, and several builds at once freeze it, so one heavy job runs on it at a time.
@@ -74,6 +75,17 @@ The waiting jobs are served first come, first served: each takes a ticket (a JSO
 A lock whose owner has ended, from a crash or a killed agent, is taken over.
 So a type-check started while the train builds waits for the train, and the reverse.
 The build train waits first in line: while it waits, no other job takes the lock, even a free one, so the train goes next, and it never runs without the lock.
+
+**Free disk and memory.**
+A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
+So a job that has the lock still waits, within the same wait, while the Mac has under 20 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 25.
+When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
+While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every 5 seconds and stops the job's whole process group when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
+A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
+A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
+A remote train or suite takes no lock, so neither is held back.
+`python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
+
 `Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
 The tests of the GitHub runs add a fake `gh`, a bare throwaway repository as the push target, and a pretend clock, so none reaches GitHub or waits.
@@ -217,7 +229,9 @@ Its variables:
   With several teams the command lists their names and asks for `TEAM=`.
 - `DEVICE=<name or UDID>`, else the one paired iPhone or iPad that `xcrun devicectl list devices` shows.
   With several, the command lists their names and asks for `DEVICE=`.
+  Xcode 27's devicectl lists simulators too (reality "simulated"), which are skipped; a name matches in any case, with a curly or a straight apostrophe.
 - `LAUNCH=1` starts the app on the iPhone after installing it.
+- `device=`, `team=`, and `launch=` in lower case work as well; a value given as `DEVICE`, in the environment, or on the command line wins.
 
 ### Checking it, and when it fails
 <!-- id: installing-on-own-iphone-fixes; keys: dry-run, install.log, exit status 2, expired profile, untrusted developer, VPN & Device Management; src: Scripts/ios/install-on-device.py, Scripts/agents/tests/test_install_on_device.py -->
@@ -234,6 +248,7 @@ The command prints the fixes for the errors a person is likely to meet:
 - **Expired profile:** run again, which makes a new one.
 - **Bundle identifier another team holds:** use the team that holds it (`TEAM=`), or sign the other Apple ID out of Xcode's Accounts.
 - **No team:** step 1.
+  If Xcode's preferences hold an Apple ID but no team, a sign-in was begun and not finished: the message says to sign in again in Xcode > Settings > Accounts, or to give `TEAM=`.
 - **iPhone newer than this Xcode supports:** update Xcode.
 
 ## Building TextMouthiOS for the simulator

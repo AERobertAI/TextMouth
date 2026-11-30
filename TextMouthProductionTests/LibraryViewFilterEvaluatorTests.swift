@@ -37,7 +37,7 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
                 }.map(\.title)
             }
             XCTAssertEqual(listed(shipped.allItems), library.libraryBooks.map(\.title))
-            XCTAssertEqual(listed(shipped.unopened), library.unopenedBooks().map(\.title))
+            XCTAssertEqual(listed(shipped.unopened), library.books.filter { !$0.isFeedItem && $0.isUnopened }.map(\.title))
             XCTAssertEqual(listed(shipped.recent), LibraryBookSorter.recent(library.books).map(\.title))
             XCTAssertEqual(listed(shipped.feeds), [])
         }

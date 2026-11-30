@@ -1,0 +1,510 @@
+// RAR reading (FMT58), ported from rardecode v2.4.6 (Nicholas Waples,
+// BSD 2-clause; see Licenses/rardecode/LICENSE): bufio.go's `findSig`,
+// volume.go's walk from volume to volume, and reader.go's
+// `packedFileReader` (`nextFile`, `nextBlock`, `newArchiveFileFrom`).
+
+import Foundation
+
+/// What a RAR reader refuses to hold or to list. Every figure is checked
+/// before anything of that size is allocated.
+struct ArchiveReaderLimits: Equatable, Sendable {
+    /// The largest dictionary window, and the most packed bytes of one
+    /// compressed member held in memory by a decoder that reads its member
+    /// whole (RAR 1.5 to 4); RAR 5's decoder and stored members stream.
+    var memory: Int64
+    /// The most members an archive may list.
+    var members: Int
+    /// The most volumes an archive may span.
+    var volumes: Int
+
+    /// The limits every reader uses: 1 GB of window on the Mac and 256 MB
+    /// on the iPhone, 100,000 members, 1,000 volumes.
+    static let standard: ArchiveReaderLimits = {
+        #if os(iOS)
+        let memory: Int64 = 256 << 20
+        #else
+        let memory: Int64 = 1 << 30
+        #endif
+        return ArchiveReaderLimits(memory: memory, members: 100_000, volumes: 1_000)
+    }()
+}
+
+/// Gives an archive its volumes, one at a time, as its headers ask for them.
+protocol RARVolumeProvider {
+    /// The volume at `index` (0 for the first), or nil when it is not there.
+    /// - Parameter oldNames: whether the first volume says the others are
+    ///   named `.r00`, `.r01`, and so on.
+    func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)?
+}
+
+/// Volumes held in memory or opened already, in order.
+struct RARVolumeList: RARVolumeProvider {
+    /// The volumes, first to last.
+    let volumes: [any ArchiveVolume]
+
+    func volume(at index: Int, oldNames: Bool) -> (any ArchiveVolume)? {
+        volumes.indices.contains(index) ? volumes[index] : nil
+    }
+}
+
+/// A RAR archive: its members, listed from its headers when it is opened,
+/// and their bytes, unpacked on request.
+///
+/// Opening reads every volume's headers and none of the data. A member is
+/// then unpacked by its index; the members of a solid archive depend on the
+/// ones before them, so unpacking them in order costs one pass, and any
+/// other order unpacks from the start of the run again.
+final class RARArchive {
+    /// The archive formats this reader lists.
+    enum Format: Equatable {
+        /// RAR 1.5 to 4.
+        case rar4
+        /// RAR 5 and 7.
+        case rar5
+    }
+
+    /// The marker every RAR archive since 1.5 starts with; a seventh byte
+    /// of 0 follows in RAR 1.5 to 4, and the bytes 1 and 0 in RAR 5.
+    static let signature: [UInt8] = Array("Rar!".utf8) + [0x1A, 0x07] // l10n: no (a file's signature)
+    /// The marker of the format before RAR 1.5, which is not read.
+    private static let oldSignature: [UInt8] = Array("RE~^".utf8) // l10n: no (a file's signature)
+    /// How far into a file the signature is looked for, past a
+    /// self-extracting program (rardecode's `maxSfxSize`).
+    static let signatureSearchLimit = 0x10_0000
+    /// How many bytes of a stored member are read and passed on at a time.
+    private static let chunkSize = 1 << 20
+
+    /// The archive's format.
+    let format: Format
+    /// Whether the archive is solid.
+    let isSolid: Bool
+    /// Whether the archive's headers are encrypted, so that even its names
+    /// need the password.
+    let headersAreEncrypted: Bool
+    /// The members, in the archive's order.
+    let members: [RARMember]
+
+    /// The volumes the members' data lies in.
+    private let volumes: [any ArchiveVolume]
+    /// The archive's keys.
+    private let keys: RARKeys
+    /// The limits this archive is read within.
+    private let limits: ArchiveReaderLimits
+    /// The unpacker of the solid run, or the member, unpacked last, and the
+    /// index of the member it can go on with.
+    private var unpacking: (unpacker: RARUnpacker, next: Int)?
+
+    // MARK: - Opening
+
+    /// Opens the archive whose volumes `provider` gives, and lists it.
+    ///
+    /// - Throws: `notRAR` for a first volume with no signature;
+    ///   `passwordRequired`, `wrongPassword`, or `wrongPasswordOrDamaged`
+    ///   for encrypted headers; `missingVolume` when the headers ask for a
+    ///   volume that is not there, or the first volume given is a later one;
+    ///   `damaged`, `truncated`, or `tooLarge` for headers that do not hold
+    ///   together.
+    init(volumes provider: any RARVolumeProvider, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
+        keys = RARKeys(password: password)
+        self.limits = limits
+        guard let first = try provider.volume(at: 0, oldNames: false) else { throw RARError.notRAR }
+        let (format, start) = try Self.findSignature(in: first)
+        var reader: any RARHeaderReader = format == .rar4 ? RARHeaders4(keys: keys) : RARHeaders5(keys: keys)
+
+        var volumes: [any ArchiveVolume] = []
+        var members: [RARMember] = []
+        var blockCount = 0
+        // Whether the last member listed still waits for blocks.
+        var memberIsOpen = false
+        // Whether the first volume's headers are encrypted.
+        var headersWereEncrypted = false
+        var next: (volume: any ArchiveVolume, start: Int64)? = (first, start)
+        while let (volume, start) = next {
+            next = nil
+            let index = volumes.count
+            volumes.append(volume)
+            var cursor = RARVolumeCursor(volume: volume, offset: start)
+            // A volume that numbers itself must stand where it says.
+            if let number = try reader.openVolume(&cursor), number != index { throw RARError.missingVolume }
+            // Encrypted headers hide a set's names, so the set is trusted as
+            // one: a volume with plain headers among them is refused.
+            guard index == 0 || reader.headersAreEncrypted == headersWereEncrypted else {
+                throw RARError.damaged(.fileBlocks)
+            }
+            headersWereEncrypted = reader.headersAreEncrypted
+
+            // Whether another volume must follow, or (nil) the archive is done.
+            var needsNext: Bool? = nil
+            blocks: while true {
+                switch try reader.nextBlock(&cursor) {
+                case .file(let block):
+                    let data = RARDataBlock(volume: index, offset: cursor.offset, size: block.dataSize)
+                    try cursor.skip(block.dataSize)
+                    blockCount += 1
+                    guard members.count < limits.members, blockCount < 4 * limits.members else {
+                        throw RARError.tooLarge(.count)
+                    }
+                    if block.isFirst {
+                        guard !memberIsOpen else { throw RARError.damaged(.fileBlocks) }
+                        members.append(block.member)
+                    } else {
+                        // A first volume that opens inside a member is a later volume.
+                        guard memberIsOpen else {
+                            throw members.isEmpty && index == 0 ? RARError.missingVolume : RARError.damaged(.fileBlocks)
+                        }
+                        // The flags make the chain, not the name: RAR itself
+                        // unpacks a member whose later block is named otherwise.
+                        // RAR 5 states the encryption in every block, and a
+                        // block that changes it is refused.
+                        guard format == .rar4 || (members.last?.encryption == nil) == (block.member.encryption == nil) else {
+                            throw RARError.damaged(.fileBlocks)
+                        }
+                    }
+                    Self.add(data, of: block, to: &members[members.count - 1])
+                    memberIsOpen = !block.isLast
+                case .end(let more):
+                    if more || memberIsOpen { needsNext = true }
+                    break blocks
+                case .endOfData:
+                    // No end block: another volume follows if one is there,
+                    // and must when a member is still open.
+                    needsNext = memberIsOpen
+                    break blocks
+                }
+            }
+            guard let needsNext else { break }
+            guard volumes.count < limits.volumes else { throw RARError.tooLarge(.count) }
+            // Its headers are read: the volume is opened again for its data.
+            volume.releaseHandle()
+            if let following = try provider.volume(at: volumes.count, oldNames: reader.usesOldVolumeNames) {
+                let (followingFormat, followingStart) = try Self.findSignature(in: following)
+                guard followingFormat == format else { throw RARError.damaged(.header) }
+                next = (following, followingStart)
+            } else if needsNext {
+                throw RARError.missingVolume
+            }
+        }
+        guard !memberIsOpen else { throw RARError.missingVolume }
+
+        self.format = format
+        isSolid = reader.isSolid
+        headersAreEncrypted = reader.headersAreEncrypted
+        self.members = members
+        self.volumes = volumes
+    }
+
+    /// Adds one block's data to its member, and takes from a member's last
+    /// block the checksum of the whole (each earlier block of a member split
+    /// across volumes records only its own part) and, in RAR 5, the MAC flag.
+    private static func add(_ data: RARDataBlock, of block: RARFileBlock, to member: inout RARMember) {
+        member.blocks.append(data)
+        guard block.isLast, !block.isFirst else { return }
+        member.checksum = block.member.checksum
+        if case .rar5(let salt, let exponent, let iv, let check, _)? = member.encryption,
+           case .rar5(_, _, _, _, let masksChecksum)? = block.member.encryption {
+            member.encryption = .rar5(salt: salt, exponent: exponent, iv: iv, check: check, masksChecksum: masksChecksum)
+        }
+    }
+
+    /// Finds the signature in `volume` (rardecode's `findSig`): at its
+    /// start, or within `signatureSearchLimit` bytes for a self-extracting
+    /// archive.
+    /// - Returns: the format, and the offset of the first header.
+    /// - Throws: `notRAR`, or `unsupported(.oldFormat)` for the format
+    ///   before RAR 1.5.
+    static func findSignature(in volume: any ArchiveVolume) throws -> (format: Format, start: Int64) {
+        // Most archives start with it: a short read settles them.
+        var bytes = try volume.bytes(at: 0, count: signature.count + 2)
+        if bytes.starts(with: oldSignature) { throw RARError.unsupported(.oldFormat) }
+        if !bytes.starts(with: signature) {
+            bytes = try volume.bytes(at: 0, count: signatureSearchLimit + signature.count + 2)
+        }
+        // Each "R" may start the marker; the bytes after it say which format.
+        var searchFrom = bytes.startIndex
+        while let found = bytes[searchFrom...].firstIndex(of: signature[0]) {
+            let after = bytes[found...].dropFirst(signature.count)
+            if bytes[found...].starts(with: signature) {
+                // The marker is itself a seven-byte block in RAR 1.5 to 4.
+                if after.first == 0 { return (.rar4, Int64(after.startIndex + 1)) }
+                if after.prefix(2).elementsEqual([1, 0]) { return (.rar5, Int64(after.startIndex + 2)) }
+            }
+            searchFrom = found + 1
+        }
+        throw RARError.notRAR
+    }
+
+    /// Whether the file at `url` starts with a RAR signature, or holds one
+    /// behind a self-extracting program; false for a file that cannot be
+    /// read.
+    static func isRAR(fileAt url: URL) -> Bool {
+        guard let volume = try? ArchiveFileVolume(url: url) else { return false }
+        do {
+            _ = try findSignature(in: volume)
+            return true
+        } catch RARError.unsupported {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: - Unpacking
+
+    /// Unpacks the member at `index`, passing its bytes to `sink` in order,
+    /// a piece at a time, and checks them against the archive's record once
+    /// all are passed on. A caller that keeps the pieces must discard them
+    /// when this throws: a member that fails its check is never shown in
+    /// part.
+    ///
+    /// - Parameter limit: the most bytes to take from a member whose header
+    ///   declares no size.
+    /// - Throws: `checksumMismatch`; `passwordRequired`; `wrongPassword`
+    ///   (RAR 5's check value); `wrongPasswordOrDamaged` for an encrypted
+    ///   member with no check value that does not unpack soundly;
+    ///   `unsupported`, `tooLarge`, `truncated`, or `damaged` otherwise.
+    func unpack(memberAt index: Int, limit: Int64 = .max, sink: (ArraySlice<UInt8>) throws -> Void) throws {
+        guard members.indices.contains(index), members[index].isFile else { throw RARError.damaged(.fileBlocks) }
+        let member = members[index]
+        if let refusal = member.refusal { throw refusal }
+        let cipher = try self.cipher(for: member)
+        var check = RARChecksumCheck(expected: member.checksum, maskKey: cipher?.maskKey)
+        do {
+            try unpackData(of: member, at: index, cipher: cipher, limit: limit) { piece in
+                check.update(piece)
+                try sink(piece)
+            }
+            guard check.matches() else { throw RARError.checksumMismatch }
+        } catch let error as RARError {
+            // With nothing to vouch for the password, it is judged by what
+            // it opens.
+            if let cipher, !cipher.passwordIsChecked {
+                switch error {
+                case .checksumMismatch, .damaged, .truncated, .endOfInput: throw RARError.wrongPasswordOrDamaged
+                default: break
+                }
+            }
+            throw error == .endOfInput ? RARError.truncated : error
+        }
+    }
+
+    /// The unpacked bytes of the member at `index`, whole.
+    /// - Parameter limit: the most bytes the member may hold.
+    /// - Throws: `tooLarge(.member)` past `limit`, and what `unpack` throws.
+    func contents(ofMemberAt index: Int, limit: Int64) throws -> [UInt8] {
+        if let declared = members.indices.contains(index) ? members[index].unpackedSize : nil, declared > limit {
+            throw RARError.tooLarge(.member)
+        }
+        var bytes: [UInt8] = []
+        try unpack(memberAt: index, limit: limit) { bytes += $0 }
+        return bytes
+    }
+
+    /// What decrypts one member.
+    private struct Cipher {
+        /// The AES key.
+        let key: [UInt8]
+        /// The IV of the member's first block.
+        let iv: [UInt8]
+        /// The key the member's checksum is masked with, in RAR 5.
+        let maskKey: [UInt8]?
+        /// Whether a check value, or headers that decrypted soundly, have
+        /// vouched for the password.
+        let passwordIsChecked: Bool
+    }
+
+    /// The key and IV of `member`, or nil when it is not encrypted; a RAR 5
+    /// record's check value is checked here.
+    private func cipher(for member: RARMember) throws -> Cipher? {
+        switch member.encryption {
+        case nil:
+            return nil
+        case .rar3(let salt):
+            let (key, iv) = try keys.rar3KeyAndIV(salt: salt)
+            return Cipher(key: key, iv: iv, maskKey: nil, passwordIsChecked: headersAreEncrypted)
+        case .rar5(let salt, let exponent, let iv, let check, let masksChecksum):
+            guard keys.hasPassword else { throw RARError.passwordRequired }
+            if let check { try keys.checkRAR5Password(against: check, salt: salt, exponent: exponent) }
+            return Cipher(
+                key: try keys.rar5Key(.cipher, salt: salt, exponent: exponent), iv: iv,
+                maskKey: masksChecksum ? try keys.rar5Key(.checksum, salt: salt, exponent: exponent) : nil,
+                passwordIsChecked: check != nil || headersAreEncrypted)
+        }
+    }
+
+    /// Passes the unpacked bytes of `member` to `sink`, decrypted and
+    /// decompressed, unchecked (rardecode's `newArchiveFileFrom`).
+    private func unpackData(
+        of member: RARMember, at index: Int, cipher: Cipher?, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void
+    ) throws {
+        switch member.compression {
+        case .unknown(let version):
+            throw RARError.unsupported(.compression(version: version))
+        case .stored:
+            try copyStored(member, cipher: cipher, limit: limit, sink: sink)
+        case .packed(let version):
+            let (unpacker, continues) = try self.unpacker(for: index, version: version)
+            // Kept again only once the member has unpacked to its end: an
+            // unpacker stopped partway cannot go on with the next member.
+            unpacking = nil
+            try unpackPacked(member, with: unpacker, solid: continues, cipher: cipher, limit: limit, sink: sink)
+            unpacking = (unpacker, index + 1)
+        }
+    }
+
+    /// Unpacks a compressed member with `unpacker`, its packed bytes read
+    /// from the volumes as the decoder asks for them: a decoder that needs
+    /// them whole holds them within the memory limit (`RARPackedInput`).
+    private func unpackPacked(
+        _ member: RARMember, with unpacker: RARUnpacker, solid: Bool, cipher: Cipher?, limit: Int64,
+        sink: (ArraySlice<UInt8>) throws -> Void
+    ) throws {
+        guard case .packed(let version) = member.compression else { return }
+        let pieces = packedPieces(of: member, cipher: cipher)
+        let input = RARPackedInput(count: member.packedSize, wholeLimit: limits.memory) { try pieces.next() }
+        try unpacker.unpack(
+            input: input, version: version, solid: solid, unpackedSize: member.unpackedSize, limit: limit, sink: sink)
+    }
+
+    /// Passes a stored member's bytes to `sink`, cut at its declared size:
+    /// an encrypted one is padded to a whole AES block.
+    private func copyStored(_ member: RARMember, cipher: Cipher?, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void) throws {
+        var left = member.unpackedSize ?? limit
+        let pieces = packedPieces(of: member, cipher: cipher)
+        while let piece = try pieces.next() {
+            let kept = piece.prefix(Int(min(Int64(piece.count), left)))
+            left -= Int64(kept.count)
+            // More data than the limit allows a member of no declared size.
+            if kept.count < piece.count, member.unpackedSize == nil { throw RARError.tooLarge(.member) }
+            if !kept.isEmpty { try sink(kept) }
+        }
+        if member.unpackedSize != nil, left > 0 { throw RARError.truncated }
+    }
+
+    /// `member`'s packed data, to be read a piece at a time.
+    private func packedPieces(of member: RARMember, cipher: Cipher?) -> RARPackedPieces {
+        RARPackedPieces(
+            blocks: member.blocks, volumes: volumes, cipher: cipher.map { ($0.key, $0.iv) }, chunkSize: Self.chunkSize)
+    }
+
+    /// The unpacker for the compressed member at `index`: the one that just
+    /// unpacked the member before it in the same solid run, or a new one,
+    /// which first unpacks, and discards, whatever of the run comes before.
+    /// - Returns: the unpacker, and whether the member continues from one
+    ///   it has unpacked; a solid member with none before it starts afresh.
+    private func unpacker(for index: Int, version: RARDecoderVersion) throws -> (unpacker: RARUnpacker, continues: Bool) {
+        guard members[index].isSolid else { return (try makeUnpacker(forRunAt: index, version: version), false) }
+        // The one kept goes on, if no compressed member lies between.
+        if let unpacking, unpacking.next <= index, !hasPackedMember(in: unpacking.next..<index) {
+            return (unpacking.unpacker, true)
+        }
+        // Back to the member that starts the run: the nearest compressed
+        // member before this one that is not solid.
+        var start = index
+        while start > 0, members[start].isSolid || !isPacked(members[start]) { start -= 1 }
+        let unpacker = try makeUnpacker(forRunAt: start, version: version)
+        var continues = false
+        for earlier in start..<index where isPacked(members[earlier]) {
+            let member = members[earlier]
+            try unpackPacked(member, with: unpacker, solid: continues, cipher: try cipher(for: member), limit: .max) { _ in }
+            continues = true
+        }
+        return (unpacker, continues)
+    }
+
+    /// Whether `member` is a file a decoder unpacks.
+    private func isPacked(_ member: RARMember) -> Bool {
+        guard member.isFile, case .packed = member.compression else { return false }
+        return true
+    }
+
+    /// Whether any member in `range` is one a decoder unpacks.
+    private func hasPackedMember(in range: Range<Int>) -> Bool {
+        range.clamped(to: members.indices).contains { isPacked(members[$0]) }
+    }
+
+    /// A new unpacker for the run of compressed members that starts at
+    /// `start`: its window is the largest dictionary the run names, but no
+    /// larger than the bytes the run unpacks to, and never past the limit.
+    private func makeUnpacker(forRunAt start: Int, version: RARDecoderVersion) throws -> RARUnpacker {
+        var dictionary: Int64 = 0
+        // The run's unpacked bytes; nil once a member declares no size.
+        var total: Int64? = 0
+        for index in start..<members.count where isPacked(members[index]) {
+            let member = members[index]
+            if index > start, !member.isSolid { break }
+            dictionary = max(dictionary, member.dictionarySize)
+            total = total.flatMap { sum in
+                member.unpackedSize.map { size in
+                    let (next, overflowed) = sum.addingReportingOverflow(size)
+                    return overflowed ? .max : next
+                }
+            }
+        }
+        guard dictionary <= RARHeaders5.maxDictionarySize else { throw RARError.tooLarge(.dictionary) }
+        let window = min(dictionary, total ?? dictionary)
+        guard window <= limits.memory else { throw RARError.tooLarge(.dictionary) }
+        return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid)
+    }
+}
+
+/// A member's packed data, read a piece at a time: block after block across
+/// its volumes, decrypted as one CBC stream when a key is given.
+final class RARPackedPieces {
+    /// Where the data lies, in order.
+    private let blocks: [RARDataBlock]
+    /// The archive's volumes.
+    private let volumes: [any ArchiveVolume]
+    /// The AES key, and the IV of the next bytes to decrypt.
+    private var cipher: (key: [UInt8], iv: [UInt8])?
+    /// The most bytes read from a volume at a time.
+    private let chunkSize: Int
+    /// The index in `blocks` of the next block to start.
+    private var nextBlock = 0
+    /// The place in the block being read, and the bytes left in it.
+    private var cursor: RARVolumeCursor?
+    private var left: Int64 = 0
+    /// The index of the volume the cursor reads.
+    private var currentVolume: Int?
+    /// Encrypted bytes short of a whole AES block, kept for the next piece.
+    private var carried: [UInt8] = []
+
+    /// The data of `blocks` in `volumes`, decrypted with `cipher` when given.
+    init(blocks: [RARDataBlock], volumes: [any ArchiveVolume], cipher: (key: [UInt8], iv: [UInt8])?, chunkSize: Int) {
+        self.blocks = blocks
+        self.volumes = volumes
+        self.cipher = cipher
+        self.chunkSize = chunkSize
+    }
+
+    /// The next piece, or nil at the end; it may be empty while an encrypted
+    /// piece waits for the rest of its AES block. The bytes past the last
+    /// whole block of encrypted data are dropped, as rardecode drops them.
+    /// - Throws: `truncated` for a volume that ends early;
+    ///   `damaged(.fileBlocks)` for a block in no volume.
+    func next() throws -> [UInt8]? {
+        while left == 0 {
+            guard nextBlock < blocks.count else { return nil }
+            let block = blocks[nextBlock]
+            nextBlock += 1
+            guard volumes.indices.contains(block.volume) else { throw RARError.damaged(.fileBlocks) }
+            // A member that goes on in the next volume is done with this one.
+            if let current = currentVolume, current != block.volume { volumes[current].releaseHandle() }
+            currentVolume = block.volume
+            cursor = RARVolumeCursor(volume: volumes[block.volume], offset: block.offset)
+            left = block.size
+        }
+        guard var reading = cursor else { return nil }
+        let piece = try reading.read(Int(min(left, Int64(chunkSize))))
+        cursor = reading
+        left -= Int64(piece.count)
+        guard let (key, iv) = cipher else { return piece }
+        carried += piece
+        let whole = carried.count - carried.count % RARCrypto.blockSize
+        guard whole > 0 else { return [] }
+        let plain = try RARCrypto.decryptCBC(carried.prefix(whole), key: key, iv: iv)
+        // CBC chains on the encrypted bytes: the next piece's IV.
+        cipher = (key, Array(carried[(whole - RARCrypto.blockSize)..<whole]))
+        carried.removeFirst(whole)
+        return plain
+    }
+}

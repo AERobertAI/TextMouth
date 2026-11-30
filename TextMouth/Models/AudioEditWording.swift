@@ -36,14 +36,17 @@ enum AudioEditWording {
         // The parts are one spoken list without "and": "1 minute, 4.2
         // seconds", in each language's own list punctuation.
         let phrase = parts.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))
-        return titleCase && capitalizesTitles ? phrase.capitalized(with: .current) : phrase
+        // The interface language, not `Locale.current`, decides the case: a
+        // live switch of language leaves `Locale.current` behind (B32).
+        let interface = InterfaceLanguage.current
+        return titleCase && capitalizesTitles(interface) ? phrase.capitalized(with: interface.locale) : phrase
     }
 
     /// Whether the interface language capitalizes each word of a menu title,
     /// as English does ("Cut 2.5 Seconds"); other languages write a title in
     /// their ordinary case.
-    private static var capitalizesTitles: Bool {
-        Locale.current.language.languageCode?.identifier == "en" // l10n: no (a language code)
+    private static func capitalizesTitles(_ interface: InterfaceLanguage.State) -> Bool {
+        Locale.Language(identifier: interface.language).languageCode?.identifier == "en" // l10n: no (a language code)
     }
 
     /// The seconds of a duration: counted, as "1 second" or "4 seconds",

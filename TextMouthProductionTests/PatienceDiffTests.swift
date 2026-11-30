@@ -18,7 +18,7 @@ final class PatienceDiffTests: XCTestCase {
     /// The old words' partners when `old` is lined up with `new`, both read
     /// as fine words.
     private func partners(_ old: String, _ new: String) -> [Int] {
-        PatienceDiff.partners(of: keys(old), in: keys(new))
+        PatienceDiff.alignment(of: keys(old), in: keys(new)).partners
     }
 
     /// Asserts what every lining up promises: one partner (or -1) for each
@@ -98,7 +98,7 @@ final class PatienceDiffTests: XCTestCase {
         let ends = ["the", "end", "the", "end"]
         let old = ends + Array(repeating: ["spade", "rake"], count: side).flatMap { $0 } + ends
         let new = ends + Array(repeating: ["rake", "spade"], count: side).flatMap { $0 } + ends
-        let large = PatienceDiff.partners(of: keys(old.joined(separator: " ")), in: keys(new.joined(separator: " ")))
+        let large = PatienceDiff.alignment(of: keys(old.joined(separator: " ")), in: keys(new.joined(separator: " "))).partners
         XCTAssertEqual(Array(large.prefix(4)), [0, 1, 2, 3], "the common start lines up")
         XCTAssertEqual(Array(large.suffix(4)), Array((new.count - 4)..<new.count), "the common end lines up")
         XCTAssertEqual(large.dropFirst(4).dropLast(4).filter { $0 >= 0 }.count, 0, "the large stretch stays unmatched")
@@ -147,17 +147,17 @@ final class PatienceDiffTests: XCTestCase {
             }
             let oldKeys = keys(old.joined(separator: " "))
             let newKeys = keys(new.joined(separator: " "))
-            let lined = PatienceDiff.partners(of: oldKeys, in: newKeys)
+            let lined = PatienceDiff.alignment(of: oldKeys, in: newKeys).partners
             assertWellFormed(lined, old: oldKeys, new: newKeys)
-            XCTAssertEqual(PatienceDiff.partners(of: oldKeys, in: newKeys), lined, "the same on every run")
+            XCTAssertEqual(PatienceDiff.alignment(of: oldKeys, in: newKeys).partners, lined, "the same on every run")
         }
     }
 
     /// Empty texts line up with nothing, and never trap.
     func testEmptyTextsNeverTrap() {
-        XCTAssertEqual(PatienceDiff.partners(of: [], in: []), [])
-        XCTAssertEqual(PatienceDiff.partners(of: [], in: keys("mill")), [])
-        XCTAssertEqual(PatienceDiff.partners(of: keys("mill wheel"), in: []), [-1, -1])
+        XCTAssertEqual(PatienceDiff.alignment(of: [], in: []).partners, [])
+        XCTAssertEqual(PatienceDiff.alignment(of: [], in: keys("mill")).partners, [])
+        XCTAssertEqual(PatienceDiff.alignment(of: keys("mill wheel"), in: []).partners, [-1, -1])
         XCTAssertEqual(PatienceDiff.longestRisingChain(of: []).count, 0)
     }
 }

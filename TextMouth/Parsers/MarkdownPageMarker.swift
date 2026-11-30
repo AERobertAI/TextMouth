@@ -192,7 +192,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
 
     /// The canonical Roman numeral of `value` ("XIV" for 14), in capitals;
     /// nil outside 1 to 3999, which Roman numerals do not write.
-    private static func romanNumeral(_ value: Int) -> String? {
+    static func romanNumeral(_ value: Int) -> String? {
         guard (1...3999).contains(value) else { return nil }
         var remaining = value
         var numeral = ""
@@ -208,7 +208,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// The value of `key` when it is a Roman numeral in capitals, written in
     /// its canonical form ("XIV" is 14); nil for anything else ("IIII",
     /// "IL", "CIVIL", "XIV" with a lowercase letter).
-    private static func romanNumeralValue(_ key: String) -> Int? {
+    static func romanNumeralValue(_ key: String) -> Int? {
         guard !key.isEmpty else { return nil }
         // Read from the right: a letter smaller than the largest one after it
         // is subtracted ("IV"), any other is added. Any string of letters

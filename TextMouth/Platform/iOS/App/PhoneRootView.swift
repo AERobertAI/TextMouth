@@ -46,6 +46,9 @@ struct PhoneRootView: View {
         }
         .modifier(PhoneLibraryErrorAlert(library: model.library))
         .phoneImportPresentations(model)
+        .phoneFeedPresentations(model)
+        .phoneRecordingPresentations(model)
+        .phoneAudioEditorPresentations()
         .phoneReopening(model)
         .task {
             model.startAfterFirstWindow()

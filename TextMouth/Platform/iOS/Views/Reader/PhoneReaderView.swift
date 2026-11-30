@@ -2,10 +2,10 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// The reader's screen: Book content, Play, and a grid of up to three columns
-/// and six rows (`PhoneReaderControl.gridRows`), in the spec's order and
-/// layout (the spec, under "The reader"; Search in Book follows Headings,
-/// which makes sixteen controls).
+/// The reader's screen: Book content, Play between the two skips, and a grid
+/// of up to three columns (`PhoneReaderControl.gridRows`), in the spec's order and
+/// layout (the spec, under "The reader"), its less frequent actions under
+/// Book Actions (FR51).
 ///
 /// The view is thin. It reads the session's snapshot, which changes only
 /// when the book's title, playing, or loading does, never as the place moves;
@@ -28,11 +28,15 @@ struct PhoneReaderView: View {
     @State private var bookmarkToRemove: Bookmark?
     /// Whether the load failure has VoiceOver's focus.
     @AccessibilityFocusState private var failureFocused: Bool
+    /// Whether a sleep timer runs, changing only when that does.
+    @StateObject private var timer = PhoneSleepTimerWatcher.onTheReader()
 
     /// At accessibility text sizes the grid becomes one column.
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Book content's height: about six lines of body text at any size.
-    @ScaledMetric(relativeTo: .body) private var textHeight: CGFloat = 150
+    /// Twelve lines of body text at any size: Book content's height at
+    /// Medium, the reader's main area, as Voice Dream Reader's text is (FR48);
+    /// Settings' Book content height scales it (FR54).
+    @ScaledMetric(relativeTo: .body) private var textHeight: CGFloat = 300
     /// Play's height, the same in every book.
     @ScaledMetric(relativeTo: .title2) private var playHeight: CGFloat = 88
 
@@ -80,6 +84,10 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
+            // The same reader keeps the same watch on its timer; the next book's is a new one.
+            .task(id: session.reader.map(ObjectIdentifier.init)) {
+                timer.watch(session.reader?.sleepTimerService)
+            }
             // A protected book asks for its password over the reader (FR41).
             // One overlay for every book and none, so its identity never
             // changes; it watches the reader's prompt alone.
@@ -125,16 +133,29 @@ struct PhoneReaderView: View {
     /// Book content, Play, and the grid. No `accessibilityElement(children:)`
     /// wraps it, or the UIKit views would vanish from VoiceOver.
     private var column: some View {
-        VStack(spacing: 12) {
+        // Book content's chosen lines at the text size in force (FR54), read
+        // here, as the reader is drawn, and not inside the frame's closure.
+        let contentLines = Self.contentHeight.scaled(fromTwelveLines: Double(textHeight))
+        return VStack(spacing: 12) {
             PhoneBookContent(
                 model: model,
                 snapshot: session.snapshot,
                 followsInBraille: { PhoneReaderView.followsInBraille }
             )
-            .frame(height: textHeight)
+            // The lines Settings choose, but never so tall that Play falls
+            // below the first screen at the largest text sizes: the share is
+            // of the reader's scroll view, the nearest container.
+            .containerRelativeFrame(.vertical) { visible, _ in
+                CGFloat(PhoneReaderControls.bookContentHeight(scaled: contentLines, visible: Double(visible)))
+            }
 
-            control(.play)
-                .frame(height: playHeight)
+            playRow
+
+            // While a timer runs, the Sleep Timer shows under Play, its value
+            // the time left (`PhoneReaderControl.screen(timerRuns:)`).
+            if timer.runs {
+                control(.sleepTimer)
+            }
 
             if typeSize.isAccessibilitySize {
                 ForEach(PhoneReaderControl.grid, id: \.self) { item in
@@ -150,6 +171,31 @@ struct PhoneReaderView: View {
                 }
             }
         }
+    }
+
+    /// Skip backward, Play, and Skip forward, in VoiceOver's order and the
+    /// layout's (FR54): side by side, Play's height, or one above another at
+    /// accessibility text sizes, where three across would not fit their words.
+    @ViewBuilder
+    private var playRow: some View {
+        if typeSize.isAccessibilitySize {
+            ForEach(PhoneReaderControl.playRow, id: \.self) { item in
+                playRowControl(item)
+            }
+        } else {
+            HStack(spacing: 12) {
+                ForEach(PhoneReaderControl.playRow, id: \.self) { item in
+                    playRowControl(item)
+                }
+            }
+        }
+    }
+
+    /// One control of Play's row: Play always at Play's height, the skips at
+    /// it too beside Play, so the row is one even band to find by touch.
+    private func playRowControl(_ item: PhoneReaderControl) -> some View {
+        control(item)
+            .frame(height: item == .play || !typeSize.isAccessibilitySize ? playHeight : nil)
     }
 
     /// The book's title, with the Mac's prefix for a book read from the
@@ -176,28 +222,105 @@ struct PhoneReaderView: View {
             activate: action(for: item),
             increment: adjustment(for: item, up: true),
             decrement: adjustment(for: item, up: false),
-            perform: customActions(for: item),
+            // Whatever custom actions its description lists (Where Am I?'s
+            // two, the running Sleep Timer's Reset Timer and Cancel Timer,
+            // FR55; Play has none), each done by the model.
+            perform: { action in model.perform(action) },
             focusKind: item.focusKind,
-            showsValue: item == .navigationUnit || item == .speed,
-            rotors: rotors(for: item)
+            showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer,
+            rotors: rotors(for: item),
+            menuItems: menuItems(for: item),
+            refreshesEverySecond: item == .sleepTimer,
+            hiddenFromVoiceOver: item.isHiddenFromVoiceOver(hidingSkips: Self.hidesSkips)
         )
         .frame(maxWidth: .infinity)
+    }
+
+    /// The maker of `item`'s menu items: Book Actions' (FR51); nil for the
+    /// controls with no menu.
+    private func menuItems(for item: PhoneReaderControl) -> (@MainActor () -> [UIMenuElement])? {
+        guard item == .bookActions else { return nil }
+        return { bookActionsMenu() }
+    }
+
+    /// The Book Actions menu's items (FR51), made as it opens: each is its
+    /// old button's label, and opens that button's sheet. No subtitle: the
+    /// sleep timer's status shows on its own control under Play while one
+    /// runs. Focus comes back to Book Actions when the sheet closes, since the
+    /// item's own button isn't on screen.
+    ///
+    /// The commands that open no sheet of the reader's come last, each only
+    /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
+    /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
+    /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    private func bookActionsMenu() -> [UIMenuElement] {
+        let model = model
+        var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
+            guard let description = model.description(of: item) else { return nil }
+            let action = UIAction(title: description.label) { _ in
+                // On the next turn, once the menu has begun to close, so the
+                // sheet isn't presented over a menu still on its way out.
+                Task { @MainActor in
+                    // Search in Book opens only for a book with text to search;
+                    // any other is told why, and nothing opens (FR54).
+                    if item == .searchInBook, !model.openSearch() { return }
+                    sheetOpener = .bookActions
+                    sheet = item.sheet
+                }
+            }
+            return action
+        }
+        if let reader = model.reader {
+            items += PhoneBookActionCommand.commands(for: reader.book).map { command in
+                UIAction(title: command.title) { _ in
+                    // On the next turn, once the menu has begun to close.
+                    Task { @MainActor in await Self.perform(command, in: reader) }
+                }
+            }
+        }
+        return items
+    }
+
+    /// Does `command`, a command of the Book Actions menu that opens no sheet
+    /// of the reader's, for `reader`'s book as the library holds it now, as
+    /// the Mac's Book menu takes it.
+    ///
+    /// - Edit Audio… (FR61) hands the book to the way in the Library row's
+    ///   command uses (`AudioEditorLauncher.edit`), so the same editor opens
+    ///   by the same steps: the book's reader closes first, since a save
+    ///   replaces the file it plays, this screen is left for the Library
+    ///   (`PhoneAppModel.closeReader(ofBook:)`), and whichever book plays is
+    ///   paused and stays paused once the editor has closed.
+    /// - Describe Pictures…: VoiceOver says that the work began, about once
+    ///   a minute how far a long run is, and what it did.
+    @MainActor
+    private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel) async {
+        let library = reader.libraryViewModel
+        let book = library.bookByID(reader.book.id) ?? reader.book
+        switch command {
+        case .editAudio:
+            AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .describePictures:
+            VoiceOverAnnouncer.announce(PictureWording.describing)
+            let said = await library.describePictures(of: book) { progress in
+                // At low priority: it waits for whatever VoiceOver reads.
+                VoiceOverAnnouncer.announce(progress, priority: .low)
+            }
+            VoiceOverAnnouncer.announce(said)
+        }
     }
 
     /// What activating `item` does.
     private func action(for item: PhoneReaderControl) -> (@MainActor () -> Void)? {
         let model = model
         switch item {
-        case .bookContent, .speed:
+        case .bookContent, .speed, .bookActions:
+            // Book content and Speed have no action; Book Actions opens its menu.
             return nil
         case .play:
             return { model.togglePlayPause() }
         case .whereAmI:
             return { model.whereAmI() }
-        case .previousHeading:
-            return { model.moveOnScreen(forward: false, unit: .heading, source: .command) }
-        case .nextHeading:
-            return { model.moveOnScreen(forward: true, unit: .heading, source: .command) }
         case .skipBackward:
             return { model.moveOnScreen(forward: false, source: .command) }
         case .skipForward:
@@ -229,18 +352,6 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// What `item`'s custom actions do: Where Am I?'s two, the Mac's.
-    private func customActions(for item: PhoneReaderControl) -> (@MainActor (PhoneControlAction) -> Void)? {
-        guard item == .whereAmI else { return nil }
-        let model = model
-        return { action in
-            switch action {
-            case .whereAmIFullSummary: model.whereAmIFullSummary()
-            case .copyReadingPosition: model.copyReadingPosition()
-            }
-        }
-    }
-
     /// `item`'s own rotors: Play's, while their flag is on; none otherwise.
     private func rotors(for item: PhoneReaderControl) -> (@MainActor (UIView) -> [UIAccessibilityCustomRotor])? {
         guard item == .play, Self.playRotorsEnabled else { return nil }
@@ -248,19 +359,20 @@ struct PhoneReaderView: View {
         return { element in Self.playRotors(on: element, model: model) }
     }
 
-    /// What adjusting `item` up or down does: Play moves by the unit,
-    /// Navigation unit steps through the units, Speed steps the speed.
+    /// What adjusting `item` up or down does, by `PhoneReaderControl
+    /// .adjustment`: Play moves by the unit, Navigation unit steps through the
+    /// units, and Speed steps the speed.
     private func adjustment(for item: PhoneReaderControl, up: Bool) -> (@MainActor () -> Void)? {
         let model = model
-        switch item {
-        case .play:
+        switch item.adjustment {
+        case .move?:
             // Up is forward, as Voice Dream's and Apple's "increase" have it.
             return { model.moveOnScreen(forward: up, source: .adjustingPlay) }
-        case .navigationUnit:
+        case .unit?:
             return { model.adjustUnit(up: up) }
-        case .speed:
+        case .speed?:
             return { model.adjustSpeed(up: up) }
-        default:
+        case nil:
             return nil
         }
     }
@@ -291,13 +403,16 @@ struct PhoneReaderView: View {
     }
 
     /// A sheet closed: the text follows a jump made in it, and focus returns
-    /// to the control that opened it.
+    /// to the control that opened it, or to Play when that control has left
+    /// the screen (the Sleep Timer under Play, its timer turned off in the
+    /// sheet: `PhoneReaderControl.focusTarget`).
     private func sheetClosed() {
         model.invalidate()
         model.placeDidMove?()
-        guard let kind = sheetOpener?.focusKind else { return }
+        guard let opener = sheetOpener else { return }
         sheetOpener = nil
-        returnFocus(to: kind)
+        let timerRuns = session.reader?.sleepTimerService.isActive ?? false
+        returnFocus(to: PhoneReaderControl.focusTarget(returningTo: opener, timerRuns: timerRuns).focusKind)
     }
 
     /// Returns focus to the control of `kind` after 0.35 seconds, by a layout
@@ -406,6 +521,19 @@ struct PhoneReaderView: View {
                 return UIAccessibilityCustomRotor(name: PhoneReaderVocabulary.bookmarks, itemSearch: search)
             }
         }
+    }
+
+    /// Settings' Book content height, read from preferences as the reader is
+    /// drawn (FR54).
+    private static var contentHeight: PhoneBookContentHeight {
+        PhoneDefaults.bookContentHeight(in: TextMouthRuntime.current.preferences)
+    }
+
+    /// Whether Settings' "Hide skip buttons from VoiceOver" is on, read from
+    /// preferences as each control is drawn: Settings is reached from the
+    /// Library, so the reader is drawn again after any change (FR54).
+    private static var hidesSkips: Bool {
+        PhoneDefaults.hidesSkipsFromVoiceOver(in: TextMouthRuntime.current.preferences)
     }
 
     /// Whether Settings' Follow in Braille is on, read from preferences.
@@ -549,5 +677,23 @@ private final class PhoneUnlockPromptWatcher: ObservableObject {
                 // `$unlockPrompt` publishes just before the change, with the new value.
                 MainActor.assumeIsolated { self?.watchedPrompt = new }
             }
+    }
+}
+
+// MARK: - The Sleep Timer
+
+extension PhoneSleepTimerWatcher {
+    /// The reader's watcher: VoiceOver's focus read and moved through the
+    /// focus registry, the move to Play coming after the moment a screen
+    /// change waits for.
+    static func onTheReader() -> PhoneSleepTimerWatcher {
+        PhoneSleepTimerWatcher(
+            isFocusedOnTimer: {
+                PhoneFocusRegistry.shared.view(for: .sleepTimer)?.accessibilityElementIsFocused() == true
+            },
+            requestFocus: { kind, unless in
+                PhoneFocusRegistry.shared.requestFocus(on: kind, after: PhoneFocusPolicy.screenChangedDelay, unless: unless)
+            }
+        )
     }
 }

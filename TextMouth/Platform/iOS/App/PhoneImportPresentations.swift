@@ -2,7 +2,8 @@ import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
 /// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(inFolder:)`),
-/// and the import question waiting, which can't be swiped away. The progress
+/// the import question waiting, which can't be swiped away, and the question
+/// of a protected or large archive being imported. The progress
 /// card isn't here: it sits at the top of the Library's list
 /// (`PhoneImportProgressCard`), as the spec places it.
 ///
@@ -23,8 +24,13 @@ struct PhoneImportPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             // A question that arose while this sheet showed couldn't be
-            // presented over it; it is offered again once the sheet is gone.
-            .sheet(item: $copier.addToLibraryFolder, onDismiss: { copier.presentQuestionAgain() }) { request in
+            // presented over it; it is offered again once the sheet is gone. So is the Add Feed sheet, when the
+            // sheet's Add Feed… chose it, and the New Recording screen, when New Recording… did (FR53).
+            .sheet(item: $copier.addToLibraryFolder, onDismiss: {
+                copier.presentQuestionAgain()
+                PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
+                RecordingWindowController.shared.showRequested()
+            }) { request in
                 PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
             }
             .sheet(item: questionBinding) { question in
@@ -32,6 +38,9 @@ struct PhoneImportPresentations: ViewModifier {
                     await copier.answer(question, with: answer)
                 }
             }
+            // A protected or large archive's question, which its import
+            // waits on (FR65, FR66), in the panel the Mac shows.
+            .importPasswordSheet(for: model.library)
             .onAppear {
                 copier.rootAppeared()
             }

@@ -294,35 +294,6 @@ struct PlaceRelocator: Sendable {
         self.newFinder = TextAnchorFinder(words: new)
     }
 
-    /// A relocator from the book `old` reads to the book `new` reads, for
-    /// places alone: with no headings, every skipped heading waits.
-    init(old: BookWords, new: BookWords) {
-        self.init(old: old, new: new, oldHeadings: [], newHeadings: [])
-    }
-
-    /// A relocator from a book whose chapters' reading texts were `oldTexts`,
-    /// with `oldHeadings`, to one whose are `newTexts`, with `newHeadings`.
-    init(oldTexts: [String], newTexts: [String], oldHeadings: [Heading], newHeadings: [Heading]) {
-        self.init(old: BookWords(texts: oldTexts), new: BookWords(texts: newTexts), oldHeadings: oldHeadings, newHeadings: newHeadings)
-    }
-
-    /// A relocator from a book whose chapters' reading texts were `oldTexts`
-    /// to one whose are `newTexts`, for places alone.
-    init(oldTexts: [String], newTexts: [String]) {
-        self.init(oldTexts: oldTexts, newTexts: newTexts, oldHeadings: [], newHeadings: [])
-    }
-
-    /// A relocator from a loaded book's old text and headings to its new
-    /// text and headings.
-    init(old: DocumentContent, new: DocumentContent) {
-        self.init(
-            oldTexts: old.chapters.map(\.text),
-            newTexts: new.chapters.map(\.text),
-            oldHeadings: old.allHeadings,
-            newHeadings: new.allHeadings
-        )
-    }
-
     // MARK: - Moving a Place
 
     /// Where a place saved at `saved` with `anchor` (nil for a place saved

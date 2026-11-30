@@ -8,6 +8,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Models/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
 
 - Pages, which the Page navigation unit and Go to Page… move by (see [Reader windows](reader-pages.md)), are numbered as each format numbers them.
+- A slide is a page, numbered by its place in the deck with hidden slides counted; a Pages, Numbers, spreadsheet, or CSV book has no pages (see [Slides, sheets, and iWork documents](reads-slides-and-sheets.md)).
 - A book already in your library gains pages when its text is read again (see [Where TextMouth keeps your library](book-packages.md)).
 
 ### Pages in EPUB books
@@ -97,9 +98,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pages-braille-files; keys: braille page number, form feed, print page, preliminary page, p1; src: TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BraillePageAnalyzer.swift -->
 
 - In BRF and PEF braille files, every braille page is a page, the pages an embosser or a braille display counts.
-- A page is named by its braille page number read as print, as ⠼⠁⠃ reads 12 and ⠏⠼⠁, a preliminary page, reads p1.
-- A page with no braille page number, or none that TextMouth can read, is named by its place among the book's pages, the first being 1.
-- A print page number, such as a transcription of a print book carries, is no page here, and is left out of the text.
+- A page is named by its braille page number read as print, as ⠼⠁⠃ reads 12 and ⠏⠼⠁, a preliminary page, reads p1, and a Roman numeral reads as itself, iii.
+  Go to Page and the page labels use it, whichever number the book also shows.
+- The braille page number stands where the book's layout puts it: at the end of the top line in a book that shows no print pages, as BARD books do (EBAE Rule III §16), and at the end of the last line in a book that shows them (Braille Formats 2016, section 1.15.1).
+- A page whose number the book left off, as the even pages of a two-sided book, is named by the number its place gives it, but only where the numbers around it leave no doubt.
+  Otherwise it is named by its place among the book's pages, the first being 1, as is a page with no braille page number that TextMouth can read.
+- A book of several volumes may number its pages on from one volume to the next, as BARD books do, or begin again in each volume; a page is named as its book numbers it.
+- A print page number, such as a transcription of a print book carries, is kept with the page but names none, and is left out of the text.
 - A page that begins in the middle of a paragraph begins at its first word there.
 - A page with neither words nor a number, such as the blank back of a two-sided page or the empty page a form feed leaves at a file's start or end, is not a page.
 - A BRF without form feeds, which TextMouth cuts every 25 lines only to read its layout, has pages only when braille page numbers end most of those 25-line pieces.
@@ -150,6 +155,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## The 64 MB limit
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
 
+- A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
 - A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
 - For a Kindle book the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
@@ -167,4 +173,6 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
+  - "Presentation" for a PowerPoint or OpenDocument deck, "Spreadsheet" for an Excel or OpenDocument workbook, and "CSV" for a .csv or .tsv.
+  - "Pages Document", "Keynote Presentation", and "Numbers Spreadsheet" for those files.
 - A Word template or macro document says "Word Document", and a DTBook says "DAISY".

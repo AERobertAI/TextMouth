@@ -92,6 +92,8 @@ struct SyncStatus: Equatable, Sendable {
     var booksBackedUp: Int?, booksToBackUp: Int?
     /// How many book removals were held back, not sent, as a mass removal (index recovery, a wrong folder).
     var heldRemovals = 0
+    /// How many feed removals were held back the same way (FR56).
+    var heldFeedRemovals = 0
     /// How many books the setting "Books you open or keep" would take off this device but kept, because their copies in
     /// iCloud Drive are not confirmed yet (FR45); never a count of what was removed.
     var removalsWaiting = 0
@@ -158,13 +160,37 @@ enum SyncActivity {
     func syncDidFetch(bookID: UUID, contentPath: String?)
     /// The IDs of the voices this device has, or nil for all: a voice a device lacks isn't applied to a row.
     var availableVoiceIDs: Set<String>? { get }
+    /// The subscriptions (FR56), or nil while the host has none to give (its feed store not loaded):
+    /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
+    /// `applySync` carries out `SyncApplication.feeds`.
+    var syncFeeds: [Feed]? { get }
+    /// Where `book`'s package is on this device; the library's own place for it by default.
+    func syncPackage(of book: Book) -> BookPackage
+    /// Whether the book `id` is in use now (open in a reader, being edited, exported, transcribed, or
+    /// fetched): the sync then neither uploads a change to its files nor takes another device's (B37).
+    func isBookBusyForSync(_ id: UUID) -> Bool
+    /// Called after a book this device holds was brought to another device's version (B37), with the
+    /// content that won and what the update did, for the host to set what the row says of the file.
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
 }
 
 extension SyncLibraryHost {
     /// A host that doesn't say has every voice.
     var availableVoiceIDs: Set<String>? { nil }
 
+    /// A host that keeps no feeds leaves them alone.
+    var syncFeeds: [Feed]? { nil }
+
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}
+
+    /// A host that keeps its packages where the library does.
+    func syncPackage(of book: Book) -> BookPackage { BookPackage(book) }
+
+    /// A host that opens no book has none in use.
+    func isBookBusyForSync(_ id: UUID) -> Bool { false }
+
+    /// A host that keeps nothing of a book's file in its rows has nothing to do.
+    func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
 }
 

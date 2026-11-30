@@ -7,6 +7,10 @@ extension EPUBParser {
     struct PreparedChapter {
         var markdown: String
         var chapter: Chapter
+        /// The path, inside the book's archive, of the document the chapter
+        /// was read from, which its pictures' sources are relative to
+        /// (`EPUBPictures`); empty for a chapter of a book that is no EPUB.
+        var path = ""
     }
 
     /// An archive-relative destination retains its fragment and hierarchy so
@@ -384,7 +388,7 @@ extension EPUBParser {
             chapter.headings.insert(Heading(level: heading.level, text: heading.text), at: 0)
         }
         chapter.title = chapter.headings.first?.text ?? fallbackTitle
-        return PreparedChapter(markdown: markdown, chapter: chapter)
+        return PreparedChapter(markdown: markdown, chapter: chapter, path: document.path)
     }
 
     /// Discover the EPUB 3 navigation document via its manifest properties and

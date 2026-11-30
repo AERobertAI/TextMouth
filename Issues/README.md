@@ -11,7 +11,7 @@ The header has one `name: value` line for each field, in this order, with nothin
 
 - `id`: the ID, which is also the file's name, and is never changed or given twice.
 - `title`: one line.
-- `kind`: bug, feature, format, follow-up, test, tooling, docs, or question.
+- `kind`: bug, feature, format, follow-up, test, tooling, docs, question, or refactor.
 - `status`: open, in-progress, blocked, done, wontfix, or duplicate.
 - `priority`: P1, P2, or P3.
 - `platform`: mac, iphone, or both.
@@ -31,7 +31,7 @@ A done issue names its merge or a reason, and a wontfix or duplicate one a reaso
 
 ## IDs
 
-A new issue takes the next number in its kind's family: B for a bug, FR a feature, FMT a format, FU a follow-up, Q a test, TL tooling, DOC docs, and QN a question.
+A new issue takes the next number in its kind's family: B for a bug, FR a feature, FMT a format, FU a follow-up, Q a test, TL tooling, DOC docs, QN a question, and R a refactor (leaner or cleaner code with no change in behaviour).
 A number counts as used once it appears anywhere in the TODO or in its history, so none is given twice.
 An item whose ID was given twice by mistake keeps an alias in its TODO entry: B12-OCT and B13-OCT are the October B12 and B13.
 

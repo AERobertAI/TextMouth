@@ -855,6 +855,30 @@ extension LibraryViewModel {
         }
     }
 
+    /// Reads `book`'s file again and writes its text anew, as Redo Text
+    /// Extraction does for every book, after its picture descriptions
+    /// changed (`describePictures(of:describer:)`), so the text holds them.
+    /// The book's places follow their words, and a reader that has it open
+    /// is given the new text, as after any rewrite of a text cache.
+    /// - Parameter completion: Told on the main actor, once the book is
+    ///   done, whether its text was left as it was because its files are
+    ///   only in the cloud or its text holds an edit not taken yet.
+    /// - Returns: Whether the rewrite started: false while a text
+    ///   extraction runs or a book's text is being read again, when nothing
+    ///   is done and `completion` is not told.
+    @discardableResult
+    func rewriteText(
+        afterDescribingPicturesOf book: Book,
+        access: MaintenanceFileAccess = .live,
+        completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
+    ) -> Bool {
+        guard !isExtracting, readingAgainRefusal() == nil else { return false }
+        rebuildTextCaches(books: [book], force: true, access: access) { skippedInCloud, heldByEdits in
+            completion(skippedInCloud + heldByEdits > 0)
+        }
+        return true
+    }
+
     /// What Redo Text Extraction says once it is done: "Done.", and, when it
     /// left books as they were because their files are only in the cloud
     /// (FR02), how many, as in "Done. 12 books in the cloud were skipped."
@@ -1548,21 +1572,6 @@ extension LibraryViewModel {
         StorageSettingsWording.moveFailureContext
     }
 
-    /// Rebuild the .TextMouth directory structure, migrate all books,
-    /// adopt orphaned .tmb packages, and extract missing content caches.
-    /// Problems are explained through the library's alerts. Returns the
-    /// task doing the work, which first waits for the storage work under
-    /// way (TODO S04); callers need not wait for it.
-    @discardableResult
-    func rebuildDirectory() -> Task<Void, Never> {
-        Task {
-            presentThroughAlerts(
-                await runDirectoryRebuild(waiting: { _ in }),
-                failureContext: Self.rebuildFailureContext
-            )
-        }
-    }
-
     /// Rebuild Directory, returning its outcome and presenting nothing. It
     /// succeeds with "Done. N books in library.", followed by any legacy
     /// books that could not move into packages, or fails with the reason
@@ -1619,20 +1628,6 @@ extension LibraryViewModel {
             return .success(migration)
         } catch {
             return .failure(error)
-        }
-    }
-
-    /// Rebuild to the default location (~/.TextMouth), moving data there.
-    /// Problems are explained through the library's alerts, and VoiceOver
-    /// hears how a move ended (`presentMove`). Returns the task doing the
-    /// work, which first waits for the storage work under way (TODO S04);
-    /// callers need not wait for it.
-    @discardableResult
-    func rebuildToDefault() -> Task<Void, Never> {
-        Task {
-            let previousRoot = DataDirectoryLocation(TextMouthPaths.root)
-            let run = await runRebuildToDefault(access: .live, waiting: { _ in })
-            presentMove(run, failureContext: Self.resetFailureContext, since: previousRoot)
         }
     }
 
@@ -2285,7 +2280,9 @@ extension LibraryViewModel {
         let open = openBookIDsNow
         let readable = candidates.filter { !open.contains($0.id) }
         let openCount = candidates.count - readable.count
-        DispatchQueue.global(qos: .utility).async {
+        // Weak here too: a strong capture would hold the library until the
+        // pass ends, though the closure below is written for its going.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             var moves: [FinishedBookEndMove] = []
             var inCloud = 0
             var unplaced = 0
@@ -2389,23 +2386,6 @@ extension LibraryViewModel {
             return nil
         }
         return end
-    }
-
-    // MARK: - Time Estimation
-
-    func totalTimeRemaining(books: [Book], wpm: Double) -> (time: TimeInterval, knownCount: Int, unknownCount: Int) {
-        var total: TimeInterval = 0
-        var known = 0
-        var unknown = 0
-        for book in books {
-            if let remaining = book.estimatedTimeRemaining(wpm: wpm) {
-                total += remaining
-                known += 1
-            } else {
-                unknown += 1
-            }
-        }
-        return (total, known, unknown)
     }
 }
 

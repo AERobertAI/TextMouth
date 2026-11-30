@@ -75,7 +75,7 @@ enum RecordingAudioFixtures {
     /// The settings of a take's file: 16-bit little-endian integer samples,
     /// one channel, at `sampleRate`, as capture writes them.
     static func takeSettings(sampleRate: Double) -> [String: Any] {
-        CaptureSessionRecordingBackend.pcmSettings(sampleRate: sampleRate)
+        RecordingCaptureFormat.pcmSettings(sampleRate: sampleRate)
     }
 
     /// Writes `duration` seconds of a 440 Hz tone at a quarter of full scale
@@ -147,6 +147,12 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// Whether its microphone goes away while it is still starting, before
     /// `start` returns, as a microphone unplugged at that moment does.
     private let losesMicrophoneWhileStarting: Bool
+    /// The error resumes throw, while set, as the iPhone's capture throws
+    /// when a call still holds the microphone.
+    private var resumeError: Error?
+    /// Whether capture stopped on its own (`stopCapturing()`), until a
+    /// resume starts it again.
+    private var hasStoppedCapturing = false
 
     /// A backend writing files at `sampleRate`, whose first start throws
     /// `startError` when given, and whose microphone goes away while it
@@ -185,9 +191,11 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         isPaused = true
     }
 
-    func resume() async {
+    func resume() async throws {
         calls.append("resume")
+        if let resumeError { throw resumeError }
         isPaused = false
+        hasStoppedCapturing = false
     }
 
     func stop() async throws {
@@ -199,7 +207,26 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         RecordingCaptureSnapshot(recordedDuration: recorded, levels: levels)
     }
 
+    /// Whether a take was started and is neither paused, finished, nor
+    /// stopped on its own.
+    var isCapturing: Bool {
+        url != nil && !isPaused && !isFinished && !hasStoppedCapturing
+    }
+
     // MARK: What the Test Does
+
+    /// Capture stops on its own, as the iPhone's does when the system's
+    /// media services are reset: the take still counts as recording, and
+    /// the next resume starts capture again.
+    func stopCapturing() {
+        hasStoppedCapturing = true
+    }
+
+    /// Makes every resume from now on throw `error`, or, for nil, succeed
+    /// again.
+    func failResumes(with error: Error?) {
+        resumeError = error
+    }
 
     /// Records `seconds` more, unless paused, at `levels`.
     func record(seconds: TimeInterval, levels: RecordingLevels? = RecordingLevels(average: -24, peak: -9)) {
@@ -288,6 +315,9 @@ struct RecordingWindowHarness {
     let store: UserDefaults
     let saver: FakeRecordingSaver
     let announcements: SentenceLog
+    /// Whether the app counts as active, which the window reads as an
+    /// interruption ends: active until a test says otherwise.
+    let activity: AppActivity
     /// The folder the window's recorder records into, where it finds the
     /// takes recordings left behind.
     let takesFolder: URL
@@ -303,7 +333,9 @@ struct RecordingWindowHarness {
     /// test's own, as a recording starts, and none without one, so no reader
     /// of another test is ever touched; keeping its preferences in `store`,
     /// a new sandboxed store unless given, as a window opened again finds
-    /// the last one's; and opening on `recovered`, as launch opens it.
+    /// the last one's; opening on `recovered`, as launch opens it; and
+    /// without the level announcements' switch unless
+    /// `offersLevelAnnouncements`, as the iPhone's screen has none.
     init(
         test: XCTestCase,
         devices: [AudioInputDevice] = [TestMicrophones.builtIn, TestMicrophones.airPods, TestMicrophones.usb],
@@ -313,7 +345,8 @@ struct RecordingWindowHarness {
         takesFolder: URL? = nil,
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
-        recovered: [RecoveredTake] = []
+        recovered: [RecoveredTake] = [],
+        offersLevelAnnouncements: Bool = true
     ) throws {
         let backend = FakeCaptureBackend()
         let catalog = FakeRecordingInputCatalog(devices, systemDefault: systemDefault)
@@ -321,6 +354,7 @@ struct RecordingWindowHarness {
         RecordingInputChoice.preference.write(remembered, to: store)
         let saver = FakeRecordingSaver()
         let announcements = SentenceLog()
+        let activity = AppActivity()
         let opened = BookLog()
         let folder = try takesFolder ?? RecordingAudioFixtures.makeTakesFolder(for: test)
         let service = RecordingService(
@@ -340,13 +374,16 @@ struct RecordingWindowHarness {
             now: { RecordingWindowHarness.opensAt },
             announcementLead: .zero,
             pauseReaders: { readers?.pauseEveryPlayingReader() ?? 0 },
-            recovered: recovered
+            recovered: recovered,
+            offersLevelAnnouncements: offersLevelAnnouncements,
+            appIsActive: { activity.isActive }
         )
         self.backend = backend
         self.catalog = catalog
         self.store = store
         self.saver = saver
         self.announcements = announcements
+        self.activity = activity
         self.takesFolder = folder
         self.opened = opened
     }
@@ -359,6 +396,13 @@ struct RecordingWindowHarness {
 @MainActor
 final class SentenceLog {
     var sentences: [String] = []
+}
+
+/// Whether the app counts as active, as the iPhone's app state says: false
+/// stands for the listener being in another app, or the phone locked.
+@MainActor
+final class AppActivity {
+    var isActive = true
 }
 
 /// The books a window opened, in order.

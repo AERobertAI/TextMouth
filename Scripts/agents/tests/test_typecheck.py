@@ -428,9 +428,9 @@ class MainTests(TypecheckTestsCase):
             self.addCleanup(patch.stop)
         for path in (typecheck.WORK_ROOT, typecheck.RESULTS, heavy_lock.LOCK, heavy_lock.FIRST):
             self.assertTrue(str(path).startswith(str(self.folder)), path)
-        # `swift build` itself, which main() runs with subprocess.run.
+        # `swift build` itself, which main() runs through typecheck.build_once.
         self.real_run = subprocess.run
-        fake = mock.patch.object(typecheck.subprocess, "run", self.fake_build)
+        fake = mock.patch.object(typecheck, "build_once", self.fake_build)
         fake.start()
         self.addCleanup(fake.stop)
         self.lock_seen = []
@@ -441,27 +441,21 @@ class MainTests(TypecheckTestsCase):
             return SimpleNamespace(stdout="/sdk\n", stderr="", returncode=0)
         return self.real_run(command, cwd=cwd, env=env, capture_output=True, text=True, check=check)
 
-    def fake_build(self, command, **options):
-        """Records the `swift build` command and the state of the lock, and succeeds;
-        any other command (tar, git) runs for real."""
-        if command[0] != "swift":
-            return self.real_run(command, **options)
+    def fake_build(self, command, cwd):
+        """Records the `swift build` command and the state of the lock, and succeeds."""
         self.commands.append(command)
         self.lock_seen.append(heavy_lock.LOCK.exists())
-        return SimpleNamespace(stdout="Build complete! (0.1s)\n", stderr="", returncode=0)
+        return "Build complete! (0.1s)\n", None
 
     def canned_builds(self, *logs):
-        """A context in which each `swift build` prints the next of `logs` (and is recorded in `self.commands`); any other
-        command runs for real."""
+        """A context in which each `swift build` prints the next of `logs` (and is recorded in `self.commands`)."""
         remaining = iter(logs)
 
-        def build(command, **options):
-            """`swift build` with the next canned log; any other command runs for real."""
-            if command[0] != "swift":
-                return self.real_run(command, **options)
+        def build(command, cwd):
+            """`swift build` with the next canned log."""
             self.commands.append(command)
-            return SimpleNamespace(stdout=next(remaining), stderr="", returncode=0)
-        return mock.patch.object(typecheck.subprocess, "run", build)
+            return next(remaining), None
+        return mock.patch.object(typecheck, "build_once", build)
 
     def main(self, *arguments):
         """Runs main() quietly; returns its exit status."""
@@ -477,6 +471,13 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual(self.lock_seen, [True], "the build ran without the heavy-work lock")
         self.assertFalse(heavy_lock.LOCK.exists(), "the lock was left held")
         self.assertTrue((typecheck.WORK_ROOT / "macos-tests" / "src" / typecheck.TEST_TARGET).is_dir())
+
+    def test_a_build_stopped_to_protect_the_mac_exits_4_without_a_summary_and_frees_the_lock(self):
+        def stopped(command, cwd):
+            return "partial log\n", "stopped to protect the Mac: only 4% of memory is available"
+        with mock.patch.object(typecheck, "build_once", stopped):
+            self.assertEqual(self.main("--platform", "macos"), 4)
+        self.assertFalse(heavy_lock.LOCK.exists(), "the lock was left held")
 
     def test_the_plain_mac_check_does_not_build_the_tests(self):
         self.assertEqual(self.main("--platform", "macos"), 0)

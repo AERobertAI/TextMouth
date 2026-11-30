@@ -6,7 +6,8 @@ import ZIPFoundation
 // MARK: - Opening a ZIP With a Password
 
 /// Turns a password-protected ZIP archive into the plain ZIP archive it
-/// would have been without the password, in memory (FR41, phase 1).
+/// would have been without the password, in memory (FR41, phase 1), or in
+/// a file for the import of a protected collection (FR65).
 ///
 /// Both schemes in use are read: PKWARE's traditional encryption
 /// ("ZipCrypto", APPNOTE 6.1) and WinZip AES (AE-1 and AE-2, method 99, with
@@ -39,7 +40,7 @@ enum ZipDecryptor {
 
     // MARK: Entry Point
 
-    /// The plain archive made from the archive at `url`.
+    /// The plain archive made from the archive at `url`, in memory.
     /// - Parameter password: tried in each encoding the schemes allow
     ///   (`PasswordEncoding`) against the first encrypted entry, before it
     ///   is called wrong.
@@ -52,6 +53,58 @@ enum ZipDecryptor {
         return try decrypt(archive: data, records: records, password: password)
     }
 
+    /// The most bytes a plain archive written to a file may hold: the
+    /// writer makes no ZIP64, as a RAR archive's stand-in does not
+    /// (`ArchiveStandIn.largestArchive`).
+    static let largestFileArchive: Int64 = 0xFFFF_0000
+
+    /// Writes the plain archive made from the protected archive at `url` to
+    /// a new file at `file`, an entry at a time, for an import of the
+    /// collection it holds (FR65): only one entry is in memory at once, so
+    /// the whole may pass what a book held in memory may
+    /// (`largestFileArchive` in place of `largestArchive`), and each entry
+    /// may hold as much as an audio track (`ArchiveEntryLimits.audio`).
+    /// - Parameter isCancelled: asked before each entry, so an import's
+    ///   Cancel stops a copy of gigabytes between two entries.
+    /// - Throws: `Failure`; `ImportCancelled` once `isCancelled` says so; the
+    ///   file system's error when the file cannot be written. A file left by
+    ///   a failure is the caller's to remove.
+    static func writePlainArchive(
+        ofFileAt url: URL, password: Secret, to file: URL, isCancelled: ImportCancellationCheck = { false }
+    ) throws {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
+        let entryLimit = ArchiveEntryLimits.current.audio
+        var output = try FileArchiveOutput(creatingFileAt: file)
+        defer { output.close() }
+        try decrypt(
+            archive: data, records: records, password: password,
+            limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive),
+            into: &output, isCancelled: isCancelled)
+    }
+
+    /// Checks `password` against the protected archive at `url` without
+    /// making it plain: the first encrypted file is opened, in each encoding
+    /// of the password, and its bytes checked, as the first step of making
+    /// the archive plain checks them. A collection's password is checked so
+    /// before its plain copy, which may take minutes, is written (FR65).
+    /// - Throws: `Failure.wrongPassword` when no encoding opens it;
+    ///   `.unsupported` or `.damaged` as making it plain would.
+    static func check(password: Secret, forArchiveAt url: URL) throws {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
+        guard let record = records.first(where: { $0.isEncrypted && !$0.isFolder }) else { return }
+        guard record.flags & 0x0040 == 0, record.flags & 0x2000 == 0 else { throw Failure.unsupported }
+        guard record.uncompressedSize <= UInt64(max(0, ArchiveEntryLimits.current.audio)) else { throw Failure.unsupported }
+        let stored = try storedBytes(of: record, in: data)
+        let scheme: PasswordEncoding.Scheme = record.method == 99 ? .utf8 : .zipCrypto
+        for candidate in PasswordEncoding.candidates(for: password, scheme: scheme)
+        where try open(record, stored: stored, password: candidate) != nil {
+            return
+        }
+        throw Failure.wrongPassword
+    }
+
     /// The most entries an archive may hold to be made plain.
     static let largestEntryCount = 10_000
 
@@ -59,22 +112,37 @@ enum ZipDecryptor {
     /// is kept in 16 bits in the plain archive.
     static let longestName = 0xFFFF
 
+    /// What an archive may hold to be made plain: the most bytes of each
+    /// entry, by its path, and of all of them.
+    private struct Admission {
+        /// The most bytes the entry at a path may hold.
+        let entry: (String) -> Int64
+        /// The most bytes all the entries may hold.
+        let total: Int64
+
+        /// The limits of an archive made plain in memory, for a reader: the
+        /// document limit for each entry (256 MB for audio), and
+        /// `largestArchive` for the whole.
+        static var inMemory: Admission {
+            let limits = ArchiveEntryLimits.current
+            return Admission(entry: { limits.limit(forEntryAt: $0) }, total: Int64(largestArchive))
+        }
+    }
+
     /// Refuses a hostile archive before any of it is decrypted: too many
-    /// entries, an entry or a total past the limits readers take (the
-    /// document limit for each entry, 256 MB for audio, and
-    /// `largestArchive` for the whole), a name too long to write, and
-    /// entries whose data overlap each other (one set of bytes standing for
-    /// two files). Every refusal is `Failure.unsupported` or `.damaged`, a
-    /// sentence of its own, and none can trap.
-    private static func admit(_ records: [ZipDirectoryRecord]) throws {
+    /// entries, an entry or a total past `limits`, a name too long to
+    /// write, and entries whose data overlap each other (one set of bytes
+    /// standing for two files). Every refusal is `Failure.unsupported` or
+    /// `.damaged`, a sentence of its own, and none can trap.
+    private static func admit(_ records: [ZipDirectoryRecord], within limits: Admission) throws {
         guard records.count <= largestEntryCount else { throw Failure.unsupported }
         var total: UInt64 = 0
         for record in records {
             guard record.name.utf8.count <= longestName else { throw Failure.unsupported }
-            let limit = UInt64(max(0, ArchiveEntryLimits.current.limit(forEntryAt: record.name)))
+            let limit = UInt64(max(0, limits.entry(record.name)))
             guard record.uncompressedSize <= limit else { throw Failure.unsupported }
             total += record.uncompressedSize
-            guard total <= UInt64(largestArchive) else { throw Failure.unsupported }
+            guard total <= UInt64(max(0, limits.total)) else { throw Failure.unsupported }
         }
         // Each entry's local header starts after the end of the one before it.
         var end: UInt64 = 0
@@ -86,21 +154,35 @@ enum ZipDecryptor {
         }
     }
 
-    /// The plain archive made from `archive`, whose central directory holds `records`.
+    /// The plain archive made from `archive`, whose central directory holds
+    /// `records`, in memory.
     static func decrypt(archive: Data, records: [ZipDirectoryRecord], password: Secret) throws -> Data {
-        try admit(records)
+        var output = MemoryArchiveOutput()
+        try decrypt(archive: archive, records: records, password: password, limits: .inMemory, into: &output)
+        return output.data
+    }
+
+    /// Writes the plain archive made from `archive`, whose central directory
+    /// holds `records`, to `output`, an entry at a time, within `limits`,
+    /// asking `isCancelled` before each entry.
+    private static func decrypt<Output: ArchiveOutput>(
+        archive: Data, records: [ZipDirectoryRecord], password: Secret, limits: Admission, into output: inout Output,
+        isCancelled: ImportCancellationCheck = { false }
+    ) throws {
+        try admit(records, within: limits)
         // The password bytes that opened the first encrypted entry serve the rest.
         var chosen: [UInt8]?
-        var plain: [PlainEntry] = []
+        var writer = PlainZipWriter()
         for record in records {
+            if isCancelled() { throw ImportCancelled() }
             let stored = try storedBytes(of: record, in: archive)
             guard record.isEncrypted else {
-                plain.append(PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored))
+                try writer.append(PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored), to: &output)
                 continue
             }
             // A folder holds nothing to decrypt (a writer may flag one anyway).
             guard !record.isFolder else {
-                plain.append(PlainEntry(record: record, method: 0, checksum: 0, data: Data()))
+                try writer.append(PlainEntry(record: record, method: 0, checksum: 0, data: Data()), to: &output)
                 continue
             }
             // Strong encryption and a masked directory are not read.
@@ -117,9 +199,9 @@ enum ZipDecryptor {
                 }
             }
             guard let opened else { throw Failure.wrongPassword }
-            plain.append(opened)
+            try writer.append(opened, to: &output)
         }
-        return try PlainZipWriter.archive(of: plain)
+        try writer.finish(into: &output)
     }
 
     // MARK: One Entry
@@ -361,69 +443,81 @@ enum ZipDecryptor {
 // MARK: - Writing the Plain Archive
 
 /// Writes a ZIP archive from entries whose compressed bytes are already
-/// made, with no compression of its own, no ZIP64, and no extra fields.
-enum PlainZipWriter {
+/// made, with no compression of its own, no ZIP64, and no extra fields: an
+/// entry at a time to an `ArchiveOutput`, keeping only the central
+/// directory, which `finish(into:)` writes at the end.
+struct PlainZipWriter {
+    /// The central directory of the entries written so far.
+    private var central = Data()
+    /// How many entries have been written.
+    private var entryCount = 0
 
-    /// The archive holding `entries`, in order.
-    /// - Throws: `ZipDecryptor.Failure.unsupported` for a size past 4 GB.
-    static func archive(of entries: [ZipDecryptor.PlainEntry]) throws -> Data {
-        var output = Data()
-        var central = Data()
-        for entry in entries {
-            let record = entry.record
-            let name = Array(record.name.utf8)
-            // Nothing may pass 4 GB, headers included, or fill more than 16 bits.
-            guard name.count <= ZipDecryptor.longestName, record.uncompressedSize < 0xFFFF_FFFF,
-                  output.count + central.count + entry.data.count + 2 * name.count + 120 < 0xFFFF_FFFF else {
-                throw ZipDecryptor.Failure.unsupported
-            }
-            // Encryption's flags and the data descriptor go; UTF-8 names stay marked.
-            let flags: UInt16 = record.flags & ~0x2049 | 0x0800
-            let offset = UInt32(output.count)
-            output.appendLE(UInt32(0x0403_4B50))
-            output.appendLE(UInt16(20))
-            output.appendLE(flags)
-            output.appendLE(entry.method)
-            output.appendLE(record.modTime)
-            output.appendLE(record.modDate)
-            output.appendLE(entry.checksum)
-            output.appendLE(UInt32(entry.data.count))
-            output.appendLE(UInt32(record.uncompressedSize))
-            output.appendLE(UInt16(name.count))
-            output.appendLE(UInt16(0))
-            output.append(contentsOf: name)
-            output.append(entry.data)
-
-            central.appendLE(UInt32(0x0201_4B50))
-            central.appendLE(record.versionMadeBy)
-            central.appendLE(UInt16(20))
-            central.appendLE(flags)
-            central.appendLE(entry.method)
-            central.appendLE(record.modTime)
-            central.appendLE(record.modDate)
-            central.appendLE(entry.checksum)
-            central.appendLE(UInt32(entry.data.count))
-            central.appendLE(UInt32(record.uncompressedSize))
-            central.appendLE(UInt16(name.count))
-            central.appendLE(UInt16(0))
-            central.appendLE(UInt16(0))
-            central.appendLE(UInt16(0))
-            central.appendLE(UInt16(0))
-            central.appendLE(record.externalAttributes)
-            central.appendLE(offset)
-            central.append(contentsOf: name)
+    /// Writes `entry` to `output`, after the entries before it.
+    /// - Throws: `ZipDecryptor.Failure.unsupported` for a size past 4 GB or
+    ///   more entries than 16 bits count; the output's own error.
+    mutating func append<Output: ArchiveOutput>(_ entry: ZipDecryptor.PlainEntry, to output: inout Output) throws {
+        let record = entry.record
+        let name = Array(record.name.utf8)
+        // Nothing may pass 4 GB, headers included, or fill more than 16 bits.
+        guard name.count <= ZipDecryptor.longestName, record.uncompressedSize < 0xFFFF_FFFF, entryCount < 0xFFFF,
+              output.count + Int64(central.count) + Int64(entry.data.count) + Int64(2 * name.count) + 120 < 0xFFFF_FFFF else {
+            throw ZipDecryptor.Failure.unsupported
         }
+        // Encryption's flags and the data descriptor go; UTF-8 names stay marked.
+        let flags: UInt16 = record.flags & ~0x2049 | 0x0800
+        let offset = UInt32(output.count)
+        var header = Data()
+        header.appendLE(UInt32(0x0403_4B50))
+        header.appendLE(UInt16(20))
+        header.appendLE(flags)
+        header.appendLE(entry.method)
+        header.appendLE(record.modTime)
+        header.appendLE(record.modDate)
+        header.appendLE(entry.checksum)
+        header.appendLE(UInt32(entry.data.count))
+        header.appendLE(UInt32(record.uncompressedSize))
+        header.appendLE(UInt16(name.count))
+        header.appendLE(UInt16(0))
+        header.append(contentsOf: name)
+        try output.append(header)
+        try output.append(entry.data)
+
+        central.appendLE(UInt32(0x0201_4B50))
+        central.appendLE(record.versionMadeBy)
+        central.appendLE(UInt16(20))
+        central.appendLE(flags)
+        central.appendLE(entry.method)
+        central.appendLE(record.modTime)
+        central.appendLE(record.modDate)
+        central.appendLE(entry.checksum)
+        central.appendLE(UInt32(entry.data.count))
+        central.appendLE(UInt32(record.uncompressedSize))
+        central.appendLE(UInt16(name.count))
+        central.appendLE(UInt16(0))
+        central.appendLE(UInt16(0))
+        central.appendLE(UInt16(0))
+        central.appendLE(UInt16(0))
+        central.appendLE(record.externalAttributes)
+        central.appendLE(offset)
+        central.append(contentsOf: name)
+        entryCount += 1
+    }
+
+    /// Writes the central directory and the record that ends the archive.
+    /// - Throws: `ZipDecryptor.Failure.unsupported` past 4 GB; the output's own error.
+    func finish<Output: ArchiveOutput>(into output: inout Output) throws {
+        guard output.count + Int64(central.count) + 22 < 0xFFFF_FFFF else { throw ZipDecryptor.Failure.unsupported }
         let directoryOffset = UInt32(output.count)
-        output.append(central)
-        output.appendLE(UInt32(0x0605_4B50))
-        output.appendLE(UInt16(0))
-        output.appendLE(UInt16(0))
-        output.appendLE(UInt16(entries.count))
-        output.appendLE(UInt16(entries.count))
-        output.appendLE(UInt32(central.count))
-        output.appendLE(directoryOffset)
-        output.appendLE(UInt16(0))
-        return output
+        var end = central
+        end.appendLE(UInt32(0x0605_4B50))
+        end.appendLE(UInt16(0))
+        end.appendLE(UInt16(0))
+        end.appendLE(UInt16(entryCount))
+        end.appendLE(UInt16(entryCount))
+        end.appendLE(UInt32(central.count))
+        end.appendLE(directoryOffset)
+        end.appendLE(UInt16(0))
+        try output.append(end)
     }
 }
 

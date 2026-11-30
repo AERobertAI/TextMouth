@@ -78,8 +78,10 @@ enum RecordingInputChoice {
 // MARK: - Listing Microphones
 
 /// Lists the microphones connected now and says when that changes. The
-/// app's is AVFoundation's (`SystemRecordingInputCatalog`); tests hand the
-/// Record window a fixed list.
+/// app's is `SystemRecordingInputCatalog`: AVFoundation's capture devices on
+/// the Mac, and on the iPhone the audio session's inputs
+/// (`PhoneRecordingInputCatalog`, which takes that name there). Tests hand
+/// the Record window a fixed list.
 @MainActor
 protocol RecordingInputCatalog: AnyObject {
     /// The microphones connected now, in the order macOS lists them.
@@ -91,8 +93,9 @@ protocol RecordingInputCatalog: AnyObject {
     var onChange: (@MainActor () -> Void)? { get set }
 }
 
-/// The microphones AVFoundation finds: every audio input device, less those
-/// that carry other apps' sound rather than a microphone's.
+#if os(macOS)
+/// The microphones AVFoundation finds on the Mac: every audio input device,
+/// less those that carry other apps' sound rather than a microphone's.
 @MainActor
 final class SystemRecordingInputCatalog: RecordingInputCatalog {
     var onChange: (@MainActor () -> Void)?
@@ -122,13 +125,7 @@ final class SystemRecordingInputCatalog: RecordingInputCatalog {
             position: .unspecified
         )
         return discovery.devices
-            #if os(macOS)
             .filter { $0.isConnected && Self.isMicrophone(transportType: $0.transportType) }
-            #else
-            // iOS gives no transport type to read, so no device can be told
-            // apart as virtual: every connected device is kept.
-            .filter { $0.isConnected }
-            #endif
             .map { AudioInputDevice(id: $0.uniqueID, name: $0.localizedName) }
     }
 
@@ -136,7 +133,6 @@ final class SystemRecordingInputCatalog: RecordingInputCatalog {
         AVCaptureDevice.default(for: .audio)?.uniqueID
     }
 
-    #if os(macOS)
     /// Whether a device of `transportType` (a Core Audio transport type,
     /// as `AVCaptureDevice.transportType` gives it) can be a microphone.
     /// Virtual devices (Background Music, a conferencing app's audio,
@@ -151,5 +147,5 @@ final class SystemRecordingInputCatalog: RecordingInputCatalog {
             kAudioDeviceTransportTypeAutoAggregate,
         ].contains(transport)
     }
-    #endif
 }
+#endif

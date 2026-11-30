@@ -33,7 +33,7 @@ final class AudioEditorShortcutTests: XCTestCase {
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: nil), .other)
         XCTAssertEqual(ShortcutScope.audioEditor.windowKinds, [.audioEditor])
         XCTAssertFalse(ShortcutScope.app.reaches(.audioEditor))
-        XCTAssertFalse(ShortcutScope.app.overlaps(.audioEditor))
+        XCTAssertTrue(ShortcutScope.app.windowKinds.isDisjoint(with: ShortcutScope.audioEditor.windowKinds))
         XCTAssertEqual(ShortcutAction.togglePlayback.defaultScope, .app)
         XCTAssertEqual(ShortcutAction.editorPlayPause.defaultScope, .audioEditor)
         XCTAssertEqual(ShortcutAction.editorPlayPause.title, "Play / Pause")

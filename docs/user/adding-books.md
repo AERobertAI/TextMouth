@@ -92,6 +92,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 <!-- id: new-recording; keys: record, microphone, Option-Command-N, audiobook; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/App/MenuCommands.swift -->
 
 - File menu, New Recording… (Option-Command-N), also in the Library menu, records from a microphone into a new audiobook (see [Recording from a microphone](recording.md)).
+  On the iPhone it is a row of the Add to Library sheet (see [On the iPhone](recording.md#on-the-iphone)).
 
 ## Import Folder…
 <!-- id: import-folder; keys: Import DAISY Folder, importDAISYFolder, folder of tracks, symbolic link, ORIGINAL_KEPT, Shift-Command-O; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->

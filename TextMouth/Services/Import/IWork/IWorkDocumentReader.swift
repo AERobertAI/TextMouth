@@ -1,0 +1,274 @@
+import Foundation
+
+// MARK: - From Book Format to App
+
+extension IWorkKind {
+    /// The app whose documents a book of `format` is; nil for every format
+    /// that is not one of Apple's three.
+    init?(_ format: BookFormat) {
+        switch format {
+        case .iworkPages: self = .pages
+        case .iworkKeynote: self = .keynote
+        case .iworkNumbers: self = .numbers
+        default: return nil
+        }
+    }
+}
+
+// MARK: - The Reader of Keynote, Numbers, and Pages Documents
+
+/// TextMouth's own reader of Pages documents, Keynote presentations, and
+/// Numbers spreadsheets, on the Mac and the iPhone alike, with no AppKit
+/// and no app of Apple's (the user's wish: "Why not Pages?").
+///
+/// What a listener hears:
+/// - **Pages:** the body text in order, its headings as headings (Title,
+///   Subtitle, and Heading 1 to 6), each table where it stands, a row to a
+///   paragraph, footnotes after the text, and floating text boxes last.
+/// - **Keynote:** a page and a heading for each slide (its title, or
+///   "Slide N"), then what is on the slide, then its presenter notes led by
+///   "Notes:". A slide skipped in the show is not read and keeps its number.
+/// - **Numbers:** a heading for each sheet, a smaller one for each table
+///   that shows its name, and a paragraph for each row, its cells joined by
+///   ", "; hidden sheets, rows, and columns are left out, and a formula
+///   reads as its last result.
+///
+/// A document of 2013 or later is read from its own objects
+/// (`IWorkPackage`, `IWorkContentReader`). An iWork '09 document is not;
+/// when it carries a PDF of its pages (Pages '09 does), that PDF is read by
+/// the PDF reader instead. A file that gives neither is refused with the
+/// advice its format had before this reader (`RefusedFormatAdvice`).
+///
+/// The format is not published: the reader is written from the notes
+/// research/IWORK-READING-2026-11-28.md names (iWorkFileFormat,
+/// keynote-parser, and numbers-parser, all MIT, none of their code used)
+/// and checked against real files of 2013 to 2025.
+enum IWorkDocumentReader {
+
+    // MARK: What a Reading Gives
+
+    /// What reading a document for the Markdown cache gave.
+    struct Extraction {
+        /// The document's Markdown.
+        var markdown: String
+        /// The report of the PDF's pages when the document was read from
+        /// the PDF it carries; else empty.
+        var report = ExtractionReport()
+    }
+
+    /// The document's own text, or the PDF of its pages.
+    private enum Source {
+        /// The blocks read from the document's objects.
+        case blocks([IWorkBlock])
+        /// The PDF an iWork '09 document carries.
+        case previewPDF(Data)
+    }
+
+    // MARK: Reading
+
+    /// The Markdown of the document at `url`, a book of `format`.
+    /// - Parameter includesPages: whether a presentation's slides, or the
+    ///   pages of a carried PDF, are written as pages.
+    /// - Throws: `IWorkUnreadableError` for a file that cannot be read as a
+    ///   document of its app, `PasswordProtectedDocument`,
+    ///   `DocumentTooLargeError`, `FileImportError.noTextToRead` for a
+    ///   document without a word, `ImportCancelled`, and what the PDF
+    ///   reader throws for a carried PDF.
+    static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
+        switch try source(of: url, format: format) {
+        case .blocks(let blocks):
+            let html = self.html(of: blocks, includesPages: includesPages)
+            return Extraction(markdown: try HTMLToMarkdownConverter.convert(html, includesPages: includesPages))
+        case .previewPDF(let data):
+            return try withPreviewFile(holding: data) { file in
+                let pdf = try PDFTextParser.extract(from: file, includesPages: includesPages)
+                return Extraction(markdown: pdf.markdown, report: pdf.report)
+            }
+        }
+    }
+
+    /// The document at `url`, a book of `format`, for the direct reader:
+    /// titled by its file's name, since the files name no title or author
+    /// of their own.
+    /// - Throws: what `extract(from:format:includesPages:)` throws.
+    static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
+        let title = url.deletingPathExtension().lastPathComponent
+        let markdown = try extract(from: url, format: format).markdown
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
+        return DocumentContent(title: title, author: Book.unknownAuthor, chapters: content.chapters)
+    }
+
+    /// The blocks of the document at `url`, or the PDF it carries.
+    private static func source(of url: URL, format: BookFormat) throws -> Source {
+        guard let expected = IWorkKind(format) else { throw FileImportError.unsupportedFormat(url.pathExtension.lowercased()) }
+        do {
+            // A package kept as a folder is not read: an import copies and
+            // checks one file. It is told as any unreadable document is.
+            guard !FileImportService.isFolder(url) else { throw IWorkDamage.malformed }
+            switch try IWorkPackage.contents(of: url) {
+            case .objects(let store):
+                var reader = IWorkContentReader(store: store, labels: IWorkWording.labels) {
+                    try ImportCancellation.throwIfCancelled()
+                }
+                let blocks = try reader.read(expecting: expected).blocks
+                // Slides without a word are still headings; a document that
+                // gave nothing at all has no text.
+                guard !blocks.isEmpty else { throw FileImportError.noTextToRead }
+                return .blocks(blocks)
+            case .legacy(let previewPDF):
+                guard let previewPDF, !previewPDF.isEmpty else { throw IWorkDamage.malformed }
+                return .previewPDF(previewPDF)
+            }
+        } catch IWorkDamage.malformed {
+            throw IWorkUnreadableError(kind: expected)
+        } catch IWorkDamage.tooLarge {
+            throw DocumentTooLargeError(limit: Int64(IWorkLimits.current.totalBytes))
+        }
+    }
+
+    // MARK: The Carried PDF
+
+    /// Where the carried PDF is written for the PDF reader, which reads a
+    /// file: the system's temporary folder, unless a test binds another.
+    @TaskLocal static var temporaryRoot: URL = FileManager.default.temporaryDirectory
+
+    /// Calls `body` with a file that holds `data`, in a folder of its own
+    /// that is removed afterwards.
+    private static func withPreviewFile<Result>(holding data: Data, _ body: (URL) throws -> Result) throws -> Result {
+        let folder = temporaryRoot.appendingPathComponent("TextMouth-iwork-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Preview.pdf") // l10n: no (a file name in a temporary folder)
+        try data.write(to: file)
+        return try body(file)
+    }
+
+    // MARK: HTML
+
+    /// The HTML document of `blocks`, in the form `OwnDocumentReaders`
+    /// describes: `h1` to `h6` and `p`, every text escaped, a line break as
+    /// `br`, and, when pages are wanted, each page as an empty
+    /// `<span role="doc-pagebreak" aria-label="N"></span>` at the start of
+    /// the block that begins it (a slide's heading).
+    static func html(of blocks: [IWorkBlock], includesPages: Bool) -> String {
+        var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n</head>\n<body>\n" // l10n: no (generated markup, not interface text)
+        // The page a `.page` block began, written into the block after it.
+        var pendingPage: Int?
+        /// The markup of the pending page's span, taken once.
+        func pageSpan() -> String {
+            guard includesPages, let number = pendingPage else { return "" }
+            pendingPage = nil
+            return "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"\(number)\"></span>" // l10n: no (generated markup, not interface text)
+        }
+        for block in blocks {
+            switch block {
+            case .page(let number):
+                pendingPage = number
+            case .heading(let text, let level):
+                let tag = "h\(min(max(level, 1), 6))"
+                output += "<\(tag)>\(pageSpan())\(XMLEscaping.text(text))</\(tag)>\n"
+            case .paragraph(let text):
+                let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { XMLEscaping.text(String($0)) }
+                output += "<p>\(pageSpan())\(lines.joined(separator: "<br>"))</p>\n"
+            }
+        }
+        output += "</body>\n</html>\n"
+        return output
+    }
+}
+
+// MARK: - The Refusal
+
+/// A file named as a Pages, Keynote, or Numbers document that TextMouth
+/// cannot read the text of: it is damaged, it is an iWork '09 document
+/// without a PDF of its pages, or it is a package kept as a folder. The
+/// sentence says so and gives the advice the format had before TextMouth
+/// read it (FMT02), which still gets the book in.
+struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
+    /// The app whose document the file is named as.
+    let kind: IWorkKind
+
+    var errorDescription: String? {
+        SentenceWording.joined([IWorkWording.unreadable, IWorkWording.advice(for: kind)])
+    }
+
+    /// The failure in English for the debug log (FR34).
+    var logDescription: String {
+        "The text of this \(kind) document could not be read (damaged, iWork '09 without a preview PDF, or a package folder)." // l10n: no (debug log)
+    }
+}
+
+// MARK: - The Words
+
+/// The words the reader of Keynote, Numbers, and Pages documents adds to a
+/// document's own, and those of its refusal.
+enum IWorkWording {
+    /// The heading of slide `number` when the slide has no title.
+    static func slide(_ number: Int) -> String {
+        // Translators: The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.
+        InterfaceText.line("iWork.slide", "Slide \(number: number)")
+    }
+
+    /// A slide's presenter notes, led by the word that says what they are.
+    static func notes(_ text: String) -> String {
+        // Translators: The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for "Notes" short.
+        InterfaceText.line("iWork.notes", "Notes: \(text)")
+    }
+
+    /// A picture's description, led by the word that says what it is.
+    static func picture(_ description: String) -> String {
+        // Translators: The description its author gave a picture in a Keynote, Numbers, or Pages document, read aloud in the picture's place. %@ is the description.
+        InterfaceText.line("iWork.picture", "Picture: \(description)")
+    }
+
+    /// The sentence read after the last row read of a Pages or Keynote
+    /// table with more rows. A Numbers table ends with the sheets'
+    /// sentence instead (`SheetBookWording.rowLimitNotice`).
+    static var tableContinues: String {
+        // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
+        InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
+    }
+
+    /// A checkbox cell that is ticked.
+    static var trueValue: String {
+        // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
+        InterfaceText.line("iWork.trueValue", "true")
+    }
+
+    /// A checkbox cell that is not ticked.
+    static var falseValue: String {
+        // Translators: What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.
+        InterfaceText.line("iWork.falseValue", "false")
+    }
+
+    /// The first sentence of the refusal of a document that cannot be read.
+    static var unreadable: String {
+        // Translators: Why a Pages, Keynote, or Numbers file was refused at import: TextMouth could not read its text. Advice on exporting it from its app follows.
+        InterfaceText.line("iWork.unreadable", "TextMouth could not read the text of this document.")
+    }
+
+    /// The advice for a document of `kind` that cannot be read: how to get
+    /// the book out of its app (`RefusedFormatAdvice`).
+    static func advice(for kind: IWorkKind) -> String {
+        switch kind {
+        case .pages: return RefusedFormatAdvice.pages
+        case .keynote: return RefusedFormatAdvice.keynote
+        case .numbers: return RefusedFormatAdvice.numbers
+        }
+    }
+
+    /// The words and the language the reader reads with: the interface's.
+    static var labels: IWorkLabels {
+        IWorkLabels(
+            slide: { IWorkWording.slide($0) },
+            notes: { IWorkWording.notes($0) },
+            picture: { IWorkWording.picture($0) },
+            tableContinues: tableContinues,
+            // The sentence every spreadsheet reader ends a cut sheet with.
+            sheetContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
+            trueValue: trueValue,
+            falseValue: falseValue,
+            locale: InterfaceLanguage.current.locale
+        )
+    }
+}

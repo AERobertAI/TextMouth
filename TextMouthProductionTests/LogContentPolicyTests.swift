@@ -286,6 +286,12 @@ final class LogContentPolicyTests: XCTestCase {
         "RECORDING_CAPTURE_FAILED", "RECORDING_FORMAT_FALLBACK", "RECORDING_INTERRUPTED", "RECORDING_STARTED",
         "RECORDING_START_FAILED", "RECORDING_STOPPED", "RECORDING_STOP_FAILED",
         "RECORDING_SAVED", "RECORDING_WINDOW_REFUSED", "RECORDING_TAKES_RECOVERED",
+        // Recording on the iPhone (FR53): a Resume, or a restart after the audio hardware changed,
+        // whose capture could not start again; a take's markers that could not be kept beside it, or
+        // written into its book as chapters; and what the system did to the audio session while the
+        // Record screen was open, with what the screen did about it.
+        "RECORDING_RESUME_FAILED", "RECORDING_RECOVERY_FAILED", "RECORDING_MARKERS_NOT_KEPT",
+        "RECORDING_CHAPTERS_NOT_WRITTEN", "RECORDING_SESSION",
         // Audio editing (FR04): an edit history that cannot be used, preserved beside itself; edits
         // saved into a book's audio; the originals of recordings and edited audiobooks the policy
         // removed; the filter presets' file, unusable or only in the cloud; the audio editor
@@ -360,6 +366,8 @@ final class LogContentPolicyTests: XCTestCase {
         // A reader's load that could not read its book's files because the library moved them
         // (TODO P10), loading the book again from where it is.
         "READER_LOAD_AFTER_MOVE",
+        // The members a tar archive left out (FMT61): their counts by kind, never their names.
+        "TAR_MEMBERS_SKIPPED",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",
@@ -375,6 +383,9 @@ final class LogContentPolicyTests: XCTestCase {
         // Transcripts of audiobooks (FR05): a transcript.json that cannot be used, preserved beside itself;
         // a transcript whose audio changed since; and a transcript text written again from its transcript.
         "TRANSCRIPT_FILE", "TRANSCRIPT_STALE", "TRANSCRIPT_TEXT_REBUILT",
+        // Picture descriptions: a descriptions.json that cannot be used, preserved beside itself, or an
+        // edited description that could not be saved; and a run of Describe Pictures, by its counts alone.
+        "DESCRIPTIONS_FILE", "PICTURES_DESCRIBED",
         // The experimental transcript cleanup (FR05): the user's copy of its rules, unusable or only in the
         // cloud; a cleanup saved; and a cleanup undone.
         "TRANSCRIPT_CLEANUP_RULES", "TRANSCRIPT_CLEANED_UP", "TRANSCRIPT_CLEANUP_UNDONE",

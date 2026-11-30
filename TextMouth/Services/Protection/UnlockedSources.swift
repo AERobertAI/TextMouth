@@ -18,6 +18,12 @@ enum ProtectionScheme: String, Sendable, Equatable {
     /// A Word document (and its kinds) saved with a password: not a ZIP but
     /// a compound file holding an encrypted package (`OfficeCryptoDecryptor`).
     case officeOpenXML
+    /// A RAR archive whose headers or files are encrypted (FMT58): a comic
+    /// book archive kept as one. A 7z archive's (FMT60) is the same scheme,
+    /// since both are unlocked into the ZIP archive that stands in for them
+    /// (`ArchiveStandIn`). Its raw value stays "rar", the one this Mac's
+    /// caches keep (`ProtectionDetector`'s ProtectionLooks.json).
+    case ownArchive = "rar"
 }
 
 // MARK: - Detection
@@ -112,7 +118,12 @@ enum ProtectionDetector {
     }
 
     /// The formats whose file is a ZIP archive that a password can lock.
-    private static let zipFormats: Set<BookFormat> = [.epub, .daisy, .comic, .kfx, .docx, .odt]
+    private static let zipFormats: Set<BookFormat> = [.epub, .daisy, .comic, .kfx, .docx, .odt, .slides, .spreadsheet]
+
+    /// The formats Office saves with a password as an encrypted package in
+    /// a compound file: a Word document, a PowerPoint presentation, and an
+    /// Excel workbook.
+    private static let officePackageFormats: Set<BookFormat> = [.docx, .slides, .spreadsheet]
 
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
@@ -142,8 +153,11 @@ enum ProtectionDetector {
             return PDFDocument(url: url)?.isLocked == true ? .pdf : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
-        // A password-protected Word document is a compound file, not a ZIP.
-        if format == .docx, let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+        // A comic book archive may be a RAR or 7z archive, whatever it is named.
+        if format == .comic, ArchiveStandIn.isProtected(fileAt: url) { return .ownArchive }
+        // A password-protected Word document, PowerPoint presentation, or
+        // Excel workbook is a compound file, not a ZIP.
+        if officePackageFormats.contains(format), let data = try? Data(contentsOf: url, options: .mappedIfSafe),
            OfficeCryptoDecryptor.isEncryptedPackage(data) {
             return .officeOpenXML
         }
@@ -181,6 +195,9 @@ enum UnlockFailure: Error, Equatable {
     case damaged
     /// The file has no password.
     case notProtected
+    /// The password does not fit, or the file is damaged: a RAR 3 or 4
+    /// archive holds nothing that tells the two apart.
+    case wrongPasswordOrDamaged
 }
 
 /// The books unlocked for now: what a reader window holds while a protected
@@ -248,6 +265,19 @@ enum UnlockedSources {
             } catch {
                 throw UnlockFailure.damaged
             }
+        case .ownArchive:
+            do {
+                held = .archive(try ArchiveStandIn.plainArchive(ofFileAt: url, password: password))
+            } catch let failure as any OwnArchiveError {
+                switch failure.refusal {
+                case .wrongPassword, .passwordRequired: throw UnlockFailure.wrongPassword
+                case .wrongPasswordOrDamaged: throw UnlockFailure.wrongPasswordOrDamaged
+                case .unsupported, .tooLarge, .missingVolume: throw UnlockFailure.unsupported
+                case .damaged: throw UnlockFailure.damaged
+                }
+            } catch {
+                throw UnlockFailure.damaged
+            }
         case .pdf:
             guard let document = PDFDocument(url: url) else { throw UnlockFailure.damaged }
             // As typed, then decomposed: a PDF's password was composed or not by its writer.
@@ -304,11 +334,17 @@ enum UnlockedSources {
     static func plainArchiveData(for url: URL) -> Data? { archiveData(for: url) }
 
     /// The ZIP archive at `url`, opened for reading: from memory when the
-    /// book is unlocked for now, from the file otherwise.
-    /// - Throws: ZIPFoundation's own errors, as `Archive(url:accessMode:)` does.
+    /// book is unlocked for now, from the file otherwise. A RAR archive is
+    /// opened as the ZIP archive that stands in for it (`ArchiveStandIn`,
+    /// FMT58), so every reader of a ZIP reads it.
+    /// - Throws: ZIPFoundation's own errors, as `Archive(url:accessMode:)`
+    ///   does, and `RARError` for a RAR archive that cannot be read.
     static func openArchive(at url: URL) throws -> Archive {
         if let data = archiveData(for: url) {
             return try Archive(data: data, accessMode: .read)
+        }
+        if OwnArchives.kind(ofFileAt: url) != nil {
+            return try ArchiveStandIn.temporaryArchive(ofFileAt: url)
         }
         return try Archive(url: url, accessMode: .read)
     }
@@ -325,6 +361,8 @@ enum UnlockedSources {
     static func refuseIfLocked(at url: URL) throws {
         guard archiveData(for: url) == nil else { return }
         try EncryptedArchiveGuard.refuseEncrypted(at: url)
+        // A protected RAR or 7z archive is refused in its own words (FMT58, FMT60).
+        if ArchiveStandIn.isProtected(fileAt: url) { throw OwnArchives.passwordRequired(forFileAt: url) }
     }
 
     /// The PDF at `url`, opened, and unlocked when the book is unlocked for

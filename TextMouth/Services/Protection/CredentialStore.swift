@@ -32,6 +32,25 @@ protocol CredentialStore: Sendable {
     func forget(forBook key: String)
 }
 
+// MARK: - The Order Passwords Are Tried In
+
+extension CredentialStore {
+    /// The remembered passwords to try before the person is asked, in the
+    /// order every unlock tries them: the one kept for `key` first, then
+    /// every other, newest first, each once (FR41). A book being opened and
+    /// a protected collection being imported (FR65) both use it. `key` is
+    /// asked for only when a password is remembered at all, since a
+    /// collection's key is the checksum of a file that may be gigabytes.
+    func candidates(forBook key: @autoclosure () -> String?) -> [Secret] {
+        let remembered = rememberedPasswords()
+        guard !remembered.isEmpty else { return [] }
+        var candidates: [Secret] = []
+        if let key = key(), let own = password(forBook: key) { candidates.append(own) }
+        for secret in remembered where !candidates.contains(secret) { candidates.append(secret) }
+        return candidates
+    }
+}
+
 // MARK: - Which Store the App Uses
 
 /// The credential store this process uses. The app's is the Keychain; a

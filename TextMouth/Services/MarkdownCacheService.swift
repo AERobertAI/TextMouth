@@ -254,7 +254,8 @@ enum MarkdownCacheService {
                 from: fileURL, format: book.format, brailleTable: book.brailleTable,
                 brailleTableVersion: book.brailleTableVersion,
                 brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
-                encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding), includesPages: true
+                encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding), includesPages: true,
+                pictureDescriptions: try pictureDescriptions(of: book)
             )
         } catch EPUBParserError.noReadableChapters(let report) {
             // Nothing can be cached, but which chapters could not be read is
@@ -375,7 +376,8 @@ enum MarkdownCacheService {
                 from: URL(fileURLWithPath: current.filePath), format: current.format,
                 brailleTable: current.brailleTable, brailleTableVersion: current.brailleTableVersion,
                 brailleFileCode: current.brailleFileCodeForReading(),
-                encodingPolicy: encodingPolicy(of: current), includesPages: includesPages, kindleHalf: kindleHalf
+                encodingPolicy: encodingPolicy(of: current), includesPages: includesPages, kindleHalf: kindleHalf,
+                pictureDescriptions: try pictureDescriptions(of: current)
             )
             return ExtractedText(markdown: extracted.markdown, pageRunFailed: extracted.pageRunFailed)
         }
@@ -670,13 +672,13 @@ enum MarkdownCacheService {
     private static func extractCache(
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
-        kindleHalf: MOBIBook.HybridChoice? = nil
+        kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil
     ) throws -> ExtractedCache {
         let markdown: String
         var guessedEncoding: String?
         switch format {
         case .epub:
-            return try extractFromEPUB(url: url, includesPages: includesPages)
+            return try extractFromEPUB(url: url, includesPages: includesPages, pictureDescriptions: pictureDescriptions)
         case .html:
             let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
             guessedEncoding = decoded.guessedEncodingIdentifier
@@ -727,12 +729,31 @@ enum MarkdownCacheService {
             // keeps the original, and every generation logs those pages.
             let pdf = try PDFTextParser.extract(from: url, includesPages: includesPages)
             return ExtractedCache(markdown: pdf.markdown, report: pdf.report)
+        case .spreadsheet:
+            // A heading for each sheet and a paragraph for each row (FMT35,
+            // FMT36); a spreadsheet has no pages.
+            markdown = try SpreadsheetReader.extractMarkdown(from: url)
+        case .csv:
+            // The same for the one table of a delimited text file (FMT15),
+            // decoded as plain text is.
+            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            guessedEncoding = decoded.guessedEncodingIdentifier
+            markdown = try DelimitedTextReader.markdown(text: decoded.text, fileExtension: url.pathExtension)
         case .picture, .comic:
             // Pictures of pages, read by text recognition as a scanned PDF's
             // pages are (FMT34); the report names any page that could not be
             // read, so an import warns and keeps the original.
             let pictures = try PageImageReader.extract(from: url, format: format, includesPages: includesPages)
             return ExtractedCache(markdown: pictures.markdown, report: pictures.report)
+        case .slides:
+            // A slide deck as a book of its slides (FMT33, FMT36).
+            markdown = try SlideBookReader.extractMarkdown(from: url, includesPages: includesPages)
+        case .iworkPages, .iworkKeynote, .iworkNumbers:
+            // Apple's three apps' documents, read from their own objects, or
+            // from the PDF an old one carries, whose report names any page
+            // that could not be read.
+            let document = try IWorkDocumentReader.extract(from: url, format: format, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .audio:
             // Audio books don't get text caching
             markdown = ""
@@ -743,12 +764,50 @@ enum MarkdownCacheService {
     /// Use the direct EPUB parser's navigation recovery as the cache source.
     /// Chapter markers preserve boundaries; heading annotations preserve TOC
     /// labels and offsets without inserting any extra text into the book.
-    private static func extractFromEPUB(url: URL, includesPages: Bool) throws -> ExtractedCache {
+    ///
+    /// A book whose pictures were described (`pictureDescriptions`) has each
+    /// description written at its picture's place, as the alternative text
+    /// the author left out (`EPUBPictures.markdown(of:describedBy:)`). Its
+    /// chapters are then read from that Markdown, as a later load reads
+    /// them, since the prepared chapters hold the text without it. A book
+    /// with no description to write is read exactly as before, byte for byte.
+    private static func extractFromEPUB(
+        url: URL, includesPages: Bool, pictureDescriptions: PictureDescriptionRecord? = nil
+    ) throws -> ExtractedCache {
         let book = try EPUBParser.prepareBook(url: url, includesPages: includesPages)
-        let markdown = book.chapters.map { prepared in
-            "\(chapterMarker(title: prepared.chapter.title))\n\(prepared.markdown)"
+        var chapterMarkdown = book.chapters.map(\.markdown)
+        var chapters: [Chapter]? = book.chapters.map(\.chapter)
+        if let pictureDescriptions, !pictureDescriptions.pictures.isEmpty {
+            let described = try EPUBPictures(url: url).markdown(of: book.chapters, describedBy: pictureDescriptions)
+            if described.wroteAny {
+                chapterMarkdown = described.markdown
+                chapters = nil
+            }
+        }
+        let markdown = zip(book.chapters, chapterMarkdown).map { prepared, markdown in
+            "\(chapterMarker(title: prepared.chapter.title))\n\(markdown)"
         }.joined(separator: "\n\n")
-        return ExtractedCache(markdown: markdown, chapters: book.chapters.map(\.chapter), report: book.report)
+        return ExtractedCache(markdown: markdown, chapters: chapters, report: book.report)
+    }
+
+    /// The picture descriptions `book`'s package holds, which its text is
+    /// written with; nil for a book with none, for a format whose pictures
+    /// TextMouth does not describe yet, and for descriptions that cannot be
+    /// used (`PictureDescriptionStore` preserves and logs those).
+    /// - Throws: the refusal of a read that would download a file
+    ///   (`DatalessFiles.isDownloadRefusal`) when the descriptions are only
+    ///   in the cloud: the text is not written without them, and the book
+    ///   is left for the next pass, as any book in the cloud is.
+    private static func pictureDescriptions(of book: Book) throws -> PictureDescriptionRecord? {
+        guard book.format == .epub, !book.tmbDirectoryName.isEmpty else { return nil }
+        switch PictureDescriptionStore.read(from: book.tmbDirectory) {
+        case .found(let record):
+            return record
+        case .inCloud:
+            throw POSIXError(.EDEADLK)
+        case .missing, .unsupportedVersion, .unusable:
+            return nil
+        }
     }
 
     /// A Kindle book (FMT42, FMT52) read by `MOBIParser` or `KFXParser`:

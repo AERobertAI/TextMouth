@@ -39,7 +39,7 @@ extension LibraryViewModel {
         urls.compactMap { url in
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
-                  url.pathExtension.lowercased() != "zip",
+                  !ArchiveInspection.isArchive(named: url.lastPathComponent),
                   let format = BookFormat.detect(from: url),
                   ProtectionDetector.scheme(ofFileAt: url, format: format) != nil,
                   let key = try? FileImportService.importHash(of: url) else { return nil }
@@ -126,6 +126,17 @@ extension LibraryViewModel {
     func cancelProtectedImport() {
         importPasswordRequest = nil
     }
+
+    /// Cancel for whichever question the import password sheet shows: what
+    /// VoiceOver's escape does there (a two-finger scrub on the iPhone).
+    @MainActor
+    func cancelImportSheet() {
+        if importPasswordRequest != nil {
+            cancelProtectedImport()
+        } else {
+            cancelCollectionQuestion()
+        }
+    }
 }
 
 // MARK: - After a Password Is Taken Off
@@ -181,35 +192,48 @@ extension LibraryViewModel {
 // MARK: - The Panel in the Library Window
 
 extension View {
-    /// Shows the question about protected books being added, as a sheet.
+    /// Shows the question about protected books being added, and the
+    /// questions of an archive being imported, as a sheet.
     func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
         modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
     }
 }
 
 /// Presents `LibraryViewModel.importPasswordRequest` as a sheet over the
-/// Library window, with Import Locked beside Unlock.
+/// Library window, with Import Locked beside Unlock, and, in the same sheet
+/// on the Mac and the iPhone, the question an archive being imported asks
+/// (`collectionQuestion`, FR65, FR66) once no such request is waiting.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
-            get: { libraryViewModel.importPasswordRequest != nil },
+            get: { libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
         )) {
-            if let request = libraryViewModel.importPasswordRequest {
-                UnlockBookPanel(
-                    heading: ProtectionWording.importHeading,
-                    explanation: ProtectionWording.importExplanation,
-                    offersRemoval: false,
-                    importLocked: { libraryViewModel.importProtectedBooksLocked() },
-                    state: request.state,
-                    onUnlock: { libraryViewModel.submitImportPassword($0) },
-                    onCancel: { libraryViewModel.cancelProtectedImport() }
-                )
-                .id(request.id)
+            Group {
+                if let request = libraryViewModel.importPasswordRequest {
+                    UnlockBookPanel(
+                        heading: ProtectionWording.importHeading,
+                        explanation: ProtectionWording.importExplanation,
+                        offersRemoval: false,
+                        importLocked: { libraryViewModel.importProtectedBooksLocked() },
+                        state: request.state,
+                        onUnlock: { libraryViewModel.submitImportPassword($0) },
+                        onCancel: { libraryViewModel.cancelProtectedImport() }
+                    )
+                    .id(request.id)
+                } else if let question = libraryViewModel.collectionQuestion {
+                    CollectionQuestionPanel(question: question, libraryViewModel: libraryViewModel)
+                        .id(question.id)
+                }
             }
+            // Only an answer or Cancel settles it: on the iPhone a swipe down
+            // would take the panel away while its import still waits on it.
+            .interactiveDismissDisabled()
+            // VoiceOver's escape is Cancel, as Escape is on the Mac's keyboard.
+            .accessibilityAction(.escape) { libraryViewModel.cancelImportSheet() }
         }
     }
 }

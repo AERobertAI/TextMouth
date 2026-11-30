@@ -68,6 +68,12 @@ FOLLOWED_CODE = {
         "Vendor/package-licenses/TrueAudio/README", "Vendor/package-licenses/TrueAudio/COPYRIGHT"]),
     "WavPack": ("WavPack", ["Vendor/package-licenses/WavPack/COPYING"]),
     "MonkeysAudio": ("MonkeysAudio", ["Vendor/package-licenses/MonkeysAudio/License.txt"]),
+    # rardecode, which the RAR reader follows (FMT58), under the BSD 2-Clause License.
+    "rardecode": ("rardecode", ["Vendor/package-licenses/rardecode/LICENSE"]),
+    # rars, which the reader of RAR 1.5 members follows, under the Apache License 2.0.
+    "rars": ("rars", ["Vendor/package-licenses/rars/COPYING"]),
+    # zstd, whose educational decoder the Zstandard decoder follows (FMT62), under the BSD License.
+    "zstd": ("zstd", ["Vendor/package-licenses/zstd/LICENSE"]),
 }
 
 

@@ -132,7 +132,7 @@ struct TranscriptCleanup: Sendable {
 
         /// What the core is matched by: lower case, every apostrophe straight.
         var key: String {
-            TranscriptAccuracy.foldingApostrophes(core).lowercased()
+            core.foldingApostrophes().lowercased()
         }
 
         /// The core's possessive ending, "'s" as written, when the core is a
@@ -149,11 +149,27 @@ struct TranscriptCleanup: Sendable {
         /// not match. ("it's" is "it is", never the possessive of "it".)
         func ending(matching key: String) -> String? {
             if self.key == key { return "" }
-            guard !possessive.isEmpty, !key.contains("'"), !TranscriptAccuracy.smallWords.contains(key),
+            guard !possessive.isEmpty, !key.contains("'"), !TranscriptCleanup.smallWords.contains(key),
                   self.key.dropLast(2) == key[...] else { return nil }
             return possessive
         }
     }
+
+    /// Short, common words: the articles, pronouns, prepositions,
+    /// conjunctions, and auxiliary verbs a recognizer drops, adds, or swaps
+    /// most. A pattern word among them never takes a possessive ending
+    /// (`Token.ending(matching:)`); the tests' accuracy measurement
+    /// (`TranscriptAccuracy`) counts their swaps apart.
+    static let smallWords: Set<String> = [
+        "a", "an", "the", "and", "or", "but", "nor", "of", "to", "in", "on", "at", "by", "for", "with", "from",
+        "as", "into", "upon", "up", "out", "off", "over", "is", "are", "was", "were", "be", "been", "being",
+        "am", "it", "its", "it's", "he", "she", "they", "we", "you", "i", "me", "him", "her", "them", "us", "my",
+        "his", "their", "our", "your", "this", "that", "these", "those", "there", "here", "so", "not", "no",
+        "do", "did", "does", "had", "has", "have", "will", "would", "shall", "should", "can", "could", "may",
+        "might", "must", "if", "then", "than", "when", "what", "who", "whom", "which", "all", "any", "some",
+        "oh", "o", "ah", "well", "now", "just", "very", "too", "i'm", "i've", "i'll", "i'd", "don't", "didn't",
+        "can't", "won't", "isn't", "wasn't", "that's", "there's", "he's", "she's", "you're", "we're", "they're",
+    ]
 
     /// The punctuation and symbols a word is matched without at its ends,
     /// as the transcript's words are compared (`TranscriptEditAlignment`).

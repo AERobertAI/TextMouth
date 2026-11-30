@@ -32,7 +32,10 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
 - SSML (.ssml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.
-- Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; .cbr is not read; iPhone: yes; Tested with made samples.
+- Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; iPhone: yes; Tested with made samples.
+- Comic book archive (.cbr, a RAR archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
+- Comic book archive (.cb7, a 7z archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
+- Comic book archive (.cbt, a tar archive of pictures): the same; iPhone: yes; Tested with made samples.
 
 ## Web pages
 <!-- id: formats-list-web-pages; keys: HTML, XHTML, Safari web archive, webarchive; src: TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift -->
@@ -70,6 +73,23 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - OpenDocument text template (.ott): read as an .odt is; iPhone: yes; Tested with made samples.
 - Word 2003 XML (.xml, known by its root element): text, headings, tables, and pages; iPhone: yes; Tested with made samples.
 - Flat OpenDocument (.fodt) and OpenOffice 1.x (.sxw) files are not read.
+
+## Presentations, spreadsheets, and iWork
+<!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
+
+Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
+
+- PowerPoint presentation, show, and template (.pptx, .ppsx, .potx, and the macro-enabled .pptm, .ppsm, .potm): a heading and a page for each slide, its text, tables, picture descriptions, and speaker notes; no macro runs; iPhone: yes; Tested with made samples.
+- OpenDocument presentation (.odp, .otp, .fodp): the same; iPhone: yes; Tested with made samples.
+- PowerPoint 97-2003 presentation, show, and template (.ppt, .pps, .pot): the same; iPhone: yes; Tested with made samples.
+- Excel workbook and template (.xlsx, .xltx, .xlsm, .xltm): a heading for each sheet and a paragraph for each row, with numbers and dates as the sheet shows them; no macro runs; iPhone: yes; Tested with made samples.
+- OpenDocument spreadsheet (.ods, .ots, .fods): the same; iPhone: yes; Tested with made samples.
+- Excel 97-2003 workbook and template (.xls, .xlt): the same; iPhone: yes; Tested with made samples.
+- Comma-separated and tab-separated values (.csv, .tsv): one table, a paragraph for each row, with the delimiter found in the file; iPhone: yes; Tested with made samples.
+- Pages document (.pages): the body with its headings, tables, and footnotes, and no pages; iPhone: yes; Tested with made samples; iWork '09 files are read only from the PDF they carry.
+- Keynote presentation (.key): a heading and a page for each slide, its text, and its presenter notes; iPhone: yes; Tested with made samples.
+- Numbers spreadsheet (.numbers): a heading for each sheet, its tables, and a paragraph for each row; iPhone: yes; Tested with made samples.
+- A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books
 <!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift; status: incomplete; issues: FR33 -->
@@ -116,6 +136,9 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
 - A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… on the Text tab in Settings reads it (see [Settings](settings.md)).
 - CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
+- 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.
+- Tar archive (.tar) of books or audio tracks, plain or compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst): each book added, or the tracks as one audiobook, as a ZIP archive is; no password; iPhone: yes; Tested with real files.
+- File compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz): the book inside it; iPhone: yes; Tested with made samples.
 - ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes, except for tracks that need converting; Tested with made samples.
 - manifest.json in such a ZIP: the book's name and author, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.
@@ -167,7 +190,8 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 
 - A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
-- For Pages, Keynote, Numbers, WordPerfect, Compiled HTML Help, DjVu, XPS, and RAR comic and archive files, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
+- For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
+  So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml file that is not a DTBook, Word 2003 XML, or a PEF file; and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
