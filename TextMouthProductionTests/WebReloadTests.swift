@@ -62,7 +62,9 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         return try XCTUnwrap(model.library.books.last)
     }
 
-    /// The text cached for `book`.
+    /// The text cached for `book`: its content.md, Markdown in which every
+    /// ASCII punctuation mark is escaped (`MarkdownLiteral`), so a test
+    /// looks for words with punctuation in their escaped form.
     private func cachedText(of book: Book) throws -> String {
         try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
     }
@@ -95,8 +97,8 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertNotNil(source.lastChecked)
         XCTAssertNil(source.lastProblem)
         let text = try cachedText(of: book)
-        XCTAssertTrue(text.contains("Paragraph 6: the harbour ferry"))
-        XCTAssertTrue(text.contains("From \(server.host)"))
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("From \(server.host)")))
         XCTAssertFalse(text.contains("Most read"), "the sidebar was read")
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.webSource?.address, server.url("/harbour/ferry"))
         // The page as fetched is the book's file, so Whole page needs no network.
@@ -274,7 +276,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(after.webSource?.lastChanged, now)
         XCTAssertNotEqual(after.webSource?.digest, book.webSource?.digest)
         let text = try cachedText(of: after)
-        XCTAssertTrue(text.contains("Paragraph 7: the night mail boat"))
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("Paragraph 7: the night mail boat")))
         XCTAssertFalse(text.contains("the harbour ferry"))
         XCTAssertFalse(text.contains("Most read"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "the old copy was kept as an earlier version")

@@ -60,7 +60,9 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         return try commitCache(of: book)
     }
 
-    /// The text cached for `book`.
+    /// The text cached for `book`: its content.md, Markdown in which every
+    /// ASCII punctuation mark is escaped (`MarkdownLiteral`), so a test
+    /// looks for words with punctuation in their escaped form.
     private func cachedText(of book: Book) throws -> String {
         try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
     }
@@ -219,7 +221,7 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertTrue(book.offersHTMLReadingChoice)
         let cached = try cachedText(of: book)
         XCTAssertTrue(cached.contains("Most read"))
-        XCTAssertTrue(cached.contains("First! Great piece."))
+        XCTAssertTrue(cached.contains(MarkdownLiteral.escaped("First! Great piece.")))
         let parsed = try BookParser.parse(url: book.bookFileURL, format: .html)
         XCTAssertTrue(parsed.chapters.map(\.text).joined().contains("Most read"))
     }
@@ -231,9 +233,9 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
 
         XCTAssertEqual(book.htmlArticleRequest, HTMLArticleRequest(sourceURL: WebTestPages.address))
         let cached = try cachedText(of: book)
-        XCTAssertTrue(cached.contains("# The Morning Ferry - Harbour Gazette"), String(cached.prefix(200)))
-        XCTAssertTrue(cached.contains("From news.example"))
-        XCTAssertTrue(cached.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertTrue(cached.contains("# " + MarkdownLiteral.escaped("The Morning Ferry - Harbour Gazette")), String(cached.prefix(200)))
+        XCTAssertTrue(cached.contains(MarkdownLiteral.escaped("From news.example")))
+        XCTAssertTrue(cached.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
         XCTAssertFalse(cached.contains("Most read"))
         XCTAssertFalse(cached.contains("Cookie settings"))
         let parsed = try BookParser.parse(url: book.bookFileURL, format: .html, htmlArticle: book.htmlArticleRequest)
@@ -275,7 +277,7 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
 
         XCTAssertTrue(toArticle.succeeded, String(describing: toArticle))
         let article = try cachedText(of: book)
-        XCTAssertTrue(article.contains("Paragraph 6: the harbour ferry"))
+        XCTAssertTrue(article.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
         XCTAssertFalse(article.contains("Most read"))
         XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .article)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
@@ -297,7 +299,7 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         let gazette = try makeHTMLBook("Gazette", html: WebTestPages.article(), reading: .article)
         let model = makeModel(with: [links, gazette])
 
-        XCTAssertTrue(try cachedText(of: links).contains("Short."))
+        XCTAssertTrue(try cachedText(of: links).contains(MarkdownLiteral.escaped("Short.")))
         let withoutArticle = HTMLReadingChoiceModel(book: links, library: model)
         await withoutArticle.load()
         XCTAssertEqual(withoutArticle.selection, .article)
