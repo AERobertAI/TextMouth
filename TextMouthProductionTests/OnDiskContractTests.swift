@@ -152,6 +152,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Move to Folder",
                 "Move to Library…",
                 "Add from URL…",
+                // FR69, November 30, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Reload from Web",
                 "Select All",
                 "Edit Mode",
                 "Move Book Up",
