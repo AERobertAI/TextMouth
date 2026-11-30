@@ -22,7 +22,13 @@ struct SevenZipX86Filter: SevenZipFilter {
     /// (`prevMask`).
     private var mask = 0
     /// The position in the stream of the buffer's first byte.
-    private var position: UInt32 = 0
+    private var position: UInt32
+
+    /// A filter for a stream whose first byte stands at `start`, which an
+    /// xz block's filter properties may give (FMT61).
+    init(start: UInt32 = 0) {
+        position = start
+    }
 
     private static let maskIsAllowed: [Bool] = [true, true, true, false, true, false, false, false]
     private static let maskToBitNumber = [0, 1, 2, 2, 3, 3, 3, 3]
@@ -89,7 +95,13 @@ struct SevenZipX86Filter: SevenZipFilter {
 /// Undoes the ARM filter: the target of each BL (top byte EB) was made
 /// absolute (C/Bra.c's `ARM`, decoding).
 struct SevenZipARMFilter: SevenZipFilter {
-    private var position: UInt32 = 0
+    private var position: UInt32
+
+    /// A filter for a stream whose first byte stands at `start`, as the
+    /// ARM64 filter's (FMT61).
+    init(start: UInt32 = 0) {
+        position = start
+    }
 
     mutating func convert(_ bytes: inout [UInt8]) -> Int {
         let done = bytes.count & ~3

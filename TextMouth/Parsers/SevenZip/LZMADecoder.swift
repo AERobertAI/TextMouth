@@ -478,6 +478,10 @@ final class LZMA2Stream: SevenZipMemoryHolder {
     private var needsProperties = true
     private var ended = false
 
+    /// How many packed bytes the stage has taken from its source: where an
+    /// xz block's LZMA2 data ends, which its header need not say (FMT61).
+    var consumed: Int64 { input.consumed }
+
     /// `source` decoded, for a stream of `unpackedSize` bytes.
     /// - Parameter properties: the coder's one byte, the dictionary size.
     init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
