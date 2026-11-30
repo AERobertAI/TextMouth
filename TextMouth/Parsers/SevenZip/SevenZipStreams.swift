@@ -301,3 +301,55 @@ final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStre
         }
     }
 }
+
+// MARK: - Zstandard
+
+/// A Zstandard coder's output (FMT62): method 04 F7 11 01, which the
+/// 7-Zip-zstd fork writes (DOC/Methods.txt lists it among the external
+/// codecs, as libarchive's 7-Zip reader names it), decoded by TextMouth's own
+/// decoder. The coder's properties, the zstd version and level that packed
+/// it, are not needed to decode it and are not read, as libarchive's reader
+/// leaves them.
+///
+/// The stream is held to the coder's declared size: no frame's window is
+/// larger than that size needs (`ZstdDecoder.decodedSize`), and a byte past
+/// it is damage. Once the last byte is decoded, the stream's end is read,
+/// and the last frame's checksum with it, before that byte is given, so the
+/// folder's last file is never given whole when its frame fails its check.
+final class SevenZipZstdStream: SevenZipMemoryHolder {
+    /// The most memory it may hold: its window and one block, never more
+    /// than the size the coder declares needs, nor than the folder's cap.
+    let reservedMemory: Int64
+    private let source: any SevenZipStream
+    private var decoder: ZstdDecoder
+    /// The bytes still to decode.
+    private var left: Int64
+
+    /// `source` decoded to `unpackedSize` bytes, with windows of
+    /// `memoryLimit` at most.
+    init(source: any SevenZipStream, unpackedSize: Int64, memoryLimit: Int64) {
+        let size = max(unpackedSize, 0)
+        self.source = source
+        decoder = ZstdDecoder(windowLimit: Int(clamping: max(memoryLimit, 0)), decodedSize: Int(clamping: size))
+        // A header may declare any size: the sum saturates.
+        let needed = ArchiveInspection.saturatingSum(size, Int64(ZstdDecoder.maxBlockSize))
+        reservedMemory = max(min(memoryLimit, needed), 0)
+        left = size
+    }
+
+    func read() throws -> [UInt8] {
+        guard left > 0 else { return [] }
+        do {
+            let piece = try decoder.read(from: source.read)
+            left -= Int64(piece.count)
+            if left == 0 {
+                // The decoder refuses a byte past the declared size itself,
+                // so the stream must end here, its checks passed.
+                guard try decoder.read(from: source.read).isEmpty else { throw SevenZipError.damaged(.zstandard) }
+            }
+            return piece
+        } catch let refusal as ZstdError {
+            throw SevenZipError(zstandard: refusal)
+        }
+    }
+}

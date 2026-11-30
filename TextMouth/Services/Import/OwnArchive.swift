@@ -270,6 +270,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
             return RARWording.wrongPasswordOrDamaged
         case .unsupported(.method(let name)):
             return SevenZipWording.unsupportedMethod(name)
+        case .unsupported(.zstandard(let refusal)):
+            return refusal.errorDescription
         case .unsupported:
             return SevenZipWording.unsupported
         case .tooLarge:

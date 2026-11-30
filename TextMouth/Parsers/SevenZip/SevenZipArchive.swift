@@ -262,6 +262,8 @@ final class SevenZipFolderReader {
         static let ppmd: UInt64 = 0x03_0401
         static let deflate: UInt64 = 0x04_0108
         static let bzip2: UInt64 = 0x04_0202
+        /// Zstandard, among the external codecs (FMT62).
+        static let zstandard: UInt64 = 0x04F7_1101
         static let bcj2: UInt64 = 0x0303_011B
         /// BCJ, ARM, and ARM64, each under its old ID and its new one.
         static let x86: Set<UInt64> = [0x0303_0103, 0x04]
@@ -273,7 +275,7 @@ final class SevenZipFolderReader {
     /// Each is the method's own name, the same in every language.
     private static let unreadMethods: [UInt64: String] = [
         0x04_0109: "Deflate64", 0x04_0101: "Shrink", 0x04_0106: "Implode", // l10n: no
-        0x04F7_1101: "Zstandard", 0x04F7_1102: "Brotli", 0x04F7_1104: "LZ4", 0x04F7_1105: "LZ5", 0x04F7_1106: "Lizard", // l10n: no
+        0x04F7_1102: "Brotli", 0x04F7_1104: "LZ4", 0x04F7_1105: "LZ5", 0x04F7_1106: "Lizard", // l10n: no
         0x05: "PowerPC BCJ", 0x0303_0205: "PowerPC BCJ", 0x06: "IA-64 BCJ", 0x0303_0401: "IA-64 BCJ", // l10n: no
         0x08: "ARM Thumb BCJ", 0x0303_0701: "ARM Thumb BCJ", 0x09: "SPARC BCJ", 0x0303_0805: "SPARC BCJ", // l10n: no
         0x0B: "RISC-V BCJ", 0x02_0302: "Swap2", 0x02_0304: "Swap4", // l10n: no
@@ -350,6 +352,8 @@ final class SevenZipFolderReader {
                 return try SevenZipLibraryStream<SevenZipInflater>(source: input)
             case Method.bzip2:
                 return try SevenZipLibraryStream<SevenZipBZip2Decoder>(source: input)
+            case Method.zstandard:
+                return reserving(SevenZipZstdStream(source: input, unpackedSize: size, memoryLimit: memoryLeft))
             case Method.delta:
                 return SevenZipFilterStream(source: input, filter: SevenZipDeltaFilter(property: properties.first ?? 0))
             case SevenZipFolder.aesMethod:

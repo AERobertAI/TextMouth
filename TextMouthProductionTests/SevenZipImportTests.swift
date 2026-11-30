@@ -129,10 +129,17 @@ final class SevenZipImportTests: XCTestCase {
         XCTAssertEqual(try contents(of: "sound.txt", in: archive), Array("these will".utf8))
     }
 
-    func testWhatNoDecoderReadsRefusesTheWholeArchiveByName() throws {
-        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-zstd.7z"))) {
-            XCTAssertEqual($0 as? SevenZipError, .unsupported(.method("Zstandard")))
-            XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The 7z archive is packed with Zstandard, which TextMouth can't read.")
+    func testZstandardMembersStandInAndWhatNoDecoderReadsRefusesTheWholeArchiveByName() throws {
+        // Zstandard is read (FMT62): the stand-in holds every file of 7-Zip-zstd's archive, checked.
+        let zstandard = try ArchiveStandIn.temporaryArchive(ofFileAt: SevenZipSamples.url("libarchive-zstd.7z"))
+        XCTAssertEqual(zstandard.filter { $0.type == .file }.map(\.path).sorted(), ["dir1/file1", "file2", "file3", "file4"])
+        XCTAssertEqual(try contents(of: "file4", in: zstandard), Array("aaaaaaaaaaaa\nbbbbbbbbbbbb\ncccccccccccc\ndddddddddddd\n".utf8))
+        // LZ4, which no decoder here reads, refuses the whole archive by name.
+        var lz4 = SevenZipBuilder.Folder.stored([("lz4.txt", Array("Packed with LZ4.".utf8))])
+        lz4.coders = [SevenZipBuilder.Coder(method: [0x04, 0xF7, 0x11, 0x04])]
+        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: write(SevenZipBuilder.archive([lz4]), named: "lz4.7z"))) {
+            XCTAssertEqual($0 as? SevenZipError, .unsupported(.method("LZ4")))
+            XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The 7z archive is packed with LZ4, which TextMouth can't read.")
         }
         // A file that only starts as a 7z archive is refused as damaged, in a ZIP reader's hands too.
         var cut = SevenZipArchive.signature
