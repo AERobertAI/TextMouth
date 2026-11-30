@@ -3,7 +3,7 @@ import ZIPFoundation
 @testable import TextMouth
 
 /// RAR archives in the app (FMT58): the ZIP archive that stands in for one
-/// (`RARStandIn`), a comic kept in one (.cbr), a protected one through the
+/// (`ArchiveStandIn`), a comic kept in one (.cbr), a protected one through the
 /// unlock flow, and a RAR archive of books imported as a ZIP of them is.
 ///
 /// The comics here are made by hand from the pages of the .cbz sample
@@ -63,27 +63,27 @@ final class RARImportTests: XCTestCase {
     // MARK: - The Stand-In
 
     func testAStandInHoldsTheArchivesFilesStoredAndChecked() throws {
-        let archive = try RARStandIn.temporaryArchive(ofFileAt: RARSamples.url("solid_multivol.part01.rar"))
+        let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("solid_multivol.part01.rar"))
         XCTAssertEqual(names(in: archive), ["tiny.txt", "bigtext_64k.bin"])
         XCTAssertEqual(try contents(of: "tiny.txt", in: archive).count, 9)
         XCTAssertEqual(try contents(of: "bigtext_64k.bin", in: archive).count, 65_536)
         XCTAssertTrue(archive.allSatisfy { $0.compressedSize == $0.uncompressedSize })
-        let stored = try RARStandIn.temporaryArchive(ofFileAt: RARSamples.url("stored.rar"))
+        let stored = try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("stored.rar"))
         XCTAssertEqual(try contents(of: "hello.txt", in: stored), Array("Hello, RAR 5.0 fixture world.\n".utf8))
     }
 
     func testTheSameArchiveGivesTheSameStandInEveryTime() throws {
-        let folder = try makeSandboxDirectory("RARStandIn")
+        let folder = try makeSandboxDirectory("ArchiveStandIn")
         let first = folder.appendingPathComponent("first.zip")
         let second = folder.appendingPathComponent("second.zip")
-        try RARStandIn.writeStandIn(ofFileAt: RARSamples.url("libarchive_solid.rar"), to: first)
-        try RARStandIn.writeStandIn(ofFileAt: RARSamples.url("libarchive_solid.rar"), to: second)
+        try ArchiveStandIn.writeStandIn(ofFileAt: RARSamples.url("libarchive_solid.rar"), to: first)
+        try ArchiveStandIn.writeStandIn(ofFileAt: RARSamples.url("libarchive_solid.rar"), to: second)
         XCTAssertEqual(try Data(contentsOf: first), try Data(contentsOf: second))
         XCTAssertEqual(try XCTUnwrap(Archive.openedForReading(at: first)).map(\.path).count, 7)
     }
 
     func testFoldersAreKeptAndLinksLeftOut() throws {
-        let archive = try RARStandIn.temporaryArchive(ofFileAt: RARSamples.url("flat_links.rar"))
+        let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("flat_links.rar"))
         let all = names(in: archive)
         XCTAssertEqual(all.filter { !$0.hasSuffix("/") }.sorted(), ["c/target.txt", "local.txt"])
         XCTAssertEqual(all.filter { $0.hasSuffix("/") }.sorted(), ["a/", "b/", "c/"])
@@ -99,30 +99,30 @@ final class RARImportTests: XCTestCase {
         ])
         let index = try XCTUnwrap(bytes.firstIndex(of: UInt8(ascii: "w")))
         bytes[index] = UInt8(ascii: "W")
-        let archive = try RARStandIn.temporaryArchive(ofFileAt: write(bytes, named: "spoiled.rar"))
+        let archive = try ArchiveStandIn.temporaryArchive(ofFileAt: write(bytes, named: "spoiled.rar"))
 
         let spoiled = try XCTUnwrap(archive["spoiled.txt"])
         XCTAssertEqual(spoiled.uncompressedSize, 0, "nothing of a member that failed its check is kept")
-        XCTAssertEqual(spoiled.checksum, RARStandIn.failedEntryChecksum)
+        XCTAssertEqual(spoiled.checksum, ArchiveStandIn.failedEntryChecksum)
         XCTAssertNotEqual(try ArchiveEntryReader.read(spoiled, in: archive).checksum, spoiled.checksum)
         XCTAssertEqual(try contents(of: "sound.txt", in: archive), Array("these will".utf8))
     }
 
     func testWhatNoDecoderReadsRefusesTheWholeArchive() throws {
-        XCTAssertThrowsError(try RARStandIn.temporaryArchive(ofFileAt: RARSamples.url("algorithm_version_2.rar"))) {
+        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("algorithm_version_2.rar"))) {
             XCTAssertEqual($0 as? RARError, .unsupported(.compression(version: 2)))
         }
-        XCTAssertThrowsError(try RARStandIn.temporaryArchive(ofFileAt: RARSamples.url("multivol.part2.rar"))) {
+        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: RARSamples.url("multivol.part2.rar"))) {
             XCTAssertEqual($0 as? RARError, .missingVolume)
         }
     }
 
     func testOnlyAFilesFirstBytesSayWhetherItIsARARArchive() throws {
-        XCTAssertTrue(RARStandIn.isRAR(fileAt: try RARSamples.url("stored.rar")))
-        XCTAssertTrue(RARStandIn.isRAR(fileAt: try RARSamples.url("ext_time_rar420.rar")))
-        XCTAssertFalse(RARStandIn.isRAR(fileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
-        XCTAssertFalse(RARStandIn.isRAR(fileAt: URL(fileURLWithPath: "/Users/reader/no-such-file.rar")))
-        XCTAssertFalse(RARStandIn.isRAR(fileAt: try write([], named: "empty.rar")))
+        XCTAssertTrue(ArchiveStandIn.isRAR(fileAt: try RARSamples.url("stored.rar")))
+        XCTAssertTrue(ArchiveStandIn.isRAR(fileAt: try RARSamples.url("ext_time_rar420.rar")))
+        XCTAssertFalse(ArchiveStandIn.isRAR(fileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
+        XCTAssertFalse(ArchiveStandIn.isRAR(fileAt: URL(fileURLWithPath: "/Users/reader/no-such-file.rar")))
+        XCTAssertFalse(ArchiveStandIn.isRAR(fileAt: try write([], named: "empty.rar")))
     }
 
     func testEveryRefusalHasASentenceAndALogLineWithoutNames() {
@@ -146,28 +146,28 @@ final class RARImportTests: XCTestCase {
 
     func testAProtectedArchivesStandInNeedsItsPassword() throws {
         let locked = try RARSamples.url("password_aes.rar")
-        XCTAssertTrue(RARStandIn.isProtected(fileAt: locked))
-        XCTAssertFalse(RARStandIn.isProtected(fileAt: try RARSamples.url("stored.rar")))
-        XCTAssertFalse(RARStandIn.isProtected(fileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
+        XCTAssertTrue(ArchiveStandIn.isProtected(fileAt: locked))
+        XCTAssertFalse(ArchiveStandIn.isProtected(fileAt: try RARSamples.url("stored.rar")))
+        XCTAssertFalse(ArchiveStandIn.isProtected(fileAt: try formatSampleURL("cbz/harbour-notices.cbz")))
         // Encrypted headers hide even the names.
-        XCTAssertTrue(RARStandIn.isProtected(fileAt: try RARSamples.url("header_encrypted.rar")))
-        XCTAssertTrue(RARStandIn.isProtected(fileAt: try RARSamples.url("header_rar300_password.rar")))
+        XCTAssertTrue(ArchiveStandIn.isProtected(fileAt: try RARSamples.url("header_encrypted.rar")))
+        XCTAssertTrue(ArchiveStandIn.isProtected(fileAt: try RARSamples.url("header_rar300_password.rar")))
 
-        XCTAssertThrowsError(try RARStandIn.temporaryArchive(ofFileAt: locked)) { XCTAssertEqual($0 as? RARError, .passwordRequired) }
-        let plain = try Archive(data: RARStandIn.plainArchive(ofFileAt: locked, password: Secret("password")), accessMode: .read)
+        XCTAssertThrowsError(try ArchiveStandIn.temporaryArchive(ofFileAt: locked)) { XCTAssertEqual($0 as? RARError, .passwordRequired) }
+        let plain = try Archive(data: ArchiveStandIn.plainArchive(ofFileAt: locked, password: Secret("password")), accessMode: .read)
         XCTAssertEqual(try contents(of: "hello.txt", in: plain), Array("Hello, RAR 5.0 fixture world.\n".utf8))
-        XCTAssertThrowsError(try RARStandIn.plainArchive(ofFileAt: locked, password: Secret("Password"))) {
+        XCTAssertThrowsError(try ArchiveStandIn.plainArchive(ofFileAt: locked, password: Secret("Password"))) {
             XCTAssertEqual($0 as? RARError, .wrongPassword)
         }
         // RAR 3 cannot tell a wrong password from damage, and says so.
-        XCTAssertThrowsError(try RARStandIn.plainArchive(ofFileAt: RARSamples.url("header_rar300_password.rar"), password: Secret("wrong"))) {
+        XCTAssertThrowsError(try ArchiveStandIn.plainArchive(ofFileAt: RARSamples.url("header_rar300_password.rar"), password: Secret("wrong"))) {
             XCTAssertEqual($0 as? RARError, .wrongPasswordOrDamaged)
         }
     }
 
     func testALockedComicIsFoundUnlockedReadAndLetGo() throws {
         let comic = try comic(named: "locked.cbr", protected: true)
-        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .rar)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .ownArchive)
         XCTAssertThrowsError(try PageImageArchive(url: comic)) { XCTAssertEqual($0 as? RARError, .passwordRequired) }
 
         XCTAssertThrowsError(try UnlockedSources.unlock(fileAt: comic, format: .comic, password: Secret("not it"))) {
@@ -185,12 +185,12 @@ final class RARImportTests: XCTestCase {
         UnlockedSources.release(comic)
         XCTAssertFalse(UnlockedSources.isUnlocked(comic))
         XCTAssertThrowsError(try PageImageArchive(url: comic))
-        XCTAssertTrue(RARStandIn.isRAR(fileAt: comic))
+        XCTAssertTrue(ArchiveStandIn.isRAR(fileAt: comic))
     }
 
     func testAWrongPasswordForARAR3ComicSaysItMayBeDamage() throws {
         let comic = try copyOfFormatSample("rar/header_rar300_password.rar", named: "old.cbr")
-        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .rar)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: comic, format: .comic), .ownArchive)
         XCTAssertThrowsError(try UnlockedSources.unlock(fileAt: comic, format: .comic, password: Secret("wrong"))) {
             XCTAssertEqual($0 as? UnlockFailure, .wrongPasswordOrDamaged)
         }
@@ -259,15 +259,15 @@ final class RARImportTests: XCTestCase {
 
     func testAComicsNamesAndPagesUnpackItsRARArchiveOnce() throws {
         let url = try comic(named: "Harbour Notices.cbr")
-        let before = RARStandIn.RecentStandIn.madeCount
+        let before = ArchiveStandIn.RecentStandIn.madeCount
         // An import reads the comic's names, then its pages.
         _ = PageImageArchive.metadata(ofArchiveAt: url)
         XCTAssertFalse(try PageImageArchive(url: url).pages.isEmpty)
-        XCTAssertEqual(RARStandIn.RecentStandIn.madeCount, before + 1)
+        XCTAssertEqual(ArchiveStandIn.RecentStandIn.madeCount, before + 1)
         // A file changed since is unpacked again.
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3_600)], ofItemAtPath: url.path)
         XCTAssertFalse(try PageImageArchive(url: url).pages.isEmpty)
-        XCTAssertEqual(RARStandIn.RecentStandIn.madeCount, before + 2)
+        XCTAssertEqual(ArchiveStandIn.RecentStandIn.madeCount, before + 2)
     }
 
     func testAStandInsImportNamesTheRARArchiveNotItsStandIn() throws {

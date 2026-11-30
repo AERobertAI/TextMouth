@@ -55,7 +55,7 @@ enum ZipDecryptor {
 
     /// The most bytes a plain archive written to a file may hold: the
     /// writer makes no ZIP64, as a RAR archive's stand-in does not
-    /// (`RARStandIn.largestArchive`).
+    /// (`ArchiveStandIn.largestArchive`).
     static let largestFileArchive: Int64 = 0xFFFF_0000
 
     /// Writes the plain archive made from the protected archive at `url` to

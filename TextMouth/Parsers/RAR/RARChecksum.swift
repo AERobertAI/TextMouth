@@ -17,7 +17,7 @@ enum RARChecksum: Equatable {
 }
 
 /// A CRC32 taken over bytes as they arrive.
-struct RARCRC32 {
+struct ArchiveCRC32 {
     /// The checksum of the bytes so far.
     private(set) var value: UInt32 = 0
 
@@ -36,7 +36,7 @@ struct RARCRC32 {
 
     /// The CRC32 of `bytes`.
     static func checksum(_ bytes: ArraySlice<UInt8>) -> UInt32 {
-        var crc = RARCRC32()
+        var crc = ArchiveCRC32()
         crc.update(bytes)
         return crc.value
     }
@@ -50,7 +50,7 @@ struct RARChecksumCheck {
     /// With RAR 5's MAC flag, the key the record was masked with.
     private let maskKey: [UInt8]?
     /// The running CRC32, for a CRC32 record.
-    private var crc = RARCRC32()
+    private var crc = ArchiveCRC32()
     /// The running BLAKE2sp, for a BLAKE2sp record.
     private var blake: RARBlake2sp?
 

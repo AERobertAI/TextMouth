@@ -28,7 +28,7 @@ let sevenZipChunkSize = 1 << 16
 
 /// Reads a stage's bytes one at a time, for the decoders that take them so
 /// (the range decoders of LZMA, PPMd, and BCJ2).
-struct SevenZipByteReader: RARByteSource {
+struct SevenZipByteReader: PPMdByteSource {
     /// The stage read from.
     private let source: any SevenZipStream
     /// The piece being read, and the index of its next byte.
@@ -94,12 +94,12 @@ struct SevenZipByteReader: RARByteSource {
 
 /// One packed stream: a stretch of the archive's file, read a piece at a time.
 final class SevenZipPackStream: SevenZipStream {
-    private let volume: any RARVolume
+    private let volume: any ArchiveVolume
     private var offset: Int64
     private var left: Int64
 
     /// The `size` bytes at `offset` of `volume`.
-    init(volume: any RARVolume, offset: Int64, size: Int64) {
+    init(volume: any ArchiveVolume, offset: Int64, size: Int64) {
         self.volume = volume
         self.offset = offset
         left = size
@@ -182,10 +182,17 @@ struct SevenZipInflater: SevenZipLibraryDecoder {
     private let stream: UnsafeMutablePointer<z_stream>
 
     init?() {
+        // A window of 15 bits, negative for a stream with no zlib header.
+        self.init(windowBits: -MAX_WBITS)
+    }
+
+    /// zlib's inflater with `windowBits` of window and framing, as
+    /// `inflateInit2` takes them: negative for raw Deflate, as here, and 16
+    /// more than the window for gzip's members (`GzipInflater`, FMT61).
+    init?(windowBits: Int32) {
         stream = .allocate(capacity: 1)
         stream.initialize(to: z_stream())
-        // A window of 15 bits, negative for a stream with no zlib header.
-        guard inflateInit2_(stream, -MAX_WBITS, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
+        guard inflateInit2_(stream, windowBits, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
             stream.deallocate()
             return nil
         }

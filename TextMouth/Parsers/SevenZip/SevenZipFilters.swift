@@ -22,7 +22,13 @@ struct SevenZipX86Filter: SevenZipFilter {
     /// (`prevMask`).
     private var mask = 0
     /// The position in the stream of the buffer's first byte.
-    private var position: UInt32 = 0
+    private var position: UInt32
+
+    /// A filter for a stream whose first byte stands at `start`, which an
+    /// xz block's filter properties may give (FMT61).
+    init(start: UInt32 = 0) {
+        position = start
+    }
 
     private static let maskIsAllowed: [Bool] = [true, true, true, false, true, false, false, false]
     private static let maskToBitNumber = [0, 1, 2, 2, 3, 3, 3, 3]
@@ -63,7 +69,7 @@ struct SevenZipX86Filter: SevenZipFilter {
                 continue
             }
             let address = ip &+ UInt32(truncatingIfNeeded: index)
-            var destination = bytes.rarWord32(at: index + 1) &- address
+            var destination = bytes.littleEndianWord32(at: index + 1) &- address
             if mask != 0 {
                 // An address whose own bytes look like a top byte was
                 // converted a second time by the packer: once more here, and
@@ -76,7 +82,7 @@ struct SevenZipX86Filter: SevenZipFilter {
             // The top byte is all ones or all zeros, by bit 24.
             let topByte: UInt32 = destination & 0x0100_0000 != 0 ? 0xFF00_0000 : 0
             destination = destination & 0x00FF_FFFF | topByte
-            bytes.setRARWord32(destination, at: index + 1)
+            bytes.setLittleEndianWord32(destination, at: index + 1)
             index += 5
         }
         let gap = index - lastOpcode
@@ -89,15 +95,21 @@ struct SevenZipX86Filter: SevenZipFilter {
 /// Undoes the ARM filter: the target of each BL (top byte EB) was made
 /// absolute (C/Bra.c's `ARM`, decoding).
 struct SevenZipARMFilter: SevenZipFilter {
-    private var position: UInt32 = 0
+    private var position: UInt32
+
+    /// A filter for a stream whose first byte stands at `start`, as the
+    /// ARM64 filter's (FMT61).
+    init(start: UInt32 = 0) {
+        position = start
+    }
 
     mutating func convert(_ bytes: inout [UInt8]) -> Int {
         let done = bytes.count & ~3
         for index in stride(from: 0, to: done, by: 4) where bytes[index + 3] == 0xEB {
-            let word = bytes.rarWord32(at: index)
+            let word = bytes.littleEndianWord32(at: index)
             // A branch counts in words from two instructions on.
             let target = (word << 2) &- (position &+ UInt32(index) &+ 8)
-            bytes.setRARWord32(0xEB00_0000 | (target >> 2) & 0x00FF_FFFF, at: index)
+            bytes.setLittleEndianWord32(0xEB00_0000 | (target >> 2) & 0x00FF_FFFF, at: index)
         }
         position &+= UInt32(truncatingIfNeeded: done)
         return done
@@ -120,11 +132,11 @@ struct SevenZipARM64Filter: SevenZipFilter {
         let flag: UInt32 = 1 << 20
         let mask: UInt32 = (1 << 24) - (flag << 1)
         for index in stride(from: 0, to: done, by: 4) {
-            var word = bytes.rarWord32(at: index)
+            var word = bytes.littleEndianWord32(at: index)
             let pc = position &+ UInt32(index)
             if (word &- 0x9400_0000) & 0xFC00_0000 == 0 {
                 // BL: 26 bits of words.
-                bytes.setRARWord32((word &- (pc >> 2)) & 0x03FF_FFFF | 0x9400_0000, at: index)
+                bytes.setLittleEndianWord32((word &- (pc >> 2)) & 0x03FF_FFFF | 0x9400_0000, at: index)
                 continue
             }
             word &-= 0x9000_0000
@@ -138,7 +150,7 @@ struct SevenZipARM64Filter: SevenZipFilter {
             made |= pages << 26
             let low: UInt32 = (pages & ((flag << 1) - 1)) &- flag
             made |= low & 0x00FF_FFE0
-            bytes.setRARWord32(made, at: index)
+            bytes.setLittleEndianWord32(made, at: index)
         }
         position &+= UInt32(truncatingIfNeeded: done)
         return done

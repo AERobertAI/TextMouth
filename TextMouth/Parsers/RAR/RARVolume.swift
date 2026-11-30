@@ -9,7 +9,7 @@ import Foundation
 /// One volume of an archive: a file, or bytes in memory. Headers are read
 /// from it a few bytes at a time and members' data by offset, so an archive
 /// is never read whole.
-protocol RARVolume {
+protocol ArchiveVolume {
     /// The volume's size in bytes.
     var byteCount: Int64 { get }
 
@@ -23,12 +23,12 @@ protocol RARVolume {
     func releaseHandle()
 }
 
-extension RARVolume {
+extension ArchiveVolume {
     func releaseHandle() {}
 }
 
 /// A volume held in memory, for tests and for bytes already read.
-struct RARMemoryVolume: RARVolume {
+struct ArchiveMemoryVolume: ArchiveVolume {
     /// The volume's bytes.
     let data: [UInt8]
 
@@ -43,7 +43,7 @@ struct RARMemoryVolume: RARVolume {
 
 /// A volume read from a file, by offset, through one descriptor, opened
 /// when the volume is read and closed when it is released.
-final class RARFileVolume: RARVolume {
+final class ArchiveFileVolume: ArchiveVolume {
     /// The file.
     private let url: URL
     /// The file, while it is open.
@@ -99,12 +99,12 @@ final class RARFileVolume: RARVolume {
 /// A place in a volume, moved forward as headers are read and data skipped.
 struct RARVolumeCursor {
     /// The volume read.
-    let volume: any RARVolume
+    let volume: any ArchiveVolume
     /// The offset of the next byte.
     private(set) var offset: Int64
 
     /// A cursor at `offset` in `volume`.
-    init(volume: any RARVolume, offset: Int64 = 0) {
+    init(volume: any ArchiveVolume, offset: Int64 = 0) {
         self.volume = volume
         self.offset = offset
     }
@@ -215,13 +215,13 @@ extension Array where Element == UInt8 {
     /// words in a filter's stretch or in the RAR 3 virtual machine's memory
     /// (Go's `binary.LittleEndian.Uint32`, as rardecode calls it). The
     /// caller keeps four bytes at `index`.
-    func rarWord32(at index: Int) -> UInt32 {
+    func littleEndianWord32(at index: Int) -> UInt32 {
         UInt32(self[index]) | UInt32(self[index + 1]) << 8 | UInt32(self[index + 2]) << 16 | UInt32(self[index + 3]) << 24
     }
 
     /// Stores `value` as four little-endian bytes at `index` (Go's
     /// `binary.LittleEndian.PutUint32`). The caller keeps four bytes there.
-    mutating func setRARWord32(_ value: UInt32, at index: Int) {
+    mutating func setLittleEndianWord32(_ value: UInt32, at index: Int) {
         self[index] = UInt8(truncatingIfNeeded: value)
         self[index + 1] = UInt8(truncatingIfNeeded: value >> 8)
         self[index + 2] = UInt8(truncatingIfNeeded: value >> 16)

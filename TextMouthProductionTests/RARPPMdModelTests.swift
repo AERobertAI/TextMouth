@@ -14,9 +14,9 @@ final class RARPPMdModelTests: XCTestCase {
         on reader: inout RARBitReader,
         order: Int = 6,
         megabytes: Int = 1,
-        limit: Int = RARPPMdModel.memoryLimitMegabytes
-    ) throws -> RARPPMdModel {
-        var model = RARPPMdModel(memoryLimitMegabytes: limit)
+        limit: Int = PPMdModel.memoryLimitMegabytes
+    ) throws -> PPMdModel {
+        var model = PPMdModel(memoryLimitMegabytes: limit)
         try model.start(from: &reader, reset: true, maxOrder: order, megabytes: megabytes)
         return model
     }
@@ -75,7 +75,7 @@ final class RARPPMdModelTests: XCTestCase {
     }
 
     func testAnAllocatorHandsOutContextsUntilItsMemoryIsSpent() throws {
-        var allocator = try XCTUnwrap(RARPPMdAllocator(megabytes: 1))
+        var allocator = try XCTUnwrap(PPMdAllocator(megabytes: 1))
         let root = allocator.newContext(stateCount: 256)
         XCTAssertGreaterThan(root, 0)
         XCTAssertEqual(allocator.stateCount(root), 256)
@@ -94,15 +94,15 @@ final class RARPPMdModelTests: XCTestCase {
         XCTAssertGreaterThan(made, 50_000)
         XCTAssertLessThan(made, 100_000)
         XCTAssertFalse(allocator.heap.isDamaged)
-        XCTAssertNil(RARPPMdAllocator(megabytes: 0))
-        XCTAssertNil(RARPPMdAllocator(megabytes: 257))
+        XCTAssertNil(PPMdAllocator(megabytes: 0))
+        XCTAssertNil(PPMdAllocator(megabytes: 257))
     }
 
     // MARK: - What a stream may declare
 
     func testAMemoryDeclarationOverTheLimitIsRefusedBeforeAnyIsAllocated() throws {
         var reader = RARBitReader([UInt8](repeating: 0x55, count: 64))
-        var model = RARPPMdModel(memoryLimitMegabytes: 8)
+        var model = PPMdModel(memoryLimitMegabytes: 8)
         XCTAssertThrowsError(try model.start(from: &reader, reset: true, maxOrder: 6, megabytes: 9)) {
             XCTAssertEqual($0 as? RARError, .tooLarge(.dictionary))
         }
@@ -135,10 +135,10 @@ final class RARPPMdModelTests: XCTestCase {
 
     func testABlockThatDoesNotResetAModelNoBlockHasSizedUsesTheDefault() throws {
         var reader = RARBitReader(RARScript.noise(64, seed: 3))
-        var model = RARPPMdModel()
+        var model = PPMdModel()
         try model.start(from: &reader, reset: false, maxOrder: 0, megabytes: 0)
         _ = try model.decodeByte(from: &reader)
-        XCTAssertEqual(model.megabytes, RARPPMdModel.defaultMegabytes)
+        XCTAssertEqual(model.megabytes, PPMdModel.defaultMegabytes)
     }
 
     // MARK: - Streams

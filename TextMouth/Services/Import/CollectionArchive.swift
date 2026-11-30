@@ -55,11 +55,11 @@ struct CollectionImportDeclined: Error, Equatable {}
 ///   with every password remembered (`CredentialStore.candidates`), and
 ///   written plain to a scratch folder (`ZipDecryptor.writePlainArchive`).
 /// - A RAR archive is unpacked into the ZIP archive that stands in for it
-///   (`RARStandIn`, FMT58), after its password when it has one.
+///   (`ArchiveStandIn`, FMT58), after its password when it has one.
 /// - A RAR archive too large for a stand-in (past about 4 GB, or 65,535
 ///   members) is not copied at all: it is extracted straight to disk by
 ///   the import, as separate books or one audiobook, as the person answers
-///   (`Form.largeRAR`).
+///   (`Form.largeArchive`).
 ///
 /// Its scratch folder is an extraction directory, swept at launch if a
 /// crash leaves it, and removed by `remove()` when the import ends.
@@ -73,7 +73,7 @@ final class CollectionArchive {
         /// A RAR archive too large for a stand-in, opened (with its
         /// password, when it has one), to be extracted straight to disk as
         /// the person chose.
-        case largeRAR(any OwnArchive, LargeCollectionHandling)
+        case largeArchive(any OwnArchive, LargeCollectionHandling)
     }
 
     /// What the import reads.
@@ -90,7 +90,7 @@ final class CollectionArchive {
     ///     archive; nil refuses a protected archive in words, as before
     ///     FR65, and imports a large one as its contents suggest.
     ///   - standInLimit: the most bytes a RAR stand-in may hold
-    ///     (`RARStandIn.largestArchive`); tests pass less, so a small
+    ///     (`ArchiveStandIn.largestArchive`); tests pass less, so a small
     ///     archive counts as a large one without gigabytes being written.
     ///   - isCancelled: asked while a stand-in or a plain copy is written.
     /// - Throws: `CollectionImportDeclined` when the person cancels a
@@ -100,7 +100,7 @@ final class CollectionArchive {
     init(
         of source: URL,
         questions: (any CollectionQuestions)?,
-        standInLimit: Int64 = RARStandIn.largestArchive,
+        standInLimit: Int64 = ArchiveStandIn.largestArchive,
         isCancelled: @escaping ImportCancellationCheck
     ) throws {
         // Every question is asked first, and quickly; the panel goes before
@@ -119,11 +119,11 @@ final class CollectionArchive {
         switch plan.work {
         case .readAsItIs:
             made = nil
-        case .largeRAR:
+        case .largeArchive:
             made = nil
         case .standIn(let archive, let passwordGiven):
             made = try Self.inScratchFolder(standingInFor: source) { file in
-                try RARStandIn.writeStandIn(of: archive, passwordGiven: passwordGiven, to: file, isCancelled: isCancelled)
+                try ArchiveStandIn.writeStandIn(of: archive, passwordGiven: passwordGiven, to: file, isCancelled: isCancelled)
             }
         case .plainCopy(var password):
             defer { password.wipe() }
@@ -137,8 +137,8 @@ final class CollectionArchive {
             }
         }
         scratch = made?.directory
-        if case .largeRAR(let archive, let handling) = plan.work {
-            form = .largeRAR(archive, handling)
+        if case .largeArchive(let archive, let handling) = plan.work {
+            form = .largeArchive(archive, handling)
         } else {
             form = .zip(made?.file ?? source)
         }
@@ -152,7 +152,7 @@ final class CollectionArchive {
         standingInFor source: URL, write: (URL) throws -> Void
     ) throws -> (directory: ArchiveExtractionDirectory, file: URL) {
         let directory = try ArchiveExtractionDirectory.make()
-        let file = directory.directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".zip")
+        let file = directory.directory.appendingPathComponent(ArchiveInspection.baseName(ofArchive: source) + ".zip")
         do {
             try write(file)
         } catch {
@@ -174,7 +174,7 @@ final class CollectionArchive {
             /// A RAR archive unpacked into its stand-in.
             case standIn(any OwnArchive, passwordGiven: Bool)
             /// A RAR archive too large for a stand-in.
-            case largeRAR(any OwnArchive, LargeCollectionHandling)
+            case largeArchive(any OwnArchive, LargeCollectionHandling)
         }
         var work: Work
         /// Whether a password the person typed opened the archive.
@@ -186,19 +186,19 @@ final class CollectionArchive {
     private static func plan(
         for source: URL, questions: (any CollectionQuestions)?, standInLimit: Int64
     ) throws -> Plan {
-        // A RAR or 7z archive by its first bytes (FMT58, FMT60), or a
-        // self-extracting RAR archive by its name.
+        // A RAR, 7z, or tar archive, or a compressed file, by its first bytes
+        // (FMT58, FMT60, FMT61), or a self-extracting RAR archive by its name.
         let namedRAR = source.pathExtension.lowercased() == "rar"
         if OwnArchives.kind(ofFileAt: source) != nil || (namedRAR && RARArchive.isRAR(fileAt: source)) {
             var typed = false
-            let (archive, passwordGiven) = try openRAR(at: source, questions: questions, typed: &typed)
-            guard RARStandIn.fits(archive, limit: standInLimit) else {
+            let (archive, passwordGiven) = try openOwnArchive(at: source, questions: questions, typed: &typed)
+            guard ArchiveStandIn.fits(archive, limit: standInLimit) else {
                 // An archive its extraction would refuse, past the budget or
                 // the disk's free space, is refused before it asks how it is
                 // to be imported, not after.
                 try ArchiveBudget().admit(archive.inspection, extractingInto: ArchiveExtractionDirectory.defaultParent)
                 let handling = try handling(of: archive, named: source.lastPathComponent, questions: questions)
-                return Plan(work: .largeRAR(archive, handling), passwordWasTyped: typed)
+                return Plan(work: .largeArchive(archive, handling), passwordWasTyped: typed)
             }
             return Plan(work: .standIn(archive, passwordGiven: passwordGiven), passwordWasTyped: typed)
         }
@@ -257,10 +257,10 @@ final class CollectionArchive {
     /// The RAR archive at `source`, opened: with its password when its
     /// headers or files are protected (asked for through `unlock`), and
     /// whether a password was given, which a file that does not unpack is
-    /// then judged by (`RARStandIn`).
+    /// then judged by (`ArchiveStandIn`).
     /// - Throws: `RARError.passwordRequired` for a protected archive with
     ///   no one to ask, and what `unlock` throws.
-    private static func openRAR(
+    private static func openOwnArchive(
         at source: URL, questions: (any CollectionQuestions)?, typed: inout Bool
     ) throws -> (any OwnArchive, Bool) {
         do {
@@ -271,7 +271,7 @@ final class CollectionArchive {
         }
         guard let questions else { throw OwnArchives.passwordRequired(forFileAt: source) }
         let archive = try unlock(source, questions: questions, typed: &typed) { password in
-            try RARStandIn.withEachForm(of: password) { form in
+            try ArchiveStandIn.withEachForm(of: password) { form in
                 let archive = try OwnArchives.open(at: source, password: form)
                 try archive.provePassword()
                 return archive

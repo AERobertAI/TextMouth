@@ -145,7 +145,7 @@ struct RARHeaders5: RARHeaderReader {
         guard coveredCount >= 4 else { throw RARError.damaged(.header) }
         let rest = try source.read(coveredCount - 3, from: &cursor)
         let covered = start[4...] + rest
-        guard RARCRC32.checksum(covered) == UInt32(truncatingIfNeeded: RARBytes.littleEndian(start.prefix(4))) else {
+        guard ArchiveCRC32.checksum(covered) == UInt32(truncatingIfNeeded: RARBytes.littleEndian(start.prefix(4))) else {
             throw RARError.damaged(.headerChecksum)
         }
 

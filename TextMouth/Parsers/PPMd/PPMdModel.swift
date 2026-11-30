@@ -12,14 +12,14 @@ import Foundation
 // MARK: - The input
 
 /// Where the range decoder takes its bytes from.
-protocol RARByteSource {
+protocol PPMdByteSource {
     /// The next whole byte of the packed stream; throws when none is left.
     mutating func readByte() throws -> UInt8
 }
 
 /// RAR 3 reads its PPMd blocks' bytes through the bit reader, which is at a
 /// byte boundary whenever a block starts.
-extension RARBitReader: RARByteSource {}
+extension RARBitReader: PPMdByteSource {}
 
 // MARK: - The range decoder
 
@@ -31,10 +31,10 @@ protocol PPMdRangeDecoder {
     mutating func currentCount(scale: UInt32) throws -> UInt32
     /// Narrows the range to the parts `low..<high` of the scale last asked
     /// about, and takes in input.
-    mutating func decode<Source: RARByteSource>(low: UInt32, high: UInt32, from source: inout Source) throws
+    mutating func decode<Source: PPMdByteSource>(low: UInt32, high: UInt32, from source: inout Source) throws
     /// Decodes one bit that is 0 in `zeroCount` parts of `scale`.
     /// - Returns: whether the bit is 0.
-    mutating func decodeZeroBit<Source: RARByteSource>(
+    mutating func decodeZeroBit<Source: PPMdByteSource>(
         zeroCount: UInt32, scale: UInt32, from source: inout Source
     ) throws -> Bool
 }
@@ -55,7 +55,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     init() {}
 
     /// A decoder primed with the stream's first four bytes.
-    init<Source: RARByteSource>(from source: inout Source) throws {
+    init<Source: PPMdByteSource>(from source: inout Source) throws {
         for _ in 0..<4 {
             code = code << 8 | UInt32(try source.readByte())
         }
@@ -73,7 +73,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     /// Narrows the range to the parts `lowCount..<highCount` and shifts in
     /// input until the range is wide enough again (rardecode's `decode` and
     /// `normalize`). The loop ends when the range is wide or the input does.
-    mutating func decode<Source: RARByteSource>(
+    mutating func decode<Source: PPMdByteSource>(
         low lowCount: UInt32, high highCount: UInt32, from source: inout Source
     ) throws {
         low = low &+ range &* lowCount
@@ -90,7 +90,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     }
 
     /// A bit, decoded as a symbol of two (rardecode's `decodeBinSymbol`).
-    mutating func decodeZeroBit<Source: RARByteSource>(
+    mutating func decodeZeroBit<Source: PPMdByteSource>(
         zeroCount: UInt32, scale: UInt32, from source: inout Source
     ) throws -> Bool {
         if try currentCount(scale: scale) < zeroCount {
@@ -113,8 +113,8 @@ private struct RARPPMdEscapeEstimate {
 
     /// The estimate every context of one size class starts with.
     init(initial: UInt16) {
-        sum = initial << (RARPPMdModel.periodBits - 4)
-        shift = UInt8(RARPPMdModel.periodBits - 4)
+        sum = initial << (PPMdModel.periodBits - 4)
+        shift = UInt8(PPMdModel.periodBits - 4)
         count = 4
     }
 
@@ -129,7 +129,7 @@ private struct RARPPMdEscapeEstimate {
     /// Counts one symbol found without escaping, and doubles the sum's
     /// precision every few.
     mutating func update() {
-        guard shift < RARPPMdModel.periodBits else { return }
+        guard shift < PPMdModel.periodBits else { return }
         count &-= 1
         if count == 0 {
             sum = sum &+ sum
@@ -147,7 +147,7 @@ private struct RARPPMdEscapeEstimate {
 /// A context is a run of preceding bytes; its states are the bytes seen
 /// after it, with frequencies. Decoding tries the longest context and falls
 /// back ("escapes") to shorter ones, then teaches every context it passed.
-struct RARPPMdModel {
+struct PPMdModel {
     /// The largest model memory a stream may declare, in megabytes. One
     /// byte declares it, so 256 is also the most the format can say.
     static let memoryLimitMegabytes = 256
@@ -193,7 +193,7 @@ struct RARPPMdModel {
     /// The range decoder of the block being read.
     private var coder: any PPMdRangeDecoder = RARRangeDecoder()
     /// The memory; nil until a block sizes it or the first byte is asked for.
-    private var allocator: RARPPMdAllocator?
+    private var allocator: PPMdAllocator?
     /// The bytes of memory the model holds now; 0 before any.
     private(set) var memoryBytes = 0
     /// The megabytes of memory the model holds now; 0 before any.
@@ -227,7 +227,7 @@ struct RARPPMdModel {
     private var unmasked = [Int](repeating: 0, count: 256)
 
     /// A model that accepts streams declaring up to `memoryLimit` megabytes.
-    init(memoryLimitMegabytes memoryLimit: Int = RARPPMdModel.memoryLimitMegabytes) {
+    init(memoryLimitMegabytes memoryLimit: Int = PPMdModel.memoryLimitMegabytes) {
         self.memoryLimit = memoryLimit
     }
 
@@ -237,7 +237,7 @@ struct RARPPMdModel {
     /// a block that resets the model, sizes its memory (rardecode's
     /// `model.init`). A declared memory over the limit is refused before
     /// anything is allocated.
-    mutating func start<Source: RARByteSource>(
+    mutating func start<Source: PPMdByteSource>(
         from source: inout Source, reset: Bool, maxOrder order: Int, megabytes declared: Int
     ) throws {
         coder = try RARRangeDecoder(from: &source)
@@ -271,7 +271,7 @@ struct RARPPMdModel {
     private mutating func allocate(bytes wanted: Int) throws {
         if allocator != nil, memoryBytes == wanted { return }
         allocator = nil
-        guard let made = RARPPMdAllocator(bytes: wanted) else {
+        guard let made = PPMdAllocator(bytes: wanted) else {
             throw RARError.tooLarge(.dictionary)
         }
         allocator = made
@@ -280,7 +280,7 @@ struct RARPPMdModel {
 
     /// Empties the model back to one context that holds every byte once
     /// (rardecode's `model.restart`).
-    private mutating func restart(_ memory: inout RARPPMdAllocator) throws {
+    private mutating func restart(_ memory: inout PPMdAllocator) throws {
         for index in symbolMask.indices { symbolMask[index] = 0 }
         escapeCount = 1
         initialRunLength = -min(maxOrder, 12) - 1
@@ -317,7 +317,7 @@ struct RARPPMdModel {
 
     /// Decodes the next byte (rardecode's `model.ReadByte`). Throws when
     /// the stream ends or cannot be a PPMd stream.
-    mutating func decodeByte<Source: RARByteSource>(from source: inout Source) throws -> UInt8 {
+    mutating func decodeByte<Source: PPMdByteSource>(from source: inout Source) throws -> UInt8 {
         if allocator == nil { try allocate(bytes: Self.defaultMegabytes << 20) }
         // The allocator leaves the model while a byte is decoded, so its
         // heap is never copied; it comes back whatever happens.
@@ -358,8 +358,8 @@ struct RARPPMdModel {
 
     /// Decodes in a context of one state: its symbol, or an escape
     /// (rardecode's `decodeBinSymbol`). Returns the state, or nil.
-    private mutating func decodeBinarySymbol<Source: RARByteSource>(
-        _ context: Int, _ memory: inout RARPPMdAllocator, from source: inout Source
+    private mutating func decodeBinarySymbol<Source: PPMdByteSource>(
+        _ context: Int, _ memory: inout PPMdAllocator, from source: inout Source
     ) throws -> Int? {
         let state = context + 1
         let symbol = memory.symbol(state)
@@ -391,8 +391,8 @@ struct RARPPMdModel {
 
     /// Decodes in a context of several states with none masked (rardecode's
     /// `decodeSymbol1`). Returns the state, or nil for an escape.
-    private mutating func decodeFirstSymbol<Source: RARByteSource>(
-        _ context: Int, _ memory: inout RARPPMdAllocator, from source: inout Source
+    private mutating func decodeFirstSymbol<Source: PPMdByteSource>(
+        _ context: Int, _ memory: inout PPMdAllocator, from source: inout Source
     ) throws -> Int? {
         let (first, stateCount) = memory.states(context)
         let scale = UInt32(memory.summedFrequency(context))
@@ -434,7 +434,7 @@ struct RARPPMdModel {
     /// The escape estimate for a context with `masked` of its states ruled
     /// out, as an index into `escapeEstimates`; nil for the context of all
     /// 256 symbols, which never escapes (rardecode's `makeEscFreq`).
-    private func escapeEstimateIndex(_ context: Int, masked: Int, _ memory: RARPPMdAllocator) throws -> Int? {
+    private func escapeEstimateIndex(_ context: Int, masked: Int, _ memory: PPMdAllocator) throws -> Int? {
         let stateCount = memory.stateCount(context)
         if stateCount == 256 { return nil }
         let unmaskedCount = stateCount - masked
@@ -450,8 +450,8 @@ struct RARPPMdModel {
     /// Decodes in a shorter context after an escape, among the states the
     /// longer contexts did not rule out (rardecode's `decodeSymbol2`).
     /// Returns the state, or nil for another escape.
-    private mutating func decodeMaskedSymbol<Source: RARByteSource>(
-        _ context: Int, masked: Int, _ memory: inout RARPPMdAllocator, from source: inout Source
+    private mutating func decodeMaskedSymbol<Source: PPMdByteSource>(
+        _ context: Int, masked: Int, _ memory: inout PPMdAllocator, from source: inout Source
     ) throws -> Int? {
         let estimateIndex = try escapeEstimateIndex(context, masked: masked, memory)
         var scale: UInt32 = 1
@@ -513,7 +513,7 @@ struct RARPPMdModel {
     /// Halves a context's frequencies once the state just decoded passes
     /// the limit, drops the states that reach zero, and returns where that
     /// state now is (rardecode's `rescale`).
-    private mutating func rescale(_ context: Int, _ state: Int, _ memory: inout RARPPMdAllocator) throws -> Int {
+    private mutating func rescale(_ context: Int, _ state: Int, _ memory: inout PPMdAllocator) throws -> Int {
         guard Int(memory.frequency(state)) > Self.maxFrequency else { return state }
         memory.setFrequency(state, memory.frequency(state) &+ 4)
         var (first, stateCount) = memory.states(context)
@@ -568,7 +568,7 @@ struct RARPPMdModel {
     /// memory is spent (rardecode's `createSuccessors`). `suffixState` is
     /// the matching state in `context`'s suffix when the caller found it.
     private mutating func createSuccessors(
-        _ context: Int, state: Int, suffixState: Int?, _ memory: inout RARPPMdAllocator
+        _ context: Int, state: Int, suffixState: Int?, _ memory: inout PPMdAllocator
     ) throws -> Int {
         var context = context
         var suffixState = suffixState
@@ -624,7 +624,7 @@ struct RARPPMdModel {
     /// context for the next byte, or 0 when the memory is spent and the
     /// model must restart (rardecode's `model.update`).
     private mutating func update(
-        minContext: Int, maxContext: Int, state: Int, _ memory: inout RARPPMdAllocator
+        minContext: Int, maxContext: Int, state: Int, _ memory: inout PPMdAllocator
     ) throws -> Int {
         if orderFall == 0, memory.successor(state) > 0 { return memory.successor(state) }
         if escapeCount == 0 {

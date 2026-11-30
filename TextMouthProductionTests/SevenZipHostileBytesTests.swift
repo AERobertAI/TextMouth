@@ -44,7 +44,7 @@ final class SevenZipHostileBytesTests: XCTestCase {
     /// Opens `bytes` as an archive and unpacks every member, within small
     /// limits. Every error is an answer; only a trap or a hang is a failure.
     private func read(_ bytes: [UInt8], password: String?) {
-        let limits = RARLimits(memory: 8 << 20, members: 2_000, volumes: 1)
+        let limits = ArchiveReaderLimits(memory: 8 << 20, members: 2_000, volumes: 1)
         guard let archive = try? SevenZipSamples.open(bytes: bytes, password: password, limits: limits) else { return }
         for index in archive.members.indices where !archive.members[index].isDirectory {
             var count = 0

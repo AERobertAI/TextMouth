@@ -55,7 +55,7 @@ struct RARHeaders4: RARHeaderReader {
             default:
                 break
             }
-            guard UInt16(truncatingIfNeeded: RARCRC32.checksum(checkedStart + covered)) == checksum else {
+            guard UInt16(truncatingIfNeeded: ArchiveCRC32.checksum(checkedStart + covered)) == checksum else {
                 throw RARError.damaged(.headerChecksum)
             }
         }

@@ -7,7 +7,7 @@ import Foundation
 
 /// What a RAR reader refuses to hold or to list. Every figure is checked
 /// before anything of that size is allocated.
-struct RARLimits: Equatable, Sendable {
+struct ArchiveReaderLimits: Equatable, Sendable {
     /// The largest dictionary window, and the most packed bytes of one
     /// compressed member held in memory by a decoder that reads its member
     /// whole (RAR 1.5 to 4); RAR 5's decoder and stored members stream.
@@ -19,13 +19,13 @@ struct RARLimits: Equatable, Sendable {
 
     /// The limits every reader uses: 1 GB of window on the Mac and 256 MB
     /// on the iPhone, 100,000 members, 1,000 volumes.
-    static let standard: RARLimits = {
+    static let standard: ArchiveReaderLimits = {
         #if os(iOS)
         let memory: Int64 = 256 << 20
         #else
         let memory: Int64 = 1 << 30
         #endif
-        return RARLimits(memory: memory, members: 100_000, volumes: 1_000)
+        return ArchiveReaderLimits(memory: memory, members: 100_000, volumes: 1_000)
     }()
 }
 
@@ -34,15 +34,15 @@ protocol RARVolumeProvider {
     /// The volume at `index` (0 for the first), or nil when it is not there.
     /// - Parameter oldNames: whether the first volume says the others are
     ///   named `.r00`, `.r01`, and so on.
-    func volume(at index: Int, oldNames: Bool) throws -> (any RARVolume)?
+    func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)?
 }
 
 /// Volumes held in memory or opened already, in order.
 struct RARVolumeList: RARVolumeProvider {
     /// The volumes, first to last.
-    let volumes: [any RARVolume]
+    let volumes: [any ArchiveVolume]
 
-    func volume(at index: Int, oldNames: Bool) -> (any RARVolume)? {
+    func volume(at index: Int, oldNames: Bool) -> (any ArchiveVolume)? {
         volumes.indices.contains(index) ? volumes[index] : nil
     }
 }
@@ -85,11 +85,11 @@ final class RARArchive {
     let members: [RARMember]
 
     /// The volumes the members' data lies in.
-    private let volumes: [any RARVolume]
+    private let volumes: [any ArchiveVolume]
     /// The archive's keys.
     private let keys: RARKeys
     /// The limits this archive is read within.
-    private let limits: RARLimits
+    private let limits: ArchiveReaderLimits
     /// The unpacker of the solid run, or the member, unpacked last, and the
     /// index of the member it can go on with.
     private var unpacking: (unpacker: RARUnpacker, next: Int)?
@@ -104,21 +104,21 @@ final class RARArchive {
     ///   volume that is not there, or the first volume given is a later one;
     ///   `damaged`, `truncated`, or `tooLarge` for headers that do not hold
     ///   together.
-    init(volumes provider: any RARVolumeProvider, password: String? = nil, limits: RARLimits = .standard) throws {
+    init(volumes provider: any RARVolumeProvider, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
         keys = RARKeys(password: password)
         self.limits = limits
         guard let first = try provider.volume(at: 0, oldNames: false) else { throw RARError.notRAR }
         let (format, start) = try Self.findSignature(in: first)
         var reader: any RARHeaderReader = format == .rar4 ? RARHeaders4(keys: keys) : RARHeaders5(keys: keys)
 
-        var volumes: [any RARVolume] = []
+        var volumes: [any ArchiveVolume] = []
         var members: [RARMember] = []
         var blockCount = 0
         // Whether the last member listed still waits for blocks.
         var memberIsOpen = false
         // Whether the first volume's headers are encrypted.
         var headersWereEncrypted = false
-        var next: (volume: any RARVolume, start: Int64)? = (first, start)
+        var next: (volume: any ArchiveVolume, start: Int64)? = (first, start)
         while let (volume, start) = next {
             next = nil
             let index = volumes.count
@@ -212,7 +212,7 @@ final class RARArchive {
     /// - Returns: the format, and the offset of the first header.
     /// - Throws: `notRAR`, or `unsupported(.oldFormat)` for the format
     ///   before RAR 1.5.
-    static func findSignature(in volume: any RARVolume) throws -> (format: Format, start: Int64) {
+    static func findSignature(in volume: any ArchiveVolume) throws -> (format: Format, start: Int64) {
         // Most archives start with it: a short read settles them.
         var bytes = try volume.bytes(at: 0, count: signature.count + 2)
         if bytes.starts(with: oldSignature) { throw RARError.unsupported(.oldFormat) }
@@ -237,7 +237,7 @@ final class RARArchive {
     /// behind a self-extracting program; false for a file that cannot be
     /// read.
     static func isRAR(fileAt url: URL) -> Bool {
-        guard let volume = try? RARFileVolume(url: url) else { return false }
+        guard let volume = try? ArchiveFileVolume(url: url) else { return false }
         do {
             _ = try findSignature(in: volume)
             return true
@@ -453,7 +453,7 @@ final class RARPackedPieces {
     /// Where the data lies, in order.
     private let blocks: [RARDataBlock]
     /// The archive's volumes.
-    private let volumes: [any RARVolume]
+    private let volumes: [any ArchiveVolume]
     /// The AES key, and the IV of the next bytes to decrypt.
     private var cipher: (key: [UInt8], iv: [UInt8])?
     /// The most bytes read from a volume at a time.
@@ -469,7 +469,7 @@ final class RARPackedPieces {
     private var carried: [UInt8] = []
 
     /// The data of `blocks` in `volumes`, decrypted with `cipher` when given.
-    init(blocks: [RARDataBlock], volumes: [any RARVolume], cipher: (key: [UInt8], iv: [UInt8])?, chunkSize: Int) {
+    init(blocks: [RARDataBlock], volumes: [any ArchiveVolume], cipher: (key: [UInt8], iv: [UInt8])?, chunkSize: Int) {
         self.blocks = blocks
         self.volumes = volumes
         self.cipher = cipher

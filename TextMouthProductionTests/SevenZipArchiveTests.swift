@@ -218,13 +218,13 @@ final class SevenZipArchiveTests: XCTestCase {
             XCTAssertNotEqual($0 as? SevenZipError, .tooLarge(.dictionary))
         }
         // A smaller limit, as the iPhone has, refuses what the Mac would take.
-        let limits = RARLimits(memory: 1 << 20, members: 100, volumes: 1)
+        let limits = ArchiveReaderLimits(memory: 1 << 20, members: 100, volumes: 1)
         let medium = archiveBytes(withHeader: header(coders: [.lzma2(24)], sizes: [1 << 30]))
         assertThrows(.tooLarge(.dictionary), try contents(0, of: SevenZipSamples.open(bytes: medium, limits: limits)))
         // The coders of one folder share the limit: a dictionary of 6 MB
         // fits in 8 MB alone (its packed bytes are then no LZMA2), and two
         // chained do not, as BCJ2's three LZMA coders would not.
-        let eight = RARLimits(memory: 8 << 20, members: 100, volumes: 1)
+        let eight = ArchiveReaderLimits(memory: 8 << 20, members: 100, volumes: 1)
         let one = archiveBytes(withHeader: header(coders: [.lzma2(22)], sizes: [6 << 20]))
         assertThrows(.damaged(.lzma2), try contents(0, of: SevenZipSamples.open(bytes: one, limits: eight)))
         let two = archiveBytes(withHeader: header(coders: [.lzma2(22), .lzma2(22)], sizes: [6 << 20, 6 << 20]))
@@ -244,7 +244,7 @@ final class SevenZipArchiveTests: XCTestCase {
         streams += SevenZipBuilder.number(.max)
         assertThrows(.tooLarge(.count), try SevenZipSamples.open(bytes: archiveBytes(withHeader: streams)))
         // One past the limit given, and exactly the limit's worth of names that are not there.
-        let limits = RARLimits(memory: 1 << 20, members: 3, volumes: 1)
+        let limits = ArchiveReaderLimits(memory: 1 << 20, members: 3, volumes: 1)
         assertThrows(.tooLarge(.count), try SevenZipSamples.open(
             bytes: SevenZipBuilder.archive([.stored(threeFiles)], directories: ["docs"]), limits: limits))
         XCTAssertEqual(try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(threeFiles)]), limits: limits).members.count, 3)
@@ -260,7 +260,7 @@ final class SevenZipArchiveTests: XCTestCase {
         start += SevenZipBuilder.littleEndian(UInt64(1) << 30)
         start += SevenZipBuilder.littleEndian(UInt32(0))
         bytes.replaceSubrange(12..<32, with: start)
-        bytes.replaceSubrange(8..<12, with: SevenZipBuilder.littleEndian(RARCRC32.checksum(start[...])))
+        bytes.replaceSubrange(8..<12, with: SevenZipBuilder.littleEndian(ArchiveCRC32.checksum(start[...])))
         assertThrows(.tooLarge(.header), try SevenZipSamples.open(bytes: bytes))
         // A property that says it is longer than the header.
         var long: [UInt8] = [0x01, 0x05, 0x01, 0x11]

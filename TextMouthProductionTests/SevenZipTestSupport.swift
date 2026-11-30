@@ -26,8 +26,8 @@ enum SevenZipSamples {
     }
 
     /// The archive that `bytes` hold, opened from memory.
-    static func open(bytes: [UInt8], password: String? = nil, limits: RARLimits = .standard) throws -> SevenZipArchive {
-        try SevenZipArchive(volume: RARMemoryVolume(data: bytes), password: password, limits: limits)
+    static func open(bytes: [UInt8], password: String? = nil, limits: ArchiveReaderLimits = .standard) throws -> SevenZipArchive {
+        try SevenZipArchive(volume: ArchiveMemoryVolume(data: bytes), password: password, limits: limits)
     }
 
     /// Every file member of `archive`, unpacked and checked against the
@@ -41,7 +41,7 @@ enum SevenZipSamples {
             try archive.unpack(memberAt: index, limit: 1 << 24) { bytes += $0 }
             XCTAssertEqual(member.size, Int64(bytes.count), "the declared size of \(member.name)", file: file, line: line)
             if !bytes.isEmpty {
-                XCTAssertEqual(member.checksum, RARCRC32.checksum(bytes[...]), "the CRC32 of \(member.name)", file: file, line: line)
+                XCTAssertEqual(member.checksum, ArchiveCRC32.checksum(bytes[...]), "the CRC32 of \(member.name)", file: file, line: line)
             }
             contents[member.name] = bytes
         }
@@ -164,7 +164,7 @@ enum SevenZipBuilder {
 
         /// The file `name` holding `data`.
         init(_ name: String, _ data: [UInt8]) {
-            self.init(name, size: data.count, checksum: RARCRC32.checksum(data[...]))
+            self.init(name, size: data.count, checksum: ArchiveCRC32.checksum(data[...]))
         }
 
         /// A file known only by its size and CRC32.
@@ -345,10 +345,10 @@ enum SevenZipBuilder {
     static func archive(header: [UInt8], packed: [UInt8]) -> [UInt8] {
         var start = littleEndian(UInt64(packed.count))
         start += littleEndian(UInt64(header.count))
-        start += littleEndian(RARCRC32.checksum(header[...]))
+        start += littleEndian(ArchiveCRC32.checksum(header[...]))
         var bytes = SevenZipArchive.signature
         bytes += [0x00, 0x04]
-        bytes += littleEndian(RARCRC32.checksum(start[...]))
+        bytes += littleEndian(ArchiveCRC32.checksum(start[...]))
         bytes += start
         bytes += packed
         bytes += header

@@ -254,14 +254,14 @@ private struct RAR29LZ {
 /// The PPMd half of RAR 2.9 (rardecode's `ppm29Decoder`): the model's
 /// bytes, with an escape byte that marks matches, filters, and the end.
 private struct RAR29PPM {
-    private var model: RARPPMdModel
+    private var model: PPMdModel
     /// The byte that says "a command follows", until a block names another.
     private var escape: UInt8 = 2
 
     /// A reader whose model accepts streams that declare up to
     /// `memoryLimitMegabytes` of memory.
     init(memoryLimitMegabytes: Int) {
-        model = RARPPMdModel(memoryLimitMegabytes: memoryLimitMegabytes)
+        model = PPMdModel(memoryLimitMegabytes: memoryLimitMegabytes)
     }
 
     /// Goes back to the first escape byte, for a member that starts afresh.
@@ -383,7 +383,7 @@ final class RAR29Decoder: RARDecoder {
     ///   - recognizesStandardFilters: false runs every filter program in
     ///     the machine, for the tests.
     init(
-        ppmMemoryLimitMegabytes: Int = RARPPMdModel.memoryLimitMegabytes,
+        ppmMemoryLimitMegabytes: Int = PPMdModel.memoryLimitMegabytes,
         recognizesStandardFilters: Bool = true
     ) {
         ppm = RAR29PPM(memoryLimitMegabytes: ppmMemoryLimitMegabytes)

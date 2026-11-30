@@ -144,12 +144,12 @@ extension LibraryViewModel {
         // A WebVTT or SubRip file opened with its audio is attached to that
         // audio's book as it is imported, not refused as a book.
         // The volumes of a RAR archive opened together are one archive (FMT58).
+        // A tar archive, plain or compressed, is one too (FMT61); a single
+        // compressed file is imported as the book it holds.
         for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
-            let ext = url.pathExtension.lowercased()
-
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
-            } else if ArchiveInspection.archiveExtensions.contains(ext) {
+            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
                 importZipAsync(from: url, toFolder: "", origin: origin)
             } else {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
@@ -937,7 +937,6 @@ extension LibraryViewModel {
         // audio's book as it is imported, not refused as a book.
         // The volumes of a RAR archive chosen together are one archive (FMT58).
         for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
-            let ext = url.pathExtension.lowercased()
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,
@@ -947,7 +946,7 @@ extension LibraryViewModel {
                     opensReader: !hasOpenedPackage
                 )
                 hasOpenedPackage = true
-            } else if ArchiveInspection.archiveExtensions.contains(ext) {
+            } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
                 importZipAsync(from: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
             } else {
                 importBooks(in: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)

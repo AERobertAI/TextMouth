@@ -140,11 +140,11 @@ enum RARFilters {
             current &+= 1
             guard opcode == 0xE8 || (alsoJumps && opcode == 0xE9) else { continue }
             if wrapsPosition { current %= space }
-            let address = Int32(bitPattern: bytes.rarWord32(at: index))
+            let address = Int32(bitPattern: bytes.littleEndianWord32(at: index))
             if address < 0 {
-                if address &+ current >= 0 { bytes.setRARWord32(UInt32(bitPattern: address &+ space), at: index) }
+                if address &+ current >= 0 { bytes.setLittleEndianWord32(UInt32(bitPattern: address &+ space), at: index) }
             } else if address < space {
-                bytes.setRARWord32(UInt32(bitPattern: address &- current), at: index)
+                bytes.setLittleEndianWord32(UInt32(bitPattern: address &- current), at: index)
             }
             current &+= 4
             index += 4
@@ -161,8 +161,8 @@ enum RARFilters {
                 // The low 24 bits are the offset; the subtraction borrows
                 // only upwards, so the opcode byte is put back as it was.
                 let instruction = UInt32(truncatingIfNeeded: (start &+ UInt64(index)) / 4)
-                let offset = (bytes.rarWord32(at: index) &- instruction) & 0xFF_FFFF
-                bytes.setRARWord32(offset | 0xEB00_0000, at: index)
+                let offset = (bytes.littleEndianWord32(at: index) &- instruction) & 0xFF_FFFF
+                bytes.setLittleEndianWord32(offset | 0xEB00_0000, at: index)
             }
             index += 4
         }

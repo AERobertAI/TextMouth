@@ -49,13 +49,13 @@ extension FileImportService {
         isCancelled: @escaping ImportCancellationCheck
     ) throws -> CollectionImport {
         switch collection.form {
-        case .largeRAR(let archive, .oneAudiobook):
-            return .book(try importLargeRARTracks(
+        case .largeArchive(let archive, .oneAudiobook):
+            return .book(try importLargeArchiveTracks(
                 archive, from: url, toFolder: folderPath,
                 observer: observers.book(), extraction: observers.extraction(), isCancelled: isCancelled))
-        case .largeRAR(let archive, .separateBooks):
+        case .largeArchive(let archive, .separateBooks):
             let existing = existingBooks()
-            return .batch(try importLargeRAR(
+            return .batch(try importLargeArchive(
                 archive, from: url, toFolder: folderPath,
                 existingHashes: existing.hashes, existingBookIDs: existing.ids,
                 progress: observers.batch, isCancelled: isCancelled))

@@ -1128,13 +1128,53 @@ enum FileImportService {
         try importFileWithReport(from: sourceURL, checksum: nil, toFolder: folderPath, observer: observer)
     }
 
+    /// Whether the item at `url` is a file compressed alone (FMT61): named
+    /// as one (`TarArchive.singleFileName(of:)`: "book.epub.gz", not
+    /// "books.tar.gz"), and starting as a gzip, bzip2, xz, or Zstandard
+    /// stream does. A file only named so is imported, or refused, as itself.
+    static func isCompressedFile(_ url: URL) -> Bool {
+        guard TarArchive.singleFileName(of: url.lastPathComponent) != nil, !isFolder(url),
+              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let start = (try? handle.read(upToCount: StreamCompression.signatureLength)) ?? Data()
+        return StreamCompression(start: Array(start)) != nil
+    }
+
+    /// Imports the one file the compressed file at `source` holds (FMT61):
+    /// unpacked straight to disk within an import's budget, and checked as
+    /// it is decoded (`TarArchive`), into an extraction directory of its
+    /// own, removed once the book is imported or refused; then imported as
+    /// the file itself would be, standing in for `source`, which the book's
+    /// messages and its source name. The book is named and read by the
+    /// file's own name and extension: "book.epub" of "book.epub.gz".
+    /// - Throws: an `ImportFailure` naming `source` at extracting the
+    ///   archive (a `TarError` or an `ArchiveBudgetError`), or what the
+    ///   unpacked file's import throws.
+    private static func importCompressedFile(
+        at source: URL, toFolder folderPath: String, observer: ImportStepObserver?
+    ) throws -> ImportedBook {
+        var extraction: ArchiveExtractionDirectory?
+        defer { extraction?.remove() }
+        let inner: URL = try ImportRun.perform(importing: source.lastPathComponent, observer: observer) { run in
+            try run.begin(.extractingArchive)
+            let archive = try TarArchive(fileAt: source)
+            guard archive.layout == .singleFile, let file = archive.members.first else { throw TarError.damaged(.header) }
+            try TextMouthPaths.ensureDirectoryStructure()
+            let directory = try ArchiveExtractionDirectory.make()
+            extraction = directory
+            try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
+            return directory.archiveDirectory.appendingPathComponent(file.name)
+        }
+        return try importFileWithReport(from: inner, checksum: nil, standingInFor: source, toFolder: folderPath, observer: observer)
+    }
+
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
     /// does, knowing it by `checksum` when the caller has already read it,
     /// as a ZIP batch has for its duplicate check (`importHash(of:)`), so
     /// the file's bytes are read once for it rather than twice; nil reads
     /// it here.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importFileWithReport(
         from sourceURL: URL,
@@ -1148,6 +1188,12 @@ enum FileImportService {
         // the files it holds) would otherwise start at the link, which the
         // file manager's enumerator does not enter.
         let sourceURL = resolvingLinkedFolder(sourceURL)
+        // A file compressed alone ("book.epub.gz", FMT61) imports as the file
+        // it holds. One made to stand in for another is never unpacked so,
+        // so a compressed file is unpacked once, never inside itself.
+        if original == nil, isCompressedFile(sourceURL) {
+            return try importCompressedFile(at: sourceURL, toFolder: folderPath, observer: observer)
+        }
         // A playlist imports as one audiobook of the files it lists (FMT10).
         if isPlaylistFile(sourceURL) {
             return try importPlaylistWithReport(from: sourceURL, toFolder: folderPath, observer: observer)
@@ -2260,7 +2306,7 @@ enum FileImportService {
     ///   instead, as is an archive inside it that cannot be searched, and the
     ///   others still import.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importZip(
         from zipURL: URL,
@@ -2296,7 +2342,7 @@ enum FileImportService {
     /// books, as `importZip` imports a ZIP archive's, extracting it straight
     /// to disk with no stand-in, since it is too large for one (FR66).
     /// - Throws: what `importZip` throws, naming `source`.
-    static func importLargeRAR(
+    static func importLargeArchive(
         _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
@@ -2313,11 +2359,11 @@ enum FileImportService {
             progress: progress,
             isCancelled: isCancelled
         ) { directory, budget, extraction in
-            try ArchiveExtractor.extract(rar: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
+            try ArchiveExtractor.extract(ownArchive: archive, into: directory, budget: budget, isCancelled: isCancelled, progress: extraction)
         }
     }
 
-    /// The body of every batch import (`importZip`, `importLargeRAR`): the
+    /// The body of every batch import (`importZip`, `importLargeArchive`): the
     /// archive known to the reader as `shown` is extracted by `extract` into
     /// an extraction directory of its own, the books it holds are found, and
     /// each imports on its own. The parameters are `importZip`'s.
@@ -2469,7 +2515,7 @@ enum FileImportService {
                 guard !packageFiles.isEmpty else { continue }
                 entries.skipDescendants()
                 found.books += packageFiles.count == 1 ? [url] : packageFiles
-            } else if ArchiveInspection.archiveExtensions.contains(url.pathExtension.lowercased()) {
+            } else if ArchiveInspection.isArchiveOrCompressedFile(named: url.lastPathComponent) {
                 if DAISYParser.isDAISYZip(url: url) {
                     found.books.append(url)
                 } else {
@@ -2527,7 +2573,7 @@ enum FileImportService {
         guard let values = try? book.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
               values.isRegularFile == true,
               let size = values.fileSize, size > 0,
-              !ArchiveInspection.archiveExtensions.contains(book.pathExtension.lowercased()),
+              !ArchiveInspection.isArchiveOrCompressedFile(named: book.lastPathComponent),
               !BardBraillePackage.isPackageName(book.lastPathComponent),
               let format = BookFormat.detect(from: book), format != .audio, format != .daisy else { return nil }
         return Int64(size)
@@ -2973,7 +3019,7 @@ enum FileImportService {
     /// Imports the DAISY archive at `zipURL` as
     /// `importDAISYAudioZipWithReport(from:toFolder:observer:)` does.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importDAISYAudioZipWithReport(
         from zipURL: URL,
@@ -3158,7 +3204,7 @@ enum FileImportService {
     /// shows them on the book's line, so a large audiobook's archive is
     /// seen to move while it is extracted.
     /// - Parameter original: the file the reader chose, when the file given is a
-    ///   ZIP archive made to stand in for it (a RAR archive's, `RARStandIn`,
+    ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
     static func importAudioZipWithReport(
         from zipURL: URL,
@@ -3177,7 +3223,7 @@ enum FileImportService {
     /// archive's, extracting them straight into the book's package with no
     /// stand-in, since it is too large for one (FR66).
     /// - Throws: what `importAudioZipWithReport` throws, naming `source`.
-    static func importLargeRARTracks(
+    static func importLargeArchiveTracks(
         _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
@@ -3187,7 +3233,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer) { audioDirectory in
             try ArchiveExtractor.extract(
-                rar: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
+                ownArchive: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
         }
     }
 
@@ -3205,7 +3251,7 @@ enum FileImportService {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let hash = try md5Hash(of: hashed)
-            let zipName = shown.deletingPathExtension().lastPathComponent
+            let zipName = ArchiveInspection.baseName(ofArchive: shown)
             let bookID = UUID()
             let dateAdded = Date()
 
@@ -3472,6 +3518,14 @@ enum FileImportService {
         // and the app imports the comic's in Info.plist.
         types.append(UTType(importedAs: "com.textmouth.cb7", conformingTo: .data))
         types.append(UTType(importedAs: "org.7-zip.7-zip-archive", conformingTo: .data))
+        // Comics kept as tar archives, tar archives plain and compressed, and
+        // files compressed alone with gzip, bzip2, or xz (FMT61). macOS
+        // declares every type but the comic's, which the app imports in
+        // Info.plist with the others, for an iPhone that may not know them.
+        types.append(contentsOf: [
+            "com.textmouth.cbt", "public.tar-archive", "org.gnu.gnu-zip-archive", "org.gnu.gnu-zip-tar-archive",
+            "public.bzip2-archive", "public.tar-bzip2-archive", "org.tukaani.xz-archive", "org.tukaani.tar-xz-archive",
+        ].map { UTType(importedAs: $0, conformingTo: .data) })
         // DAISY books (OPF files and .daisy extension)
         // Use custom UTIs matching Info.plist imported type declarations
         if let opf = UTType("com.textmouth.opf-package") {

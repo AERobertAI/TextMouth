@@ -70,9 +70,10 @@ enum RARWording {
 
 /// Stands a plain ZIP archive in for a RAR archive (FMT58), so every reader
 /// of a ZIP, a comic book archive's and a batch import's among them, reads a
-/// RAR archive with no code of its own. A 7z archive (FMT60) is stood in
-/// for in the same way: everything here is written against `OwnArchive`,
-/// and "RAR archive" below means either.
+/// RAR archive with no code of its own. A 7z archive (FMT60), and a tar
+/// archive or a compressed file (FMT61), are stood in for in the same way:
+/// everything here is written against `OwnArchive`, and "RAR archive" below
+/// means any of them.
 ///
 /// The stand-in holds the RAR archive's files and folders stored, not
 /// compressed, each file checked against the RAR archive's own CRC32 or
@@ -89,7 +90,7 @@ enum RARWording {
 /// (`ZipDecryptor`); any other's is a temporary file, kept for a minute after
 /// its last use so that the reads of one import (a comic's names, then its
 /// pages) unpack it once (`RecentStandIn`).
-enum RARStandIn {
+enum ArchiveStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
     static let largestArchive: Int64 = 0xFFFF_0000
@@ -108,9 +109,10 @@ enum RARStandIn {
 
     /// Whether the RAR archive at `url` needs a password: its headers are
     /// encrypted, or any of its files is. False for a file that is no RAR
-    /// archive or cannot be read.
+    /// archive or cannot be read, and for a tar archive or compressed file
+    /// (FMT61), which keeps no password and is not opened to ask.
     static func isProtected(fileAt url: URL) -> Bool {
-        guard OwnArchives.kind(ofFileAt: url) != nil else { return false }
+        guard let kind = OwnArchives.kind(ofFileAt: url), kind != .tar else { return false }
         do {
             return try OwnArchives.open(at: url).hasEncryptedFile
         } catch let error as any OwnArchiveError {
@@ -167,7 +169,7 @@ enum RARStandIn {
     /// entries, and the bytes its files declare with every entry's headers
     /// (`largestArchive`, or `limit` in a test). A RAR archive that does not
     /// fit is extracted straight to disk instead (FR66,
-    /// `ArchiveExtractor.extract(rar:into:budget:isCancelled:progress:)`).
+    /// `ArchiveExtractor.extract(ownArchive:into:budget:isCancelled:progress:)`).
     static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
         guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
@@ -350,7 +352,7 @@ enum RARStandIn {
             var size: Int64 = 0
             if member.isFile {
                 do {
-                    var crc = RARCRC32()
+                    var crc = ArchiveCRC32()
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
                         guard output.count + Int64(piece.count) <= limit else { throw Source.Failure.memberTooLarge }

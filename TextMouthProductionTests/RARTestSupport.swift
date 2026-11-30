@@ -182,7 +182,7 @@ enum RARSamples {
 
     /// The archive that starts with the sample file `name`, its later
     /// volumes found beside it.
-    static func open(_ name: String, password: String? = nil, limits: RARLimits = .standard) throws -> RARArchive {
+    static func open(_ name: String, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws -> RARArchive {
         try RARArchive(volumes: RARFileVolumes(first: url(name)), password: password, limits: limits)
     }
 
@@ -193,8 +193,8 @@ enum RARSamples {
     }
 
     /// The archive whose volumes hold exactly `volumeBytes`.
-    static func open(volumeBytes: [[UInt8]], password: String? = nil, limits: RARLimits = .standard) throws -> RARArchive {
-        try RARArchive(volumes: RARVolumeList(volumes: volumeBytes.map { RARMemoryVolume(data: $0) }), password: password, limits: limits)
+    static func open(volumeBytes: [[UInt8]], password: String? = nil, limits: ArchiveReaderLimits = .standard) throws -> RARArchive {
+        try RARArchive(volumes: RARVolumeList(volumes: volumeBytes.map { ArchiveMemoryVolume(data: $0) }), password: password, limits: limits)
     }
 
     /// Every file member of `archive`, unpacked and checked against the
@@ -240,7 +240,7 @@ enum RAR5Builder {
         body += extra
         var checked = vint(UInt64(body.count))
         checked += body
-        let crc = RARCRC32.checksum(checked[...])
+        let crc = ArchiveCRC32.checksum(checked[...])
         var bytes: [UInt8] = (0..<4).map { UInt8(truncatingIfNeeded: crc >> (8 * $0)) }
         bytes += checked
         return bytes
@@ -257,7 +257,7 @@ enum RAR5Builder {
         var fields = vint(0x0004)
         fields += vint(declaredSize ?? UInt64(data.count))
         fields += vint(0)
-        let crc = RARCRC32.checksum((plainData ?? data)[...])
+        let crc = ArchiveCRC32.checksum((plainData ?? data)[...])
         fields += (0..<4).map { UInt8(truncatingIfNeeded: crc >> (8 * $0)) }
         fields += vint(compression)
         fields += vint(1)

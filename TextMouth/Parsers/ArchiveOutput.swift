@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Where a Written Archive Goes
 
 /// Where an archive TextMouth writes for itself goes: memory, or a file. A
-/// RAR archive's stand-in (`RARStandIn`) and a protected ZIP archive's plain
+/// RAR archive's stand-in (`ArchiveStandIn`) and a protected ZIP archive's plain
 /// copy (`ZipDecryptor`) are written through it, so each writer has one body
 /// whether the result is held for a reader in memory or written beside an
 /// import (FR65).

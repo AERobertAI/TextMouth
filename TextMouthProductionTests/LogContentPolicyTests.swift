@@ -366,6 +366,8 @@ final class LogContentPolicyTests: XCTestCase {
         // A reader's load that could not read its book's files because the library moved them
         // (TODO P10), loading the book again from where it is.
         "READER_LOAD_AFTER_MOVE",
+        // The members a tar archive left out (FMT61): their counts by kind, never their names.
+        "TAR_MEMBERS_SKIPPED",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",

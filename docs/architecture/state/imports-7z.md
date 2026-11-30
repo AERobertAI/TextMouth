@@ -33,15 +33,15 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - The reader takes the password as typed and hashes it in UTF-16LE (`Secret.Scheme.utf16LittleEndian` names 7z among its users); the unlock flow is in [Password-protected books](protected-books.md).
 
 ## Limits
-<!-- id: sevenzip-limits; keys: SevenZipLimits, RARLimits, 1 GB, 256 MB, dictionary, memory budget, header 64 MB; src: TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
+<!-- id: sevenzip-limits; keys: SevenZipLimits, ArchiveReaderLimits, 1 GB, 256 MB, dictionary, memory budget, header 64 MB; src: TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
 
-- The memory cap is the archive memory caps' (`RARLimits.standard`): 1 GB on the Mac and 256 MB on the iPhone, 100,000 members.
+- The memory cap is the archive memory caps' (`ArchiveReaderLimits.standard`): 1 GB on the Mac and 256 MB on the iPhone, 100,000 members.
   One budget covers all the coders of a folder: each stage takes its dictionary or model from what the folder has left, and past it the folder is `tooLarge(.dictionary)`.
 - A header, packed or unpacked, is at most 64 MB, a folder has at most 8 coders, and a coder's properties are at most 256 bytes (`SevenZipLimits`).
 - Every count is capped before anything is made for it, and no stream traps: each reader throws a `SevenZipError`.
 
 ## In the app
-<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/RARStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
+<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
 
 - `OwnArchive` is what an import needs of an archive TextMouth unpacks itself; RAR and 7z both conform.
   So the stand-in, a collection's one password question, and the large-archive path are written once against it (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).
@@ -56,4 +56,4 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   A wrong password or damage in an encrypted archive is the shared sentence "Wrong password, or the archive is damaged."
 - .7z and .cb7 are document types on both platforms; `.cb7` is `BookFormat.comic`, and `PageImageArchive` reads a comic kept in a ZIP, RAR, or 7z archive by its bytes.
   `RefusedFormatAdvice` no longer refuses either extension.
-- A protected 7z archive is `ProtectionScheme.rar`, since both are unlocked into the stand-in ZIP, and Remove the password rewrites a .cb7 as that ZIP under the same name, as it does a .cbr.
+- A protected 7z archive is `ProtectionScheme.ownArchive`, since both are unlocked into the stand-in ZIP, and Remove the password rewrites a .cb7 as that ZIP under the same name, as it does a .cbr.

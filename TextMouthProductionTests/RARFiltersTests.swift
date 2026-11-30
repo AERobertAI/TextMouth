@@ -107,11 +107,11 @@ final class RARFiltersTests: XCTestCase {
 
     func testWordsAreReadAndStoredLowByteFirst() {
         var bytes: [UInt8] = [0xAA, 0x78, 0x56, 0x34, 0x12, 0xBB]
-        XCTAssertEqual(bytes.rarWord32(at: 1), 0x1234_5678)
-        bytes.setRARWord32(0xCAFE_F00D, at: 2)
+        XCTAssertEqual(bytes.littleEndianWord32(at: 1), 0x1234_5678)
+        bytes.setLittleEndianWord32(0xCAFE_F00D, at: 2)
         // Only the four bytes at the index change.
         XCTAssertEqual(bytes, [0xAA, 0x78, 0x0D, 0xF0, 0xFE, 0xCA])
-        XCTAssertEqual(bytes.rarWord32(at: 2), 0xCAFE_F00D)
+        XCTAssertEqual(bytes.littleEndianWord32(at: 2), 0xCAFE_F00D)
     }
 
     // MARK: - ARM

@@ -45,7 +45,7 @@ final class RARHostileBytesTests: XCTestCase {
     /// Opens `bytes` as an archive and unpacks every member, within small
     /// limits. Every error is an answer; only a trap or a hang is a failure.
     private func read(_ bytes: [UInt8], password: String?) {
-        let limits = RARLimits(memory: 8 << 20, members: 2_000, volumes: 4)
+        let limits = ArchiveReaderLimits(memory: 8 << 20, members: 2_000, volumes: 4)
         guard let archive = try? RARSamples.open(volumeBytes: [bytes], password: password, limits: limits) else { return }
         for index in archive.members.indices where archive.members[index].isFile {
             var count = 0
