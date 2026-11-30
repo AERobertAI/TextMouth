@@ -89,6 +89,33 @@ class ChoosingTheSimulatorTests(unittest.TestCase):
         self.assertIsNone(uitests.choose_device({runtime: [{"name": "iPhone 17", "udid": "B", "isAvailable": False}]}, runtime))
         self.assertIsNone(uitests.choose_device({"other": [{"name": "iPhone 17", "udid": "B"}]}, runtime))
 
+    # The xcode-27 image's two iOS 27.2 runtimes, of one version (its README lists both): the one with the iPhone 17, and
+    # one that holds only an iPhone Duo. The Duo's identifier is made up here, since the README does not print identifiers.
+    MAIN_27_2 = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "version": "27.2", "isAvailable": True,
+                 "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17e"},
+                                          {"identifier": uitests.DEVICE_TYPE}]}
+    DUO_27_2 = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2-Duo", "version": "27.2", "isAvailable": True,
+                "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"}]}
+
+    def test_of_two_runtimes_of_the_wanted_version_the_one_that_runs_an_iphone_17_is_chosen_in_either_order(self):
+        # Equal versions used to be decided by simctl's order, so the Duo's runtime listed first won.
+        for runtimes in ([self.DUO_27_2, self.MAIN_27_2], [self.MAIN_27_2, self.DUO_27_2]):
+            with self.subTest(first=runtimes[0]["identifier"]):
+                self.assertEqual(uitests.choose_runtime(runtimes)["identifier"], self.MAIN_27_2["identifier"])
+
+    def test_when_only_a_runtime_that_cannot_run_an_iphone_17_has_the_wanted_version_the_newest_that_can_is_used(self):
+        older = {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-0", "version": "27.0", "isAvailable": True,
+                 "supportedDeviceTypes": [{"identifier": uitests.DEVICE_TYPE}]}
+        self.assertEqual(uitests.choose_runtime([self.DUO_27_2, older])["identifier"], older["identifier"])
+
+    def test_a_runtime_that_lists_no_device_types_counts_as_able_and_with_none_able_the_choice_is_as_before(self):
+        # A listing without "supportedDeviceTypes" is read as it was; with no runtime able, simctl's create says why.
+        self.assertTrue(uitests.runs_device(RUNTIMES[0]))
+        self.assertTrue(uitests.runs_device({**RUNTIMES[0], "supportedDeviceTypes": []}))
+        self.assertTrue(uitests.runs_device(self.MAIN_27_2))
+        self.assertFalse(uitests.runs_device(self.DUO_27_2))
+        self.assertEqual(uitests.choose_runtime([self.DUO_27_2])["identifier"], self.DUO_27_2["identifier"])
+
 
 # A log of one run of both bundles (its paths under this checkout, whose sources say which bundle a class is in): three unit tests (one failed), two interface tests (one passed in xcodebuild's form).
 UNIT_LOG = f"""\
@@ -924,6 +951,16 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         (udid, _), calls, _ = self.run_setup(devices={})
         self.assertEqual(udid, "NEWUDID")
         self.assertIn(("create", "TextMouth iPhone 17", uitests.DEVICE_TYPE, self.RUNTIME["identifier"]), calls)
+
+    def test_the_image_s_iphone_17_is_booted_though_the_iphone_duo_s_runtime_of_its_version_is_listed_first(self):
+        # The xcode-27 image's two iOS 27.2 runtimes (see ChoosingTheSimulatorTests): no iPhone 17 is made on the Duo's.
+        duo, main = ChoosingTheSimulatorTests.DUO_27_2, ChoosingTheSimulatorTests.MAIN_27_2
+        devices = {duo["identifier"]: [{"name": "iPhone Duo", "udid": "DUOUDID", "isAvailable": True}],
+                   main["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}
+        (udid, sentence), calls, _ = self.run_setup(runtimes=[duo, main], devices=devices)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertEqual(sentence, "iPhone 17, iOS 27.2 (OLDUDID)", "the wanted runtime was there")
+        self.assertNotIn("create", [call[0] for call in calls])
 
     def test_a_tolerated_timeout_is_answered_as_a_failed_call_and_an_untolerated_one_is_a_failure(self):
         import subprocess
