@@ -47,6 +47,15 @@ enum ReaderModeTestKit {
         return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
     }
 
+    /// The bytes malloc holds for live allocations now, every zone
+    /// together: unlike the footprint, it counts what a parse allocates even
+    /// where the allocator reuses pages that were freed before.
+    static func liveBytes() -> Int {
+        var statistics = malloc_statistics_t()
+        malloc_zone_statistics(nil, &statistics)
+        return Int(statistics.size_in_use)
+    }
+
     /// A page of the harbour log as one div of `count` lines with a `<br>` after each: all text and inline elements.
     static func lines(_ count: Int) -> String {
         let lines = (1...count).map { "Line \($0) of the log: the tide comes in over the shingle, and goes out again by noon." }
@@ -200,6 +209,23 @@ final class ReaderModeWorkTests: XCTestCase {
 
         XCTAssertEqual(links, 4_000)
         XCTAssertLessThan(grown, 40_000_000, "4,000 selector caches took \(grown) bytes")
+    }
+
+    /// An element's attributes take room as they come. SwiftSoup reserved
+    /// room for sixteen as soon as an element had one, in two lists, so each
+    /// link of this page and its text held 2,097 bytes of the tree in a build
+    /// like Release; they hold 769, and the page's tree 22 MB, not 60.
+    func testAnElementsAttributesTakeRoomAsTheyCome() throws {
+        let links = 30_000
+        let page = "<html><body><div>" + (1...links).map { "<a href='/l/\($0)'>\($0)</a>" }.joined() + "</div></body></html>"
+
+        let before = ReaderModeTestKit.liveBytes()
+        let document = try MarkupGuard.parse(page)
+        let perLink = (ReaderModeTestKit.liveBytes() - before) / links
+
+        // Read after the measure, so the tree is still held while it is taken.
+        XCTAssertEqual(try document.select("a").size(), links)
+        XCTAssertLessThan(perLink, 1_200, "each link and its text took \(perLink) bytes of the tree")
     }
 
     /// The index of elements by an attribute's value is built in time that

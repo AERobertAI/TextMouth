@@ -144,6 +144,32 @@ FIXES = [
         "            hits.append(hitByte)\n"
         "        }\n",
     ),
+    # FU23, November 30, 2026: an element's attributes took room for sixteen
+    # as soon as it had one. `Attributes()` reserved sixteen places in its
+    # list, and the first attribute read from the page reserved sixteen
+    # pending attributes of about 80 bytes each: about 1.5 KB for an element
+    # with one attribute, as most elements with any have. A page of 20,000
+    # links held 2,040 bytes for each link and its text, and holds 714 with
+    # the two fixes below, which let both lists grow as attributes come; a
+    # news page of 2 million characters went from 22 MB to 16 MB of tree.
+    # What the lists hold is the same.
+    (
+        "Attributes.swift",
+        "    public init() {\n"
+        "        attributes.reserveCapacity(16)\n"
+        "    }\n",
+        "    public init() {\n"
+        "        // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.\n"
+        "    }\n",
+    ),
+    (
+        "Attributes.swift",
+        "            pendingAttributes = []\n"
+        "            pendingAttributes!.reserveCapacity(16)\n"
+        "            pendingAttributes!.append(pending)\n",
+        "            // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.\n"
+        "            pendingAttributes = [pending]\n",
+    ),
 ]
 
 # Everything that may stand before a declaration's keyword.

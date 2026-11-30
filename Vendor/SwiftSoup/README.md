@@ -49,6 +49,10 @@ answers (`research/READER-MODE-SPEED-2026-11-30.md`).
   three places). An element a selector is run on from a string got a results
   cache and a record of its last 512 queries, with all their room taken at
   once: 54 KB an element. The room now grows as it is used.
+- **An element's attributes** (`Attributes.swift`, twice). An element with
+  one attribute took room for sixteen in two lists, about 1.5 KB, which most
+  of a page's tree was: 2,040 bytes for each link of a page of links, 714
+  now. Both lists grow as attributes come.
 
 ## Why
 
