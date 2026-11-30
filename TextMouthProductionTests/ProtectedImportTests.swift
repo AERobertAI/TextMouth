@@ -29,18 +29,16 @@ final class ProtectedImportTests: XCTestCase {
 
     /// A PDF holding `words`, locked with the user password "secret".
     private func lockedPDF() throws -> URL {
-        let open = try PDFFixtures.makePDF(for: self) { [words] context, _ in
+        // A heading, so what the reader makes of the book has one to leak:
+        // in the file's own outline, which PDFKit keeps as it locks the
+        // file (from macOS 27 on, it leaves out one set on the document,
+        // TL33).
+        let heading = PDFFixtures.outline([(title: "Zebra Heading", pageIndex: 0)])
+        let open = try PDFFixtures.makePDF(for: self, outline: heading) { [words] context, _ in
             PDFFixtures.drawText(words, size: 14, at: CGPoint(x: 72, y: 700), in: context)
         }
         let url = folder.appendingPathComponent("Sluice Notes.pdf")
         let document = try XCTUnwrap(PDFDocument(url: open))
-        // A heading, so what the reader makes of the book has one to leak.
-        let entry = PDFOutline()
-        entry.label = "Zebra Heading"
-        entry.destination = PDFDestination(page: try XCTUnwrap(document.page(at: 0)), at: CGPoint(x: 0, y: 700))
-        let root = PDFOutline()
-        root.insertChild(entry, at: 0)
-        document.outlineRoot = root
         XCTAssertTrue(document.write(to: url, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
         return url
     }
