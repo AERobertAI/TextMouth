@@ -1,3 +1,4 @@
+import SwiftSoup
 import XCTest
 @testable import TextMouth
 
@@ -114,6 +115,81 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         // An article shorter than the least an article holds is no article.
         let stub = "<html><body><article><h2>Night trams</h2><p>The tram climbs past the depot.</p></article></body></html>"
         XCTAssertNil(HTMLReaderMode.article(inPage: stub))
+    }
+
+    // MARK: - The Extractor's Work
+
+    /// A page of the harbour master's log: a heading and `lines` short
+    /// paragraphs, each of `words` (a phrase repeated), in one `article`,
+    /// or in groups of `groupedBy` paragraphs, each group a `div` of its own.
+    private func logPage(lines: Int, words: Int = 1, groupedBy group: Int? = nil) -> String {
+        let phrase = String(repeating: "the tide comes in over the shingle ", count: words)
+        let paragraphs = (1...lines).map { "<p>Line \($0) of the log: \(phrase)</p>" }
+        let body: String
+        if let group {
+            body = stride(from: 0, to: lines, by: group).map { start in
+                "<div>" + paragraphs[start..<min(start + group, lines)].joined() + "</div>"
+            }.joined()
+        } else {
+            body = paragraphs.joined()
+        }
+        return "<html><head><title>The Harbour Log</title></head><body><article><h1>The Harbour Log</h1>\(body)</article></body></html>"
+    }
+
+    /// The extractor's work is counted over the body, element by element:
+    /// its element children times its child nodes, and times the bytes of
+    /// text under it.
+    func testTheExtractorsWorkIsCountedOverTheBody() throws {
+        let document = try MarkupGuard.parse("<html><head><title>T</title></head><body><div><p>ab</p><p>cd</p></div><p>efg</p></body></html>")
+
+        // The body: 2 children of 2 nodes over 7 bytes; the div: 2 of 2 over 4; the paragraphs: none.
+        XCTAssertEqual(HTMLReaderMode.ExtractorWork(of: document), HTMLReaderMode.ExtractorWork(siblingSteps: 2 * 2 + 2 * 2, parentTextBytes: 2 * 7 + 2 * 4))
+        XCTAssertEqual(HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse("")), HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: 0))
+        XCTAssertTrue(HTMLReaderMode.ExtractorWork(siblingSteps: HTMLReaderMode.mostSiblingSteps, parentTextBytes: HTMLReaderMode.mostParentTextBytes).fitsTheExtractor)
+        XCTAssertFalse(HTMLReaderMode.ExtractorWork(siblingSteps: HTMLReaderMode.mostSiblingSteps + 1, parentTextBytes: 0).fitsTheExtractor)
+        XCTAssertFalse(HTMLReaderMode.ExtractorWork(siblingSteps: 0, parentTextBytes: HTMLReaderMode.mostParentTextBytes + 1).fitsTheExtractor)
+    }
+
+    /// A page of many short paragraphs side by side, far under the most
+    /// text the extractor is run on, is read whole, and at once: the
+    /// extractor's walk across them would take seconds.
+    func testManyShortParagraphsSideBySideAreReadWhole() throws {
+        let page = logPage(lines: 1_200)
+        let document = try MarkupGuard.parse(page)
+        let text = try XCTUnwrap(document.body()?.text())
+        let work = HTMLReaderMode.ExtractorWork(of: document)
+        XCTAssertLessThan(text.utf16.count, HTMLReaderMode.longestPageCharacters)
+        XCTAssertGreaterThan(work.siblingSteps, HTMLReaderMode.mostSiblingSteps, "\(work)")
+
+        XCTAssertNil(HTMLReaderMode.article(inPage: page))
+        XCTAssertEqual(HTMLReaderMode.reading(of: page, as: HTMLArticleRequest(sourceURL: WebTestPages.address)), page)
+    }
+
+    /// Paragraphs under one parent whose text the extractor would read again
+    /// for each of them, too much in all though each limit alone is kept, are
+    /// read whole.
+    func testParagraphsOverMuchTextUnderOneParentAreReadWhole() throws {
+        let page = logPage(lines: 700, words: 5)
+        let document = try MarkupGuard.parse(page)
+        let text = try XCTUnwrap(document.body()?.text())
+        let work = HTMLReaderMode.ExtractorWork(of: document)
+        XCTAssertLessThan(text.utf16.count, HTMLReaderMode.longestPageCharacters)
+        XCTAssertLessThanOrEqual(work.siblingSteps, HTMLReaderMode.mostSiblingSteps, "\(work)")
+        XCTAssertGreaterThan(work.parentTextBytes, HTMLReaderMode.mostParentTextBytes, "\(work)")
+
+        XCTAssertNil(HTMLReaderMode.article(inPage: page))
+    }
+
+    /// The same short paragraphs in groups, as pages are written, are well
+    /// within both limits, and read as an article.
+    func testTheSameParagraphsInGroupsReadAsAnArticle() throws {
+        let page = logPage(lines: 1_200, groupedBy: 20)
+        let work = HTMLReaderMode.ExtractorWork(of: try MarkupGuard.parse(page))
+        XCTAssertTrue(work.fitsTheExtractor, "\(work)")
+
+        let article = try XCTUnwrap(HTMLReaderMode.article(inPage: page), "\(work)")
+        XCTAssertTrue(article.contentHTML.contains("Line 1 of the log"))
+        XCTAssertTrue(article.contentHTML.contains("Line 1200 of the log"))
     }
 
     // MARK: - Books

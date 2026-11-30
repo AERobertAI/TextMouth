@@ -26,13 +26,99 @@ enum HTMLReaderMode {
 
     /// The most text a page may hold for the extractor to be run on it, in
     /// characters of its body's text (about 25,000 words, several times a
-    /// long article). The extractor's time and memory grow with the square
-    /// of a page's text: measured on November 30, 2026, a page of 128,000
-    /// characters took 0.7 seconds and 94 MB, one of 256,000 took 2.7
-    /// seconds and 344 MB, and one of 1.3 million took over a minute and
-    /// 8 GB. A longer page, such as a whole book kept as one HTML file, is
-    /// read whole, as a page without an article is.
+    /// long article). A longer page, such as a whole book kept as one HTML
+    /// file, is read whole, as a page without an article is. What the
+    /// extractor costs depends on how the text is laid out more than on its
+    /// length (`ExtractorWork`): measured on November 30, 2026, 258,000
+    /// characters in 100 paragraphs took 0.3 seconds, and 1.3 million in
+    /// 3,000 paragraphs side by side over a minute and 8 GB.
     static let longestPageCharacters = 150_000
+
+    /// The most steps the extractor's walk across siblings may take on a
+    /// page (`ExtractorWork.siblingSteps`): about a second in a debug
+    /// build. Measured on November 30, 2026, 1,000 paragraphs side by side
+    /// (1,000,000 steps) took 2.0 seconds in a debug build, 2,000 took 7, and
+    /// the same 2,000 in groups of 20 (50,000 steps) took 0.3.
+    static let mostSiblingSteps = 1_000_000
+
+    /// The most text the extractor may read again for the parents of a
+    /// page's paragraphs (`ExtractorWork.parentTextBytes`), in bytes: about
+    /// a second in a debug build, and 200 MB of memory, which the reading
+    /// holds until the extraction ends (about 2.5 MB for each million bytes).
+    /// Measured on November 30, 2026, 300 paragraphs under one parent over
+    /// 129,000 bytes of text (39 million) took 0.56 seconds and 96 MB.
+    static let mostParentTextBytes = 80_000_000
+
+    /// What the vendored extractor's two steps whose cost grows faster than
+    /// a page would cost on one, counted before it runs, so that a page of
+    /// many small elements, which can be well under `longestPageCharacters`,
+    /// is read whole instead of taking minutes and gigabytes:
+    /// - its walk from each element to the next asks SwiftSoup for the
+    ///   element's next sibling, which lists the parent's children again
+    ///   (`Element.nextElementSibling()`), so a parent costs its element
+    ///   children times its child nodes (`siblingSteps`);
+    /// - for each paragraph it reads the whole text of the paragraph's
+    ///   parent (`isCompactStandaloneBylineParagraph`), so a parent costs
+    ///   its element children, each of which may be a paragraph by then,
+    ///   times the bytes of text under it (`parentTextBytes`).
+    struct ExtractorWork: Equatable {
+        /// For each element of the body, the body included: its element
+        /// children times its child nodes.
+        var siblingSteps: Int
+        /// For each element of the body, the body included: its element
+        /// children times the bytes of text under it.
+        var parentTextBytes: Int
+
+        /// Work counted already, as a test names it.
+        init(siblingSteps: Int, parentTextBytes: Int) {
+            self.siblingSteps = siblingSteps
+            self.parentTextBytes = parentTextBytes
+        }
+
+        /// The work on `document`'s body, counted in one walk without
+        /// recursion, its time and memory linear in the page. Neither sum
+        /// can overflow: each is at most the page's nodes times its nodes or
+        /// its bytes, which the markup's limits hold far under `Int.max`
+        /// (`MarkupGuard.Limits.standard`).
+        init(of document: Document) {
+            self.init(siblingSteps: 0, parentTextBytes: 0)
+            guard let body = document.body() else { return }
+            // Every element of the body in document order, each before its
+            // children, so the list read backwards meets every element after
+            // all of its own.
+            var elements: [Element] = []
+            var pending = [body]
+            while let element = pending.popLast() {
+                elements.append(element)
+                pending.append(contentsOf: element.children().array())
+            }
+            // The bytes of text under each element counted but whose parent
+            // is not yet, dropped as the parent takes them.
+            var textUnder: [ObjectIdentifier: Int] = [:]
+            for element in elements.reversed() {
+                let nodes = element.getChildNodes()
+                var text = 0
+                var elementChildren = 0
+                for node in nodes {
+                    if let child = node as? Element {
+                        elementChildren += 1
+                        text += textUnder.removeValue(forKey: ObjectIdentifier(child)) ?? 0
+                    } else if let textNode = node as? TextNode {
+                        text += textNode.getWholeText().utf8.count
+                    }
+                }
+                textUnder[ObjectIdentifier(element)] = text
+                siblingSteps += elementChildren * nodes.count
+                parentTextBytes += elementChildren * text
+            }
+        }
+
+        /// Whether the extractor may run on the page: both steps within
+        /// their limits (`mostSiblingSteps`, `mostParentTextBytes`).
+        var fitsTheExtractor: Bool {
+            siblingSteps <= HTMLReaderMode.mostSiblingSteps && parentTextBytes <= HTMLReaderMode.mostParentTextBytes
+        }
+    }
 
     /// The article found in a page.
     struct Article: Equatable, Sendable {
@@ -46,14 +132,16 @@ enum HTMLReaderMode {
 
     /// The article the page `html` holds, or nil when it holds none worth
     /// trusting: the page can't be parsed, it holds more text than the
-    /// extractor is run on (`longestPageCharacters`), the extractor finds
-    /// nothing, the page does not look like an article
+    /// extractor is run on (`longestPageCharacters`) or would set it more
+    /// work than it may do (`ExtractorWork`), the extractor finds nothing,
+    /// the page does not look like an article
     /// (`ReaderArticle.isProbablyReaderable`), or what was found is shorter
     /// than `minimumArticleCharacters`.
     /// `pageURL`, the address the page came from, resolves its relative links.
     static func article(inPage html: String, pageURL: URL? = nil) -> Article? {
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
               let bodyText = try? document.body()?.text(), bodyText.utf16.count <= longestPageCharacters,
+              ExtractorWork(of: document).fitsTheExtractor,
               let found = ReaderArticle.extract(from: document),
               found.isProbablyReaderable, found.textLength >= minimumArticleCharacters else { return nil }
         return Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html)
