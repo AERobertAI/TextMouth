@@ -2,7 +2,7 @@
 id: FMT60
 title: 7z archives and .cb7 comics, passwords included, with TextMouth's own reader
 kind: format
-status: open
+status: done
 priority: P2
 platform: both
 assignee:
@@ -10,7 +10,7 @@ created: 2026-11-29
 updated: 2026-11-29
 found-by: orchestrator
 branch:
-merged:
+merged: ca477330e
 reason:
 related:
 docs:
@@ -28,3 +28,7 @@ Notes (Nov 29): 7-Zip's LZMA SDK and 7zFormat.txt are public domain, so the form
 ### 2026-11-29, orchestrator, 1 line
 
 User, Nov 29 (questions 6-8): Deflate64/Zstandard refused for now, Zstandard wanted later; .cb7 unlock to plain ZIP kept; rename the RAR-named shared types once both are on main.
+
+### 2026-11-29, orchestrator, 1 line
+
+Closed as done: merged in ca477330e.
