@@ -135,8 +135,8 @@ enum ArchiveExtractor {
         try UnlockedSources.refuseIfLocked(at: url)
         do {
             return try UnlockedSources.openArchive(at: url)
-        } catch let refusal as RARError {
-            // A RAR archive (FMT58) says why it cannot be read.
+        } catch let refusal as any OwnArchiveError {
+            // A RAR or 7z archive (FMT58, FMT60) says why it cannot be read.
             throw refusal
         } catch {
             throw FileImportError.unreadableArchive
@@ -213,8 +213,8 @@ enum ArchiveExtractor {
     /// - Throws: `ArchiveBudgetError`, `ImportCancelled`,
     ///   `FileImportError.archivePathOutside`, `RARError` for a member that
     ///   does not unpack, and the file system's own error.
-    static func extract(
-        rar archive: RARArchive,
+    static func extract<Source: OwnArchive>(
+        rar archive: Source,
         into directory: URL,
         budget: ArchiveBudget,
         isCancelled: ImportCancellationCheck = { false },
@@ -246,9 +246,9 @@ enum ArchiveExtractor {
     /// by piece: charged to `budget`, stopped between pieces when the
     /// cancellation check says so, and checked by the archive against its
     /// own checksum. `wrote` is told the bytes of each piece once written.
-    private static func extractFile(
+    private static func extractFile<Source: OwnArchive>(
         memberAt index: Int,
-        of archive: RARArchive,
+        of archive: Source,
         to destination: URL,
         budget: ArchiveBudget,
         isCancelled: ImportCancellationCheck,
@@ -258,7 +258,7 @@ enum ArchiveExtractor {
         let handle = try createFile(at: destination)
         defer { try? handle.close() }
         // A member that declares no size is held by the budget, which stops it.
-        try archive.unpack(memberAt: index) { piece in
+        try archive.unpack(memberAt: index, limit: .max) { piece in
             if isCancelled() { throw ImportCancelled() }
             try budget.charge(Int64(piece.count))
             try handle.write(contentsOf: Data(piece))

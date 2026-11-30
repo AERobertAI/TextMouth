@@ -50,6 +50,9 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         // Comics kept as RAR archives, and RAR archives of books (FMT58).
         Declaration(name: "Comic Book Archive (CBR)", extensions: ["cbr"], contentTypes: ["com.textmouth.cbr"]),
         Declaration(name: "RAR Archive", extensions: ["rar"], contentTypes: ["com.rarlab.rar-archive"]),
+        // The same kept as 7z archives (FMT60).
+        Declaration(name: "Comic Book Archive (CB7)", extensions: ["cb7"], contentTypes: ["com.textmouth.cb7"]),
+        Declaration(name: "7z Archive", extensions: ["7z"], contentTypes: ["org.7-zip.7-zip-archive"]),
         // Slide decks (FMT33, FMT36): PowerPoint's kinds under the system's types, and OpenDocument's, whose
         // flat XML form the system declares no type for, so the app imports one.
         Declaration(

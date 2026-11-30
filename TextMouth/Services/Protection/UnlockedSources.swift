@@ -19,7 +19,8 @@ enum ProtectionScheme: String, Sendable, Equatable {
     /// a compound file holding an encrypted package (`OfficeCryptoDecryptor`).
     case officeOpenXML
     /// A RAR archive whose headers or files are encrypted (FMT58): a comic
-    /// book archive kept as one.
+    /// book archive kept as one. A 7z archive's (FMT60) is the same scheme,
+    /// since both are unlocked into the ZIP archive that stands in for them.
     case rar
 }
 
@@ -150,7 +151,7 @@ enum ProtectionDetector {
             return PDFDocument(url: url)?.isLocked == true ? .pdf : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
-        // A comic book archive may be a RAR archive, whatever it is named.
+        // A comic book archive may be a RAR or 7z archive, whatever it is named.
         if format == .comic, RARStandIn.isProtected(fileAt: url) { return .rar }
         // A password-protected Word document, PowerPoint presentation, or
         // Excel workbook is a compound file, not a ZIP.
@@ -265,12 +266,12 @@ enum UnlockedSources {
         case .rar:
             do {
                 held = .archive(try RARStandIn.plainArchive(ofFileAt: url, password: password))
-            } catch let failure as RARError {
-                switch failure {
+            } catch let failure as any OwnArchiveError {
+                switch failure.refusal {
                 case .wrongPassword, .passwordRequired: throw UnlockFailure.wrongPassword
                 case .wrongPasswordOrDamaged: throw UnlockFailure.wrongPasswordOrDamaged
                 case .unsupported, .tooLarge, .missingVolume: throw UnlockFailure.unsupported
-                case .notRAR, .damaged, .truncated, .checksumMismatch, .endOfInput: throw UnlockFailure.damaged
+                case .damaged: throw UnlockFailure.damaged
                 }
             } catch {
                 throw UnlockFailure.damaged
@@ -340,7 +341,7 @@ enum UnlockedSources {
         if let data = archiveData(for: url) {
             return try Archive(data: data, accessMode: .read)
         }
-        if RARStandIn.isRAR(fileAt: url) {
+        if OwnArchives.kind(ofFileAt: url) != nil {
             return try RARStandIn.temporaryArchive(ofFileAt: url)
         }
         return try Archive(url: url, accessMode: .read)
@@ -358,8 +359,8 @@ enum UnlockedSources {
     static func refuseIfLocked(at url: URL) throws {
         guard archiveData(for: url) == nil else { return }
         try EncryptedArchiveGuard.refuseEncrypted(at: url)
-        // A protected RAR archive is refused in its own words (FMT58).
-        if RARStandIn.isProtected(fileAt: url) { throw RARError.passwordRequired }
+        // A protected RAR or 7z archive is refused in its own words (FMT58, FMT60).
+        if RARStandIn.isProtected(fileAt: url) { throw OwnArchives.passwordRequired(forFileAt: url) }
     }
 
     /// The PDF at `url`, opened, and unlocked when the book is unlocked for

@@ -1,0 +1,81 @@
+// 7z reading (FMT60), written from the 7z format's description in 7-Zip's
+// LZMA SDK (DOC/7zFormat.txt; Igor Pavlov, public domain). The cases gather
+// what the SDK's readers report (C/7zArcIn.c, C/7zDec.c) into what a
+// listener can be told.
+
+import Foundation
+
+/// Why a 7z archive, or one member of it, could not be read. Every 7z file
+/// is treated as hostile: each reader throws one of these and never traps.
+enum SevenZipError: Error, Equatable {
+    /// The file does not start with the 7z signature.
+    case notSevenZip
+    /// The archive's bytes contradict the format; `Damage` says where, for
+    /// the debug log and for tests.
+    case damaged(Damage)
+    /// The archive, or a member's packed data, ends before it should.
+    case truncated
+    /// The member's unpacked bytes do not match the archive's own CRC32
+    /// record. Nothing of such a member is shown.
+    case checksumMismatch
+    /// A password is needed and none was given.
+    case passwordRequired
+    /// 7z holds no check of its password, so encrypted headers or an
+    /// encrypted member that do not read soundly are a wrong password or
+    /// damage, and the format cannot say which.
+    case wrongPasswordOrDamaged
+    /// The archive is sound as far as it was read, but uses something this
+    /// reader does not read.
+    case unsupported(Unsupported)
+    /// The archive asks for more than this reader allows; nothing of that
+    /// size was allocated or hashed.
+    case tooLarge(Limit)
+
+    /// Where an archive's bytes contradict the format.
+    enum Damage: String, Equatable {
+        /// The 32 bytes every archive starts with, or their checksum.
+        case signatureHeader
+        /// The header that lists the archive: its fields, sizes, or checksum.
+        case header
+        /// A folder's coders, or how its streams are bound together.
+        case folder
+        /// A coder's properties.
+        case coderProperties
+        /// An LZMA stream.
+        case lzma
+        /// An LZMA2 stream's chunks.
+        case lzma2
+        /// A PPMd stream.
+        case ppmd
+        /// A Deflate stream.
+        case deflate
+        /// A BZip2 stream.
+        case bzip2
+    }
+
+    /// What this reader does not read.
+    enum Unsupported: Equatable {
+        /// A compression method or filter with no decoder here; the
+        /// associated value names it for the listener ("Deflate64").
+        case method(String)
+        /// Coders bound together in a way this reader does not follow, or
+        /// header data kept outside the header.
+        case coderLayout
+        /// An archive format version after 0.
+        case formatVersion
+    }
+
+    /// A limit an archive may not pass.
+    enum Limit: Equatable {
+        /// A header larger than this reader holds.
+        case header
+        /// A dictionary or model memory larger than this device's cap.
+        case dictionary
+        /// A member larger than a reader takes from one entry.
+        case member
+        /// More members, folders, or streams than this reader lists.
+        case count
+        /// More password hashing than a sound archive's keys cost.
+        case keyDerivations
+    }
+}

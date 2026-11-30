@@ -2297,7 +2297,7 @@ enum FileImportService {
     /// to disk with no stand-in, since it is too large for one (FR66).
     /// - Throws: what `importZip` throws, naming `source`.
     static func importLargeRAR(
-        _ archive: RARArchive,
+        _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
         existingHashes: Set<String> = [],
@@ -3178,7 +3178,7 @@ enum FileImportService {
     /// stand-in, since it is too large for one (FR66).
     /// - Throws: what `importAudioZipWithReport` throws, naming `source`.
     static func importLargeRARTracks(
-        _ archive: RARArchive,
+        _ archive: any OwnArchive,
         from source: URL,
         toFolder folderPath: String = "",
         observer: ImportStepObserver? = nil,
@@ -3468,6 +3468,10 @@ enum FileImportService {
         // imports both in Info.plist.
         types.append(UTType(importedAs: "com.textmouth.cbr", conformingTo: .data))
         types.append(UTType(importedAs: "com.rarlab.rar-archive", conformingTo: .data))
+        // The same kept as 7z archives (FMT60): macOS declares 7z's type,
+        // and the app imports the comic's in Info.plist.
+        types.append(UTType(importedAs: "com.textmouth.cb7", conformingTo: .data))
+        types.append(UTType(importedAs: "org.7-zip.7-zip-archive", conformingTo: .data))
         // DAISY books (OPF files and .daisy extension)
         // Use custom UTIs matching Info.plist imported type declarations
         if let opf = UTType("com.textmouth.opf-package") {

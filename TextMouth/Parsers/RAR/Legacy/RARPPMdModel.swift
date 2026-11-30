@@ -23,9 +23,25 @@ extension RARBitReader: RARByteSource {}
 
 // MARK: - The range decoder
 
+/// The range decoder a PPMd variant H model reads its symbols through. RAR 3
+/// and 4, and 7z (FMT60), use the same model and differ only here, as
+/// 7-Zip's own `IPpmd7_RangeDec` says (C/Ppmd7.h; Igor Pavlov, public domain).
+protocol PPMdRangeDecoder {
+    /// Where the code lies within `scale` equal parts of the range.
+    mutating func currentCount(scale: UInt32) throws -> UInt32
+    /// Narrows the range to the parts `low..<high` of the scale last asked
+    /// about, and takes in input.
+    mutating func decode<Source: RARByteSource>(low: UInt32, high: UInt32, from source: inout Source) throws
+    /// Decodes one bit that is 0 in `zeroCount` parts of `scale`.
+    /// - Returns: whether the bit is 0.
+    mutating func decodeZeroBit<Source: RARByteSource>(
+        zeroCount: UInt32, scale: UInt32, from source: inout Source
+    ) throws -> Bool
+}
+
 /// RAR's range decoder (rardecode's `rangeCoder`): it narrows a 32-bit
 /// range by each symbol's share of its context's frequencies.
-struct RARRangeDecoder {
+struct RARRangeDecoder: PPMdRangeDecoder {
     /// The smallest range before more input is shifted in.
     private static let bottom: UInt32 = 1 << 15
     /// Above this, the top byte of the range is settled.
@@ -71,6 +87,18 @@ struct RARRangeDecoder {
             range <<= 8
             low <<= 8
         }
+    }
+
+    /// A bit, decoded as a symbol of two (rardecode's `decodeBinSymbol`).
+    mutating func decodeZeroBit<Source: RARByteSource>(
+        zeroCount: UInt32, scale: UInt32, from source: inout Source
+    ) throws -> Bool {
+        if try currentCount(scale: scale) < zeroCount {
+            try decode(low: 0, high: zeroCount, from: &source)
+            return true
+        }
+        try decode(low: zeroCount, high: scale, from: &source)
+        return false
     }
 }
 
@@ -163,11 +191,13 @@ struct RARPPMdModel {
     private static let binaryColumns = 64
 
     /// The range decoder of the block being read.
-    private var coder = RARRangeDecoder()
+    private var coder: any PPMdRangeDecoder = RARRangeDecoder()
     /// The memory; nil until a block sizes it or the first byte is asked for.
     private var allocator: RARPPMdAllocator?
+    /// The bytes of memory the model holds now; 0 before any.
+    private(set) var memoryBytes = 0
     /// The megabytes of memory the model holds now; 0 before any.
-    private(set) var megabytes = 0
+    var megabytes: Int { memoryBytes >> 20 }
     /// The most megabytes this model accepts.
     private let memoryLimit: Int
 
@@ -215,23 +245,37 @@ struct RARPPMdModel {
         guard declared >= 1, declared <= memoryLimit else {
             throw RARError.tooLarge(.dictionary)
         }
+        try prepare(maxOrder: order, memoryBytes: declared << 20)
+    }
+
+    /// Starts a 7z PPMd stream (FMT60), whose model is this one read
+    /// through `coder`, 7z's own range decoder, already primed: sizes the
+    /// memory in bytes, as 7z declares it. The caller bounds `memoryBytes`.
+    mutating func start(coder: any PPMdRangeDecoder, maxOrder order: Int, memoryBytes: Int) throws {
+        self.coder = coder
+        try prepare(maxOrder: order, memoryBytes: memoryBytes)
+    }
+
+    /// Sizes the memory and readies the model to restart with contexts of
+    /// up to `order` bytes.
+    private mutating func prepare(maxOrder order: Int, memoryBytes wanted: Int) throws {
         guard order >= 2 else { throw RARError.damaged(.ppmModel) }
-        try allocate(megabytes: declared)
+        try allocate(bytes: wanted)
         maxOrder = order
         previousSymbol = 0
         context = 0
     }
 
-    /// Makes the allocator for `megabytes`, keeping the one in hand when it
-    /// is already that size.
-    private mutating func allocate(megabytes wanted: Int) throws {
-        if allocator != nil, megabytes == wanted { return }
+    /// Makes the allocator for `wanted` bytes, keeping the one in hand when
+    /// it is already that size.
+    private mutating func allocate(bytes wanted: Int) throws {
+        if allocator != nil, memoryBytes == wanted { return }
         allocator = nil
-        guard let made = RARPPMdAllocator(megabytes: wanted) else {
+        guard let made = RARPPMdAllocator(bytes: wanted) else {
             throw RARError.tooLarge(.dictionary)
         }
         allocator = made
-        megabytes = wanted
+        memoryBytes = wanted
     }
 
     /// Empties the model back to one context that holds every byte once
@@ -274,7 +318,7 @@ struct RARPPMdModel {
     /// Decodes the next byte (rardecode's `model.ReadByte`). Throws when
     /// the stream ends or cannot be a PPMd stream.
     mutating func decodeByte<Source: RARByteSource>(from source: inout Source) throws -> UInt8 {
-        if allocator == nil { try allocate(megabytes: Self.defaultMegabytes) }
+        if allocator == nil { try allocate(bytes: Self.defaultMegabytes << 20) }
         // The allocator leaves the model while a byte is decoded, so its
         // heap is never copied; it comes back whatever happens.
         guard var memory = allocator else { throw RARError.damaged(.ppmModel) }
@@ -330,15 +374,13 @@ struct RARPPMdModel {
         let estimate = Int(binaryEstimates[index])
         let mean = (estimate + (1 << (Self.periodBits - 2))) >> Self.periodBits
 
-        if try coder.currentCount(scale: UInt32(Self.binaryScale)) < UInt32(estimate) {
-            try coder.decode(low: 0, high: UInt32(estimate), from: &source)
+        if try coder.decodeZeroBit(zeroCount: UInt32(estimate), scale: UInt32(Self.binaryScale), from: &source) {
             if frequency < 128 { memory.setFrequency(state, UInt8(frequency + 1)) }
             binaryEstimates[index] = UInt16(truncatingIfNeeded: estimate + (1 << Self.intBits) - mean)
             previousSuccess = 1
             runLength += 1
             return state
         }
-        try coder.decode(low: UInt32(estimate), high: UInt32(Self.binaryScale), from: &source)
         let lowered = max(estimate - mean, 0)
         binaryEstimates[index] = UInt16(lowered)
         initialEscape = Self.escapeExponents[min(lowered >> 10, Self.escapeExponents.count - 1)]

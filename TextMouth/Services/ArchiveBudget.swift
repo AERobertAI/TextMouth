@@ -141,11 +141,11 @@ struct ArchiveInspection: Equatable, Sendable {
         self.init(entryCount: entryCount, declaredSize: declaredSize, holdsAudioOrArchives: holdsAudioOrArchives)
     }
 
-    /// Inspects the RAR archive `archive` from its headers: every member
-    /// counts as an entry, and its files' declared sizes as the size (FMT58).
-    /// A file that declares no size counts as none here; its unpacking is
-    /// held to the budget as it is written.
-    init(of archive: RARArchive) {
+    /// Inspects the RAR or 7z archive `archive` from its headers: every
+    /// member counts as an entry, and its files' declared sizes as the size
+    /// (FMT58, FMT60). A file that declares no size counts as none here; its
+    /// unpacking is held to the budget as it is written.
+    init<Source: OwnArchive>(of archive: Source) {
         let files = archive.members.filter(\.isFile)
         self.init(
             entryCount: archive.members.count,
@@ -155,8 +155,8 @@ struct ArchiveInspection: Equatable, Sendable {
     }
 
     /// The extensions of the archives a batch unpacks when it finds them
-    /// inside an archive: ZIP, and RAR (FMT58).
-    static let archiveExtensions: Set<String> = ["zip", "rar"]
+    /// inside an archive: ZIP, RAR (FMT58), and 7z (FMT60).
+    static let archiveExtensions: Set<String> = ["zip", "rar", "7z"]
 
     /// Whether the file at `path` inside an archive is an audio file, or
     /// another archive, which may hold some: either gives its archive the

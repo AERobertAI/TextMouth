@@ -65,15 +65,16 @@ struct PageImageArchive: PageImageBook {
     ///   `.tooManyPictures` when it holds more pictures than TextMouth reads
     ///   in one book, `.noPictures` when it holds none,
     ///   `EncryptedArchiveError` when an entry is protected by a password,
-    ///   and `RARError` for a comic kept in a RAR archive that cannot be read.
+    ///   and `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
+    ///   archive that cannot be read.
     init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
         let archive: Archive
         do {
             archive = try UnlockedSources.openArchive(at: url)
-        } catch let refusal as RARError {
-            // A comic kept in a RAR archive (.cbr, FMT58) says why it cannot be read.
+        } catch let refusal as any OwnArchiveError {
+            // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
             throw refusal
         } catch {
             throw PageImageError.notAnArchive
