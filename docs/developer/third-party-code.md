@@ -4,8 +4,9 @@
 Part of [TextMouth's documentation](../../README.md).
 
 TextMouth itself is under the MIT License, in LICENSE at the top of the repository.
-It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, follows 7-Zip's public-domain LZMA SDK in its 7z reader, and uses two Swift packages, ZIPFoundation and swift-cmark.
-The licence files of all twelve ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
+It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, and follows 7-Zip's public-domain LZMA SDK in its 7z reader.
+It follows zstd's educational decoder in its Zstandard decoder, and uses two Swift packages, ZIPFoundation and swift-cmark.
+The licence files of all thirteen ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
 - Licenses/LAME holds COPYING and LICENSE;
 - Licenses/liblouis holds COPYING.LESSER and README;
 - Licenses/foliate-js and Licenses/SwiftSoup hold LICENSE;
@@ -13,7 +14,8 @@ The licence files of all twelve ship inside the Mac app, in Contents/Resources/L
 - Licenses/FFmpeg holds LICENSE.md, COPYING.LGPLv2.1, and a README that names the release, its patches, and its configure lines;
 - Licenses/swift-cmark holds COPYING;
 - Licenses/TrueAudio holds COPYRIGHT and README, Licenses/WavPack holds COPYING, and Licenses/MonkeysAudio holds License.txt: the notices of the decoders TextMouth's own TTA, WavPack, and Monkey's Audio readers are ported from;
-- Licenses/rardecode holds LICENSE and Licenses/rars holds COPYING: the notices of the decoders the RAR reader is ported from.
+- Licenses/rardecode holds LICENSE and Licenses/rars holds COPYING: the notices of the decoders the RAR reader is ported from;
+- Licenses/zstd holds LICENSE: the BSD notice of the decoder the Zstandard reader follows, which the Mac's credits name too;
 - Licenses/SwiftReadability holds LICENSE: the notice of reader mode's article extractor, vendored in Vendor/SwiftReadability and compiled inside the SwiftSoup module (FR67).
 
 Both apps ship the same folders.
@@ -105,6 +107,29 @@ Nothing of 7-Zip's program is read or used, and no C is copied.
 - Public domain asks for nothing: no licence text or credit travels with the app, so there is no entry in Licenses, and `make check-ios-licenses` has none to check.
   Each file's head names the SDK file it follows.
 - The test archives in TestData/format-samples/7z come from libarchive's tests (BSD 2-Clause) or are made here; that folder's README names each file's source and licence.
+
+## libarchive's tests, the tar samples
+<!-- id: libarchive-tar-samples; keys: libarchive, BSD 2-Clause, tar samples, FMT61, uudecode, make-tar-samples; src: Scripts/make-tar-samples.py, TestData/format-samples/tar/README.md, TextMouth/Parsers/Tar/TarArchive.swift -->
+
+TextMouth's tar reader (FMT61; see [Imports: tar archives and compressed files](../architecture/state/imports-tar.md)) is Swift written from the formats' own descriptions.
+They are IEEE Std 1003.1's ustar and pax, the GNU tar manual's "Basic Tar Format", libarchive's tar.5, RFC 1952 for gzip, and the xz file format (xz-file-format.txt, public domain).
+No code of libarchive, GNU tar, or xz is read or used.
+- The test files in TestData/format-samples/tar named `libarchive-*` are copied from libarchive 3.7.7's tests (libarchive/test/*.uu, uudecoded by Scripts/make-tar-samples.py), under the BSD 2-Clause License; the folder's README names each file's source and licence.
+  The other samples are made here with Python's standard library, and by hand where no module writes the form.
+- Public domain and sample files ask for nothing to ship: no libarchive text travels with the app, so there is no entry in Licenses.
+- gzip is zlib's and bzip2 the system's libbz2; xz's LZMA2 and filters are the 7z reader's (see the section above).
+
+## zstd's educational decoder, the Zstandard reader it follows
+<!-- id: zstd-educational-decoder; keys: zstd, Zstandard, Meta Platforms, BSD, xxHash, XXH64, FMT62, RFC 8878; src: Vendor/package-licenses/zstd/LICENSE, TextMouth/Parsers/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Zstandard/ZstdXXHash64.swift, Scripts/make-zstd-samples.py, TestData/format-samples/zstd/README.md, project.yml -->
+
+TextMouth's Zstandard decoder (FMT62; see [Imports: Zstandard](../architecture/state/imports-zstd.md)) is Swift written from RFC 8878.
+It follows the educational decoder in zstd (doc/educational_decoder/zstd_decompress.c, version 1.5.7), by Meta Platforms, Inc. and affiliates (https://github.com/facebook/zstd).
+Where zstd's own decoder is stricter than the educational one, it follows lib/decompress.
+zstd is under the BSD 3-Clause License or GPLv2, and TextMouth uses the BSD licence, whose text is Vendor/package-licenses/zstd/LICENSE.
+- Both apps carry the text in Licenses/zstd, and the Mac's credits name zstd; `make check-ios-licenses` and BundledLicenseTests check it like the others.
+- The decoder's content checksum, XXH64, is written from Yann Collet's xxHash specification (doc/xxhash_spec.md of xxHash 0.8.3), under the BSD 2-Clause License.
+- The samples in TestData/format-samples/zstd named `golden-*` are zstd's own test files (tests/golden-decompression, golden-decompression-errors, and golden-compression of version 1.5.7), used under the BSD licence; the others are made here by Scripts/make-zstd-samples.py.
+  That folder's README names each file's source and licence.
 
 ## foliate-js's mobi.js, the Kindle reader it follows
 <!-- id: foliate-js-mobi-js-kindle; keys: mobi.js, foliate-js, Kindle reader, PalmDOC, HUFF/CDIC, NCX, KF8; src: Vendor/foliate-js/LICENSE, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIPalmDatabase.swift -->
