@@ -504,10 +504,13 @@ class SetupActionTests(unittest.TestCase):
 
     def test_the_simulator_runtime_the_ui_tests_want_is_the_selected_xcodes_ios(self):
         # Xcode 27.2 builds with the iOS 27.2 SDK, and run-ios-ui-tests.py boots that runtime; a new Xcode needs both changed.
+        # The runtime is named by the SDK's major and minor version, which an Xcode's patch release keeps (26.0.1 built with
+        # iOS 26.0, and "26.0" chose its 26.0.1 runtime), so the comparison drops the patch. An Xcode may also ship an older
+        # minor's SDK (26.3 built with iOS 26.2): the image's README lists each Xcode's SDKs.
         xcode = re.search(r'XCODE_VERSION: "([0-9.]+)"', self.code).group(1)
         script = (test_command.AGENTS / "run-ios-ui-tests.py").read_text(encoding="utf-8")
         wanted = re.search(r'^RUNTIME_VERSION = "([0-9.]+)"', script, re.M).group(1)
-        self.assertEqual(wanted, xcode)
+        self.assertEqual(wanted, ".".join(xcode.split(".")[:2]))
 
     def test_it_uses_no_other_action_and_no_secret(self):
         self.assertEqual(re.findall(r"uses:\s*(\S+)", self.code), [])
