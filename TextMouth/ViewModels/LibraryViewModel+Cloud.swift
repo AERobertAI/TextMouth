@@ -562,7 +562,8 @@ final class LibraryCloudCommands {
     /// the main thread; a test supplies its own.
     private let packageArrival: @Sendable (URL) -> Date?
     /// Whether the network path costs (cellular, a hotspot, Low Data Mode), asked before each download and each
-    /// proof that would download; `SyncActivity.pathIsCostly` unless a test supplies its own.
+    /// proof that would download; `SyncActivity.costHoldsDownloads` unless a test supplies its own: a costly
+    /// path holds nothing back after Sync Now, nor on cellular data under "Any connection" (FU27).
     private let pathIsCostly: @Sendable () -> Bool
     /// This device's settings now, which a removal looks at again just before it deletes (FR45).
     private let currentSettings: @MainActor () -> SyncDeviceSettings
@@ -615,7 +616,7 @@ final class LibraryCloudCommands {
         booksChoice: @escaping @MainActor () -> BooksOnThisDevice = { SyncSpaceSettings.shared.settings.books },
         roomNotice: @escaping @MainActor (Int) -> Void = { SyncCenter.shared.noteSpace(booksShortOfRoom: $0) },
         packageArrival: @escaping @Sendable (URL) -> Date? = { SyncPlaceholder.arrivedAt($0) },
-        pathIsCostly: @escaping @Sendable () -> Bool = { SyncActivity.pathIsCostly },
+        pathIsCostly: @escaping @Sendable () -> Bool = { SyncActivity.costHoldsDownloads },
         currentSettings: @escaping @MainActor () -> SyncDeviceSettings = { SyncSpaceSettings.shared.settings },
         freedOnPurpose: @escaping @MainActor () -> BooksFreedOnPurpose = { BooksFreedOnPurpose.shared }
     ) {

@@ -133,12 +133,36 @@ enum SyncActivity {
     /// Set by `SyncCenter` when it turns sync on or off.
     static func set(_ on: Bool) { flag.withLock { $0 = on } }
 
-    private static let cellular = OSAllocatedUnfairLock(initialState: false)
+    /// What decides whether a download waits for a cheaper network (FU27).
+    private struct Network {
+        /// The last path report; nil before the first.
+        var path: NetworkPathReport?
+        /// This device's Sync setting "Any connection" (`SyncDeviceSettings.usesAnyConnection`).
+        var usesAnyConnection = false
+        /// Whether the last sync that read was Sync Now: what it brings was asked for, until the next sync.
+        var wasAsked = false
+    }
+
+    private static let network = OSAllocatedUnfairLock(initialState: Network())
     /// Whether the network path is expensive (cellular, a hotspot) or constrained (Low Data Mode): a fetch that
     /// stalls then adds section 7's hint about cellular data.
-    static var pathIsCostly: Bool { cellular.withLock { $0 } }
+    static var pathIsCostly: Bool { network.withLock { $0.path.map { $0.isExpensive || $0.isConstrained } ?? false } }
+    /// Whether the path's cost holds back the downloads a sync starts (`NetworkPathReport.costHoldsDownloads`):
+    /// never after Sync Now, always in Low Data Mode otherwise, and on cellular data unless the setting is
+    /// "Any connection". False before the first path report, as `pathIsCostly` is.
+    static var costHoldsDownloads: Bool {
+        network.withLock { state in
+            state.path?.costHoldsDownloads(asked: state.wasAsked, anyConnection: state.usesAnyConnection) ?? false
+        }
+    }
+    /// Whether the network has reported its path yet.
+    static var pathIsKnown: Bool { network.withLock { $0.path != nil } }
     /// Set by `SyncCenter` from each path report.
-    static func setPathIsCostly(_ costly: Bool) { cellular.withLock { $0 = costly } }
+    static func setPath(_ report: NetworkPathReport?) { network.withLock { $0.path = report } }
+    /// Set by `SyncCenter` when sync turns on and before each run, and by `SyncSpaceSettings` at each change.
+    static func setUsesAnyConnection(_ any: Bool) { network.withLock { $0.usesAnyConnection = any } }
+    /// Set by `SyncCenter` as each sync that reads ends: true for Sync Now, false for any other.
+    static func setWasAsked(_ asked: Bool) { network.withLock { $0.wasAsked = asked } }
 }
 
 /// What the library offers the sync; `LibraryViewModel` conforms (sync-mac).

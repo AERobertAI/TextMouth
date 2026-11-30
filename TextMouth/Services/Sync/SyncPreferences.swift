@@ -79,9 +79,23 @@ enum SyncPreferences {
         }
     )
 
+    /// Whether automatic syncing downloads on any connection, cellular data included (FU27); false, the
+    /// default, for Wi-Fi only. Low Data Mode holds automatic downloads back either way, and Sync Now uses any
+    /// connection either way. This device's own, so config.json never carries it.
+    static let usesAnyConnection = StoredPreference<Bool>(
+        key: "textMouthSyncUsesAnyConnection",
+        read: { store, key in store.bool(forKey: key) },
+        write: { value, store, key in
+            if value { store.set(true, forKey: key) } else { store.removeObject(forKey: key) }
+        }
+    )
+
     /// Every key above, for the machine-local list and for tests that put
     /// them back.
-    static let keys = [bookmark.key, storeID.key, installID.key, booksOnThisDevice.key, removeAfterDays.key, removalsBeganAt.key, freedOnPurpose.key]
+    static let keys = [
+        bookmark.key, storeID.key, installID.key, booksOnThisDevice.key, removeAfterDays.key, removalsBeganAt.key,
+        freedOnPurpose.key, usesAnyConnection.key,
+    ]
 
     /// This install's ID, made and saved on first use.
     static func installIDCreatingIfNeeded(in store: UserDefaults) -> String {

@@ -491,7 +491,7 @@ struct SyncCenterEnvironment {
     /// The network path changed: the scheduler decides whether it is "back".
     private func networkReport(_ report: NetworkPathReport) {
         lastPath = report
-        SyncActivity.setPathIsCostly(report.isExpensive || report.isConstrained)
+        SyncActivity.setPath(report)
         scheduler.notePath(satisfied: report.isSatisfied, at: environment.now())
         rearm()
     }
@@ -753,7 +753,7 @@ struct SyncCenterEnvironment {
             var applied = await host.applySync(application, from: source)
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
-            let updated = await updateContents(application.contentUpdates, host: host)
+            let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             applied.formUnion(updated)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
@@ -768,8 +768,9 @@ struct SyncCenterEnvironment {
             }
         }
         keptBookIDs = await engine.keptBookIDs()
-        // Nothing downloads on its own until the network has told what kind of path it is.
-        host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: lastPath?.allowsBackgroundDownloads ?? false)
+        // What Sync Now brings was asked for, until the next sync (FU27): the downloads the host starts follow it.
+        SyncActivity.setWasAsked(reason == .syncNow)
+        host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
         startBackup()
 
@@ -814,7 +815,9 @@ struct SyncCenterEnvironment {
         let scan = await scanBooksForBackup(engine: engine)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
-        if !scan.otherVersions.isEmpty, let host { _ = await updateContents(scan.otherVersions, host: host) }
+        if !scan.otherVersions.isEmpty, let host {
+            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload(asked: false))
+        }
         let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
         do {
@@ -1058,11 +1061,10 @@ struct SyncCenterEnvironment {
     /// is on its way up, while the files can't be fetched (offline, not downloaded, a costly network, no
     /// room), and while the library may not sync. A book with no package, or whose package this store does
     /// not track, has nothing to update: its key lands, so it is not asked about again.
-    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost) async -> Set<SyncKey> {
+    /// - Parameter mayDownload: whether the network allows the fetches now (`mayDownload(asked:)`).
+    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
         guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
-        // Nothing unasked downloads on a costly path, or before the network has said what it is.
-        let mayDownload = lastPath?.allowsBackgroundDownloads ?? false
         let room = environment.freeSpace(dataDirectory) - StoreBackupBudget.reserve
         var landed = Set<SyncKey>()
         for update in updates {
@@ -1103,6 +1105,17 @@ struct SyncCenterEnvironment {
             }
         }
         return landed
+    }
+
+    /// Whether a sync's downloads may start now (FU27, `NetworkPathReport.allowsDownloads`). What Sync Now
+    /// brings was asked for and uses any connection, even before the network has said what kind of path it
+    /// is. Any other sync downloads only on a path that is neither costly nor unknown, except that this
+    /// device's setting "Any connection" lets it use cellular data; Low Data Mode still holds it back.
+    private func mayDownload(asked: Bool) -> Bool {
+        let anyConnection = SyncPreferences.usesAnyConnection.read(from: environment.preferences)
+        SyncActivity.setUsesAnyConnection(anyConnection)
+        guard let lastPath else { return asked }
+        return lastPath.allowsDownloads(asked: asked, anyConnection: anyConnection)
     }
 
     /// Whether the files of the book `id` may change now to another device's version (B37): sync is on, the
