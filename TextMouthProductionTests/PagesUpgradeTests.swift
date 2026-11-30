@@ -31,7 +31,7 @@ final class PagesUpgradeTests: XCTestCase {
     // MARK: - The Versions
 
     /// The page reader's version each format with pages is at: EPUB at 1.0.3,
-    /// HTML at 1.0.4 (the text decoder's unmarked Unicode and ISO-2022-JP
+    /// HTML at 1.0.5 (reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and ISO-2022-JP
     /// declarations), plain text at 1.0.1 (the same), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
     /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
@@ -43,7 +43,7 @@ final class PagesUpgradeTests: XCTestCase {
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.3"
-        case .html: return "1.0.4"
+        case .html: return "1.0.5"
         case .txt: return "1.0.1"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .docx, .wordml: return "1.3.0"

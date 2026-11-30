@@ -30,7 +30,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.3", and HTML at "1.0.4" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.3", and HTML at "1.0.5" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -48,7 +48,11 @@ enum PageReaderVersions {
     /// is read, so only these two formats are read again: only their text
     /// can change.
     ///
-    /// HTML is at "1.0.4", ahead of EPUB. At "1.0.4" the decoder every plain
+    /// HTML is at "1.0.5", ahead of EPUB. At "1.0.5" an HTML book can be read
+    /// in reader mode, its article alone (`HTMLReading`, FR67): a book that
+    /// records no reading is read whole, as before, so each HTML book is
+    /// read again once and its content.md is byte for byte as it was. At
+    /// "1.0.4" the decoder every plain
     /// text and HTML book goes through (`TextFileDecoder`) recognizes UTF-16
     /// in an alphabet and in Chinese, Japanese, and Korean, and UTF-32,
     /// written without a byte-order mark, and reads an HTML file that
@@ -64,7 +68,7 @@ enum PageReaderVersions {
         case .epub:
             return "1.0.3"
         case .html:
-            return "1.0.4"
+            return "1.0.5"
         case .pdf:
             return "1.0.0"
         case .daisy:
