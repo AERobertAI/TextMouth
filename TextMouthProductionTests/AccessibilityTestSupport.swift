@@ -797,21 +797,16 @@ struct ClientPopUp {
     /// (`kAXPressAction`), hands the open menu to `body` while AppKit tracks
     /// it, then closes it, and returns what `body` returned.
     ///
-    /// SwiftUI may run the menu before the press returns, so `body` runs from
-    /// the main queue, which AppKit serves while it tracks a menu; a menu
-    /// left open is closed after 5 seconds. Returns nil where no menu opened
-    /// within 5 seconds, and anywhere but on a GitHub runner, where a menu
-    /// would open on the user's screen (`skipUnlessMenusMayOpen()`).
-    ///
-    /// Where the main queue cannot run, in an async test's body, it fails the
-    /// test at once, saying so, and presses nothing: no menu could open or be
-    /// read there (`fromTheRunLoop(_:)`, TL33).
+    /// SwiftUI opens the menu after the press returns, from a block of the
+    /// run loop, and `body` runs from a timer of the run loop, which fires
+    /// while AppKit tracks a menu wherever the press was made: in a
+    /// synchronous test and in an async test's body alike (`ClientMenuSession`,
+    /// TL33). A menu left open is closed after 5 seconds. Returns nil where
+    /// no menu opened, or none was read, within 5 seconds, and anywhere but
+    /// on a GitHub runner, where a menu would open on the user's screen
+    /// (`skipUnlessMenusMayOpen()`).
     func withOpenMenu<Result>(_ body: @escaping (NSMenu) -> Result) -> Result? {
         guard TestMachine.isGitHubRunner else { return nil }
-        guard ClientMenus.mainQueueRunsWhileTurning() else {
-            XCTFail(ClientMenus.starvedMainQueueFailure(label))
-            return nil
-        }
         var result: Result?
         let session = ClientMenuSession { menu in result = body(menu) }
         NotificationCenter.default.addObserver(
@@ -820,7 +815,10 @@ struct ClientPopUp {
             name: NSMenu.didBeginTrackingNotification,
             object: nil
         )
-        defer { NotificationCenter.default.removeObserver(session) }
+        defer {
+            NotificationCenter.default.removeObserver(session)
+            session.end()
+        }
         // Brought into view first, as VoiceOver brings the control it moves
         // to: a scroll view scrolls to it.
         control.perform("AXScrollToVisible")
@@ -832,11 +830,12 @@ struct ClientPopUp {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
         if !session.isDone {
-            // Say in the run's log which pop-up opened no menu, and where it
-            // lay in its window, for whoever reads the failure.
+            // Say in the run's log which pop-up's menu went unread, whether a
+            // menu opened at all, and where the pop-up lay in its window, for
+            // whoever reads the failure.
             print(
-                "CLIENT_MENU_UNOPENED: '\(label)' enabled \(isEnabled), pressed \(pressed), "
-                    + "at \(frame) in a window at \(windowFrame)"
+                "CLIENT_MENU_UNREAD: '\(label)' enabled \(isEnabled), pressed \(pressed), "
+                    + "a menu opened \(session.hasOpened), at \(frame) in a window at \(windowFrame)"
             )
         }
         return session.isDone ? result : nil
@@ -899,7 +898,7 @@ struct ClientPopUpMenu {
     }
 }
 
-/// What the tests read of an open menu, and where one can open.
+/// What the tests read of an open menu.
 @MainActor
 enum ClientMenus {
     /// The items `menu` lists: not separators, not hidden.
@@ -908,11 +907,10 @@ enum ClientMenus {
     }
 
     /// Whether work queued on the main queue runs while the caller turns the
-    /// run loop, as a menu's opening after a press and its reading both need:
-    /// it does in a synchronous test, in a hosted part an async test hands to
-    /// the run loop (`fromTheRunLoop(_:)`), and in the app; it never does in an
-    /// async test's body (TL33). A block is queued, and the run loop turned
-    /// until it has run or `timeout` seconds pass.
+    /// run loop: it does in a synchronous test, in a hosted part an async
+    /// test hands to the run loop (`fromTheRunLoop(_:)`), and in the app; it
+    /// never does in an async test's body (TL33). A block is queued, and the
+    /// run loop turned until it has run or `timeout` seconds pass.
     static func mainQueueRunsWhileTurning(within timeout: TimeInterval = 0.25) -> Bool {
         var ran = false
         DispatchQueue.main.async { ran = true }
@@ -922,22 +920,22 @@ enum ClientMenus {
         }
         return ran
     }
-
-    /// The failure of a menu read where the main queue cannot run: the
-    /// pop-up's name, the cause, and the remedy.
-    static func starvedMainQueueFailure(_ label: String) -> String {
-        "No menu can open for '\(label)' here: this code runs in an async test's body, a job of the main queue, "
-            + "where turning the run loop never runs the main queue, from which the menu opens after a press and "
-            + "is read (TL33). Hand the hosted part to the run loop: try await fromTheRunLoop { ... }"
-    }
 }
 
 /// One opening of a pop-up's menu by an accessibility client's press: it
-/// waits for AppKit to begin tracking a menu, then, from the main queue, once
-/// the menu is up, hands it to its work and closes it.
+/// waits for AppKit to begin tracking a menu, then, from a timer of the run
+/// loop, once the menu is up, hands it to its work and closes it.
+///
+/// The work runs from a timer of the run loop's common modes, which fires
+/// while AppKit tracks a menu wherever the press was made, as VoiceOver's
+/// requests are answered from the run loop while a menu is open. It never
+/// runs from the main queue: a turn of the run loop inside one of the main
+/// queue's own jobs never runs that queue, and an async test's body is such
+/// a job, so a menu opened there went unread and closed after 5 seconds,
+/// and nine pop-ups seemed to open no menu (TL33).
 @MainActor
 private final class ClientMenuSession: NSObject {
-    /// The work to do with the open menu, dropped once done.
+    /// The work to do with the open menu, dropped once done or ended.
     private var work: ((NSMenu) -> Void)?
     /// The menu AppKit began tracking, once it has.
     private var menu: NSMenu?
@@ -946,26 +944,33 @@ private final class ClientMenuSession: NSObject {
     /// Whether the work is done and the menu closed.
     private(set) var isDone = false
 
+    /// Whether AppKit began tracking a menu, read or not.
+    var hasOpened: Bool { menu != nil }
+
     /// A session that does `work` with the menu it sees open.
     init(work: @escaping (NSMenu) -> Void) {
         self.work = work
     }
 
-    /// AppKit began tracking a menu: the first one is the pop-up's. The
-    /// work runs from the main queue, which AppKit serves while it tracks.
+    /// AppKit began tracking a menu: the first one is the pop-up's. The work
+    /// runs at once from the run loop, and a menu kept open for any reason
+    /// is closed after 5 seconds, so no test waits on it.
     @objc func menuBeganTracking(_ notification: Notification) {
         guard menu == nil, let opened = notification.object as? NSMenu else { return }
         menu = opened
-        DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated { finish() }
+        schedule(after: 0) { session in session.finish() }
+        timer = schedule(after: 5) { session in session.menu?.cancelTracking() }
+    }
+
+    /// Ends the session once its caller stops waiting: work not yet done is
+    /// dropped, so nothing acts on the menu after the read has returned, a
+    /// menu still open is closed, and the closing timer is stopped.
+    func end() {
+        work = nil
+        if !isDone {
+            menu?.cancelTracking()
         }
-        // A menu kept open for any reason is closed after 5 seconds, so no
-        // test waits on it.
-        let closer = Timer(timeInterval: 5, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.menu?.cancelTracking() }
-        }
-        RunLoop.main.add(closer, forMode: .common)
-        timer = closer
+        timer?.invalidate()
     }
 
     /// Does the work with the open menu, then closes it.
@@ -976,6 +981,21 @@ private final class ClientMenuSession: NSObject {
         menu.cancelTracking()
         timer?.invalidate()
         isDone = true
+    }
+
+    /// Runs `action` with this session from a timer of the main run loop's
+    /// common modes after `delay` seconds, unless the session is gone by
+    /// then, and returns the timer.
+    @discardableResult
+    private func schedule(after delay: TimeInterval, _ action: @escaping @MainActor (ClientMenuSession) -> Void) -> Timer {
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let session = self else { return }
+                action(session)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
     }
 }
 
@@ -1212,11 +1232,10 @@ extension XCTestCase {
     /// of the run loop that is not itself inside one of its jobs. So turning
     /// the run loop in the body (`waitUntil`, `withHostedView`) runs timers,
     /// sources, and run-loop blocks, but never the main queue: work queued
-    /// there waits until the body suspends, a menu's opening after a press
-    /// and its reading among it (`ClientPopUp.withOpenMenu(_:)`, TL33). In a
-    /// block of the run loop the main queue runs while it turns, as it does in
-    /// a synchronous test and in the app, which meets VoiceOver's requests
-    /// from its run loop, never inside a job of the main queue.
+    /// there waits until the body suspends (TL33). In a block of the run loop
+    /// the main queue runs while it turns, as it does in a synchronous test
+    /// and in the app, which meets VoiceOver's requests from its run loop,
+    /// never inside a job of the main queue.
     ///
     /// The block runs at the run loop's next turn: the test's own jobs are
     /// the main queue's, so XCTest turns the run loop in a common mode, the

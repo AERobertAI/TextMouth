@@ -14,9 +14,8 @@ import XCTest
 /// in-process is shown both ways too, and so is the skip of the checks that
 /// find SwiftUI's pickers and checkboxes as AppKit views, with its measure
 /// pinned to the macOS release. Controls are read and pressed as VoiceOver
-/// does, and a pop-up's menu opens and is read where the main queue runs: in
-/// a synchronous test, or in a hosted part an async test hands to the run
-/// loop, while a read in an async test's body fails at once saying why.
+/// does, and a pop-up's menu is opened, read, and chosen in a synchronous
+/// test and in an async test's body alike, where the main queue never runs.
 @MainActor
 final class AccessibilityTestSupportTests: XCTestCase {
 
@@ -194,18 +193,16 @@ final class AccessibilityTestSupportTests: XCTestCase {
     // MARK: - Menus in an Async Test (TL33)
 
     /// A synchronous test runs the main queue while it turns the run loop,
-    /// as the app does, so a menu opens and is read there. Nothing is
-    /// hosted, so this runs on every Mac.
+    /// as the app does. Nothing is hosted, so this runs on every Mac.
     func testASynchronousTestRunsTheMainQueueWhileItTurnsTheRunLoop() {
         XCTAssertTrue(ClientMenus.mainQueueRunsWhileTurning(), "a synchronous test did not run the main queue")
     }
 
     /// An async test's body turns the run loop without running the main
-    /// queue, so no menu can open or be read there, while a hosted part it
-    /// hands to the run loop runs the main queue as a synchronous test does
-    /// (`fromTheRunLoop(_:)`). Should XCTest one day run an async test's body
-    /// otherwise, the first check fails, and the hand-offs may go. Nothing is
-    /// hosted, so this runs on every Mac.
+    /// queue, while a hosted part it hands to the run loop runs the main
+    /// queue as a synchronous test does (`fromTheRunLoop(_:)`). Should XCTest
+    /// one day run an async test's body otherwise, the first check fails.
+    /// Nothing is hosted, so this runs on every Mac.
     func testAnAsyncTestRunsTheMainQueueOnlyInAHandOffToTheRunLoop() async throws {
         // Past a suspension, an async test runs as jobs of the main queue.
         await Task.yield()
@@ -225,29 +222,21 @@ final class AccessibilityTestSupportTests: XCTestCase {
         try await fromTheRunLoop { [self] in checkTheMenuIsReadAndChosen() }
     }
 
-    /// A menu read in an async test's body, where the main queue cannot run,
-    /// fails at once, naming the cause and the hand-off that cures it, and
-    /// presses nothing, rather than waiting 5 seconds for a menu that cannot
-    /// open there and reading no items. On a GitHub runner only, where a menu
-    /// read presses.
-    func testAMenuReadInAnAsyncTestsBodyFailsAtOnceSayingWhy() async throws {
+    /// A pop-up's items are read, and one chosen, from an async test's body,
+    /// where turning the run loop never runs the main queue, as the nine
+    /// async pop-up tests of TL33 read theirs: the menu opens, the read takes
+    /// it from the run loop's timers rather than the main queue, and the
+    /// choice reaches the binding. On a GitHub runner only, since a menu opens
+    /// on the screen.
+    func testAPopUpsMenuIsReadAndChosenFromAnAsyncTestsBody() async throws {
         try skipUnlessMenusMayOpen()
+        // Past a suspension, an async test runs as jobs of the main queue.
         await Task.yield()
-        try withHostedView(ClientForm(model: ClientFormModel()), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
-            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first, "the form drew no pop-up")
-            let started = Date()
-            var titles: [String]?
-            XCTExpectFailure(
-                "A menu read in an async test's body must fail, naming the hand-off",
-                failingBlock: { titles = popUp.itemTitles },
-                // Only the read's own failure is expected. XCTest may call the
-                // matcher from any thread, so it reads nothing tied to the
-                // main actor.
-                issueMatcher: { @Sendable issue in issue.compactDescription.contains("fromTheRunLoop") }
-            )
-            XCTAssertEqual(titles, [], "the read listed items where no menu can open")
-            XCTAssertLessThan(Date().timeIntervalSince(started), 2, "the read waited for a menu that cannot open")
-        }
+        XCTAssertFalse(
+            ClientMenus.mainQueueRunsWhileTurning(),
+            "the read must be checked where the main queue cannot run, as in an async test's body"
+        )
+        checkTheMenuIsReadAndChosen()
     }
 
     // MARK: - Helpers
