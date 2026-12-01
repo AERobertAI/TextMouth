@@ -324,3 +324,369 @@ private struct ClientForm: View {
         .frame(width: 450, height: 600)
     }
 }
+
+// MARK: - TL33 Probe: Where a Press Opens a Menu
+
+/// A probe of TL33, on a GitHub runner only: it presses a pop-up as an
+/// accessibility client does, from a synchronous test, from an async test's
+/// body, and from an async test's hand-off to the run loop
+/// (`fromTheRunLoop(_:)`), and prints `MENU_PROBE` lines: the pop-up's
+/// actions, the app's windows and accessibility children before and after,
+/// when a menu began and ended tracking and the call stack it began from,
+/// and which queued work ran meanwhile. Its pop-ups are `ClientForm`'s menu
+/// picker, of the kind that opened in the passing tests; the Transcription
+/// group's, one of the nine that opened no menu in an async test; and an
+/// AppKit `NSPopUpButton`, as the audio editor's alert holds. It asserts
+/// nothing: its lines are the evidence.
+@MainActor
+final class ClientMenuPressProbeTests: XCTestCase {
+    /// Why it runs on GitHub's runner only.
+    private static let reason = "It opens menus on the screen to see where a press opens one"
+    /// The size of every window it hosts in.
+    private static let size = NSSize(width: 450, height: 600)
+
+    // MARK: SwiftUI's menu picker
+
+    /// `ClientForm`'s picker pressed from a synchronous test, with each
+    /// press form, in a window of its own.
+    func testSwiftUIPickerFromASynchronousTest() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        for action in [kAXPressAction, kAXShowMenuAction] {
+            let (watch, window) = pressWatched("sync, SwiftUI picker, \(action)", hosting: ClientForm(model: ClientFormModel()), label: "Harbour", action: action)
+            finish(watch, window)
+        }
+    }
+
+    /// The same picker pressed from an async test's body, with each press
+    /// form, then the body suspended, so the main queue runs.
+    func testSwiftUIPickerFromAnAsyncTestsBody() async throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        // Past a suspension, an async test runs as jobs of the main queue.
+        await Task.yield()
+        for action in [kAXPressAction, kAXShowMenuAction] {
+            let (watch, window) = pressWatched("async body, SwiftUI picker, \(action)", hosting: ClientForm(model: ClientFormModel()), label: "Harbour", action: action)
+            await suspendThenFinish(watch, window)
+        }
+    }
+
+    /// The same picker pressed from an async test's hand-off to the run loop.
+    func testSwiftUIPickerFromAnAsyncTestsHandOff() async throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        await Task.yield()
+        try await fromTheRunLoop { [self] in
+            let (watch, window) = pressWatched("async hand-off, SwiftUI picker, AXPress", hosting: ClientForm(model: ClientFormModel()), label: "Harbour", action: kAXPressAction)
+            finish(watch, window)
+        }
+    }
+
+    // MARK: The Transcription group's picker, one of the nine
+
+    /// The Transcription language picker pressed from a synchronous test, its
+    /// languages found first by a task the turning run loop runs.
+    func testTranscriptionPickerFromASynchronousTest() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        let world = try makeIntegrationWorld("Menu Probe Sync")
+        let languages = probeLanguages()
+        Task { await languages.load() }
+        _ = waitUntil(timeout: 5) { !languages.supported.isEmpty }
+        let (watch, window) = pressWatched("sync, Transcription language, AXPress", hosting: transcriptionForm(languages, world.settings), label: TranscriptionWording.languageLabel, action: kAXPressAction)
+        finish(watch, window)
+    }
+
+    /// The Transcription language picker pressed from an async test's body,
+    /// as `TranscriptionSheetViewTests` pressed it, then the body suspended.
+    func testTranscriptionPickerFromAnAsyncTestsBody() async throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        let world = try makeIntegrationWorld("Menu Probe Async Body")
+        let languages = probeLanguages()
+        await languages.load()
+        let (watch, window) = pressWatched("async body, Transcription language, AXPress", hosting: transcriptionForm(languages, world.settings), label: TranscriptionWording.languageLabel, action: kAXPressAction)
+        await suspendThenFinish(watch, window)
+    }
+
+    /// The Transcription language picker pressed from an async test's
+    /// hand-off to the run loop.
+    func testTranscriptionPickerFromAnAsyncTestsHandOff() async throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        let world = try makeIntegrationWorld("Menu Probe Hand-Off")
+        let languages = probeLanguages()
+        await languages.load()
+        let form = transcriptionForm(languages, world.settings)
+        try await fromTheRunLoop { [self] in
+            let (watch, window) = pressWatched("async hand-off, Transcription language, AXPress", hosting: form, label: TranscriptionWording.languageLabel, action: kAXPressAction)
+            finish(watch, window)
+        }
+    }
+
+    // MARK: AppKit's pop-up button
+
+    /// An AppKit pop-up button pressed from a synchronous test.
+    func testAppKitPopUpFromASynchronousTest() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        let (watch, window) = pressWatched("sync, AppKit pop-up, AXPress", in: appKitPopUpView(), label: "Moorings", action: kAXPressAction)
+        finish(watch, window)
+    }
+
+    /// An AppKit pop-up button pressed from an async test's body, as the
+    /// audio editor's track question runs its alert from an async function
+    /// when no window can take it as a sheet.
+    func testAppKitPopUpFromAnAsyncTestsBody() async throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        await Task.yield()
+        let (watch, window) = pressWatched("async body, AppKit pop-up, AXPress", in: appKitPopUpView(), label: "Moorings", action: kAXPressAction)
+        await suspendThenFinish(watch, window)
+    }
+
+    // MARK: Fixtures
+
+    /// Languages for the Transcription group, as `TranscriptionSheetViewTests`
+    /// gives it: two, one installed, asking no recognizer.
+    private func probeLanguages() -> TranscriptionLanguageChoices {
+        TranscriptionLanguageChoices(
+            systemSupport: { .available },
+            supportedLocales: { [Locale(identifier: "en-US"), Locale(identifier: "en-GB")] },
+            installedLocales: { [Locale(identifier: "en-US")] }
+        )
+    }
+
+    /// The Transcription group in a form of the window's size, as
+    /// `TranscriptionSheetViewTests` hosts it, with en-US chosen.
+    private func transcriptionForm(_ languages: TranscriptionLanguageChoices, _ settings: SettingsViewModel) -> some View {
+        settings.transcriptionLanguage = "en-US"
+        return Form { TranscriptionSettingsSection(languages: languages) }
+            .environmentObject(settings)
+            .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    /// A plain AppKit view holding one labelled `NSPopUpButton` of two items.
+    private func appKitPopUpView() -> NSView {
+        let content = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        let popUp = NSPopUpButton(frame: NSRect(x: 20, y: 540, width: 240, height: 26), pullsDown: false)
+        popUp.addItems(withTitles: ["North Pier", "South Pier"])
+        popUp.setAccessibilityLabel("Moorings")
+        content.addSubview(popUp)
+        return content
+    }
+
+    // MARK: Pressing and watching
+
+    /// `pressWatched(_:in:label:action:)` for a SwiftUI view, hosted as
+    /// `withHostedView` hosts a view under test.
+    private func pressWatched<Content: View>(_ name: String, hosting view: Content, label: String, action: String) -> (MenuPressWatch, NSWindow) {
+        pressWatched(name, in: NSHostingView(rootView: view), label: label, action: action)
+    }
+
+    /// Puts `content` in a window that is never shown, finds its pop-up
+    /// labelled `label` as a client does, and presses it with `action`,
+    /// saying what a client and AppKit see before, and after turning the run
+    /// loop for up to 3 seconds. Returns the watch and the window, still
+    /// open, for the caller to finish.
+    private func pressWatched(_ name: String, in content: NSView, label: String, action: String) -> (MenuPressWatch, NSWindow) {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "Hosted test view"
+        window.contentView = content
+        let watch = MenuPressWatch(name: name)
+        _ = waitUntil(timeout: 5) {
+            content.layoutSubtreeIfNeeded()
+            return self.clientPopUps(in: content).contains { $0.label == label }
+        }
+        guard let popUp = clientPopUps(in: content).first(where: { $0.label == label }) else {
+            watch.say("no pop-up labelled '\(label)' among \(clientPopUps(in: content).map(\.label))")
+            return (watch, window)
+        }
+        watch.say("the main queue runs while this code turns the run loop: \(ClientMenus.mainQueueRunsWhileTurning())")
+        watch.sayWhatIsSeen("before", popUp.control)
+        popUp.control.perform("AXScrollToVisible")
+        watch.press(popUp.control, action)
+        watch.turn(for: 3)
+        watch.sayOutcome("after turning the run loop for up to 3 s")
+        watch.sayWhatIsSeen("after", popUp.control)
+        return (watch, window)
+    }
+
+    /// Stops `watch`, closing any menu still open, and closes `window`.
+    private func finish(_ watch: MenuPressWatch, _ window: NSWindow) {
+        watch.stop()
+        window.close()
+    }
+
+    /// Lets the async test's body suspend for a second, a second more while
+    /// a menu that began then is still open, so the main queue runs, and says
+    /// what happened meanwhile; then finishes as `finish` does.
+    private func suspendThenFinish(_ watch: MenuPressWatch, _ window: NSWindow) async {
+        try? await Task.sleep(for: .seconds(1))
+        if watch.beganAt != nil, watch.endedAt == nil {
+            try? await Task.sleep(for: .seconds(1))
+        }
+        watch.sayOutcome("after the body suspended")
+        watch.say("after suspending: windows \(MenuPressWatch.windows())")
+        finish(watch, window)
+    }
+}
+
+/// One watched press of a pop-up for `ClientMenuPressProbeTests`: when AppKit
+/// began and ended tracking a menu, in seconds after the press, whether it
+/// began during the press, the call stack it began from, and when a block
+/// queued on the main queue and one queued on the run loop after the press
+/// ran. A menu is closed half a second after it began. Every line goes to
+/// the run's log, prefixed `MENU_PROBE` and the case's name.
+@MainActor
+private final class MenuPressWatch: NSObject {
+    /// The case's name, in every line.
+    private let name: String
+    /// When the press began.
+    private var pressStart = Date()
+    /// Whether the press is under way.
+    private var pressing = false
+    /// When a menu began and ended tracking, after the press.
+    private(set) var beganAt: TimeInterval?
+    private(set) var endedAt: TimeInterval?
+    /// The menu that began tracking.
+    private var menu: NSMenu?
+    /// The timer that closes it.
+    private var closer: Timer?
+    /// When the blocks queued after the press ran.
+    private var dispatchRanAt: TimeInterval?
+    private var performRanAt: TimeInterval?
+
+    /// A watch of the case `name`, listening for menus from now on.
+    init(name: String) {
+        self.name = name
+        super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(menuBegan(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(self, selector: #selector(menuEnded(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+
+    /// Seconds since the press began.
+    private var sincePress: TimeInterval { Date().timeIntervalSince(pressStart) }
+
+    /// Prints `line` to the run's log.
+    func say(_ line: String) {
+        print("MENU_PROBE \(name): \(line)")
+    }
+
+    /// Says what a client and AppKit see at `moment`: the pop-up, the
+    /// application's accessibility children, and the app's windows.
+    func sayWhatIsSeen(_ moment: String, _ control: ClientControl) {
+        say("\(moment): pop-up \(control.role)/\(control.subrole) '\(control.label)' = '\(control.value)' enabled \(control.isEnabled) at \(control.frame); actions \(Self.actions(of: control)); children \(Self.childRoles(of: control.element))")
+        let application = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        say("\(moment): application children \(Self.childRoles(of: application))")
+        say("\(moment): windows \(Self.windows())")
+    }
+
+    /// Presses `control` with `action` as a client does, timing the request,
+    /// then queues one block on the main queue and one on the run loop.
+    func press(_ control: ClientControl, _ action: String) {
+        pressStart = Date()
+        pressing = true
+        let result = AXUIElementPerformAction(control.element, action as CFString)
+        pressing = false
+        say("\(action) returned AXError \(result.rawValue) after \(Self.seconds(sincePress)) s; tracking began during it: \(beganAt != nil)")
+        DispatchQueue.main.async { [self] in
+            MainActor.assumeIsolated {
+                if dispatchRanAt == nil { dispatchRanAt = sincePress }
+            }
+        }
+        let mainLoop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.performRanAt == nil else { return }
+                self.performRanAt = self.sincePress
+            }
+        }
+        CFRunLoopWakeUp(mainLoop)
+    }
+
+    /// Turns the run loop for at most `seconds`, until a menu that began
+    /// tracking has ended.
+    func turn(for seconds: TimeInterval) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline, !(beganAt != nil && endedAt != nil) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    /// Says, as of `moment`, when a menu began and ended tracking and when
+    /// the two queued blocks ran, "never" for what has not happened.
+    func sayOutcome(_ moment: String) {
+        let at = { (time: TimeInterval?) in time.map { "\(Self.seconds($0)) s" } ?? "never" }
+        say("\(moment): menu began \(at(beganAt)), ended \(at(endedAt)); main-queue block ran \(at(dispatchRanAt)), run-loop block ran \(at(performRanAt))")
+    }
+
+    /// A menu began tracking: say when, whether during the press, its items,
+    /// the windows, and the call stack; close it half a second later.
+    @objc func menuBegan(_ notification: Notification) {
+        guard let opened = notification.object as? NSMenu else { return }
+        if beganAt == nil { beganAt = sincePress }
+        if menu == nil { menu = opened }
+        say("menu began tracking at \(Self.seconds(sincePress)) s, during the press: \(pressing), items \(opened.items.map(\.title))")
+        say("while tracking: windows \(Self.windows())")
+        for frame in Self.stack() {
+            say("  stack: \(frame)")
+        }
+        guard closer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.menu?.cancelTracking() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        closer = timer
+    }
+
+    /// A menu ended tracking: say when.
+    @objc func menuEnded(_ notification: Notification) {
+        if endedAt == nil { endedAt = sincePress }
+        say("menu ended tracking at \(Self.seconds(sincePress)) s")
+    }
+
+    /// Stops listening, closing any menu still open.
+    func stop() {
+        NotificationCenter.default.removeObserver(self)
+        if beganAt != nil, endedAt == nil { menu?.cancelTracking() }
+        closer?.invalidate()
+    }
+
+    /// `value` with three decimals.
+    private static func seconds(_ value: TimeInterval) -> String {
+        String(format: "%.3f", value)
+    }
+
+    /// The call stack, each frame without its address, its first 50 frames.
+    private static func stack() -> [String] {
+        Thread.callStackSymbols.prefix(50).map { line in
+            let words = line.split(separator: " ", omittingEmptySubsequences: true)
+            let kept = words.enumerated().filter { $0.offset != 2 }.map(\.element)
+            return String(kept.joined(separator: " ").prefix(170))
+        }
+    }
+
+    /// The app's windows: class, number, whether visible, level, and frame.
+    static func windows() -> String {
+        NSApp.windows.map { window in
+            "\(type(of: window)) #\(window.windowNumber) visible \(window.isVisible) level \(window.level.rawValue) frame \(NSStringFromRect(window.frame))"
+        }.joined(separator: " | ")
+    }
+
+    /// The actions `control` offers a client, each with its description.
+    private static func actions(of control: ClientControl) -> [String] {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(control.element, &names) == .success, let list = names as? [String] else { return [] }
+        return list.map { name in
+            var description: CFString?
+            _ = AXUIElementCopyActionDescription(control.element, name as CFString, &description)
+            return "\(name) (\((description as String?) ?? ""))"
+        }
+    }
+
+    /// The roles, and titles where there are any, of `element`'s children,
+    /// as a client reads them.
+    private static func childRoles(of element: AXUIElement) -> [String] {
+        let children = (ClientControl(element: element).attribute(kAXChildrenAttribute) as? [AXUIElement]) ?? []
+        return children.map { child in
+            let control = ClientControl(element: child)
+            let title = control.text(kAXTitleAttribute)
+            return title.isEmpty ? control.role : "\(control.role) '\(title)'"
+        }
+    }
+}
