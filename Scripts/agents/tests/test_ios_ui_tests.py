@@ -543,5 +543,25 @@ class ShardingTests(TreeCase):
         self.assertEqual(sorted(dealt), sorted(classes))
 
 
+class TheVoiceClassesTests(unittest.TestCase):
+    """The unit test classes that write with the system's voices, which run-ios-ui-tests.py runs after the simulator's first
+    minutes (TL38)."""
+
+    def test_the_voice_classes_are_the_test_classes_of_the_speech_write_files(self):
+        self.assertEqual(ui.voice_classes(ROOT), ["SpeechRenderCompletenessTests"])
+
+    def test_every_unit_test_class_declared_in_a_speech_write_file_is_a_voice_class(self):
+        """voice_classes reads only those files, so a class there whose base is a helper of another file would be missed;
+        read against all the bundle's classes, such a class shows here."""
+        every = set(ui.unit_counts(ROOT))
+        files = [path for path in ui.unit_source_files(ROOT) if path.name in ui.SPEECH_WRITE_FILES]
+        declared = {name for path in files for name in re.findall(r"\bclass\s+([A-Za-z0-9_]+)", path.read_text())}
+        self.assertEqual(sorted(declared & every), ui.voice_classes(ROOT))
+
+    def test_a_tree_without_the_files_has_no_voice_class(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(ui.voice_classes(Path(folder)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
