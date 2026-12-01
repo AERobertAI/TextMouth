@@ -554,19 +554,15 @@ final class TranscriptCleanupSheetTests: XCTestCase {
     /// The ready sheet's buttons are Edit Rules…, Cancel, and Apply, each
     /// labelled and hinted, in that order.
     func testTheReadySheetLabelsItsButtons() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let world = try makeIntegrationWorld("Transcript Cleanup Buttons")
         let book = try transcribedBook(in: world)
         let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices())
         await model.load()
 
-        try withHostedView(TranscriptCleanupSheet(model: model), size: NSSize(width: 600, height: 700), until: {
+        withHostedView(TranscriptCleanupSheet(model: model), size: NSSize(width: 600, height: 700), until: {
             !self.buttons(in: $0).isEmpty
         }) { hostingView in
             let found = buttons(in: hostingView)
-            guard !found.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             XCTAssertEqual(found.map(\.label), ["Edit Rules…", "Cancel", "Apply"])
             XCTAssertEqual(found.map(\.hint), [
                 TranscriptCleanupWording.editRulesHint, TranscriptCleanupWording.cancelHint, TranscriptCleanupWording.applyHint,

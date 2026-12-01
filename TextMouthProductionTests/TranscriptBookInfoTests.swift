@@ -265,7 +265,6 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// transcript of each origin, and none for a book without one or when it
     /// is not given the book.
     func testTheEditorHoldsTheDetailOfAnAudiobookWithATranscript() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let world = try makeIntegrationWorld("Transcript Book Info Editor")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let metadata = Self.audioMetadata
@@ -294,7 +293,6 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// The read-only sheet of an episode holds the detail, as "Transcript,
     /// <line>", for a transcript of each origin, and none without one.
     func testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let world = try makeIntegrationWorld("Transcript Book Info Sheet")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let info = LibraryBookInfo.audio(Self.audioMetadata, isCloudOnly: false)
@@ -372,12 +370,10 @@ final class TranscriptBookInfoTests: XCTestCase {
         ),
     ]
 
-    /// Whether some accessibility element below `root` has a label that
-    /// starts with `prefix`.
-    private func hasLabel(startingWith prefix: String, in root: Any) -> Bool {
-        guard let node = root as? NSAccessibilityProtocol else { return false }
-        if let label = node.accessibilityLabel(), label.hasPrefix(prefix) { return true }
-        return (node.accessibilityChildren() ?? []).contains { hasLabel(startingWith: prefix, in: $0) }
+    /// Whether some accessibility element of the window that holds `root`
+    /// has a label that starts with `prefix`.
+    private func hasLabel(startingWith prefix: String, in root: NSView) -> Bool {
+        clientElements(in: root).contains { $0.accessibilityLabel()?.hasPrefix(prefix) == true }
     }
 
     /// Hosts the editor of an audiobook with `metadata`, given `book`, until

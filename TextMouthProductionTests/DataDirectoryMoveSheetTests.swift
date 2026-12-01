@@ -10,10 +10,9 @@ import XCTest
 /// and a labelled Cancel button that Escape presses and that is unavailable
 /// once the copy is complete.
 ///
-/// SwiftUI builds the spoken label and value of the bar, and the elements of
-/// its buttons, only for a connected assistive app; where it exposes no
-/// button here, those checks are skipped, and the words are pinned through
-/// `DataDirectoryMoveWording`, where they come from.
+/// The buttons are read as an accessibility client reads them, as VoiceOver
+/// does, and the words are pinned through `DataDirectoryMoveWording`, where
+/// they come from.
 @MainActor
 final class DataDirectoryMoveSheetTests: XCTestCase {
 
@@ -59,14 +58,10 @@ final class DataDirectoryMoveSheetTests: XCTestCase {
     /// Cancel is labelled and hinted, and pressing it through accessibility
     /// cancels the move.
     func testTheCancelButtonIsLabelledAndCancelsTheMove() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let move = makeMove(copiedPercent: 40)
 
         try withHostedControls(DataDirectoryMoveSheet(move: move)) { controls in
             let buttons = controls.filter { $0.role == .button }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertEqual(buttons.map(\.label), [DataDirectoryMoveWording.cancelLabel])
             XCTAssertEqual(buttons.map(\.hint), [DataDirectoryMoveWording.cancelHint])
             recordingAnnouncements {
@@ -100,15 +95,12 @@ final class DataDirectoryMoveSheetTests: XCTestCase {
     /// Once the copy is complete, Cancel is unavailable, which VoiceOver
     /// says, as the move can only finish.
     func testCancelIsUnavailableOnceTheCopyIsComplete() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let move = makeMove(copiedPercent: 40)
         move.receive(DataDirectoryCopyProgress(copiedBytes: 100, totalBytes: 100, copiedItems: 4, totalItems: 4))
 
         try withHostedControls(DataDirectoryMoveSheet(move: move)) { controls in
             let buttons = controls.filter { $0.role == .button }
-            guard let cancel = buttons.first else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
+            let cancel = try XCTUnwrap(buttons.first, "the Cancel button was not found")
             XCTAssertFalse(cancel.element.isAccessibilityEnabled(), "Cancel was available while the move finished")
         }
         XCTAssertFalse(move.canCancel)

@@ -269,13 +269,11 @@ final class AddToLibraryTests: XCTestCase {
         AddToLibrarySheet(model: model, keyDescription: { keys[$0] })
     }
 
-    /// The sheet draws inside its fixed frame, and, where the session exposes
-    /// SwiftUI's buttons to accessibility, lists the five choices in order
-    /// as buttons spoken with their keys and hinted with their summaries,
-    /// the dimmed one with its reason, and Cancel last. A hosted SwiftUI
-    /// button here has no AppKit button to click (the test host draws none),
-    /// so pressing a choice is tested through the model call its closure
-    /// makes (`choose`), above.
+    /// The sheet draws inside its fixed frame, and lists the five choices in
+    /// order as buttons spoken with their keys and hinted with their
+    /// summaries, the dimmed one with its reason, and Cancel last, as an
+    /// accessibility client finds them. Pressing a choice is tested through
+    /// the model call its closure makes (`choose`), above.
     func testTheSheetListsTheFiveChoicesInOrderThenCancel() {
         let model = makeModel(dimmed: [.newRecording]) { _ in }
         let keys: [AddToLibraryChoice: String] = [.openBook: "Command + O"]
@@ -284,10 +282,8 @@ final class AddToLibraryTests: XCTestCase {
             XCTAssertLessThanOrEqual(hosting.fittingSize.width, sheetSize.width)
             XCTAssertLessThanOrEqual(hosting.fittingSize.height, sheetSize.height)
 
-            // SwiftUI builds its buttons' accessibility lazily, so a session
-            // may expose none; the labels are pinned by the wording tests.
+            // The labels are pinned by the wording tests too.
             let buttons = accessibleControls(in: hosting).filter { $0.role == .button }
-            guard !buttons.isEmpty else { return }
             var expected = AddToLibraryChoice.allCases.map { AddToLibraryWording.label($0, key: keys[$0]) }
             expected.append(AddToLibraryWording.cancel)
             XCTAssertEqual(buttons.map(\.label), expected)

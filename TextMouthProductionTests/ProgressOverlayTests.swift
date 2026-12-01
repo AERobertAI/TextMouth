@@ -7,10 +7,9 @@ import XCTest
 /// labelled with its status, whose message joins the status while the bar
 /// has no total, holding a Cancel button named "Cancel Import" that Escape
 /// presses too, which in the Library window's import overlay reaches the
-/// library's `cancelImports()`. SwiftUI builds the accessibility elements
-/// of its texts and buttons only for a connected assistive app, so the
-/// rendered tests skip, rather than fail, when it exposes none; the wording
-/// tests cover every label either way.
+/// library's `cancelImports()`. The rendered tests read the overlay as an
+/// accessibility client does, as VoiceOver; the wording tests cover every
+/// label too.
 @MainActor
 final class ProgressOverlayTests: XCTestCase {
 
@@ -100,22 +99,18 @@ final class ProgressOverlayTests: XCTestCase {
     /// that holds the Cancel Import button, hint included, as a control of
     /// its own; pressing that button through accessibility cancels once.
     func testContainerHoldsTheCancelButtonForVoiceOver() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let cancels = CancelCounter()
         let overlay = Self.extractingOverlay(onCancel: cancels.cancel)
 
-        try withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+        withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
             let found = buttons(in: hostingView)
-            guard !found.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             XCTAssertEqual(found.map(\.label), [ProgressOverlay.cancelButtonLabel])
             XCTAssertEqual(found.first?.hint, ProgressOverlay.cancelButtonHint)
 
             let containers = accessibilityElements(labelled: overlay.spokenStatus, in: hostingView)
             XCTAssertEqual(containers.count, 1, "One element carries the status")
             XCTAssertEqual(
-                containers.first.map { buttons(in: $0).map(\.label) },
+                containers.first.map { accessibleControls(below: $0).filter { $0.role == .button }.map(\.label) },
                 [ProgressOverlay.cancelButtonLabel],
                 "The status container holds the Cancel button"
             )
@@ -128,13 +123,10 @@ final class ProgressOverlayTests: XCTestCase {
     /// Without a cancel action the overlay holds no button, as the text
     /// extraction overlay never has.
     func testOverlayWithoutACancelActionHoldsNoButton() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let overlay = ProgressOverlay(title: "Extracting Text", current: 2, total: 5, message: "", itemNoun: TextExtractionProgress.itemNoun)
 
-        try withHostedView(overlay, until: { !self.accessibilityElements(labelled: overlay.spokenStatus, in: $0).isEmpty }) { hostingView in
-            guard !accessibilityElements(labelled: overlay.spokenStatus, in: hostingView).isEmpty else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
+        withHostedView(overlay, until: { !self.accessibilityElements(labelled: overlay.spokenStatus, in: $0).isEmpty }) { hostingView in
+            XCTAssertFalse(accessibilityElements(labelled: overlay.spokenStatus, in: hostingView).isEmpty, "the overlay was not drawn")
             XCTAssertEqual(buttons(in: hostingView).map(\.label), [])
         }
     }
@@ -208,8 +200,8 @@ final class ProgressOverlayTests: XCTestCase {
         )
     }
 
-    /// The buttons VoiceOver can land on below `root`.
-    private func buttons(in root: Any) -> [AccessibleControl] {
+    /// The buttons VoiceOver can land on in the window that holds `root`.
+    private func buttons(in root: NSView) -> [AccessibleControl] {
         accessibleControls(in: root).filter { $0.role == .button }
     }
 }

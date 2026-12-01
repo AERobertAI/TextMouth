@@ -6,10 +6,9 @@ import XCTest
 /// The folder picker the Move dialog and the feed sheets share
 /// (`LibraryFolderPicker`): while its New Folder fields are shown, Return
 /// presses their Create and nothing else, and the fields' Cancel is told
-/// apart from the sheet's own. SwiftUI builds the accessibility elements of
-/// its buttons only for a connected assistive app, so a test that reads
-/// them skips, rather than fails, when it finds none; the wording tests
-/// cover the labels either way.
+/// apart from the sheet's own. The test that reads the buttons reads them as
+/// an accessibility client does, as VoiceOver; the wording tests cover the
+/// labels too.
 @MainActor
 final class LibraryFolderPickerTests: XCTestCase {
 
@@ -279,7 +278,6 @@ final class LibraryFolderPickerTests: XCTestCase {
     /// meets one Cancel, the sheet's, and one Cancel New Folder with its
     /// hint, beside Create and Move.
     func testTheFieldsCancelIsNamedApartFromTheSheetsCancel() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let sheet = MoveFolderSheet(
             books: [makeBook()],
             library: makeLibrary(withFolders: ["Reports"]),
@@ -290,12 +288,8 @@ final class LibraryFolderPickerTests: XCTestCase {
             makingFolder: true
         )
 
-        try skipUnlessHostedWindowsExposeAccessibility()
         try withHostedView(sheet, until: { !self.newFolderNameFields(in: $0).isEmpty }) { hostingView in
             let buttons = accessibleControls(in: hostingView).filter { $0.role == .button }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no buttons to accessibility in this run")
-            }
             let labels = buttons.map(\.label)
             XCTAssertEqual(labels.filter { $0 == "Cancel" }.count, 1, "Cancel is not the sheet's alone: \(labels)")
             let fieldsCancel = try XCTUnwrap(

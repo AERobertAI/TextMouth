@@ -582,21 +582,15 @@ final class PersistenceFailureCenterTests: XCTestCase {
     }
 
     /// VoiceOver hears each banner button by the subsystem it acts on, and a
-    /// row without a retry has no Retry button. SwiftUI may build the
-    /// accessibility elements of its buttons only for a connected assistive
-    /// app; when it exposes none here, the test is skipped, and the labels
-    /// are still covered by the wording tests.
+    /// row without a retry has no Retry button, as an accessibility client
+    /// finds them; the labels are covered by the wording tests too.
     func testTheBannersButtonsNameTheirSubsystem() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         center.recordFailure(.configuration, path: "/data/config.json", error: WriteRefused()) { _ in }
         center.recordFailure(.libraryIndex, path: "/data/library.json", error: WriteRefused())
         recordingAnnouncements { center.publish() }
 
         try withHostedControls(PersistenceFailureBanner(center: center)) { controls in
             let labels = controls.filter { $0.role == .button }.map(\.label)
-            guard !labels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertTrue(labels.contains("Retry saving settings"), "\(labels)")
             XCTAssertTrue(labels.contains("Dismiss the notice about library changes"), "\(labels)")
             XCTAssertFalse(labels.contains("Retry saving library changes"), "that failure has no retry: \(labels)")
