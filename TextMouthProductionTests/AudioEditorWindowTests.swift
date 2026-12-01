@@ -80,9 +80,9 @@ final class AudioEditorWindowTests: XCTestCase {
         let harness = try await openRamp(seconds: 4, loadsPreview: false)
         let window = AudioEditorView(model: harness.model)
 
-        try await checkPopUp(in: window, size: Self.windowSize, lists: ["MacBook Air Microphone", "AirPods Pro"], isEnabled: true)
+        checkPopUp(in: window, size: Self.windowSize, lists: ["MacBook Air Microphone", "AirPods Pro"], isEnabled: true)
         harness.catalog.change(to: [])
-        try await checkPopUp(in: window, size: Self.windowSize, lists: [AudioEditorWording.noMicrophoneItem], isEnabled: false)
+        checkPopUp(in: window, size: Self.windowSize, lists: [AudioEditorWording.noMicrophoneItem], isEnabled: false)
     }
 
     /// Apply Filter lists the presets by name, as Settings keeps them;
@@ -95,11 +95,11 @@ final class AudioEditorWindowTests: XCTestCase {
 
         let presets = AudioFilterPresetLibrary().presets.map(\.name)
         XCTAssertFalse(presets.isEmpty)
-        try await checkPopUp(in: AudioEditorFilterSheet(model: model), lists: presets)
+        checkPopUp(in: AudioEditorFilterSheet(model: model), lists: presets)
         let formats = model.session.exportFormats.map(\.title)
         XCTAssertEqual(Array(formats.prefix(6)), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
-        try await checkPopUp(in: AudioEditorExportSheet(model: model), lists: formats)
-        try await checkPopUp(in: AudioEditorInfoSheet(model: model), lists: [
+        checkPopUp(in: AudioEditorExportSheet(model: model), lists: formats)
+        checkPopUp(in: AudioEditorInfoSheet(model: model), lists: [
             AudioEditorWording.useGlobal(model.globalPolicy), "Keep", "Don't keep", "Keep for a number of days",
         ])
     }
@@ -533,10 +533,8 @@ final class AudioEditorWindowTests: XCTestCase {
         )
     }
 
-    /// Hosts `view` from the run loop, where a pop-up's menu can open for a
-    /// test that is async (`fromTheRunLoop`), and checks that it draws a
-    /// pop-up listing `titles`, in order, enabled as `isEnabled` says when it
-    /// is given.
+    /// Hosts `view`, and checks that it draws a pop-up listing `titles`, in
+    /// order, enabled as `isEnabled` says when it is given.
     private func checkPopUp<Content: View>(
         in view: Content,
         size: NSSize = NSSize(width: 600, height: 520),
@@ -544,22 +542,19 @@ final class AudioEditorWindowTests: XCTestCase {
         isEnabled: Bool? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
-    ) async throws {
-        // From the run loop, where the menu can open (`fromTheRunLoop`).
-        try await fromTheRunLoop { [self] in
-            withHostedView(view, size: size, until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
-                let popUps = clientPopUps(in: hosting)
-                // A dimmed pop-up opens no menu, for VoiceOver either: what it
-                // lists is the one item it shows.
-                let listed = { (popUp: ClientPopUp) -> [String] in
-                    popUp.isEnabled ? popUp.itemTitles : popUp.titleOfSelectedItem.map { [$0] } ?? []
-                }
-                guard let popUp = popUps.first(where: { listed($0) == titles }) else {
-                    return XCTFail("no pop-up lists \(titles): \(popUps.map(listed))", file: file, line: line)
-                }
-                if let isEnabled {
-                    XCTAssertEqual(popUp.isEnabled, isEnabled, "\(titles)", file: file, line: line)
-                }
+    ) {
+        withHostedView(view, size: size, until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUps = clientPopUps(in: hosting)
+            // A dimmed pop-up opens no menu, for VoiceOver either: what it
+            // lists is the one item it shows.
+            let listed = { (popUp: ClientPopUp) -> [String] in
+                popUp.isEnabled ? popUp.itemTitles : popUp.titleOfSelectedItem.map { [$0] } ?? []
+            }
+            guard let popUp = popUps.first(where: { listed($0) == titles }) else {
+                return XCTFail("no pop-up lists \(titles): \(popUps.map(listed))", file: file, line: line)
+            }
+            if let isEnabled {
+                XCTAssertEqual(popUp.isEnabled, isEnabled, "\(titles)", file: file, line: line)
             }
         }
     }

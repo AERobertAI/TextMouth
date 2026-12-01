@@ -192,36 +192,6 @@ final class AccessibilityTestSupportTests: XCTestCase {
 
     // MARK: - Menus in an Async Test (TL33)
 
-    /// A synchronous test runs the main queue while it turns the run loop,
-    /// as the app does. Nothing is hosted, so this runs on every Mac.
-    func testASynchronousTestRunsTheMainQueueWhileItTurnsTheRunLoop() {
-        XCTAssertTrue(ClientMenus.mainQueueRunsWhileTurning(), "a synchronous test did not run the main queue")
-    }
-
-    /// An async test's body turns the run loop without running the main
-    /// queue, while a hosted part it hands to the run loop runs the main
-    /// queue as a synchronous test does (`fromTheRunLoop(_:)`). Should XCTest
-    /// one day run an async test's body otherwise, the first check fails.
-    /// Nothing is hosted, so this runs on every Mac.
-    func testAnAsyncTestRunsTheMainQueueOnlyInAHandOffToTheRunLoop() async throws {
-        // Past a suspension, an async test runs as jobs of the main queue.
-        await Task.yield()
-        XCTAssertFalse(ClientMenus.mainQueueRunsWhileTurning(), "an async test's body ran the main queue while it turned the run loop")
-        let ranInTheHandOff = try await fromTheRunLoop { ClientMenus.mainQueueRunsWhileTurning() }
-        XCTAssertTrue(ranInTheHandOff, "a hosted part handed to the run loop did not run the main queue")
-    }
-
-    /// An async test reads a pop-up's items, and chooses one, as VoiceOver
-    /// does, once it hands the hosted part to the run loop: the menu opens,
-    /// lists the picker's choices, and a choice reaches the binding, as in a
-    /// synchronous test. On a GitHub runner only, since a menu opens on the
-    /// screen.
-    func testAPopUpsMenuIsReadAndChosenFromAnAsyncTestsHandOff() async throws {
-        try skipUnlessMenusMayOpen()
-        await Task.yield()
-        try await fromTheRunLoop { [self] in checkTheMenuIsReadAndChosen() }
-    }
-
     /// A pop-up's items are read, and one chosen, from an async test's body,
     /// where turning the run loop never runs the main queue, as the nine
     /// async pop-up tests of TL33 read theirs: the menu opens, the read takes
@@ -233,7 +203,7 @@ final class AccessibilityTestSupportTests: XCTestCase {
         // Past a suspension, an async test runs as jobs of the main queue.
         await Task.yield()
         XCTAssertFalse(
-            ClientMenus.mainQueueRunsWhileTurning(),
+            mainQueueRunsWhileTurning(),
             "the read must be checked where the main queue cannot run, as in an async test's body"
         )
         checkTheMenuIsReadAndChosen()
@@ -244,6 +214,16 @@ final class AccessibilityTestSupportTests: XCTestCase {
     /// The steppers among `controls`.
     private func steppers(in controls: [AccessibleControl]) -> [AccessibleControl] {
         controls.filter { $0.role == .incrementor }
+    }
+
+    /// Whether a block queued on the main queue runs while this code turns
+    /// the run loop for at most `timeout` seconds: it does in a synchronous
+    /// test, and never in an async test's body, itself a job of the main
+    /// queue, in which no turn of the run loop runs that queue (TL33).
+    private func mainQueueRunsWhileTurning(within timeout: TimeInterval = 0.5) -> Bool {
+        var ran = false
+        DispatchQueue.main.async { ran = true }
+        return waitUntil(timeout: timeout) { ran }
     }
 
     /// Hosts `ClientForm`, reads its pop-up's items by opening its menu as
