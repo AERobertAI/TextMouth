@@ -456,9 +456,10 @@ SECONDS_PER_TEST = {UI_BUNDLE: 25.0, UNIT_BUNDLE: 0.05}
 # build, the simulator's boot: about 12 minutes on the runner, since the build names one architecture). A third job saves
 # only part of the tests' time but takes a macOS slot from the Mac tests' shards (5 at once, plan_shards.py), whose third
 # shard then ends 5 or more minutes later (run 43716590818). So the full suite is two jobs as long as two jobs' tests end
-# before the Mac's three shards do. Measured on the runs of November 23, 2026 (ios-class-times.json): about 1,350 seconds
-# of tests (1,259 of interface tests in 10 classes, the Arabic and Spanish switch alone 296), so a third job comes only
-# past 1,600 seconds.
+# before the Mac's three shards do. Measured on the runs of November 23, 2026: about 1,350 seconds of tests (1,259 of
+# interface tests in 10 classes, the Arabic and Spanish switch alone 296), so a third job came only past 1,600 seconds.
+# Under Xcode 27.2 and the iOS 27.2 runtime the same suite took 3,757 seconds (3,325 of interface tests in 16 classes;
+# train 1201-0107, which ios-class-times.json now holds), so a full suite takes every job the slots allow.
 TARGET_SHARD_SECONDS = 800
 # The most iPhone jobs: a free account runs 5 macOS jobs at once, and the Mac tests' shards share them.
 MAX_SHARDS = 3
