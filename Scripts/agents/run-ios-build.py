@@ -32,12 +32,13 @@ the run's tests and the iPhone build are judged apart, and the Mac shows the err
 cannot start (a missing output folder it cannot make). Every wait has a limit (--limit-minutes): a build that outlives
 it is stopped, and the summary says so.
 
-The restored derived-data folder may hold module caches made on another runner image, which fail a build with "file
-'...module.modulemap' has been modified since the module file ... was built", or with "module file '...pcm' not found"
-(runner_module_cache.py names both, in cache_failure). So the build is
-preceded by runner_module_cache.prepare, which empties those caches when the toolchain differs from the one that made
-them, and a build that still fails with either error is run once more with the caches emptied, in what is left of the same
-time limit; the summary's "Retried:" line says so and why.
+The restored derived-data folder may hold module caches made on another runner image or from older headers, which fail a
+build with "file '...module.modulemap' has been modified since the module file ... was built", with "module file '...pcm'
+not found", or with "Failed to query serialized dependencies at '...scan'" (runner_module_cache.py names the three, in
+cache_failure). So the build is preceded by runner_module_cache.prepare, which empties those caches when the toolchain
+differs from the one that made them, and a build that still fails with any of them is run once more, in what is left of
+the same time limit: on a runner from an empty derived-data folder, elsewhere with the caches emptied (see main). The
+summary's "Retried:" line says so and why.
 
 Usage: python3 -I -B Scripts/agents/run-ios-build.py [--out DIR] [--derived-data DIR] [--limit-minutes N]
 Run it from the repository root. Python 3 standard library only.
@@ -183,12 +184,13 @@ def needs_retry(status, timed_out, log_text):
     return status != 0 and not timed_out and runner_module_cache.cache_failure(log_text) is not None
 
 
-def retry_note(first_minutes, failure=runner_module_cache.STALE_MARKER):
+def retry_note(first_minutes, failure=runner_module_cache.STALE_MARKER, started_over=False):
     """The summary's "Retried:" line: that the first try failed with the module-cache error `failure` (see
-    runner_module_cache.cache_failure), that the module caches were emptied and the build run again, and how long the
-    first try took."""
+    runner_module_cache.cache_failure), what was cleared before the build ran again (the whole derived-data folder when
+    `started_over`, else the module caches), and how long the first try took."""
+    cleared = "the derived-data folder was started over" if started_over else "the module caches were emptied"
     return (f"Retried: the first try ({first_minutes:.1f} minutes) failed with \"{failure}\", "
-            "so the module caches were emptied and the build ran once more")
+            f"so {cleared} and the build ran once more")
 
 
 def write_results(out, errors, log_text, status, timed_out, seconds, limit_minutes, retried=None):
@@ -365,14 +367,19 @@ def main(argv):
         first_seconds = time.monotonic() - started
         left = args.limit_minutes - first_seconds / 60
         if left >= MINIMUM_RETRY_MINUTES:
-            # The caches that failed the build are emptied and the build runs again in what is left of the limit. Its
-            # output is added to the same log, and only that part is read for the result.
+            # What failed the build is cleared and the build runs again in what is left of the limit. Its output is added
+            # to the same log, and only that part is read for the result.
             failure = runner_module_cache.cache_failure(log_text)
-            # A module the build database claims and the folder lacks is not cured by emptying the caches: the database
-            # still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219 failed so
-            # with ExplicitPrecompiledModules/*.pcm "not found"). That failure starts from an empty folder, on a runner
-            # only, and the toolchain's stamp is written again.
-            if failure == runner_module_cache.MISSING_MARKER and start_device_folder_over(derived, names=(derived.name,)):
+            # Every cache failure starts from an empty folder, on a runner only, and the toolchain's stamp is written
+            # again. A file the build database claims and the folder lacks is not cured by emptying the caches: the
+            # database still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219
+            # failed so with ExplicitPrecompiledModules/*.pcm "not found"). Under Xcode 27's explicit modules, emptying
+            # the caches makes that very state out of a stale module: it removes ExplicitPrecompiledModules' dependency
+            # scans (.scan files), which the database counts as done, so the retry of train 1130-1802 (a session header
+            # changed) failed with "Failed to query serialized dependencies". Only an empty folder rebuilds them all.
+            # Off a runner the folder is never removed, and the caches alone are emptied.
+            started_over = start_device_folder_over(derived, names=(derived.name,))
+            if started_over:
                 print(f"run-ios-build: {failure}; starting from an empty derived-data folder and building once more",
                       flush=True)
                 runner_module_cache.prepare(derived)
@@ -382,7 +389,7 @@ def main(argv):
             first_size = log.stat().st_size
             status, timed_out = run_build(command, log, left, append=True)
             log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
-            retried = retry_note(first_seconds / 60, failure)
+            retried = retry_note(first_seconds / 60, failure, started_over)
     simulator_seconds = time.monotonic() - started
     write_results(out, parse_errors(log_text), log_text, status, timed_out, simulator_seconds, args.limit_minutes, retried)
     if size_requested(ROOT / args.request) and not args.no_size:

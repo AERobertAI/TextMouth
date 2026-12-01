@@ -223,10 +223,20 @@ MISSING_ERROR_STDDEF = ("/Applications/Xcode_26.0.1.app/Contents/Developer/Toolc
                         "include/stddef.h:89:2: fatal error: module file '/Users/runner/work/TextMouth/TextMouth/build/"
                         "remote-DerivedData-ios/Build/Intermediates.noindex/ExplicitPrecompiledModules/"
                         "_Builtin_stddef-9GGUBAMBUN08H8VY1LWYJDQUK.pcm' not found: module file not found")
+# Train 1130-1802's first try under Xcode 27.2: a restored explicit module built from an older TextMouthFFmpegSession.h.
+STALE_EXPLICIT_ERROR = ("<unknown>:0: error: file '/Users/runner/work/TextMouth/TextMouth/TextMouthFFmpeg/include/"
+                        "TextMouthFFmpegSession.h' has been modified since the module file '/Users/runner/work/TextMouth/"
+                        "TextMouth/build/remote-DerivedData-ios/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/"
+                        "TextMouthFFmpegSession-DQTMCLFMNONQEAVM33IXAS3SJ.pcm' was built")
+# And its retry's line, once the caches were emptied: the dependency scan the build database still counted was gone.
+SCAN_ERROR = ("error: Failed to query serialized dependencies at '/Users/runner/work/TextMouth/TextMouth/build/"
+              "remote-DerivedData-ios/Build/Intermediates.noindex/ExplicitPrecompiledModules/"
+              "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan' with timestamp <unknown>; No such file or directory (2)")
 
 
 class RetryTests(unittest.TestCase):
-    """A build that fails with the stale-module error is run once more with the module caches emptied, in the same limit."""
+    """A build that fails for the module cache is run once more in the same limit: on a runner from an empty derived-data
+    folder, elsewhere with the module caches emptied. A test whose answer differs on a runner says which it is."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -276,8 +286,9 @@ class RetryTests(unittest.TestCase):
         out = self.folder / "out"
         return status, {path.name: path.read_text() for path in out.iterdir()}, output.getvalue()
 
-    def test_a_build_that_fails_for_the_stale_cache_is_run_again_with_the_caches_emptied_and_passes(self):
-        status, files, printed = self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"))
+    def test_off_a_runner_a_build_that_fails_for_the_stale_cache_is_run_again_with_the_caches_emptied_and_passes(self):
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "false"}):
+            status, files, printed = self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"))
         self.assertEqual(status, 0)
         self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
         # The first try saw the old cache and the second did not.
@@ -322,12 +333,88 @@ class RetryTests(unittest.TestCase):
         self.assertTrue((self.derived / "Build" / "Products" / "kept.o").exists())
         self.assertEqual(files["ios.log"].count("MODULE CACHE gone"), 1)
 
-    def test_a_stale_module_on_a_runner_still_keeps_everything_but_the_caches(self):
+    def test_a_stale_module_on_a_runner_starts_from_an_empty_folder_and_restamps(self):
+        # Xcode 26 rebuilt a stale module once the caches were emptied, so this retry used to keep the rest of the folder.
+        # Under Xcode 27 emptying them leaves the build database claiming the scans it removed (train 1130-1802), so a
+        # stale module starts over as a missing one does.
         stamped = []
         with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: stamped.append(derived)):
-            self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"))
-        self.assertTrue((self.derived / "Build" / "Products" / "kept.o").exists())
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: stamped.append(Path(derived))):
+            _, files, printed = self.run_main(self.fake_build(STALE_EXPLICIT_ERROR, "** TEST BUILD SUCCEEDED **"))
+        self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
+        self.assertFalse((self.derived / "Build" / "Products" / "kept.o").exists(), "the whole folder was started over")
+        self.assertEqual([path.resolve() for path in stamped], [self.derived.resolve()] * 2,
+                         "the toolchain's stamp is written again for the folder")
+        self.assertIn("starting from an empty derived-data folder", printed)
+        retried = [line for line in files["ios-summary.txt"].splitlines() if line.startswith("Retried: ")]
+        self.assertEqual(len(retried), 1, files["ios-summary.txt"])
+        self.assertIn(ios.runner_module_cache.STALE_MARKER, retried[0])
+        self.assertIn("the derived-data folder was started over", retried[0])
+
+    def fake_xcode27_build(self, first):
+        """A stand-in for Xcode 27.2's build of explicit modules: its first run prints `first` and exits 65; a later run
+        fails as train 1130-1802's retry did (SCAN_ERROR, 65) while the build database (XCBuildData) is there but the
+        dependency scan it counts is not, and otherwise succeeds, as a build from an empty folder does."""
+        marker = self.folder / "tried"
+        intermediates = self.derived / "Build" / "Intermediates.noindex"
+        program = (
+            "import os, sys\n"
+            f"marker = {str(marker)!r}\n"
+            f"database = {str(intermediates / 'XCBuildData')!r}\n"
+            f"scan = {str(intermediates / 'ExplicitPrecompiledModules' / 'cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan')!r}\n"
+            "again = os.path.exists(marker)\n"
+            "open(marker, 'w').write('x')\n"
+            f"text = {first!r}\n"
+            "if again:\n"
+            f"    text = {SCAN_ERROR!r} if os.path.exists(database) and not os.path.exists(scan) "
+            "else '** TEST BUILD SUCCEEDED **'\n"
+            "print(text)\n"
+            "sys.exit(0 if 'SUCCEEDED' in text else 65)\n")
+        return [sys.executable, "-c", program]
+
+    def give_the_folder_xcode27s_scans(self):
+        """Puts into the derived-data folder what Xcode 27.2 keeps there: its build database and a dependency scan in
+        ExplicitPrecompiledModules (one of the module caches the retry may empty)."""
+        intermediates = self.derived / "Build" / "Intermediates.noindex"
+        (intermediates / "XCBuildData").mkdir(parents=True)
+        (intermediates / "XCBuildData" / "build.db").write_text("x")
+        (intermediates / "ExplicitPrecompiledModules").mkdir(parents=True)
+        (intermediates / "ExplicitPrecompiledModules" / "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan").write_text("x")
+
+    def test_train_1130_1802s_stale_explicit_module_passes_on_a_runner_once_the_retry_starts_over(self):
+        # The first try fails on the stale module; emptying the caches alone would leave the database claiming the
+        # removed scan, and the retry would fail as train 1130-1802's did. Starting over passes.
+        self.give_the_folder_xcode27s_scans()
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: None):
+            _, files, _ = self.run_main(self.fake_xcode27_build(STALE_EXPLICIT_ERROR))
+        self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
+        self.assertEqual(files["ios-errors.txt"], "")
+        self.assertEqual(len(self.limits), 2, "one retry")
+
+    def test_off_a_runner_the_same_retry_fails_on_the_missing_scan_and_blames_the_cache(self):
+        # Off a runner the folder is never removed, so the retry meets Xcode 27's missing scan; the summary names the
+        # cache and no file of the branch, and there is no third try.
+        self.give_the_folder_xcode27s_scans()
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "false"}):
+            _, files, _ = self.run_main(self.fake_xcode27_build(STALE_EXPLICIT_ERROR))
+        self.assertTrue(files["ios-summary.txt"].startswith("iOS build: FAILED"), files["ios-summary.txt"])
+        self.assertIn("Errors in the app: 1 in 0 files", files["ios-summary.txt"])
+        self.assertIn("Reason: the module cache failed the build", files["ios-summary.txt"])
+        self.assertIn(ios.runner_module_cache.MISSING_SCAN_MARKER, files["ios-summary.txt"])
+        self.assertEqual(len(self.limits), 2, "one retry, never more")
+
+    def test_a_first_try_that_fails_on_a_missing_scan_is_retried_from_an_empty_folder_on_a_runner(self):
+        # A restored folder saved after such a retry fails its first try the same way; it is a cache failure, not the
+        # branch's, and starting over cures it.
+        self.give_the_folder_xcode27s_scans()
+        (self.derived / "Build" / "Intermediates.noindex" / "ExplicitPrecompiledModules"
+         / "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan").unlink()
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: None):
+            _, files, printed = self.run_main(self.fake_xcode27_build(SCAN_ERROR))
+        self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
+        self.assertIn(f"{ios.runner_module_cache.MISSING_SCAN_MARKER}; starting from an empty derived-data folder", printed)
 
     def test_the_folder_started_over_is_never_the_repositorys_root(self):
         with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), mock.patch.object(ios, "ROOT", self.folder):
@@ -354,7 +441,9 @@ class RetryTests(unittest.TestCase):
         self.assertNotIn("module cache failed", files["ios-summary.txt"])
 
     def test_the_summary_says_the_retry_happened_and_why(self):
-        _, files, printed = self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"))
+        # Off a runner, where the caches alone are emptied (on a runner the note says the folder was started over).
+        with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "false"}):
+            _, files, printed = self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"))
         retried = [line for line in files["ios-summary.txt"].splitlines() if line.startswith("Retried: ")]
         self.assertEqual(len(retried), 1, files["ios-summary.txt"])
         self.assertIn("has been modified since the module file", retried[0])
