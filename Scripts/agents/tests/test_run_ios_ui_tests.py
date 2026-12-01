@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1378,6 +1379,42 @@ class RunningTheScriptTests(unittest.TestCase):
         left = 20 * 60 - uitests.KILL_GRACE_SECONDS
         self.assertAlmostEqual(waits[0], left - need, delta=5)
         self.assertAlmostEqual(seen[0], need / 60, delta=0.1)
+
+    def test_a_slow_unit_run_leaves_the_interface_run_what_the_step_has_left(self):
+        # Train 1201-0948's first job: a unit run of 14.5 minutes on a runner the simulator kept busy left the interface
+        # run 20.5 minutes (one 35-minute limit for both runs) of the 28.6 the step still had, and its last test was cut
+        # off. Each run has its own limit, so the interface run gets the step's rest. A clock of its own stands in for the
+        # script's, which the unit run moves on by 14.5 minutes and the wait by its length.
+        self.add_unit_tests()
+        clock = [1000.0]
+        limits = []
+
+        def run(command, log, limit):
+            limits.append((command, limit))
+            if "-only-testing:TextMouthiOSTests" in command:
+                clock[0] += 14.5 * 60
+            return 0, False
+
+        def wait(seconds):
+            clock[0] += seconds
+
+        real = uitests.time
+        fake = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], sleep=lambda seconds: None,
+                                     strftime=real.strftime, gmtime=real.gmtime)
+        with mock.patch.object(uitests, "run_tests", run), \
+                mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "wait_for_settle", wait), \
+                mock.patch.object(uitests, "time", fake), \
+                mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+            uitests.main(["--out", "out"])
+        (unit_command, unit_limit), (interface_command, interface_limit) = limits
+        self.assertIn("-only-testing:TextMouthiOSTests", unit_command)
+        self.assertIn("-only-testing:TextMouthiOSUITests", interface_command)
+        self.assertEqual(unit_limit, uitests.DEFAULT_LIMIT_MINUTES, "the unit run's own limit, the step having room")
+        # The boot took no time on this clock, so the interface run begins SETTLE_MINUTES into the step and has the rest.
+        rest = uitests.STEP_BUDGET_MINUTES - uitests.SETTLE_MINUTES - uitests.KILL_GRACE_SECONDS / 60
+        self.assertAlmostEqual(interface_limit, min(uitests.DEFAULT_LIMIT_MINUTES, rest), delta=0.01)
+        self.assertGreater(interface_limit, uitests.DEFAULT_LIMIT_MINUTES - 14.5, "the unit run took none of it")
 
     def add_unit_tests(self):
         """Gives the throwaway repository a unit test folder with one class of two tests."""

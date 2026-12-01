@@ -87,9 +87,11 @@ RUNTIME_VERSION = "27.2"
 # The environment variable that lets a test make sound or type, and the name xcodebuild takes it by.
 SOUND_VARIABLE = "TEXTMOUTH_UI_SOUND"
 RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
-# The longest the iPhone tests may take, in minutes. The slowest full run so far took 21.0 minutes of interface tests (run
-# 42968173876), and the 19 unit tests add about a minute (their host starts once), so 35 leaves room for a slower runner
-# without a false "stopped at its time limit".
+# The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
+# tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). The slowest full run so far took 21.0 minutes
+# of interface tests (run 42968173876), so 35 leaves room for a slower runner without a false "stopped at its time limit".
+# One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
+# 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
 DEFAULT_LIMIT_MINUTES = 35
 # The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 55` of "Run the iPhone interface tests")
 # less a minute of margin: the tests' limit is cut by what the simulator's set-up and the wait for its first minutes used,
@@ -695,7 +697,7 @@ def main(argv):
         samples, stop = [], threading.Event()
         sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
         sampler.start()
-        status, timed_out, tests_seconds = 0, False, 0.0
+        status, timed_out = 0, False
         for bundles, run_classes, result_bundle in runs:
             remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
             if ios_ui_tests.UI_BUNDLE in bundles:
@@ -710,13 +712,12 @@ def main(argv):
             else:
                 # The unit run leaves the interface run that follows it the time that run needs.
                 room = remaining - (need if len(runs) > 1 else 0.0)
-            limit_minutes = min(args.limit_minutes - tests_seconds / 60, max(room / 60, LEAST_TEST_MINUTES))
+            # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
+            limit_minutes = min(args.limit_minutes, max(room / 60, LEAST_TEST_MINUTES))
             command = test_command(udid, ROOT / args.derived_data, result_bundle, run_classes,
                                    iterations=iterations_of(request), bundles=bundles)
             print("command:", " ".join(command), flush=True)
-            run_began = time.monotonic()
             run_status, run_timed_out = run_tests(command, log, limit_minutes)
-            tests_seconds += time.monotonic() - run_began
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
             timed_out = timed_out or run_timed_out

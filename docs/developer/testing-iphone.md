@@ -170,6 +170,7 @@ Every interface test of the kept trains that stalled for the runner began 10.7 t
 Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app hung at every launch, from 11.9 to 34.8 minutes, before fbba55d94 bounded the first launch's wait for the voice service.
 So `Scripts/agents/run-ios-ui-tests.py` runs each bundle in an `xcodebuild` run of its own on GitHub: first the unit tests, which need nothing of XCTest's accessibility, then the interface tests, at 23 minutes after the boot (`SETTLE_MINUTES`).
 The wait never takes the time the interface run needs (its classes' recorded times times 1.25, and 4 minutes for its start-up), so a job whose interface tests fill its step waits less.
+Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the interface run's.
 The 55-minute step holds all or nearly all of the wait in a phone-only run's four jobs (`MAX_SHARDS_WITH_ROOM`) and a full suite's three (`MAX_SHARDS`), whose interface runs need 19 to 28 minutes each.
 The second run's start-up costs 2 to 2.7 minutes.
 `ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the interface tests waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
