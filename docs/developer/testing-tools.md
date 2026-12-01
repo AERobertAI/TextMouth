@@ -72,6 +72,8 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   A record is ignored when its run was cancelled or is gone, and the result says the results are those of an earlier train's run.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
+- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.
+  When a job that ran also failed, nothing is re-run and the first attempt is the verdict: `--failed` would run that job again, and a pass on its second try would hide its failure (TL39).
 
 ## Portable XML differential tests
 <!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
