@@ -427,6 +427,49 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertTrue(tookIt, "speech did not take the saved voice when the service named it")
     }
 
+    /// A late answer of no voice is not told of, so speech does not ask the
+    /// service again. Told of, it had speech look the saved voice up again
+    /// (`SpeechService.applySavedVoice()`), which a service slower than the
+    /// deadline answered late again, round after round, each round holding
+    /// the main thread for the deadline, for as long as the service stayed
+    /// slow. Any voice not installed on the device is answered so, such as a
+    /// book's own voice that sync brings from the Mac. The question is asked
+    /// again when it is next looked up, as one the service named no voice for
+    /// always was.
+    func testALateAnswerOfNoVoiceIsNotToldOfSoSpeechDoesNotAskAgain() async throws {
+        let notInstalled = "com.example.voice.not-installed"
+        let question = VoiceLookup.Question.identifier(notInstalled)
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        defaults.set(notInstalled, forKey: "selectedVoiceID")
+        let lookup = VoiceLookup(deadline: 0.3, askService: service.ask)
+        let notices = OSAllocatedUnfairLock(initialState: 0)
+        let watcher = NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: lookup)
+            .sink { _ in notices.withLock { $0 += 1 } }
+        defer { watcher.cancel() }
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let asked = await eventually(within: 5) { service.questions == [question] }
+        XCTAssertTrue(asked, "speech asked the service \(service.questions), not for the saved voice alone")
+
+        service.answer()
+        // Two seconds for a notice to come on the main queue and for speech to ask again on it; neither may happen.
+        let askedAgain = await eventually(within: 2) { notices.withLock { $0 } > 0 || service.questions.count > 1 }
+
+        XCTAssertFalse(
+            askedAgain,
+            "a late answer of no voice was told of \(notices.withLock { $0 }) times, and speech asked the service \(service.questions)"
+        )
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        guard case .answered(let found) = lookup.voice(question) else {
+            return XCTFail("the lookup still waits for a question the service has answered")
+        }
+        XCTAssertNil(found, "the lookup found a voice the service never named")
+        XCTAssertEqual(service.questions, [question, question], "a question the service named no voice for was not asked again")
+    }
+
     // MARK: - Fixtures
 
     /// A Settings model launched the way the app launches it, on `defaults`
