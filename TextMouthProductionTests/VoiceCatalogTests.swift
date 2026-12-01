@@ -427,6 +427,40 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertTrue(tookIt, "speech did not take the saved voice when the service named it")
     }
 
+    /// Speech made with no voice saved, as a test host's first reader is, while
+    /// the speech service does not answer, is made at once with no voice of its
+    /// own, so the system's default speaks; it asks for US English once, and
+    /// speech made after the service named it takes it at once, without asking
+    /// again. This is the question that froze the reader in the iPhone tests of
+    /// train 1201-0330 for 2 minutes 20 seconds, when speech asked it on the
+    /// main thread with no deadline (`AVSpeechSynthesisVoice(language:)`).
+    func testSpeechMadeWithNoVoiceSavedWhileTheServiceDoesNotAnswerIsMadeAtOnce() async throws {
+        // The voice the service names for US English: any installed voice stands in for it.
+        let usEnglish = try XCTUnwrap(Self.sampleVoices.first)
+        let service = GatedVoiceService(naming: usEnglish)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        let lookup = VoiceLookup(deadline: 0.3, askService: service.ask)
+        let fallback = VoiceLookup.Question.language(SpeechService.fallbackVoiceLanguage)
+        let started = Date()
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "making speech waited for the speech service")
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedForUSEnglish = await eventually(within: 5) { service.questions == [fallback] }
+        XCTAssertTrue(askedForUSEnglish, "speech asked the service \(service.questions), not for US English alone")
+
+        let toldLate = expectation(forNotification: VoiceLookup.answeredLateNotification, object: lookup)
+        service.answer()
+        await fulfillment(of: [toldLate], timeout: 10)
+        let later = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+
+        XCTAssertEqual(later.currentVoice?.identifier, usEnglish.identifier, "speech made after the late answer did not take US English")
+        XCTAssertEqual(service.questions, [fallback], "speech made after the late answer asked the service again")
+    }
+
     /// A late answer of no voice is not told of, so speech does not ask the
     /// service again. Told of, it had speech look the saved voice up again
     /// (`SpeechService.applySavedVoice()`), which a service slower than the
@@ -470,6 +504,33 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(service.questions, [question, question], "a question the service named no voice for was not asked again")
     }
 
+    /// A late answer gives a book its own voice again: on the lookup's notice
+    /// speech takes the saved voice (`SpeechService.applySavedVoice()`), and
+    /// the reader then gives the book its own, which takes priority, as after
+    /// a change in Settings. So a book whose voice the service had not named
+    /// as its reader opened is read in it once the service names it. Without
+    /// the reader's subscription speech kept the voice it had.
+    func testALateAnswerGivesABookItsOwnVoiceAgain() throws {
+        // Not the voice saved, which speech takes on the same notice, so that only the reader can give the book's.
+        let saved = UserDefaults.standard.string(forKey: "selectedVoiceID")
+        let voices = Self.sampleVoices.filter { $0.identifier != saved }
+        let ownVoice = try XCTUnwrap(voices.first, "needs two installed voices besides the one saved")
+        let otherVoice = try XCTUnwrap(voices.dropFirst().first, "needs two installed voices besides the one saved")
+        let reader = try makeReader(ofABookWithItsOwnVoice: ownVoice)
+        defer { reader.close() }
+        XCTAssertEqual(reader.speechService.currentVoice?.identifier, ownVoice.identifier, "the reader did not open in the book's voice")
+
+        // Speech has another voice, as when the service had not named the book's yet as the reader opened.
+        reader.speechService.currentVoice = otherVoice
+        NotificationCenter.default.post(name: VoiceLookup.answeredLateNotification, object: reader.speechService.voiceLookup)
+
+        XCTAssertEqual(
+            reader.speechService.currentVoice?.identifier,
+            ownVoice.identifier,
+            "the reader did not give the book its own voice again when its lookup told of a late answer"
+        )
+    }
+
     // MARK: - Fixtures
 
     /// A Settings model launched the way the app launches it, on `defaults`
@@ -489,6 +550,29 @@ final class VoiceCatalogTests: XCTestCase {
 
     /// A few of this Mac's own voices, in the catalog's order.
     private static let sampleVoices: [AVSpeechSynthesisVoice] = Array(VoiceCatalog.installedVoices().prefix(4))
+
+    /// A reader of a short text book whose own voice is `voice`, in a folder of
+    /// this test's own, with a library and settings of its own and its renders
+    /// held, so that nothing is rendered or spoken.
+    private func makeReader(ofABookWithItsOwnVoice voice: AVSpeechSynthesisVoice) throws -> ReaderViewModel {
+        let file = try makeSandboxDirectory("VoiceLookupReader").appendingPathComponent("own-voice.txt")
+        try Data("A book read in a voice of its own.".utf8).write(to: file)
+        let book = Book(
+            title: "Own Voice",
+            format: .txt,
+            filePath: file.path,
+            md5Hash: UUID().uuidString,
+            localVoiceID: voice.identifier
+        )
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        return ReaderViewModel(
+            book: book,
+            libraryViewModel: library,
+            settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
+            renderScheduler: HeldRenderQueue()
+        )
+    }
 
     /// A Settings model of this test's own: isolated preferences and
     /// config.json, and `catalog` for its voices.
