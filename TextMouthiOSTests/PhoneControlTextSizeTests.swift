@@ -3,14 +3,16 @@ import UIKit
 import XCTest
 @testable import TextMouth
 
-/// `PhoneControl` follows a change of text size on a screen already showing (B41): its button takes the new size's
-/// headline font, and SwiftUI measures it again, so its title grows and wraps instead of being cut by the height it had.
+/// `PhoneControl` follows each change of text size on a screen already showing (B41): its title takes the new size's
+/// headline font and is laid out again, and SwiftUI measures the control again, so the title grows and wraps instead of
+/// being cut by the frame it had.
 ///
-/// Apple's audit steps through the text sizes on the screen it audits. In train 1130-2113 (iOS 27.2), the recording kept
-/// with the audio editor's audit showed the Step control stay 44 points tall while its title grew, cut to "Step: 1" and then
-/// "Step:", and the time display cut to "0:00 of"; the audit named both titles as clipped. Each test hosts a screen built as
-/// the editor's is, shows it at the default size, changes the size in place, as Larger Text or the audit does, and measures
-/// the control. The Step screen reads no text size of its own, so before the fix nothing measured its control again.
+/// Apple's audit steps through the text sizes, smallest to largest, on the screen it audits. In train 1130-2113 (iOS 27.2),
+/// the recording kept with the audio editor's audit showed its Step control stay 44 points tall while its title grew, cut to
+/// "Step:"; once the control was measured again (train 1130-2350), the recording still showed both titles keep the old font's
+/// width at the sizes where the control keeps its 44 points, their larger words wrapped and cut ("Step: 1", "0:00 of"). The
+/// audit named both titles as clipped each time. Each test hosts a screen built as the editor's is and steps its window's
+/// text size through every size in place, as Larger Text or the audit does, measuring the control at each.
 ///
 /// Nothing here plays, types, or speaks.
 @MainActor
@@ -21,34 +23,40 @@ final class PhoneControlTextSizeTests: XCTestCase {
     /// How far a measured height may be from a frame: frames are rounded to the screen's pixels, a third of a point.
     private static let rounding: CGFloat = 0.5
 
+    /// The text sizes in the order the audit's recording shows it stepping through them: every size, smallest first.
+    private static let steps: [UIContentSizeCategory] = [
+        .extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
+        .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge,
+        .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
+    ]
+
     // MARK: - The Tests
 
-    /// The audio editor's Step control, on a screen that reads no text size of its own, grows with a new size in place.
-    func testAControlOnAScreenThatReadsNoTextSizeGrowsWithIt() throws {
-        try assertTheControlGrowsInPlace(on: StepScreen.self)
+    /// The audio editor's Step control, on a screen that reads no text size of its own, follows every size in place.
+    func testAControlOnAScreenThatReadsNoTextSizeFollowsEverySize() throws {
+        try assertTheControlFollowsEverySize(on: StepScreen())
     }
 
-    /// The audio editor's time display, whose screen reads the text size for its scaled height, grows with it in place.
-    func testAControlOnAScreenThatReadsTheTextSizeGrowsWithIt() throws {
-        try assertTheControlGrowsInPlace(on: TimeScreen.self)
+    /// The audio editor's time display, whose screen reads the text size for its scaled height, follows every size in place.
+    func testAControlOnAScreenThatReadsTheTextSizeFollowsEverySize() throws {
+        try assertTheControlFollowsEverySize(on: TimeScreen())
     }
 
     // MARK: - Hosting and Measuring
 
-    /// Hosts `Screen` in a window at the default text size, then at the largest, changed in place, and checks the one
-    /// `PhoneControlButton` it holds: its title is drawn in the largest size's headline font, the title's label and the
-    /// button each hold all of the title's words, and the button grew.
-    private func assertTheControlGrowsInPlace<Screen: HostedScreen>(
-        on screen: Screen.Type, file: StaticString = #filePath, line: UInt = #line
-    ) throws {
+    /// Hosts `screen` in a window at the default text size, then steps the window's text size through `steps` in place,
+    /// and checks the one `PhoneControlButton` it holds at each size: its title is drawn in that size's headline font, and
+    /// the title's label and the button each hold all of the title's words. Every size's shortfalls are listed together.
+    /// At the largest size the button must also be taller than at the default size.
+    private func assertTheControlFollowsEverySize(on screen: some View, file: StaticString = #filePath, line: UInt = #line) throws {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "The test host has no window scene",
             file: file, line: line
         )
-        let textSize = HostedTextSize()
-        let controller = UIHostingController(rootView: TextSizeHost<Screen>(textSize: textSize))
+        let controller = UIHostingController(rootView: screen)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: Self.screenSize)
+        window.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
@@ -57,38 +65,43 @@ final class PhoneControlTextSizeTests: XCTestCase {
         let button = try XCTUnwrap(
             first(PhoneControlButton.self, in: controller.view), "No PhoneControlButton on the hosted screen", file: file, line: line
         )
-        let heightBefore = button.bounds.height
-
-        textSize.size = .accessibility5
-        settle(controller.view)
-
-        let title = try XCTUnwrap(button.configuration?.title, "The control has no title", file: file, line: line)
-        let label = try XCTUnwrap(
-            first(UILabel.self, in: button) { $0.text == title || $0.attributedText?.string == title },
-            "No label of the control shows \"\(title)\"", file: file, line: line
-        )
-        let largest = UIFont.preferredFont(
-            forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
-        )
-        XCTAssertEqual(
-            font(of: label)?.pointSize ?? 0, largest.pointSize, accuracy: Self.rounding,
-            "\"\(title)\" is not drawn in the largest text size's headline font", file: file, line: line
-        )
-        let labelNeeds = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
-        XCTAssertGreaterThanOrEqual(
-            label.bounds.height + Self.rounding, labelNeeds,
-            "\"\(title)\" is cut: its label is \(label.bounds.height) points tall for words that need \(labelNeeds)", file: file, line: line
-        )
-        let buttonNeeds = button.sizeThatFits(CGSize(width: button.bounds.width, height: .greatestFiniteMagnitude)).height
-        XCTAssertGreaterThanOrEqual(
-            button.bounds.height + Self.rounding, buttonNeeds,
-            "The control is \(button.bounds.height) points tall for a title that needs \(buttonNeeds): it was not measured again",
-            file: file, line: line
-        )
+        let defaultHeight = button.bounds.height
+        var shortfalls: [String] = []
+        for size in Self.steps {
+            window.traitOverrides.preferredContentSizeCategory = size
+            settle(controller.view)
+            shortfalls += measure(button, at: size)
+        }
+        XCTAssertTrue(shortfalls.isEmpty, "The control did not follow the text size: " + shortfalls.joined(separator: "; "), file: file, line: line)
         XCTAssertGreaterThan(
-            button.bounds.height, heightBefore, "The control kept its height, \(heightBefore) points, at the largest text size",
-            file: file, line: line
+            button.bounds.height, defaultHeight,
+            "The control kept its default height, \(defaultHeight) points, at the largest text size", file: file, line: line
         )
+    }
+
+    /// What `button` falls short of at the text size `size`: its title not drawn in that size's headline font, its label
+    /// shorter than the title's words need at the label's width, or the button shorter than its title needs at its width.
+    /// Empty when it holds them all.
+    private func measure(_ button: PhoneControlButton, at size: UIContentSizeCategory) -> [String] {
+        guard let title = button.configuration?.title else { return ["\(size.rawValue): the control has no title"] }
+        guard let label = first(UILabel.self, in: button, where: { $0.text == title || $0.attributedText?.string == title }) else {
+            return ["\(size.rawValue): no label shows \"\(title)\""]
+        }
+        var shortfalls: [String] = []
+        let wanted = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+        let drawn = font(of: label)?.pointSize ?? 0
+        if abs(drawn - wanted.pointSize) > Self.rounding {
+            shortfalls.append("\(size.rawValue): \"\(title)\" in \(drawn) points, not \(wanted.pointSize)")
+        }
+        let labelNeeds = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+        if label.bounds.height + Self.rounding < labelNeeds {
+            shortfalls.append("\(size.rawValue): \"\(title)\" is cut, its label \(label.bounds.size) for words needing \(labelNeeds) points")
+        }
+        let buttonNeeds = button.sizeThatFits(CGSize(width: button.bounds.width, height: .greatestFiniteMagnitude)).height
+        if button.bounds.height + Self.rounding < buttonNeeds {
+            shortfalls.append("\(size.rawValue): the control is \(button.bounds.height) points tall for a title needing \(buttonNeeds)")
+        }
+        return shortfalls
     }
 
     /// Lays `view` out and lets SwiftUI and UIKit finish what a change set off: three passes, each with a tenth of a second
@@ -121,32 +134,9 @@ final class PhoneControlTextSizeTests: XCTestCase {
 
 // MARK: - The Hosted Screens
 
-/// The text size of a hosted screen, which a test changes in place.
-@MainActor
-private final class HostedTextSize: ObservableObject {
-    /// The size the screen is shown at.
-    @Published var size: DynamicTypeSize = .large
-}
-
-/// A screen a test hosts: made with no arguments, so it holds nothing that changes, and SwiftUI finds each new copy the same
-/// as the last and does not run its body again. A new text size reaches what is inside only through the environment.
-private protocol HostedScreen: View {
-    init()
-}
-
-/// Shows `Screen` at the size `textSize` holds.
-private struct TextSizeHost<Screen: HostedScreen>: View {
-    /// The size, which a test changes in place.
-    @ObservedObject var textSize: HostedTextSize
-
-    var body: some View {
-        Screen().dynamicTypeSize(textSize.size)
-    }
-}
-
 /// The audio editor's Step control as its screen holds it (`PhoneAudioEditorView`'s `stepControl`): in a scroll view, in a
 /// view that reads no text size of its own.
-private struct StepScreen: HostedScreen {
+private struct StepScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -160,7 +150,7 @@ private struct StepScreen: HostedScreen {
 /// The audio editor's time display as its screen holds it (`PhoneAudioEditorTimeDisplay`): at least a scaled height, so this
 /// view reads the text size, and SwiftUI runs its body again when the size changes. Its words are the editor's at the start
 /// of a six-second recording.
-private struct TimeScreen: HostedScreen {
+private struct TimeScreen: View {
     /// The display's least height, as the editor's: 88 points, scaled as the title 2 style is.
     @ScaledMetric(relativeTo: .title2) private var height: CGFloat = 88
 
