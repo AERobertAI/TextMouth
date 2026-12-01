@@ -370,7 +370,7 @@ extension XCTestCase {
         // of its own comes before a static text or heading that says the same.
         let named = controls.filter { $0.label == label }
         return try XCTUnwrap(
-            named.first { $0.role != .staticText && $0.role != .heading } ?? named.first,
+            named.first { $0.role != .staticText && $0.role.rawValue != "AXHeading" } ?? named.first,
             "no control is labelled \(label): \(controls.map(\.label))"
         )
     }
