@@ -170,10 +170,10 @@ Every interface test of the kept trains that stalled for the runner began 10.7 t
 Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app hung at every launch, from 11.9 to 34.8 minutes, before fbba55d94 bounded the first launch's wait for the voice service.
 So `Scripts/agents/run-ios-ui-tests.py` runs each bundle in an `xcodebuild` run of its own on GitHub: first the unit tests, which need nothing of XCTest's accessibility, then the interface tests, at 23 minutes after the boot (`SETTLE_MINUTES`).
 The wait never takes the time the interface run needs (its classes' recorded times times 1.25, and 4 minutes for its start-up), so a job whose interface tests fill its step waits less.
-The 45-minute step leaves most of the wait to a phone-only run's four jobs (`MAX_SHARDS_WITH_ROOM`), and little to a full suite's three (`MAX_SHARDS`), whose interface tests need 26 to 28 minutes each.
+The 55-minute step holds all or nearly all of the wait in a phone-only run's four jobs (`MAX_SHARDS_WITH_ROOM`) and a full suite's three (`MAX_SHARDS`), whose interface runs need 19 to 28 minutes each.
 The second run's start-up costs 2 to 2.7 minutes.
 `ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the interface tests waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
-The interface run writes `ios-ui-result.xcresult`, the bundle the workflow uploads for a failed job; the unit run's, `ios-unit-result.xcresult`, stays on the runner.
+The interface run writes `ios-ui-result.xcresult` and the unit run `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
 Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
 
 ## Type-checks and tests

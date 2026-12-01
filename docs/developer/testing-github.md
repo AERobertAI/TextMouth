@@ -81,7 +81,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      - `Reason:`.
 
      A test that began and has no outcome line, because the host app crashed in it or the time limit stopped the run there, is named as failed, "started and never finished".
-     A failed run also uploads the interface run's result bundle (`ios-ui-result-bundle`, 3 days), with the screenshots and element trees the tests attached.
+     A failed run also uploads both runs' result bundles (`ios-ui-result-bundle` and `ios-unit-result-bundle`, 3 days), with the screenshots and element trees the tests attached.
    - **A failed or missing iPhone test fails the iPhone job, and nothing else.**
      The script exits 1, the job turns red, and the later steps still run; the join keeps the Mac tests' verdict from `run-summary.txt`, which no iPhone test can change.
      A bundle that gives back fewer results than its asked classes hold (a unit test missing, or the whole unit bundle, though xcodebuild said it succeeded) fails the run too, with a reason that names the bundle.

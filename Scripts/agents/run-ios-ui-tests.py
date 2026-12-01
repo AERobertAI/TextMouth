@@ -20,7 +20,7 @@ and it runs only on a GitHub runner, where nobody listens: anywhere else, where 
 at once with exit status 2, before it reads a request, writes a file, or starts a simulator. Never set the variable
 anywhere else.
 
-It writes three files into the output folder, which the workflow uploads and the Mac downloads:
+It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
                        a "Unit tests (TextMouthiOSTests): N ran, ..." line and an "Interface tests (TextMouthiOSUITests):
@@ -28,8 +28,10 @@ It writes three files into the output folder, which the workflow uploads and the
                        line for each failed test (the form the Mac's runs print, with the bundle added), a
                        "Skipped Class.test: why" line for each skipped one, and a "Reason:" line for a run that did not
                        finish
-  ios-ui.log           the simulator set-up and xcodebuild's whole output
-  ios-ui-result.xcresult  xcodebuild's result bundle, with the screenshots and trees the tests attached
+  ios-ui.log           the simulator set-up and the whole output of xcodebuild's runs
+  ios-unit-result.xcresult  the unit tests' result bundle, when both bundles run (each in a run of its own)
+  ios-ui-result.xcresult  the interface tests' result bundle, with the screenshots and trees the tests attached (the only
+                       run's, when one bundle is asked for)
 
 **The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own
 first-run work, and the runner's three cores are saturated by it. Every interface test of the 30 kept trains that stalled
