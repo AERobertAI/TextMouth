@@ -285,11 +285,8 @@ final class RecordingRecoveryTests: XCTestCase {
             !self.descendants(of: $0, as: VoiceOverFocusTriggerView.self).isEmpty
         }) { hosting in
             XCTAssertEqual(descendants(of: hosting, as: VoiceOverFocusTriggerView.self).count, 1)
-            let targets = accessibilityElements(identified: voiceOverFocusID, in: hosting)
-            if !targets.isEmpty {
-                let take = RecordingWording.recoveredTake(startedAt: Self.recordedAt, duration: recovered.first?.duration)
-                XCTAssertEqual(targets.map { $0.accessibilityLabel() ?? "" }, [RecordingWording.saveRecoveredLabel(take)])
-            }
+            let take = RecordingWording.recoveredTake(startedAt: Self.recordedAt, duration: recovered.first?.duration)
+            XCTAssertEqual(voiceOverFocusTargetLabels(in: hosting), [RecordingWording.saveRecoveredLabel(take)])
         }
     }
 

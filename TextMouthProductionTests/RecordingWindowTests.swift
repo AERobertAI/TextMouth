@@ -560,7 +560,6 @@ final class RecordingWindowTests: XCTestCase {
     func testTheControlsAreLabelled() throws {
         try skipUnlessMenusMayOpen()
         let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.airPods.id)
-        try skipUnlessHostedWindowsExposeAccessibility()
 
         try withHostedView(RecordingWindowView(model: harness.model), size: NSSize(width: 520, height: 640), until: {
             self.clientPopUps(in: $0).count >= 2
@@ -584,7 +583,6 @@ final class RecordingWindowTests: XCTestCase {
     /// becomes and names its key in force.
     func testTheWindowOffersAddMarkerWithItsKey() throws {
         let harness = try RecordingWindowHarness(test: self)
-        try skipUnlessHostedWindowsExposeAccessibility()
 
         try withHostedView(RecordingWindowView(model: harness.model), size: NSSize(width: 520, height: 640), until: {
             self.accessibleControls(in: $0).contains { $0.label == RecordingWording.addMarkerTitle }
@@ -600,9 +598,8 @@ final class RecordingWindowTests: XCTestCase {
     }
 
     /// VoiceOver starts on the Microphone pop-up: the window makes exactly
-    /// one focus request, and, where SwiftUI exposes its elements, the one
-    /// element carrying the identifier that request looks for is the
-    /// pop-up.
+    /// one focus request, and the one element carrying the identifier that
+    /// request looks for is the pop-up.
     func testVoiceOverStartsOnTheMicrophonePopUp() throws {
         let harness = try RecordingWindowHarness(test: self)
 
@@ -610,10 +607,7 @@ final class RecordingWindowTests: XCTestCase {
             !self.descendants(of: $0, as: VoiceOverFocusTriggerView.self).isEmpty
         }) { hosting in
             XCTAssertEqual(descendants(of: hosting, as: VoiceOverFocusTriggerView.self).count, 1)
-            let targets = accessibilityElements(identified: voiceOverFocusID, in: hosting)
-            if !targets.isEmpty {
-                XCTAssertEqual(targets.map { $0.accessibilityLabel() ?? "" }, ["Microphone"])
-            }
+            XCTAssertEqual(voiceOverFocusTargetLabels(in: hosting), ["Microphone"])
         }
     }
 

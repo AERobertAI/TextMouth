@@ -9,13 +9,11 @@ import XCTest
 /// under its heading, titled as Settings lists it, with a hint saying what
 /// it does and the shortcuts in force, which follows a change in Settings;
 /// each pop-up lists its choices by name; the window and each sheet start
-/// VoiceOver on one control; and, wherever this session exposes the AppKit
-/// controls SwiftUI draws, VoiceOver reads each by its label, hint, and
-/// value; and one press of Return runs a sheet's command once. SwiftUI
-/// builds its own buttons and text for VoiceOver only while an assistive
-/// app is connected, so their words are checked through the model
-/// functions that give them. No test shows a window, plays a sound, or
-/// records.
+/// VoiceOver on one control; VoiceOver reads each control by its label,
+/// hint, and value; and one press of Return runs a sheet's command once.
+/// The controls are read as an accessibility client reads them, as VoiceOver
+/// does, and their words are checked through the model functions that give
+/// them too. No test shows a window, plays a sound, or records.
 @MainActor
 final class AudioEditorWindowTests: XCTestCase {
 
@@ -140,39 +138,38 @@ final class AudioEditorWindowTests: XCTestCase {
 
     // MARK: - As VoiceOver Reads Them
 
-    /// VoiceOver reads each AppKit control by its label, hint, and value:
+    /// VoiceOver reads each control by its label, hint, and value:
     /// the window's microphone pop-up, with the microphone in use; a
     /// question's field, with what to type; the sheets' pop-ups, with the
     /// choice made; and Audio Info's stepper, once the book keeps its
     /// original for some days, with the days in words.
     func testVoiceOverReadsEachControlByItsLabel() async throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let harness = try await openRamp(seconds: 4, loadsPreview: false)
         let model = harness.model
 
-        try readControls(of: AudioEditorView(model: model), size: Self.windowSize, drawn: NSPopUpButton.self) { controls in
+        try readControls(of: AudioEditorView(model: model), size: Self.windowSize, role: .popUpButton) { controls in
             let microphone = try control(labelled: AudioEditorWording.microphoneLabel, in: controls)
             XCTAssertEqual(microphone.hint, AudioEditorWording.microphoneHint)
             XCTAssertEqual(microphone.element.accessibilityValue() as? String, "MacBook Air Microphone")
         }
         for prompt in [AudioEditorPrompt.goToTime, .insertSilence, .insertChapter] {
-            try readControls(of: promptSheet(prompt, of: model), drawn: NSTextField.self) { controls in
+            try readControls(of: promptSheet(prompt, of: model), role: .textField) { controls in
                 let field = try control(labelled: prompt.fieldLabel, in: controls)
                 XCTAssertEqual(field.hint, prompt.explanation)
             }
         }
-        try readControls(of: AudioEditorFilterSheet(model: model), drawn: NSPopUpButton.self) { controls in
+        try readControls(of: AudioEditorFilterSheet(model: model), role: .popUpButton) { controls in
             let preset = try control(labelled: AudioEditorWording.presetLabel, in: controls)
             XCTAssertEqual(preset.element.accessibilityValue() as? String, AudioFilterPresetLibrary().presets.first?.name)
         }
-        try readControls(of: AudioEditorExportSheet(model: model), drawn: NSPopUpButton.self) { controls in
+        try readControls(of: AudioEditorExportSheet(model: model), role: .popUpButton) { controls in
             let format = try control(labelled: AudioEditorWording.formatLabel, in: controls)
             XCTAssertEqual(format.element.accessibilityValue() as? String, model.session.exportFormats.first?.title)
         }
 
         await model.setPolicy(.deleteAfterDays, days: 3)
         XCTAssertEqual(model.policyChoice, .deleteAfterDays, "\(harness.announcements.sentences)")
-        try readControls(of: AudioEditorInfoSheet(model: model), drawn: NSStepper.self) { controls in
+        try readControls(of: AudioEditorInfoSheet(model: model), role: .incrementor) { controls in
             let policy = try control(labelled: AudioEditorWording.policyLabel, in: controls)
             XCTAssertEqual(policy.hint, AudioEditingSettingsWording.policyHint)
             XCTAssertEqual(policy.element.accessibilityValue() as? String, "Keep for a number of days")
@@ -207,9 +204,8 @@ final class AudioEditorWindowTests: XCTestCase {
     /// words, "Marker 1, Intro, at 3 seconds.", which VoiceOver reads once:
     /// the words drawn are hidden from it, and the row's buttons name the
     /// row, "Delete Marker 1", so a braille display tells one row's from
-    /// the next. Wherever this session exposes SwiftUI's elements, a hosted
-    /// list holds no text repeating a row's words under the row, and the
-    /// row's buttons and actions are those.
+    /// the next. A hosted list holds no text repeating a row's words under
+    /// the row, and the row's buttons and actions are those.
     func testARowsWordsAreReadOnce() async throws {
         let pause = AudioEditorPause(start: 1, end: 1.8)
         XCTAssertEqual(AudioEditorWording.marker(1, named: "Intro", at: 3), "Marker 1, Intro, at 3 seconds.")
@@ -220,9 +216,6 @@ final class AudioEditorWindowTests: XCTestCase {
         XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.deleteButton, AudioEditorWording.markerSubject(1)), "Delete Marker 1")
         XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.removeButton, AudioEditorWording.chapterSubject(1)), "Remove Chapter 1")
         XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.selectButton, AudioEditorWording.pauseSubject(1)), "Select Pause 1")
-        // The words above are checked without a window; what follows reads
-        // SwiftUI's own elements in-process.
-        try skipUnlessSwiftUIExposesItsOwnElements()
 
         let model = try await openRamp(seconds: 12, loadsPreview: false).model
         model.move(to: 3)
@@ -241,23 +234,21 @@ final class AudioEditorWindowTests: XCTestCase {
             ("Pause 1, 0.8 seconds, at 1 second", "Pause 1", [AudioEditorWording.goToButton, AudioEditorWording.selectButton]),
         ]
 
-        try withHostedView(AudioEditorMarkersSheet(model: model), until: {
+        withHostedView(AudioEditorMarkersSheet(model: model), until: {
             !self.accessibilityElements(labelled: markerLabel, in: $0).isEmpty
         }) { hosting in
-            guard !accessibilityElements(labelled: markerLabel, in: hosting).isEmpty else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
+            XCTAssertFalse(accessibilityElements(labelled: markerLabel, in: hosting).isEmpty, "\(markerLabel) was not drawn")
             for row in rows {
                 let found = accessibilityElements(labelled: row.label, in: hosting)
                 XCTAssertEqual(found.count, 1, "\(row.label) is one element")
                 guard let element = found.first else { continue }
-                let repeated = (element.accessibilityChildren() ?? []).flatMap { elements(saying: row.label, under: $0) }
+                let repeated = element.accessibilityChildren().flatMap { elements(saying: row.label, under: $0) }
                 XCTAssertTrue(repeated.isEmpty, "\(row.label) is drawn again under its row for VoiceOver")
-                let buttons = accessibleControls(in: element).filter { $0.role == .button }.map(\.label)
+                let buttons = accessibleControls(below: element).filter { $0.role == .button }.map(\.label)
                 if !buttons.isEmpty {
                     XCTAssertEqual(buttons, row.commands.map { AudioEditorWording.rowButton($0, row.subject) })
                 }
-                let actions = (element.accessibilityCustomActions() ?? []).map(\.name)
+                let actions = element.accessibilityCustomActions().map(\.name)
                 if !actions.isEmpty {
                     XCTAssertEqual(actions, row.commands)
                 }
@@ -559,16 +550,16 @@ final class AudioEditorWindowTests: XCTestCase {
         }
     }
 
-    /// Hosts `view` until it has drawn a control of `type`, and passes the
-    /// controls VoiceOver can land on to `body` while the window lives.
-    private func readControls<Content: View, Control: NSView>(
+    /// Hosts `view` until VoiceOver can land on a control of `role`, and
+    /// passes the controls it can land on to `body` while the window lives.
+    private func readControls<Content: View>(
         of view: Content,
         size: NSSize = NSSize(width: 600, height: 520),
-        drawn type: Control.Type,
+        role: NSAccessibility.Role,
         _ body: ([AccessibleControl]) throws -> Void
     ) throws {
         try withHostedView(view, size: size, until: {
-            !self.descendants(of: $0, as: type).isEmpty && !self.accessibleControls(in: $0).isEmpty
+            self.accessibleControls(in: $0).contains { $0.role == role }
         }) { hosting in
             try body(accessibleControls(in: hosting))
         }
@@ -576,10 +567,10 @@ final class AudioEditorWindowTests: XCTestCase {
 
     /// Every accessibility element at or below `root` whose label or value
     /// is `text`: where a row's words would be read again.
-    private func elements(saying text: String, under root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let says = node.accessibilityLabel() == text || node.accessibilityValue() as? String == text
-        return (says ? [node] : []) + (node.accessibilityChildren() ?? []).flatMap { elements(saying: text, under: $0) }
+    private func elements(saying text: String, under root: ClientControl) -> [ClientControl] {
+        root.accessibilityDescendants().filter {
+            $0.accessibilityLabel() == text || $0.accessibilityValue() as? String == text
+        }
     }
 }
 
