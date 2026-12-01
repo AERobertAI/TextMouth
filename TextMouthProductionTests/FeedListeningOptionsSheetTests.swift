@@ -231,23 +231,26 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         let subscribed = try await subscribe(label: "FeedListeningDrawn")
         let model = makeModel(subscribed, defaults: makeDefaults("Drawn", behavior: .continueNext))
 
-        withFeedInfo(model, subscribed) { hosting in
-            let popUp = endPopUp(in: hosting)
-            XCTAssertEqual(popUp?.itemTitles, [
-                "Use the global setting (Continue to Next Book)",
-                "Play the episode below",
-                "Play the episode above",
-                "Stop",
-            ])
-            XCTAssertEqual(popUp?.titleOfSelectedItem, "Use the global setting (Continue to Next Book)")
-            XCTAssertEqual(popUp?.isEnabled, true)
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withFeedInfo(model, subscribed) { hosting in
+                let popUp = endPopUp(in: hosting)
+                XCTAssertEqual(popUp?.itemTitles, [
+                    "Use the global setting (Continue to Next Book)",
+                    "Play the episode below",
+                    "Play the episode above",
+                    "Stop",
+                ])
+                XCTAssertEqual(popUp?.titleOfSelectedItem, "Use the global setting (Continue to Next Book)")
+                XCTAssertEqual(popUp?.isEnabled, true)
 
-            // Two Use the global setting checkboxes and an off checkbox, then
-            // the two new ones, in reading order.
-            let checkboxes = feedCheckboxes(in: hosting)
-            XCTAssertEqual(checkboxes.count, 5)
-            XCTAssertEqual(checkboxes.dropFirst(3).map(\.state), [.on, .on], "Skip finished and Download the next are on by default")
-            XCTAssertEqual(checkboxes.dropFirst(3).map(\.isEnabled), [true, true])
+                // Two Use the global setting checkboxes and an off checkbox,
+                // then the two new ones, in reading order.
+                let checkboxes = feedCheckboxes(in: hosting)
+                XCTAssertEqual(checkboxes.count, 5)
+                XCTAssertEqual(checkboxes.dropFirst(3).map(\.state), [.on, .on], "Skip finished and Download the next are on by default")
+                XCTAssertEqual(checkboxes.dropFirst(3).map(\.isEnabled), [true, true])
+            }
         }
     }
 
@@ -261,10 +264,13 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         XCTAssertNil(model.nextEpisodeWindow)
         XCTAssertEqual(model.globalNextBookWindow, .thisWindow)
 
-        withFeedInfo(model, subscribed) { hosting in
-            let popUp = windowPopUp(in: hosting)
-            XCTAssertEqual(popUp?.itemTitles, ["Use the global setting (This Window)", "This Window", "A New Window"])
-            XCTAssertEqual(popUp?.isEnabled, true)
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withFeedInfo(model, subscribed) { hosting in
+                let popUp = windowPopUp(in: hosting)
+                XCTAssertEqual(popUp?.itemTitles, ["Use the global setting (This Window)", "This Window", "A New Window"])
+                XCTAssertEqual(popUp?.isEnabled, true)
+            }
         }
 
         model.nextEpisodeWindow = .newWindow
@@ -352,16 +358,19 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             .article
         )
 
-        withFeedInfo(model, subscribed) { hosting in
-            XCTAssertEqual(endPopUp(in: hosting)?.itemTitles, [
-                "Use the global setting (Continue to Next Book)",
-                "Play the article below",
-                "Play the article above",
-                "Stop",
-            ])
-            if hostedWindowsExposeAccessibility() {
-                let labels = accessibleControls(in: hosting).map(\.label)
-                XCTAssertTrue(labels.contains("When an article ends"), "\(labels)")
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withFeedInfo(model, subscribed) { hosting in
+                XCTAssertEqual(endPopUp(in: hosting)?.itemTitles, [
+                    "Use the global setting (Continue to Next Book)",
+                    "Play the article below",
+                    "Play the article above",
+                    "Stop",
+                ])
+                if hostedWindowsExposeAccessibility() {
+                    let labels = accessibleControls(in: hosting).map(\.label)
+                    XCTAssertTrue(labels.contains("When an article ends"), "\(labels)")
+                }
             }
         }
         // The words, pinned where the hosted window cannot show them.
@@ -382,20 +391,23 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         let subscribed = try await subscribe(label: "FeedListeningWording")
         let model = makeModel(subscribed, defaults: makeDefaults("Wording", behavior: .loop))
 
-        withFeedInfo(model, subscribed) { hosting in
-            let expectedTitles = [nil, ReadingList.Continuation.playBookBelow, .playBookAbove, .stop].map {
-                ListeningOptionsWording.continuationTitle($0, noun: .episode, global: .loop)
-            }
-            XCTAssertEqual(endPopUp(in: hosting)?.itemTitles, expectedTitles)
-            XCTAssertEqual(expectedTitles.first, "Use the global setting (Loop to Start)")
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withFeedInfo(model, subscribed) { hosting in
+                let expectedTitles = [nil, ReadingList.Continuation.playBookBelow, .playBookAbove, .stop].map {
+                    ListeningOptionsWording.continuationTitle($0, noun: .episode, global: .loop)
+                }
+                XCTAssertEqual(endPopUp(in: hosting)?.itemTitles, expectedTitles)
+                XCTAssertEqual(expectedTitles.first, "Use the global setting (Loop to Start)")
 
-            // Only the pop-up is exposed as a control here: SwiftUI builds its
-            // checkboxes' accessibility elements only for a connected
-            // assistive app, so their words are pinned by the wording tests.
-            if hostedWindowsExposeAccessibility() {
-                let controls = accessibleControls(in: hosting)
-                let picker = controls.first { $0.role == .popUpButton && $0.label == ListeningOptionsWording.continuationLabel(.episode) }
-                XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.episode))
+                // Only the pop-up is exposed as a control here: SwiftUI builds
+                // its checkboxes' accessibility elements only for a connected
+                // assistive app, so their words are pinned by the wording tests.
+                if hostedWindowsExposeAccessibility() {
+                    let controls = accessibleControls(in: hosting)
+                    let picker = controls.first { $0.role == .popUpButton && $0.label == ListeningOptionsWording.continuationLabel(.episode) }
+                    XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.episode))
+                }
             }
         }
     }
@@ -420,26 +432,29 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         let subscribed = try await subscribe(label: "FeedListeningChoose")
         let model = makeModel(subscribed, defaults: makeDefaults("Choose"))
 
-        try withFeedInfo(model, subscribed) { hosting in
-            let popUp = try XCTUnwrap(endPopUp(in: hosting))
-            // Chosen in the open menu, as VoiceOver chooses.
-            @MainActor func choose(_ index: Int, until condition: () -> Bool) -> Bool {
-                savesAfterTrying([{ popUp.menu?.performActionForItem(at: index) }], until: condition)
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            try withFeedInfo(model, subscribed) { hosting in
+                let popUp = try XCTUnwrap(endPopUp(in: hosting))
+                // Chosen in the open menu, as VoiceOver chooses.
+                @MainActor func choose(_ index: Int, until condition: () -> Bool) -> Bool {
+                    savesAfterTrying([{ popUp.menu?.performActionForItem(at: index) }], until: condition)
+                }
+                XCTAssertTrue(
+                    choose(3) { subscribed.record?.feed.listeningOptions?.continuation == .stop },
+                    "choosing Stop did not save: \(String(describing: subscribed.record?.feed.listeningOptions))"
+                )
+                XCTAssertTrue(
+                    choose(1) { subscribed.record?.feed.listeningOptions?.continuation == .playBookBelow },
+                    "choosing the episode below did not save"
+                )
+                // The first choice, Use the global setting, is the standard
+                // one here, so the record keeps no options at all.
+                XCTAssertTrue(
+                    choose(0) { subscribed.record?.feed.listeningOptions == nil },
+                    "choosing the global setting did not clear the options"
+                )
             }
-            XCTAssertTrue(
-                choose(3) { subscribed.record?.feed.listeningOptions?.continuation == .stop },
-                "choosing Stop did not save: \(String(describing: subscribed.record?.feed.listeningOptions))"
-            )
-            XCTAssertTrue(
-                choose(1) { subscribed.record?.feed.listeningOptions?.continuation == .playBookBelow },
-                "choosing the episode below did not save"
-            )
-            // The first choice, Use the global setting, is the standard one
-            // here, so the record keeps no options at all.
-            XCTAssertTrue(
-                choose(0) { subscribed.record?.feed.listeningOptions == nil },
-                "choosing the global setting did not clear the options"
-            )
         }
     }
 

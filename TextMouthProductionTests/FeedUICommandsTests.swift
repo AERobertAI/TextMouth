@@ -479,53 +479,56 @@ final class FeedUICommandsTests: XCTestCase {
             onDone: {}
         )
 
-        withHostedView(sheet, size: NSSize(width: 560, height: 760), until: {
-            self.descendants(of: $0, as: NSStepper.self).count == 2
-        }) { hosting in
-            let steppers = descendants(of: hosting, as: NSStepper.self)
-            XCTAssertEqual(steppers.count, 2)
-            XCTAssertTrue(steppers.allSatisfy { !$0.isEnabled }, "a stepper was available while following the global setting")
-            XCTAssertEqual(feedCheckboxes(in: hosting).count, 5, "two Use the global setting checkboxes, an off checkbox, and the Skip finished and Download the next checkboxes")
-            let popUps = clientPopUps(in: hosting)
-            XCTAssertEqual(popUps.count, 4, "the List and download, folder, When an episode ends, and Open the next episode in pop-ups")
-            let listAndDownload = popUps.first { $0.label == FeedWording.listAndDownloadLabel }
-            XCTAssertNotNil(listAndDownload, "no List and download pop-up: \(popUps.map(\.label))")
-            XCTAssertEqual(listAndDownload?.isEnabled, false, "the pop-up was available while following the global setting")
-            XCTAssertEqual(listAndDownload?.titleOfSelectedItem, "Every episode listed, newest 5 downloaded")
-            let controls = accessibleControls(in: hosting)
-            if !controls.isEmpty {
-                let labels = controls.map(\.label)
-                XCTAssertTrue(labels.contains(FeedWording.listAndDownloadLabel), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedWording.newestCountLabel), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedThresholdWording.deleteDownloadsAfterPlaying.label), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedWording.folderInfoLabel), "\(labels)")
-                let number = controls.first { $0.role == .incrementor && $0.label == FeedWording.newestCountLabel }
-                XCTAssertEqual(number?.valueDescription, "5 episodes")
-            }
+        // From the run loop, where the menu can open (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withHostedView(sheet, size: NSSize(width: 560, height: 760), until: {
+                self.descendants(of: $0, as: NSStepper.self).count == 2
+            }) { hosting in
+                let steppers = descendants(of: hosting, as: NSStepper.self)
+                XCTAssertEqual(steppers.count, 2)
+                XCTAssertTrue(steppers.allSatisfy { !$0.isEnabled }, "a stepper was available while following the global setting")
+                XCTAssertEqual(feedCheckboxes(in: hosting).count, 5, "two Use the global setting checkboxes, an off checkbox, and the Skip finished and Download the next checkboxes")
+                let popUps = clientPopUps(in: hosting)
+                XCTAssertEqual(popUps.count, 4, "the List and download, folder, When an episode ends, and Open the next episode in pop-ups")
+                let listAndDownload = popUps.first { $0.label == FeedWording.listAndDownloadLabel }
+                XCTAssertNotNil(listAndDownload, "no List and download pop-up: \(popUps.map(\.label))")
+                XCTAssertEqual(listAndDownload?.isEnabled, false, "the pop-up was available while following the global setting")
+                XCTAssertEqual(listAndDownload?.titleOfSelectedItem, "Every episode listed, newest 5 downloaded")
+                let controls = accessibleControls(in: hosting)
+                if !controls.isEmpty {
+                    let labels = controls.map(\.label)
+                    XCTAssertTrue(labels.contains(FeedWording.listAndDownloadLabel), "\(labels)")
+                    XCTAssertTrue(labels.contains(FeedWording.newestCountLabel), "\(labels)")
+                    XCTAssertTrue(labels.contains(FeedThresholdWording.deleteDownloadsAfterPlaying.label), "\(labels)")
+                    XCTAssertTrue(labels.contains(FeedWording.folderInfoLabel), "\(labels)")
+                    let number = controls.first { $0.role == .incrementor && $0.label == FeedWording.newestCountLabel }
+                    XCTAssertEqual(number?.valueDescription, "5 episodes")
+                }
 
-            // The feed's own choice: its controls are available.
-            model.usesGlobalItemPolicy = false
-            XCTAssertTrue(
-                waitUntil {
-                    hosting.layoutSubtreeIfNeeded()
-                    return self.clientPopUps(in: hosting).contains {
-                        $0.isEnabled && $0.label == FeedWording.listAndDownloadLabel
-                    }
-                },
-                "the pop-up stayed unavailable once the feed had its own choice"
-            )
-            // Its items, in the feed's words, read once it is available: a
-            // dimmed pop-up opens no menu, for VoiceOver either.
-            XCTAssertEqual(
-                clientPopUps(in: hosting).first { $0.label == FeedWording.listAndDownloadLabel }?
-                    .itemTitles.contains("Every episode listed, downloads by hand"),
-                true,
-                "the List and download pop-up does not speak of episodes"
-            )
-            XCTAssertTrue(
-                waitUntil { self.descendants(of: hosting, as: NSStepper.self).filter(\.isEnabled).count == 1 },
-                "the number stayed unavailable once the feed had its own choice"
-            )
+                // The feed's own choice: its controls are available.
+                model.usesGlobalItemPolicy = false
+                XCTAssertTrue(
+                    waitUntil {
+                        hosting.layoutSubtreeIfNeeded()
+                        return self.clientPopUps(in: hosting).contains {
+                            $0.isEnabled && $0.label == FeedWording.listAndDownloadLabel
+                        }
+                    },
+                    "the pop-up stayed unavailable once the feed had its own choice"
+                )
+                // Its items, in the feed's words, read once it is available: a
+                // dimmed pop-up opens no menu, for VoiceOver either.
+                XCTAssertEqual(
+                    clientPopUps(in: hosting).first { $0.label == FeedWording.listAndDownloadLabel }?
+                        .itemTitles.contains("Every episode listed, downloads by hand"),
+                    true,
+                    "the List and download pop-up does not speak of episodes"
+                )
+                XCTAssertTrue(
+                    waitUntil { self.descendants(of: hosting, as: NSStepper.self).filter(\.isEnabled).count == 1 },
+                    "the number stayed unavailable once the feed had its own choice"
+                )
+            }
         }
     }
 
