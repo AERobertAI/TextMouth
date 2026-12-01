@@ -6,6 +6,14 @@ import XCTest
 /// writes that never go over a file but `device.json`'s, and the states of a
 /// plain local folder, which reports no upload state at all.
 final class PlainSyncFolderAccessTests: XCTestCase {
+    /// How long a read or a fetch of a local file may take here: as long as the app's own read of the
+    /// store (`SyncCenter`, 30 seconds). Such a read returns as soon as the file coordinator lets it, at
+    /// once on a calm machine, but a newly booted iPhone simulator, busy with its first minutes, took more
+    /// than a second (run 46762766059: `testFetchCopiesAFileOut` 5.4 minutes after the boot failed with
+    /// `notDownloaded`). These tests check what the access reads and copies; the limit itself is
+    /// SyncFolderIOTests', on virtual time.
+    private static let readLimit = Duration.seconds(30)
+
     /// An access to a new sandbox folder, and the folder.
     private func makeAccess() throws -> (access: PlainSyncFolderAccess, folder: URL) {
         let folder = try makeSandboxDirectory("plain-access").appendingPathComponent("TextMouth Sync", isDirectory: true)
@@ -47,10 +55,10 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertThrowsError(try access.write(Data("two".utf8), to: file, replacing: false)) {
             XCTAssertEqual($0 as? SyncProblem, .exists)
         }
-        let kept = try await access.read(file, within: .seconds(1))
+        let kept = try await access.read(file, within: Self.readLimit)
         XCTAssertEqual(kept, Data("one".utf8))
         try access.write(Data("two".utf8), to: file, replacing: true)
-        let replaced = try await access.read(file, within: .seconds(1))
+        let replaced = try await access.read(file, within: Self.readLimit)
         XCTAssertEqual(replaced, Data("two".utf8))
     }
 
@@ -112,7 +120,7 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         let file = folder.appendingPathComponent("blob.bin")
         try Data("blob".utf8).write(to: file)
         let destination = folder.deletingLastPathComponent().appendingPathComponent("out/blob.bin")
-        try await access.fetch(file, to: destination, within: .seconds(1))
+        try await access.fetch(file, to: destination, within: Self.readLimit)
         XCTAssertEqual(try Data(contentsOf: destination), Data("blob".utf8))
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
