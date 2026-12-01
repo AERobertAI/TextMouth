@@ -39,6 +39,103 @@ CompileSwift normal arm64 {RUNNER_ROOT}/TextMouth/Phone/PhoneAppModel.swift
 ** TEST BUILD FAILED **
 """
 LOG_PASSED = "CompileSwift normal arm64 Foo.swift\n** TEST BUILD SUCCEEDED **\n"
+# The real loader of run-ios-ui-tests.py, kept before setUpModule puts the quiet stand-in in its place.
+REAL_LOADER = ios.load_ui_tests_runner
+
+
+class QuietEarlyBoot:
+    """A stand-in for run-ios-ui-tests.py's early boot of the tests' simulator that starts nothing. `make check-selftest`
+    runs these tests on a GitHub runner too (check.yml), where the real one would boot a simulator for a request that asks
+    for the iPhone tests, so every test of main() runs with this, unless it puts a recording one in its place."""
+
+    def __init__(self, record=None, failure=None):
+        self.record, self.failure, self.events = record, failure, []
+
+    def start_early_boot(self, out, request_path):
+        """Answers `record` (none by default), or raises `failure`, and notes the call."""
+        self.events.append("start")
+        if self.failure:
+            raise self.failure
+        return self.record
+
+    def end_early_boot(self, out, record):
+        """Notes the call and the record it was given."""
+        self.events.append(("end", record))
+
+
+def setUpModule():
+    """Every test of this module runs with the quiet early boot (see QuietEarlyBoot)."""
+    patcher = mock.patch.object(ios, "load_ui_tests_runner", return_value=QuietEarlyBoot())
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
+
+class EarlyBootTests(unittest.TestCase):
+    """main() starts the tests' simulator booting before the build and shuts it down after, and nothing about that early
+    boot can stop the build or a --size-only run."""
+
+    def run_main(self, runner, build=None, *arguments):
+        """Runs main with `runner` as run-ios-ui-tests.py and `build` (called after the build is noted, to fail it) as the
+        Simulator build; returns (the status, or the RuntimeError raised, and what was printed)."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        printed = io.StringIO()
+
+        def built(out, args):
+            runner.events.append("build")
+            if build is not None:
+                build()
+            return 0
+
+        with mock.patch.object(ios, "load_ui_tests_runner", return_value=runner), \
+                mock.patch.object(ios, "build_for_the_simulator", side_effect=built), \
+                mock.patch.object(ios, "run_size_only", return_value=0), \
+                mock.patch.object(ios, "ROOT", Path(folder.name)), contextlib.redirect_stdout(printed):
+            try:
+                status = ios.main(["--out", "out", *arguments])
+            except RuntimeError as error:
+                status = error
+        return status, printed.getvalue()
+
+    def test_the_early_boot_starts_before_the_build_and_ends_after_it(self):
+        runner = QuietEarlyBoot(record={"udid": "U"})
+        status, _ = self.run_main(runner)
+        self.assertEqual(status, 0)
+        self.assertEqual(runner.events, ["start", "build", ("end", {"udid": "U"})])
+
+    def test_the_early_boot_ends_even_when_the_build_raises(self):
+        runner = QuietEarlyBoot(record={"udid": "U"})
+
+        def broken():
+            raise RuntimeError("the build broke")
+
+        status, _ = self.run_main(runner, broken)
+        self.assertIsInstance(status, RuntimeError)
+        self.assertEqual(runner.events, ["start", "build", ("end", {"udid": "U"})])
+
+    def test_an_early_boot_that_raises_does_not_stop_the_build_and_nothing_is_ended(self):
+        runner = QuietEarlyBoot(failure=ValueError("no simctl"))
+        status, printed = self.run_main(runner)
+        self.assertEqual(status, 0)
+        self.assertEqual(runner.events, ["start", "build"])
+        self.assertIn("the simulator's early boot did not start: no simctl", printed)
+
+    def test_an_early_boot_that_started_nothing_is_not_ended(self):
+        runner = QuietEarlyBoot(record=None)
+        self.run_main(runner)
+        self.assertEqual(runner.events, ["start", "build"])
+
+    def test_a_size_only_run_boots_nothing(self):
+        runner = QuietEarlyBoot(record={"udid": "U"})
+        status, _ = self.run_main(runner, None, "--size-only")
+        self.assertEqual(status, 0)
+        self.assertEqual(runner.events, [], "the size job builds for a device and runs no test")
+
+    def test_the_loader_loads_the_tests_script_with_its_early_boot(self):
+        # Loading the script only defines its functions: nothing is started.
+        module = REAL_LOADER()
+        self.assertTrue(callable(module.start_early_boot))
+        self.assertTrue(callable(module.end_early_boot))
 
 
 class ParsingTests(unittest.TestCase):

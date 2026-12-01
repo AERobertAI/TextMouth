@@ -467,6 +467,37 @@ def main(argv):
         return 2
     if args.size_only:
         return run_size_only(out, args)
+    # The tests' simulator begins booting now, so that its first boot's busy minutes pass while the app builds, and is shut
+    # down as this step ends, before the workflow restarts the audio service ("The simulator's first boot" in
+    # run-ios-ui-tests.py). A help to the tests, never a reason for the build to fail: whatever goes wrong is printed.
+    tests_runner, early = None, None
+    try:
+        tests_runner = load_ui_tests_runner()
+        early = tests_runner.start_early_boot(out, ROOT / args.request)
+    except Exception as error:  # noqa: BLE001 (any failure leaves the tests' step to boot the simulator, as before)
+        print(f"run-ios-build: the simulator's early boot did not start: {error}", flush=True)
+    try:
+        return build_for_the_simulator(out, args)
+    finally:
+        if tests_runner is not None and early is not None:
+            try:
+                tests_runner.end_early_boot(out, early)
+            except Exception as error:  # noqa: BLE001 (the tests' step shuts the simulator down itself when this could not)
+                print(f"run-ios-build: the simulator's early boot did not end: {error}", flush=True)
+
+
+def load_ui_tests_runner():
+    """run-ios-ui-tests.py, loaded as a module (its name holds hyphens): the early boot of the tests' simulator is its code,
+    so that the device booted here is the one its set-up chooses."""
+    spec = importlib.util.spec_from_file_location("run_ios_ui_tests", Path(__file__).resolve().parent / "run-ios-ui-tests.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_for_the_simulator(out, args):
+    """Builds the app and its test bundles for the Simulator, writes the results, adds the device build's size when the
+    request asks for it, prints the summary, and returns 0 (see the module's comment)."""
     derived = (ROOT / args.derived_data).resolve()
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
     runner_module_cache.prepare(derived)
