@@ -396,6 +396,33 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(service.questions, [.identifier("com.example.voice.unlisted")])
     }
 
+    /// Speech made while the speech service does not answer is made at once,
+    /// with no voice of its own, so the system's default speaks; it asks for
+    /// the saved voice alone, not for US English as well, and takes the saved
+    /// voice when the service names it. Before the lookup a reader opening
+    /// asked the service on the main thread and waited for it: 2 minutes 20
+    /// seconds in the iPhone tests of train 1201-0330, so XCTest could not read
+    /// the reader's screen.
+    func testSpeechMadeWhileTheServiceDoesNotAnswerIsMadeAtOnceAndTakesTheSavedVoiceLater() async throws {
+        let saved = try XCTUnwrap(Self.sampleVoices.first)
+        let service = GatedVoiceService(naming: saved)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        defaults.set(saved.identifier, forKey: "selectedVoiceID")
+        let started = Date()
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: VoiceLookup(deadline: 0.3, askService: service.ask))
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "making speech waited for the speech service")
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        XCTAssertEqual(service.questions, [.identifier(saved.identifier)], "speech asked for more than the saved voice")
+
+        service.answer()
+        let tookIt = await eventually(within: 10) { speech.currentVoice?.identifier == saved.identifier }
+
+        XCTAssertTrue(tookIt, "speech did not take the saved voice when the service named it")
+    }
+
     // MARK: - Fixtures
 
     /// A Settings model launched the way the app launches it, on `defaults`

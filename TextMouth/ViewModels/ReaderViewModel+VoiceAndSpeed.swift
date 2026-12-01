@@ -89,8 +89,10 @@ extension ReaderViewModel {
         if let localPitch = book.localPitch {
             speechService.setPitchRealtime(localPitch)
         }
+        // Found without making the main thread wait long on a speech service that does not answer; a voice it names
+        // later is applied when it does (`VoiceLookup.answeredLateNotification`).
         if let localVoiceID = book.localVoiceID,
-           let voice = AVSpeechSynthesisVoice(identifier: localVoiceID) {
+           let voice = speechService.voiceLookup.answeredVoice(.identifier(localVoiceID)) {
             speechService.currentVoice = voice
         }
         // Speed and pitch are applied as the audio plays, so only a voice
