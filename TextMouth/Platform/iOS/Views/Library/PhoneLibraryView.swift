@@ -311,12 +311,29 @@ struct PhoneLibraryView: View {
     // MARK: - The Bottom Bar
 
     /// Settings, New Folder, Sort, and Add to Library, each where the spec
-    /// puts it: the last elements of the screen.
+    /// puts it: the last elements of the screen, Add to Library the very last,
+    /// where VoiceOver's four-finger tap near the bottom lands.
+    ///
+    /// **Every button is a `Label`, shown as its icon** (B41). The bar draws a
+    /// `Label` as UIKit's own bar button (`_UIButtonBarButton`, which shows it
+    /// in the Large Content Viewer); a button of plain words it draws as
+    /// SwiftUI text in a custom view on the glass. The UI snapshot kept with
+    /// train 1130-2113 (iOS 27.2) showed both kinds side by side: words for
+    /// Settings and Add to Library, UIKit's buttons for New Folder and Sort.
+    /// Apple's audit failed the words: Settings' contrast below 3 to 1 where
+    /// the screen showed black on white, and its Dynamic Type ("User will not
+    /// be able to change the font size"), while it never flagged UIKit's
+    /// buttons. And words are wide: at larger text sizes iOS 27 moved Add to
+    /// Library into the bar's overflow menu ("More"), so it was no longer a
+    /// direct action, nor the last element. Four icons fit at every size.
+    /// VoiceOver, braille, and the Large Content Viewer read each title.
     @ViewBuilder
     private var bottomBar: some View {
         if !isFolderScreen {
-            Button(PhoneRowWording.settingsTitle) {
+            Button {
                 model.path.append(.settings)
+            } label: {
+                Label(PhoneRowWording.settingsTitle, systemImage: "gearshape")
             }
             .accessibilityHint(PhoneRowWording.settingsHint)
             .accessibilityFocused($focus, equals: .settings)
@@ -338,10 +355,13 @@ struct PhoneLibraryView: View {
         .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
         .accessibilityHint(PhoneRowWording.sortHint)
         .accessibilityFocused($focus, equals: .sort)
-        Button(AddToLibraryWording.buttonTitle) {
+        Button {
             // Slice 3's sheet, importing into the folder this screen shows,
             // as on the Mac; "" at the top and in any other view.
             PhoneImportCopier.shared.showAddToLibrary(inFolder: rows.location.folderPath)
+        } label: {
+            // The Mac's own Label, its plus and its title (`LibraryView`).
+            Label(AddToLibraryWording.buttonTitle, systemImage: "plus")
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(PhoneRowWording.addToLibraryHint)

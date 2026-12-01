@@ -6,7 +6,8 @@ import XCTest
 final class LibraryUITests: TextMouthUITestCase {
 
     /// The empty Library says what it is and what to do, and its bar at the
-    /// bottom comes after it: Settings, then Sort, then Add to Library.
+    /// bottom comes after it: Settings, then Sort, then Add to Library, the
+    /// screen's last element.
     func testTheEmptyLibrarySaysWhatToDo() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
@@ -16,6 +17,7 @@ final class LibraryUITests: TextMouthUITestCase {
 
         let elements = try elementsInOrder(of: app)
         assertOrder(["Library", empty, "Settings", "Sort books by…", "Add to Library"], in: elements)
+        assertLast("Add to Library", in: elements)
         for label in ["Settings", "Add to Library"] {
             XCTAssertTrue(app.buttons[label].isHittable, "\(label) can't be reached by touch")
         }
@@ -31,9 +33,12 @@ final class LibraryUITests: TextMouthUITestCase {
         try audit(app, screen: "empty Library", accepting: Self.systemParts)
     }
 
-    /// The Library's findings on the parts iOS draws: the search field, and
-    /// the bar at the bottom's buttons with words.
-    static let systemParts: [Accepted] = [.searchField, .barItem("Settings"), .barItem("Add to Library")]
+    /// The Library's finding on a part iOS draws: the search field. The bar
+    /// at the bottom has none to accept: its buttons are UIKit's own (B41),
+    /// which the audit never flagged. Settings in words was SwiftUI text on
+    /// the bar's glass, whose Dynamic Type (iOS 26 and 27) and contrast
+    /// (iOS 27) it failed.
+    static let systemParts: [Accepted] = [.searchField]
 
     /// A book sent to the app is imported and opened; Back leaves it for the
     /// Library, whose row for it begins with its title and author and ends
