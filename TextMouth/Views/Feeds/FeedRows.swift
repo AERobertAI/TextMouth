@@ -49,11 +49,9 @@ struct LibraryFeedsSection<FolderMenu: View>: View {
                     .accessibilityAction(.default) {
                         open(row)
                     }
-                    .accessibilityActions {
-                        ForEach(actions) { action in
-                            Button(action.title) { perform(action) }
-                        }
-                    }
+                    .voiceOverActions(actions.map { action in
+                        VoiceOverAction(action.title) { perform(action) }
+                    })
                     .contextMenu {
                         ForEach(actions) { action in
                             Button(action.title, role: action.role) { perform(action) }
@@ -244,11 +242,9 @@ struct FeedFolderSections<BookRowView: View>: View {
                     perform(open)
                 }
             }
-            .accessibilityActions {
-                ForEach(actions) { action in
-                    Button(action.title) { perform(action) }
-                }
-            }
+            .voiceOverActions(actions.map { action in
+                VoiceOverAction(action.title) { perform(action) }
+            })
             .contextMenu {
                 ForEach(actions) { action in
                     if action.command == .deleteItem || action.command == .showDescription {

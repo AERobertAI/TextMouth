@@ -764,24 +764,7 @@ struct BookRow: View {
         .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityHint(Self.accessibilityHint(isEditMode: isEditMode, isEditSelected: isEditSelected))
         .accessibilityAddTraits(isEditSelected ? [.isSelected] : [])
-        .accessibilityActions {
-            // First, so reordering a list takes the fewest keys (FR09).
-            ForEach(manualMoves?.offered ?? []) { move in
-                Button(move.title) { performManualMove(move) }
-            }
-            ForEach(cloudCommands) { command in
-                Button(command.title) { performCloudCommand(command) }
-            }
-            ForEach(audioCommands) { command in
-                Button(command.title) { performAudioCommand(command) }
-            }
-            ForEach(feedActions) { action in
-                Button(action.title) { performFeedAction(action) }
-            }
-            ForEach(readingListCommands) { command in
-                Button(command.title) { performReadingListCommand(command) }
-            }
-        }
+        .voiceOverActions(rowActions)
     }
 
     /// What VoiceOver says the row's default action does: in edit mode it
@@ -798,16 +781,24 @@ struct BookRow: View {
     /// The names of the row's own VoiceOver actions, in the order VoiceOver
     /// lists them.
     var accessibilityActionNames: [String] {
-        // One list of each kind's names, joined: a chain of `+` is more
+        rowActions.map(\.name)
+    }
+
+    /// The row's own VoiceOver actions, in the order VoiceOver lists them:
+    /// Move Up and Move Down first, so reordering a list takes the fewest
+    /// keys (FR09), then the cloud commands, the audio commands, the feed
+    /// item's commands, and the reading list's.
+    private var rowActions: [VoiceOverAction] {
+        // One list of each kind's actions, joined: a chain of `+` is more
         // than the type checker can take in reasonable time.
-        let names: [[String]] = [
-            (manualMoves?.offered ?? []).map(\.title),
-            cloudCommands.map(\.title),
-            audioCommands.map(\.title),
-            feedActions.map(\.title),
-            readingListCommands.map(\.title),
+        let kinds: [[VoiceOverAction]] = [
+            (manualMoves?.offered ?? []).map { move in VoiceOverAction(move.title) { performManualMove(move) } },
+            cloudCommands.map { command in VoiceOverAction(command.title) { performCloudCommand(command) } },
+            audioCommands.map { command in VoiceOverAction(command.title) { performAudioCommand(command) } },
+            feedActions.map { action in VoiceOverAction(action.title) { performFeedAction(action) } },
+            readingListCommands.map { command in VoiceOverAction(command.title) { performReadingListCommand(command) } },
         ]
-        return names.flatMap { $0 }
+        return kinds.flatMap { $0 }
     }
 
     /// Spoken label for the whole row, replacing its combined children: it

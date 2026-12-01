@@ -220,11 +220,7 @@ struct AudioEditorMarkersSheet: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
-        .accessibilityActions {
-            ForEach(commands) { command in
-                Button(command.title, action: command.perform)
-            }
-        }
+        .voiceOverActions(commands.map { VoiceOverAction($0.title, perform: $0.perform) })
     }
 }
 
