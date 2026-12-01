@@ -564,7 +564,7 @@ enum PhoneSettingsModel {
     @MainActor
     static func previewUtterance(voiceID: String, wordsPerMinute: Double, pitch: Double) -> AVSpeechUtterance {
         let utterance = AVSpeechUtterance(string: Words.previewSentence)
-        utterance.voice = AVSpeechSynthesisVoice(identifier: voiceID)
+        utterance.voice = VoiceLookup.standard.answeredVoice(.identifier(voiceID))
         utterance.rate = SpeechService.rateForWPM(wordsPerMinute)
         utterance.pitchMultiplier = Float(SpeechService.clampedPitch(pitch))
         return utterance
