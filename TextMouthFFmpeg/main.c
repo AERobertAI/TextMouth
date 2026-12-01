@@ -22,18 +22,18 @@
  * stream; FFmpeg's own log is silenced, and the app discards standard error.
  *
  * Confinement: FFmpeg is C that parses what an attacker may have written, so once the helper
- * has opened its one input file it confines itself with the system's pure-computation sandbox
- * (sandbox_init, named "pure-computation"): from then on it can compute, read the descriptor
- * it already holds, and write its standard output, and nothing else. It opens no file, makes
- * no network connection, and starts no program, whatever FFmpeg does with a hostile file. A
- * helper that cannot confine itself reads nothing and ends with TMFF_EXIT_NOT_CONFINED. What
- * FFmpeg needs after it is checked, not assumed: allocation, threads, and the clock are
- * allowed; it opens no file once running (the session reads the held descriptor through its
- * own callbacks); a random seed (av_get_random_seed) is still given, measured; and the
- * processor's features, which FFmpeg reads from sysctl, the sandbox refuses, so they are
- * asked first (tmff_session_prepare), as measured: asked after, FFmpeg found fewer. A Debug
- * build also has a third mode, TMFF_MODE_CONFINEMENT, that proves what is refused and what is
- * kept (confinement_report below).
+ * has opened its one input file it confines itself with a sandbox profile that denies every
+ * operation (sandbox_init with confinement_profile, below): from then on it can compute, read
+ * the descriptor it already holds, and write its standard output, and nothing else. It opens
+ * no file, makes no network connection, and starts no program, whatever FFmpeg does with a
+ * hostile file. A helper that cannot confine itself reads nothing and ends with
+ * TMFF_EXIT_NOT_CONFINED. What FFmpeg needs after it is checked, not assumed: allocation,
+ * threads, and the clock are allowed; it opens no file once running (the session reads the
+ * held descriptor through its own callbacks); a random seed (av_get_random_seed) is still
+ * given, measured; and the processor's features, which FFmpeg reads from sysctl, the sandbox
+ * refuses, so they are asked first (tmff_session_prepare), as measured: asked after, FFmpeg
+ * found fewer. A Debug build also has a third mode, TMFF_MODE_CONFINEMENT, that proves what is
+ * refused and what is kept (confinement_report below).
  *
  * It must never end in a crash report, which on the Mac puts a dialog on the user's screen: every
  * signal that would end it with one ends it with _exit instead, on a stack of its own so that a
@@ -107,22 +107,37 @@ static int write_all(const unsigned char *bytes, size_t length) {
     return 0;
 }
 
-/* The system's built-in pure-computation profile, by the name sandbox_init looks it up under.
-   The macOS 27 SDK's <sandbox.h> no longer declares kSBXProfilePureComputation, though the
-   system library still exports it, holding exactly this string; naming the profile here builds
-   with every SDK and asks for the same profile. */
-static const char pure_computation_profile[] = "pure-computation";
+/* The profile the helper confines itself with, written out in the sandbox's profile language:
+   every operation the sandbox governs is denied, and none is allowed back. The sandbox checks a
+   file when it is opened, not when a descriptor already open is read or written (sandbox(7)),
+   so the helper keeps its input file and its standard output and gets nothing new: no file, no
+   network connection, no program, no system service, and no sysctl.
 
-/* Confines the process to computing, reading the descriptors it already holds, and writing its
-   standard output (the system's pure-computation sandbox, which nothing undoes); 0, or -1 when
-   the system refuses. sandbox_init and sandbox_free_error are deprecated, though they are the
-   one interface that is not a private profile language, and the warning is silenced for these
-   two calls only. */
+   It replaces the system's built-in profile named "pure-computation"
+   (kSBXProfilePureComputation). The macOS 27 SDK's sandbox_init(3) says the built-in profiles
+   "must not be used when building against macOS SDK >= 27.0. Processes opting into them will be
+   killed on attempt to do so", and macOS 27 kills a helper built with Xcode 27 with SIGKILL as it
+   asks for one (B30). A profile written out is not one of those: the system's own sandbox
+   library compiles it and applies it as it applies any profile. Apple calls the profile
+   language a private interface; these are its two most basic forms, which most of the system's
+   own profiles begin with, and a profile that allows nothing is no wider than the one it
+   replaces. */
+static const char confinement_profile[] = "(version 1)(deny default)";
+
+/* sandbox_init's flags for a profile given as its text rather than by a built-in name: none.
+   <sandbox.h> documents only SANDBOX_NAMED and reserves the other values, but for flags 0 the
+   system's library compiles the profile's text (sandbox_compile_string), on macOS 27 too. */
+static const uint64_t profile_as_text = 0;
+
+/* Confines the process with confinement_profile, which nothing undoes; 0, or -1 when the system
+   refuses, as it does for a process that is in a sandbox already (sandbox_init(3)).
+   sandbox_init and sandbox_free_error are deprecated, though they are the one interface for a
+   running process to confine itself, and the warning is silenced for these two calls only. */
 static int confine_process(void) {
     char *message = NULL;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    const int result = sandbox_init(pure_computation_profile, SANDBOX_NAMED, &message);
+    const int result = sandbox_init(confinement_profile, profile_as_text, &message);
     if (message) {
         sandbox_free_error(message);
     }
