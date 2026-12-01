@@ -1079,6 +1079,31 @@ class TheSearchTestsRulesTests(unittest.TestCase):
         self.assertIn("if !app.keyboards.firstMatch.exists {\n            field.tap()", body)
 
 
+class TheBootAndLoadLinesTests(unittest.TestCase):
+    """The two lines the log gets for reading a run's timings: when the simulator booted, and the runner's load."""
+
+    def test_the_boot_line(self):
+        self.assertEqual(uitests.boot_line(1000.0, 1100.0),
+                         "SIMULATOR_BOOT began=1970-01-01T00:16:40Z done=1970-01-01T00:18:20Z")
+
+    def test_the_load_line_counts_minutes_after_the_boot_began(self):
+        self.assertEqual(uitests.load_line([(1720.0, 3.5), (1780.0, 2.25)], 1000.0),
+                         "RUNNER_LOAD after_boot 12.0:3.50 13.0:2.25")
+        self.assertEqual(uitests.load_line([], 1000.0), "RUNNER_LOAD none")
+
+    def test_the_load_is_read_at_once_and_the_loop_ends_when_told(self):
+        stop, samples = uitests.threading.Event(), []
+        stop.set()
+        uitests.sample_load(stop, samples, every=60, read=lambda: (1.5, 1.0, 0.5), clock=lambda: 100.0)
+        self.assertEqual(samples, [(100.0, 1.5)])
+
+    def test_a_load_that_cannot_be_read_is_left_out(self):
+        stop, samples = uitests.threading.Event(), []
+        stop.set()
+        uitests.sample_load(stop, samples, read=mock.Mock(side_effect=OSError("no load")))
+        self.assertEqual(samples, [])
+
+
 class RunningTheScriptTests(unittest.TestCase):
     """main() with a stand-in for simctl and for xcodebuild, in a throwaway repository."""
 
@@ -1138,6 +1163,12 @@ class RunningTheScriptTests(unittest.TestCase):
                 self.assertEqual(status, 2)
                 self.assertIn("runs only on a GitHub Actions runner", said.getvalue())
                 self.assertFalse((self.root / "fresh").exists(), "no folder or file is written")
+
+    def test_the_log_says_when_the_simulator_booted_and_how_busy_the_runner_was(self):
+        self.run_main()
+        log = (self.out / "ios-ui.log").read_text()
+        self.assertRegex(log, r"SIMULATOR_BOOT began=\S+Z done=\S+Z")
+        self.assertRegex(log, r"RUNNER_LOAD after_boot 0\.0:\d+\.\d\d", "the load is read at once, as the run begins")
 
     def test_passing_tests_write_a_passing_summary_and_exit_0(self):
         script = ("print(\"Test Case '-[M.ReaderUITests testA]' passed (1.0 seconds).\"); print('** TEST SUCCEEDED **')")

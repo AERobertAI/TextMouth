@@ -30,6 +30,12 @@ It writes three files into the output folder, which the workflow uploads and the
   ios-ui.log           the simulator set-up and xcodebuild's whole output
   ios-ui-result.xcresult  xcodebuild's result bundle, with the screenshots and trees the tests attached
 
+**The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its first boot on iOS's
+own first-run work, and the runner's three cores are saturated by it: the interface tests that ran 10 to 21 minutes after
+the boot stalled (trains 1201-0330 and 1201-0515), where on the iOS 26 runtime the same minutes were harmless. So the log
+says when the boot began and ended (SIMULATOR_BOOT) and the runner's one-minute load each minute after it (RUNNER_LOAD),
+against which each test's "Start Test at" time is read.
+
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
 so that the job's verdict follows the iPhone tests, and never the Mac's. It exits 2, having done nothing, anywhere but on
@@ -45,6 +51,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -93,6 +100,8 @@ SIMCTL_SECONDS = 60
 # `defaults write` calls of November 23 to 25 worked in 112 of 348 and took 12 to 64 seconds for the four when they did, and the
 # typing tests passed in all 168 jobs (`dismissKeyboardIntroduction` taps Continue on the keyboard's first-use page).
 SETUP_SIMCTL_CALLS = 6
+# How often the runner's load is read while the tests run, in seconds (sample_load).
+LOAD_SAMPLE_SECONDS = 60
 # How long a run past its limit is given to end after being asked to, before it is killed, in seconds.
 KILL_GRACE_SECONDS = 60
 # The longest one test may take, in seconds: a test that waits for a minute at a time can take several.
@@ -236,6 +245,37 @@ def ready_simulator(log):
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
         sentence += f" (the wanted iOS {RUNTIME_VERSION} runtime was not there)"
     return udid, sentence
+
+
+# MARK: - When the Simulator Booted, and How Busy the Runner Was
+
+def stamp(moment):
+    """A time (seconds since 1970) as the log writes it, in UTC: "2026-12-01T10:23:05Z"."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
+
+
+def boot_line(began, done):
+    """The log's line saying when the simulator's set-up began booting it and when the boot was done: the times each
+    test's start is read against (see "The simulator's first minutes" in the module's comment)."""
+    return f"SIMULATOR_BOOT began={stamp(began)} done={stamp(done)}"
+
+
+def sample_load(stop, samples, every=LOAD_SAMPLE_SECONDS, read=os.getloadavg, clock=time.time):
+    """Appends (the time, the runner's one-minute load) to `samples` at once and every `every` seconds after, until `stop`
+    (a threading.Event) is set: a thread's loop while the tests run, so the log can say how busy the runner was."""
+    while True:
+        try:
+            samples.append((clock(), read()[0]))
+        except OSError:
+            pass
+        if stop.wait(every):
+            return
+
+
+def load_line(samples, began):
+    """The log's line of the load samples, each as "minutes after the boot began:one-minute load", or "none"."""
+    pairs = " ".join(f"{(moment - began) / 60:.1f}:{load:.2f}" for moment, load in samples)
+    return f"RUNNER_LOAD after_boot {pairs}" if pairs else "RUNNER_LOAD none"
 
 
 def parallel_arguments():
@@ -553,6 +593,7 @@ def main(argv):
     expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
     started = time.monotonic()
+    boot_began = time.time()
     # One fresh handle serves the set-up's notes and xcodebuild's output, which writes through the same file. It is opened
     # to write, not to append, so that a folder used before cannot lend this run an old run's results.
     with open(out / "ios-ui.log", "w", encoding="utf-8") as log:
@@ -566,6 +607,7 @@ def main(argv):
             except SimulatorFailure as again:
                 log.write(f"(and the devices could not be listed: {again})\n")
             return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
+        log.write(boot_line(boot_began, time.time()) + "\n")
         log.flush()
         setup_seconds = time.monotonic() - started
         # The tests get what the step has left, never more than they were asked to take.
@@ -578,8 +620,15 @@ def main(argv):
                                iterations=iterations_of(request))
         print("command:", " ".join(command), flush=True)
         began = time.monotonic()
+        # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
+        samples, stop = [], threading.Event()
+        sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
+        sampler.start()
         status, timed_out = run_tests(command, log, limit_minutes)
+        stop.set()
+        sampler.join(timeout=5)
         seconds = time.monotonic() - began
+        log.write(load_line(list(samples), boot_began) + "\n")
     log_text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
     parsed = parse_results(log_text)
     # Each bundle's own count is checked (the total would say the same thing twice).
