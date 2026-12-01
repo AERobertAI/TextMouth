@@ -311,7 +311,7 @@ final class LibraryViewGoToTests: XCTestCase {
         XCTAssertTrue(
             waitUntil(timeout: 2) {
                 hosted.hostingView.layoutSubtreeIfNeeded()
-                return !self.descendants(of: hosted.hostingView, as: NSPopUpButton.self).isEmpty
+                return !self.clientPopUps(in: hosted.hostingView).isEmpty
             },
             "the window was not drawn"
         )
@@ -367,7 +367,7 @@ final class LibraryViewGoToTests: XCTestCase {
         XCTAssertTrue(
             waitUntil(timeout: 2) {
                 hosted.hostingView.layoutSubtreeIfNeeded()
-                return !self.descendants(of: hosted.hostingView, as: NSPopUpButton.self).isEmpty
+                return !self.clientPopUps(in: hosted.hostingView).isEmpty
             },
             "the window was not drawn"
         )

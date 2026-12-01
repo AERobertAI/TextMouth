@@ -557,10 +557,10 @@ final class BookExportConvertToTests: XCTestCase {
     /// furthest right, since the options view is indented under its row while
     /// every kind's checkbox is at the left edge; nil while only the kinds'
     /// checkboxes are drawn.
-    private func optionCheckbox(in view: NSView) -> NSButton? {
-        /// Where the left edge of `box` is in `view`.
-        func leftEdge(_ box: NSButton) -> CGFloat {
-            box.convert(box.bounds, to: view).minX
+    private func optionCheckbox(in view: NSView) -> ClientButton? {
+        /// Where the left edge of `box` is on the screen.
+        func leftEdge(_ box: ClientButton) -> CGFloat {
+            box.frame.minX
         }
         let boxes = checkboxes(in: view)
         guard let furthest = boxes.max(by: { leftEdge($0) < leftEdge($1) }),
@@ -576,15 +576,16 @@ final class BookExportConvertToTests: XCTestCase {
         return false
     }
 
-    /// The checkboxes SwiftUI drew inside `view`: the untitled AppKit
-    /// buttons, leaving out the picker's pop-up button.
-    private func checkboxes(in view: NSView) -> [NSButton] {
-        descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    /// SwiftUI's checkboxes inside `view`, as VoiceOver finds them
+    /// (`feedCheckboxes(in:)`).
+    private func checkboxes(in view: NSView) -> [ClientButton] {
+        feedCheckboxes(in: view)
     }
 
-    /// The pop-up buttons SwiftUI drew inside `view`: the Convert to picker.
-    private func popUps(in view: NSView) -> [NSPopUpButton] {
-        descendants(of: view, as: NSPopUpButton.self)
+    /// The pop-up buttons inside `view`, as VoiceOver finds them: the
+    /// Convert to picker.
+    private func popUps(in view: NSView) -> [ClientPopUp] {
+        clientPopUps(in: view)
     }
 
     // MARK: - Localized Export Words (FR34)

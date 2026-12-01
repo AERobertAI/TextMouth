@@ -14,7 +14,7 @@ final class LibraryLifecycleTests: XCTestCase {
     func testBackgroundFinalReleaseFreesTheModel() async throws {
         var model: LibraryViewModel? = LibraryViewModel(initializeServices: false)
         Self.useWhatTheModelKeeps(try XCTUnwrap(model))
-        weak var releasedModel = model
+        weak let releasedModel = model
         let backgroundOwner = BackgroundOwner(try XCTUnwrap(model))
         model = nil
         XCTAssertNotNil(releasedModel, "the worker holds the last reference")
@@ -36,7 +36,7 @@ final class LibraryLifecycleTests: XCTestCase {
     func testMainThreadFinalReleaseFreesTheModel() throws {
         var model: LibraryViewModel? = LibraryViewModel(initializeServices: false)
         Self.useWhatTheModelKeeps(try XCTUnwrap(model))
-        weak var releasedModel = model
+        weak let releasedModel = model
 
         model = nil
 

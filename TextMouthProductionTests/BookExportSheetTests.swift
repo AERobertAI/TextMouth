@@ -431,10 +431,10 @@ final class BookExportSheetTests: XCTestCase {
         ByteCountFormatter.string(fromByteCount: FileStamp(of: url)?.byteCount ?? -1, countStyle: .file)
     }
 
-    /// The checkboxes SwiftUI drew inside `view`: the untitled AppKit
-    /// buttons beside the labels it draws itself, in order.
-    private func checkboxes(in view: NSView) -> [NSButton] {
-        descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    /// SwiftUI's checkboxes inside `view`, in order, as VoiceOver finds
+    /// them (`feedCheckboxes(in:)`).
+    private func checkboxes(in view: NSView) -> [ClientButton] {
+        feedCheckboxes(in: view)
     }
 }
 

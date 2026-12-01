@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 import XCTest
 @testable import TextMouth
@@ -157,6 +158,23 @@ extension XCTestCase {
     /// for a key the tests never press.
     @MainActor
     func keyDown(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+        keyEvent(.keyDown, for: key, in: window)
+    }
+
+    /// The key-up event that ends a press of `key` in `window`, as the
+    /// keyboard sends it when the key is let go; nil for a key the tests
+    /// never press. A control that acts when its key is let go, as
+    /// SwiftUI's own buttons do on Space from macOS 27 on (TL33), needs it
+    /// after the key-down.
+    @MainActor
+    func keyUp(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+        keyEvent(.keyUp, for: key, in: window)
+    }
+
+    /// A key event of `type` (key-down or key-up) for `key` in `window`, as
+    /// the keyboard sends it; nil for a key the tests never press.
+    @MainActor
+    private func keyEvent(_ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
         // Virtual key codes of the keys the tests press.
         let keyCodes: [Character: UInt16] = [
             KeyEquivalent.return.character: 36,
@@ -170,7 +188,7 @@ extension XCTestCase {
         // The keyboard flags arrow keys as function keys on the numeric pad.
         let isArrow = key == .upArrow || key == .downArrow
         return NSEvent.keyEvent(
-            with: .keyDown,
+            with: type,
             location: .zero,
             modifierFlags: isArrow ? [.function, .numericPad] : [],
             timestamp: ProcessInfo.processInfo.systemUptime,
@@ -267,9 +285,22 @@ extension XCTestCase {
     }
 
     /// Depth-first collection of every accessibility element below `root`
-    /// that is not a plain group, i.e. the controls VoiceOver can land on.
+    /// that is not a plain group, i.e. the controls VoiceOver can land on,
+    /// read in-process; none where this session exposes no accessibility
+    /// elements for a hosted window's AppKit controls
+    /// (`HostedWindowAccessibility`), even after a read as an accessibility
+    /// client has made AppKit expose them, so a test reads the same thing
+    /// whichever tests ran before it in the process.
     @MainActor
     func accessibleControls(in root: Any) -> [AccessibleControl] {
+        guard hostedWindowsExposeAccessibility() else { return [] }
+        return inProcessControls(in: root)
+    }
+
+    /// `accessibleControls(in:)` whatever this session's answer, for the
+    /// measurement of that answer.
+    @MainActor
+    fileprivate func inProcessControls(in root: Any) -> [AccessibleControl] {
         guard let node = root as? NSAccessibilityProtocol else { return [] }
         var controls: [AccessibleControl] = []
         if let role = node.accessibilityRole(), role != .group {
@@ -283,7 +314,7 @@ extension XCTestCase {
             ))
         }
         for child in node.accessibilityChildren() ?? [] {
-            controls += accessibleControls(in: child)
+            controls += inProcessControls(in: child)
         }
         return controls
     }
@@ -310,7 +341,11 @@ extension XCTestCase {
 /// message. The answer is measured once per run on a probe of its own, never
 /// on the view under test, so wherever the capability exists a control
 /// missing from the view under test, or left without its label, still fails
-/// its test.
+/// its test. It is measured before the process's first read as an
+/// accessibility client (`clientElements(in:)`): from that read on, AppKit
+/// exposes a hosted window's AppKit controls in-process on a runner too
+/// (TL33), and an answer that changed with the order of the tests would
+/// make them flaky.
 @MainActor
 enum HostedWindowAccessibility {
     /// The one message every test skipped for want of the capability gives.
@@ -402,7 +437,7 @@ extension XCTestCase {
     /// stepper, as they include the probe's wherever the capability exists.
     @MainActor
     private func exposesAStepper(_ hostingView: NSView) -> Bool {
-        accessibleControls(in: hostingView).contains { $0.role == .incrementor }
+        inProcessControls(in: hostingView).contains { $0.role == .incrementor }
     }
 }
 
@@ -493,6 +528,638 @@ extension XCTestCase {
         guard swiftUIExposesItsOwnElements() else {
             throw XCTSkip(SwiftUIElementExposure.unavailableMessage)
         }
+    }
+}
+
+// MARK: - Controls SwiftUI draws itself
+
+/// Whether SwiftUI draws its pickers, checkboxes, radio buttons, and sliders
+/// with AppKit controls in a hosted window, as a test whose subject is such
+/// an AppKit control itself (`descendants(of:as:)` of `NSPopUpButton`,
+/// `NSButton`, or `NSSlider`) needs it to.
+///
+/// macOS 26 does: a picker is an `NSPopUpButton`, a checkbox or a radio
+/// button an untitled `NSButton`, a slider an `NSSlider`. macOS 27 does not,
+/// for an app built with its SDK: SwiftUI draws those controls itself,
+/// leaving only a focus ring view where each one is, and keeps AppKit
+/// controls for its switches, steppers, and text fields and for the buttons
+/// in a list's rows (measured on November 30, 2026, on macOS 27.2.1 with
+/// Xcode 27.2, and in GitHub's suite on macOS 27.0.1, TL33). VoiceOver still
+/// reaches every one of them, and so do the tests: they find, read, and
+/// press them as an accessibility client does, on every macOS
+/// (`clientControls(in:)`, `ClientPopUp`, `ClientButton`, `ClientSlider`).
+/// Only a test whose subject is the AppKit control itself is skipped where
+/// there is none, with one message. The answer is measured once per run on
+/// a probe of its own, never on the view under test, so wherever SwiftUI
+/// draws AppKit controls, such a test runs and a missing control still
+/// fails it.
+@MainActor
+enum SwiftUIControlDrawing {
+    /// The one message every test skipped for want of AppKit controls gives.
+    nonisolated static let drawnByItselfMessage =
+        "This macOS draws SwiftUI's pop-up buttons, checkboxes, radio buttons, and sliders itself, with no AppKit control for a test to find as a view (TL33)"
+
+    /// This run's answer, true where SwiftUI draws AppKit controls: nil
+    /// until first asked, then the measured one, unless `assuming(_:_:)` has
+    /// put another in its place for a while.
+    fileprivate static var verdict: Bool?
+
+    /// Run `body` as though this run's answer were `drawsAppKitControls`,
+    /// then put back the answer it had, measured or not yet, even when
+    /// `body` throws: for the tests of the skip itself, which must see both
+    /// answers on every Mac.
+    static func assuming(_ drawsAppKitControls: Bool, _ body: () throws -> Void) rethrows {
+        let saved = verdict
+        verdict = drawsAppKitControls
+        defer { verdict = saved }
+        try body()
+    }
+}
+
+/// The measurement's probe: a menu picker and a checkbox in a grouped form,
+/// as the settings tabs and sheets draw theirs, in a frame of the hosting
+/// window's size, so the window never follows the form's width.
+private struct ControlDrawingProbe: View {
+    /// The picker's choice.
+    @State private var choice = 0
+    /// The checkbox's state.
+    @State private var isOn = false
+
+    var body: some View {
+        Form {
+            Picker("Control drawing probe", selection: $choice) {
+                Text("One").tag(0)
+                Text("Two").tag(1)
+            }
+            Toggle("Control drawing probe", isOn: $isOn)
+                .toggleStyle(.checkbox)
+        }
+        .formStyle(.grouped)
+        .frame(width: 450, height: 600)
+    }
+}
+
+extension XCTestCase {
+    /// Whether SwiftUI draws its pickers, checkboxes, radio buttons, and
+    /// sliders as AppKit controls in this run (see `SwiftUIControlDrawing`).
+    /// The first call measures it: it hosts `ControlDrawingProbe`, as
+    /// `withHostedView` hosts a view under test, and waits, as that waits out
+    /// a slow first render, for a pop-up button and a checkbox among the
+    /// views AppKit drew. Later calls return that answer.
+    @MainActor
+    func swiftUIDrawsAppKitControls() -> Bool {
+        if let verdict = SwiftUIControlDrawing.verdict {
+            return verdict
+        }
+        var drawn = false
+        withHostedView(ControlDrawingProbe(), until: { self.drawsAppKitPopUpAndCheckbox(in: $0) }) { hostingView in
+            drawn = drawsAppKitPopUpAndCheckbox(in: hostingView)
+            if !drawn {
+                // Say once, in the run's log, why the tests that find these
+                // controls as views are skipped.
+                print(
+                    "SWIFTUI_DRAWS_ITS_OWN_CONTROLS: a hosted picker and checkbox drew no NSPopUpButton and no "
+                        + "checkbox NSButton; tests that find those controls as AppKit views are skipped"
+                )
+            }
+        }
+        SwiftUIControlDrawing.verdict = drawn
+        return drawn
+    }
+
+    /// Skip the running test, with the one message saying why, unless
+    /// SwiftUI draws its pickers, checkboxes, radio buttons, and sliders as
+    /// AppKit controls in this run. Every test that finds one of those as a
+    /// view calls this before it hosts anything.
+    @MainActor
+    func skipUnlessSwiftUIDrawsAppKitControls() throws {
+        guard swiftUIDrawsAppKitControls() else {
+            throw XCTSkip(SwiftUIControlDrawing.drawnByItselfMessage)
+        }
+    }
+
+    /// Whether `hostingView` holds both an AppKit pop-up button and an
+    /// AppKit checkbox (an untitled button, its words drawn beside it), as
+    /// the probe's form does wherever SwiftUI draws AppKit controls.
+    @MainActor
+    private func drawsAppKitPopUpAndCheckbox(in hostingView: NSView) -> Bool {
+        !descendants(of: hostingView, as: NSPopUpButton.self).isEmpty
+            && descendants(of: hostingView, as: NSButton.self).contains { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    }
+}
+
+// MARK: - Hosted controls as an accessibility client finds them
+
+/// One element of a hosted window as an accessibility client such as
+/// VoiceOver finds it: through the accessibility server, the one way to
+/// reach the controls SwiftUI draws itself from macOS 27 on
+/// (`SwiftUIControlDrawing`), which no in-process read finds. Each property
+/// asks the element afresh, so a value read after a change is the new one.
+///
+/// A process may ask the server about its own windows without Accessibility
+/// permission: a probe that macOS did not trust (`AXIsProcessTrusted()`
+/// false) read its own hosted pop-up button and checkbox, and pressed them
+/// (November 30, 2026, macOS 27.2.1, TL33). Every request is made on the main
+/// thread: AppKit answers a process's requests about its own windows on the
+/// thread that makes them, and SwiftUI's controls must be asked there (a
+/// press asked on another thread stops at SwiftUI's main-thread check,
+/// which ends the test host).
+@MainActor
+struct ClientControl {
+    /// The element, as the accessibility server names it.
+    let element: AXUIElement
+
+    /// The element's role, such as "AXPopUpButton".
+    var role: String { text(kAXRoleAttribute) }
+    /// The element's subrole, such as "AXSwitch"; empty when it has none.
+    var subrole: String { text(kAXSubroleAttribute) }
+    /// How VoiceOver names the role, such as "pop up button" or "switch".
+    var roleDescription: String { text(kAXRoleDescriptionAttribute) }
+
+    /// The name VoiceOver speaks: the element's description (an
+    /// accessibility label), else its title, else the text of the element
+    /// that titles it (the label SwiftUI draws beside a picker, switch, or
+    /// slider), else a text field's placeholder; empty when it has none.
+    var label: String {
+        for attribute in [kAXDescriptionAttribute, kAXTitleAttribute] {
+            let found = text(attribute)
+            if !found.isEmpty { return found }
+        }
+        if let title = attribute(kAXTitleUIElementAttribute), CFGetTypeID(title) == AXUIElementGetTypeID() {
+            // The type was checked above, so the cast cannot fail.
+            let titleElement = ClientControl(element: unsafeDowncast(title, to: AXUIElement.self))
+            for attribute in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] {
+                let found = titleElement.text(attribute)
+                if !found.isEmpty { return found }
+            }
+        }
+        return text(kAXPlaceholderValueAttribute)
+    }
+
+    /// The element's value as text, such as a pop-up's chosen item or a
+    /// checkbox's 0 or 1; empty when it has none.
+    var value: String { text(kAXValueAttribute) }
+
+    /// Whether the element is available, as VoiceOver says "dimmed" when it
+    /// is not.
+    var isEnabled: Bool { (attribute(kAXEnabledAttribute) as? Bool) ?? false }
+
+    /// Where the element lies on the screen, its origin at the top left and
+    /// y growing downward, as the server gives it; empty when it gives none.
+    var frame: CGRect {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        if let position = attribute(kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID() {
+            // The type was checked above, so the cast cannot fail.
+            AXValueGetValue(unsafeDowncast(position, to: AXValue.self), .cgPoint, &origin)
+        }
+        if let extent = attribute(kAXSizeAttribute), CFGetTypeID(extent) == AXValueGetTypeID() {
+            AXValueGetValue(unsafeDowncast(extent, to: AXValue.self), .cgSize, &size)
+        }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// The element as a failure names it.
+    var summary: String { "\(roleDescription) '\(label)' = '\(value)'" }
+
+    /// Asks the element to perform `action`, such as `kAXPressAction`, as
+    /// VoiceOver asks it; returns whether the server says it did.
+    @discardableResult
+    func perform(_ action: String) -> Bool {
+        AXUIElementPerformAction(element, action as CFString) == .success
+    }
+
+    /// Sets `attribute` to `value`, as VoiceOver sets a slider's value;
+    /// returns whether the server says it did.
+    @discardableResult
+    func set(_ attribute: String, to value: CFTypeRef) -> Bool {
+        AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
+    }
+
+    /// `attribute` as a number, or nil when it is none.
+    func number(_ attribute: String) -> Double? {
+        (self.attribute(attribute) as? NSNumber)?.doubleValue
+    }
+
+    /// `attribute` as text: a string as it is, anything else as it prints;
+    /// empty when the element has none.
+    func text(_ attribute: String) -> String {
+        guard let value = self.attribute(attribute) else { return "" }
+        if let text = value as? String { return text }
+        return "\(value)"
+    }
+
+    /// `attribute` as the server gives it, or nil when the element has none
+    /// or the request failed.
+    func attribute(_ attribute: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value
+    }
+}
+
+/// A pop-up button as an accessibility client finds it: SwiftUI's own from
+/// macOS 27 on, an `NSPopUpButton` before. It answers what the tests asked of
+/// an `NSPopUpButton`, through the server: its chosen item, its items, and a
+/// choice among them, which open its menu as VoiceOver opens it.
+@MainActor
+struct ClientPopUp {
+    /// The pop-up button's element.
+    let control: ClientControl
+    /// The window it was found in, whose scroll views bring it into view
+    /// before a press (`scrollIntoView()`).
+    weak var window: NSWindow?
+
+    /// The name VoiceOver speaks for it.
+    var label: String { control.label }
+    /// Whether it is available.
+    var isEnabled: Bool { control.isEnabled }
+    /// Where it lies on the screen (`ClientControl.frame`).
+    var frame: CGRect { control.frame }
+    /// The title of the chosen item, its value; nil when none is chosen.
+    var titleOfSelectedItem: String? {
+        let chosen = control.value
+        return chosen.isEmpty ? nil : chosen
+    }
+
+    /// The titles of the items its menu lists, separators and hidden items
+    /// left out, read by opening the menu as VoiceOver does and closing it
+    /// untouched (`withOpenMenu(_:)`); empty where no menu opened.
+    var itemTitles: [String] {
+        withOpenMenu { menu in ClientMenus.listedItems(of: menu).map(\.title) } ?? []
+    }
+
+    /// Its menu, through which a test chooses an item as before
+    /// (`ClientPopUpMenu.performActionForItem(at:)`).
+    var menu: ClientPopUpMenu? { ClientPopUpMenu(popUp: self) }
+
+    /// Opens the pop-up's menu as VoiceOver does, with a press
+    /// (`kAXPressAction`), hands the open menu to `body` while AppKit tracks
+    /// it, then closes it, and returns what `body` returned.
+    ///
+    /// SwiftUI opens the menu after the press returns, from a block of the
+    /// run loop, and `body` runs from a timer of the run loop, which fires
+    /// while AppKit tracks a menu wherever the press was made: in a
+    /// synchronous test and in an async test's body alike (`ClientMenuSession`,
+    /// TL33). A menu left open is closed after 5 seconds. Returns nil where
+    /// no menu opened, or none was read, within 5 seconds, and anywhere but
+    /// on a GitHub runner, where a menu would open on the user's screen
+    /// (`skipUnlessMenusMayOpen()`).
+    func withOpenMenu<Result>(_ body: @escaping (NSMenu) -> Result) -> Result? {
+        guard TestMachine.isGitHubRunner else { return nil }
+        var result: Result?
+        let session = ClientMenuSession { menu in result = body(menu) }
+        NotificationCenter.default.addObserver(
+            session,
+            selector: #selector(ClientMenuSession.menuBeganTracking(_:)),
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        defer {
+            NotificationCenter.default.removeObserver(session)
+            session.end()
+        }
+        // Brought into view first, as VoiceOver brings the control it moves
+        // to: a scroll view scrolls to it.
+        control.perform("AXScrollToVisible")
+        scrollIntoView()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let pressed = control.perform(kAXPressAction)
+        let deadline = Date().addingTimeInterval(5)
+        while !session.isDone, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        if !session.isDone {
+            // Say in the run's log which pop-up's menu went unread, whether a
+            // menu opened at all, and where the pop-up lay in its window, for
+            // whoever reads the failure.
+            print(
+                "CLIENT_MENU_UNREAD: '\(label)' enabled \(isEnabled), pressed \(pressed), "
+                    + "a menu opened \(session.hasOpened), at \(frame) in a window at \(windowFrame)"
+            )
+        }
+        return session.isDone ? result : nil
+    }
+
+    /// Scrolls each scroll view of the pop-up's window that holds it until
+    /// it shows, as AppKit's own `scrollToVisible(_:)` does, for a scroll
+    /// view that does not answer the server's request to.
+    private func scrollIntoView() {
+        guard let window, let content = window.contentView, let mainScreen = NSScreen.screens.first else { return }
+        let place = frame
+        guard place.width > 0, place.height > 0 else { return }
+        // The server's place has its origin at the top left of the main
+        // screen, y growing downward; AppKit's, at its bottom left, upward.
+        let onScreen = NSRect(x: place.minX, y: mainScreen.frame.maxY - place.maxY, width: place.width, height: place.height)
+        let inWindow = window.convertFromScreen(onScreen)
+        for scrollView in Self.scrollViews(in: content) {
+            guard let document = scrollView.documentView else { continue }
+            let inDocument = document.convert(inWindow, from: nil)
+            if document.bounds.intersects(inDocument) {
+                document.scrollToVisible(inDocument)
+            }
+        }
+    }
+
+    /// Every scroll view in `view`, `view` itself included, depth first.
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        let own: [NSScrollView] = (view as? NSScrollView).map { [$0] } ?? []
+        return own + view.subviews.flatMap { scrollViews(in: $0) }
+    }
+
+    /// Where the pop-up's window lies on the screen, as the server gives it;
+    /// empty when it gives none.
+    private var windowFrame: CGRect {
+        guard let window = control.attribute(kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID() else { return .zero }
+        // The type was checked above, so the cast cannot fail.
+        return ClientControl(element: unsafeDowncast(window, to: AXUIElement.self)).frame
+    }
+}
+
+/// A pop-up button's menu as a test reaches it through `ClientPopUp.menu`.
+@MainActor
+struct ClientPopUpMenu {
+    /// The pop-up button whose menu it is.
+    let popUp: ClientPopUp
+
+    /// How many items the menu lists (`ClientPopUp.itemTitles`).
+    var numberOfItems: Int { popUp.itemTitles.count }
+
+    /// Chooses the item at `index` of those the menu lists, as VoiceOver's
+    /// choice in the open menu does: the menu is opened, the item's action
+    /// performed, and the menu closed. An index past the items chooses
+    /// nothing.
+    func performActionForItem(at index: Int) {
+        _ = popUp.withOpenMenu { menu in
+            let listed = ClientMenus.listedItems(of: menu)
+            guard listed.indices.contains(index), let place = menu.items.firstIndex(of: listed[index]) else { return }
+            menu.performActionForItem(at: place)
+        }
+    }
+}
+
+/// What the tests read of an open menu.
+@MainActor
+enum ClientMenus {
+    /// The items `menu` lists: not separators, not hidden.
+    static func listedItems(of menu: NSMenu) -> [NSMenuItem] {
+        menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }
+    }
+}
+
+/// One opening of a pop-up's menu by an accessibility client's press: it
+/// waits for AppKit to begin tracking a menu, then, from a timer of the run
+/// loop, once the menu is up, hands it to its work and closes it.
+///
+/// The work runs from a timer of the run loop's common modes, which fires
+/// while AppKit tracks a menu wherever the press was made, as VoiceOver's
+/// requests are answered from the run loop while a menu is open. It never
+/// runs from the main queue: a turn of the run loop inside one of the main
+/// queue's own jobs never runs that queue, and an async test's body is such
+/// a job, so a menu opened there went unread and closed after 5 seconds,
+/// and nine pop-ups seemed to open no menu (TL33).
+@MainActor
+private final class ClientMenuSession: NSObject {
+    /// The work to do with the open menu, dropped once done or ended.
+    private var work: ((NSMenu) -> Void)?
+    /// The menu AppKit began tracking, once it has.
+    private var menu: NSMenu?
+    /// The timer that closes a menu left open.
+    private var timer: Timer?
+    /// Whether the work is done and the menu closed.
+    private(set) var isDone = false
+
+    /// Whether AppKit began tracking a menu, read or not.
+    var hasOpened: Bool { menu != nil }
+
+    /// A session that does `work` with the menu it sees open.
+    init(work: @escaping (NSMenu) -> Void) {
+        self.work = work
+    }
+
+    /// AppKit began tracking a menu: the first one is the pop-up's. The work
+    /// runs at once from the run loop, and a menu kept open for any reason
+    /// is closed after 5 seconds, so no test waits on it.
+    @objc func menuBeganTracking(_ notification: Notification) {
+        guard menu == nil, let opened = notification.object as? NSMenu else { return }
+        menu = opened
+        schedule(after: 0) { session in session.finish() }
+        timer = schedule(after: 5) { session in session.menu?.cancelTracking() }
+    }
+
+    /// Ends the session once its caller stops waiting: work not yet done is
+    /// dropped, so nothing acts on the menu after the read has returned, a
+    /// menu still open is closed, and the closing timer is stopped.
+    func end() {
+        work = nil
+        if !isDone {
+            menu?.cancelTracking()
+        }
+        timer?.invalidate()
+    }
+
+    /// Does the work with the open menu, then closes it.
+    private func finish() {
+        guard let menu, !isDone else { return }
+        work?(menu)
+        work = nil
+        menu.cancelTracking()
+        timer?.invalidate()
+        isDone = true
+    }
+
+    /// Runs `action` with this session from a timer of the main run loop's
+    /// common modes after `delay` seconds, unless the session is gone by
+    /// then, and returns the timer.
+    @discardableResult
+    private func schedule(after delay: TimeInterval, _ action: @escaping @MainActor (ClientMenuSession) -> Void) -> Timer {
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let session = self else { return }
+                action(session)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+}
+
+/// A checkbox or a radio button as an accessibility client finds it:
+/// SwiftUI's own from macOS 27 on, an untitled `NSButton` before. It answers
+/// what the tests asked of the `NSButton`, through the server.
+@MainActor
+struct ClientButton {
+    /// The button's element.
+    let control: ClientControl
+
+    /// The name VoiceOver speaks for it.
+    var label: String { control.label }
+    /// Whether it is available.
+    var isEnabled: Bool { control.isEnabled }
+    /// Where it lies on the screen (`ClientControl.frame`).
+    var frame: CGRect { control.frame }
+    /// Its state as an `NSButton`'s reads: on for a value of 1, mixed for 2,
+    /// off otherwise.
+    var state: NSControl.StateValue {
+        switch control.value {
+        case "1": return .on
+        case "2": return .mixed
+        default: return .off
+        }
+    }
+
+    /// Presses it as VoiceOver does (`kAXPressAction`), as a click would.
+    func performClick(_ sender: Any?) {
+        control.perform(kAXPressAction)
+    }
+}
+
+/// A slider as an accessibility client finds it: SwiftUI's own from macOS
+/// 27 on, an `NSSlider` before. It answers what the tests asked of the
+/// `NSSlider`, through the server.
+@MainActor
+struct ClientSlider {
+    /// The slider's element.
+    let control: ClientControl
+
+    /// The name VoiceOver speaks for it.
+    var label: String { control.label }
+    /// Whether it is available.
+    var isEnabled: Bool { control.isEnabled }
+    /// The least value it takes.
+    var minValue: Double { control.number(kAXMinValueAttribute) ?? 0 }
+    /// The greatest value it takes.
+    var maxValue: Double { control.number(kAXMaxValueAttribute) ?? 0 }
+    /// Its value, which setting moves it, as VoiceOver sets it and as a drag
+    /// that ends there does.
+    var doubleValue: Double {
+        get { control.number(kAXValueAttribute) ?? 0 }
+        nonmutating set { control.set(kAXValueAttribute, to: NSNumber(value: newValue)) }
+    }
+}
+
+/// What reading a hosted window as an accessibility client looks for.
+enum AccessibilityClientRead {
+    /// The roles of the controls VoiceOver lands on and names; a window's
+    /// own title-bar buttons are left out by their subroles.
+    static let controlRoles: Set<String> = [
+        "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSlider", "AXButton", "AXIncrementor",
+        "AXTextField", "AXComboBox", "AXMenuButton",
+    ]
+
+    /// The subroles of a window's title-bar buttons, which are the window's
+    /// and not the view's.
+    static let titleBarSubroles: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"]
+
+    /// The subroles of the parts of a control, which VoiceOver does not land
+    /// on as controls of their own: a stepper's arrows and a slider's pages.
+    static let partSubroles: Set<String> = ["AXIncrementArrow", "AXDecrementArrow", "AXIncrementPage", "AXDecrementPage"]
+
+    /// The most elements one read visits, and how deep it goes, so a runaway
+    /// tree cannot hold a test.
+    static let elementLimit = 20_000
+    static let depthLimit = 60
+}
+
+extension XCTestCase {
+    /// Skip the running test, saying why, anywhere but on a GitHub runner:
+    /// it opens a pop-up's menu as VoiceOver does (`ClientPopUp.itemTitles`,
+    /// `ClientPopUpMenu.performActionForItem(at:)`), and a menu opens on the
+    /// screen, where the user would see and hear it.
+    @MainActor
+    func skipUnlessMenusMayOpen() throws {
+        try TestMachine.skipUnlessGitHubRunner("It opens a pop-up's menu as VoiceOver does, which shows on the screen")
+    }
+
+    /// Every element of `view`'s window an accessibility client finds, depth
+    /// first in the order the server gives them.
+    ///
+    /// The window need not be on screen: AppKit lists only shown windows to
+    /// clients, so the window is listed in their place for the walk, and the
+    /// list is given back to AppKit after it (`setAccessibilityWindows(nil)`
+    /// gives AppKit its own list again); the elements found go on answering
+    /// after that. Nothing is pressed or changed.
+    @MainActor
+    func clientElements(in view: NSView) -> [ClientControl] {
+        // The session's in-process answer is measured before its first read
+        // as a client, which changes it (`HostedWindowAccessibility`).
+        _ = hostedWindowsExposeAccessibility()
+        guard let window = view.window else { return [] }
+        NSApp.setAccessibilityWindows([window])
+        defer { NSApp.setAccessibilityWindows(nil) }
+        let application = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        AXUIElementSetMessagingTimeout(application, 2)
+        var found: [ClientControl] = []
+        // Depth first, children in the order the server gives them, bounded
+        // in depth and in elements visited.
+        var pending: [(element: AXUIElement, depth: Int)] = clientChildren(of: application, kAXWindowsAttribute)
+            .reversed().map { (element: $0, depth: 0) }
+        while found.count < AccessibilityClientRead.elementLimit, let next = pending.popLast() {
+            found.append(ClientControl(element: next.element))
+            guard next.depth < AccessibilityClientRead.depthLimit else { continue }
+            // Reversed, so the first child is the next one taken.
+            pending += clientChildren(of: next.element, kAXChildrenAttribute).reversed()
+                .map { (element: $0, depth: next.depth + 1) }
+        }
+        return found
+    }
+
+    /// The controls VoiceOver lands on and names in `view`'s window
+    /// (`AccessibilityClientRead.controlRoles`), in the order the server
+    /// gives them, the window's own title-bar buttons and the parts of
+    /// controls left out.
+    @MainActor
+    func clientControls(in view: NSView) -> [ClientControl] {
+        clientElements(in: view).filter { control in
+            let subrole = control.subrole
+            return AccessibilityClientRead.controlRoles.contains(control.role)
+                && !AccessibilityClientRead.titleBarSubroles.contains(subrole)
+                && !AccessibilityClientRead.partSubroles.contains(subrole)
+        }
+    }
+
+    /// The pop-up buttons in `view`'s window, in reading order.
+    @MainActor
+    func clientPopUps(in view: NSView) -> [ClientPopUp] {
+        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXPopUpButton" })
+            .map { ClientPopUp(control: $0, window: view.window) }
+    }
+
+    /// The checkboxes in `view`'s window, switches left out, in reading order.
+    @MainActor
+    func clientCheckboxes(in view: NSView) -> [ClientButton] {
+        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXCheckBox" && $0.subrole != "AXSwitch" })
+            .map(ClientButton.init(control:))
+    }
+
+    /// The radio buttons in `view`'s window, in reading order.
+    @MainActor
+    func clientRadioButtons(in view: NSView) -> [ClientButton] {
+        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXRadioButton" }).map(ClientButton.init(control:))
+    }
+
+    /// The sliders in `view`'s window, in reading order.
+    @MainActor
+    func clientSliders(in view: NSView) -> [ClientSlider] {
+        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXSlider" }).map(ClientSlider.init(control:))
+    }
+
+    /// `controls` in reading order, as the window shows them: top to bottom,
+    /// then left to right, where two share a line.
+    @MainActor
+    func clientInReadingOrder(_ controls: [ClientControl]) -> [ClientControl] {
+        controls.map { (control: $0, frame: $0.frame) }
+            .sorted { first, second in
+                let (firstRow, secondRow) = (first.frame.midY.rounded(), second.frame.midY.rounded())
+                return firstRow != secondRow ? firstRow < secondRow : first.frame.minX < second.frame.minX
+            }
+            .map(\.control)
+    }
+
+    /// The elements `attribute` of `element` lists, or none.
+    @MainActor
+    private func clientChildren(of element: AXUIElement, _ attribute: String) -> [AXUIElement] {
+        (ClientControl(element: element).attribute(attribute) as? [AXUIElement]) ?? []
     }
 }
 

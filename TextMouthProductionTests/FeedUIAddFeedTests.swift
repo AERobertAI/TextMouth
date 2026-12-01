@@ -335,6 +335,7 @@ final class FeedUIAddFeedTests: XCTestCase {
     /// picker offering the top level and the folders, labelled; the Move
     /// dialog draws the same picker.
     func testTheSheetDrawsItsLabelledControls() throws {
+        try skipUnlessMenusMayOpen()
         let world = try FeedTestWorld(self, label: "FeedUISheetDrawn")
         let model = AddFeedModel(center: world.center, parentPath: world.folder.path, announce: { _ in })
         let sheet = AddFeedSheet(
@@ -347,10 +348,10 @@ final class FeedUIAddFeedTests: XCTestCase {
         )
 
         withHostedView(sheet, size: NSSize(width: 520, height: 600), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty && self.editableTextFields(in: $0).count == 2
+            !self.clientPopUps(in: $0).isEmpty && self.editableTextFields(in: $0).count == 2
         }) { hosting in
             XCTAssertEqual(editableTextFields(in: hosting).count, 2, "the address field and the Search field")
-            let popUp = descendants(of: hosting, as: NSPopUpButton.self).first
+            let popUp = clientPopUps(in: hosting).first
             XCTAssertEqual(popUp?.itemTitles, [LibraryFolderOption.rootLabel, world.folder.path])
             XCTAssertEqual(popUp?.titleOfSelectedItem, world.folder.path)
             XCTAssertEqual(descendants(of: hosting, as: VoiceOverFocusTriggerView.self).count, 1)
@@ -375,10 +376,10 @@ final class FeedUIAddFeedTests: XCTestCase {
             onCancel: {}
         )
         withHostedView(move, size: NSSize(width: 480, height: 300), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty
+            !self.clientPopUps(in: $0).isEmpty
         }) { hosting in
             XCTAssertEqual(
-                descendants(of: hosting, as: NSPopUpButton.self).first?.itemTitles,
+                clientPopUps(in: hosting).first?.itemTitles,
                 [LibraryFolderOption.rootLabel, world.folder.path]
             )
         }
@@ -508,7 +509,7 @@ final class FeedUIAddFeedTests: XCTestCase {
                 hosting.layoutSubtreeIfNeeded()
                 return self.newFolderNameFields(in: hosting).isEmpty
             }, "the made folder's fields stayed open")
-            let popUp = descendants(of: hosting, as: NSPopUpButton.self).first
+            let popUp = clientPopUps(in: hosting).first
             XCTAssertTrue(waitUntil { popUp?.titleOfSelectedItem == folderName }, "the place chosen is \(popUp?.titleOfSelectedItem ?? "none")")
             settleHostedView(hosting)
             XCTAssertTrue(pressReturnKey(in: hosting))
@@ -578,7 +579,7 @@ final class FeedUIAddFeedTests: XCTestCase {
             model.back()
             XCTAssertTrue(waitUntil {
                 hosting.layoutSubtreeIfNeeded()
-                return !self.descendants(of: hosting, as: NSPopUpButton.self).isEmpty
+                return !self.clientPopUps(in: hosting).isEmpty
             }, "the address step did not return")
             settleHostedView(hosting)
             XCTAssertTrue(newFolderNameFields(in: hosting).isEmpty, "the fields reopened after Back")

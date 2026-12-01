@@ -300,10 +300,10 @@ final class LibraryViewEditorTests: XCTestCase {
         let page = hosted.hostingView
         let drawnInTime = waitUntil(timeout: 15) {
             page.layoutSubtreeIfNeeded()
-            return self.descendants(of: page, as: NSPopUpButton.self).count >= popUpCount
+            return self.clientPopUps(in: page).count >= popUpCount
         }
         settle(page, seconds: 0.2)
-        let popUps = descendants(of: page, as: NSPopUpButton.self)
+        let popUps = clientPopUps(in: page)
         XCTAssertTrue(drawnInTime, "\(popUps.count) pop-ups were drawn, not \(popUpCount)")
 
         let controls = visibleControls(in: page)
@@ -312,15 +312,15 @@ final class LibraryViewEditorTests: XCTestCase {
             controls.filter { $0.convert($0.bounds, to: page).maxX > size.width + 0.5 }.map { describe($0, in: page) },
             []
         )
-        // The conditions' pop-ups, told apart by their place: SwiftUI fills a
-        // pop-up's menu only as it opens, and gives the spoken label to an
-        // element of its own, so neither items nor labels name them. From
-        // the top, Match comes first, and Sort By, Order, and Chosen By last.
-        let topDown = popUps.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
-        let conditionPopUps = topDown.dropFirst().dropLast(3)
+        // The conditions' pop-ups, told apart by their place, since many of
+        // them share a label and their menus are filled only as they open.
+        // From the top, Match comes first, and Sort By, Order, and Chosen By
+        // last.
+        // `clientPopUps(in:)` gives them top down.
+        let conditionPopUps = popUps.dropFirst().dropLast(3)
         XCTAssertEqual(conditionPopUps.count, conditionPopUpCount)
         XCTAssertEqual(
-            conditionPopUps.filter { $0.frame.width > LibraryViewEditorSheet.popUpWidth + 0.5 }.map { describe($0, in: page) },
+            conditionPopUps.filter { $0.frame.width > LibraryViewEditorSheet.popUpWidth + 0.5 }.map { "'\($0.label)' at \($0.frame)" },
             []
         )
     }

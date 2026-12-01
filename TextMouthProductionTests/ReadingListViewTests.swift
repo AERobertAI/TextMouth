@@ -885,7 +885,7 @@ final class ReadingListViewTests: XCTestCase {
             defer { takeDown(hosted.window) }
             let shown = waitUntil(timeout: 2) {
                 hosted.hostingView.layoutSubtreeIfNeeded()
-                return self.descendants(of: hosted.hostingView, as: NSPopUpButton.self)
+                return self.clientPopUps(in: hosted.hostingView)
                     .contains { $0.titleOfSelectedItem == "Play the book above" }
             }
             XCTAssertEqual(shown, category == .readingList, "\(category)")
@@ -898,12 +898,11 @@ final class ReadingListViewTests: XCTestCase {
         controls.first { $0.role == .popUpButton && $0.label == ReadingListWording.continuationLabel }
     }
 
-    /// The AppKit buttons behind the options bar's checkboxes in `view`,
-    /// whose states are the checkboxes', in the order the bar lays them out:
-    /// the bar's buttons that are not the pop-up button.
+    /// The options bar's checkboxes in `view`, in the order the bar lays
+    /// them out, as VoiceOver finds them (`clientCheckboxes(in:)`).
     @MainActor
-    private static func checkboxes(in view: NSView, test: XCTestCase) -> [NSButton] {
-        test.descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) }
+    private static func checkboxes(in view: NSView, test: XCTestCase) -> [ClientButton] {
+        test.clientCheckboxes(in: view)
     }
 
     // MARK: - Fixtures

@@ -195,7 +195,7 @@ final class PlaceSnapshotRecoveryTests: CloudMaintenanceTestCase {
         let fixture = try makeBookInAnOlderText(title: "Released \(UUID().uuidString)")
         try stopAfterRebuilding([fixture.book])
         var model: LibraryViewModel? = makeModel(with: [fixture.book])
-        weak var watched = model
+        weak let watched = model
         let held = HeldFileAccess()
         let ended = expectation(description: "The pass ended")
         model?.finishLeftoverPlaceMoves(access: held.access) { ended.fulfill() }

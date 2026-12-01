@@ -436,9 +436,10 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// each is read by where it stands between its ends; the next test
     /// moves each to its ends).
     func testTheOptionsDrawThreePopUpsAndTwoSliders() throws {
+        try skipUnlessMenusMayOpen()
         let state = makeState()
         try withOptionsView(state, popUps: 3) { hosting in
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             guard popUps.count == 3 else { return XCTFail("the options drew \(popUps.count) pop-ups") }
             let (format, from, through) = (popUps[0], popUps[1], popUps[2])
             XCTAssertEqual(format.itemTitles, state.formats.map(\.title))
@@ -448,7 +449,7 @@ final class SpeechExportOptionsTests: XCTestCase {
             XCTAssertEqual(through.itemTitles, state.throughItems.map(\.title))
             XCTAssertEqual(through.titleOfSelectedItem, SpeechExportWording.endOfBook)
 
-            let sliders = descendants(of: hosting, as: NSSlider.self)
+            let sliders = clientSliders(in: hosting)
             guard sliders.count == 2 else { return XCTFail("the options drew \(sliders.count) sliders") }
             let (rate, pitch) = (sliders[0], sliders[1])
             XCTAssertEqual(position(of: rate), position(of: 225, in: SettingsPolicy.wordsPerMinute.range), accuracy: 0.001)
@@ -462,7 +463,7 @@ final class SpeechExportOptionsTests: XCTestCase {
     func testTheSlidersRunOverTheSpeedsAndPitchesSettingsOffers() throws {
         let state = makeState()
         try withOptionsView(state, popUps: 3) { hosting in
-            let sliders = descendants(of: hosting, as: NSSlider.self)
+            let sliders = clientSliders(in: hosting)
             guard sliders.count == 2 else { return XCTFail("the options drew \(sliders.count) sliders") }
             let (rate, pitch) = (sliders[0], sliders[1])
 
@@ -487,6 +488,7 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// the From, which moves the From to it. The pop-ups then show what was
     /// chosen.
     func testThePopUpsSetTheOptions() throws {
+        try skipUnlessMenusMayOpen()
         let state = makeState()
         try withOptionsView(state, popUps: 3) { hosting in
             // M4A, the second format.
@@ -520,20 +522,21 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// pop-ups, whose menus can hold thousands of headings; choosing in one
     /// of them draws them.
     func testASliderStepLeavesTheRangePopUpsAsTheyAre() throws {
+        try skipUnlessMenusMayOpen()
         let state = makeState()
         try withOptionsView(state, popUps: 3) { hosting in
             let name = "SpeechExportRangePicker"
             XCTAssertGreaterThan(ViewBodyCounter.count(of: name), 0, "the pop-ups never drew")
             settle(hosting)
             let before = ViewBodyCounter.count(of: name)
-            let valueBefore = descendants(of: hosting, as: NSSlider.self).first?.doubleValue
+            let valueBefore = clientSliders(in: hosting).first?.doubleValue
 
             state.wordsPerMinute += ReaderViewModel.speechSpeedStep
             state.pitch += 0.1
             settle(hosting)
 
             XCTAssertNotEqual(
-                descendants(of: hosting, as: NSSlider.self).first?.doubleValue,
+                clientSliders(in: hosting).first?.doubleValue,
                 valueBefore,
                 "the options were not drawn anew, so this shows nothing"
             )
@@ -551,11 +554,12 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// saying the whole book is exported standing in for From and To, and
     /// both sliders.
     func testWithoutHeadingsTheOptionsDrawOnePopUp() throws {
+        try skipUnlessMenusMayOpen()
         let state = makeState([])
         try withOptionsView(state, popUps: 1) { hosting in
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             XCTAssertEqual(popUps.map(\.itemTitles), [state.formats.map(\.title)])
-            XCTAssertEqual(descendants(of: hosting, as: NSSlider.self).count, 2)
+            XCTAssertEqual(clientSliders(in: hosting).count, 2)
         }
     }
 
@@ -635,8 +639,8 @@ final class SpeechExportOptionsTests: XCTestCase {
     private func withOptionsView(_ state: SpeechExportOptionsState, popUps: Int, _ body: (NSView) throws -> Void) throws {
         let view = SpeechExportOptionsView(state: state).frame(width: hostSize.width, height: hostSize.height)
         try withHostedView(view, size: hostSize, until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == popUps
-                && self.descendants(of: $0, as: NSSlider.self).count == 2
+            self.clientPopUps(in: $0).count == popUps
+                && self.clientSliders(in: $0).count == 2
         }) { hosting in
             try body(hosting)
         }
@@ -653,7 +657,7 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     /// Where `slider` stands between its ends, from 0 at its minimum to 1 at
     /// its maximum, whatever numbers the slider counts its values in.
-    private func position(of slider: NSSlider) -> Double {
+    private func position(of slider: ClientSlider) -> Double {
         (slider.doubleValue - slider.minValue) / (slider.maxValue - slider.minValue)
     }
 
@@ -662,16 +666,15 @@ final class SpeechExportOptionsTests: XCTestCase {
         (value - range.lowerBound) / (range.upperBound - range.lowerBound)
     }
 
-    /// Moves `slider` to `value`, in its own numbers, and sends its action,
-    /// as a drag that ends there does.
-    private func move(_ slider: NSSlider, to value: Double) {
+    /// Moves `slider` to `value`, in its own numbers, as VoiceOver sets it
+    /// and as a drag that ends there does.
+    private func move(_ slider: ClientSlider, to value: Double) {
         slider.doubleValue = value
-        slider.sendAction(slider.action, to: slider.target)
     }
 
     /// The titles of the items the pop-ups in `hosting` show, in order.
     private func shownTitles(in hosting: NSView) -> [String?] {
-        descendants(of: hosting, as: NSPopUpButton.self).map(\.titleOfSelectedItem)
+        clientPopUps(in: hosting).map(\.titleOfSelectedItem)
     }
 
     /// Chooses item `item` of pop-up number `number` (0 Format, 1 From,
@@ -680,7 +683,7 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// change; a pop-up or an item the options lack fails the test.
     private func choose(item: Int, inPopUp number: Int, of hosting: NSView) {
         hosting.layoutSubtreeIfNeeded()
-        let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+        let popUps = clientPopUps(in: hosting)
         guard popUps.indices.contains(number), let menu = popUps[number].menu, item < menu.numberOfItems else {
             return XCTFail("the options have no item \(item) in pop-up \(number): \(popUps.map(\.itemTitles))")
         }

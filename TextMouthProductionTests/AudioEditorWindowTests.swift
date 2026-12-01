@@ -76,6 +76,7 @@ final class AudioEditorWindowTests: XCTestCase {
     /// The window's microphone pop-up lists the microphones by name; with
     /// none connected it says so, and can't be changed.
     func testTheMicrophonePopUpListsTheMicrophonesByName() async throws {
+        try skipUnlessMenusMayOpen()
         let harness = try await openRamp(seconds: 4, loadsPreview: false)
         let window = AudioEditorView(model: harness.model)
 
@@ -89,6 +90,7 @@ final class AudioEditorWindowTests: XCTestCase {
     /// what may happen to the book's original audio, the global setting
     /// first, named.
     func testTheSheetsPopUpsListTheirChoicesByName() async throws {
+        try skipUnlessMenusMayOpen()
         let model = try await openRamp(seconds: 4, loadsPreview: false).model
 
         let presets = AudioFilterPresetLibrary().presets.map(\.name)
@@ -541,10 +543,15 @@ final class AudioEditorWindowTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        withHostedView(view, size: size, until: { !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty }) { hosting in
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
-            guard let popUp = popUps.first(where: { $0.itemTitles == titles }) else {
-                return XCTFail("no pop-up lists \(titles): \(popUps.map(\.itemTitles))", file: file, line: line)
+        withHostedView(view, size: size, until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUps = clientPopUps(in: hosting)
+            // A dimmed pop-up opens no menu, for VoiceOver either: what it
+            // lists is the one item it shows.
+            let listed = { (popUp: ClientPopUp) -> [String] in
+                popUp.isEnabled ? popUp.itemTitles : popUp.titleOfSelectedItem.map { [$0] } ?? []
+            }
+            guard let popUp = popUps.first(where: { listed($0) == titles }) else {
+                return XCTFail("no pop-up lists \(titles): \(popUps.map(listed))", file: file, line: line)
             }
             if let isEnabled {
                 XCTAssertEqual(popUp.isEnabled, isEnabled, "\(titles)", file: file, line: line)

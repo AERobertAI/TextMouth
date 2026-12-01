@@ -204,32 +204,30 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             onDone: {}
         )
         try withHostedView(sheet, size: hostSize, until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count == 4
+            self.clientPopUps(in: $0).count == 4
                 && feedCheckboxes(in: $0).count == 5
         }, body)
     }
 
-    /// The pop-up button of Feed Info that is When an episode ends: the
-    /// one of four choices whose first is "Use the global setting" (Open the
-    /// next episode in has three).
-    private func endPopUp(in hosting: NSView) -> NSPopUpButton? {
-        descendants(of: hosting, as: NSPopUpButton.self).first {
-            $0.itemTitles.count == 4 && $0.itemTitles.first?.hasPrefix("Use the global setting (") == true
-        }
+    /// The pop-up button of Feed Info that is When an episode ends (or an
+    /// article), found by the name VoiceOver speaks for it.
+    private func endPopUp(in hosting: NSView) -> ClientPopUp? {
+        let labels = [ListeningOptionsWording.continuationLabel(.episode), ListeningOptionsWording.continuationLabel(.article)]
+        return clientPopUps(in: hosting).first { labels.contains($0.label) }
     }
 
-    /// The pop-up button of Feed Info that is Open the next episode in: the
-    /// one of three choices whose first is "Use the global setting".
-    private func windowPopUp(in hosting: NSView) -> NSPopUpButton? {
-        descendants(of: hosting, as: NSPopUpButton.self).first {
-            $0.itemTitles.count == 3 && $0.itemTitles.first?.hasPrefix("Use the global setting (") == true
-        }
+    /// The pop-up button of Feed Info that is Open the next episode (or
+    /// article) in, found by the name VoiceOver speaks for it.
+    private func windowPopUp(in hosting: NSView) -> ClientPopUp? {
+        let labels = [NextBookWindowWording.label(.episode), NextBookWindowWording.label(.article)]
+        return clientPopUps(in: hosting).first { labels.contains($0.label) }
     }
 
     /// Feed Info draws the new pop-up with its four choices in order, the
     /// first naming the global setting, and two more checkboxes, both on
     /// and available while the global setting continues to the next episode.
     func testTheSheetDrawsTheThreeListeningControls() async throws {
+        try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningDrawn")
         let model = makeModel(subscribed, defaults: makeDefaults("Drawn", behavior: .continueNext))
 
@@ -257,6 +255,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
     /// first naming the global one; it is available while the feed's episodes
     /// go on and dimmed, with its hint saying so, while they do not (0.2.5).
     func testTheWindowPopUpIsDimmedWhileEpisodesDoNotGoOn() async throws {
+        try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningWindow")
         let model = makeModel(subscribed, defaults: makeDefaults("Window", behavior: .continueNext))
         XCTAssertNil(model.nextEpisodeWindow)
@@ -310,7 +309,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         model.predownloadsNextEpisode = false
 
         withFeedInfo(model, subscribed) { hosting in
-            @MainActor func downloadCheckbox() -> NSButton? { feedCheckboxes(in: hosting).last }
+            @MainActor func downloadCheckbox() -> ClientButton? { feedCheckboxes(in: hosting).last }
             @MainActor func isAvailable(_ expected: Bool) -> Bool {
                 waitUntil {
                     hosting.layoutSubtreeIfNeeded()
@@ -345,6 +344,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
 
     /// A feed of articles says "article" in every control's words.
     func testAFeedOfArticlesSaysArticle() async throws {
+        try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningArticles", articles: true)
         let model = makeModel(subscribed, defaults: makeDefaults("Articles", behavior: .continueNext))
         XCTAssertEqual(
@@ -378,6 +378,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
     /// the session exposes accessibility, the controls speak the label and
     /// hint functions' output.
     func testTheSheetShowsTheWordingFunctionsOutput() async throws {
+        try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningWording")
         let model = makeModel(subscribed, defaults: makeDefaults("Wording", behavior: .loop))
 
@@ -415,21 +416,15 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
     /// Choosing in the hosted pop-up saves into the feed's record, and the
     /// first choice stores nothing again.
     func testChoosingInTheHostedPopUpSaves() async throws {
+        try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningChoose")
         let model = makeModel(subscribed, defaults: makeDefaults("Choose"))
 
         try withFeedInfo(model, subscribed) { hosting in
             let popUp = try XCTUnwrap(endPopUp(in: hosting))
-            // Choosing a menu item runs the action SwiftUI gave the item;
-            // the pop-up's own target and action are the second way.
+            // Chosen in the open menu, as VoiceOver chooses.
             @MainActor func choose(_ index: Int, until condition: () -> Bool) -> Bool {
-                savesAfterTrying(
-                    [
-                        { popUp.menu?.performActionForItem(at: index) },
-                        { popUp.selectItem(at: index); _ = popUp.target?.perform(popUp.action, with: popUp) },
-                    ],
-                    until: condition
-                )
+                savesAfterTrying([{ popUp.menu?.performActionForItem(at: index) }], until: condition)
             }
             XCTAssertTrue(
                 choose(3) { subscribed.record?.feed.listeningOptions?.continuation == .stop },
