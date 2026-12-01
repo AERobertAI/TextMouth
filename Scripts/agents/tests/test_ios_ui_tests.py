@@ -9,6 +9,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import ios_ui_tests as ui  # noqa: E402
@@ -195,6 +196,26 @@ class TheUnitTestsTests(TreeCase):
         self.assertEqual(ui.bundle_of("IOSRuntimeTests", root), "TextMouthiOSTests")
         self.assertEqual(ui.bundle_of("SearchUITests", root), "TextMouthiOSUITests")
         self.assertEqual(ui.bundle_of("FooTests", root), "")
+
+    def test_many_names_are_looked_up_with_one_reading_of_each_bundle(self):
+        # A job looks up its 70 or so classes at once: read again for each, the sources took minutes on the runner.
+        root = self.with_units(One=self.UNIT)
+        names = ["IOSRuntimeTests", "SearchUITests", "FooTests", "ReaderUITests/testPlay", "IOSRuntimeTests/testA"]
+        with mock.patch.object(ui, "unit_classes", wraps=ui.unit_classes) as unit, \
+                mock.patch.object(ui, "ui_classes", wraps=ui.ui_classes) as interface:
+            found = ui.bundles_of(names, root)
+        self.assertEqual(found, {"IOSRuntimeTests": ui.UNIT_BUNDLE, "SearchUITests": ui.UI_BUNDLE, "FooTests": "",
+                                 "ReaderUITests/testPlay": ui.UI_BUNDLE, "IOSRuntimeTests/testA": ui.UNIT_BUNDLE})
+        self.assertEqual((unit.call_count, interface.call_count), (1, 1))
+        # One name at a time says the same of each.
+        self.assertEqual({name: ui.bundle_of(name, root) for name in names}, found)
+
+    def test_no_names_read_no_sources(self):
+        with mock.patch.object(ui, "unit_classes") as unit, mock.patch.object(ui, "ui_classes") as interface:
+            self.assertEqual(ui.bundles_of([], self.standard()), {})
+            self.assertEqual(ui.bundles_of(iter(()), self.standard()), {})
+        unit.assert_not_called()
+        interface.assert_not_called()
 
     def test_the_counts_of_asked_classes_are_kept_apart_by_bundle(self):
         root = self.with_units(One=self.UNIT)

@@ -319,13 +319,27 @@ def all_classes(root=ROOT):
     return unit_classes(root) + ui_classes(root)
 
 
+def bundles_of(names, root=ROOT):
+    """{name: bundle} for the classes (or methods `Class/testMethod`) `names`: the bundle that holds each (UNIT_BUNDLE or
+    UI_BUNDLE, the unit bundle when both do), or "" when neither does. Each bundle's classes are read from the sources once
+    for all the names, and not at all for none: read again for each name, the 70 to 75 classes of a job took 5 to 6.4
+    minutes of the tests' step on the runner, whose cores the newly booted simulator kept busy (train 1201-0330, 4.3 to 5.2
+    seconds a class)."""
+    names = list(names)
+    if not names:
+        return {}
+    unit, interface = set(unit_classes(root)), set(ui_classes(root))
+    found = {}
+    for name in names:
+        cls = shard.class_of(name)
+        found[name] = UNIT_BUNDLE if cls in unit else UI_BUNDLE if cls in interface else ""
+    return found
+
+
 def bundle_of(name, root=ROOT):
     """The bundle the class `name` (or the method `Class/testMethod`) is in (UNIT_BUNDLE or UI_BUNDLE), or "" when
-    neither holds it."""
-    name = shard.class_of(name)
-    if name in unit_classes(root):
-        return UNIT_BUNDLE
-    return UI_BUNDLE if name in ui_classes(root) else ""
+    neither holds it. It reads the sources each time: for many names, bundles_of reads them once."""
+    return bundles_of([name], root)[name]
 
 
 def methods_of(name, root=ROOT):

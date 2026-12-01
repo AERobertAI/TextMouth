@@ -308,9 +308,11 @@ def parallel_arguments():
 def only_testing(classes, bundles=BUNDLES):
     """The `-only-testing:` arguments for `classes`: each class as "Bundle/Class" (the bundle that holds it), or, when
     none is named, the whole of each of `bundles` (both, unless a run of one bundle is asked for)."""
+    classes = list(classes)  # read twice below: once for the bundles, once in order
     if not classes:
         return [f"-only-testing:{bundle}" for bundle in bundles]
-    return [f"-only-testing:{ios_ui_tests.bundle_of(name, ROOT)}/{name}" for name in classes]
+    found = ios_ui_tests.bundles_of(classes, ROOT)
+    return [f"-only-testing:{found[name]}/{name}" for name in classes]
 
 
 def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundles=BUNDLES):
@@ -445,8 +447,9 @@ def parse_results(log_text, root=ROOT):
             unfinished.add(name)
             if module in BUNDLES:
                 modules[name] = module
-    # xcodebuild's own form names no bundle, so a class it does not name there is looked up in the sources.
-    bundles = {name: modules.get(name) or ios_ui_tests.bundle_of(name.split(".", 1)[0], root) for name in cases}
+    # xcodebuild's own form names no bundle, so a class it does not name there is looked up in the sources, all at once.
+    found = ios_ui_tests.bundles_of({name.split(".", 1)[0] for name in cases if not modules.get(name)}, root)
+    bundles = {name: modules.get(name) or found[name.split(".", 1)[0]] for name in cases}
     first_error = {}
     for path, line, owner, test, message in FAILURE_LINE.findall(log_text):
         first_error.setdefault(f"{owner}.{test}", (relative(path, root), line, message.strip()[:MESSAGE_LIMIT]))
@@ -544,9 +547,11 @@ def build_passed(out):
 def split_by_bundle(classes, root=ROOT):
     """(the unit classes, the interface classes) of `classes`, each in the order given; a `Class/testMethod` goes with its
     class's bundle."""
+    classes = list(classes)  # read twice below: once for the bundles, once in order
+    found = ios_ui_tests.bundles_of(classes, root)
     unit, interface = [], []
     for name in classes:
-        (interface if ios_ui_tests.bundle_of(name, root) == ios_ui_tests.UI_BUNDLE else unit).append(name)
+        (interface if found[name] == ios_ui_tests.UI_BUNDLE else unit).append(name)
     return unit, interface
 
 

@@ -1163,6 +1163,54 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
                          "their run left 21.5")
 
 
+class TheSourcesAreReadOnceTests(unittest.TestCase):
+    """The bundles of a job's classes come from one reading of the sources, not one for each class: read for each, the 70
+    to 75 classes of a job took 5 to 6.4 minutes of the tests' step on the runner (train 1201-0330), the minutes after the
+    simulator's boot, before xcodebuild began."""
+
+    NAMES = ["ReaderUITests", "BookTextEncodingTests", "SearchUITests/testA", "FeedUITests"]
+
+    def reads(self, call):
+        """(how many times `call` read the unit bundle's classes, what it returned)."""
+        with mock.patch.object(uitests.ios_ui_tests, "unit_classes", wraps=uitests.ios_ui_tests.unit_classes) as unit:
+            result = call()
+        return unit.call_count, result
+
+    def test_the_only_testing_arguments_read_the_sources_once(self):
+        count, arguments = self.reads(lambda: uitests.only_testing(self.NAMES))
+        self.assertEqual(count, 1)
+        self.assertEqual(arguments, ["-only-testing:TextMouthiOSUITests/ReaderUITests",
+                                     "-only-testing:TextMouthiOSTests/BookTextEncodingTests",
+                                     "-only-testing:TextMouthiOSUITests/SearchUITests/testA",
+                                     "-only-testing:TextMouthiOSUITests/FeedUITests"])
+
+    def test_the_split_by_bundle_reads_the_sources_once_and_keeps_a_one_pass_list_whole(self):
+        count, (unit, interface) = self.reads(lambda: uitests.split_by_bundle(iter(self.NAMES), ROOT))
+        self.assertEqual(count, 1)
+        self.assertEqual(unit, ["BookTextEncodingTests"])
+        self.assertEqual(interface, ["ReaderUITests", "SearchUITests/testA", "FeedUITests"])
+
+    def test_the_results_look_up_the_tests_the_log_names_no_bundle_of_in_one_reading(self):
+        log = ("Test case 'ReaderUITests.testA()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'ReaderUITests.testB()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'BookTextEncodingTests.testC()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'NowhereTests.testD()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n")
+        count, parsed = self.reads(lambda: uitests.parse_results(log, ROOT))
+        self.assertEqual(count, 1)
+        self.assertEqual(parsed["bundles"], {"ReaderUITests.testA": "TextMouthiOSUITests",
+                                             "ReaderUITests.testB": "TextMouthiOSUITests",
+                                             "BookTextEncodingTests.testC": "TextMouthiOSTests",
+                                             "NowhereTests.testD": ""})
+
+    def test_results_whose_log_names_every_bundle_read_no_sources(self):
+        log = ("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.000 seconds).\n"
+               "Test Case '-[TextMouthiOSTests.BookTextEncodingTests testC]' passed (1.000 seconds).\n")
+        count, parsed = self.reads(lambda: uitests.parse_results(log, ROOT))
+        self.assertEqual(count, 0)
+        self.assertEqual(parsed["bundles"], {"ReaderUITests.testA": "TextMouthiOSUITests",
+                                             "BookTextEncodingTests.testC": "TextMouthiOSTests"})
+
+
 class RunningTheScriptTests(unittest.TestCase):
     """main() with a stand-in for simctl and for xcodebuild, in a throwaway repository."""
 
