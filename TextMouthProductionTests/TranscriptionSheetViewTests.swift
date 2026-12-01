@@ -66,13 +66,10 @@ final class TranscriptionSheetViewTests: XCTestCase {
         )
         await model.load()
 
-        // From the run loop, where the hosted part can run (`fromTheRunLoop`).
-        try await fromTheRunLoop { [self] in
-            withHostedView(TranscriptionSheet(model: model), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
-                let found = buttons(in: hostingView)
-                XCTAssertEqual(found.map(\.label), ["Cancel", "Transcribe"])
-                XCTAssertEqual(found.map(\.hint), [TranscriptionWording.cancelHint, TranscriptionWording.transcribeHint])
-            }
+        withHostedView(TranscriptionSheet(model: model), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+            let found = buttons(in: hostingView)
+            XCTAssertEqual(found.map(\.label), ["Cancel", "Transcribe"])
+            XCTAssertEqual(found.map(\.hint), [TranscriptionWording.cancelHint, TranscriptionWording.transcribeHint])
         }
     }
 
@@ -215,16 +212,13 @@ final class TranscriptionSheetViewTests: XCTestCase {
         .environmentObject(world.settings)
         .frame(width: 450, height: 600)
 
-        // From the run loop, where the menu can open (`fromTheRunLoop`).
-        try await fromTheRunLoop { [self] in
-            withHostedView(form, until: { !self.clientPopUps(in: $0).isEmpty }) { hostingView in
-                let popUps = clientPopUps(in: hostingView)
-                XCTAssertEqual(popUps.count, 1, "one language pop-up")
-                XCTAssertEqual(popUps.first?.itemTitles, languages.choices(including: "en-US").map(\.label))
-                XCTAssertEqual(popUps.first?.titleOfSelectedItem, "\(TranscriptionLanguage.name(of: "en-US")), installed")
-                let checkboxes = clientElements(in: hostingView).filter { $0.role == "AXCheckBox" }
-                XCTAssertFalse(checkboxes.isEmpty, "no checkbox was drawn")
-            }
+        withHostedView(form, until: { !self.clientPopUps(in: $0).isEmpty }) { hostingView in
+            let popUps = clientPopUps(in: hostingView)
+            XCTAssertEqual(popUps.count, 1, "one language pop-up")
+            XCTAssertEqual(popUps.first?.itemTitles, languages.choices(including: "en-US").map(\.label))
+            XCTAssertEqual(popUps.first?.titleOfSelectedItem, "\(TranscriptionLanguage.name(of: "en-US")), installed")
+            let checkboxes = clientElements(in: hostingView).filter { $0.role == "AXCheckBox" }
+            XCTAssertFalse(checkboxes.isEmpty, "no checkbox was drawn")
         }
     }
 
