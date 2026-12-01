@@ -10,6 +10,40 @@ import Foundation
 /// starts in the member's unpacked bytes.
 typealias RARFilter = (_ bytes: inout [UInt8], _ position: Int64) throws -> Void
 
+/// How a decoder's window of bytes grows as it is written: the one rule
+/// RAR's window (`RARWindow`) and Zstandard's (`ZstdWindow`) both keep.
+///
+/// A header may declare a window of a gigabyte for a stream of a few bytes,
+/// so a window takes memory only as it is written: its bytes double while
+/// they are few, so growing costs each byte written a constant, and past
+/// `largestStep` the window takes its whole size at once. Each growth is one
+/// zeroed array of the new size with the old bytes copied into its start, so
+/// no array of the bytes added is made beside the two: while it grows, a
+/// window holds at most its size and `largestStep`.
+enum ArchiveWindowGrowth {
+    /// The first bytes a window takes when it is written to; after them it
+    /// doubles.
+    static let firstStep = 0x10000
+    /// The most bytes a window holds by doubling: 32 MB. Each doubling holds
+    /// the old bytes beside the new for a moment, so a window near the
+    /// device's cap that doubled to it would hold half as much again; past
+    /// this step it takes its whole size at once instead. The streams that
+    /// write past 32 MB are few by any budget, since each costs that much
+    /// output.
+    static let largestStep = 1 << 25
+
+    /// Grows `bytes` to hold at least `count` bytes, and at most `size`, by
+    /// the rule above; the new bytes are zero, and nothing changes when it
+    /// holds `count` already. The caller keeps `count` at or below `size`.
+    static func hold(_ count: Int, in bytes: inout [UInt8], size: Int) {
+        guard count > bytes.count else { return }
+        let doubled = max(count, bytes.count * 2, firstStep)
+        var grown = [UInt8](repeating: 0, count: doubled > largestStep ? size : min(size, doubled))
+        grown.replaceSubrange(0..<bytes.count, with: bytes)
+        bytes = grown
+    }
+}
+
 /// One filter waiting in a window's queue (rardecode's `filterBlock`).
 struct RARFilterBlock {
     /// The bytes still to pass before the filter's stretch starts: counted
@@ -32,7 +66,7 @@ struct RARFilterBlock {
 ///
 /// The window holds memory only for what has been written to it: its bytes
 /// grow as the write index does, doubling while they are few and then all
-/// at once (`largestStep`), up to its size. A header may declare a
+/// at once, up to its size (`ArchiveWindowGrowth`). A header may declare a
 /// dictionary of a gigabyte for a member of a few bytes, and an archive may
 /// hold thousands of such members, so a window that took all its bytes at
 /// once would cost a gigabyte, and the time to zero it, for each of them.
@@ -44,15 +78,6 @@ struct RARWindow {
     static let minimumSize = 0x40000
     /// The most filters that may wait (rardecode's `maxQueuedFilters`).
     static let maxQueuedFilters = 8192
-
-    /// The first bytes a window takes when it is written to; after them it
-    /// doubles, up to its size.
-    private static let firstGrowth = 0x10000
-    /// The most bytes a window holds by doubling: 32 MB. A window that
-    /// needs more takes its whole size at once, since each doubling holds
-    /// the old bytes beside the new for a moment, and a window near the
-    /// device's cap must not hold half as much again while it grows.
-    static let largestStep = 1 << 25
 
     /// The dictionary's bytes held so far, zero until written: as many as
     /// have been written, or more, and `size` of them once the window has
@@ -83,17 +108,10 @@ struct RARWindow {
         self.size = max(size, Self.minimumSize)
     }
 
-    /// Holds at least `count` bytes, `size` at most: the bytes double, so
-    /// growing costs each byte written a constant, up to `largestStep`, and
-    /// past it the window takes its whole size. The new bytes are zero.
+    /// Holds at least `count` bytes, `size` at most, grown by the rule every
+    /// window keeps (`ArchiveWindowGrowth`). The new bytes are zero.
     private mutating func hold(_ count: Int) {
-        guard count > bytes.count else { return }
-        let doubled = max(count, bytes.count * 2, Self.firstGrowth)
-        // One zeroed array of the new size, and the old bytes copied into
-        // its start: no array of the bytes added is made beside them.
-        var grown = [UInt8](repeating: 0, count: doubled > Self.largestStep ? size : min(size, doubled))
-        grown.replaceSubrange(0..<bytes.count, with: bytes)
-        bytes = grown
+        ArchiveWindowGrowth.hold(count, in: &bytes, size: size)
     }
 
     // MARK: Writing (the decoders)

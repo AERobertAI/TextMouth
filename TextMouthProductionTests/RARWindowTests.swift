@@ -53,9 +53,9 @@ final class RARWindowTests: XCTestCase {
         XCTAssertLessThanOrEqual(window.bytes.count, 2 * 200_008)
         // Past the largest step of doubling the window takes its whole
         // size, so no growth holds two large copies of it at once.
-        XCTAssertEqual(RARWindow.largestStep, 32 << 20)
-        window.copy(length: RARWindow.largestStep, distance: 1)
-        XCTAssertEqual(window.unreadCount, 200_000 + RARWindow.largestStep)
+        XCTAssertEqual(ArchiveWindowGrowth.largestStep, 32 << 20)
+        window.copy(length: ArchiveWindowGrowth.largestStep, distance: 1)
+        XCTAssertEqual(window.unreadCount, 200_000 + ArchiveWindowGrowth.largestStep)
         XCTAssertEqual(window.bytes.count, size)
         XCTAssertEqual(Array(drain(&window).suffix(3)), [1, 1, 1])
     }
