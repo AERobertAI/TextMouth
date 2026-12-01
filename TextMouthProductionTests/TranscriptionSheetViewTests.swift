@@ -209,10 +209,13 @@ final class TranscriptionSheetViewTests: XCTestCase {
         )
         await languages.load()
         world.settings.transcriptionLanguage = "en-US"
+        // In a frame of the window's size, as `withHostedView` asks of a form
+        // in the columns style, which follows its offer and adds to it.
         let form = Form {
             TranscriptionSettingsSection(languages: languages)
         }
         .environmentObject(world.settings)
+        .frame(width: 450, height: 600)
 
         withHostedView(form, until: { !self.clientPopUps(in: $0).isEmpty }) { hostingView in
             let popUps = clientPopUps(in: hostingView)
