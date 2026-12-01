@@ -579,7 +579,9 @@ def recorded_run(path, key, progress=None):
     """The run to collect instead of pushing again, or None. The file `path` must hold a record whose tree and request
     equal `key` exactly, that has been used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
     from the recorded commit, and not ended without a verdict (a cancelled run has no results). The run comes back as
-    find_run's does, with its current status and conclusion, and the record's commit. A record that does not match is
+    find_run's does, with its current status, conclusion, and attempt, and the record's commit. The attempt keeps a run
+    that the earlier send already re-ran (rerun_lost_jobs) from being re-run again: a run that has ended is not polled
+    again (wait_for_run), so without it the run would count as its first attempt. A record that does not match is
     ignored, and left for the next push to replace.
 
     Asking GitHub about the run can fail by a lost connection; that is a RemoteFailure (the record stays, and the train
@@ -590,7 +592,7 @@ def recorded_run(path, key, progress=None):
             or record.get("tries", 0) >= MAX_COLLECT_TRIES:
         return None
     try:
-        state = gh_json("run", "view", str(record["run_id"]), "-R", REPO, "--json", "status,conclusion,url,headSha")
+        state = gh_json("run", "view", str(record["run_id"]), "-R", REPO, "--json", "status,conclusion,url,headSha,attempt")
     except RemoteFailure as failure:
         if any(words in str(failure).lower() for words in NO_SUCH_RUN_WORDS):
             return None
@@ -601,7 +603,8 @@ def recorded_run(path, key, progress=None):
     if progress:
         progress(f"collecting run {record['url']} of the same tree, which an earlier send left, instead of pushing again")
     return {"databaseId": record["run_id"], "url": state.get("url") or record["url"], "status": state.get("status"),
-            "conclusion": state.get("conclusion"), "commit": record["commit"]}
+            "conclusion": state.get("conclusion"), "attempt": state.get("attempt", RERUN_ONLY_ATTEMPT),
+            "commit": record["commit"]}
 
 
 def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None):

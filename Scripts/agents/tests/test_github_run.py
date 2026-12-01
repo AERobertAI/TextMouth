@@ -468,6 +468,20 @@ class CollectingARecordedRunTests(RemoteTestCase):
         self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit})
 
+    def test_a_collected_run_its_earlier_send_already_reran_is_not_rerun_again(self):
+        """The earlier send re-ran its run for a lost job (rerun_lost_jobs), then lost GitHub while the second attempt ran.
+        The next send collects the ended second attempt, whose job was lost again: the attempt comes with the run, so it
+        is not re-run a second time (a run is re-run once at most), and its results are read as they are."""
+        commit = self.lose_the_connection_for_good()
+        self.patch_github(rerun_supported=lambda cwd, commit: True)
+        second = {**self.DONE, "conclusion": "failure", "attempt": 2, "headSha": commit}
+        self.gh_state({"view": [second], "jobs": [[job(1, SHARD, "cancelled", 0)]],
+                       "download": [results(FAILING_SUMMARY, FAILING_LOG)]})
+        result = self.send(train="t2")
+        self.assertEqual([call for call in self.gh_calls() if call[:2] == ["run", "rerun"]], [])
+        self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
+        self.assertNotIn("rerun", result)
+
     def test_each_use_of_a_record_is_counted(self):
         commit = self.lose_the_connection_for_good()
         key = github_run.request_key(self.repo, self.head, {**REQUEST})
