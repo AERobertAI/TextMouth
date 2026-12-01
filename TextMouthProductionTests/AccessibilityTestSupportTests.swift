@@ -52,6 +52,18 @@ final class AccessibilityTestSupportTests: XCTestCase {
         XCTAssertEqual(labelsChecked, [""], "The label check ran on the one stepper, which has no label")
     }
 
+    /// A text field named by its placeholder alone is named so only while it
+    /// is empty, as VoiceOver speaks a placeholder only then: filled, it has
+    /// no name, and a label check of it fails (REV13).
+    func testAPlaceholderNamesOnlyAnEmptyField() {
+        for (text, expected) in [("", "Hours"), ("12", "")] {
+            withHostedView(PlaceholderField(text: text), until: { self.clientControls(in: $0).contains { $0.role == "AXTextField" } }) { hosting in
+                let field = clientControls(in: hosting).first { $0.role == "AXTextField" }
+                XCTAssertEqual(field?.label, expected, "a field holding \(text.debugDescription)")
+            }
+        }
+    }
+
     // MARK: - Controls SwiftUI Draws Itself
 
     /// Where SwiftUI draws its own pickers, checkboxes, radio buttons, and
@@ -437,6 +449,21 @@ private struct ClientForm: View {
         .formStyle(.grouped)
         .frame(width: 450, height: 600)
     }
+}
+
+/// An AppKit text field holding `text`, whose only name is its placeholder,
+/// "Hours", as the reader's Jump to Time fields once were (REV13).
+private struct PlaceholderField: NSViewRepresentable {
+    /// What the field holds.
+    let text: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.placeholderString = "Hours"
+        return field
+    }
+
+    func updateNSView(_ nsView: NSTextField, context: Context) {}
 }
 
 // MARK: - The Checker's Probe Views (temporary)

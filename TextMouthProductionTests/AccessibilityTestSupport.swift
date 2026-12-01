@@ -364,14 +364,13 @@ extension XCTestCase {
     }
 
     /// The control labelled `label` among `controls`; fails the test,
-    /// listing the labels there are, when there is none.
+    /// listing the labels there are, when there is none. Words drawn beside a
+    /// control, a static text or a heading saying the same, never stand in
+    /// for it, so a control missing or left without its name still fails.
     func control(labelled label: String, in controls: [AccessibleControl]) throws -> AccessibleControl {
-        // The words drawn beside a control may carry its name too: a control
-        // of its own comes before a static text or heading that says the same.
-        let named = controls.filter { $0.label == label }
-        return try XCTUnwrap(
-            named.first { $0.role != .staticText && $0.role.rawValue != "AXHeading" } ?? named.first,
-            "no control is labelled \(label): \(controls.map(\.label))"
+        try XCTUnwrap(
+            controls.first { $0.label == label && $0.role != .staticText && $0.role.rawValue != "AXHeading" },
+            "no control is labelled \(label): \(controls.map { "\($0.role.rawValue) \($0.label)" })"
         )
     }
 }
@@ -549,7 +548,10 @@ struct ClientControl {
     /// The name VoiceOver speaks: the element's description (an
     /// accessibility label), else its title, else the text of the element
     /// that titles it (the label SwiftUI draws beside a picker, switch, or
-    /// slider), else a text field's placeholder; empty when it has none.
+    /// slider), else, while an empty text field shows it, its placeholder;
+    /// empty when it has none. A filled field speaks no placeholder (REV13),
+    /// so a field named by its placeholder alone has no name once it holds
+    /// text, and a label check of it fails.
     var label: String {
         for attribute in [kAXDescriptionAttribute, kAXTitleAttribute] {
             let found = text(attribute)
@@ -563,7 +565,7 @@ struct ClientControl {
                 if !found.isEmpty { return found }
             }
         }
-        return text(kAXPlaceholderValueAttribute)
+        return value.isEmpty ? text(kAXPlaceholderValueAttribute) : ""
     }
 
     /// The element's value as text, such as a pop-up's chosen item or a
