@@ -74,10 +74,10 @@ RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
 # 42968173876), and the 19 unit tests add about a minute (their host starts once), so 35 leaves room for a slower runner
 # without a false "stopped at its time limit".
 DEFAULT_LIMIT_MINUTES = 35
-# The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 45` of "Run the iPhone interface tests")
+# The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 55` of "Run the iPhone interface tests")
 # less a minute of margin: the tests' limit is cut by what the simulator's set-up used, so that this script always has
 # time to write its results before the runner stops the step.
-STEP_BUDGET_MINUTES = 44
+STEP_BUDGET_MINUTES = 54
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
 # How long the first boot of a device is waited for, in seconds: a boot took 1 to 3 minutes in the runs that finished, and four

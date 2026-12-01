@@ -321,9 +321,13 @@ class JobsTests(unittest.TestCase):
         # before the runner stops the step; that budget and the kill's grace must fit in the step's limit.
         ui = self.scripts_constants()["run-ios-ui-tests.py"]
         step = self.step_limit(self.job("ios"), "Run the iPhone interface tests")
-        self.assertEqual(step, 45)
+        self.assertEqual(step, 55)
         self.assertLessEqual(ui.STEP_BUDGET_MINUTES + 1, step, "the budget and a minute's margin fit the step")
         self.assertEqual(ui.DEFAULT_LIMIT_MINUTES, 35)
+        # The wait for the simulator's first minutes comes out of the same step, beside the tests' own limit: a unit run
+        # leaves the interface tests about 10 minutes to wait (they begin about 13 minutes after the boot without it).
+        self.assertGreaterEqual(ui.STEP_BUDGET_MINUTES - ui.DEFAULT_LIMIT_MINUTES - ui.KILL_GRACE_SECONDS / 60, 10,
+                                "the step holds a ten-minute wait beside the tests' own limit")
         # The set-up's worst case: every simctl call at its limit and the boot's wait; the tests keep a useful time after it.
         setup = (ui.SETUP_SIMCTL_CALLS * ui.SIMCTL_SECONDS + ui.FIRST_BOOT_SECONDS + ui.BOOT_SECONDS) / 60
         left = ui.STEP_BUDGET_MINUTES - setup - ui.KILL_GRACE_SECONDS / 60
