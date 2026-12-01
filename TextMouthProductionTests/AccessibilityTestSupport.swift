@@ -932,11 +932,13 @@ struct ClientCustomAction {
 /// they asked it by, so a test reads an element the same way whether
 /// SwiftUI or AppKit drew it, on every macOS (TL33).
 extension ClientControl {
-    /// The name VoiceOver speaks for the element: `label`, and a static
-    /// text's own words when nothing else names it; nil when it has none.
+    /// The words VoiceOver speaks for the element: a static text's own words
+    /// (SwiftUI puts a Text's accessibility label in its value, and its
+    /// `label` only names the title beside it: train 1201-1119 read "Duration:
+    /// 1:04:00" as the value of a text labelled "Duration"), otherwise
+    /// `label`; nil when it has none.
     func accessibilityLabel() -> String? {
-        let named = label
-        let spoken = named.isEmpty && role == "AXStaticText" ? value : named
+        let spoken = role == "AXStaticText" && !value.isEmpty ? value : label
         return spoken.isEmpty ? nil : spoken
     }
 
