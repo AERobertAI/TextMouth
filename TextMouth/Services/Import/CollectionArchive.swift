@@ -281,36 +281,43 @@ final class CollectionArchive {
     }
 
     /// The index of the encrypted file among `members` that unpacks with the
-    /// fewest bytes, or nil when none can be unpacked. In a solid run a
-    /// compressed file is unpacked only after every compressed file before
-    /// it, back to the one that starts the run (`RARArchive`'s
-    /// `unpacker(for:version:)`), so its cost is their sizes and its own: the
-    /// smallest file at the end of a solid archive of gigabytes would make
-    /// the password panel wait while all of them unpack. One pass, linear.
-    /// A file of no declared size counts as the largest; one refused or of
-    /// an unknown compression cannot prove anything and is passed over.
+    /// fewest bytes, or nil when none can be unpacked (`cheapestProof(among:)`).
     static func quickestProof(among members: [RARMember]) -> Int? {
-        var quickest: (index: Int, cost: Int64)?
-        // What unpacking the compressed files of the current run has cost so far.
+        cheapestProof(among: members)?.index
+    }
+
+    /// The encrypted file among `members` that unpacks with the fewest
+    /// bytes, with what it costs, or nil when none can be unpacked. In a
+    /// solid run a compressed file is unpacked only after every compressed
+    /// file before it, back to the one that starts the run (`RARArchive`'s
+    /// `unpacker(for:inRunFrom:version:)`), so its cost is their sizes and
+    /// its own: the smallest file at the end of a solid archive of gigabytes
+    /// would make the password panel wait while all of them unpack. One
+    /// pass, linear. A file of no declared size counts as the largest; one
+    /// refused or of an unknown compression cannot prove anything and is
+    /// passed over.
+    static func cheapestProof(among members: [RARMember]) -> OwnArchiveProof? {
+        var cheapest: OwnArchiveProof?
+        // The sizes of the compressed files of the current run so far.
         var run: Int64 = 0
         for (index, member) in members.enumerated() where member.isFile {
-            let size = member.unpackedSize ?? .max
-            let cost: Int64
+            let bytesBefore: Int64
             switch member.compression {
             case .packed:
                 // A file that is not solid starts a run of its own.
-                run = member.isSolid ? ArchiveInspection.saturatingSum(run, size) : size
-                cost = run
+                if !member.isSolid { run = 0 }
+                bytesBefore = run
+                run = ArchiveInspection.saturatingSum(run, member.unpackedSize ?? .max)
             case .stored:
                 // A stored file is copied out alone, whatever the run.
-                cost = size
+                bytesBefore = 0
             case .unknown:
                 continue
             }
             guard member.encryption != nil, member.refusal == nil else { continue }
-            if quickest.map({ cost < $0.cost }) ?? true { quickest = (index, cost) }
+            cheapest = .cheaper(cheapest, OwnArchiveProof(index: index, bytesBefore: bytesBefore, size: member.unpackedSize))
         }
-        return quickest?.index
+        return cheapest
     }
 
     /// How the large RAR archive `archive`, named `name`, is imported: as

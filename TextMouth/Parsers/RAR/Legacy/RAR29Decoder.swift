@@ -359,10 +359,24 @@ final class RAR29Decoder: RARDecoder {
     private var filters: [RAR3Filter] = []
     private var filterNumber = 0
     private var filterLengths: [Int] = []
-    /// The bytes of code the programs in `filters` hold together.
+    /// The bytes of code the programs in `filters` hold together, and with
+    /// them the machine's programs forgotten since the run began
+    /// (`machineProgramCode`).
     private var heldProgramCode = 0
-    /// The machine commands the current member's programs may still run.
-    private let budget = RARVMBudget()
+    /// The bytes of code of every program for the machine defined since the
+    /// run began. A filter waiting in the window's queue keeps its program,
+    /// parsed, after the stream has forgotten it, so forgetting gives none
+    /// of this back: without it a stream that forgets its programs before
+    /// each new one could keep 8,192 of the longest waiting, gigabytes of
+    /// parsed commands. RAR's standard programs hold no commands and are
+    /// not counted here, so a stream RAR wrote may forget and define them
+    /// for as long as it likes.
+    private var machineProgramCode = 0
+    /// The machine commands the programs may still run: the archive's
+    /// budget, shared by every decoder it makes (`RARVMBudget`).
+    private let budget: RARVMBudget
+    /// How many commands that is, for the tests.
+    var commandsLeft: Int { budget.commandsLeft }
 
     private var lz = RAR29LZ()
     private var ppm: RAR29PPM
@@ -382,23 +396,30 @@ final class RAR29Decoder: RARDecoder {
     ///     is allocated.
     ///   - recognizesStandardFilters: false runs every filter program in
     ///     the machine, for the tests.
+    ///   - budget: the machine commands its programs may run, which the
+    ///     archive shares among its decoders; a new one by default.
     init(
         ppmMemoryLimitMegabytes: Int = PPMdModel.memoryLimitMegabytes,
-        recognizesStandardFilters: Bool = true
+        recognizesStandardFilters: Bool = true,
+        budget: RARVMBudget = RARVMBudget()
     ) {
         ppm = RAR29PPM(memoryLimitMegabytes: ppmMemoryLimitMegabytes)
         self.recognizesStandardFilters = recognizesStandardFilters
+        self.budget = budget
     }
 
     /// Starts a member (rardecode's `decoder29.init`). A member that
     /// continues a solid run keeps the tables, the model, the programs,
-    /// and even an unfinished block. Each member's programs get a budget
-    /// of machine commands by its size.
+    /// and even an unfinished block. A member starts with no machine
+    /// commands of its own: its programs draw on the budget, which its
+    /// bytes earn more of as they are decoded (`fill`).
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed)
         memberEnded = false
-        budget.refill(forUnpackedSize: unpackedSize)
         if reset {
+            // The window drops its queue with the run, and the queue's
+            // filters their programs.
+            machineProgramCode = 0
             forgetFilters()
             lz.reset()
             ppm.reset()
@@ -407,9 +428,12 @@ final class RAR29Decoder: RARDecoder {
     }
 
     /// Decodes into the window (rardecode's `decoder29.fill`). Every pass
-    /// of the loop reads input or fills the window, so it ends.
+    /// of the loop reads input or fills the window, so it ends. The bytes
+    /// it decodes earn the programs their commands, however the call ends.
     func fill(_ window: inout RARWindow) throws {
         guard !memberEnded else { throw RARError.endOfInput }
+        let written = window.writeIndex
+        defer { budget.earn(forBytes: window.writeIndex - written) }
         while !window.isFull {
             if !isInBlock { try readBlockHeader() }
             let stop = blockIsPPM ? try ppm.fill(&window, &reader) : try lz.fill(&window, &reader)
@@ -434,6 +458,10 @@ final class RAR29Decoder: RARDecoder {
     /// Reads a block's first bit, which names its kind, and the header of
     /// that kind (rardecode's `readBlockHeader`).
     private func readBlockHeader() throws {
+        // A block may decode to no byte at all, so a stream of such blocks
+        // gives the unpacker nothing to pass on, and its sink no chance to
+        // stop: the import's cancellation is asked here, once a block.
+        try ImportCancellation.throwIfCancelled()
         reader.alignToByte()
         blockIsPPM = try reader.readBits(1) > 0
         if blockIsPPM {
@@ -444,12 +472,14 @@ final class RAR29Decoder: RARDecoder {
         isInBlock = true
     }
 
-    /// Drops every program, as a stream may ask.
+    /// Drops every program, as a stream may ask. The machine's programs
+    /// still count: a waiting filter may hold each of them yet
+    /// (`machineProgramCode`).
     private func forgetFilters() {
         filters = []
         filterNumber = 0
         filterLengths = []
-        heldProgramCode = 0
+        heldProgramCode = machineProgramCode
     }
 
     /// Parses a filter's data and queues the filter over the output to
@@ -501,6 +531,7 @@ final class RAR29Decoder: RARDecoder {
                 heldProgramCode += code.count
                 guard heldProgramCode <= Self.maxHeldProgramCode else { throw RARError.tooLarge(.filters) }
                 let filter = try RAR3Filter(code: code, recognizingStandard: recognizesStandardFilters)
+                if filter.standard == nil { machineProgramCode += code.count }
                 filters.append(filter)
                 definedFilters.append(filter.standard)
                 filterLengths.append(length)

@@ -25,6 +25,13 @@ final class RAR5Decoder: RARDecoder {
     private static let lengthSymbolCount = 44
     /// What stands for "the block has ended" among the main table's symbols.
     private static let blockEnd = -1
+    /// The longest stretch a filter may cover: 4 MB, the cap libarchive's
+    /// RAR 5 reader holds a filter's block to (BSD; "Invalid filter
+    /// encountered" past 0x400000). A filter's stretch is held whole beside
+    /// the window, and a delta filter makes a second copy of it, so without
+    /// this cap a stream that names one filter as long as its window would
+    /// hold three times the memory the window's own limit allows.
+    static let maxFilterLength = 0x40_0000
 
     /// The member's packed bytes.
     private var bits = RARBitReader([])
@@ -103,6 +110,10 @@ final class RAR5Decoder: RARDecoder {
     /// Reads a block's header, and the Huffman tables after it when it has
     /// new ones (rardecode's `readBlockHeader`).
     private func readBlockHeader(_ reader: inout RARBitReader) throws {
+        // A block may decode to no byte at all, so a stream of such blocks
+        // gives the unpacker nothing to pass on, and its sink no chance to
+        // stop: the import's cancellation is asked here, once a block.
+        try ImportCancellation.throwIfCancelled()
         let flags = try reader.readByte()
         // Bits 3 and 4: how many bytes hold the block's size, less one.
         let sizeByteCount = Int(flags >> 3 & 3) + 1
@@ -150,6 +161,7 @@ final class RAR5Decoder: RARDecoder {
     private func readFilter(_ reader: inout RARBitReader, into window: inout RARWindow) throws {
         let offset = try filterNumber(&reader)
         let length = try filterNumber(&reader)
+        guard length <= Self.maxFilterLength else { throw RARError.damaged(.filter) }
         let apply: RARFilter
         switch try reader.readBits(3) {
         case 0:

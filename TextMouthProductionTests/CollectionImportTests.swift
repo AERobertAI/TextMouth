@@ -306,6 +306,13 @@ final class CollectionImportTests: XCTestCase {
         // A plain file proves nothing, though the run counts it.
         XCTAssertEqual(CollectionArchive.quickestProof(among: [file(1_000_000, encrypted: false), file(10, solid: true)]), 1)
         XCTAssertNil(CollectionArchive.quickestProof(among: [file(10, encrypted: false)]))
+        // What the proof costs: the run's files before it, and its own size.
+        XCTAssertEqual(
+            CollectionArchive.cheapestProof(among: [file(1_000_000, encrypted: false), file(10, solid: true)]),
+            OwnArchiveProof(index: 1, bytesBefore: 1_000_000, size: 10))
+        XCTAssertEqual(
+            CollectionArchive.cheapestProof(among: [file(1_000_000), file(10, solid: true), file(20, packed: false)]),
+            OwnArchiveProof(index: 2, bytesBefore: 0, size: 20))
     }
 
     // MARK: - A Large RAR Collection (FR66)

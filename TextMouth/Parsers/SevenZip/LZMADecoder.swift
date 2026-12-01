@@ -151,7 +151,9 @@ struct LZMADecoder {
 
     /// Makes room for bytes up to index `end` of the dictionary.
     private mutating func grow(to end: Int) {
-        if window.count < end { window.append(contentsOf: repeatElement(0, count: end - window.count)) }
+        // A zeroed array is made in one stroke, and appended in another;
+        // `repeatElement` is appended a byte at a time.
+        if window.count < end { window += [UInt8](repeating: 0, count: end - window.count) }
     }
 
     /// Counts `count` bytes written at `position`.

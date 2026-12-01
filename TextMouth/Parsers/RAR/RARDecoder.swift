@@ -85,12 +85,14 @@ extension RARDecoder {
 enum RARDecoders {
     /// A new decoder for `version`.
     ///
+    /// - Parameter budget: the machine commands RAR 2.9's filter programs
+    ///   may run, which an archive shares among its decoders.
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
-    static func make(for version: RARDecoderVersion) throws -> any RARDecoder {
+    static func make(for version: RARDecoderVersion, budget: RARVMBudget = RARVMBudget()) throws -> any RARDecoder {
         switch version {
         case .v15: return RAR15Decoder()
         case .v20: return RAR20Decoder()
-        case .v29: return RAR29Decoder()
+        case .v29: return RAR29Decoder(budget: budget)
         case .v50, .v70: return RAR5Decoder()
         }
     }

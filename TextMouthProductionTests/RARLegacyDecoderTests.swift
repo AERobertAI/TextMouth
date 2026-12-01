@@ -66,11 +66,13 @@ final class RARLegacyDecoderTests: XCTestCase {
     /// A RAR 2.9 member: `programs` filter records, each defining a new
     /// program of `codeSize` zero bytes for the machine (its checksum byte
     /// is 0, the XOR of the rest), over no bytes; then the literal "A".
+    /// With `forgettingEach`, each record names program 0, which forgets
+    /// every program before it defines its own.
     ///
     /// Its main table codes 65 as "0" and 257 (a filter) as "1", by a
     /// length table in which 19 (a long run of zeros) is "0", 1 is "10",
     /// and 18 (a short run) is "11".
-    private func rar29Member(programs: Int, codeSize: Int) -> [UInt8] {
+    private func rar29Member(programs: Int, codeSize: Int, forgettingEach: Bool = false) -> [UInt8] {
         var bits = RARBitWriter()
         bits.write(pattern: "0 0")
         for symbol in 0..<20 {
@@ -88,7 +90,7 @@ final class RARLegacyDecoderTests: XCTestCase {
             // code, its numbers in the 16-bit form.
             var data = RARBitWriter()
             data.write(pattern: "10")
-            data.write(number, bits: 16)
+            data.write(forgettingEach ? 0 : number, bits: 16)
             data.write(pattern: "00 0000 10")
             data.write(codeSize, bits: 16)
             for _ in 0..<codeSize { data.write(0, bits: 8) }
@@ -140,5 +142,68 @@ final class RARLegacyDecoderTests: XCTestCase {
         XCTAssertThrowsError(
             try unpack(rar29Member(programs: 5, codeSize: 65_000), with: RAR29Decoder(), version: .v29, size: 1)
         ) { XCTAssertEqual($0 as? RARError, .tooLarge(.filters)) }
+    }
+
+    func testProgramsAStreamForgetsStillCountWhileItsFiltersMayHoldThem() throws {
+        // Each record forgets the programs before it and defines its own,
+        // and each one's filter waits in the window with its program. When
+        // forgetting gave the code back, 8,192 of the longest could wait at
+        // once: gigabytes of parsed commands.
+        let four = rar29Member(programs: 4, codeSize: 65_000, forgettingEach: true)
+        XCTAssertEqual(try unpack(four, with: RAR29Decoder(), version: .v29, size: 1), Array("A".utf8))
+        let five = rar29Member(programs: 5, codeSize: 65_000, forgettingEach: true)
+        XCTAssertThrowsError(try unpack(five, with: RAR29Decoder(), version: .v29, size: 1)) {
+            XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
+        }
+    }
+
+    // MARK: - The commands a member's programs may run
+
+    func testAMembersProgramsEarnCommandsByTheBytesItUnpacksNotTheSizeItDeclares() throws {
+        // The member's one byte earns its commands over the first run's, as
+        // do the few more that the zero bits padding its last byte decode to.
+        let honest = RAR29Decoder()
+        XCTAssertEqual(try unpack(rar29Member(programs: 0, codeSize: 0), with: honest, version: .v29, size: 1), Array("A".utf8))
+        XCTAssertGreaterThan(honest.commandsLeft, RARVM.commandLimit)
+        XCTAssertLessThanOrEqual(honest.commandsLeft, RARVM.commandLimit + 8 * RARVMBudget.commandsPerByte)
+        // A header that declares a gigabyte earns nothing by saying so:
+        // once it gave the member 512 commands for each byte declared.
+        let overstated = RAR29Decoder()
+        XCTAssertThrowsError(try unpack(rar29Member(programs: 0, codeSize: 0), with: overstated, version: .v29, size: 1 << 30)) {
+            XCTAssertEqual($0 as? RARError, .truncated)
+        }
+        XCTAssertEqual(overstated.commandsLeft, honest.commandsLeft)
+    }
+
+    func testAMemberStartsWithNoCommandsOfItsOwn() throws {
+        // Once each member began with a run of 25,000,000 commands, so an
+        // archive of 10,000 members of a byte each could run 2.5e11. Now the
+        // budget is the archive's: the second member's bytes earn as many
+        // commands again, and its start gives none back.
+        let decoder = RAR29Decoder()
+        let member = rar29Member(programs: 0, codeSize: 0)
+        XCTAssertEqual(try unpack(member, with: decoder, version: .v29, size: 1), Array("A".utf8))
+        let earnedByOne = decoder.commandsLeft - RARVM.commandLimit
+        XCTAssertGreaterThan(earnedByOne, 0)
+        XCTAssertEqual(try unpack(member, with: decoder, version: .v29, size: 1), Array("A".utf8))
+        XCTAssertEqual(decoder.commandsLeft - RARVM.commandLimit, 2 * earnedByOne)
+    }
+
+    // MARK: - Cancellation
+
+    func testADecoderAsksAtEachBlockWhetherItsImportWasCancelled() throws {
+        // A block may decode to nothing, so only the decoder can ask.
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertThrowsError(try unpack(rar29Member(programs: 0, codeSize: 0), with: RAR29Decoder(), version: .v29, size: 1)) {
+                XCTAssertTrue($0 is ImportCancelled, "RAR 2.9: \($0)")
+            }
+            XCTAssertThrowsError(try unpack(rar20Member(matches: 1), with: RAR20Decoder(), version: .v20, size: 259)) {
+                XCTAssertTrue($0 is ImportCancelled, "RAR 2.0: \($0)")
+            }
+        }
+        // Outside a cancelled import the same members unpack.
+        XCTAssertEqual(try unpack(rar20Member(matches: 1), with: RAR20Decoder(), version: .v20, size: 259).count, 259)
     }
 }

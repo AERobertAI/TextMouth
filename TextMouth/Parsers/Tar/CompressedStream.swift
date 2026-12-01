@@ -19,7 +19,8 @@ import zlib
 protocol CompressedStream: AnyObject {
     /// The next decoded bytes, at most `CompressedStreams.chunkSize` of
     /// them: none only at the stream's end, once its checks have passed.
-    /// - Throws: `TarError`.
+    /// - Throws: `TarError`; `ImportCancelled` when the import running here
+    ///   is cancelled, which each decoder asks as it takes its input.
     func read() throws -> [UInt8]
 
     /// Whether bytes that begin no member, nor are padding, followed the
@@ -254,8 +255,12 @@ final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStrea
 
     func read() throws -> [UInt8] {
         var output = [UInt8](repeating: 0, count: CompressedStreams.chunkSize)
-        // Each turn takes input, makes output, or ends a member.
+        // Each turn takes input, makes output, or ends a member. A member
+        // may decode to nothing, so a file of such members gives its reader
+        // no piece, and no chance to stop: the import's cancellation is
+        // asked here, each turn.
         while !ended {
+            try ImportCancellation.throwIfCancelled()
             if decoder == nil {
                 guard try startMember() else { break }
             }
@@ -339,6 +344,9 @@ final class ZstandardStream: CompressedStream {
                 block = try decoder.read(from: packed.read)[...]
             } catch let refusal as ZstdError {
                 throw TarError(zstandard: refusal)
+            } catch let cancelled as ImportCancelled {
+                // The decoder asked, and the import was cancelled: no damage.
+                throw cancelled
             } catch {
                 // The file could not be read, or is shorter than when it was opened.
                 throw TarError.damaged(.truncatedStream)

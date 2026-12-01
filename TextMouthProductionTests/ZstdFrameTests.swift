@@ -454,6 +454,39 @@ final class ZstdFrameTests: XCTestCase {
         XCTAssertEqual(ZstdDecoder(windowLimit: -5).windowLimit, 0)
     }
 
+    func testABufferPastTheLargestStepTakesItsWholeCapacityAtOnce() throws {
+        // A window of 80 MB (2^26 and two eighths of it) and no content
+        // size, so the buffer may hold the window and a block. Each RLE block
+        // writes 128 KB of its own number, one block past the largest step.
+        let blockSize = ZstdDecoder.maxBlockSize
+        let step = ArchiveWindowGrowth.largestStep
+        let blocks = step / blockSize + 1
+        var frame = Bytes.frameHeader(windowLog: 26, windowMantissa: 2)
+        for index in 0..<blocks {
+            frame += Bytes.block(type: 1, last: index == blocks - 1, [UInt8(truncatingIfNeeded: index)], size: blockSize)
+        }
+        var decoder = ZstdDecoder(windowLimit: Bytes.macWindowLimit)
+        decoder.feed(frame)
+        // The buffer's size after each block.
+        var sizes: [Int] = []
+        while let block = try decoder.next() {
+            let number = UInt8(truncatingIfNeeded: sizes.count)
+            XCTAssertTrue(block.count == blockSize && block.allSatisfy { $0 == number }, "block \(sizes.count): \(block.count) bytes")
+            sizes.append(decoder.windowBytes)
+        }
+        XCTAssertEqual(sizes.count, blocks)
+        guard sizes.count == blocks else { return }
+        // Up to the step the buffer doubles as it is written.
+        XCTAssertEqual(sizes[0], blockSize)
+        XCTAssertEqual(sizes[2], 4 * blockSize, "three blocks in a buffer doubled twice")
+        XCTAssertEqual(sizes[blocks - 2], step)
+        // Past it the buffer takes the window and a block at once, rather
+        // than doubling to 64 MB beside the 32 MB it held: a buffer that
+        // doubled to the iPhone's cap would hold half as much again for a
+        // moment, and a zeroed copy of the bytes added beside the two.
+        XCTAssertEqual(sizes[blocks - 1], (80 << 20) + blockSize)
+    }
+
     func testAStreamOfKnownSizeNeedsNoLargerWindowAndMayNotPassIt() throws {
         // A 7z coder declares the size its stream decodes to (FMT62). Two
         // frames whose windows, 2 GB and 512 MB, are over the iPhone's cap

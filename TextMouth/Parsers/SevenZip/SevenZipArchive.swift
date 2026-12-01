@@ -197,7 +197,12 @@ final class SevenZipArchive {
             // The files before it in the folder are unpacked and dropped.
             while let next = open?.next, next < member.substream {
                 var left = files[next].size
-                while left > 0 { left -= Int64(try reader.read(upTo: left).count) }
+                // Nothing takes these bytes, so nothing else would ask
+                // whether the import was cancelled while they are decoded.
+                while left > 0 {
+                    try ImportCancellation.throwIfCancelled()
+                    left -= Int64(try reader.read(upTo: left).count)
+                }
                 open?.next = next + 1
             }
             var checksum = ArchiveCRC32()
