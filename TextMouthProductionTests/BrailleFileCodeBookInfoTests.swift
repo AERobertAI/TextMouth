@@ -338,11 +338,10 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
 
     /// The hosted sheet of a BRF book has a pop-up labelled "Braille File
     /// Characters", its value (its selected item's title, which VoiceOver
-    /// speaks before the label) the book's code, its hint saying what it
-    /// does, and its items the codes by their names; it has no Text
+    /// speaks before the label) the book's code, and its hint saying what it
+    /// does; the sheet shows it and the Braille Code pop-up, and no Text
     /// Encoding pop-up.
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let book = try makeBrailleBook("Wharf", code: nil)
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
             .frame(width: 400, height: 470)
@@ -357,9 +356,23 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
             XCTAssertFalse(controls.contains { $0.label == TextEncodingWording.bookInfoLabel })
             // The file characters' pop-up and the braille code's, never the
             // encoding's.
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
-            XCTAssertEqual(popUps.count, 2, "the sheet shows the file characters' pop-up and the braille code's")
-            let popUp = try XCTUnwrap(popUps.first { $0.itemTitles == Self.codeNames })
+            XCTAssertEqual(clientPopUps(in: hosting).count, 2, "the sheet shows the file characters' pop-up and the braille code's")
+        }
+    }
+
+    /// The file characters' pop-up lists the codes by their names, with the
+    /// book's code chosen. It opens the pop-up's menu, as VoiceOver does, so
+    /// it runs on a GitHub runner only.
+    func testThePopUpListsTheCodesByTheirNames() throws {
+        try skipUnlessMenusMayOpen()
+        let book = try makeBrailleBook("Wharf", code: nil)
+        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
+            .frame(width: 400, height: 470)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            !clientPopUps(in: $0).filter { $0.label == BrailleFileCodeWording.bookInfoLabel }.isEmpty
+        }) { hosting in
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == BrailleFileCodeWording.bookInfoLabel })
+            XCTAssertEqual(popUp.itemTitles, Self.codeNames)
             XCTAssertEqual(popUp.titleOfSelectedItem, "North American Braille ASCII")
         }
     }
@@ -369,7 +382,6 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
     /// every braille book has; a text book's has its Text Encoding pop-up
     /// alone.
     func testOnlyABRFOrBRLBooksSheetHasThePopUp() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let pef = try makeBrailleBook("Atlas", code: nil, fileExtension: "pef")
         XCTAssertFalse(pef.offersBrailleFileCodeChoice)
         let pefSheet = LibraryBookInfoSheet(book: pef, libraryViewModel: makeModel(with: [pef]))
@@ -378,9 +390,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
             accessibleControls(in: $0).contains { $0.role == .textField }
         }) { hosting in
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == BrailleFileCodeWording.bookInfoLabel })
-            XCTAssertEqual(
-                descendants(of: hosting, as: NSPopUpButton.self).count, 1, "the Braille Code pop-up alone, not the file characters'"
-            )
+            XCTAssertEqual(clientPopUps(in: hosting).count, 1, "the Braille Code pop-up alone, not the file characters'")
         }
 
         let text = Book(
@@ -395,7 +405,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         }) { hosting in
             XCTAssertTrue(accessibleControls(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == BrailleFileCodeWording.bookInfoLabel })
-            XCTAssertEqual(descendants(of: hosting, as: NSPopUpButton.self).count, 1)
+            XCTAssertEqual(clientPopUps(in: hosting).count, 1)
         }
     }
 

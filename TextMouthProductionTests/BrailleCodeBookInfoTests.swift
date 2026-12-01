@@ -459,7 +459,6 @@ final class BrailleCodeBookInfoTests: CloudMaintenanceTestCase {
     /// before the label) the book's code, and its hint saying what it does;
     /// it has no plain "Braille Code" row beside it. A PEF has the pop-up too.
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         for fileExtension in ["brf", "pef"] {
             let book = try makeBrailleBook("Wharf", table: Self.grade1, fileExtension: fileExtension)
             let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))

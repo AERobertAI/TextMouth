@@ -391,8 +391,8 @@ final class MetadataEditorBaselineTests: XCTestCase {
     }
 
     /// The editable text field below `hostingView` that VoiceOver names
-    /// `label`: found among the controls the hosted window exposes to
-    /// accessibility, or else among the fields AppKit drew. Skips where
+    /// `label`: found among the controls an accessibility client finds in the
+    /// hosted window, or else among the fields AppKit drew. Skips where
     /// SwiftUI drew no AppKit text field at all, which leaves nothing to
     /// type into.
     private func field(labelled label: String, in hostingView: NSView) throws -> NSTextField {
@@ -401,8 +401,8 @@ final class MetadataEditorBaselineTests: XCTestCase {
             throw XCTSkip("SwiftUI drew no AppKit text field for the hosted editor in this run")
         }
         let exposed = accessibleControls(in: hostingView)
-            .first { $0.role == .textField && $0.label == label }?
-            .element as? NSTextField
+            .first { $0.role == .textField && $0.label == label }
+            .flatMap { appKitView(of: $0.element, among: fields) }
         return try XCTUnwrap(
             exposed ?? fields.first { $0.accessibilityLabel() == label },
             "No field is labelled \(label): \(fields.map { $0.accessibilityLabel() ?? "unlabelled" })"

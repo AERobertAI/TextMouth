@@ -435,7 +435,6 @@ final class AudioOriginalPolicyTests: XCTestCase {
         model.choice = .keep
         XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
 
-        try skipUnlessHostedWindowsExposeAccessibility()
         model.choice = .deleteAfterDays
         let section = Form { AudioEditingSettingsSection(store: store) }
         try withHostedView(section, size: NSSize(width: 600, height: 400), until: {
