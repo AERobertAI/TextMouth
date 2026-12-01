@@ -248,6 +248,12 @@ class JobsTests(unittest.TestCase):
         self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("ios"))
         self.assertIn(f"name: {github_run.ARTIFACT}\n", self.job("collect"))
 
+    def test_the_join_has_the_name_github_run_knows_it_by(self):
+        # rerun_lost_jobs leaves the join out of the jobs that ran and failed, by this name (github_run.is_join_job), since
+        # the join fails whenever a job it joins does. Renamed here alone, every run with a lost job would count its failed
+        # join as a job that ran and failed, and none would be re-run (TL39).
+        self.assertRegex(self.job("collect"), rf"^    name: {re.escape(github_run.JOIN_JOB_NAME)}\n")
+
     def test_the_join_passes_the_iphone_builds_files_on_to_the_mac(self):
         collect = self.job("collect")
         for name in ("ios-summary.txt", "ios-errors.txt"):
