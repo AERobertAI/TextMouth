@@ -314,6 +314,16 @@ def shared_classes(root=ROOT):
     return sorted(_counts_of(shared_files(root), UNIT_BASE))
 
 
+def voice_classes(root=ROOT):
+    """The unit test classes that write with the system's voices, sorted: those declared in the files the sound rule lets
+    write speech (SPEECH_WRITE_FILES), as the unit bundle compiles them. Their voice lookups wait on the simulator's asset
+    service, which a newly booted simulator can keep from answering for minutes (TL38: 6.6 minutes, 9.6 minutes after the
+    boot, in the merge suite of December 1, 2026), so run-ios-ui-tests.py runs them after the simulator's first minutes,
+    with the interface tests. Only those files are read, so the runner's one reading of all the sources stays one."""
+    files = [path for path in unit_source_files(root) if path.name in SPEECH_WRITE_FILES]
+    return sorted(_counts_of(files, UNIT_BASE))
+
+
 def all_classes(root=ROOT):
     """Every iPhone test class, the unit tests' first (the scheme lists that bundle first), each bundle's sorted."""
     return unit_classes(root) + ui_classes(root)

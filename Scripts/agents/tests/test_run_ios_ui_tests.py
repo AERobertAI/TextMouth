@@ -227,6 +227,82 @@ class ReadingTheLogTests(unittest.TestCase):
                              "Test case 'AUITests.testX()' passed on 'iPhone 17 - X (1)' (1.0 seconds)\n")
         self.assertEqual(parsed["cases"], {"AUITests.testX": "passed"})
 
+    # The first attempt of job 2 of 4 of the merge suite of December 1, 2026 (run 46696909334), as xcodebuild printed it: the
+    # voice lookup answered after 6.6 minutes, so the test went on to print "passed" after XCTest had found it past its
+    # allowance, and xcodebuild listed it among the failing tests (TL38).
+    TIMED_OUT_THEN_PASSED = (
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "started.\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "exceeded execution time allowance of 5 minutes. The test may have hung; check Xcode's test report for additional "
+        "diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's "
+        "command-line overrides.\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "passed (397.988 seconds).\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheTextSpansSeveralSegments]' passed (0.006 seconds).\n"
+        "Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.\n"
+        "\nFailing tests:\n"
+        "\tSpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish()\n"
+        "\n** TEST EXECUTE FAILED **\n")
+
+    def test_a_test_past_its_time_allowance_failed_though_it_printed_passed_after(self):
+        parsed = self.parsed(self.TIMED_OUT_THEN_PASSED)
+        self.assertEqual(parsed["cases"], {
+            "SpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish": "failed",
+            "SpeechRenderCompletenessTests.testTheTextSpansSeveralSegments": "passed"})
+        self.assertEqual(parsed["failures"], [
+            "FAILED SpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish (TextMouthiOSTests) "
+            "at (no location): exceeded execution time allowance of 5 minutes"])
+
+    def test_a_test_past_its_time_allowance_keeps_that_message_over_an_error_its_end_caused(self):
+        """Train 1201-0330: the allowance's end of the test cut short an accessibility query, which then printed an error. The
+        allowance is the cause, and is the message."""
+        parsed = self.parsed(
+            "Test Case '-[TextMouthiOSUITests.ExportUITests testX]' started.\n"
+            "Test Case '-[TextMouthiOSUITests.ExportUITests testX]' exceeded execution time allowance of 5 minutes. The test "
+            "may have hung.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:1009: error: -[TextMouthiOSUITests.ExportUITests "
+            "testX] : Failed to get matching snapshots: Timed out\n")
+        self.assertEqual(parsed["failures"], [
+            "FAILED ExportUITests.testX (TextMouthiOSUITests) at (no location): exceeded execution time allowance of 5 minutes"])
+
+    def test_a_failure_the_test_printed_before_its_allowance_ran_out_stays_its_message(self):
+        """Train 1130-2350: four tests failed their own checks, then hung in their teardowns past the allowance. Each
+        failure came first and is the cause, so it stays the message, with where it was; the allowance came after it."""
+        parsed = self.parsed(
+            "Test Case '-[TextMouthiOSUITests.BrailleUITests testX]' started.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:158: error: -[TextMouthiOSUITests.BrailleUITests "
+            "testX] : XCTAssertTrue failed - The reader never opened:\n"
+            "    t =   135.92s Checking for reports corresponding to termination of 1 app(s).\n"
+            "Test Case '-[TextMouthiOSUITests.BrailleUITests testX]' exceeded execution time allowance of 5 minutes. The test "
+            "may have hung.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:1009: error: -[TextMouthiOSUITests.BrailleUITests "
+            "testX] : Failed to get matching snapshots: Timed out while evaluating UI query.\n")
+        self.assertEqual(parsed["cases"], {"BrailleUITests.testX": "failed"})
+        self.assertEqual(parsed["failures"], [
+            "FAILED BrailleUITests.testX (TextMouthiOSUITests) at TextMouthiOSUITests/TextMouthUITestCase.swift:158: "
+            "XCTAssertTrue failed - The reader never opened:"])
+
+    def test_a_test_xcodebuild_lists_as_failing_failed_though_it_printed_passed(self):
+        parsed = self.parsed("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\n"
+                             "Test Case '-[TextMouthiOSUITests.ReaderUITests testB]' passed (1.0 seconds).\n"
+                             "\nFailing tests:\n\tReaderUITests.testA()\n\n** TEST EXECUTE FAILED **\n")
+        self.assertEqual(parsed["cases"], {"ReaderUITests.testA": "failed", "ReaderUITests.testB": "passed"})
+        self.assertEqual(parsed["failures"], [
+            f"FAILED ReaderUITests.testA (TextMouthiOSUITests) at (no location): {uitests.LISTED_FAILING}"])
+
+    def test_the_failing_list_passes_over_a_bundles_name_and_ends_at_the_first_line_not_indented(self):
+        parsed = self.parsed("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\n"
+                             "Failing tests:\n\tTextMouthiOSUITests:\n\t\tReaderUITests.testA()\n"
+                             "Unindented.testAfter()\n")
+        self.assertEqual(parsed["cases"], {"ReaderUITests.testA": "failed"})
+
+    def test_a_failed_test_in_the_failing_list_keeps_its_own_message(self):
+        parsed = self.parsed(f"{RUNNER_ROOT}/A.swift:7: error: -[TextMouthiOSUITests.AUITests testX] : it broke\n"
+                             "Test Case '-[TextMouthiOSUITests.AUITests testX]' failed (1.0 seconds).\n"
+                             "Failing tests:\n\tAUITests.testX()\n")
+        self.assertEqual(parsed["failures"], ["FAILED AUITests.testX (TextMouthiOSUITests) at A.swift:7: it broke"])
+
 
 class SplitResultLineTests(unittest.TestCase):
     """TL17: an app log line that lands in the middle of a start or result line must not make a passed test 'never finished'."""
@@ -1139,20 +1215,52 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         self.assertEqual(unit, ["BookTextEncodingTests"])
         self.assertEqual(interface, ["ReaderUITests", "SearchUITests/testA"])
 
+    OUT = Path("/tmp/out")
+    UNIT, UI = uitests.ios_ui_tests.UNIT_BUNDLE, uitests.ios_ui_tests.UI_BUNDLE
+    # The unit test class that writes with the system's voices (ios_ui_tests.voice_classes).
+    VOICE = "SpeechRenderCompletenessTests"
+
     def test_both_bundles_are_two_runs_the_unit_tests_first(self):
-        out = Path("/tmp/out")
-        unit, ui = uitests.ios_ui_tests.UNIT_BUNDLE, uitests.ios_ui_tests.UI_BUNDLE
-        self.assertEqual(uitests.planned_runs([], (unit, ui), out, ROOT),
-                         [((unit,), [], out / "ios-unit-result.xcresult"), ((ui,), [], out / "ios-ui-result.xcresult")])
-        self.assertEqual(uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests"], (unit, ui), out, ROOT),
-                         [((unit,), ["BookTextEncodingTests"], out / "ios-unit-result.xcresult"),
-                          ((ui,), ["ReaderUITests"], out / "ios-ui-result.xcresult")])
+        self.assertEqual(uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests"], (self.UNIT, self.UI), self.OUT, ROOT),
+                         [uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-unit-result.xcresult", False),
+                          uitests.Run((self.UI,), ["ReaderUITests"], self.OUT / "ios-ui-result.xcresult", True)])
+
+    def test_the_whole_bundles_of_a_tree_without_voice_tests_are_two_whole_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(uitests.planned_runs([], (self.UNIT, self.UI), self.OUT, Path(folder)),
+                             [uitests.Run((self.UNIT,), [], self.OUT / "ios-unit-result.xcresult", False),
+                              uitests.Run((self.UI,), [], self.OUT / "ios-ui-result.xcresult", True)])
 
     def test_one_bundle_is_one_run(self):
-        out = Path("/tmp/out")
-        ui = uitests.ios_ui_tests.UI_BUNDLE
-        self.assertEqual(uitests.planned_runs(["ReaderUITests"], (ui,), out, ROOT),
-                         [((ui,), ["ReaderUITests"], out / "ios-ui-result.xcresult")])
+        self.assertEqual(uitests.planned_runs(["ReaderUITests"], (self.UI,), self.OUT, ROOT),
+                         [uitests.Run((self.UI,), ["ReaderUITests"], self.OUT / "ios-ui-result.xcresult", True)])
+        self.assertEqual(uitests.planned_runs(["BookTextEncodingTests"], (self.UNIT,), self.OUT, ROOT),
+                         [uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-ui-result.xcresult", False)])
+
+    def test_a_voice_test_runs_late_before_the_interface_tests(self):
+        """TL38: the voice tests wait on the simulator's voice service, as the interface tests' app does, so they run after
+        the simulator's first minutes, ahead of the interface tests (xcodebuild runs the unit bundle first)."""
+        runs = uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests", f"{self.VOICE}/testA"],
+                                    (self.UNIT, self.UI), self.OUT, ROOT)
+        self.assertEqual(runs, [
+            uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-unit-result.xcresult", False),
+            uitests.Run((self.UNIT, self.UI), [f"{self.VOICE}/testA", "ReaderUITests"], self.OUT / "ios-ui-result.xcresult",
+                        True)])
+
+    def test_unit_tests_with_a_voice_test_are_two_runs_and_a_voice_test_alone_one_late_run(self):
+        self.assertEqual(uitests.planned_runs(["BookTextEncodingTests", self.VOICE], (self.UNIT,), self.OUT, ROOT), [
+            uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-unit-result.xcresult", False),
+            uitests.Run((self.UNIT,), [self.VOICE], self.OUT / "ios-ui-result.xcresult", True)])
+        self.assertEqual(uitests.planned_runs([self.VOICE], (self.UNIT,), self.OUT, ROOT),
+                         [uitests.Run((self.UNIT,), [self.VOICE], self.OUT / "ios-ui-result.xcresult", True)])
+
+    def test_the_whole_bundles_of_a_tree_with_a_voice_test_name_their_classes(self):
+        unit = uitests.ios_ui_tests.unit_classes(ROOT)
+        early, late = uitests.planned_runs([], (self.UNIT, self.UI), self.OUT, ROOT)
+        self.assertEqual(early, uitests.Run((self.UNIT,), [name for name in unit if name != self.VOICE],
+                                            self.OUT / "ios-unit-result.xcresult", False))
+        self.assertEqual(late, uitests.Run((self.UNIT, self.UI), [self.VOICE] + uitests.ios_ui_tests.ui_classes(ROOT),
+                                           self.OUT / "ios-ui-result.xcresult", True))
 
     def test_a_run_of_one_whole_bundle_names_only_that_bundle(self):
         self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
@@ -1160,8 +1268,8 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
 
     def test_the_settle_line(self):
         self.assertEqual(uitests.settle_line(540.0, 1380.0, 1290.0),
-                         "SETTLE waited 9.0 minutes; the interface tests begin 23.0 minutes after the simulator's boot, "
-                         "their run left 21.5")
+                         "SETTLE waited 9.0 minutes; the late run (interface and voice tests) begins 23.0 minutes after "
+                         "the simulator's boot, with 21.5 left for it")
 
 
 class TheSourcesAreReadOnceTests(unittest.TestCase):
@@ -1455,7 +1563,7 @@ class RunningTheScriptTests(unittest.TestCase):
         # The boot was a moment ago: the wait runs to SETTLE_MINUTES after it, since the step leaves the room.
         self.assertGreater(settle[1], (uitests.SETTLE_MINUTES - 1) * 60)
         self.assertLessEqual(settle[1], uitests.SETTLE_MINUTES * 60)
-        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 2\d\.\d minutes; the interface tests begin")
+        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 2\d\.\d minutes; the late run \(interface")
         self.assertIn("Executed 3 tests", summary)
         self.assertIn("Unit tests (TextMouthiOSTests): 2 ran, 0 skipped, 0 failed", summary)
         self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
@@ -1555,6 +1663,54 @@ class TheTwoRunsTests(unittest.TestCase):
         self.assertTrue(summary.startswith("iOS UI tests: FAILED"), summary)
         self.assertIn("FAILED IOSRuntimeTests.testA (TextMouthiOSTests)", summary)
         self.assertEqual(len(waits), 1, "the interface run still waited for the simulator's first minutes")
+
+    def test_a_test_past_its_allowance_fails_the_job_and_is_named_though_it_printed_passed(self):
+        """TL38, the first attempt of job 2 of 4 of run 46696909334: the summary said "0 failed", and only the status gave
+        the job its red."""
+        self.request({"classes": ["IOSRuntimeTests"]})
+        timed_out = ("import sys; "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' started.\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' exceeded execution time allowance of 5 "
+                     "minutes. The test may have hung.\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (397.988 seconds).\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' passed (0.1 seconds).\"); "
+                     "print('Failing tests:'); print('\\tIOSRuntimeTests.testA()'); print(''); "
+                     "print('** TEST EXECUTE FAILED **'); sys.exit(65)")
+        status, summary, _ = self.run_with([timed_out])
+        self.assertEqual(status, 1)
+        self.assertIn("Unit tests (TextMouthiOSTests): 2 ran, 0 skipped, 1 failed", summary)
+        self.assertIn("FAILED IOSRuntimeTests.testA (TextMouthiOSTests) at (no location): exceeded execution time allowance "
+                      "of 5 minutes", summary)
+        self.assertIn("Reason: 1 test(s) failed", summary)
+
+    def test_a_voice_test_runs_after_the_wait_and_the_other_unit_tests_before_it(self):
+        """TL38: a unit test that writes with the system's voices (its file is in SPEECH_WRITE_FILES) waits with the
+        interface tests for the simulator's first minutes, and the other unit tests do not."""
+        (self.root / "TextMouthiOSTests" / "SpeechRenderCompletenessTests.swift").write_text(
+            "final class SpeechRenderCompletenessTests: XCTestCase {\n    func testA() {}\n}\n")
+        self.request({"classes": ["IOSRuntimeTests", "SpeechRenderCompletenessTests"]})
+        events = []
+        made = iter([[sys.executable, "-c", RunningTheScriptTests.BOTH_PASS.split("; ")[0] + "; "
+                      + RunningTheScriptTests.BOTH_PASS.split("; ")[1] + "; print('** TEST EXECUTE SUCCEEDED **')"],
+                     [sys.executable, "-c", "print(\"Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testA]' "
+                      "passed (1.0 seconds).\"); print('** TEST EXECUTE SUCCEEDED **')"]])
+
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
+            """Records the run's classes and result bundle, and hands out the next fake run."""
+            events.append(("run", list(classes), Path(bundle).name))
+            return next(made)
+
+        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "test_command", spy), \
+                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                contextlib.redirect_stdout(io.StringIO()):
+            status = uitests.main(["--out", "out"])
+        summary = (self.out / "ios-ui-summary.txt").read_text()
+        self.assertEqual(status, 0, summary)
+        self.assertEqual([event[0] for event in events], ["run", "settle", "run"])
+        self.assertEqual(events[0][1:], (["IOSRuntimeTests"], "ios-unit-result.xcresult"))
+        self.assertEqual(events[2][1:], (["SpeechRenderCompletenessTests"], "ios-ui-result.xcresult"))
+        self.assertIn("Unit tests (TextMouthiOSTests): 3 ran, 0 skipped, 0 failed", summary)
 
 
 class ShardedRunTests(unittest.TestCase):

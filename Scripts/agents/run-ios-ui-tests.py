@@ -4,8 +4,9 @@
 
 The workflow's `ios` job (.github/workflows/tests.yml) calls this after run-ios-build.py has built the app and its test
 bundles (`build-for-testing`). It runs them with `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS
-runtime the job downloaded: the unit tests first, then, once the simulator's first minutes have passed, the interface tests,
-each bundle in a run of its own (see "The simulator's first minutes" below; one bundle alone is one run). Which classes
+runtime the job downloaded: the unit tests first, then, once the simulator's first minutes have passed, the interface tests
+with the unit tests that write with the system's voices, in a run of their own (see "The simulator's first minutes" below;
+tests of one kind alone are one run). Which classes
 run is decided by ios_ui_tests.py from the request the commit carries (.github/test-request.json): every full suite, a
 request for the phone area, and a request that names a class of either bundle ask for them; any other request does not,
 and this writes "NOT ASKED" and stops. The script keeps its name, and its summary's first line ("iOS UI tests: ..."),
@@ -29,9 +30,9 @@ It writes these files into the output folder, which the workflow uploads (the re
                        "Skipped Class.test: why" line for each skipped one, and a "Reason:" line for a run that did not
                        finish
   ios-ui.log           the simulator set-up and the whole output of xcodebuild's runs
-  ios-unit-result.xcresult  the unit tests' result bundle, when both bundles run (each in a run of its own)
-  ios-ui-result.xcresult  the interface tests' result bundle, with the screenshots and trees the tests attached (the only
-                       run's, when one bundle is asked for)
+  ios-unit-result.xcresult  the early run's result bundle (the unit tests), when there are two runs
+  ios-ui-result.xcresult  the late run's result bundle (the interface tests, with the screenshots and trees they attached,
+                       and the voice tests), or the only run's
 
 **The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own
 first-run work, and the runner's three cores are saturated by it. Every interface test of the 30 kept trains that stalled
@@ -42,7 +43,10 @@ no screen in any of its five tests, from 11.9 to 34.8 minutes after the boot: a 
 (that train ran before fbba55d94 bounded the first launch's wait for the voice service). On the iOS 26 runtime the same
 minutes were harmless. So the unit tests, which need nothing of XCTest's accessibility, run first in a run of their own,
 and the interface tests wait until SETTLE_MINUTES after the boot before theirs, as long as the step leaves their run the
-time its classes take (interface_need_seconds). The second run's start-up, 2 to 2.7 minutes, comes out of that wait. The
+time its classes take (interface_need_seconds). The unit tests that write with the system's voices (the classes of
+ios_ui_tests.SPEECH_WRITE_FILES) wait with them: their voice lookups wait on the same stuck service, and in the merge suite
+of December 1, 2026 one began 9.6 minutes after the boot and waited 6.6 minutes for it (TL38). The second run's start-up,
+2 to 2.7 minutes, comes out of that wait. The
 log says when the boot began and ended (SIMULATOR_BOOT), how long the wait was (SETTLE), and the runner's one-minute load
 each minute after the boot (RUNNER_LOAD), against which each test's "Start Test at" time is read.
 
@@ -64,6 +68,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 # Importing these must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
@@ -370,6 +375,21 @@ CASE_SWIFT = re.compile(r"Test case '([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)' (pass
 CASE_STARTED = re.compile(r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' started\.")
 # What the summary says of a test that began and never finished, in place of a failure message.
 UNFINISHED = "started and never finished (the host app crashed, or the run was stopped, in the middle of it)"
+# A test XCTest found past its time allowance: "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testX]' exceeded
+# execution time allowance of 5 minutes. The test may have hung; ...". xcodebuild fails such a test whatever the test prints
+# after it (TL38): in the merge suite of December 1, 2026 (run 46696909334, job 2 of 4, first attempt) a voice lookup
+# answered after 6.6 minutes, the test went on to print "passed (397.988 seconds)", and the summary counted it passed, with
+# only xcodebuild's status 65 left to say that the run had failed.
+CASE_TIMED_OUT = re.compile(
+    r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' exceeded execution time allowance of ([^.\n]+)"
+)
+# xcodebuild's own list of the tests it failed, which ends the output of a run that had any: "Failing tests:", then one test a
+# line, each indented ("\tExportUITests.testX()", train 1201-0330), until a line that is not. A bundle's name on a line of its
+# own ("\tTextMouthiOSTests:"), which other Xcode versions print, names no test and is passed over.
+FAILING_TESTS = re.compile(r"^Failing tests:\n((?:[ \t]+\S[^\n]*(?:\n|$))+)", re.M)
+FAILING_TEST = re.compile(r"([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)")
+# What the summary says of a failed test whose only sign is xcodebuild's list, in place of a failure message.
+LISTED_FAILING = "listed among the failing tests by xcodebuild, with no failure message"
 # A line the app (not the test runner) printed: "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC ...",
 # a timestamp, the process name, and [pid:tid], to the end of its line.
 APP_LOG_LINE = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\s\[]+\[\d+:\d+\][^\n]*\n"
@@ -425,11 +445,13 @@ def relative(path, root=ROOT):
 def parse_results(log_text, root=ROOT):
     """What an xcodebuild log says of the tests: a dictionary with
     "cases" (a dictionary from "Class.test" to "passed", "failed" or "skipped"; a test printed twice keeps the last; a
-    test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed"),
+    test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed";
+    so is a test past its time allowance (CASE_TIMED_OUT) or in xcodebuild's list of failing tests (FAILING_TESTS), whatever
+    outcome line it printed: xcodebuild's verdict is the one the run's status follows),
     "bundles" (a dictionary from "Class.test" to the bundle the test is in, "TextMouthiOSTests" or
     "TextMouthiOSUITests", or "" when neither the log nor the sources under `root` say),
-    "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case;
-    the parenthesis is left out where the bundle is not known),
+    "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case,
+    a time allowance's line counting as one; the parenthesis is left out where the bundle is not known),
     and "skips" ("Class.test: why", one for each skipped case, in the order met)."""
     log_text = rejoin_split_results(log_text)
     cases = {}
@@ -451,19 +473,50 @@ def parse_results(log_text, root=ROOT):
             unfinished.add(name)
             if module in BUNDLES:
                 modules[name] = module
+    # xcodebuild's verdict over the test's own last line: a test past its time allowance failed, and so did a test
+    # xcodebuild lists as failing, though the test printed "passed" (the allowance's line is then the only other sign, or
+    # there is none at all). Each test's first allowance line is kept as (where it is in the log, "(no location)", the
+    # allowance), the form of first_error's entries below, so that the summary can give whichever message came first.
+    timed_out = {}
+    for match in CASE_TIMED_OUT.finditer(log_text):
+        module, owner, test, allowance = match.groups()
+        name = f"{owner}.{test}"
+        cases[name] = "failed"
+        timed_out.setdefault(name, (match.start(), "(no location)",
+                                    f"exceeded execution time allowance of {allowance.strip()}"))
+        if module in BUNDLES:
+            modules[name] = module
+    listed = set()
+    for block in FAILING_TESTS.findall(log_text):
+        for owner, test in FAILING_TEST.findall(block):
+            name = f"{owner}.{test}"
+            if cases.get(name) != "failed":
+                cases[name] = "failed"
+                listed.add(name)
     # xcodebuild's own form names no bundle, so a class it does not name there is looked up in the sources, all at once.
     found = ios_ui_tests.bundles_of({name.split(".", 1)[0] for name in cases if not modules.get(name)}, root)
     bundles = {name: modules.get(name) or found[name.split(".", 1)[0]] for name in cases}
+    # Each test's first failure message, as (where it is in the log, "path:line", the message).
     first_error = {}
-    for path, line, owner, test, message in FAILURE_LINE.findall(log_text):
-        first_error.setdefault(f"{owner}.{test}", (relative(path, root), line, message.strip()[:MESSAGE_LIMIT]))
+    for match in FAILURE_LINE.finditer(log_text):
+        path, line, owner, test, message = match.groups()
+        first_error.setdefault(f"{owner}.{test}", (match.start(), f"{relative(path, root)}:{line}",
+                                                   message.strip()[:MESSAGE_LIMIT]))
     failures = []
     for name, outcome in cases.items():
         if outcome != "failed":
             continue
-        # The first message the test printed, where it printed one; else why it has none.
-        where, message = (f"{first_error[name][0]}:{first_error[name][1]}", first_error[name][2]) if name in first_error \
-            else ("(no location)", UNFINISHED if name in unfinished else "failed")
+        # The test's first message in the log, its own failure or its time allowance, whichever came first (each entry
+        # begins with its position): a failure before the allowance ran out is the cause (train 1130-2350: "The reader
+        # never opened" 134 seconds in, then a teardown that hung past the allowance), and an error after it is the
+        # allowance's doing, since its end of the test cut that short (train 1201-0330: "Timed out while evaluating UI
+        # query"). Else why it has none.
+        first = min((kept[name] for kept in (timed_out, first_error) if name in kept), default=None)
+        if first:
+            _, where, message = first
+        else:
+            where = "(no location)"
+            message = UNFINISHED if name in unfinished else LISTED_FAILING if name in listed else "failed"
         named = f"{name} ({bundles[name]})" if bundles[name] else name
         failures.append(f"FAILED {named} at {where}: {message}")
     why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in SKIP_LINE.findall(log_text)}
@@ -559,21 +612,56 @@ def split_by_bundle(classes, root=ROOT):
     return unit, interface
 
 
+class Run(NamedTuple):
+    """One xcodebuild run of the tests (see planned_runs)."""
+
+    # The bundles the run holds; with no class named, it runs them whole.
+    bundles: tuple
+    # The classes (or `Class/testMethod`s) the run names, each as -only-testing; none for whole bundles.
+    classes: list
+    # Where the run writes its result bundle.
+    result_bundle: Path
+    # Whether the run waits for the simulator's first minutes to pass before it begins (the late run).
+    late: bool
+
+
 def planned_runs(named, asked, out, root=ROOT):
-    """The xcodebuild runs, each as (its bundles, its classes, its result bundle): with both bundles asked, the unit tests
-    first and the interface tests after, each in a run of its own, so that the unit tests run in the simulator's first
-    minutes and the interface tests after them; one run for one bundle. `named` empty means the whole bundles. The run that
-    holds the interface tests writes ios-ui-result.xcresult, which the workflow uploads when a test failed."""
-    if len(asked) < 2:
-        return [(tuple(asked), list(named), out / "ios-ui-result.xcresult")]
-    unit, interface = split_by_bundle(named, root)
-    return [((ios_ui_tests.UNIT_BUNDLE,), unit, out / "ios-unit-result.xcresult"),
-            ((ios_ui_tests.UI_BUNDLE,), interface, out / "ios-ui-result.xcresult")]
+    """The xcodebuild runs (Run), in order: an early run of the unit tests, which need nothing of the simulator's first
+    minutes and so are run in them, and a late run, which waits for those minutes to pass, of the interface tests and of the
+    unit tests that write with the system's voices (ios_ui_tests.voice_classes). Those wait on the simulator's voice
+    service, as the interface tests' app does: in the merge suite of December 1, 2026 (run 46696909334, job 2 of 4, first
+    attempt) SpeechRenderCompletenessTests began 9.6 minutes after the boot and its voice lookup waited 6.6 minutes, past
+    its 5-minute allowance (TL38). Tests of one kind alone are one run. `named` empty means the whole bundles `asked`, each
+    in a run of its own; when they hold a voice test, each run names its classes instead. The late run, or the only one,
+    writes ios-ui-result.xcresult, and an early run before it ios-unit-result.xcresult; the workflow uploads both when a
+    test failed."""
+    unit_bundle, ui_bundle = ios_ui_tests.UNIT_BUNDLE, ios_ui_tests.UI_BUNDLE
+    voices = set(ios_ui_tests.voice_classes(root))
+    if not named and not voices:
+        # The whole bundles, none of whose tests uses the voices: the unit bundle, then the interface bundle, each whole.
+        runs = [((bundle,), [], bundle == ui_bundle) for bundle in BUNDLES if bundle in asked]
+    else:
+        if named:
+            unit, interface = split_by_bundle(named, root)
+        else:
+            unit = ios_ui_tests.unit_classes(root) if unit_bundle in asked else []
+            interface = ios_ui_tests.ui_classes(root) if ui_bundle in asked else []
+        early = [name for name in unit if ios_ui_tests.shard.class_of(name) not in voices]
+        # The voice tests first in the late run, as xcodebuild runs the unit bundle before the interface bundle.
+        late_unit = [name for name in unit if ios_ui_tests.shard.class_of(name) in voices]
+        late_bundles = tuple(bundle for bundle, held in ((unit_bundle, late_unit), (ui_bundle, interface)) if held)
+        runs = [(bundles, classes, late)
+                for bundles, classes, late in (((unit_bundle,), early, False), (late_bundles, late_unit + interface, True))
+                if classes]
+    # The last run writes ios-ui-result.xcresult, and an early run before it ios-unit-result.xcresult.
+    return [Run(bundles, classes, out / ("ios-ui-result.xcresult" if index == len(runs) - 1 else "ios-unit-result.xcresult"),
+                late) for index, (bundles, classes, late) in enumerate(runs)]
 
 
 def interface_need_seconds(classes, root=ROOT):
-    """The seconds of the step the interface run of `classes` is left: their recorded times (ios-class-times.json, or their
-    size where it has none) times INTERFACE_TIME_MARGIN, and the run's start-up."""
+    """The seconds of the step the late run of `classes` (the interface tests, and the unit tests that write with the
+    system's voices) is left: their recorded times (ios-class-times.json, or their size where it has none) times
+    INTERFACE_TIME_MARGIN, and the run's start-up."""
     estimated = ios_ui_tests.estimated_seconds(classes, root)
     return sum(estimated.values()) * INTERFACE_TIME_MARGIN + INTERFACE_RUN_OVERHEAD_MINUTES * 60
 
@@ -586,10 +674,10 @@ def settle_seconds(boot_done, now, left_seconds, need_seconds, settle_minutes=SE
 
 
 def settle_line(wait, after_boot, need):
-    """The log's line of the wait before the interface tests: how long it was, how long after the boot they begin, and the
-    time their run is left (all in seconds)."""
-    return (f"SETTLE waited {wait / 60:.1f} minutes; the interface tests begin {after_boot / 60:.1f} minutes after the "
-            f"simulator's boot, their run left {need / 60:.1f}")
+    """The log's line of the wait before the late run: how long it was, how long after the boot the run begins, and the
+    time the run is left (all in seconds)."""
+    return (f"SETTLE waited {wait / 60:.1f} minutes; the late run (interface and voice tests) begins {after_boot / 60:.1f} "
+            f"minutes after the simulator's boot, with {need / 60:.1f} left for it")
 
 
 def wait_for_settle(seconds):
@@ -689,19 +777,20 @@ def main(argv):
         if left < LEAST_TEST_MINUTES:
             return finish(not_run_lines("FAILED", f"the simulator's set-up took {setup_seconds / 60:.1f} minutes, leaving "
                                         f"{left:.1f} of the step's {STEP_BUDGET_MINUTES} for the tests"), 1)
-        runs = planned_runs(named, asked, out)
-        # The time the interface run is left, from the interface classes asked (all of them when the bundles are whole).
-        need = interface_need_seconds(split_by_bundle(classes)[1]) if ios_ui_tests.UI_BUNDLE in asked else 0.0
+        runs = planned_runs(named, asked, out, ROOT)
+        # The time the late run is left, from its classes (all the interface classes when it runs that bundle whole).
+        late_run = next((run for run in runs if run.late), None)
+        need = interface_need_seconds(late_run.classes or ios_ui_tests.ui_classes(ROOT), ROOT) if late_run else 0.0
         began = time.monotonic()
         # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
         samples, stop = [], threading.Event()
         sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
         sampler.start()
         status, timed_out = 0, False
-        for bundles, run_classes, result_bundle in runs:
+        for run in runs:
             remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
-            if ios_ui_tests.UI_BUNDLE in bundles:
-                # The interface tests wait for the simulator's first minutes to pass, if the step leaves room.
+            if run.late:
+                # The late run waits for the simulator's first minutes to pass, if the step leaves room.
                 wait = settle_seconds(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
                 log.write(settle_line(wait, time.time() + wait - boot_done, need) + "\n")
                 log.flush()
@@ -710,12 +799,12 @@ def main(argv):
                     remaining -= wait
                 room = remaining
             else:
-                # The unit run leaves the interface run that follows it the time that run needs.
+                # The early run leaves the late run that follows it the time that run needs.
                 room = remaining - (need if len(runs) > 1 else 0.0)
             # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
             limit_minutes = min(args.limit_minutes, max(room / 60, LEAST_TEST_MINUTES))
-            command = test_command(udid, ROOT / args.derived_data, result_bundle, run_classes,
-                                   iterations=iterations_of(request), bundles=bundles)
+            command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
+                                   iterations=iterations_of(request), bundles=run.bundles)
             print("command:", " ".join(command), flush=True)
             run_status, run_timed_out = run_tests(command, log, limit_minutes)
             # The verdict is of every run: one that failed, or was stopped, fails them all.

@@ -163,19 +163,21 @@ The rule:
   Everything that sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
 
 ## A new simulator's first minutes
-<!-- id: simulator-first-minutes; keys: SETTLE_MINUTES, SIMULATOR_BOOT, RUNNER_LOAD, settle, first-run work, bundles_of, ios-unit-result; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/ios-class-times.json -->
+<!-- id: simulator-first-minutes; keys: SETTLE_MINUTES, SIMULATOR_BOOT, RUNNER_LOAD, first-run work, bundles_of, ios-unit-result, voice_classes, time allowance; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/ios-class-times.json -->
 
 On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own first-run work, which keeps the runner's three cores busy.
 Every interface test of the kept trains that stalled for the runner began 10.7 to 20.9 minutes after the boot (trains 1201-0330 and 1201-0515: the app's main thread waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility never loaded).
 Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app hung at every launch, from 11.9 to 34.8 minutes, before fbba55d94 bounded the first launch's wait for the voice service.
-So `Scripts/agents/run-ios-ui-tests.py` runs each bundle in an `xcodebuild` run of its own on GitHub: first the unit tests, which need nothing of XCTest's accessibility, then the interface tests, at 23 minutes after the boot (`SETTLE_MINUTES`).
-The wait never takes the time the interface run needs (its classes' recorded times times 1.25, and 4 minutes for its start-up), so a job whose interface tests fill its step waits less.
-Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the interface run's.
+So `Scripts/agents/run-ios-ui-tests.py` makes two `xcodebuild` runs on GitHub: first the unit tests, which need nothing of XCTest's accessibility, then, 23 minutes after the boot (`SETTLE_MINUTES`), the late run: the interface tests and the unit tests that write with the system's voices.
+Those are the classes of the files `SPEECH_WRITE_FILES` names (`ios_ui_tests.voice_classes`): their voice lookups wait on the same stuck service, and in a merge suite one began 9.6 minutes after the boot and waited 6.6 minutes, past its 5-minute allowance (TL38).
+The wait never takes the time the late run needs (its classes' recorded times times 1.25, and 4 minutes for its start-up), so a job whose interface tests fill its step waits less.
+Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the late run's.
 A run with interface tests splits the iPhone's work as finely as a phone-only run, into up to four jobs (`plan_shards.asks_interface_tests`, `MAX_SHARDS_WITH_ROOM`), and a full suite's Mac tests then take one shard.
 Each job's interface run needs 19 to 22 minutes, so the 55-minute step holds the whole wait with 5 minutes or more to spare.
 The second run's start-up costs 2 to 2.7 minutes.
-`ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the interface tests waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
-The interface run writes `ios-ui-result.xcresult` and the unit run `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
+`ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
+The late run writes `ios-ui-result.xcresult` and the unit run `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
+A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
 Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
 
 ## Type-checks and tests
