@@ -217,12 +217,12 @@ final class LegacyPDFParserTests: XCTestCase {
     /// document overflowed that stack and ended TextMouth.
     func testAPDFWithAnOutlineNestedThousandsDeepIsReadOnAWorkerStack() throws {
         let depth = 5_000
-        let source = try XCTUnwrap(PDFDocument(url: fixture("test_formatted.pdf")))
-        let firstPage = try XCTUnwrap(source.page(at: 0))
-        source.outlineRoot = Self.nestedOutline(depth: depth, on: firstPage)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        XCTAssertTrue(source.write(to: url))
+        // The outline is written into the file by Core Graphics: from macOS
+        // 27 on, PDFKit leaves out an outline set on a document it saves
+        // (TL33).
+        let url = try PDFFixtures.makePDF(for: self, outline: PDFFixtures.nestedOutline(depth: depth)) { context, _ in
+            PDFFixtures.drawText("The tide tables for the outer harbour", size: 14, at: CGPoint(x: 72, y: 700), in: context)
+        }
 
         let markdown = onWorkerSizedStack { (try? PDFTextParser.extract(from: url, recognizer: nil))?.markdown ?? "" }
 

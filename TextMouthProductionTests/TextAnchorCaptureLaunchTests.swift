@@ -142,7 +142,7 @@ final class TextAnchorCaptureLaunchTests: FeedItemIndexTestCase {
     func testThePassDoesNotHoldTheLibrary() async throws {
         let book = try makeTextBookWithAPosition(title: "Released")
         var model: LibraryViewModel? = makeModel(with: [book])
-        weak var watched = model
+        weak let watched = model
         let held = HeldFileAccess()
         let ended = expectation(description: "The pass ended")
         model?.captureMissingTextAnchors(access: held.access) { _ in ended.fulfill() }

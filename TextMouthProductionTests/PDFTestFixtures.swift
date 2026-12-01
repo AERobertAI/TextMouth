@@ -17,11 +17,14 @@ enum PDFFixtures {
     /// A new PDF of `pageCount` letter-size pages, each drawn by `draw`
     /// (given the context and the page's index), in a temporary file that
     /// is removed when `test` ends: named `fileName` when one is given, so
-    /// an import lists the book under that name.
+    /// an import lists the book under that name. Its outline, when one is
+    /// given (`outline(_:)`, `nestedOutline(depth:)`), is written into the
+    /// file by Core Graphics.
     static func makePDF(
         for test: XCTestCase,
         pages pageCount: Int = 1,
         named fileName: String? = nil,
+        outline: CFDictionary? = nil,
         draw: (CGContext, Int) -> Void
     ) throws -> URL {
         let url = try temporaryURL(for: test, named: fileName)
@@ -32,8 +35,50 @@ enum PDFFixtures {
             draw(context, index)
             context.endPDFPage()
         }
+        if let outline {
+            CGPDFContextSetOutline(context, outline)
+        }
         context.closePDF()
         return url
+    }
+
+    // MARK: - Outlines
+
+    // A fixture's outline is written into its file by Core Graphics
+    // (`CGPDFContextSetOutline`), never set on a `PDFDocument` and saved:
+    // from macOS 27 on, PDFKit's `write(to:)` leaves out an outline set
+    // through `outlineRoot` (on macOS 27.2.1, not even one entry reached
+    // the file, TL33), though it keeps the outline a file already has, as
+    // it is read, locked, unlocked, and saved again.
+
+    /// An outline of the entries `entries`, each naming the top of the page
+    /// at its zero-based index, in order and none nested, for
+    /// `makePDF(for:pages:named:outline:draw:)`.
+    static func outline(_ entries: [(title: String, pageIndex: Int)]) -> CFDictionary {
+        let children: [[String: Any]] = entries.map { outlineEntry($0.title, pageIndex: $0.pageIndex) }
+        return [kCGPDFOutlineChildren as String: children] as CFDictionary
+    }
+
+    /// An outline nesting `depth` entries, each the only child of the one
+    /// before, titled "Level 0" on down, each naming the first page, for
+    /// `makePDF(for:pages:named:outline:draw:)`. Built from the deepest
+    /// entry up, so no call nests once per level.
+    static func nestedOutline(depth: Int) -> CFDictionary {
+        var nested: [String: Any]?
+        for level in (0..<depth).reversed() {
+            var entry = outlineEntry("Level \(level)", pageIndex: 0)
+            if let child = nested {
+                entry[kCGPDFOutlineChildren as String] = [child]
+            }
+            nested = entry
+        }
+        return [kCGPDFOutlineChildren as String: nested.map { [$0] } ?? []] as CFDictionary
+    }
+
+    /// One outline entry as Core Graphics takes it: its title, and the page
+    /// it names, which Core Graphics counts from one.
+    private static func outlineEntry(_ title: String, pageIndex: Int) -> [String: Any] {
+        [kCGPDFOutlineTitle as String: title, kCGPDFOutlineDestination as String: pageIndex + 1]
     }
 
     /// `pdf` written to a temporary file that is removed when `test` ends.

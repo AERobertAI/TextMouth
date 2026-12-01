@@ -468,6 +468,7 @@ final class FeedUICommandsTests: XCTestCase {
     /// they are available, and VoiceOver hears the pop-up menu's choice in
     /// the feed's own words.
     func testFeedInfoDrawsItsLabelledControls() async throws {
+        try skipUnlessMenusMayOpen()
         let harness = try await Harness(self, label: "FeedUICommandsInfoDrawn")
         let model = FeedInfoModel(feedID: harness.feed.id, center: harness.world.center, library: harness.world.library)
         let sheet = FeedInfoSheet(
@@ -485,10 +486,10 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertEqual(steppers.count, 2)
             XCTAssertTrue(steppers.allSatisfy { !$0.isEnabled }, "a stepper was available while following the global setting")
             XCTAssertEqual(feedCheckboxes(in: hosting).count, 5, "two Use the global setting checkboxes, an off checkbox, and the Skip finished and Download the next checkboxes")
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             XCTAssertEqual(popUps.count, 4, "the List and download, folder, When an episode ends, and Open the next episode in pop-ups")
-            let listAndDownload = popUps.first { $0.itemTitles.contains("Every episode listed, downloads by hand") }
-            XCTAssertNotNil(listAndDownload, "no List and download pop-up in the feed's words: \(popUps.map(\.itemTitles))")
+            let listAndDownload = popUps.first { $0.label == FeedWording.listAndDownloadLabel }
+            XCTAssertNotNil(listAndDownload, "no List and download pop-up: \(popUps.map(\.label))")
             XCTAssertEqual(listAndDownload?.isEnabled, false, "the pop-up was available while following the global setting")
             XCTAssertEqual(listAndDownload?.titleOfSelectedItem, "Every episode listed, newest 5 downloaded")
             let controls = accessibleControls(in: hosting)
@@ -507,11 +508,19 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertTrue(
                 waitUntil {
                     hosting.layoutSubtreeIfNeeded()
-                    return self.descendants(of: hosting, as: NSPopUpButton.self).contains {
-                        $0.isEnabled && $0.itemTitles.contains("Every episode listed, downloads by hand")
+                    return self.clientPopUps(in: hosting).contains {
+                        $0.isEnabled && $0.label == FeedWording.listAndDownloadLabel
                     }
                 },
                 "the pop-up stayed unavailable once the feed had its own choice"
+            )
+            // Its items, in the feed's words, read once it is available: a
+            // dimmed pop-up opens no menu, for VoiceOver either.
+            XCTAssertEqual(
+                clientPopUps(in: hosting).first { $0.label == FeedWording.listAndDownloadLabel }?
+                    .itemTitles.contains("Every episode listed, downloads by hand"),
+                true,
+                "the List and download pop-up does not speak of episodes"
             )
             XCTAssertTrue(
                 waitUntil { self.descendants(of: hosting, as: NSStepper.self).filter(\.isEnabled).count == 1 },

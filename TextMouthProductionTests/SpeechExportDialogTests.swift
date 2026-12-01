@@ -675,6 +675,7 @@ final class SpeechExportDialogTests: XCTestCase {
     /// disabled with the kinds' checkboxes, Stop's hint is the speech's, and
     /// the export's end enables them again.
     func testTheSheetDrawsTheOptionsWhileCheckedAndDisablesThemWhileExporting() throws {
+        try skipUnlessMenusMayOpen()
         let gate = Gate()
         defer { gate.open() }
         let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, beforeWrite: { _ in gate.pass() })
@@ -1459,20 +1460,20 @@ final class SpeechExportDialogTests: XCTestCase {
         return try XCTUnwrap(run.outcome, "the export did not end, or did not begin")
     }
 
-    /// The checkboxes SwiftUI drew inside `view`: the untitled AppKit buttons,
-    /// leaving out the pop-up buttons.
-    private func checkboxes(in view: NSView) -> [NSButton] {
-        descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    /// SwiftUI's checkboxes inside `view`, as VoiceOver finds them
+    /// (`feedCheckboxes(in:)`).
+    private func checkboxes(in view: NSView) -> [ClientButton] {
+        feedCheckboxes(in: view)
     }
 
-    /// The pop-up buttons SwiftUI drew inside `view`.
-    private func popUps(in view: NSView) -> [NSPopUpButton] {
-        descendants(of: view, as: NSPopUpButton.self)
+    /// The pop-up buttons inside `view`, as VoiceOver finds them.
+    private func popUps(in view: NSView) -> [ClientPopUp] {
+        clientPopUps(in: view)
     }
 
-    /// The sliders SwiftUI drew inside `view`.
-    private func sliders(in view: NSView) -> [NSSlider] {
-        descendants(of: view, as: NSSlider.self)
+    /// The sliders inside `view`, as VoiceOver finds them.
+    private func sliders(in view: NSView) -> [ClientSlider] {
+        clientSliders(in: view)
     }
 }
 

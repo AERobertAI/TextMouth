@@ -94,6 +94,7 @@ final class LeadingArticlesSettingsTests: XCTestCase {
     /// the setting in the store; and the words under it say what the choice
     /// in force does, then which languages count.
     func testThePopUpOffersTheThreeChoicesAndChoosingOneChangesTheSetting() throws {
+        try skipUnlessMenusMayOpen()
         let store = try isolatedDefaults()
         let settings = makeViewModel(store)
         settings.leadingArticles = .ignoredWhenTyping
@@ -101,19 +102,17 @@ final class LeadingArticlesSettingsTests: XCTestCase {
             .environmentObject(settings)
             .frame(width: 600, height: 200)
         try withHostedView(section, size: NSSize(width: 600, height: 200), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty
+            !self.clientPopUps(in: $0).isEmpty
         }) { hosting in
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             XCTAssertEqual(popUps.count, 1, "the section drew \(popUps.count) pop-ups")
             let popUp = try XCTUnwrap(popUps.first)
             XCTAssertEqual(popUp.itemTitles, LeadingArticles.allCases.map(LeadingArticleWording.name))
             XCTAssertEqual(popUp.titleOfSelectedItem, LeadingArticleWording.name(.ignoredWhenTyping))
 
-            // Choosing a menu item runs the action SwiftUI gave the item;
-            // the pop-up's own target and action are the second way.
+            // Chosen in the open menu, as VoiceOver chooses.
             let attempts: [() -> Void] = [
                 { popUp.menu?.performActionForItem(at: 2) },
-                { popUp.selectItem(at: 2); _ = popUp.target?.perform(popUp.action, with: popUp) },
             ]
             var chose = false
             for attempt in attempts where !chose {

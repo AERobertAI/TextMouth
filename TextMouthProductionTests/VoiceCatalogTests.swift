@@ -100,18 +100,22 @@ final class VoiceCatalogTests: XCTestCase {
     }
 
     /// A lister whose first call waits for `gate` (up to twenty seconds, so no test can hold a thread for ever) and
-    /// whose other calls return at once with no voices; `calls` counts every call.
+    /// whose other calls return at once with `voices`, none unless given; `calls` counts every call.
     private func listerHeldOnItsFirstCall(
         gate: DispatchSemaphore,
-        calls: OSAllocatedUnfairLock<Int>
+        calls: OSAllocatedUnfairLock<Int>,
+        thenListing voices: [AVSpeechSynthesisVoice] = []
     ) -> @Sendable () -> [AVSpeechSynthesisVoice] {
         {
             let call = calls.withLock { (count: inout Int) -> Int in
                 count += 1
                 return count
             }
-            if call == 1 { _ = gate.wait(timeout: .now() + 20) }
-            return []
+            if call == 1 {
+                _ = gate.wait(timeout: .now() + 20)
+                return []
+            }
+            return voices
         }
     }
 
@@ -275,6 +279,44 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(lister.calls, 1)
         XCTAssertEqual(settings.selectedVoiceID, Self.sampleVoices.first?.identifier)
         XCTAssertEqual(makeConfigService(fileURL: configURL).config.selectedVoiceID, Self.sampleVoices.first?.identifier)
+    }
+
+    /// A first launch whose listing never answers, as the iPhone simulator's
+    /// speech service did on a GitHub runner (TL33), goes on once its launch
+    /// deadline passes, with no voice listed or chosen, and Settings chooses
+    /// the default voice when the next listing, off the main thread, brings
+    /// the list. Without the deadline the launch waited on the main thread
+    /// for ever, and the iPhone's test host never let XCTest connect.
+    func testAFirstLaunchWhoseListingNeverAnswersGoesOnAndChoosesTheVoiceLater() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let catalog = VoiceCatalog(
+            notificationCenter: NotificationCenter(),
+            listVoices: listerHeldOnItsFirstCall(gate: gate, calls: calls, thenListing: Self.sampleVoices),
+            launchListingDeadline: 0.3
+        )
+        let defaults = try isolatedDefaults()
+        // Every language, so the first voice listed is the one offered first.
+        defaults.set("", forKey: "selectedLanguage")
+        let started = Date()
+
+        let settings = try launchSettings(defaults: defaults, configURL: try makeConfigFileURL(), catalog: catalog)
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the launch waited for a listing that never answers")
+        XCTAssertEqual(calls.withLock { $0 }, 1, "the launch did not ask for the voices")
+        XCTAssertFalse(catalog.isLoaded, "a listing that gave up lists nothing")
+        XCTAssertEqual(settings.selectedVoiceID, "", "a voice was chosen with nothing listed")
+
+        catalog.loadIfNeeded()
+        let listed = await catalog.waitUntilListed(limit: 5)
+
+        XCTAssertTrue(listed, "the listing off the main thread never came")
+        XCTAssertEqual(calls.withLock { $0 }, 2)
+        XCTAssertEqual(
+            settings.selectedVoiceID, Self.sampleVoices.first?.identifier,
+            "the default voice was not chosen when the list came"
+        )
     }
 
     /// Any other launch lists no voices: the catalog lists them later, off
