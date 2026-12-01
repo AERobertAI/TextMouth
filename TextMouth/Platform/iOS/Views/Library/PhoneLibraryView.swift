@@ -335,6 +335,10 @@ struct PhoneLibraryView: View {
             } label: {
                 Label(PhoneRowWording.settingsTitle, systemImage: "gearshape")
             }
+            // Its label given outright, as the bar's other buttons' are, so
+            // VoiceOver and braille say the spec's word whatever the system
+            // makes of the icon.
+            .accessibilityLabel(PhoneRowWording.settingsTitle)
             .accessibilityHint(PhoneRowWording.settingsHint)
             .accessibilityFocused($focus, equals: .settings)
         }
