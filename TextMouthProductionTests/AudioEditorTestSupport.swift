@@ -278,22 +278,10 @@ extension XCTestCase {
 // MARK: - Where VoiceOver Starts
 
 extension XCTestCase {
-    /// Every accessibility element below `root` carrying the identifier a
-    /// VoiceOver focus request looks for (`InitialVoiceOverFocusModifier`):
-    /// where this session exposes SwiftUI's elements, the one VoiceOver
-    /// starts on.
-    @MainActor
-    func voiceOverTargets(in root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let match = node.accessibilityIdentifier() == voiceOverFocusID ? [node] : []
-        return match + (node.accessibilityChildren() ?? []).flatMap { voiceOverTargets(in: $0) }
-    }
-
-    /// Hosts `view` until it has made its VoiceOver focus request, and
-    /// checks that it makes exactly one, and that, where this session
-    /// exposes the element the request looks for, that element is labelled
-    /// `label`. SwiftUI exposes its own text, buttons, and rows only to a
-    /// connected assistive app, so for those the count alone is checked.
+    /// Hosts `view` until it has made its VoiceOver focus request
+    /// (`InitialVoiceOverFocusModifier`), and checks that it makes exactly
+    /// one, and that the one element the request looks for, which VoiceOver
+    /// starts on, is labelled `label`.
     @MainActor
     func checkVoiceOverStarts<Content: View>(
         on label: String,
@@ -305,10 +293,7 @@ extension XCTestCase {
         withHostedView(view, size: size, until: { !self.descendants(of: $0, as: VoiceOverFocusTriggerView.self).isEmpty }) { hosting in
             let requests = descendants(of: hosting, as: VoiceOverFocusTriggerView.self).count
             XCTAssertEqual(requests, 1, "VoiceOver should start on \(label) alone", file: file, line: line)
-            let targets = voiceOverTargets(in: hosting)
-            if !targets.isEmpty {
-                XCTAssertEqual(targets.map { $0.accessibilityLabel() ?? "" }, [label], file: file, line: line)
-            }
+            XCTAssertEqual(voiceOverFocusTargetLabels(in: hosting), [label], file: file, line: line)
         }
     }
 }

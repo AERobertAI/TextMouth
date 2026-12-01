@@ -6,11 +6,16 @@ import XCTest
 
 // MARK: - Hosted views
 
-/// The attributes VoiceOver reads from one native control in a hosted
-/// view. SwiftUI stores `accessibilityValue` text in AXValueDescription,
-/// which VoiceOver speaks instead of a slider's or stepper's raw number.
+/// The attributes VoiceOver reads from one control in a hosted view, read as
+/// VoiceOver reads them: through the accessibility server
+/// (`clientElements(in:)`), which finds SwiftUI's own controls from macOS 27 on
+/// and AppKit's before. SwiftUI stores `accessibilityValue` text in
+/// AXValueDescription, which VoiceOver speaks instead of a slider's or
+/// stepper's raw number.
 struct AccessibleControl {
-    let element: NSAccessibilityProtocol
+    /// The element as the accessibility server names it, which answers a test's
+    /// reads and presses as VoiceOver's do (`ClientControl`).
+    let element: ClientControl
     let role: NSAccessibility.Role
     let label: String
     /// The control's accessibility title, which VoiceOver reads beside its label: a hidden title that repeats the
@@ -71,25 +76,20 @@ extension XCTestCase {
         try body(hostingView)
     }
 
-    /// Host `view` offscreen, wait for SwiftUI to create its AppKit
-    /// controls, and pass their accessibility attributes to `body` while the
-    /// window is still alive.
+    /// Host `view` offscreen, wait for its controls to appear to an
+    /// accessibility client, and pass their accessibility attributes to
+    /// `body` while the window is still alive.
     ///
-    /// Only controls AppKit exposes itself appear here: sliders, steppers,
-    /// pop-up buttons, and a list's outline. SwiftUI builds the accessibility
-    /// elements for its own text, toggles, and buttons lazily, only for a
-    /// connected assistive app, so those are verified through the functions
-    /// that produce their labels.
-    ///
-    /// Where this session exposes no accessibility elements for a hosted
-    /// window's AppKit controls at all, as on a CI runner, the test is
-    /// skipped before `view` is hosted (see `HostedWindowAccessibility`).
+    /// The controls are read through the accessibility server, as VoiceOver
+    /// reads them (`clientElements(in:)`): SwiftUI's own pickers, checkboxes,
+    /// radio buttons, sliders, and buttons from macOS 27 on, and AppKit's
+    /// before, so every macOS gives the same list and no test skips for want
+    /// of an in-process exposure (TL33).
     @MainActor
     func withHostedControls<Content: View>(
         _ view: Content,
         _ body: ([AccessibleControl]) throws -> Void
     ) throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         try withHostedView(view, until: { !accessibleControls(in: $0).isEmpty }) { hostingView in
             try body(accessibleControls(in: hostingView))
         }
@@ -133,15 +133,23 @@ extension XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { handled }, "The main queue never ran", file: file, line: line)
     }
 
-    /// Every accessibility element below `root` whose label is `label`,
-    /// groups included.
+    /// Every element of the window that holds `root` (an `NSView`) whose
+    /// label is `label`, groups included, as an accessibility client finds
+    /// them (`clientElements(in:)`): SwiftUI's own texts, buttons, and rows
+    /// are built for a client's requests only, never for an in-process read.
     @MainActor
-    func accessibilityElements(labelled label: String, in root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let match = node.accessibilityLabel() == label ? [node] : []
-        return match + (node.accessibilityChildren() ?? []).flatMap {
-            accessibilityElements(labelled: label, in: $0)
-        }
+    func accessibilityElements(labelled label: String, in root: Any) -> [ClientControl] {
+        guard let view = root as? NSView else { return [] }
+        return clientElements(in: view).filter { $0.accessibilityLabel() == label }
+    }
+
+    /// Every element of the window that holds `root` (an `NSView`) whose
+    /// identifier is `identifier`, such as the one a VoiceOver focus request
+    /// looks for, as an accessibility client finds them.
+    @MainActor
+    func accessibilityElements(identified identifier: String, in root: Any) -> [ClientControl] {
+        guard let view = root as? NSView else { return [] }
+        return clientElements(in: view).filter { $0.accessibilityIdentifier() == identifier }
     }
 
     /// Offer `key` to the window hosting `hostingView` as a key equivalent,
@@ -284,39 +292,52 @@ extension XCTestCase {
         try typeReplacingText(name, in: field, of: hostingView)
     }
 
-    /// Depth-first collection of every accessibility element below `root`
-    /// that is not a plain group, i.e. the controls VoiceOver can land on,
-    /// read in-process; none where this session exposes no accessibility
-    /// elements for a hosted window's AppKit controls
-    /// (`HostedWindowAccessibility`), even after a read as an accessibility
-    /// client has made AppKit expose them, so a test reads the same thing
-    /// whichever tests ran before it in the process.
+    /// The AppKit view among `views` that `control` is, where the accessibility
+    /// server places the control: the first whose place on the screen holds
+    /// the control's centre; nil where none does. For a test that must type
+    /// into, or read the state of, the AppKit text field a control stands for.
     @MainActor
-    func accessibleControls(in root: Any) -> [AccessibleControl] {
-        guard hostedWindowsExposeAccessibility() else { return [] }
-        return inProcessControls(in: root)
+    func appKitView<Candidate: NSView>(of control: ClientControl, among views: [Candidate]) -> Candidate? {
+        let place = control.frame
+        guard place.width > 0, place.height > 0, let mainScreen = NSScreen.screens.first else { return nil }
+        // The server's place has its origin at the top left of the main
+        // screen, y growing downward; AppKit's, at its bottom left, upward.
+        let centre = CGPoint(x: place.midX, y: mainScreen.frame.maxY - place.midY)
+        return views.first { view in
+            guard let window = view.window else { return false }
+            return window.convertToScreen(view.convert(view.bounds, to: nil)).contains(centre)
+        }
     }
 
-    /// `accessibleControls(in:)` whatever this session's answer, for the
-    /// measurement of that answer.
+    /// The labels of the elements carrying the identifier a VoiceOver focus
+    /// request looks for (`voiceOverFocusID`) in the window that holds
+    /// `hostingView`: the one VoiceOver starts on. Waits up to 2 seconds for
+    /// the accessibility server to list one.
     @MainActor
-    fileprivate func inProcessControls(in root: Any) -> [AccessibleControl] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        var controls: [AccessibleControl] = []
-        if let role = node.accessibilityRole(), role != .group {
-            controls.append(AccessibleControl(
-                element: node,
-                role: role,
-                label: node.accessibilityLabel() ?? "",
-                title: node.accessibilityTitle() ?? "",
-                valueDescription: node.accessibilityValueDescription() ?? "",
-                hint: node.accessibilityHelp() ?? ""
-            ))
+    func voiceOverFocusTargetLabels(in hostingView: NSView) -> [String] {
+        _ = waitUntil(timeout: 2) {
+            hostingView.layoutSubtreeIfNeeded()
+            return !self.accessibilityElements(identified: voiceOverFocusID, in: hostingView).isEmpty
         }
-        for child in node.accessibilityChildren() ?? [] {
-            controls += inProcessControls(in: child)
-        }
-        return controls
+        return accessibilityElements(identified: voiceOverFocusID, in: hostingView).map { $0.accessibilityLabel() ?? "" }
+    }
+
+    /// Every control VoiceOver can land on at or below `element`, as
+    /// `accessibleControls(in:)` lists a window's.
+    @MainActor
+    func accessibleControls(below element: ClientControl) -> [AccessibleControl] {
+        element.accessibilityDescendants().compactMap { AccessibleControl(client: $0) }
+    }
+
+    /// Every control VoiceOver can land on in the window that holds `root`
+    /// (an `NSView`), depth first in the order the accessibility server gives
+    /// them: every element but plain groups, the window itself, and the
+    /// window's own title-bar buttons. None for a `root` that is not a view
+    /// in a window.
+    @MainActor
+    func accessibleControls(in root: Any) -> [AccessibleControl] {
+        guard let view = root as? NSView else { return [] }
+        return clientElements(in: view).compactMap { AccessibleControl(client: $0) }
     }
 
     /// The control labelled `label` among `controls`; fails the test,
@@ -326,47 +347,7 @@ extension XCTestCase {
     }
 }
 
-// MARK: - Hosted-window accessibility
-
-/// Whether this session exposes the AppKit controls SwiftUI draws in a
-/// hosted window to accessibility, as every check that reads those controls
-/// the way VoiceOver does needs it to.
-///
-/// The development Mac does: a hosting view's accessibility children hold
-/// its sliders, steppers, pop-up buttons, and text fields. A GitHub Actions
-/// macOS runner draws the same AppKit controls, and the checks that find
-/// them as views pass there, but exposes none of them to accessibility, so
-/// the checks that read them would fail for want of the capability rather
-/// than for a missing control; there they are skipped instead, all with one
-/// message. The answer is measured once per run on a probe of its own, never
-/// on the view under test, so wherever the capability exists a control
-/// missing from the view under test, or left without its label, still fails
-/// its test. It is measured before the process's first read as an
-/// accessibility client (`clientElements(in:)`): from that read on, AppKit
-/// exposes a hosted window's AppKit controls in-process on a runner too
-/// (TL33), and an answer that changed with the order of the tests would
-/// make them flaky.
-@MainActor
-enum HostedWindowAccessibility {
-    /// The one message every test skipped for want of the capability gives.
-    nonisolated static let unavailableMessage =
-        "This session exposes no accessibility elements for the AppKit controls in a hosted window"
-
-    /// This run's answer: nil until first asked, then the measured one,
-    /// unless `assuming(_:_:)` has put another in its place for a while.
-    fileprivate static var verdict: Bool?
-
-    /// Run `body` as though this session's answer were `exposed`, then put
-    /// back the answer it had, measured or not yet, even when `body` throws:
-    /// for the tests of the skip itself, which must see both answers on
-    /// every Mac.
-    static func assuming(_ exposed: Bool, _ body: () throws -> Void) rethrows {
-        let saved = verdict
-        verdict = exposed
-        defer { verdict = saved }
-        try body()
-    }
-}
+// MARK: - A lone stepper
 
 /// One stepper in a form, drawn as the settings panes draw theirs, which
 /// AppKit draws as an `NSStepper`: labelled `label`, or, given nil,
@@ -387,146 +368,6 @@ struct LoneStepper: View {
             } else {
                 stepper
             }
-        }
-    }
-}
-
-extension XCTestCase {
-    /// Whether this session exposes the AppKit controls in a hosted window
-    /// to accessibility (see `HostedWindowAccessibility`). The first call
-    /// measures it: it hosts a labelled `LoneStepper` and waits, as
-    /// `withHostedView` waits out a slow first render, for the stepper to
-    /// appear among the window's accessibility elements. Later calls return
-    /// that answer.
-    @MainActor
-    func hostedWindowsExposeAccessibility() -> Bool {
-        if let verdict = HostedWindowAccessibility.verdict {
-            return verdict
-        }
-        var exposed = false
-        withHostedView(LoneStepper(label: "Accessibility probe"), until: { exposesAStepper($0) }) { hostingView in
-            exposed = exposesAStepper(hostingView)
-            if !exposed {
-                // Say once, in the run's log, what the probe found: a stepper
-                // drawn but not exposed is the missing capability, while no
-                // stepper drawn at all would point at the probe instead.
-                let drawn = descendants(of: hostingView, as: NSStepper.self).count
-                print(
-                    "HOSTED_ACCESSIBILITY_UNAVAILABLE: a hosted window drew \(drawn) AppKit stepper(s) "
-                        + "and exposed none to accessibility; tests that read hosted controls are skipped"
-                )
-            }
-        }
-        HostedWindowAccessibility.verdict = exposed
-        return exposed
-    }
-
-    /// Skip the running test, with the one message naming the capability,
-    /// unless this session exposes the AppKit controls in a hosted window to
-    /// accessibility. Every test that reads hosted controls through
-    /// `accessibleControls(in:)` calls this first, through
-    /// `withHostedControls` or on its own.
-    @MainActor
-    func skipUnlessHostedWindowsExposeAccessibility() throws {
-        guard hostedWindowsExposeAccessibility() else {
-            throw XCTSkip(HostedWindowAccessibility.unavailableMessage)
-        }
-    }
-
-    /// Whether the accessibility elements below `hostingView` include a
-    /// stepper, as they include the probe's wherever the capability exists.
-    @MainActor
-    private func exposesAStepper(_ hostingView: NSView) -> Bool {
-        inProcessControls(in: hostingView).contains { $0.role == .incrementor }
-    }
-}
-
-// MARK: - SwiftUI's own elements, read in-process
-
-/// Whether SwiftUI exposes the accessibility elements of its own texts and
-/// buttons to a test that reads a hosted view in-process, through
-/// `accessibilityElements(labelled:in:)` or `accessibleControls(in:)`, as
-/// every check that reads them that way needs it to.
-///
-/// The development Mac does not: SwiftUI builds those elements only for a
-/// request that comes from an accessibility client through the
-/// accessibility server, as VoiceOver's requests do, and never for an
-/// in-process read, whatever switch is tried (measured October 30, 2026).
-/// A check that reads them would wait out `withHostedView`'s five seconds
-/// and then skip, on every run, so it is skipped up front instead, before
-/// anything is hosted, with the one message below. The answer is measured
-/// once per run on a probe button of its own, never on a view under test.
-/// The button stands for SwiftUI's texts, toggles, and pop-ups as well,
-/// none of which an in-process read finds here either; where SwiftUI
-/// exposes some of them and not others, each test's own skip still guards
-/// what it reads.
-@MainActor
-enum SwiftUIElementExposure {
-    /// The one message every test skipped for want of the exposure gives.
-    nonisolated static let unavailableMessage =
-        "SwiftUI exposes the accessibility elements of its own texts and buttons only to an accessibility client, never to a test reading them in-process"
-
-    /// The label of the probe button whose element the measurement looks
-    /// for.
-    nonisolated static let probeLabel = "SwiftUI exposure probe"
-
-    /// This run's answer: nil until first asked, then the measured one,
-    /// unless `assuming(_:_:)` has put another in its place for a while.
-    fileprivate static var verdict: Bool?
-
-    /// Run `body` as though this run's answer were `exposed`, then put back
-    /// the answer it had, measured or not yet, even when `body` throws: for
-    /// the tests of the skip itself, which must see both answers on every
-    /// Mac.
-    static func assuming(_ exposed: Bool, _ body: () throws -> Void) rethrows {
-        let saved = verdict
-        verdict = exposed
-        defer { verdict = saved }
-        try body()
-    }
-}
-
-extension XCTestCase {
-    /// Whether SwiftUI exposes its own elements to an in-process read in
-    /// this run (see `SwiftUIElementExposure`). The first call measures it:
-    /// it hosts a SwiftUI button labelled as the probe, as `withHostedView`
-    /// hosts a view under test, and waits at most 2 seconds for an element
-    /// with that label among the hosting view's accessibility elements.
-    /// Later calls return that answer.
-    @MainActor
-    func swiftUIExposesItsOwnElements() -> Bool {
-        if let verdict = SwiftUIElementExposure.verdict {
-            return verdict
-        }
-        let label = SwiftUIElementExposure.probeLabel
-        var exposed = false
-        withHostedView(Button(label) {}.accessibilityLabel(label), until: { _ in true }) { hostingView in
-            exposed = waitUntil(timeout: 2) {
-                hostingView.layoutSubtreeIfNeeded()
-                return !self.accessibilityElements(labelled: label, in: hostingView).isEmpty
-            }
-            if !exposed {
-                // Say once, in the run's log, why the tests that read
-                // SwiftUI's own elements in-process are skipped.
-                print(
-                    "SWIFTUI_ELEMENTS_UNEXPOSED: a hosted SwiftUI button was not among the hosting view's "
-                        + "accessibility elements within 2 seconds; tests that read SwiftUI's own elements in-process are skipped"
-                )
-            }
-        }
-        SwiftUIElementExposure.verdict = exposed
-        return exposed
-    }
-
-    /// Skip the running test, with the one message saying why, unless
-    /// SwiftUI exposes its own elements to an in-process read in this run.
-    /// Every test that reads SwiftUI's own texts or buttons in-process calls
-    /// this before it hosts anything; a test that first checks what needs no
-    /// window, or what AppKit draws, calls it once those checks are made.
-    @MainActor
-    func skipUnlessSwiftUIExposesItsOwnElements() throws {
-        guard swiftUIExposesItsOwnElements() else {
-            throw XCTSkip(SwiftUIElementExposure.unavailableMessage)
         }
     }
 }
@@ -1001,6 +842,140 @@ struct ClientSlider {
     }
 }
 
+// MARK: - Reads and presses by the names an in-process element answered to
+
+/// One custom action of an element, such as "Reset to default", as an
+/// accessibility client lists it.
+@MainActor
+struct ClientCustomAction {
+    /// The name VoiceOver speaks for the action.
+    let name: String
+    /// The element that offers the action.
+    let control: ClientControl
+    /// The action as the server names it, which asks for it to be performed.
+    let serverName: String
+
+    /// Performs the action as VoiceOver does; returns whether the server says
+    /// it did.
+    @discardableResult
+    func perform() -> Bool { control.perform(serverName) }
+}
+
+/// What the tests that read an element asked of it in-process, answered
+/// through the accessibility server as VoiceOver asks it, under the names
+/// they asked it by, so a test reads an element the same way whether
+/// SwiftUI or AppKit drew it, on every macOS (TL33).
+extension ClientControl {
+    /// The name VoiceOver speaks for the element: `label`, and a static
+    /// text's own words when nothing else names it; nil when it has none.
+    func accessibilityLabel() -> String? {
+        let named = label
+        let spoken = named.isEmpty && role == "AXStaticText" ? value : named
+        return spoken.isEmpty ? nil : spoken
+    }
+
+    /// The element's value as the server gives it: text for a pop-up or a
+    /// text field, a number for a checkbox or a slider; nil when it has none.
+    func accessibilityValue() -> Any? {
+        attribute(kAXValueAttribute)
+    }
+
+    /// The words that stand for the value when VoiceOver speaks it, such as
+    /// "5 symbols" for a stepper; nil when the element has none.
+    func accessibilityValueDescription() -> String? {
+        attribute(kAXValueDescriptionAttribute) as? String
+    }
+
+    /// The element's identifier, such as the one a VoiceOver focus request
+    /// looks for; empty when it has none.
+    func accessibilityIdentifier() -> String {
+        text(kAXIdentifierAttribute)
+    }
+
+    /// The element's hint, which VoiceOver reads after its name; nil when
+    /// it has none.
+    func accessibilityHelp() -> String? {
+        attribute(kAXHelpAttribute) as? String
+    }
+
+    /// How many characters the element's text holds; nil when the element
+    /// gives no count.
+    func accessibilityNumberOfCharacters() -> Int? {
+        number(kAXNumberOfCharactersAttribute).map { Int($0) }
+    }
+
+    /// The element's role; nil when it has none.
+    func accessibilityRole() -> NSAccessibility.Role? {
+        let named = role
+        return named.isEmpty ? nil : NSAccessibility.Role(rawValue: named)
+    }
+
+    /// Whether the element is available (`isEnabled`).
+    func isAccessibilityEnabled() -> Bool { isEnabled }
+
+    /// Presses the element as VoiceOver does; returns whether the server says
+    /// it did.
+    @discardableResult
+    func accessibilityPerformPress() -> Bool { perform(kAXPressAction) }
+
+    /// Raises the element's value one step, as VoiceOver's increment does a
+    /// stepper's or slider's; returns whether the server says it did.
+    @discardableResult
+    func accessibilityPerformIncrement() -> Bool { perform(kAXIncrementAction) }
+
+    /// Lowers the element's value one step; returns whether the server says
+    /// it did.
+    @discardableResult
+    func accessibilityPerformDecrement() -> Bool { perform(kAXDecrementAction) }
+
+    /// The elements directly below it, in the order the server gives them.
+    func accessibilityChildren() -> [ClientControl] {
+        ((attribute(kAXChildrenAttribute) as? [AXUIElement]) ?? []).map { ClientControl(element: $0) }
+    }
+
+    /// The element and every element below it, depth first in the order the
+    /// server gives them.
+    func accessibilityDescendants() -> [ClientControl] {
+        [self] + accessibilityChildren().flatMap { $0.accessibilityDescendants() }
+    }
+
+    /// The custom actions VoiceOver offers on the element, such as "Reset to
+    /// default", in the order the server lists them. The server names each
+    /// as "Name:<words>" with the action's target and selector after it; the
+    /// standard actions (press, increment, show menu) are left out.
+    func accessibilityCustomActions() -> [ClientCustomAction] {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(element, &names) == .success, let listed = names as? [String] else { return [] }
+        return listed.compactMap { action in
+            if action.hasPrefix("Name:") {
+                let name = String(action.dropFirst("Name:".count).prefix { $0 != "\n" })
+                return ClientCustomAction(name: name, control: self, serverName: action)
+            }
+            return action.hasPrefix("AX") ? nil : ClientCustomAction(name: action, control: self, serverName: action)
+        }
+    }
+}
+
+extension AccessibleControl {
+    /// The control for `client` as VoiceOver reads it; nil for a plain
+    /// group, the window itself, or one of the window's own title-bar buttons,
+    /// which VoiceOver does not land on as part of the view.
+    @MainActor
+    init?(client: ClientControl) {
+        let roleName = client.role
+        guard !roleName.isEmpty, roleName != "AXGroup", roleName != "AXWindow",
+              !AccessibilityClientRead.titleBarSubroles.contains(client.subrole) else { return nil }
+        self.init(
+            element: client,
+            role: NSAccessibility.Role(rawValue: roleName),
+            label: client.accessibilityLabel() ?? "",
+            title: client.text(kAXTitleAttribute),
+            valueDescription: client.text(kAXValueDescriptionAttribute),
+            hint: client.text(kAXHelpAttribute)
+        )
+    }
+}
+
 /// What reading a hosted window as an accessibility client looks for.
 enum AccessibilityClientRead {
     /// The roles of the controls VoiceOver lands on and names; a window's
@@ -1044,9 +1019,6 @@ extension XCTestCase {
     /// after that. Nothing is pressed or changed.
     @MainActor
     func clientElements(in view: NSView) -> [ClientControl] {
-        // The session's in-process answer is measured before its first read
-        // as a client, which changes it (`HostedWindowAccessibility`).
-        _ = hostedWindowsExposeAccessibility()
         guard let window = view.window else { return [] }
         NSApp.setAccessibilityWindows([window])
         defer { NSApp.setAccessibilityWindows(nil) }
@@ -1132,15 +1104,14 @@ extension XCTestCase {
     /// Hosts `panel` offscreen in a frame of its own fixed size, so the
     /// window never follows its content, waits until its text field holds
     /// `text` (the panel fills it as it opens), and passes that field's
-    /// accessibility attributes and every control's to `body`. Skipped where
-    /// hosted windows expose no accessibility elements.
+    /// accessibility attributes and every control's to `body`, read as an
+    /// accessibility client reads them.
     @MainActor
     func withHostedField<Panel: View>(
         _ panel: Panel,
         holding text: String,
         _ body: (HostedField, [AccessibleControl]) throws -> Void
     ) throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let size = NSSize(width: 640, height: 120)
         try withHostedView(
             panel.frame(width: size.width, height: size.height),
@@ -1166,7 +1137,7 @@ extension XCTestCase {
         let control: AccessibleControl
         let hostingView: NSView
 
-        var element: NSAccessibilityProtocol { control.element }
+        var element: ClientControl { control.element }
         var role: NSAccessibility.Role { control.role }
         var label: String { control.label }
         var hint: String { control.hint }

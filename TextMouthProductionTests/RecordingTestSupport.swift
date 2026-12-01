@@ -463,16 +463,3 @@ final class FakeRecordingSaver {
         }
     }
 }
-
-extension XCTestCase {
-    /// Every accessibility element below `root` whose identifier is
-    /// `identifier`.
-    @MainActor
-    func accessibilityElements(identified identifier: String, in root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let match = node.accessibilityIdentifier() == identifier ? [node] : []
-        return match + (node.accessibilityChildren() ?? []).flatMap {
-            accessibilityElements(identified: identifier, in: $0)
-        }
-    }
-}
