@@ -222,6 +222,17 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// is nil, as the row's is, and does not fail the record.
     @LenientOptional var textEncodingSource: TextEncodingSource? = nil
 
+    /// How an HTML book's page is read (FR67): the row's field
+    /// (`Book.htmlReading`); nil for every book that records none, which
+    /// reads the whole page. A value that cannot be read is nil, as the
+    /// row's is, and does not fail the record.
+    @LenientOptional var htmlReading: HTMLReading? = nil
+    /// The web address the book was added from, and what its server said
+    /// of the copy it holds (FR67): the row's field (`Book.webSource`); nil
+    /// for every other book, and left out of the file then. A value that
+    /// cannot be read is nil and does not fail the record.
+    @LenientOptional var webSource: WebSource? = nil
+
     /// When Move to Library… made this book, a feed's download, a book of
     /// the library's own (FR11's branch D): the book's own word that it is
     /// the library's, which no feed's record can contradict (risk 4 of
@@ -258,6 +269,7 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         objects: [
             "handEdits": Book.HandEdits.keySchema,
             "feedLink": FeedBookLink.keySchema,
+            "webSource": WebSource.keySchema,
         ]
     )
 

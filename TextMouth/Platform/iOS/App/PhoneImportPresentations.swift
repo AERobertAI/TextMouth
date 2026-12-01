@@ -29,6 +29,7 @@ struct PhoneImportPresentations: ViewModifier {
             .sheet(item: $copier.addToLibraryFolder, onDismiss: {
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
+                PhoneAddFromURLHub.shared.showRequested(in: model.library)
                 RecordingWindowController.shared.showRequested()
             }) { request in
                 PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
@@ -41,6 +42,8 @@ struct PhoneImportPresentations: ViewModifier {
             // A protected or large archive's question, which its import
             // waits on (FR65, FR66), in the panel the Mac shows.
             .importPasswordSheet(for: model.library)
+            // The Add from URL sheet, when the Add to Library sheet's row chose it (FR67).
+            .modifier(PhoneAddFromURLPresentation())
             .onAppear {
                 copier.rootAppeared()
             }

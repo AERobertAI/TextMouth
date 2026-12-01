@@ -554,6 +554,82 @@ extension LibraryViewModel {
         }
     }
 
+    // MARK: Replacing Without a Question (FR67)
+
+    /// Puts `copy`, a new copy its import has published in a package of its
+    /// own, in the place of the book `existingID`, exactly as Replace
+    /// Existing answers a duplicate's question (`DuplicateReplacement`), but
+    /// with no question: a reload from the book's web address has already
+    /// decided (`reloadFromWeb`). The book keeps its ID, its place in the
+    /// library, its places moved to the new text, its own settings, its
+    /// hand-edited metadata, and a copy of text TextMouth did not write
+    /// (an Edit Text change), which VoiceOver hears of; the old package
+    /// goes as Replace Existing's does. The work runs off the main actor,
+    /// the book marked as being read again meanwhile.
+    ///
+    /// When nothing is replaced (the book is gone or in use, it changed
+    /// meanwhile, or the work failed), the new copy's package is removed
+    /// and the book is as it was.
+    /// - Returns: `.success`, or `.failure` with why nothing was replaced, as
+    ///   a reason the caller words its own sentence around.
+    func replaceBook(
+        _ existingID: UUID,
+        with copy: Book,
+        prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
+    ) async -> OperationOutcome {
+        /// Gives the new copy up, and answers `outcome`.
+        func givingUpCopy(_ outcome: OperationOutcome) -> OperationOutcome {
+            try? FileImportService.deleteBookPackage(copy)
+            return outcome
+        }
+        guard let existing = bookByID(existingID) else {
+            return givingUpCopy(.failure(TextEncodingWording.bookGoneRefusal))
+        }
+        if let refusal = replacementRefusal(of: existing) {
+            return givingUpCopy(.failure(refusal.sentence))
+        }
+        // The latest analysis reaches the row first, as before any replacement.
+        analysisSummaries.flush()
+        let current = bookByID(existingID) ?? existing
+        // A quit before the commit then leaves a package the next launch discards.
+        markAwaitingAnswer(copy)
+        textRereads.begin(existingID, for: .webPage)
+        let prepared = await OffMainWork.run { Result { try prepare(current, copy) } }
+        textRereads.end(existingID)
+        // Back on the main actor, with the library as it is now.
+        guard bookByID(existingID) == current else {
+            putBack(prepared)
+            return givingUpCopy(.failure(WebSourceWording.changedWhileReloading(bookTitle: current.title)))
+        }
+        if let refusal = replacementRefusal(of: current) {
+            putBack(prepared)
+            return givingUpCopy(.failure(refusal.sentence))
+        }
+        let preparation: DuplicateReplacement.Preparation
+        switch prepared {
+        case .success(let made):
+            preparation = made
+        case .failure(let refusal as DuplicateReplacement.Refusal):
+            return givingUpCopy(.failure(refusal.sentence))
+        case .failure(let error):
+            return givingUpCopy(.failure(error.localizedDescription))
+        }
+        do {
+            try commitReplacement(of: current, by: preparation)
+        } catch {
+            preparation.undo()
+            return givingUpCopy(.failure(error.localizedDescription))
+        }
+        removeReplacedPackage(of: current)
+        if let keptText = preparation.keptText {
+            VoiceOverAnnouncer.announce(
+                DuplicateReplacement.keptTextAnnouncement(title: current.title, copy: keptText),
+                priority: .medium
+            )
+        }
+        return .success(nil)
+    }
+
     // MARK: Making the New Copy Ready
 
     /// Makes the new copy `copy` ready to take the place of `existing`, the

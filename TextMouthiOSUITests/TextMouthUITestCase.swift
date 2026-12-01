@@ -562,6 +562,21 @@ class TextMouthUITestCase: XCTestCase {
             description: "Dynamic Type font sizes are partially unsupported"
         )
 
+        /// The Add to Library sheet's Add from URL… row (FR67), the same plain `Text` as the Add Feed… row before it,
+        /// accepted as that one is should the audit flag it the same way.
+        static let addFromURLRow = Accepted(
+            type: .dynamicType, label: "Add from URL…",
+            why: "the Add to Library sheet's last row, flagged as the Add Feed… row and the note under it are",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The summary line of the Add from URL… row, as `addFromURLRow`.
+        static let addFromURLSummary = Accepted(
+            type: .dynamicType, label: "Adds a book or a web page from its web address.",
+            why: "the summary of the Add to Library sheet's last row, flagged as the row is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
         /// The summary line of the Add Feed… row, as `addFeedRow`.
         static let addFeedSummary = Accepted(
             type: .dynamicType, label: "Opens a sheet to type a feed's address and choose its folder",

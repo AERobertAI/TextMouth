@@ -73,6 +73,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
             (.newFromText, .post(.newFromText, sourceWindow: nil)),
             (.newRecording, .recording),
             (.addFeed, .post(.addFeed, sourceWindow: nil)),
+            (.addFromURL, .post(.addFromURL, sourceWindow: nil)),
         ]
         XCTAssertEqual(expected.map(\.0), AddToLibraryChoice.allCases, "a choice was left untested")
         for (choice, call) in expected {
@@ -96,9 +97,10 @@ final class AddToLibraryToolbarTests: XCTestCase {
         XCTAssertEqual(recording.calls.count, 1, "the choice ran twice")
     }
 
-    /// Add Feed names the window the sheet was in, as the old toolbar button
-    /// did, so the Add Feed sheet is that window's; no other choice does.
-    func testAddFeedNamesTheWindowAndNoOtherChoiceDoes() {
+    /// Add Feed and Add from URL name the window the sheet was in, as the
+    /// old toolbar button did, so the sheet each opens is that window's; no
+    /// other choice does.
+    func testAddFeedAndAddFromURLNameTheWindowAndNoOtherChoiceDoes() {
         let (host, recording) = makeHost("runner-source-window")
         let window = NSWindow()
         host.attach(window: window, library: LibraryViewModel(initializeServices: false))
@@ -111,6 +113,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
             .post(.newFromText, sourceWindow: nil),
             .recording,
             .post(.addFeed, sourceWindow: window),
+            .post(.addFromURL, sourceWindow: window),
         ])
     }
 
@@ -222,7 +225,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
         XCTAssertEqual(AddToLibraryWording.buttonLabel, "Add to Library")
         XCTAssertEqual(
             AddToLibraryWording.buttonHint,
-            "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed"
+            "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
         )
     }
 

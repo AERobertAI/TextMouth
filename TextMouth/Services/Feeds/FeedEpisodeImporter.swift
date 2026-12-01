@@ -376,9 +376,10 @@ enum FeedEpisodeImporter {
     // MARK: Articles
 
     /// The HTML of an article's book: its title as a heading, a line with
-    /// its author or show and its date, `body`, and a link to its page.
+    /// its author or show and its date, `body`, and a link to its page
+    /// (`SavedArticleHTML.page`, which reader mode's reading of a web page
+    /// shares).
     static func articleHTML(for item: FeedItem, of feed: Feed, body: String) -> String {
-        let escaped = FeedTextConverter.escaped
         var byline: [String] = []
         if let author = item.author, author != feed.title {
             byline.append(author)
@@ -387,26 +388,13 @@ enum FeedEpisodeImporter {
         if let published = item.published {
             byline.append(published.formatted(date: .long, time: .omitted))
         }
-        var parts = [
-            "<!DOCTYPE html>", // l10n: no (HTML markup of the saved article, not interface text)
-            "<html>",
-            "<head>",
-            "<meta charset=\"utf-8\">", // l10n: no (HTML markup of the saved article, not interface text)
-            "<title>\(escaped(item.title))</title>",
-            "<meta name=\"author\" content=\"\(escaped(bookAuthor(for: item, of: feed)))\">", // l10n: no (HTML markup of the saved article, not interface text)
-            "</head>",
-            "<body>",
-            "<h1>\(escaped(item.title))</h1>",
-            "<p>\(escaped(byline.joined(separator: ", ")))</p>",
-            body,
-        ]
-        if let link = item.link {
-            // Translators: The line that starts the link to an article's web page, at the end of the article's text as TextMouth saves it as a book. The article's address follows as a link.
-            let readOnTheWeb = InterfaceText.line("feedEpisodeImporter.articleHTML", "Read on the web:")
-            parts.append("<p>\(escaped(readOnTheWeb)) <a href=\"\(escaped(link.absoluteString))\">\(escaped(FeedHost.of(link)))</a></p>")
-        }
-        parts += ["</body>", "</html>", ""]
-        return parts.joined(separator: "\n")
+        return SavedArticleHTML.page(
+            title: item.title,
+            author: bookAuthor(for: item, of: feed),
+            byline: byline.joined(separator: ", "),
+            body: body,
+            link: item.link
+        )
     }
 
     /// How many words of an article's own text make it whole enough that
@@ -416,7 +404,7 @@ enum FeedEpisodeImporter {
     /// The text an article's book holds by the rule chosen for articles: the
     /// item's own content, or its summary, unless that runs to fewer than
     /// `shortArticleWords` words and the item links a page, whose article
-    /// (`readablePart(ofPage:)`) is used when it reads as more words.
+    /// (`readablePart(ofPage:pageURL:)`) is used when it reads as more words.
     /// `fetchPage` fetches the page's HTML, or returns nil when it can't.
     /// - Throws: what `fetchPage` throws, as a download that must wait for
     ///   its page rather than be written from its summary does.
@@ -425,7 +413,7 @@ enum FeedEpisodeImporter {
         let ownWords = own.map { wordCount($0.plainText) } ?? 0
         guard ownWords < shortArticleWords, let link = item.link,
               let page = try await fetchPage(link),
-              let readable = readablePart(ofPage: page),
+              let readable = readablePart(ofPage: page, pageURL: link),
               let pageText = FeedTextConverter.read(html: readable),
               wordCount(pageText.plainText) > ownWords else {
             return own?.html ?? ""
@@ -433,10 +421,17 @@ enum FeedEpisodeImporter {
         return readable
     }
 
-    /// The part of a web page an article's book reads: its first `article`
-    /// element, else its `main` element, else its body, as HTML; nil when
-    /// the page can't be read.
-    static func readablePart(ofPage html: String) -> String? {
+    /// The part of a web page an article's book reads, as HTML: the article
+    /// reader mode finds in it (`HTMLReaderMode.article`, FR67, question
+    /// 18), which leaves out the page's navigation, sidebars, and comments;
+    /// or, when it finds none, the page's first `article` element, else
+    /// its `main` element, else its body, as before reader mode. Nil when
+    /// the page can't be read. `pageURL`, the page's address, resolves its
+    /// relative links.
+    static func readablePart(ofPage html: String, pageURL: URL? = nil) -> String? {
+        if let article = HTMLReaderMode.article(inPage: html, pageURL: pageURL) {
+            return article.contentHTML
+        }
         guard let document = try? MarkupGuard.parse(html) else { return nil }
         for tag in ["article", "main"] {
             if let element = FeedHTMLWalk.first(tag, in: document), let inner = try? element.html() {

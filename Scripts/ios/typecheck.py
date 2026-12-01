@@ -524,10 +524,12 @@ let package = Package(
             ]
         ),
         // SwiftSoup, vendored (Vendor/SwiftSoup), as project.yml's SwiftSoup
-        // target builds it: one module, its warnings hidden.
+        // target builds it: one module, its warnings hidden, with the
+        // vendored SwiftReadability compiled inside it (FR67).
         .target(
             name: "SwiftSoup",
-            path: "Vendor/SwiftSoup/Sources",
+            path: "Vendor",
+            sources: ["SwiftSoup/Sources", "SwiftReadability/Sources"],
             swiftSettings: [.unsafeFlags(["-suppress-warnings"])]
         ),
         // The Objective-C exception catcher.

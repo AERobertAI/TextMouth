@@ -516,6 +516,14 @@ struct LibraryCommands: Commands {
             }
             .menuCommandKey(.addFeed, shortcuts: shortcuts, frontKind: front.kind)
 
+            // Adds a book or a web page from its web address (FR67): the
+            // key Library window opens the Add from URL sheet. It has no
+            // key until the user gives it one in Settings, which
+            // KeyboardShortcutManager then handles.
+            Button(ShortcutAction.addFromURL.title) {
+                NotificationCenter.default.post(name: .addFromURL, object: nil)
+            }
+
             // Checks every feed now; the key Library window says what came.
             Button(FeedWording.refreshAllCommand) {
                 NotificationCenter.default.post(name: .refreshAllFeeds, object: nil)

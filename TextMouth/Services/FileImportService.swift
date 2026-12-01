@@ -129,6 +129,16 @@ struct TMBPackageInspection {
     let contentURL: URL
 }
 
+/// What an import is told of a file fetched from a web address (FR67): the
+/// book it makes records the address, and reads a web page as `reading`
+/// says, reader mode's article unless a reload carries another choice over.
+struct WebImportOrigin: Equatable, Sendable {
+    /// The address, with what its server said of this copy.
+    var source: WebSource
+    /// How a web page is read (`Book.htmlReading`); other formats ignore it.
+    var reading: HTMLReading = .article
+}
+
 /// A book an import produced, with the report of what its source could not
 /// supply. The library decides from the report whether the original file
 /// may be deleted and whether the reader must be warned.
@@ -164,6 +174,11 @@ struct ImportedBook {
     /// import skipped (FMT10). Nil when there is nothing to tell. It does
     /// not keep the original: a playlist's is never deleted anyway.
     var notice: String?
+    /// Whether the book's file was fetched from a web address (FR67): its
+    /// "original" is then a working file of TextMouth's own, which is
+    /// neither deleted by the "After Importing a Book" preference nor
+    /// offered for deletion; the fetch removes it itself.
+    var isFromWeb = false
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,
@@ -177,7 +192,7 @@ struct ImportedBook {
     /// nothing the import copied, so it is never deleted (TODO I02, FR17);
     /// nor is an original the import took only part of
     /// (`tookOnlyPartOfOriginal`), which holds the rest of the book.
-    var mayDeleteOriginal: Bool { !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal }
+    var mayDeleteOriginal: Bool { !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !isFromWeb }
 
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
@@ -1176,12 +1191,18 @@ enum FileImportService {
     /// - Parameter original: the file the reader chose, when the file given is a
     ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
+    /// - Parameter web: for a file fetched from a web address (FR67), that
+    ///   address and how a web page is read: the book records both, and
+    ///   names no source file, since its file was a working copy. A file
+    ///   that is a playlist, a cue sheet, a folder, or compressed alone is
+    ///   imported as ever, and its book records no address.
     static func importFileWithReport(
         from sourceURL: URL,
         checksum: String?,
         standingInFor original: URL? = nil,
         toFolder folderPath: String = "",
-        observer: ImportStepObserver? = nil
+        observer: ImportStepObserver? = nil,
+        web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
         // A symbolic link to a folder is the folder it leads to, from here on:
         // every walk of the folder below (its tracks, a DAISY book beneath it,
@@ -1233,7 +1254,7 @@ enum FileImportService {
             let metadata = ImportedFileMetadata.read(
                 from: package?.entryURL ?? sourceURL,
                 format: format,
-                fallbackTitle: package?.untitledName,
+                fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
                 readingTextutilNames: false,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
@@ -1270,7 +1291,7 @@ enum FileImportService {
                 folderPath: folderPath,
                 dateAdded: dateAdded,
                 tmbDirectoryName: staging.name,
-                sourceFilePath: (original ?? sourceURL).path,
+                sourceFilePath: web == nil ? (original ?? sourceURL).path : nil,
                 audioAlbum: metadata.audioAlbum,
                 audioGenre: metadata.audioGenre,
                 audioYear: metadata.audioYear,
@@ -1301,7 +1322,12 @@ enum FileImportService {
                 brailleTable: brailleTable,
                 brailleTableVersion: brailleTable.flatMap(BrailleTableCatalog.versionToRecord(forTable:)),
                 brailleFileCode: brailleFileCode,
-                brailleTableOrigin: brailleReading?.origin
+                brailleTableOrigin: brailleReading?.origin,
+                // A file fetched from the web keeps its address, and a web
+                // page the reading it starts in, set before its text is
+                // read below, so the first reading is already that one (FR67).
+                htmlReading: format == .html || format == .webarchive ? web?.reading : nil,
+                webSource: web?.source
             )
             // A book whose file has a password is added locked: nothing of it
             // is read, so no copy of its text or headings is written
@@ -1323,8 +1349,20 @@ enum FileImportService {
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
+            imported.isFromWeb = web != nil
             return imported
         }
+    }
+
+    /// The title a page fetched from a web address is named by (FR67): the
+    /// page's own, where it names one, in place of the name its file was
+    /// given from the address. A reload's copy is named so too, and the book
+    /// takes it where the listener edited no title, as Replace Existing
+    /// gives a book its new copy's title. Nil for any other file, which
+    /// keeps its own name.
+    private static func webPageTitle(of file: URL, format: BookFormat, web: WebImportOrigin?) -> String? {
+        guard web != nil, format == .html else { return nil }
+        return WebPageText.title(ofPageAt: file)
     }
 
     /// The braille file characters the import of the braille book whose file
