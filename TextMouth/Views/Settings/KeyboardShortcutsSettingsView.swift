@@ -256,11 +256,7 @@ struct ShortcutBindingRow: View {
             defaultsHeldElsewhere: defaultsHeldElsewhere,
             worksIn: shortcutManager.scope(of: action)
         ))
-        .accessibilityActions {
-            if isEdited {
-                Button(ShortcutsSettingsWording.resetToDefaultTitle, action: resetToDefault)
-            }
-        }
+        .voiceOverActions(isEdited ? [VoiceOverAction(ShortcutsSettingsWording.resetToDefaultTitle) { resetToDefault() }] : [])
     }
 
     /// The button recording a key in slot `index`: the button of `binding`,

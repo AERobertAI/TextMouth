@@ -168,11 +168,9 @@ struct LibraryViewsSettingsView: View {
             count: count
         ))
         .accessibilityHint(Self.rowHint(of: view, folderName: { LibraryFolderChoice.name(of: $0, among: folderChoices) }))
-        .accessibilityActions {
-            ForEach(actions.commands(for: view), id: \.self) { command in
-                Button(command.title) { perform(command, on: view) }
-            }
-        }
+        .voiceOverActions(actions.commands(for: view).map { command in
+            VoiceOverAction(command.title) { perform(command, on: view) }
+        })
     }
 
     /// The controls for the selected view.

@@ -468,11 +468,9 @@ struct SubstitutionRuleRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rule.accessibilitySummary)
-        .accessibilityActions {
-            ForEach(SubstitutionRuleCommand.available(at: index, of: count), id: \.self) { command in
-                Button(command.title) { onCommand(command) }
-            }
-        }
+        .voiceOverActions(SubstitutionRuleCommand.available(at: index, of: count).map { command in
+            VoiceOverAction(command.title) { onCommand(command) }
+        })
     }
 
     /// The rule's name, pattern, replacement, and option tags, dimmed while
