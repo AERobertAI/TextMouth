@@ -16,9 +16,9 @@ import os
 /// voices changed (`AVSpeechSynthesizer.availableVoicesDidChangeNotification`),
 /// as when a voice finishes downloading. Only the first launch, which must
 /// choose a default voice before anything else runs, lists them at once
-/// (`listNow()`). Everything that offers voices reads `voices` and observes
-/// the catalog, so it shows the list when it arrives and whenever it
-/// changes.
+/// (`listNow()`), waiting a few seconds at most for a speech service that may
+/// not answer. Everything that offers voices reads `voices` and observes the
+/// catalog, so it shows the list when it arrives and whenever it changes.
 @MainActor
 final class VoiceCatalog: ObservableObject {
     /// The app's catalog.
@@ -46,6 +46,11 @@ final class VoiceCatalog: ObservableObject {
     /// How long the queue waits for one listing before it goes on to the next, in seconds. Listing takes tens of
     /// milliseconds on a Mac; a machine without the speech service (a GitHub runner) never gets an answer.
     private let listingDeadline: TimeInterval
+    /// How long the first launch waits for its listing on the main thread before it goes on without one, in
+    /// seconds (`listNow()`). A speech service that is stuck never answers: the iPhone simulator's, on a GitHub
+    /// runner minutes after it started, waited on its background-task scheduler, and a launch that waited for it
+    /// never finished, so XCTest never connected to the test host (TL33).
+    private let launchListingDeadline: TimeInterval
     /// The listing under way, if any.
     private var listing: Task<Void, Never>?
     /// Counts the listings started, so that a listing which gave up clears `listing` only if it is still the newest.
@@ -60,13 +65,16 @@ final class VoiceCatalog: ObservableObject {
     ///   - listVoices: Lists the voices offered; the installed ones, unless a
     ///     test passes its own.
     ///   - listingDeadline: How long one listing may take before the catalog gives up on it and lists the next.
+    ///   - launchListingDeadline: How long the first launch waits for its listing (`listNow()`).
     init(
         notificationCenter: NotificationCenter = .default,
         listVoices: @escaping @Sendable () -> [AVSpeechSynthesisVoice] = { VoiceCatalog.installedVoices() },
-        listingDeadline: TimeInterval = 10
+        listingDeadline: TimeInterval = 10,
+        launchListingDeadline: TimeInterval = 3
     ) {
         self.listVoices = listVoices
         self.listingDeadline = listingDeadline
+        self.launchListingDeadline = launchListingDeadline
         changeSubscription = notificationCenter
             .publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)
             .receive(on: DispatchQueue.main)
@@ -84,15 +92,28 @@ final class VoiceCatalog: ObservableObject {
         reload()
     }
 
-    /// Lists the voices now, on the calling thread, and publishes them; a
-    /// listing under way is abandoned. Only for the one launch that must
-    /// choose a default voice before anything else runs: one where neither
-    /// config.json nor the preferences name a voice, which is the first.
-    /// Every other launch leaves the listing to `loadIfNeeded()`, off the
-    /// main thread.
+    /// Lists the voices now, waiting on the calling thread for at most
+    /// `launchListingDeadline` seconds, and publishes them; a listing under
+    /// way is abandoned. Only for the one launch that must choose a default
+    /// voice before anything else runs: one where neither config.json nor the
+    /// preferences name a voice, which is the first. Every other launch
+    /// leaves the listing to `loadIfNeeded()`, off the main thread.
+    ///
+    /// A speech service that does not answer in time leaves nothing listed:
+    /// the launch goes on, the next `loadIfNeeded()` lists the voices off the
+    /// main thread, and Settings chooses the default voice when they arrive.
     func listNow() {
         listing?.cancel()
-        publish(listVoices())
+        listing = nil
+        guard let listed = Self.listOnAThreadOfItsOwn(listVoices, within: launchListingDeadline) else {
+            DiagnosticLog.event(
+                .playback,
+                "VOICE_LISTING_GAVE_UP: the speech service did not list the voices within "
+                    + "\(Int(launchListingDeadline)) s at launch; they are listed off the main thread later"
+            )
+            return
+        }
+        publish(listed)
     }
 
     /// Lists the voices again off the main thread, and publishes the new
@@ -138,22 +159,31 @@ final class VoiceCatalog: ObservableObject {
                         continuation.resume(returning: nil)
                         return
                     }
-                    let listed = OSAllocatedUnfairLock<[AVSpeechSynthesisVoice]?>(initialState: nil)
-                    let finished = DispatchSemaphore(value: 0)
-                    let thread = Thread {
-                        let voices = listVoices()
-                        listed.withLock { $0 = voices }
-                        finished.signal()
-                    }
-                    thread.qualityOfService = .utility
-                    thread.start()
-                    let done = finished.wait(timeout: .now() + deadline) == .success
-                    continuation.resume(returning: done ? listed.withLock { $0 } : nil)
+                    continuation.resume(returning: listOnAThreadOfItsOwn(listVoices, within: deadline))
                 }
             }
         } onCancel: {
             skipped.withLock { $0 = true }
         }
+    }
+
+    /// Lists the voices with `listVoices` on a thread of its own and returns them, or nil when they did not come
+    /// within `deadline` seconds. The caller's thread waits for at most that long; a listing that never returns
+    /// keeps only its own thread, left to end whenever it does, its list unused.
+    private nonisolated static func listOnAThreadOfItsOwn(
+        _ listVoices: @escaping @Sendable () -> [AVSpeechSynthesisVoice],
+        within deadline: TimeInterval
+    ) -> [AVSpeechSynthesisVoice]? {
+        let listed = OSAllocatedUnfairLock<[AVSpeechSynthesisVoice]?>(initialState: nil)
+        let finished = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            let voices = listVoices()
+            listed.withLock { $0 = voices }
+            finished.signal()
+        }
+        thread.qualityOfService = .utility
+        thread.start()
+        return finished.wait(timeout: .now() + deadline) == .success ? listed.withLock { $0 } : nil
     }
 
     /// Waits until the listing under way, if any, has been published,
