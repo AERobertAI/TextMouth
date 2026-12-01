@@ -227,6 +227,65 @@ class ReadingTheLogTests(unittest.TestCase):
                              "Test case 'AUITests.testX()' passed on 'iPhone 17 - X (1)' (1.0 seconds)\n")
         self.assertEqual(parsed["cases"], {"AUITests.testX": "passed"})
 
+    # The first attempt of job 2 of 4 of the merge suite of December 1, 2026 (run 46696909334), as xcodebuild printed it: the
+    # voice lookup answered after 6.6 minutes, so the test went on to print "passed" after XCTest had found it past its
+    # allowance, and xcodebuild listed it among the failing tests (TL38).
+    TIMED_OUT_THEN_PASSED = (
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "started.\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "exceeded execution time allowance of 5 minutes. The test may have hung; check Xcode's test report for additional "
+        "diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's "
+        "command-line overrides.\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish]' "
+        "passed (397.988 seconds).\n"
+        "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testTheTextSpansSeveralSegments]' passed (0.006 seconds).\n"
+        "Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.\n"
+        "\nFailing tests:\n"
+        "\tSpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish()\n"
+        "\n** TEST EXECUTE FAILED **\n")
+
+    def test_a_test_past_its_time_allowance_failed_though_it_printed_passed_after(self):
+        parsed = self.parsed(self.TIMED_OUT_THEN_PASSED)
+        self.assertEqual(parsed["cases"], {
+            "SpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish": "failed",
+            "SpeechRenderCompletenessTests.testTheTextSpansSeveralSegments": "passed"})
+        self.assertEqual(parsed["failures"], [
+            "FAILED SpeechRenderCompletenessTests.testTheEnginesRenderKeepsEverySegmentAndEndsAtTheFinish (TextMouthiOSTests) "
+            "at (no location): exceeded execution time allowance of 5 minutes"])
+
+    def test_a_test_past_its_time_allowance_keeps_that_message_over_an_error_its_end_caused(self):
+        """Train 1201-0330: the allowance's end of the test cut short an accessibility query, which then printed an error. The
+        allowance is the cause, and is the message."""
+        parsed = self.parsed(
+            "Test Case '-[TextMouthiOSUITests.ExportUITests testX]' started.\n"
+            "Test Case '-[TextMouthiOSUITests.ExportUITests testX]' exceeded execution time allowance of 5 minutes. The test "
+            "may have hung.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:1009: error: -[TextMouthiOSUITests.ExportUITests "
+            "testX] : Failed to get matching snapshots: Timed out\n")
+        self.assertEqual(parsed["failures"], [
+            "FAILED ExportUITests.testX (TextMouthiOSUITests) at (no location): exceeded execution time allowance of 5 minutes"])
+
+    def test_a_test_xcodebuild_lists_as_failing_failed_though_it_printed_passed(self):
+        parsed = self.parsed("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\n"
+                             "Test Case '-[TextMouthiOSUITests.ReaderUITests testB]' passed (1.0 seconds).\n"
+                             "\nFailing tests:\n\tReaderUITests.testA()\n\n** TEST EXECUTE FAILED **\n")
+        self.assertEqual(parsed["cases"], {"ReaderUITests.testA": "failed", "ReaderUITests.testB": "passed"})
+        self.assertEqual(parsed["failures"], [
+            f"FAILED ReaderUITests.testA (TextMouthiOSUITests) at (no location): {uitests.LISTED_FAILING}"])
+
+    def test_the_failing_list_passes_over_a_bundles_name_and_ends_at_the_first_line_not_indented(self):
+        parsed = self.parsed("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\n"
+                             "Failing tests:\n\tTextMouthiOSUITests:\n\t\tReaderUITests.testA()\n"
+                             "Unindented.testAfter()\n")
+        self.assertEqual(parsed["cases"], {"ReaderUITests.testA": "failed"})
+
+    def test_a_failed_test_in_the_failing_list_keeps_its_own_message(self):
+        parsed = self.parsed(f"{RUNNER_ROOT}/A.swift:7: error: -[TextMouthiOSUITests.AUITests testX] : it broke\n"
+                             "Test Case '-[TextMouthiOSUITests.AUITests testX]' failed (1.0 seconds).\n"
+                             "Failing tests:\n\tAUITests.testX()\n")
+        self.assertEqual(parsed["failures"], ["FAILED AUITests.testX (TextMouthiOSUITests) at A.swift:7: it broke"])
+
 
 class SplitResultLineTests(unittest.TestCase):
     """TL17: an app log line that lands in the middle of a start or result line must not make a passed test 'never finished'."""
@@ -1555,6 +1614,25 @@ class TheTwoRunsTests(unittest.TestCase):
         self.assertTrue(summary.startswith("iOS UI tests: FAILED"), summary)
         self.assertIn("FAILED IOSRuntimeTests.testA (TextMouthiOSTests)", summary)
         self.assertEqual(len(waits), 1, "the interface run still waited for the simulator's first minutes")
+
+    def test_a_test_past_its_allowance_fails_the_job_and_is_named_though_it_printed_passed(self):
+        """TL38, the first attempt of job 2 of 4 of run 46696909334: the summary said "0 failed", and only the status gave
+        the job its red."""
+        self.request({"classes": ["IOSRuntimeTests"]})
+        timed_out = ("import sys; "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' started.\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' exceeded execution time allowance of 5 "
+                     "minutes. The test may have hung.\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (397.988 seconds).\"); "
+                     "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' passed (0.1 seconds).\"); "
+                     "print('Failing tests:'); print('\\tIOSRuntimeTests.testA()'); print(''); "
+                     "print('** TEST EXECUTE FAILED **'); sys.exit(65)")
+        status, summary, _ = self.run_with([timed_out])
+        self.assertEqual(status, 1)
+        self.assertIn("Unit tests (TextMouthiOSTests): 2 ran, 0 skipped, 1 failed", summary)
+        self.assertIn("FAILED IOSRuntimeTests.testA (TextMouthiOSTests) at (no location): exceeded execution time allowance "
+                      "of 5 minutes", summary)
+        self.assertIn("Reason: 1 test(s) failed", summary)
 
 
 class ShardedRunTests(unittest.TestCase):

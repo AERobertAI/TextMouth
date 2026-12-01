@@ -370,6 +370,21 @@ CASE_SWIFT = re.compile(r"Test case '([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)' (pass
 CASE_STARTED = re.compile(r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' started\.")
 # What the summary says of a test that began and never finished, in place of a failure message.
 UNFINISHED = "started and never finished (the host app crashed, or the run was stopped, in the middle of it)"
+# A test XCTest found past its time allowance: "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testX]' exceeded
+# execution time allowance of 5 minutes. The test may have hung; ...". xcodebuild fails such a test whatever the test prints
+# after it (TL38): in the merge suite of December 1, 2026 (run 46696909334, job 2 of 4, first attempt) a voice lookup
+# answered after 6.6 minutes, the test went on to print "passed (397.988 seconds)", and the summary counted it passed, with
+# only xcodebuild's status 65 left to say that the run had failed.
+CASE_TIMED_OUT = re.compile(
+    r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' exceeded execution time allowance of ([^.\n]+)"
+)
+# xcodebuild's own list of the tests it failed, which ends the output of a run that had any: "Failing tests:", then one test a
+# line, each indented ("\tExportUITests.testX()", train 1201-0330), until a line that is not. A bundle's name on a line of its
+# own ("\tTextMouthiOSTests:"), which other Xcode versions print, names no test and is passed over.
+FAILING_TESTS = re.compile(r"^Failing tests:\n((?:[ \t]+\S[^\n]*(?:\n|$))+)", re.M)
+FAILING_TEST = re.compile(r"([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)")
+# What the summary says of a failed test whose only sign is xcodebuild's list, in place of a failure message.
+LISTED_FAILING = "listed among the failing tests by xcodebuild, with no failure message"
 # A line the app (not the test runner) printed: "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC ...",
 # a timestamp, the process name, and [pid:tid], to the end of its line.
 APP_LOG_LINE = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\s\[]+\[\d+:\d+\][^\n]*\n"
@@ -425,7 +440,9 @@ def relative(path, root=ROOT):
 def parse_results(log_text, root=ROOT):
     """What an xcodebuild log says of the tests: a dictionary with
     "cases" (a dictionary from "Class.test" to "passed", "failed" or "skipped"; a test printed twice keeps the last; a
-    test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed"),
+    test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed";
+    so is a test past its time allowance (CASE_TIMED_OUT) or in xcodebuild's list of failing tests (FAILING_TESTS), whatever
+    outcome line it printed: xcodebuild's verdict is the one the run's status follows),
     "bundles" (a dictionary from "Class.test" to the bundle the test is in, "TextMouthiOSTests" or
     "TextMouthiOSUITests", or "" when neither the log nor the sources under `root` say),
     "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case;
@@ -451,6 +468,23 @@ def parse_results(log_text, root=ROOT):
             unfinished.add(name)
             if module in BUNDLES:
                 modules[name] = module
+    # xcodebuild's verdict over the test's own last line: a test past its time allowance failed, with that for its message,
+    # and so did a test xcodebuild lists as failing, though the test printed "passed" (the allowance's line is then the
+    # only other sign, or there is none at all).
+    timed_out = {}
+    for module, owner, test, allowance in CASE_TIMED_OUT.findall(log_text):
+        name = f"{owner}.{test}"
+        cases[name] = "failed"
+        timed_out.setdefault(name, f"exceeded execution time allowance of {allowance.strip()}")
+        if module in BUNDLES:
+            modules[name] = module
+    listed = set()
+    for block in FAILING_TESTS.findall(log_text):
+        for owner, test in FAILING_TEST.findall(block):
+            name = f"{owner}.{test}"
+            if cases.get(name) != "failed":
+                cases[name] = "failed"
+                listed.add(name)
     # xcodebuild's own form names no bundle, so a class it does not name there is looked up in the sources, all at once.
     found = ios_ui_tests.bundles_of({name.split(".", 1)[0] for name in cases if not modules.get(name)}, root)
     bundles = {name: modules.get(name) or found[name.split(".", 1)[0]] for name in cases}
@@ -461,9 +495,15 @@ def parse_results(log_text, root=ROOT):
     for name, outcome in cases.items():
         if outcome != "failed":
             continue
-        # The first message the test printed, where it printed one; else why it has none.
-        where, message = (f"{first_error[name][0]}:{first_error[name][1]}", first_error[name][2]) if name in first_error \
-            else ("(no location)", UNFINISHED if name in unfinished else "failed")
+        # The time allowance, for a test past it (whatever it printed after, which the allowance's end of it cut short);
+        # else the first message the test printed, where it printed one; else why it has none.
+        if name in timed_out:
+            where, message = "(no location)", timed_out[name]
+        elif name in first_error:
+            where, message = f"{first_error[name][0]}:{first_error[name][1]}", first_error[name][2]
+        else:
+            where = "(no location)"
+            message = UNFINISHED if name in unfinished else LISTED_FAILING if name in listed else "failed"
         named = f"{name} ({bundles[name]})" if bundles[name] else name
         failures.append(f"FAILED {named} at {where}: {message}")
     why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in SKIP_LINE.findall(log_text)}
