@@ -802,8 +802,16 @@ struct ClientPopUp {
     /// left open is closed after 5 seconds. Returns nil where no menu opened
     /// within 5 seconds, and anywhere but on a GitHub runner, where a menu
     /// would open on the user's screen (`skipUnlessMenusMayOpen()`).
+    ///
+    /// Where the main queue cannot run, in an async test's body, it fails the
+    /// test at once, saying so, and presses nothing: no menu could open or be
+    /// read there (`fromTheRunLoop(_:)`, TL33).
     func withOpenMenu<Result>(_ body: @escaping (NSMenu) -> Result) -> Result? {
         guard TestMachine.isGitHubRunner else { return nil }
+        guard ClientMenus.mainQueueRunsWhileTurning() else {
+            XCTFail(ClientMenus.starvedMainQueueFailure(label))
+            return nil
+        }
         var result: Result?
         let session = ClientMenuSession { menu in result = body(menu) }
         NotificationCenter.default.addObserver(
@@ -913,6 +921,14 @@ enum ClientMenus {
             RunLoop.main.run(until: Date().addingTimeInterval(0.005))
         }
         return ran
+    }
+
+    /// The failure of a menu read where the main queue cannot run: the
+    /// pop-up's name, the cause, and the remedy.
+    static func starvedMainQueueFailure(_ label: String) -> String {
+        "No menu can open for '\(label)' here: this code runs in an async test's body, a job of the main queue, "
+            + "where turning the run loop never runs the main queue, from which the menu opens after a press and "
+            + "is read (TL33). Hand the hosted part to the run loop: try await fromTheRunLoop { ... }"
     }
 }
 

@@ -16,7 +16,7 @@ import XCTest
 /// pinned to the macOS release. Controls are read and pressed as VoiceOver
 /// does, and a pop-up's menu opens and is read where the main queue runs: in
 /// a synchronous test, or in a hosted part an async test hands to the run
-/// loop.
+/// loop, while a read in an async test's body fails at once saying why.
 @MainActor
 final class AccessibilityTestSupportTests: XCTestCase {
 
@@ -223,6 +223,31 @@ final class AccessibilityTestSupportTests: XCTestCase {
         try skipUnlessMenusMayOpen()
         await Task.yield()
         try await fromTheRunLoop { [self] in checkTheMenuIsReadAndChosen() }
+    }
+
+    /// A menu read in an async test's body, where the main queue cannot run,
+    /// fails at once, naming the cause and the hand-off that cures it, and
+    /// presses nothing, rather than waiting 5 seconds for a menu that cannot
+    /// open there and reading no items. On a GitHub runner only, where a menu
+    /// read presses.
+    func testAMenuReadInAnAsyncTestsBodyFailsAtOnceSayingWhy() async throws {
+        try skipUnlessMenusMayOpen()
+        await Task.yield()
+        try withHostedView(ClientForm(model: ClientFormModel()), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first, "the form drew no pop-up")
+            let started = Date()
+            var titles: [String]?
+            XCTExpectFailure(
+                "A menu read in an async test's body must fail, naming the hand-off",
+                failingBlock: { titles = popUp.itemTitles },
+                // Only the read's own failure is expected. XCTest may call the
+                // matcher from any thread, so it reads nothing tied to the
+                // main actor.
+                issueMatcher: { @Sendable issue in issue.compactDescription.contains("fromTheRunLoop") }
+            )
+            XCTAssertEqual(titles, [], "the read listed items where no menu can open")
+            XCTAssertLessThan(Date().timeIntervalSince(started), 2, "the read waited for a menu that cannot open")
+        }
     }
 
     // MARK: - Helpers
