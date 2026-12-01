@@ -570,7 +570,12 @@ final class ReadingListViewTests: XCTestCase {
     }
 
     /// Hosted, the row is one element whose label is the row's, saying "In
-    /// reading list", and which carries no value, as VoiceOver reads it.
+    /// reading list", which VoiceOver speaks once, as it reads it: the row's
+    /// words are in exactly one of the attributes it speaks, never in its
+    /// description and again in its value. (SwiftUI on macOS 27 makes a row
+    /// of texts a static text, whose words are its value and which has no
+    /// description; an element whose words were its description carried no
+    /// value.)
     @MainActor
     func testAHostedRowSaysItInItsLabel() throws {
         let row = BookRow(book: Self.book("Loose Pages", in: ""), isInReadingList: true)
@@ -581,8 +586,7 @@ final class ReadingListViewTests: XCTestCase {
             let found = accessibilityElements(labelled: label, in: hostingView)
             let element = try XCTUnwrap(found.first, "\(label) was not drawn")
             XCTAssertEqual(found.count, 1, "the row is one element")
-            let value = element.accessibilityValue() as? String
-            XCTAssertTrue(value == nil || value?.isEmpty == true, "the row carries no value: \(String(describing: value)): \(element.attributeDump)")
+            XCTAssertEqual(element.spokenTexts, [label], "VoiceOver speaks the row's words once: \(element.attributeDump)")
         }
     }
 

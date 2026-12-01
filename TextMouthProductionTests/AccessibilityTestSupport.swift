@@ -942,6 +942,14 @@ extension ClientControl {
         return spoken.isEmpty ? nil : spoken
     }
 
+    /// The words of the element's description, title, and value, the
+    /// attributes VoiceOver speaks its name and value from, each that has
+    /// any. Words found in two of them are heard twice, as a description
+    /// repeated as a value is.
+    var spokenTexts: [String] {
+        [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].map { text($0) }.filter { !$0.isEmpty }
+    }
+
     /// The element's value as the server gives it: text for a pop-up or a
     /// text field, a number for a checkbox or a slider; nil when it has none.
     func accessibilityValue() -> Any? {
