@@ -277,9 +277,12 @@ final class VoiceCatalog: ObservableObject {
 ///   waiting at most `deadline`; a question already waiting on the service is
 ///   not asked again, so a stuck service holds the main thread once, not at
 ///   every lookup;
-/// - and when the service answers only after the wait ended, the lookup keeps
-///   the answer and posts `answeredLateNotification` on the main queue, on
-///   which speech and the reader look their voices up again.
+/// - and when the service names a voice only after the wait ended, the lookup
+///   keeps it and posts `answeredLateNotification` on the main queue, on which
+///   speech and the reader look their voices up again. A late answer of no
+///   voice only ends the wait: told of, it had them ask the same question
+///   again, which a service slower than the deadline answered late again,
+///   round after round, each round holding the main thread for the deadline.
 final class VoiceLookup: Sendable {
     /// The app's lookup, which the shared catalog tells of each list.
     static let standard = VoiceLookup()
@@ -290,8 +293,9 @@ final class VoiceLookup: Sendable {
     static let standardDeadline: TimeInterval = 3
 
     /// Posted on the main queue, with the lookup as its object, when the speech
-    /// service answered a question the lookup had stopped waiting for: a voice
-    /// looked up since may be known now, so whatever needs one looks it up again.
+    /// service named a voice for a question the lookup had stopped waiting for:
+    /// a voice looked up since may be known now, so whatever needs one looks it
+    /// up again.
     static let answeredLateNotification = Notification.Name("VoiceLookupAnsweredLate")
 
     /// What a lookup asks the speech service for.
@@ -308,7 +312,7 @@ final class VoiceLookup: Sendable {
         /// The speech service's answer: the voice, or nil when it has no such voice.
         case answered(AVSpeechSynthesisVoice?)
         /// The speech service has not answered yet: `answeredLateNotification`
-        /// says when it has.
+        /// says when it names a voice.
         case waitingForTheService
     }
 
@@ -400,14 +404,16 @@ final class VoiceLookup: Sendable {
     }
 
     /// Keeps the speech service's answer to `question`, if it named a voice, and
-    /// stops waiting for it; an answer that came after the lookup stopped
-    /// waiting is told of on the main queue (`answeredLateNotification`).
+    /// stops waiting for it; a voice named after the lookup stopped waiting is
+    /// told of on the main queue (`answeredLateNotification`).
     private func learn(_ voice: AVSpeechSynthesisVoice?, for question: Question, late: Bool) {
         knowledge.withLock { (knowledge: inout Knowledge) in
             knowledge.unanswered.remove(question)
             if let voice { knowledge.voices[question] = voice }
         }
-        guard late else { return }
+        // A late answer of no voice is not told of: it leaves nothing new to find, and whatever looked again asked the
+        // service the same question, which a service slower than the deadline answered late again, round after round.
+        guard late, voice != nil else { return }
         DispatchQueue.main.async { [self] in
             NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
         }
