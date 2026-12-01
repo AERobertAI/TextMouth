@@ -465,8 +465,7 @@ final class KeepOnThisMacTests: XCTestCase {
     }
 
     /// Hosted in a window, a kept book's row is one element whose label says
-    /// it is kept, after its cloud note; when SwiftUI also exposes the row's
-    /// VoiceOver actions, which it does only for an assistive app, they name
+    /// it is kept, after its cloud note, and the row's VoiceOver actions name
     /// the command that stops keeping it.
     func testAHostedKeptRowSpeaksItsNote() throws {
         let book = readBook()
@@ -477,20 +476,13 @@ final class KeepOnThisMacTests: XCTestCase {
         let row = BookRow(book: book, cloudState: .downloaded, isKeptOnThisMac: true, cloudCommands: commands)
         let label = row.rowAccessibilityLabel
         XCTAssertEqual(label, "Moby-Dick, by Herman Melville, Downloaded, Kept on this Mac, 42 percent, EPUB")
-        // The label above is checked without a window; what follows reads
-        // SwiftUI's own elements in-process.
-        try skipUnlessSwiftUIExposesItsOwnElements()
 
         try withHostedView(row, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hostingView in
             let found = accessibilityElements(labelled: label, in: hostingView)
-            guard let element = found.first else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
+            let element = try XCTUnwrap(found.first, "\(label) was not drawn")
             XCTAssertEqual(found.count, 1, "the row is one element")
-            let actions = (element.accessibilityCustomActions() ?? []).map(\.name)
-            if !actions.isEmpty {
-                XCTAssertEqual(actions, ["Remove Download", "Stop Keeping on This Mac", "Show in Finder"])
-            }
+            let actions = element.accessibilityCustomActions().map(\.name)
+            XCTAssertEqual(actions, ["Remove Download", "Stop Keeping on This Mac", "Show in Finder"])
         }
     }
 

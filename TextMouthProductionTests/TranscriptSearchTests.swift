@@ -369,7 +369,6 @@ final class TranscriptSearchTests: XCTestCase {
     /// the sheet of a text book and not in a transcript's, whose times are
     /// exact.
     func testOnlyAnUntimedSearchOffersTheDisplayPicker() async throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let reader = try await transcribedReader("Search Picker")
         let timed = try XCTUnwrap(reader.searchCorpus)
         let untimed = BookSearchCorpus(chapterTexts: ["Text."], chapterTitles: [""], headings: [], bookTitle: "Slip Notes")

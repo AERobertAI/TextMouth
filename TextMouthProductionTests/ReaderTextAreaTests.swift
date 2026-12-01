@@ -160,18 +160,15 @@ final class ReaderVisibleTextWindowTests: XCTestCase {
 /// window's, and VoiceOver showed as many of those characters as the label
 /// has, twelve: "Where did th", in the user's Rainbow's End.
 ///
-/// Only the paused reader's text is read here: SwiftUI exposes a
-/// selectable text to the test as AppKit does, but builds the elements of
-/// the text it draws while a book plays only for a connected assistive
-/// app. (Read from outside the test host, as VoiceOver reads it, that text
-/// gave its words whole too, under the same named scroll area.)
+/// Only the paused reader's text is read here, as an accessibility client
+/// reads it, as VoiceOver does. (The text drawn while a book plays gave its
+/// words whole too, under the same named scroll area.)
 @MainActor
 final class ReaderTextAreaAccessibilityTests: XCTestCase {
     /// A long book reopened near its end, paused: the text's value is the
     /// window the reader shows, whole, and as long as its characters, and
     /// the scroll area holding it is the one element named "Book content".
     func testVoiceOverReadsTheShownTextWholeInANamedScrollArea() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         var book = try makeMarkdownBook(chapters: 3, charactersPerChapter: 60_000, sectionsPerChapter: 4)
         book.readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 50_000)
         let library = LibraryViewModel(initializeServices: false)
@@ -206,12 +203,12 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
             let named = accessibilityElements(labelled: ReaderTextArea.accessibilityLabel, in: hostingView)
             XCTAssertEqual(named.map { $0.accessibilityRole() }, [.scrollArea])
             let area = try XCTUnwrap(named.first)
-            XCTAssertEqual(texts(in: area).count, 1, "the named scroll area holds the text")
+            XCTAssertEqual(accessibleControls(below: area).filter { $0.role == .staticText }.count, 1, "the named scroll area holds the text")
         }
     }
 
-    /// The static texts below `root`, as VoiceOver finds them.
-    private func texts(in root: Any) -> [NSAccessibilityProtocol] {
+    /// The static texts in the window that holds `root`, as VoiceOver finds them.
+    private func texts(in root: NSView) -> [ClientControl] {
         accessibleControls(in: root).filter { $0.role == .staticText }.map(\.element)
     }
 

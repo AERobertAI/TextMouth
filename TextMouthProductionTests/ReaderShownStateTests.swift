@@ -375,10 +375,8 @@ final class ReaderShownStateTests: XCTestCase {
     /// The reader's own countdown labels, the status row's and the playback
     /// bar's, read from the hosted views' accessibility tree as VoiceOver
     /// reads them: the same string as before, "Sleep timer: 4:59 remaining",
-    /// from one second to the next, playing and paused. Skipped where hosted
-    /// windows expose no accessibility elements of their own.
-    func testTheReadersOwnCountdownLabelsSpeakEachSecondPlayingAndPaused() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
+    /// from one second to the next, playing and paused.
+    func testTheReadersOwnCountdownLabelsSpeakEachSecondPlayingAndPaused() {
         let (reader, _) = makeReader()
         defer { reader.close() }
         let timer = reader.sleepTimerService
@@ -415,8 +413,7 @@ final class ReaderShownStateTests: XCTestCase {
         }
     }
 
-    /// Where hosted windows expose no accessibility elements, the two views'
-    /// own labels are checked in their sources: each draws the countdown
+    /// The two views' own labels are checked in their sources too: each draws the countdown
     /// through `SleepTimerStatusLabel`, from the timer it hands over, with
     /// the same label VoiceOver read before, and neither reads the timer
     /// from the reader, which would freeze it between the reader's publishes.
