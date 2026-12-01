@@ -1,3 +1,4 @@
+import MachO
 import SwiftSoup
 import XCTest
 @testable import TextMouth
@@ -22,13 +23,30 @@ enum ReaderModeTestKit {
         repository.appendingPathComponent("TestData/reader-mode", isDirectory: true)
     }
 
-    /// The `Contents/Developer` folder of the Xcode these tests run under,
-    /// read from where XCTest was loaded, or nil when it was not loaded from
-    /// an Xcode.
+    /// The `Contents/Developer` folder of the Xcode these tests run under:
+    /// the first place inside an app named Xcode… among the images loaded in
+    /// this process, where XCTest was loaded, and the paths Xcode set in the
+    /// test host's `DYLD_` and `XCODE` variables; nil when there is none.
+    /// XCTest alone named no Xcode on GitHub's runner (train 1201-0419).
     static func runningDeveloperFolder() -> String? {
-        let path = Bundle(for: XCTestCase.self).bundlePath
-        guard let range = path.range(of: "/Contents/Developer/") else { return nil }
-        return String(path[..<range.lowerBound]) + "/Contents/Developer"
+        var places: [String] = []
+        for index in 0..<_dyld_image_count() {
+            if let name = _dyld_get_image_name(index) {
+                places.append(String(cString: name))
+            }
+        }
+        places.append(Bundle(for: XCTestCase.self).bundlePath)
+        for (key, value) in ProcessInfo.processInfo.environment where key.hasPrefix("DYLD_") || key.hasPrefix("XCODE") {
+            places += value.split(separator: ":").map(String.init)
+        }
+        for place in places {
+            guard let range = place.range(of: ".app/Contents/") else { continue }
+            let app = place[..<range.lowerBound]
+            if app.split(separator: "/").last?.hasPrefix("Xcode") == true {
+                return String(app) + ".app/Contents/Developer"
+            }
+        }
+        return nil
     }
 
     /// The article the vendored finder finds in `html`, parsed as the app
@@ -376,8 +394,8 @@ final class ReaderModeBigPageTests: XCTestCase {
         let script = ReaderModeTestKit.repository.appendingPathComponent("Scripts/test/reader-speed/run.py").path
         // The probe is built and run by the Xcode the tests run under. Without
         // DEVELOPER_DIR, /usr/bin/python3 and xcrun reached the runner's default
-        // Xcode (27.1), which failed to load the frameworks of the running one
-        // (27.2), and the probe never ran (train 1130-2022, status 72).
+        // Xcode (27.1), which failed to load its frameworks there, and the
+        // probe never ran (trains 1130-2022 and 1201-0419, status 72).
         let developer = ReaderModeTestKit.runningDeveloperFolder()
         var command = ["/usr/bin/python3", "-I", script, "big", "--work", work.path]
         if let developer {
@@ -386,7 +404,8 @@ final class ReaderModeBigPageTests: XCTestCase {
         let result = CommandRunner.run("/usr/bin/env", command, timeout: 1_500)
         print(result.output)
         guard !result.timedOut, result.status == 0 else {
-            throw XCTSkip("The probe did not run here (status \(result.status), timed out: \(result.timedOut), Xcode \(developer ?? "by default")): \(result.output.suffix(600))")
+            let xctest = Bundle(for: XCTestCase.self).bundlePath
+            throw XCTSkip("The probe did not run here (status \(result.status), timed out: \(result.timedOut), Xcode \(developer ?? "by default"), XCTest at \(xctest)): \(result.output.suffix(600))")
         }
 
         /// The number after `name=` on a probe's line.
