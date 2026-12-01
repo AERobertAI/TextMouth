@@ -51,6 +51,17 @@ struct PhoneControl: UIViewRepresentable {
     /// as the audio editor does (FR53); nil for none.
     var viewChanged: (@MainActor (UIView) -> Void)?
 
+    /// The text size in force where the control is drawn (B41). Reading it
+    /// makes SwiftUI update the control whenever the size changes on a
+    /// screen already showing, from Larger Text or from Apple's audit, which
+    /// steps through the sizes; `update(_:)` then gives the button the new
+    /// size's font at once, so `sizeThatFits` measures the new title and the
+    /// control grows. Before, a screen that read no text size of its own left
+    /// its controls at their old height while UIKit grew their titles: the
+    /// audio editor's Step showed "Step:" cut off in the audit's recording,
+    /// in train 1130-2113.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     func makeUIView(context: Context) -> PhoneControlButton {
         let button = PhoneControlButton()
         update(button)
@@ -61,9 +72,10 @@ struct PhoneControl: UIViewRepresentable {
         update(button)
     }
 
-    /// Gives `button` this control's closures, registers it for focus, and
-    /// refreshes its visible title.
+    /// Gives `button` this control's closures and the text size in force,
+    /// registers it for focus, and refreshes its visible title.
     private func update(_ button: PhoneControlButton) {
+        button.textSize = UIContentSizeCategory(dynamicTypeSize)
         button.describe = describe
         button.activate = activate
         button.increment = increment
@@ -129,6 +141,16 @@ final class PhoneControlButton: UIButton {
     }
     /// The observer of VoiceOver starting and stopping, while hidden from it.
     private var voiceOverObserver: NSObjectProtocol?
+    /// The text size the title is drawn at: SwiftUI's, which `PhoneControl`
+    /// passes on at each update (B41). A change gives the title the headline
+    /// font of the new size at once, so the size SwiftUI measures next is the
+    /// new title's. `.unspecified`, as the button is made, is the person's
+    /// own setting.
+    var textSize: UIContentSizeCategory = .unspecified {
+        didSet {
+            if textSize != oldValue { configuration?.titleTextAttributesTransformer = Self.headlineTitle(at: textSize) }
+        }
+    }
 
     /// A plain, large button whose title wraps and follows the text size.
     init() {
@@ -136,11 +158,7 @@ final class PhoneControlButton: UIButton {
         var configuration = UIButton.Configuration.gray()
         configuration.titleLineBreakMode = .byWordWrapping
         configuration.titleAlignment = .center
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
-            return attributes
-        }
+        configuration.titleTextAttributesTransformer = Self.headlineTitle(at: textSize)
         self.configuration = configuration
         titleLabel?.adjustsFontForContentSizeCategory = true
         titleLabel?.numberOfLines = 0
@@ -153,6 +171,18 @@ final class PhoneControlButton: UIButton {
     /// Not made from a storyboard: the reader builds its controls in code.
     required init?(coder: NSCoder) {
         return nil
+    }
+
+    /// The title's look: the headline font at `size`, or at the person's own
+    /// setting for `.unspecified`, read each time the title is drawn.
+    private static func headlineTitle(at size: UIContentSizeCategory) -> UIConfigurationTextAttributesTransformer {
+        UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = size == .unspecified
+                ? UIFont.preferredFont(forTextStyle: .headline)
+                : UIFont.preferredFont(forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+            return attributes
+        }
     }
 
     /// Gives the button a menu that opens at a touch or VoiceOver's double
