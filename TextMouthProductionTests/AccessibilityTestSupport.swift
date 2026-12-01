@@ -766,6 +766,9 @@ struct ClientControl {
 struct ClientPopUp {
     /// The pop-up button's element.
     let control: ClientControl
+    /// The window it was found in, whose scroll views bring it into view
+    /// before a press (`scrollIntoView()`).
+    weak var window: NSWindow?
 
     /// The name VoiceOver speaks for it.
     var label: String { control.label }
@@ -813,6 +816,7 @@ struct ClientPopUp {
         // Brought into view first, as VoiceOver brings the control it moves
         // to: a scroll view scrolls to it.
         control.perform("AXScrollToVisible")
+        scrollIntoView()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         let pressed = control.perform(kAXPressAction)
         let deadline = Date().addingTimeInterval(5)
@@ -828,6 +832,32 @@ struct ClientPopUp {
             )
         }
         return session.isDone ? result : nil
+    }
+
+    /// Scrolls each scroll view of the pop-up's window that holds it until
+    /// it shows, as AppKit's own `scrollToVisible(_:)` does, for a scroll
+    /// view that does not answer the server's request to.
+    private func scrollIntoView() {
+        guard let window, let content = window.contentView, let mainScreen = NSScreen.screens.first else { return }
+        let place = frame
+        guard place.width > 0, place.height > 0 else { return }
+        // The server's place has its origin at the top left of the main
+        // screen, y growing downward; AppKit's, at its bottom left, upward.
+        let onScreen = NSRect(x: place.minX, y: mainScreen.frame.maxY - place.maxY, width: place.width, height: place.height)
+        let inWindow = window.convertFromScreen(onScreen)
+        for scrollView in Self.scrollViews(in: content) {
+            guard let document = scrollView.documentView else { continue }
+            let inDocument = document.convert(inWindow, from: nil)
+            if document.bounds.intersects(inDocument) {
+                document.scrollToVisible(inDocument)
+            }
+        }
+    }
+
+    /// Every scroll view in `view`, `view` itself included, depth first.
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        let own: [NSScrollView] = (view as? NSScrollView).map { [$0] } ?? []
+        return own + view.subviews.flatMap { scrollViews(in: $0) }
     }
 
     /// Where the pop-up's window lies on the screen, as the server gives it;
@@ -1054,7 +1084,8 @@ extension XCTestCase {
     /// The pop-up buttons in `view`'s window, in reading order.
     @MainActor
     func clientPopUps(in view: NSView) -> [ClientPopUp] {
-        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXPopUpButton" }).map(ClientPopUp.init(control:))
+        clientInReadingOrder(clientElements(in: view).filter { $0.role == "AXPopUpButton" })
+            .map { ClientPopUp(control: $0, window: view.window) }
     }
 
     /// The checkboxes in `view`'s window, switches left out, in reading order.
