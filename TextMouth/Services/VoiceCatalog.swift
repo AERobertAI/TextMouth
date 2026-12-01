@@ -178,14 +178,15 @@ final class VoiceCatalog: ObservableObject {
     /// within `deadline` seconds. The caller's thread waits for at most that long; a listing that never returns
     /// keeps only its own thread, left to end whenever it does, its list unused.
     ///
-    /// The thread runs at the caller's priority: the first launch waits for it on the main thread, and a listing
-    /// thread of the utility class under it was a priority inversion, which XCTest reported on every launch of the
-    /// iPhone's test host ("waiting on a lower QoS thread running at Utility").
+    /// The thread runs at the main thread's own class when the main thread waits for it, as the first launch does: a
+    /// listing thread of the utility class under it was a priority inversion, which XCTest reported on every launch
+    /// of the iPhone's test host ("waiting on a lower QoS thread running at Utility"). The queue's listings stay at
+    /// the utility class.
     private nonisolated static func listOnAThreadOfItsOwn(
         _ listVoices: @escaping @Sendable () -> [AVSpeechSynthesisVoice],
         within deadline: TimeInterval
     ) -> [AVSpeechSynthesisVoice]? {
-        let qualityOfService: QualityOfService = Thread.isMainThread ? .userInitiated : .utility
+        let qualityOfService: QualityOfService = Thread.isMainThread ? .userInteractive : .utility
         return ThreadOfItsOwn.run(within: deadline, qualityOfService: qualityOfService, listVoices)
     }
 
@@ -364,10 +365,12 @@ final class VoiceLookup: Sendable {
         }
         if let known { return known }
         let askService = self.askService
+        // The asking thread waits for this one, so it runs at the asker's class: the main thread's own, when it asks.
+        let qualityOfService: QualityOfService = Thread.isMainThread ? .userInteractive : .userInitiated
         // The outer optional is whether the service answered in time; the voice inside is its answer, nil for none.
         let answer = ThreadOfItsOwn.run(
             within: deadline,
-            qualityOfService: .userInitiated,
+            qualityOfService: qualityOfService,
             late: { [self] (voice: AVSpeechSynthesisVoice?) in learn(voice, for: question, late: true) },
             { () -> AVSpeechSynthesisVoice? in askService(question) }
         )
