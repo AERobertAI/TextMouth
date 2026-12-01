@@ -13,7 +13,10 @@ import XCTest
 /// up-front skip of the checks that read SwiftUI's own texts and buttons
 /// in-process is shown both ways too, and so is the skip of the checks that
 /// find SwiftUI's pickers and checkboxes as AppKit views, with its measure
-/// pinned to the macOS release.
+/// pinned to the macOS release. Controls are read and pressed as VoiceOver
+/// does, and a pop-up's menu opens and is read where the main queue runs: in
+/// a synchronous test, or in a hosted part an async test hands to the run
+/// loop.
 @MainActor
 final class AccessibilityTestSupportTests: XCTestCase {
 
@@ -185,18 +188,41 @@ final class AccessibilityTestSupportTests: XCTestCase {
     /// since a menu opens on the screen.
     func testAPopUpsMenuIsReadAndChosenAsVoiceOverDoes() throws {
         try skipUnlessMenusMayOpen()
-        let model = ClientFormModel()
-        withHostedView(ClientForm(model: model), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
-            let popUp = clientPopUps(in: hosting).first
-            XCTAssertEqual(popUp?.itemTitles, ["North Pier", "South Pier"])
-            XCTAssertEqual(popUp?.menu?.numberOfItems, 2)
-            popUp?.menu?.performActionForItem(at: 1)
-            XCTAssertTrue(waitUntil { model.pier == 2 }, "the choice in the menu did not reach the binding")
-            XCTAssertTrue(waitUntil {
-                hosting.layoutSubtreeIfNeeded()
-                return self.clientPopUps(in: hosting).first?.titleOfSelectedItem == "South Pier"
-            }, "the pop-up did not show the choice made in its menu")
-        }
+        checkTheMenuIsReadAndChosen()
+    }
+
+    // MARK: - Menus in an Async Test (TL33)
+
+    /// A synchronous test runs the main queue while it turns the run loop,
+    /// as the app does, so a menu opens and is read there. Nothing is
+    /// hosted, so this runs on every Mac.
+    func testASynchronousTestRunsTheMainQueueWhileItTurnsTheRunLoop() {
+        XCTAssertTrue(ClientMenus.mainQueueRunsWhileTurning(), "a synchronous test did not run the main queue")
+    }
+
+    /// An async test's body turns the run loop without running the main
+    /// queue, so no menu can open or be read there, while a hosted part it
+    /// hands to the run loop runs the main queue as a synchronous test does
+    /// (`fromTheRunLoop(_:)`). Should XCTest one day run an async test's body
+    /// otherwise, the first check fails, and the hand-offs may go. Nothing is
+    /// hosted, so this runs on every Mac.
+    func testAnAsyncTestRunsTheMainQueueOnlyInAHandOffToTheRunLoop() async throws {
+        // Past a suspension, an async test runs as jobs of the main queue.
+        await Task.yield()
+        XCTAssertFalse(ClientMenus.mainQueueRunsWhileTurning(), "an async test's body ran the main queue while it turned the run loop")
+        let ranInTheHandOff = try await fromTheRunLoop { ClientMenus.mainQueueRunsWhileTurning() }
+        XCTAssertTrue(ranInTheHandOff, "a hosted part handed to the run loop did not run the main queue")
+    }
+
+    /// An async test reads a pop-up's items, and chooses one, as VoiceOver
+    /// does, once it hands the hosted part to the run loop: the menu opens,
+    /// lists the picker's choices, and a choice reaches the binding, as in a
+    /// synchronous test. On a GitHub runner only, since a menu opens on the
+    /// screen.
+    func testAPopUpsMenuIsReadAndChosenFromAnAsyncTestsHandOff() async throws {
+        try skipUnlessMenusMayOpen()
+        await Task.yield()
+        try await fromTheRunLoop { [self] in checkTheMenuIsReadAndChosen() }
     }
 
     // MARK: - Helpers
@@ -204,6 +230,25 @@ final class AccessibilityTestSupportTests: XCTestCase {
     /// The steppers among `controls`.
     private func steppers(in controls: [AccessibleControl]) -> [AccessibleControl] {
         controls.filter { $0.role == .incrementor }
+    }
+
+    /// Hosts `ClientForm`, reads its pop-up's items by opening its menu as
+    /// VoiceOver does, chooses the second, and checks that the choice reaches
+    /// the binding and that the pop-up shows it; failures are reported at
+    /// `file` and `line`.
+    private func checkTheMenuIsReadAndChosen(file: StaticString = #filePath, line: UInt = #line) {
+        let model = ClientFormModel()
+        withHostedView(ClientForm(model: model), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUp = clientPopUps(in: hosting).first
+            XCTAssertEqual(popUp?.itemTitles, ["North Pier", "South Pier"], file: file, line: line)
+            XCTAssertEqual(popUp?.menu?.numberOfItems, 2, file: file, line: line)
+            popUp?.menu?.performActionForItem(at: 1)
+            XCTAssertTrue(waitUntil { model.pier == 2 }, "the choice in the menu did not reach the binding", file: file, line: line)
+            XCTAssertTrue(waitUntil {
+                hosting.layoutSubtreeIfNeeded()
+                return self.clientPopUps(in: hosting).first?.titleOfSelectedItem == "South Pier"
+            }, "the pop-up did not show the choice made in its menu", file: file, line: line)
+        }
     }
 }
 
