@@ -181,16 +181,19 @@ final class PhoneSyncSettingsController: ObservableObject {
         self.countOnlyInCloud = countOnlyInCloud
     }
 
-    /// The app's model for the iPhone. A Debug build's interface test that names a sandbox folder in `TEXTMOUTH_SYNC_FOLDER`
-    /// (`SyncCenter.seamFolder()`) has chosen to sync there, so the model's own refusals (R6) let that folder and the
-    /// library pass, as the center's do; a Release build has no such folder, and these are the ordinary checks.
+    /// The app's model for the iPhone. It judges where the library and a picked folder live as the center does
+    /// (`SyncCenterEnvironment.liveLocate`), never through `CloudServices.itemStatus`, which stays the placeholder on an
+    /// iPhone and calls every folder local: that refused every folder picked in Files as not in iCloud Drive (B40).
+    /// A Debug build's interface test that names a sandbox folder in `TEXTMOUTH_SYNC_FOLDER` (`SyncCenter.seamFolder()`)
+    /// has chosen to sync there, so the model's own refusals (R6) let that folder and the library pass, as the center's
+    /// do; a Release build has no such folder, and these are the ordinary checks.
     static func appModel() -> SyncSettingsModel {
         SyncSettingsModel(
             libraryLocation: {
-                SyncCenter.seamFolder() != nil ? .local : CloudServices.itemStatus.location(of: TextMouthPaths.root)
+                SyncCenter.seamFolder() != nil ? .local : SyncCenterEnvironment.liveLocate(TextMouthPaths.root)
             },
             locationOf: { folder in
-                SyncCenter.isSeamFolder(folder) ? .cloud(.iCloudDrive) : CloudServices.itemStatus.location(of: folder)
+                SyncCenter.isSeamFolder(folder) ? .cloud(.iCloudDrive) : SyncCenterEnvironment.liveLocate(folder)
             },
             isPhone: true
         )
