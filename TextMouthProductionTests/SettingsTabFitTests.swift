@@ -181,7 +181,10 @@ final class SettingsTabFitTests: XCTestCase {
             withSettingsPage(environment.apply(to: SettingsTabPage(tab: tab))) { page in
                 let controls = clientControls(in: page)
                 print("HOSTED_AX_CLIENT \(tab.title): \(controls.count) controls, \(controls.prefix(40).map(\.summary))")
-                XCTAssertFalse(controls.isEmpty, "\(tab.title): an accessibility client found no control")
+                // Stats shows its numbers as text, with no control to land on.
+                if tab != .stats {
+                    XCTAssertFalse(controls.isEmpty, "\(tab.title): an accessibility client found no control")
+                }
                 XCTAssertEqual(
                     controls.filter { $0.label.isEmpty }.map(\.summary),
                     [],
