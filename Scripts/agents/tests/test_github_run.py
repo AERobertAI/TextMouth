@@ -468,6 +468,20 @@ class CollectingARecordedRunTests(RemoteTestCase):
         self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit})
 
+    def test_a_collected_run_its_earlier_send_already_reran_is_not_rerun_again(self):
+        """The earlier send re-ran its run for a lost job (rerun_lost_jobs), then lost GitHub while the second attempt ran.
+        The next send collects the ended second attempt, whose job was lost again: the attempt comes with the run, so it
+        is not re-run a second time (a run is re-run once at most), and its results are read as they are."""
+        commit = self.lose_the_connection_for_good()
+        self.patch_github(rerun_supported=lambda cwd, commit: True)
+        second = {**self.DONE, "conclusion": "failure", "attempt": 2, "headSha": commit}
+        self.gh_state({"view": [second], "jobs": [[job(1, SHARD, "cancelled", 0)]],
+                       "download": [results(FAILING_SUMMARY, FAILING_LOG)]})
+        result = self.send(train="t2")
+        self.assertEqual([call for call in self.gh_calls() if call[:2] == ["run", "rerun"]], [])
+        self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
+        self.assertNotIn("rerun", result)
+
     def test_each_use_of_a_record_is_counted(self):
         commit = self.lose_the_connection_for_good()
         key = github_run.request_key(self.repo, self.head, {**REQUEST})
@@ -933,7 +947,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
         result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "success", 19)], [])
         self.assertEqual(self.reruns(), [["run", "rerun", "7001", "-R", github_run.REPO, "--failed"]])
         self.assertEqual(result["conclusion"], "success", "the second attempt's conclusion")
-        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "rerun": [], "lost_again": []})
+        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "lost_again": []})
         self.assertTrue(result["downloaded"])
         self.assertTrue(any("never had a runner" in m for m in messages))
 
@@ -993,9 +1007,40 @@ class ReRunningLostJobsTests(RemoteTestCase):
         self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "cancelled", 0)], views=[cancelled])
         self.assertEqual(self.reruns(), [], "a cancelled run's queued jobs have no steps either")
 
-    def test_the_jobs_that_failed_after_starting_are_named_when_the_rerun_takes_them_along(self):
-        result, _ = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "failure", 19)])
-        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "rerun": [f"tests / {IPHONE_1}"], "lost_again": []})
+    def test_a_job_that_began_and_failed_keeps_a_run_with_lost_jobs_from_being_rerun(self):
+        """TL39: `--failed` would run the failed job again, and a pass on its second try would hide its first failure."""
+        result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "failure", 19),
+                                        job(3, JOIN, "failure", 1)], views=[self.DONE_1])
+        self.assertEqual(self.reruns(), [])
+        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "failed": [f"tests / {IPHONE_1}"]})
+        self.assertEqual(result["conclusion"], "failure", "the first attempt is the verdict")
+        self.assertTrue(any("not re-run" in m and f"tests / {IPHONE_1}" in m for m in messages), messages)
+
+    def test_the_december_first_merge_suite_is_not_rerun(self):
+        """Run 46696909334's first attempt: the Mac shard and three iPhone jobs never had a runner, the fourth iPhone job
+        hung a test, and the join failed for them all. It was re-run, the hung job passed on its second try, and the suite
+        was reported green."""
+        iphone = [f"build the iPhone app (job {n} of 4)" for n in range(1, 5)]
+        result, _ = self.run_it([job(1, SHARD, "cancelled", 0), job(2, iphone[0], "cancelled", 0),
+                                 job(3, iphone[1], "failure", 18), job(4, iphone[2], "cancelled", 0),
+                                 job(5, iphone[3], "cancelled", 0), job(6, JOIN, "failure", 1)],
+                                annotations={str(n): [LOST_NOTE] for n in (1, 2, 4, 5)}, views=[self.DONE_1])
+        self.assertEqual(self.reruns(), [])
+        self.assertEqual(result["rerun"]["failed"], [f"tests / {iphone[1]}"])
+        self.assertEqual(len(result["rerun"]["lost"]), 4)
+
+    def test_a_failed_join_alone_does_not_keep_the_lost_jobs_from_their_rerun(self):
+        # The join fails whenever a job it joins never reported, so its failure is not one of its own.
+        result, _ = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "success", 19), job(3, JOIN, "failure", 1)])
+        self.assertEqual(len(self.reruns()), 1)
+        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "lost_again": []})
+        self.assertEqual(result["conclusion"], "success")
+
+    def test_only_the_workflows_join_is_the_join(self):
+        self.assertTrue(github_run.is_join_job("tests / join the results"))
+        self.assertTrue(github_run.is_join_job("join the results"))
+        self.assertFalse(github_run.is_join_job("tests / build the iPhone app (job 1 of 4)"))
+        self.assertFalse(github_run.is_join_job("tests / join the results again"))
 
     def test_a_workflow_that_cannot_take_a_rerun_gets_none(self):
         result, _ = self.run_it([job(1, SHARD, "cancelled", 0)], supported=False, views=[self.DONE_1])
