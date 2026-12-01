@@ -30,19 +30,6 @@ It writes three files into the output folder, which the workflow uploads and the
   ios-ui.log           the simulator set-up and xcodebuild's whole output
   ios-ui-result.xcresult  xcodebuild's result bundle, with the screenshots and trees the tests attached
 
-**The simulator's first boot.** On the iOS 27.2 runtime the minutes after a new simulator's first boot are busy with iOS's
-own first-run work (its daemons' databases and catalogs, the lock screen's wallpapers drawn and their shaders compiled), and
-the runner's three cores are saturated by it. The interface tests that ran 10 to 21 minutes after that boot stalled (trains
-1201-0330 and 1201-0515: the app's main thread waited on a stuck voice service, the keyboard drew 80 times slower, and the
-app's own accessibility loader, at background priority, never ran in a minute, so XCTest could not reach the app), and they
-had passed in those minutes on the iOS 26 runtime. So the build step (run-ios-build.py) starts this simulator booting when
-it begins (start_early_boot), and that boot's first minutes pass while the app builds, which takes 11 to 12 minutes. The
-build step shuts it down again as it ends (end_early_boot), before the workflow's next step restarts the audio service: a
-running simulator's sound does not survive that restart until the simulator is started again (Apple's developer forums,
-threads 800956 and 802289). This script then boots it a second time, after the restart, and the tests run on that boot.
-Its log says when each boot began (SIMULATOR_BOOTS) and how busy the runner was at each minute after the first
-(RUNNER_LOAD), against which each test's "Start Test at" time is read.
-
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
 so that the job's verdict follows the iPhone tests, and never the Mac's. It exits 2, having done nothing, anywhere but on
@@ -53,13 +40,11 @@ Usage: python3 -I -B Scripts/agents/run-ios-ui-tests.py [--out DIR] [--derived-d
 Run it from the repository root. Python 3 standard library only.
 """
 import argparse
-import io
 import json
 import os
 import re
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -106,18 +91,8 @@ SIMCTL_SECONDS = 60
 # device made when there is none, the shutdown of a device that did not boot, and the new device made for the second try (the
 # workflow test adds their limits up, with FIRST_BOOT_SECONDS and BOOT_SECONDS). The keyboard's settings are not written: the
 # `defaults write` calls of November 23 to 25 worked in 112 of 348 and took 12 to 64 seconds for the four when they did, and the
-# typing tests passed in all 168 jobs (`dismissKeyboardIntroduction` taps Continue on the keyboard's first-use page). One
-# more: the shutdown of a simulator the build step booted and could not shut down itself (ready_simulator).
-SETUP_SIMCTL_CALLS = 7
-# The file in the output folder where the build step records the simulator it started booting as it began (start_early_boot)
-# and whether it shut it down again (end_early_boot), which this script reads (early_boot_record).
-EARLY_BOOT_FILE = "simulator-early-boot.json"
-# How many `simctl` calls the build step makes for the early boot, at the most, each at most SIMCTL_SECONDS: the listing, the
-# runtimes, the devices, the device made when there is none, the boot, and the shutdown (the workflow test adds them to the
-# build's share of the job).
-EARLY_BOOT_SIMCTL_CALLS = 6
-# How often the runner's load is read while the tests run, in seconds (sample_load).
-LOAD_SAMPLE_SECONDS = 60
+# typing tests passed in all 168 jobs (`dismissKeyboardIntroduction` taps Continue on the keyboard's first-use page).
+SETUP_SIMCTL_CALLS = 6
 # How long a run past its limit is given to end after being asked to, before it is killed, in seconds.
 KILL_GRACE_SECONDS = 60
 # The longest one test may take, in seconds: a test that waits for a minute at a time can take several.
@@ -221,10 +196,15 @@ def wait_for_boot(udid, seconds, log):
         raise SimulatorFailure(f"the simulator {udid} did not boot: {(booted.stderr or booted.stdout).strip()[-300:]}")
 
 
-def choose_simulator(log):
-    """Finds or makes an iPhone 17 on the best iOS runtime. Returns (its UDID, the runtime: one of `simctl list runtimes
-    -j`'s). Every `simctl` call is written to `log`. A step that cannot finish raises SimulatorFailure, naming it. The build
-    step's early boot and this script's set-up both choose with it, so they choose the same device."""
+def ready_simulator(log):
+    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it. Returns
+    (its UDID, a sentence naming it). Every `simctl` call is written to `log`. A step that cannot finish raises
+    SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log says where a slow set-up went."""
+    began = time.monotonic()
+
+    def lap(label):
+        print(f"simulator set-up: {label} at {time.monotonic() - began:.0f} s", flush=True)
+
     listing = simctl("list")
     log.write(f"$ xcrun simctl list\n{listing.stdout}\n")
     runtime = choose_runtime(simctl_json("runtimes").get("runtimes", []))
@@ -237,27 +217,7 @@ def choose_simulator(log):
         log.write(f"$ xcrun simctl create -> {made.returncode}: {made.stdout}{made.stderr}\n")
         if made.returncode != 0 or not udid:
             raise SimulatorFailure(f"could not make an {DEVICE_NAME} on {runtime['identifier']}: {made.stderr.strip()[:300]}")
-    return udid, runtime
-
-
-def ready_simulator(log, out=None):
-    """Finds or makes an iPhone 17 on the best iOS runtime, and boots it. Returns
-    (its UDID, a sentence naming it). Every `simctl` call is written to `log`. A step that cannot finish raises
-    SimulatorFailure, naming it. The seconds each phase took are printed, so that a run's log says where a slow set-up went.
-
-    When the build step booted this device and could not shut it down before the audio service's restart (its record in
-    `out`, EARLY_BOOT_FILE, says so), it is shut down first, so that the boot below starts its sound after the restart."""
-    began = time.monotonic()
-
-    def lap(label):
-        print(f"simulator set-up: {label} at {time.monotonic() - began:.0f} s", flush=True)
-
-    udid, runtime = choose_simulator(log)
     lap("the device is chosen")
-    early = early_boot_record(out, udid) if out is not None else None
-    if early is not None and not early.get("shut_down"):
-        shut = simctl("shutdown", udid, tolerate_timeout=True)
-        log.write(f"$ xcrun simctl shutdown {udid} (booted during the build, still up) -> {shut.returncode} {shut.stderr.strip()}\n")
     try:
         wait_for_boot(udid, FIRST_BOOT_SECONDS, log)
         lap("the first boot finished")
@@ -276,112 +236,6 @@ def ready_simulator(log, out=None):
     if not str(runtime.get("version", "")).startswith(RUNTIME_VERSION):
         sentence += f" (the wanted iOS {RUNTIME_VERSION} runtime was not there)"
     return udid, sentence
-
-
-# MARK: - The Boot During the Build
-
-def stamp(moment):
-    """A time (seconds since 1970) as the log writes it, in UTC: "2026-12-01T10:23:05Z"."""
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
-
-
-def write_early_boot(out, record):
-    """Writes the early boot's `record` (see start_early_boot) to EARLY_BOOT_FILE in the folder `out`."""
-    (Path(out) / EARLY_BOOT_FILE).write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def early_boot_record(out, udid):
-    """The record the build step wrote in the folder `out` for the device `udid`: a dict with "udid", "began" (seconds since
-    1970), and "shut_down". None when there is none, it cannot be read, or it names another device, whose boot is not this
-    device's first."""
-    try:
-        record = json.loads((Path(out) / EARLY_BOOT_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(record, dict) or record.get("udid") != udid or not isinstance(record.get("began"), (int, float)):
-        return None
-    return record
-
-
-def start_early_boot(out, request_path, environment=None, clock=time.time):
-    """Starts the tests' simulator booting, without waiting for it, as the build step begins, so that its first boot's busy
-    minutes (see "The simulator's first boot" in the module's comment) pass while the app builds. Only on a GitHub runner,
-    where the sound rule lets a simulator start, and only when the request asks for the iPhone tests. Writes EARLY_BOOT_FILE
-    in the folder `out` and returns the record; returns None, having started nothing, otherwise, or when a step fails, which
-    it prints. It never raises: a simulator not started here is booted by the tests' step, as it always was."""
-    environment = os.environ if environment is None else environment
-    if not on_github_runner(environment):
-        return None
-    try:
-        request = json.loads(Path(request_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        request = {}
-    if not ios_ui_tests.wanted(request if isinstance(request, dict) else {}, ROOT):
-        return None
-    try:
-        udid, runtime = choose_simulator(io.StringIO())
-        began = clock()
-        booted = simctl("boot", udid, tolerate_timeout=True)
-    except SimulatorFailure as failure:
-        print(f"early boot: not started ({failure}); the tests' step boots the simulator", flush=True)
-        return None
-    # A boot call stopped at its limit (status 124) may have started the device all the same, so it is recorded, and the
-    # device shut down as one that began booting; any other failure started nothing.
-    if booted.returncode not in (0, 124):
-        said = (booted.stderr or booted.stdout or "").strip()[:300]
-        print(f"early boot: simctl boot {udid} -> {booted.returncode} {said}; the tests' step boots the simulator", flush=True)
-        return None
-    record = {"udid": udid, "runtime": runtime.get("identifier", ""), "began": began, "shut_down": False}
-    write_early_boot(out, record)
-    late = " (the boot call did not answer in time; the device may still be starting)" if booted.returncode == 124 else ""
-    print(f"early boot: the {DEVICE_NAME} {udid} began booting at {stamp(began)}, while the app builds{late}", flush=True)
-    return record
-
-
-def end_early_boot(out, record, clock=time.time):
-    """Shuts down the simulator start_early_boot began booting, as the build step ends: before the workflow's next step
-    restarts the audio service, which a running simulator's sound does not survive, so that the tests' step boots it
-    again after the restart. Writes whether it shut down into EARLY_BOOT_FILE; the tests' step shuts it down itself when
-    it did not. Does nothing for no record, and never raises."""
-    if not record:
-        return
-    try:
-        shut = simctl("shutdown", record["udid"], tolerate_timeout=True)
-        record["shut_down"] = shut.returncode == 0
-        said = (shut.stderr or "").strip()[:300]
-    except SimulatorFailure as failure:
-        record["shut_down"] = False
-        said = str(failure)
-    record["ended"] = clock()
-    write_early_boot(out, record)
-    up = (record["ended"] - record["began"]) / 60
-    outcome = "yes" if record["shut_down"] else "no, the tests' step shuts it down: " + said
-    print(f"early boot: the simulator was up {up:.1f} minutes during the build; shut down: {outcome}", flush=True)
-
-
-def boot_line(first_began, tests_boot_done, during_build):
-    """The log's line saying when the simulator the tests use first began booting (during the build, or in this script's
-    set-up) and when the boot the tests run on was done: the times a run's timings are read against."""
-    return (f"SIMULATOR_BOOTS first_began={stamp(first_began)} tests_boot_done={stamp(tests_boot_done)} "
-            f"during_build={'yes' if during_build else 'no'}")
-
-
-def sample_load(stop, samples, every=LOAD_SAMPLE_SECONDS, read=os.getloadavg, clock=time.time):
-    """Appends (the time, the runner's one-minute load) to `samples` at once and every `every` seconds after, until `stop`
-    (a threading.Event) is set: a thread's loop while the tests run, so the log can say how busy the runner was."""
-    while True:
-        try:
-            samples.append((clock(), read()[0]))
-        except OSError:
-            pass
-        if stop.wait(every):
-            return
-
-
-def load_line(samples, first_began):
-    """The log's line of the load samples: each as "minutes after the first boot:one-minute load", or "none"."""
-    pairs = " ".join(f"{(moment - first_began) / 60:.1f}:{load:.2f}" for moment, load in samples)
-    return f"RUNNER_LOAD after_first_boot {pairs}" if pairs else "RUNNER_LOAD none"
 
 
 def parallel_arguments():
@@ -699,12 +553,11 @@ def main(argv):
     expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
     started = time.monotonic()
-    setup_began = time.time()
     # One fresh handle serves the set-up's notes and xcodebuild's output, which writes through the same file. It is opened
     # to write, not to append, so that a folder used before cannot lend this run an old run's results.
     with open(out / "ios-ui.log", "w", encoding="utf-8") as log:
         try:
-            udid, simulator = ready_simulator(log, out)
+            udid, simulator = ready_simulator(log)
         except SimulatorFailure as failure:
             log.write(f"simulator set-up failed: {failure}\n")
             # What the devices were doing when it failed.
@@ -713,10 +566,6 @@ def main(argv):
             except SimulatorFailure as again:
                 log.write(f"(and the devices could not be listed: {again})\n")
             return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
-        # When this device first began booting: during the build when the build step booted it, else in the set-up above.
-        early = early_boot_record(out, udid)
-        first_began = early["began"] if early is not None else setup_began
-        log.write(boot_line(first_began, time.time(), early is not None) + "\n")
         log.flush()
         setup_seconds = time.monotonic() - started
         # The tests get what the step has left, never more than they were asked to take.
@@ -729,15 +578,8 @@ def main(argv):
                                iterations=iterations_of(request))
         print("command:", " ".join(command), flush=True)
         began = time.monotonic()
-        # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
-        samples, stop = [], threading.Event()
-        sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
-        sampler.start()
         status, timed_out = run_tests(command, log, limit_minutes)
-        stop.set()
-        sampler.join(timeout=5)
         seconds = time.monotonic() - began
-        log.write(load_line(list(samples), first_began) + "\n")
     log_text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
     parsed = parse_results(log_text)
     # Each bundle's own count is checked (the total would say the same thing twice).

@@ -336,10 +336,7 @@ class JobsTests(unittest.TestCase):
         ios = self.job("ios")
         job = int(re.search(r"timeout-minutes: (\d+)", ios).group(1))
         download = self.step_limit(ios, "Download the iOS platform")
-        # The build step also starts the tests' simulator booting and shuts it down, each simctl call at most its limit.
-        ui = modules["run-ios-ui-tests.py"]
-        early_boot = ui.EARLY_BOOT_SIMCTL_CALLS * ui.SIMCTL_SECONDS / 60
-        build = modules["run-ios-build.py"].DEFAULT_LIMIT_MINUTES + 1 + early_boot
+        build = modules["run-ios-build.py"].DEFAULT_LIMIT_MINUTES + 1
         tests = self.step_limit(ios, "Run the iPhone interface tests")
         self.assertGreaterEqual(job, download + build + tests, "the job's limit is under the sum of its steps' limits")
 
