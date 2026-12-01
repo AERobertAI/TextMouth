@@ -44,11 +44,18 @@ final class RARUnpacker {
 
     /// An unpacker for `version` with a window of `windowSize` bytes.
     ///
-    /// - Parameter solidArchive: whether the archive is solid (rardecode's
-    ///   `arcSolid`).
+    /// - Parameters:
+    ///   - solidArchive: whether the archive is solid (rardecode's
+    ///     `arcSolid`).
+    ///   - budget: the machine commands the archive's filter programs may
+    ///     run, shared by all its unpackers (`RARVMBudget`).
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
-    convenience init(version: RARDecoderVersion, windowSize: Int, solidArchive: Bool) throws {
-        self.init(decoder: try RARDecoders.make(for: version), version: version, windowSize: windowSize, solidArchive: solidArchive)
+    convenience init(
+        version: RARDecoderVersion, windowSize: Int, solidArchive: Bool, budget: RARVMBudget = RARVMBudget()
+    ) throws {
+        self.init(
+            decoder: try RARDecoders.make(for: version, budget: budget), version: version, windowSize: windowSize,
+            solidArchive: solidArchive)
     }
 
     /// An unpacker around a given decoder, for the factory above and for

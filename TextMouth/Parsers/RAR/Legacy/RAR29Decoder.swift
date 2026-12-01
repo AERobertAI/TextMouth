@@ -372,8 +372,9 @@ final class RAR29Decoder: RARDecoder {
     /// not counted here, so a stream RAR wrote may forget and define them
     /// for as long as it likes.
     private var machineProgramCode = 0
-    /// The machine commands the current member's programs may still run.
-    private let budget = RARVMBudget()
+    /// The machine commands the programs may still run: the archive's
+    /// budget, shared by every decoder it makes (`RARVMBudget`).
+    private let budget: RARVMBudget
     /// How many commands that is, for the tests.
     var commandsLeft: Int { budget.commandsLeft }
 
@@ -395,23 +396,26 @@ final class RAR29Decoder: RARDecoder {
     ///     is allocated.
     ///   - recognizesStandardFilters: false runs every filter program in
     ///     the machine, for the tests.
+    ///   - budget: the machine commands its programs may run, which the
+    ///     archive shares among its decoders; a new one by default.
     init(
         ppmMemoryLimitMegabytes: Int = PPMdModel.memoryLimitMegabytes,
-        recognizesStandardFilters: Bool = true
+        recognizesStandardFilters: Bool = true,
+        budget: RARVMBudget = RARVMBudget()
     ) {
         ppm = RAR29PPM(memoryLimitMegabytes: ppmMemoryLimitMegabytes)
         self.recognizesStandardFilters = recognizesStandardFilters
+        self.budget = budget
     }
 
     /// Starts a member (rardecode's `decoder29.init`). A member that
     /// continues a solid run keeps the tables, the model, the programs,
-    /// and even an unfinished block. Each member's programs start with the
-    /// machine commands of one run, and earn more as its bytes are decoded
-    /// (`fill`).
+    /// and even an unfinished block. A member starts with no machine
+    /// commands of its own: its programs draw on the budget, which its
+    /// bytes earn more of as they are decoded (`fill`).
     func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed)
         memberEnded = false
-        budget.refill()
         if reset {
             // The window drops its queue with the run, and the queue's
             // filters their programs.
@@ -425,8 +429,7 @@ final class RAR29Decoder: RARDecoder {
 
     /// Decodes into the window (rardecode's `decoder29.fill`). Every pass
     /// of the loop reads input or fills the window, so it ends. The bytes
-    /// it decodes earn the member's programs their commands, however the
-    /// call ends.
+    /// it decodes earn the programs their commands, however the call ends.
     func fill(_ window: inout RARWindow) throws {
         guard !memberEnded else { throw RARError.endOfInput }
         let written = window.writeIndex

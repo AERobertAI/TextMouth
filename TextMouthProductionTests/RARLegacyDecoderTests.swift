@@ -175,6 +175,20 @@ final class RARLegacyDecoderTests: XCTestCase {
         XCTAssertEqual(overstated.commandsLeft, honest.commandsLeft)
     }
 
+    func testAMemberStartsWithNoCommandsOfItsOwn() throws {
+        // Once each member began with a run of 25,000,000 commands, so an
+        // archive of 10,000 members of a byte each could run 2.5e11. Now the
+        // budget is the archive's: the second member's bytes earn as many
+        // commands again, and its start gives none back.
+        let decoder = RAR29Decoder()
+        let member = rar29Member(programs: 0, codeSize: 0)
+        XCTAssertEqual(try unpack(member, with: decoder, version: .v29, size: 1), Array("A".utf8))
+        let earnedByOne = decoder.commandsLeft - RARVM.commandLimit
+        XCTAssertGreaterThan(earnedByOne, 0)
+        XCTAssertEqual(try unpack(member, with: decoder, version: .v29, size: 1), Array("A".utf8))
+        XCTAssertEqual(decoder.commandsLeft - RARVM.commandLimit, 2 * earnedByOne)
+    }
+
     // MARK: - Cancellation
 
     func testADecoderAsksAtEachBlockWhetherItsImportWasCancelled() throws {

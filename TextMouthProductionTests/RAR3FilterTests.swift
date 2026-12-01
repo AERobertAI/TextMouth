@@ -132,11 +132,9 @@ final class RAR3FilterTests: XCTestCase {
 
     func testAMembersProgramsShareOneBudgetOfCommands() throws {
         // Each run over 1,000 bytes takes 5,003 commands: five for each
-        // byte, and three to leave. A member of 1,000 bytes may run
-        // 25,000,000 in all.
+        // byte, and three to leave. A new budget holds 25,000,000 in all.
         let filter = try makeFilter(addRegisterOneToEveryByte)
         let budget = RARVMBudget()
-        budget.refill()
         XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit)
         let bytes = [UInt8](repeating: 0, count: 1_000)
         _ = try applying(filter, to: bytes, budget: budget)
@@ -153,11 +151,9 @@ final class RAR3FilterTests: XCTestCase {
         XCTAssertThrowsError(try applying(filter, to: [1], budget: budget))
     }
 
-    func testAMembersBudgetGrowsWithTheBytesItUnpacks() {
+    func testAnArchivesBudgetGrowsWithTheBytesItUnpacks() {
         let budget = RARVMBudget()
-        budget.spend(1_000)
-        budget.refill()
-        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit, "a member starts with one run's worth")
+        XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit, "an archive starts with one run's worth")
         budget.earn(forBytes: 1_000_000)
         XCTAssertEqual(budget.commandsLeft, RARVM.commandLimit + 512_000_000)
         budget.earn(forBytes: -5)

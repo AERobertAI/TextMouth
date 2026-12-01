@@ -10,28 +10,25 @@ import Foundation
 // of its code and is run here as plain Swift; any other program runs in
 // the virtual machine.
 
-/// How many machine commands the filter programs of one member may still
+/// How many machine commands the filter programs of one archive may still
 /// run.
 ///
 /// rardecode bounds one run of a program at 25,000,000 commands, but a
-/// stream may queue thousands of runs. One budget for the member bounds
-/// them together: the work a member can ask for grows with the bytes it
-/// has really unpacked, not with the number of filters its stream names,
-/// nor with the size its header declares, which costs a hostile archive
-/// nothing to overstate. RAR's six standard programs run as Swift and draw
-/// nothing.
+/// stream may queue thousands of runs, and an archive may hold thousands of
+/// members. One budget for the archive, which every decoder it makes draws
+/// on (`RARArchive`), bounds them together: it starts with one run, and the
+/// work its members can ask for grows with the bytes they have really
+/// unpacked, not with the number of filters their streams name, nor with
+/// the sizes their headers declare, nor with the number of members, each of
+/// which costs a hostile archive next to nothing. RAR's six standard
+/// programs run as Swift and draw nothing.
 final class RARVMBudget {
-    /// The commands a member may run for each byte it unpacks, several
+    /// The commands an archive may run for each byte it unpacks, several
     /// times what the costliest standard program (sound, about 90) takes.
     static let commandsPerByte = 512
 
-    /// The commands left.
+    /// The commands left: one full run before any byte is unpacked.
     private(set) var commandsLeft = RARVM.commandLimit
-
-    /// Starts a member's budget: one full run.
-    func refill() {
-        commandsLeft = RARVM.commandLimit
-    }
 
     /// Adds what `count` more unpacked bytes earn: `commandsPerByte` each.
     /// The sum stops at `Int.max`.
@@ -151,7 +148,7 @@ final class RAR3Filter {
     ///   - registers: the values the stream gives the first seven
     ///     registers; nil leaves a register as the machine sets it.
     ///   - global: the global data the stream gives this run.
-    ///   - budget: the member's command budget, which a program in the
+    ///   - budget: the archive's command budget, which a program in the
     ///     machine draws on.
     /// - Throws: `damaged(.filter)` for a stretch longer than the machine's
     ///   memory holds; `damaged(.vmProgram)` for a program that does not

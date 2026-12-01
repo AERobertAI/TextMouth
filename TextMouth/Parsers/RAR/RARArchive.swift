@@ -110,6 +110,13 @@ final class RARArchive {
     /// decode the run again from its start to the same failure, a run's
     /// work for every member after it.
     private var failedRun: (start: Int, member: Int, error: RARError)?
+    /// The machine commands the filter programs of all its members may
+    /// run, which every unpacker it makes shares: were each member to start
+    /// with a run of its own, an archive of thousands of members of a byte
+    /// each could run thousands of runs.
+    private let programBudget = RARVMBudget()
+    /// How many commands that is, for the tests.
+    var programCommandsLeft: Int { programBudget.commandsLeft }
 
     // MARK: - Opening
 
@@ -476,7 +483,8 @@ final class RARArchive {
 
     /// A new unpacker for the run of compressed members that starts at
     /// `start`: its window is the largest dictionary the run names, but no
-    /// larger than the bytes the run unpacks to, and never past the limit.
+    /// larger than the bytes the run unpacks to, and never past the limit;
+    /// its filter programs draw on the archive's budget.
     private func makeUnpacker(forRunAt start: Int, version: RARDecoderVersion) throws -> RARUnpacker {
         var dictionary: Int64 = 0
         // The run's unpacked bytes; nil once a member declares no size.
@@ -495,7 +503,7 @@ final class RARArchive {
         guard dictionary <= RARHeaders5.maxDictionarySize else { throw RARError.tooLarge(.dictionary) }
         let window = min(dictionary, total ?? dictionary)
         guard window <= limits.memory else { throw RARError.tooLarge(.dictionary) }
-        return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid)
+        return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid, budget: programBudget)
     }
 }
 
