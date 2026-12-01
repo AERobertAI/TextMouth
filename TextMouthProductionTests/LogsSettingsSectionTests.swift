@@ -108,7 +108,7 @@ final class LogsSettingsSectionTests: XCTestCase {
         try skipUnlessMenusMayOpen()
         let settings = makeSettings()
 
-        try withHostedView(makeGroup(settings), size: NSSize(width: 600, height: 400), until: { !clientPopUps(in: $0).isEmpty }) { hosting in
+        try withHostedView(makeGroup(settings), size: NSSize(width: 600, height: 400), until: { !self.clientPopUps(in: $0).isEmpty }) { hosting in
             let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == LogsSettingsWording.pickerLabel })
             XCTAssertEqual(popUp.itemTitles, LogLocation.allCases.map(LogsSettingsWording.optionTitle))
         }
