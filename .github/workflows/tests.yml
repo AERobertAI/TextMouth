@@ -233,9 +233,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.ios_matrix) }}
     # The limits of its steps added (test_workflow.py adds them up): the platform download (15 at most, 3 to 4 in practice),
-    # the build (20 and a minute's grace), and the interface tests' step (45, which holds the simulator's set-up and the
-    # tests). Every run so far took 25 to 37 minutes.
-    timeout-minutes: 90
+    # the build (20 and a minute's grace), and the interface tests' step (55, which holds the simulator's set-up, the wait
+    # for its first minutes, and the tests). Every run so far took 25 to 37 minutes before that wait.
+    timeout-minutes: 100
 
     steps:
       - name: Check out the commit
@@ -322,8 +322,9 @@ jobs:
       # which fails this job and nothing else: the steps below still run, and the join keeps the Mac tests' verdict apart.
       - name: Run the iPhone interface tests
         if: ${{ !cancelled() }}
-        # The script keeps to this: its tests' limit is cut by what the simulator's set-up used (STEP_BUDGET_MINUTES).
-        timeout-minutes: 45
+        # The script keeps to this: its tests' limit is cut by what the simulator's set-up and the wait for its first minutes
+        # used (STEP_BUDGET_MINUTES, SETTLE_MINUTES). 55: 45 held the set-up and the tests, and the wait takes up to 10 more.
+        timeout-minutes: 55
         run: python3 -I -B Scripts/agents/run-ios-ui-tests.py --out build/remote-ios --shard ${{ matrix.shard }} --of ${{ needs.plan.outputs.ios_shards }}
 
       # Only products of a build that finished are worth keeping: the newest cache is the one the next run starts from, so
@@ -392,6 +393,20 @@ jobs:
           name: ios-ui-result-bundle-${{ matrix.shard }}
           overwrite: true
           path: build/remote-ios/ios-ui-result.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # The unit tests run in an xcodebuild run of their own, before the interface tests' (run-ios-ui-tests.py), and that run's
+      # bundle holds what its log cannot, such as Xcode's spindump of a test host that hung, so a failed job keeps it too,
+      # under a name of its own so that the interface tests' artifact keeps its layout.
+      - name: Upload the unit tests' result bundle
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-unit-result-bundle-${{ matrix.shard }}
+          overwrite: true
+          path: build/remote-ios/ios-unit-result.xcresult
           if-no-files-found: ignore
           retention-days: 3
 
