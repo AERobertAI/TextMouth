@@ -272,7 +272,7 @@ struct BookmarkPanelView: View {
             }
             .accessibilityLabel(row.bookmarkAccessibilityLabel)
             .accessibilityHint(row.accessibilityHintText)
-            .accessibilityActions { commandActions(for: bookmark) }
+            .voiceOverActions(commandActions(for: bookmark))
             .modifier(RequestedVoiceOverFocus(
                 isTarget: focusRequest.target == .bookmark(bookmark.id),
                 request: focusRequest
@@ -289,7 +289,7 @@ struct BookmarkPanelView: View {
         .padding(.horizontal)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.bookmarkAccessibilityLabel)
-        .accessibilityActions { commandActions(for: bookmark) }
+        .voiceOverActions(commandActions(for: bookmark))
         .contextMenu {
             ForEach(BookmarkCommand.allCases, id: \.self) { command in
                 commandButton(command, for: bookmark)
@@ -307,12 +307,11 @@ struct BookmarkPanelView: View {
         }
     }
 
-    /// The commands on `bookmark` as VoiceOver actions, each under its name.
-    private func commandActions(for bookmark: Bookmark) -> some View {
-        ForEach(BookmarkCommand.allCases, id: \.self) { command in
-            Button(command.title) {
-                perform(command, on: bookmark)
-            }
+    /// The commands on `bookmark` as VoiceOver actions, each under its name,
+    /// in the order of `BookmarkCommand.allCases`.
+    private func commandActions(for bookmark: Bookmark) -> [VoiceOverAction] {
+        BookmarkCommand.allCases.map { command in
+            VoiceOverAction(command.title) { perform(command, on: bookmark) }
         }
     }
 
