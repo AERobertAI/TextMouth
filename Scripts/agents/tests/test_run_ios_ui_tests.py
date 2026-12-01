@@ -266,6 +266,23 @@ class ReadingTheLogTests(unittest.TestCase):
         self.assertEqual(parsed["failures"], [
             "FAILED ExportUITests.testX (TextMouthiOSUITests) at (no location): exceeded execution time allowance of 5 minutes"])
 
+    def test_a_failure_the_test_printed_before_its_allowance_ran_out_stays_its_message(self):
+        """Train 1130-2350: four tests failed their own checks, then hung in their teardowns past the allowance. Each
+        failure came first and is the cause, so it stays the message, with where it was; the allowance came after it."""
+        parsed = self.parsed(
+            "Test Case '-[TextMouthiOSUITests.BrailleUITests testX]' started.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:158: error: -[TextMouthiOSUITests.BrailleUITests "
+            "testX] : XCTAssertTrue failed - The reader never opened:\n"
+            "    t =   135.92s Checking for reports corresponding to termination of 1 app(s).\n"
+            "Test Case '-[TextMouthiOSUITests.BrailleUITests testX]' exceeded execution time allowance of 5 minutes. The test "
+            "may have hung.\n"
+            f"{RUNNER_ROOT}/TextMouthiOSUITests/TextMouthUITestCase.swift:1009: error: -[TextMouthiOSUITests.BrailleUITests "
+            "testX] : Failed to get matching snapshots: Timed out while evaluating UI query.\n")
+        self.assertEqual(parsed["cases"], {"BrailleUITests.testX": "failed"})
+        self.assertEqual(parsed["failures"], [
+            "FAILED BrailleUITests.testX (TextMouthiOSUITests) at TextMouthiOSUITests/TextMouthUITestCase.swift:158: "
+            "XCTAssertTrue failed - The reader never opened:"])
+
     def test_a_test_xcodebuild_lists_as_failing_failed_though_it_printed_passed(self):
         parsed = self.parsed("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\n"
                              "Test Case '-[TextMouthiOSUITests.ReaderUITests testB]' passed (1.0 seconds).\n"

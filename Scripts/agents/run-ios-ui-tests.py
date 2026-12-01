@@ -450,8 +450,8 @@ def parse_results(log_text, root=ROOT):
     outcome line it printed: xcodebuild's verdict is the one the run's status follows),
     "bundles" (a dictionary from "Class.test" to the bundle the test is in, "TextMouthiOSTests" or
     "TextMouthiOSUITests", or "" when neither the log nor the sources under `root` say),
-    "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case;
-    the parenthesis is left out where the bundle is not known),
+    "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case,
+    a time allowance's line counting as one; the parenthesis is left out where the bundle is not known),
     and "skips" ("Class.test: why", one for each skipped case, in the order met)."""
     log_text = rejoin_split_results(log_text)
     cases = {}
@@ -473,14 +473,17 @@ def parse_results(log_text, root=ROOT):
             unfinished.add(name)
             if module in BUNDLES:
                 modules[name] = module
-    # xcodebuild's verdict over the test's own last line: a test past its time allowance failed, with that for its message,
-    # and so did a test xcodebuild lists as failing, though the test printed "passed" (the allowance's line is then the
-    # only other sign, or there is none at all).
+    # xcodebuild's verdict over the test's own last line: a test past its time allowance failed, and so did a test
+    # xcodebuild lists as failing, though the test printed "passed" (the allowance's line is then the only other sign, or
+    # there is none at all). Each test's first allowance line is kept as (where it is in the log, "(no location)", the
+    # allowance), the form of first_error's entries below, so that the summary can give whichever message came first.
     timed_out = {}
-    for module, owner, test, allowance in CASE_TIMED_OUT.findall(log_text):
+    for match in CASE_TIMED_OUT.finditer(log_text):
+        module, owner, test, allowance = match.groups()
         name = f"{owner}.{test}"
         cases[name] = "failed"
-        timed_out.setdefault(name, f"exceeded execution time allowance of {allowance.strip()}")
+        timed_out.setdefault(name, (match.start(), "(no location)",
+                                    f"exceeded execution time allowance of {allowance.strip()}"))
         if module in BUNDLES:
             modules[name] = module
     listed = set()
@@ -493,19 +496,24 @@ def parse_results(log_text, root=ROOT):
     # xcodebuild's own form names no bundle, so a class it does not name there is looked up in the sources, all at once.
     found = ios_ui_tests.bundles_of({name.split(".", 1)[0] for name in cases if not modules.get(name)}, root)
     bundles = {name: modules.get(name) or found[name.split(".", 1)[0]] for name in cases}
+    # Each test's first failure message, as (where it is in the log, "path:line", the message).
     first_error = {}
-    for path, line, owner, test, message in FAILURE_LINE.findall(log_text):
-        first_error.setdefault(f"{owner}.{test}", (relative(path, root), line, message.strip()[:MESSAGE_LIMIT]))
+    for match in FAILURE_LINE.finditer(log_text):
+        path, line, owner, test, message = match.groups()
+        first_error.setdefault(f"{owner}.{test}", (match.start(), f"{relative(path, root)}:{line}",
+                                                   message.strip()[:MESSAGE_LIMIT]))
     failures = []
     for name, outcome in cases.items():
         if outcome != "failed":
             continue
-        # The time allowance, for a test past it (whatever it printed after, which the allowance's end of it cut short);
-        # else the first message the test printed, where it printed one; else why it has none.
-        if name in timed_out:
-            where, message = "(no location)", timed_out[name]
-        elif name in first_error:
-            where, message = f"{first_error[name][0]}:{first_error[name][1]}", first_error[name][2]
+        # The test's first message in the log, its own failure or its time allowance, whichever came first (each entry
+        # begins with its position): a failure before the allowance ran out is the cause (train 1130-2350: "The reader
+        # never opened" 134 seconds in, then a teardown that hung past the allowance), and an error after it is the
+        # allowance's doing, since its end of the test cut that short (train 1201-0330: "Timed out while evaluating UI
+        # query"). Else why it has none.
+        first = min((kept[name] for kept in (timed_out, first_error) if name in kept), default=None)
+        if first:
+            _, where, message = first
         else:
             where = "(no location)"
             message = UNFINISHED if name in unfinished else LISTED_FAILING if name in listed else "failed"
