@@ -217,10 +217,8 @@ final class NextBookWindowTests: XCTestCase {
     }
 
     /// Settings' pop-up button speaks its label, the chosen window as its
-    /// value, and its hint. (Hosted accessibility skips on a Mac that does
-    /// not expose it to tests; the words themselves are pinned below.)
+    /// value, and its hint, read as an accessibility client reads them.
     func testThePopUpSpeaksItsLabelValueAndHint() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = try makeIsolatedSettings("next-book-window-popup")
         withHostedView(
             PlaybackSettingsView().environmentObject(settings),

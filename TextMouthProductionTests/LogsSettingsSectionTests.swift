@@ -6,8 +6,8 @@ import XCTest
 /// VoiceOver and a braille display meet it, and its Show Logs in Finder.
 /// The group is hosted with a settings model on a store of the test's own,
 /// so choosing in it never changes where the app's logs go. The hosted
-/// tests read the group's AppKit controls as VoiceOver does, so they are
-/// skipped where a session exposes none to accessibility, as on a CI runner.
+/// tests read the group's controls as an accessibility client does, as
+/// VoiceOver does.
 @MainActor
 final class LogsSettingsSectionTests: XCTestCase {
 
@@ -82,15 +82,12 @@ final class LogsSettingsSectionTests: XCTestCase {
     /// as its value and both choices in its hint, and hears a choice made
     /// elsewhere, as an edit of config.json makes one, as the new value.
     func testThePickerSpeaksItsLabelValueAndHint() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = makeSettings()
 
         try withHostedView(makeGroup(settings), size: NSSize(width: 600, height: 400), until: { !self.logPickers(in: $0).isEmpty }) { hosting in
             let picker = try XCTUnwrap(logPickers(in: hosting).first, "\(accessibleControls(in: hosting).map(\.label))")
             XCTAssertEqual(picker.hint, LogsSettingsWording.pickerHint)
             XCTAssertEqual(picker.element.accessibilityValue() as? String, LogsSettingsWording.optionTitle(.dataDirectory))
-            let popUp = try XCTUnwrap(descendants(of: hosting, as: NSPopUpButton.self).first)
-            XCTAssertEqual(popUp.itemTitles, LogLocation.allCases.map(LogsSettingsWording.optionTitle))
 
             settings.logLocation = .machine
 
@@ -104,10 +101,22 @@ final class LogsSettingsSectionTests: XCTestCase {
         }
     }
 
+    /// The picker lists the two choices by the names the user asked for. It
+    /// opens the pop-up's menu, as VoiceOver does, so it runs on a GitHub
+    /// runner only.
+    func testThePickerListsTheTwoChoices() throws {
+        try skipUnlessMenusMayOpen()
+        let settings = makeSettings()
+
+        try withHostedView(makeGroup(settings), size: NSSize(width: 600, height: 400), until: { !clientPopUps(in: $0).isEmpty }) { hosting in
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == LogsSettingsWording.pickerLabel })
+            XCTAssertEqual(popUp.itemTitles, LogLocation.allCases.map(LogsSettingsWording.optionTitle))
+        }
+    }
+
     /// Storage settings show the Logs group: VoiceOver finds its picker by
     /// its label among the pane's controls, with its hint.
     func testStorageSettingsShowTheLogsGroup() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let view = StorageSettingsView()
             .environmentObject(LibraryViewModel(initializeServices: false))
             .environmentObject(makeSettings())
@@ -119,19 +128,13 @@ final class LogsSettingsSectionTests: XCTestCase {
     }
 
     /// Show Logs in Finder is among the group's labelled buttons, with a
-    /// hint naming the folder it opens. SwiftUI exposes its buttons to
-    /// accessibility only for a connected assistive app, as VoiceOver is, so
-    /// without one this is skipped and the words are checked on their own
-    /// (`testShowLogsInFindersWordsNameTheFolder`).
+    /// hint naming the folder it opens; the words are checked on their own
+    /// too (`testShowLogsInFindersWordsNameTheFolder`).
     func testShowLogsInFinderIsLabelledWithTheFolderItOpens() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         try TextMouthPaths.ensureDirectoryStructure()
 
         try withHostedControls(makeGroup(makeSettings())) { controls in
             let buttons = controls.filter { $0.role == .button }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             let show = try XCTUnwrap(buttons.first { $0.label == LogsSettingsWording.showTitle }, "\(buttons.map(\.label))")
             XCTAssertEqual(
                 show.hint,

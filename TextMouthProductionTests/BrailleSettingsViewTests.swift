@@ -96,7 +96,6 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// chosen code's name as its value: "North American Braille ASCII,
     /// Braille file characters, pop-up button".
     func testThePopUpsAreLabelledAndHinted() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         try withBrailleTab(settings: makeSettings()) { hosting, _ in
             let controls = accessibleControls(in: hosting)
             let language = try control(labelled: "Language", in: controls)
