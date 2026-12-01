@@ -33,14 +33,16 @@ It writes three files into the output folder, which the workflow uploads and the
 
 **The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own
 first-run work, and the runner's three cores are saturated by it. Every interface test of the 30 kept trains that stalled
-for the environment began 10.7 to 20.9 minutes after the boot (trains 1130-2350, 1201-0330, 1201-0515: the app's main
-thread waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility loader never ran), and
-none that began later did; on the iOS 26 runtime the same minutes were harmless. So the unit tests, which need nothing of
-XCTest's accessibility, run first in a run of their own, and the interface tests wait until SETTLE_MINUTES after the boot
-before theirs, as long as the step leaves their run the time its classes take (interface_need_seconds). The second run's
-start-up, 2 to 2.7 minutes, comes out of that wait. The log says when the boot began and ended (SIMULATOR_BOOT), how long
-the wait was (SETTLE), and the runner's one-minute load each minute after the boot (RUNNER_LOAD), against which each test's
-"Start Test at" time is read.
+for the environment began 10.7 to 20.9 minutes after the boot (trains 1201-0330 and 1201-0515: the app's main thread
+waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility loader never ran), and none
+that began later did. Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app showed
+no screen in any of its five tests, from 11.9 to 34.8 minutes after the boot: a hung launch that no wait would have mended
+(that train ran before fbba55d94 bounded the first launch's wait for the voice service). On the iOS 26 runtime the same
+minutes were harmless. So the unit tests, which need nothing of XCTest's accessibility, run first in a run of their own,
+and the interface tests wait until SETTLE_MINUTES after the boot before theirs, as long as the step leaves their run the
+time its classes take (interface_need_seconds). The second run's start-up, 2 to 2.7 minutes, comes out of that wait. The
+log says when the boot began and ended (SIMULATOR_BOOT), how long the wait was (SETTLE), and the runner's one-minute load
+each minute after the boot (RUNNER_LOAD), against which each test's "Start Test at" time is read.
 
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
