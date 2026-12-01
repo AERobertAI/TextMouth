@@ -3,8 +3,9 @@
 (TextMouthiOSUITests), in the iOS Simulator, on a GitHub Actions runner.
 
 The workflow's `ios` job (.github/workflows/tests.yml) calls this after run-ios-build.py has built the app and its test
-bundles (`build-for-testing`). It runs them with one `xcodebuild test-without-building` (one start-up, which is 2 to 2.7
-minutes less than a run for each bundle), in an iPhone 17 simulator on the iOS runtime the job downloaded. Which classes
+bundles (`build-for-testing`). It runs them with `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS
+runtime the job downloaded: the unit tests first, then, once the simulator's first minutes have passed, the interface tests,
+each bundle in a run of its own (see "The simulator's first minutes" below; one bundle alone is one run). Which classes
 run is decided by ios_ui_tests.py from the request the commit carries (.github/test-request.json): every full suite, a
 request for the phone area, and a request that names a class of either bundle ask for them; any other request does not,
 and this writes "NOT ASKED" and stops. The script keeps its name, and its summary's first line ("iOS UI tests: ..."),
@@ -30,11 +31,16 @@ It writes three files into the output folder, which the workflow uploads and the
   ios-ui.log           the simulator set-up and xcodebuild's whole output
   ios-ui-result.xcresult  xcodebuild's result bundle, with the screenshots and trees the tests attached
 
-**The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its first boot on iOS's
-own first-run work, and the runner's three cores are saturated by it: the interface tests that ran 10 to 21 minutes after
-the boot stalled (trains 1201-0330 and 1201-0515), where on the iOS 26 runtime the same minutes were harmless. So the log
-says when the boot began and ended (SIMULATOR_BOOT) and the runner's one-minute load each minute after it (RUNNER_LOAD),
-against which each test's "Start Test at" time is read.
+**The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own
+first-run work, and the runner's three cores are saturated by it. Every interface test of the 30 kept trains that stalled
+for the environment began 10.7 to 20.9 minutes after the boot (trains 1130-2350, 1201-0330, 1201-0515: the app's main
+thread waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility loader never ran), and
+none that began later did; on the iOS 26 runtime the same minutes were harmless. So the unit tests, which need nothing of
+XCTest's accessibility, run first in a run of their own, and the interface tests wait until SETTLE_MINUTES after the boot
+before theirs, as long as the step leaves their run the time its classes take (interface_need_seconds). The second run's
+start-up, 2 to 2.7 minutes, comes out of that wait. The log says when the boot began and ended (SIMULATOR_BOOT), how long
+the wait was (SETTLE), and the runner's one-minute load each minute after the boot (RUNNER_LOAD), against which each test's
+"Start Test at" time is read.
 
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
@@ -82,9 +88,18 @@ RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
 # without a false "stopped at its time limit".
 DEFAULT_LIMIT_MINUTES = 35
 # The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 45` of "Run the iPhone interface tests")
-# less a minute of margin: the tests' limit is cut by what the simulator's set-up used, so that this script always has
-# time to write its results before the runner stops the step.
+# less a minute of margin: the tests' limit is cut by what the simulator's set-up and the wait for its first minutes used,
+# so that this script always has time to write its results before the runner stops the step.
 STEP_BUDGET_MINUTES = 44
+# How long after the simulator's boot the interface tests wait to begin, in minutes (see "The simulator's first minutes" in
+# the module's comment): past the 10.7 to 20.9 minutes after the boot in which every environment stall began, with a margin.
+SETTLE_MINUTES = 23
+# What an interface run takes besides its classes' recorded times, in minutes: xcodebuild's start-up and the app's install
+# (2 to 2.7 minutes), with a margin.
+INTERFACE_RUN_OVERHEAD_MINUTES = 4
+# The interface classes' recorded times (ios-class-times.json) are multiplied by this for their run's share of the step: a
+# run is slower than its classes' sum when the runner is loaded.
+INTERFACE_TIME_MARGIN = 1.25
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
 # How long the first boot of a device is waited for, in seconds: a boot took 1 to 3 minutes in the runs that finished, and four
@@ -288,19 +303,19 @@ def parallel_arguments():
             "-maximum-parallel-testing-workers", str(PARALLEL_WORKERS)]
 
 
-def only_testing(classes):
+def only_testing(classes, bundles=BUNDLES):
     """The `-only-testing:` arguments for `classes`: each class as "Bundle/Class" (the bundle that holds it), or, when
-    none is named, both whole bundles. One xcodebuild run takes them all, so its start-up is paid once."""
+    none is named, the whole of each of `bundles` (both, unless a run of one bundle is asked for)."""
     if not classes:
-        return [f"-only-testing:{bundle}" for bundle in BUNDLES]
+        return [f"-only-testing:{bundle}" for bundle in bundles]
     return [f"-only-testing:{ios_ui_tests.bundle_of(name, ROOT)}/{name}" for name in classes]
 
 
-def test_command(udid, derived_data, result_bundle, classes, iterations=1):
-    """The argv of the run: `test-without-building` of the scheme, in the simulator `udid`, on both test bundles (or only
-    `classes` of them, each as -only-testing), with a time limit for any one test, and each test run `iterations` times
-    when that is more than one (a request's "test_iterations", for a flaky test hunt)."""
-    only = only_testing(classes)
+def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundles=BUNDLES):
+    """The argv of the run: `test-without-building` of the scheme, in the simulator `udid`, on the whole of `bundles` (or
+    only `classes` of them, each as -only-testing), with a time limit for any one test, and each test run `iterations`
+    times when that is more than one (a request's "test_iterations", for a flaky test hunt)."""
+    only = only_testing(classes, bundles)
     repeats = ["-test-iterations", str(iterations)] if iterations > 1 else []
     return ["xcodebuild", "test-without-building", "-project", "TextMouth.xcodeproj", "-scheme", SCHEME,
             "-destination", f"id={udid}", "-derivedDataPath", str(derived_data), *only,
@@ -524,6 +539,53 @@ def build_passed(out):
     return first.strip() == "iOS build: PASSED"
 
 
+def split_by_bundle(classes, root=ROOT):
+    """(the unit classes, the interface classes) of `classes`, each in the order given; a `Class/testMethod` goes with its
+    class's bundle."""
+    unit, interface = [], []
+    for name in classes:
+        (interface if ios_ui_tests.bundle_of(name, root) == ios_ui_tests.UI_BUNDLE else unit).append(name)
+    return unit, interface
+
+
+def planned_runs(named, asked, out, root=ROOT):
+    """The xcodebuild runs, each as (its bundles, its classes, its result bundle): with both bundles asked, the unit tests
+    first and the interface tests after, each in a run of its own, so that the unit tests run in the simulator's first
+    minutes and the interface tests after them; one run for one bundle. `named` empty means the whole bundles. The run that
+    holds the interface tests writes ios-ui-result.xcresult, which the workflow uploads when a test failed."""
+    if len(asked) < 2:
+        return [(tuple(asked), list(named), out / "ios-ui-result.xcresult")]
+    unit, interface = split_by_bundle(named, root)
+    return [((ios_ui_tests.UNIT_BUNDLE,), unit, out / "ios-unit-result.xcresult"),
+            ((ios_ui_tests.UI_BUNDLE,), interface, out / "ios-ui-result.xcresult")]
+
+
+def interface_need_seconds(classes, root=ROOT):
+    """The seconds of the step the interface run of `classes` is left: their recorded times (ios-class-times.json, or their
+    size where it has none) times INTERFACE_TIME_MARGIN, and the run's start-up."""
+    estimated = ios_ui_tests.estimated_seconds(classes, root)
+    return sum(estimated.values()) * INTERFACE_TIME_MARGIN + INTERFACE_RUN_OVERHEAD_MINUTES * 60
+
+
+def settle_seconds(boot_done, now, left_seconds, need_seconds, settle_minutes=SETTLE_MINUTES):
+    """How long the interface tests wait to begin: until `settle_minutes` after the simulator's boot was done (`boot_done`
+    and `now` in seconds since 1970), but never so long that less than `need_seconds` of the step's `left_seconds` remain
+    for them. 0 when the boot is far enough behind, or no wait fits."""
+    return max(0.0, min(boot_done + settle_minutes * 60 - now, left_seconds - need_seconds))
+
+
+def settle_line(wait, after_boot, need):
+    """The log's line of the wait before the interface tests: how long it was, how long after the boot they begin, and the
+    time their run is left (all in seconds)."""
+    return (f"SETTLE waited {wait / 60:.1f} minutes; the interface tests begin {after_boot / 60:.1f} minutes after the "
+            f"simulator's boot, their run left {need / 60:.1f}")
+
+
+def wait_for_settle(seconds):
+    """Waits `seconds` for the simulator's first minutes to pass (a function of its own, so a test can stand in for it)."""
+    time.sleep(seconds)
+
+
 def run_tests(command, log, limit_minutes):
     """Runs `command` with its whole output appended to `log`; returns (its exit status, whether the limit stopped it).
     A run past the limit is asked to end, then killed KILL_GRACE_SECONDS later."""
@@ -607,7 +669,8 @@ def main(argv):
             except SimulatorFailure as again:
                 log.write(f"(and the devices could not be listed: {again})\n")
             return finish(not_run_lines("FAILED", f"the simulator could not be made ready: {failure}"), 1)
-        log.write(boot_line(boot_began, time.time()) + "\n")
+        boot_done = time.time()
+        log.write(boot_line(boot_began, boot_done) + "\n")
         log.flush()
         setup_seconds = time.monotonic() - started
         # The tests get what the step has left, never more than they were asked to take.
@@ -615,16 +678,39 @@ def main(argv):
         if left < LEAST_TEST_MINUTES:
             return finish(not_run_lines("FAILED", f"the simulator's set-up took {setup_seconds / 60:.1f} minutes, leaving "
                                         f"{left:.1f} of the step's {STEP_BUDGET_MINUTES} for the tests"), 1)
-        limit_minutes = min(args.limit_minutes, left)
-        command = test_command(udid, ROOT / args.derived_data, out / "ios-ui-result.xcresult", named,
-                               iterations=iterations_of(request))
-        print("command:", " ".join(command), flush=True)
+        runs = planned_runs(named, asked, out)
+        # The time the interface run is left, from the interface classes asked (all of them when the bundles are whole).
+        need = interface_need_seconds(split_by_bundle(classes)[1]) if ios_ui_tests.UI_BUNDLE in asked else 0.0
         began = time.monotonic()
         # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
         samples, stop = [], threading.Event()
         sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
         sampler.start()
-        status, timed_out = run_tests(command, log, limit_minutes)
+        status, timed_out, tests_seconds = 0, False, 0.0
+        for bundles, run_classes, result_bundle in runs:
+            remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
+            if ios_ui_tests.UI_BUNDLE in bundles:
+                # The interface tests wait for the simulator's first minutes to pass, if the step leaves room.
+                wait = settle_seconds(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
+                log.write(settle_line(wait, time.time() + wait - boot_done, need) + "\n")
+                log.flush()
+                if wait > 0:
+                    wait_for_settle(wait)
+                    remaining -= wait
+                room = remaining
+            else:
+                # The unit run leaves the interface run that follows it the time that run needs.
+                room = remaining - (need if len(runs) > 1 else 0.0)
+            limit_minutes = min(args.limit_minutes - tests_seconds / 60, max(room / 60, LEAST_TEST_MINUTES))
+            command = test_command(udid, ROOT / args.derived_data, result_bundle, run_classes,
+                                   iterations=iterations_of(request), bundles=bundles)
+            print("command:", " ".join(command), flush=True)
+            run_began = time.monotonic()
+            run_status, run_timed_out = run_tests(command, log, limit_minutes)
+            tests_seconds += time.monotonic() - run_began
+            # The verdict is of every run: one that failed, or was stopped, fails them all.
+            status = status or run_status
+            timed_out = timed_out or run_timed_out
         stop.set()
         sampler.join(timeout=5)
         seconds = time.monotonic() - began
