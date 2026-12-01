@@ -396,7 +396,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             // The Duration is drawn at once; give the transcript's read time
             // to come back before a test says it never did.
             if label == nil { _ = waitUntil(timeout: 1) { false } }
-            XCTAssertFalse(accessibilityElements(labelled: wanted, in: hosting).isEmpty, "\(wanted) was not drawn")
+            XCTAssertFalse(accessibilityElements(labelled: wanted, in: hosting).isEmpty, "\(wanted) was not drawn in \(clientDump(in: hosting))")
             try body(hosting)
         }
     }
@@ -417,7 +417,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             // detail drawn at once; give the transcript's read time to come
             // back before a test says it never did.
             if !label.hasPrefix("Transcript") { _ = waitUntil(timeout: 1) { false } }
-            XCTAssertFalse(accessibilityElements(labelled: label, in: hosting).isEmpty, "\(label) was not drawn")
+            XCTAssertFalse(accessibilityElements(labelled: label, in: hosting).isEmpty, "\(label) was not drawn in \(clientDump(in: hosting))")
             try body(hosting)
         }
     }

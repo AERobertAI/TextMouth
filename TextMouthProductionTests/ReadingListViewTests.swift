@@ -582,7 +582,7 @@ final class ReadingListViewTests: XCTestCase {
             let element = try XCTUnwrap(found.first, "\(label) was not drawn")
             XCTAssertEqual(found.count, 1, "the row is one element")
             let value = element.accessibilityValue() as? String
-            XCTAssertTrue(value == nil || value?.isEmpty == true, "the row carries no value: \(String(describing: value))")
+            XCTAssertTrue(value == nil || value?.isEmpty == true, "the row carries no value: \(String(describing: value)): \(element.attributeDump)")
         }
     }
 

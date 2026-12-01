@@ -155,7 +155,7 @@ final class BrailleBookInfoTests: XCTestCase {
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: LibraryViewModel(initializeServices: false))
         var found: [String] = []
         try withHostedControls(sheet) { controls in
-            found = controls.flatMap { [$0.label, $0.valueDescription] }
+            found = controls.flatMap { [$0.label, $0.valueDescription, $0.element.accessibilityValue() as? String ?? ""] }
         }
         return found
     }

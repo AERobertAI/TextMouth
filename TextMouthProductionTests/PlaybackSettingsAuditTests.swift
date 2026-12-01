@@ -371,7 +371,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             XCTAssertEqual(slider.label, BookSettingsWording.audioSpeedLabel)
             XCTAssertEqual(slider.label, "Audio speed")
             XCTAssertEqual(slider.valueDescription, "1.25 times speed")
-            XCTAssertEqual(slider.hint, "Changes the speed in steps of 0.05 times")
+            XCTAssertEqual(slider.hint, "Changes the speed in steps of 0.05 times", slider.element.attributeDump)
 
             _ = slider.element.accessibilityPerformIncrement()
             XCTAssertEqual(reader.audioSpeed, 1.3)

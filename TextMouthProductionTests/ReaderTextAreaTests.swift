@@ -203,7 +203,7 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
             let named = accessibilityElements(labelled: ReaderTextArea.accessibilityLabel, in: hostingView)
             XCTAssertEqual(named.map { $0.accessibilityRole() }, [.scrollArea])
             let area = try XCTUnwrap(named.first)
-            XCTAssertEqual(accessibleControls(below: area).filter { $0.role == .staticText }.count, 1, "the named scroll area holds the text")
+            XCTAssertEqual(accessibleControls(below: area).filter { $0.role == .staticText }.count, 1, "the named scroll area holds the text: \(accessibleControls(below: area).map { "\($0.role.rawValue) \($0.label.prefix(30))" })")
         }
     }
 

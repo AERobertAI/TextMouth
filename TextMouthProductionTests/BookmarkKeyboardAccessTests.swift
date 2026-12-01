@@ -338,7 +338,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
                 .map(\.label)
 
             for bookmark in reader.bookmarks {
-                let rowLabel = "Bookmark \(bookmark.number)"
+                let rowLabel = BookmarkPanelView(viewModel: reader).bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
                 for label in [rowLabel] + BookmarkCommand.rowButtons.map({ $0.buttonLabel(forBookmarkNumber: bookmark.number) }) {
                     XCTAssertTrue(buttonLabels.contains(label), "\(label) is not among \(buttonLabels)")
                 }

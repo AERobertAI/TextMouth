@@ -322,6 +322,18 @@ extension XCTestCase {
         return accessibilityElements(identified: voiceOverFocusID, in: hostingView).map { $0.accessibilityLabel() ?? "" }
     }
 
+    /// One line per element of the window that holds `view`, for a failure's
+    /// message: its role, subrole, label, description, title, value, hint, and
+    /// identifier, as an accessibility client reads them.
+    @MainActor
+    func clientDump(in view: NSView, limit: Int = 80) -> String {
+        clientElements(in: view).prefix(limit).map { element in
+            "\(element.role)/\(element.subrole) label=\(element.label.debugDescription) "
+                + "desc=\(element.text(kAXDescriptionAttribute).debugDescription) value=\(element.value.debugDescription) "
+                + "help=\(element.text(kAXHelpAttribute).debugDescription) id=\(element.accessibilityIdentifier())"
+        }.joined(separator: "\n")
+    }
+
     /// Every control VoiceOver can land on at or below `element`, as
     /// `accessibleControls(in:)` lists a window's.
     @MainActor
@@ -337,13 +349,30 @@ extension XCTestCase {
     @MainActor
     func accessibleControls(in root: Any) -> [AccessibleControl] {
         guard let view = root as? NSView else { return [] }
-        return clientElements(in: view).compactMap { AccessibleControl(client: $0) }
+        let elements = clientElements(in: view)
+        // A static text that titles another control (the words drawn beside a
+        // picker, a switch, or a slider) is that control's name, spoken with
+        // it, not a control of its own: `ClientControl.label` already reads it.
+        let titles = elements.compactMap { $0.attribute(kAXTitleUIElementAttribute) }
+            .filter { CFGetTypeID($0) == AXUIElementGetTypeID() }
+        return elements
+            .filter { element in
+                guard element.role == "AXStaticText" || element.role == "AXHeading" else { return true }
+                return !titles.contains { CFEqual($0, element.element) }
+            }
+            .compactMap { AccessibleControl(client: $0) }
     }
 
     /// The control labelled `label` among `controls`; fails the test,
     /// listing the labels there are, when there is none.
     func control(labelled label: String, in controls: [AccessibleControl]) throws -> AccessibleControl {
-        try XCTUnwrap(controls.first { $0.label == label }, "no control is labelled \(label): \(controls.map(\.label))")
+        // The words drawn beside a control may carry its name too: a control
+        // of its own comes before a static text or heading that says the same.
+        let named = controls.filter { $0.label == label }
+        return try XCTUnwrap(
+            named.first { $0.role != .staticText && $0.role != .heading } ?? named.first,
+            "no control is labelled \(label): \(controls.map(\.label))"
+        )
     }
 }
 
@@ -970,6 +999,13 @@ extension ClientControl {
         ((attribute(kAXChildrenAttribute) as? [AXUIElement]) ?? []).map { ClientControl(element: $0) }
     }
 
+    /// Every attribute the element has, as text, for a failure's message.
+    var attributeDump: String {
+        var names: CFArray?
+        guard AXUIElementCopyAttributeNames(element, &names) == .success, let listed = names as? [String] else { return "no attributes" }
+        return listed.map { "\($0)=\(text($0))" }.joined(separator: "; ")
+    }
+
     /// The element and every element below it, depth first in the order the
     /// server gives them.
     func accessibilityDescendants() -> [ClientControl] {
@@ -983,7 +1019,10 @@ extension ClientControl {
     func accessibilityCustomActions() -> [ClientCustomAction] {
         var names: CFArray?
         guard AXUIElementCopyActionNames(element, &names) == .success, let listed = names as? [String] else { return [] }
-        return listed.compactMap { action in
+        // The server lists custom actions in the reverse of the order the app
+        // defines them (train 1201-0456); VoiceOver's list is read here in the
+        // order of the app's definition, as an in-process read gave it.
+        return listed.reversed().compactMap { action in
             if action.hasPrefix("Name:") {
                 let name = String(action.dropFirst("Name:".count).prefix { $0 != "\n" })
                 return ClientCustomAction(name: name, control: self, serverName: action)
