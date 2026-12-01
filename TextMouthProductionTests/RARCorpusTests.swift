@@ -108,15 +108,26 @@ final class RARCorpusTests: XCTestCase {
     func testTheMembersUnpackedOnTheWayToASolidOneStopWhenTheImportIsCancelled() throws {
         // A solid member is reached by unpacking the run before it, whose
         // bytes go to no sink that could ask whether to stop.
-        let archive = try RARSamples.open("libarchive_solid.rar")
         let cancellation = ImportCancellation()
         cancellation.cancel()
-        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try archive.unpack(memberAt: 3) { _ in } }) {
-            XCTAssertTrue($0 is ImportCancelled)
+        /// Unpacks the member at `index` of `archive` in the cancelled import.
+        func assertCancelled(_ archive: RARArchive, unpacking index: Int, _ name: String) {
+            XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try archive.unpack(memberAt: index) { _ in } }) {
+                XCTAssertTrue($0 is ImportCancelled, "\(name): \($0)")
+            }
         }
+        let archive = try RARSamples.open("libarchive_solid.rar")
+        assertCancelled(archive, unpacking: 3, "RAR 5")
         // A cancelled import leaves the archive, and its run, readable.
         XCTAssertEqual(try sizes("libarchive_solid.rar")["test6.bin"], 4_096)
         XCTAssertEqual(try archive.contents(ofMemberAt: 3, limit: 1 << 20).count, Int(try XCTUnwrap(archive.members[3].unpackedSize)))
+        // RAR 5's decoder asks at each block too, as RAR 2.0's and 2.9's do,
+        // so only a decoder that asks at none shows the run's own loop
+        // asking: RAR 1.5's, over the 2,700 bytes of this run's first member.
+        let old = try legacyRARArchive("rar15-solid.rar")
+        XCTAssertEqual(old.members.map(\.isSolid), [false, true])
+        assertCancelled(old, unpacking: 1, "RAR 1.5")
+        XCTAssertEqual(try old.contents(ofMemberAt: 1, limit: 1 << 20).count, 2_700)
     }
 
     func testASolidMemberCopiesFromBytesPastTheDeclaredEndOfTheOneBefore() throws {
