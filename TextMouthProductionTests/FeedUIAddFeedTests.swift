@@ -355,16 +355,11 @@ final class FeedUIAddFeedTests: XCTestCase {
             XCTAssertEqual(popUp?.itemTitles, [LibraryFolderOption.rootLabel, world.folder.path])
             XCTAssertEqual(popUp?.titleOfSelectedItem, world.folder.path)
             XCTAssertEqual(descendants(of: hosting, as: VoiceOverFocusTriggerView.self).count, 1)
-            let targets = feedElements(identified: voiceOverFocusID, in: hosting)
-            if !targets.isEmpty {
-                XCTAssertEqual(targets.map { $0.accessibilityLabel() ?? "" }, [FeedWording.addressLabel])
-            }
+            XCTAssertEqual(voiceOverFocusTargetLabels(in: hosting), [FeedWording.addressLabel])
             let controls = accessibleControls(in: hosting)
-            if !controls.isEmpty {
-                XCTAssertNotNil(controls.first { $0.label == FeedWording.folderLabel }, "\(controls.map(\.label))")
-                XCTAssertNotNil(controls.first { $0.label == FeedWording.addressLabel }, "\(controls.map(\.label))")
-                XCTAssertNotNil(controls.first { $0.label == FeedWording.searchLabel }, "\(controls.map(\.label))")
-            }
+            XCTAssertNotNil(controls.first { $0.label == FeedWording.folderLabel }, "\(controls.map(\.label))")
+            XCTAssertNotNil(controls.first { $0.label == FeedWording.addressLabel }, "\(controls.map(\.label))")
+            XCTAssertNotNil(controls.first { $0.label == FeedWording.searchLabel }, "\(controls.map(\.label))")
         }
 
         let move = MoveFolderSheet(

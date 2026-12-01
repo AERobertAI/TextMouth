@@ -375,9 +375,8 @@ final class FeedUIOPMLTests: XCTestCase {
         }) { hosting in
             XCTAssertEqual(clientPopUps(in: hosting).first?.itemTitles, [LibraryFolderOption.rootLabel, world.folder.path])
             let controls = accessibleControls(in: hosting)
-            if !controls.isEmpty {
-                XCTAssertNotNil(controls.first { $0.label == FeedWording.importFolderLabel }, "\(controls.map(\.label))")
-            }
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
+            XCTAssertNotNil(controls.first { $0.label == FeedWording.importFolderLabel }, "\(controls.map(\.label))")
         }
         XCTAssertEqual(
             FeedWording.importLists(fileName: "subscriptions.opml", count: 1),

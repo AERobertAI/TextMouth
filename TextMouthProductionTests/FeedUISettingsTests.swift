@@ -138,23 +138,22 @@ final class FeedUISettingsTests: XCTestCase {
             // its unit; raised by one as VoiceOver raises it, it saves its
             // own number one higher.
             let controls = accessibleControls(in: hosting)
-            @MainActor func stepper(_ wording: FeedThresholdWording) -> NSAccessibilityProtocol? {
+            @MainActor func stepper(_ wording: FeedThresholdWording) -> ClientControl? {
                 controls.first { $0.role == .incrementor && $0.label == wording.label }?.element
             }
-            if !controls.isEmpty {
-                XCTAssertEqual(stepper(.refreshInterval)?.accessibilityValueDescription(), "1 hour", "\(controls.map(\.label))")
-                XCTAssertEqual(stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription(), "1 day")
-                for wording in [FeedThresholdWording.refreshInterval, .deleteDownloadsAfterPlaying] {
-                    _ = stepper(wording)?.accessibilityPerformIncrement()
-                }
-                XCTAssertTrue(
-                    waitUntil {
-                        settings.feedSettings.refreshIntervalHours == 2
-                            && settings.feedSettings.deleteDownloadsDaysAfterPlayed == 2
-                    },
-                    "the steppers saved \(settings.feedSettings)"
-                )
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
+            XCTAssertEqual(stepper(.refreshInterval)?.accessibilityValueDescription(), "1 hour", "\(controls.map(\.label))")
+            XCTAssertEqual(stepper(.deleteDownloadsAfterPlaying)?.accessibilityValueDescription(), "1 day")
+            for wording in [FeedThresholdWording.refreshInterval, .deleteDownloadsAfterPlaying] {
+                _ = stepper(wording)?.accessibilityPerformIncrement()
             }
+            XCTAssertTrue(
+                waitUntil {
+                    settings.feedSettings.refreshIntervalHours == 2
+                        && settings.feedSettings.deleteDownloadsDaysAfterPlayed == 2
+                },
+                "the steppers saved \(settings.feedSettings)"
+            )
             let numbers = settings.feedSettings
 
             // Every box pressed, as its binding stores it: each switch turned
@@ -175,14 +174,13 @@ final class FeedUISettingsTests: XCTestCase {
                 },
                 "the checkboxes show \(feedCheckboxes(in: hosting).map { $0.state == .on })"
             )
-            if !controls.isEmpty {
-                XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.isAccessibilityEnabled() == false }, "a stepper stayed available while off")
-                XCTAssertEqual(
-                    stepper(.refreshInterval)?.accessibilityValueDescription(),
-                    FeedThresholdWording.refreshInterval.valuePhrase(numbers.refreshIntervalHours),
-                    "a stepper forgot the number unchecking restores"
-                )
-            }
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.isAccessibilityEnabled() == false }, "a stepper stayed available while off")
+            XCTAssertEqual(
+                stepper(.refreshInterval)?.accessibilityValueDescription(),
+                FeedThresholdWording.refreshInterval.valuePhrase(numbers.refreshIntervalHours),
+                "a stepper forgot the number unchecking restores"
+            )
 
             // The off boxes unchecked again: each number comes back.
             var unchecked = pressed
@@ -198,9 +196,8 @@ final class FeedUISettingsTests: XCTestCase {
                 },
                 "the checkboxes show \(feedCheckboxes(in: hosting).map { $0.state == .on })"
             )
-            if !controls.isEmpty {
-                XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.isAccessibilityEnabled() == true }, "a stepper stayed dimmed")
-            }
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
+            XCTAssertTrue(waitUntil { stepper(.deleteDownloadsAfterPlaying)?.isAccessibilityEnabled() == true }, "a stepper stayed dimmed")
             XCTAssertEqual(notifier.requests, 0, "notifications turned on elsewhere asked for permission")
         }
     }
