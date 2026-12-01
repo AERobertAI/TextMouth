@@ -325,13 +325,16 @@ def start_early_boot(out, request_path, environment=None, clock=time.time):
     except SimulatorFailure as failure:
         print(f"early boot: not started ({failure}); the tests' step boots the simulator", flush=True)
         return None
-    if booted.returncode != 0:
+    # A boot call stopped at its limit (status 124) may have started the device all the same, so it is recorded, and the
+    # device shut down as one that began booting; any other failure started nothing.
+    if booted.returncode not in (0, 124):
         said = (booted.stderr or booted.stdout or "").strip()[:300]
         print(f"early boot: simctl boot {udid} -> {booted.returncode} {said}; the tests' step boots the simulator", flush=True)
         return None
     record = {"udid": udid, "runtime": runtime.get("identifier", ""), "began": began, "shut_down": False}
     write_early_boot(out, record)
-    print(f"early boot: the {DEVICE_NAME} {udid} began booting at {stamp(began)}, while the app builds", flush=True)
+    late = " (the boot call did not answer in time; the device may still be starting)" if booted.returncode == 124 else ""
+    print(f"early boot: the {DEVICE_NAME} {udid} began booting at {stamp(began)}, while the app builds{late}", flush=True)
     return record
 
 

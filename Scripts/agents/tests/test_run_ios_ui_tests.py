@@ -1162,6 +1162,14 @@ class TheBootDuringTheBuildTests(unittest.TestCase):
         self.assertIsNone(self.record())
         self.assertIn("simctl boot OLDUDID -> 149 refused; the tests' step boots the simulator", printed)
 
+    def test_a_boot_call_stopped_at_its_limit_is_recorded_so_the_device_is_still_shut_down(self):
+        # simctl's answer for a call stopped at its limit (tolerate_timeout): the device may have begun booting all the same.
+        self.status["boot"] = 124
+        answer, printed = self.start()
+        self.assertEqual(answer["udid"], "OLDUDID")
+        self.assertFalse(self.record()["shut_down"])
+        self.assertIn("the boot call did not answer in time", printed)
+
     def test_a_simctl_that_fails_while_choosing_is_said_not_raised(self):
         failing = mock.Mock(side_effect=uitests.SimulatorFailure("simctl list did not finish in 60 seconds"))
         printed = io.StringIO()
