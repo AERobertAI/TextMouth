@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -26,6 +27,14 @@ ROOT = AGENTS.parents[1]
 _spec = importlib.util.spec_from_file_location("run_ios_ui_tests", AGENTS / "run-ios-ui-tests.py")
 uitests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(uitests)
+
+
+def setUpModule():
+    """No test waits for the simulator's first minutes: main() would sleep up to SETTLE_MINUTES before an interface run,
+    so every test runs with a wait that returns at once, unless it puts a recording one in its place."""
+    patcher = mock.patch.object(uitests, "wait_for_settle", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 RUNNER_ROOT = Path("/Users/runner/work/TextMouth/TextMouth")
 # A log as xcodebuild prints it for two classes: one pass, one failure with its message, one skip with its reason.
@@ -1079,6 +1088,130 @@ class TheSearchTestsRulesTests(unittest.TestCase):
         self.assertIn("if !app.keyboards.firstMatch.exists {\n            field.tap()", body)
 
 
+class TheBootAndLoadLinesTests(unittest.TestCase):
+    """The two lines the log gets for reading a run's timings: when the simulator booted, and the runner's load."""
+
+    def test_the_boot_line(self):
+        self.assertEqual(uitests.boot_line(1000.0, 1100.0),
+                         "SIMULATOR_BOOT began=1970-01-01T00:16:40Z done=1970-01-01T00:18:20Z")
+
+    def test_the_load_line_counts_minutes_after_the_boot_began(self):
+        self.assertEqual(uitests.load_line([(1720.0, 3.5), (1780.0, 2.25)], 1000.0),
+                         "RUNNER_LOAD after_boot 12.0:3.50 13.0:2.25")
+        self.assertEqual(uitests.load_line([], 1000.0), "RUNNER_LOAD none")
+
+    def test_the_load_is_read_at_once_and_the_loop_ends_when_told(self):
+        stop, samples = uitests.threading.Event(), []
+        stop.set()
+        uitests.sample_load(stop, samples, every=60, read=lambda: (1.5, 1.0, 0.5), clock=lambda: 100.0)
+        self.assertEqual(samples, [(100.0, 1.5)])
+
+    def test_a_load_that_cannot_be_read_is_left_out(self):
+        stop, samples = uitests.threading.Event(), []
+        stop.set()
+        uitests.sample_load(stop, samples, read=mock.Mock(side_effect=OSError("no load")))
+        self.assertEqual(samples, [])
+
+
+class TheSimulatorsFirstMinutesTests(unittest.TestCase):
+    """The wait for the simulator's first minutes before the interface tests, and the runs it splits the tests into."""
+
+    def test_the_wait_runs_to_the_settle_time_after_the_boot(self):
+        # Booted at 0, 5 minutes ago; 40 minutes left of the step, 20 of them the interface run's: wait 18 more.
+        self.assertEqual(uitests.settle_seconds(0, 300, 2400, 1200, settle_minutes=23), 23 * 60 - 300)
+
+    def test_the_wait_never_takes_the_interface_runs_time(self):
+        # 25 minutes left and 20 needed: only 5 of the 18 fit.
+        self.assertEqual(uitests.settle_seconds(0, 300, 1500, 1200, settle_minutes=23), 300)
+
+    def test_no_wait_once_the_boot_is_far_enough_behind_or_when_none_fits(self):
+        self.assertEqual(uitests.settle_seconds(0, 30 * 60, 2400, 1200, settle_minutes=23), 0.0)
+        self.assertEqual(uitests.settle_seconds(0, 300, 1000, 1200, settle_minutes=23), 0.0)
+
+    def test_the_interface_run_is_left_its_classes_times_with_a_margin_and_its_start_up(self):
+        names = ["SearchUITests", "ReaderUITests"]
+        recorded = sum(uitests.ios_ui_tests.estimated_seconds(names, ROOT).values())
+        self.assertAlmostEqual(uitests.interface_need_seconds(names, ROOT),
+                               recorded * uitests.INTERFACE_TIME_MARGIN + uitests.INTERFACE_RUN_OVERHEAD_MINUTES * 60)
+
+    def test_the_classes_are_split_by_their_bundle_in_their_order(self):
+        unit, interface = uitests.split_by_bundle(["ReaderUITests", "BookTextEncodingTests", "SearchUITests/testA"], ROOT)
+        self.assertEqual(unit, ["BookTextEncodingTests"])
+        self.assertEqual(interface, ["ReaderUITests", "SearchUITests/testA"])
+
+    def test_both_bundles_are_two_runs_the_unit_tests_first(self):
+        out = Path("/tmp/out")
+        unit, ui = uitests.ios_ui_tests.UNIT_BUNDLE, uitests.ios_ui_tests.UI_BUNDLE
+        self.assertEqual(uitests.planned_runs([], (unit, ui), out, ROOT),
+                         [((unit,), [], out / "ios-unit-result.xcresult"), ((ui,), [], out / "ios-ui-result.xcresult")])
+        self.assertEqual(uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests"], (unit, ui), out, ROOT),
+                         [((unit,), ["BookTextEncodingTests"], out / "ios-unit-result.xcresult"),
+                          ((ui,), ["ReaderUITests"], out / "ios-ui-result.xcresult")])
+
+    def test_one_bundle_is_one_run(self):
+        out = Path("/tmp/out")
+        ui = uitests.ios_ui_tests.UI_BUNDLE
+        self.assertEqual(uitests.planned_runs(["ReaderUITests"], (ui,), out, ROOT),
+                         [((ui,), ["ReaderUITests"], out / "ios-ui-result.xcresult")])
+
+    def test_a_run_of_one_whole_bundle_names_only_that_bundle(self):
+        self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
+        self.assertEqual(uitests.only_testing([]), ["-only-testing:TextMouthiOSTests", "-only-testing:TextMouthiOSUITests"])
+
+    def test_the_settle_line(self):
+        self.assertEqual(uitests.settle_line(540.0, 1380.0, 1290.0),
+                         "SETTLE waited 9.0 minutes; the interface tests begin 23.0 minutes after the simulator's boot, "
+                         "their run left 21.5")
+
+
+class TheSourcesAreReadOnceTests(unittest.TestCase):
+    """The bundles of a job's classes come from one reading of the sources, not one for each class: read for each, the 70
+    to 75 classes of a job took 5 to 6.4 minutes of the tests' step on the runner (train 1201-0330), the minutes after the
+    simulator's boot, before xcodebuild began."""
+
+    NAMES = ["ReaderUITests", "BookTextEncodingTests", "SearchUITests/testA", "FeedUITests"]
+
+    def reads(self, call):
+        """(how many times `call` read the unit bundle's classes, what it returned)."""
+        with mock.patch.object(uitests.ios_ui_tests, "unit_classes", wraps=uitests.ios_ui_tests.unit_classes) as unit:
+            result = call()
+        return unit.call_count, result
+
+    def test_the_only_testing_arguments_read_the_sources_once(self):
+        count, arguments = self.reads(lambda: uitests.only_testing(self.NAMES))
+        self.assertEqual(count, 1)
+        self.assertEqual(arguments, ["-only-testing:TextMouthiOSUITests/ReaderUITests",
+                                     "-only-testing:TextMouthiOSTests/BookTextEncodingTests",
+                                     "-only-testing:TextMouthiOSUITests/SearchUITests/testA",
+                                     "-only-testing:TextMouthiOSUITests/FeedUITests"])
+
+    def test_the_split_by_bundle_reads_the_sources_once_and_keeps_a_one_pass_list_whole(self):
+        count, (unit, interface) = self.reads(lambda: uitests.split_by_bundle(iter(self.NAMES), ROOT))
+        self.assertEqual(count, 1)
+        self.assertEqual(unit, ["BookTextEncodingTests"])
+        self.assertEqual(interface, ["ReaderUITests", "SearchUITests/testA", "FeedUITests"])
+
+    def test_the_results_look_up_the_tests_the_log_names_no_bundle_of_in_one_reading(self):
+        log = ("Test case 'ReaderUITests.testA()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'ReaderUITests.testB()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'BookTextEncodingTests.testC()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n"
+               "Test case 'NowhereTests.testD()' passed on 'iPhone 17 - xctest (1)' (1.0 seconds)\n")
+        count, parsed = self.reads(lambda: uitests.parse_results(log, ROOT))
+        self.assertEqual(count, 1)
+        self.assertEqual(parsed["bundles"], {"ReaderUITests.testA": "TextMouthiOSUITests",
+                                             "ReaderUITests.testB": "TextMouthiOSUITests",
+                                             "BookTextEncodingTests.testC": "TextMouthiOSTests",
+                                             "NowhereTests.testD": ""})
+
+    def test_results_whose_log_names_every_bundle_read_no_sources(self):
+        log = ("Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.000 seconds).\n"
+               "Test Case '-[TextMouthiOSTests.BookTextEncodingTests testC]' passed (1.000 seconds).\n")
+        count, parsed = self.reads(lambda: uitests.parse_results(log, ROOT))
+        self.assertEqual(count, 0)
+        self.assertEqual(parsed["bundles"], {"ReaderUITests.testA": "TextMouthiOSUITests",
+                                             "BookTextEncodingTests.testC": "TextMouthiOSTests"})
+
+
 class RunningTheScriptTests(unittest.TestCase):
     """main() with a stand-in for simctl and for xcodebuild, in a throwaway repository."""
 
@@ -1138,6 +1271,12 @@ class RunningTheScriptTests(unittest.TestCase):
                 self.assertEqual(status, 2)
                 self.assertIn("runs only on a GitHub Actions runner", said.getvalue())
                 self.assertFalse((self.root / "fresh").exists(), "no folder or file is written")
+
+    def test_the_log_says_when_the_simulator_booted_and_how_busy_the_runner_was(self):
+        self.run_main()
+        log = (self.out / "ios-ui.log").read_text()
+        self.assertRegex(log, r"SIMULATOR_BOOT began=\S+Z done=\S+Z")
+        self.assertRegex(log, r"RUNNER_LOAD after_boot 0\.0:\d+\.\d\d", "the load is read at once, as the run begins")
 
     def test_passing_tests_write_a_passing_summary_and_exit_0(self):
         script = ("print(\"Test Case '-[M.ReaderUITests testA]' passed (1.0 seconds).\"); print('** TEST SUCCEEDED **')")
@@ -1215,15 +1354,67 @@ class RunningTheScriptTests(unittest.TestCase):
         self.assertIn("for the tests", summary)
 
     def test_the_tests_limit_is_what_the_step_has_left_after_the_set_up_and_never_more_than_asked(self):
+        # With the simulator's first minutes already behind it (no wait), the limits are what they were before the wait.
         seen = []
         with mock.patch.object(uitests, "run_tests", lambda command, log, limit: seen.append(limit) or (0, False)), \
                 mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "SETTLE_MINUTES", 0), \
                 mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
             uitests.main(["--out", "out"])
             with mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 20):
                 uitests.main(["--out", "out"])
         self.assertEqual(seen[0], uitests.DEFAULT_LIMIT_MINUTES, "a step with room gives the whole asked limit")
         self.assertAlmostEqual(seen[1], 20 - uitests.KILL_GRACE_SECONDS / 60, delta=0.1)
+
+    def test_the_wait_comes_out_of_the_step_and_stops_where_the_interface_runs_time_begins(self):
+        # A step of 20 minutes, the boot a moment ago: the wait takes all but the interface run's time, which is its limit.
+        seen, waits = [], []
+        with mock.patch.object(uitests, "run_tests", lambda command, log, limit: seen.append(limit) or (0, False)), \
+                mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "wait_for_settle", waits.append), \
+                mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 20), \
+                mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+            uitests.main(["--out", "out"])
+        need = uitests.interface_need_seconds(["ReaderUITests"], self.root)
+        left = 20 * 60 - uitests.KILL_GRACE_SECONDS
+        self.assertAlmostEqual(waits[0], left - need, delta=5)
+        self.assertAlmostEqual(seen[0], need / 60, delta=0.1)
+
+    def test_a_slow_unit_run_leaves_the_interface_run_what_the_step_has_left(self):
+        # Train 1201-0948's first job: a unit run of 14.5 minutes on a runner the simulator kept busy left the interface
+        # run 20.5 minutes (one 35-minute limit for both runs) of the 28.6 the step still had, and its last test was cut
+        # off. Each run has its own limit, so the interface run gets the step's rest. A clock of its own stands in for the
+        # script's, which the unit run moves on by 14.5 minutes and the wait by its length.
+        self.add_unit_tests()
+        clock = [1000.0]
+        limits = []
+
+        def run(command, log, limit):
+            limits.append((command, limit))
+            if "-only-testing:TextMouthiOSTests" in command:
+                clock[0] += 14.5 * 60
+            return 0, False
+
+        def wait(seconds):
+            clock[0] += seconds
+
+        real = uitests.time
+        fake = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], sleep=lambda seconds: None,
+                                     strftime=real.strftime, gmtime=real.gmtime)
+        with mock.patch.object(uitests, "run_tests", run), \
+                mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "wait_for_settle", wait), \
+                mock.patch.object(uitests, "time", fake), \
+                mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+            uitests.main(["--out", "out"])
+        (unit_command, unit_limit), (interface_command, interface_limit) = limits
+        self.assertIn("-only-testing:TextMouthiOSTests", unit_command)
+        self.assertIn("-only-testing:TextMouthiOSUITests", interface_command)
+        self.assertEqual(unit_limit, uitests.DEFAULT_LIMIT_MINUTES, "the unit run's own limit, the step having room")
+        # The boot took no time on this clock, so the interface run begins SETTLE_MINUTES into the step and has the rest.
+        rest = uitests.STEP_BUDGET_MINUTES - uitests.SETTLE_MINUTES - uitests.KILL_GRACE_SECONDS / 60
+        self.assertAlmostEqual(interface_limit, min(uitests.DEFAULT_LIMIT_MINUTES, rest), delta=0.01)
+        self.assertGreater(interface_limit, uitests.DEFAULT_LIMIT_MINUTES - 14.5, "the unit run took none of it")
 
     def add_unit_tests(self):
         """Gives the throwaway repository a unit test folder with one class of two tests."""
@@ -1237,24 +1428,34 @@ class RunningTheScriptTests(unittest.TestCase):
                  "print(\"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\"); "
                  "print('** TEST EXECUTE SUCCEEDED **')")
 
-    def test_a_full_suite_runs_both_bundles_in_one_command_and_counts_each(self):
+    def test_a_full_suite_runs_the_unit_bundle_then_waits_then_runs_the_interface_bundle_and_counts_each(self):
+        # The unit tests run in the simulator's first minutes, and the interface tests wait for them to pass (SETTLE).
         self.add_unit_tests()
-        seen = []
+        events = []
         real = uitests.test_command
 
-        def spy(udid, derived, bundle, classes, iterations=1):
-            """Records the classes the command is made for, and builds the real command."""
-            seen.append(real(udid, derived, bundle, classes, iterations))
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
+            """Records each command made, with its result bundle, and builds the real command."""
+            events.append(("run", real(udid, derived, bundle, classes, iterations, bundles), Path(bundle).name))
             return [sys.executable, "-c", self.BOTH_PASS]
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
-                mock.patch.object(uitests, "test_command", spy), contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(uitests, "test_command", spy), \
+                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                contextlib.redirect_stdout(io.StringIO()):
             status = uitests.main(["--out", "out"])
         summary = (self.out / "ios-ui-summary.txt").read_text()
         self.assertEqual(status, 0, summary)
-        self.assertEqual(len(seen), 1, "one xcodebuild run for both bundles")
-        self.assertEqual([a for a in seen[0] if a.startswith("-only-testing")],
-                         ["-only-testing:TextMouthiOSTests", "-only-testing:TextMouthiOSUITests"])
+        self.assertEqual([event[0] for event in events], ["run", "settle", "run"])
+        unit, settle, interface = events
+        self.assertEqual([a for a in unit[1] if a.startswith("-only-testing")], ["-only-testing:TextMouthiOSTests"])
+        self.assertEqual(unit[2], "ios-unit-result.xcresult")
+        self.assertEqual([a for a in interface[1] if a.startswith("-only-testing")], ["-only-testing:TextMouthiOSUITests"])
+        self.assertEqual(interface[2], "ios-ui-result.xcresult", "the bundle the workflow uploads holds the interface tests")
+        # The boot was a moment ago: the wait runs to SETTLE_MINUTES after it, since the step leaves the room.
+        self.assertGreater(settle[1], (uitests.SETTLE_MINUTES - 1) * 60)
+        self.assertLessEqual(settle[1], uitests.SETTLE_MINUTES * 60)
+        self.assertRegex((self.out / "ios-ui.log").read_text(), r"SETTLE waited 2\d\.\d minutes; the interface tests begin")
         self.assertIn("Executed 3 tests", summary)
         self.assertIn("Unit tests (TextMouthiOSTests): 2 ran, 0 skipped, 0 failed", summary)
         self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
@@ -1282,9 +1483,9 @@ class RunningTheScriptTests(unittest.TestCase):
         seen = []
         real = uitests.test_command
 
-        def spy(udid, derived, bundle, classes, iterations=1):
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
             """Records the classes the command is made for, and builds the real command."""
-            seen.append(real(udid, derived, bundle, classes, iterations))
+            seen.append(real(udid, derived, bundle, classes, iterations, bundles))
             return [sys.executable, "-c", self.BOTH_PASS.split("; ")[0] + "; " + self.BOTH_PASS.split("; ")[1] + "; print('** TEST EXECUTE SUCCEEDED **')"]
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
@@ -1302,10 +1503,10 @@ class RunningTheScriptTests(unittest.TestCase):
         seen = []
         real = uitests.test_command
 
-        def spy(udid, derived, bundle, classes, iterations=1):
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
             """Records the classes the command is made for."""
             seen.append(classes)
-            return real(udid, derived, bundle, classes, iterations)
+            return real(udid, derived, bundle, classes, iterations, bundles)
 
         with mock.patch.object(uitests, "test_command", spy), mock.patch.object(uitests, "run_tests", return_value=(0, False)):
             fake = io.StringIO()
@@ -1313,6 +1514,47 @@ class RunningTheScriptTests(unittest.TestCase):
                     contextlib.redirect_stdout(fake):
                 uitests.main(["--out", "out"])
         self.assertEqual(seen, [["SearchUITests"]])
+
+
+class TheTwoRunsTests(unittest.TestCase):
+    """main() with both bundles, or the unit bundle alone: who waits, and the verdict of two runs. It borrows the throwaway
+    repository of RunningTheScriptTests without inheriting its tests."""
+
+    request = RunningTheScriptTests.request
+    add_unit_tests = RunningTheScriptTests.add_unit_tests
+    UNIT_RUN_FAILS = ("import sys; "
+                      "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' failed (0.1 seconds).\"); "
+                      "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' passed (0.1 seconds).\"); sys.exit(65)")
+    INTERFACE_RUN_PASSES = ("print(\"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (1.0 seconds).\"); "
+                            "print('** TEST EXECUTE SUCCEEDED **')")
+
+    def setUp(self):
+        RunningTheScriptTests.setUp(self)
+        self.add_unit_tests()
+
+    def run_with(self, commands):
+        """Runs main with the fake xcodebuild runs `commands` (Python sources, in order); returns (status, summary, waits)."""
+        made = iter([sys.executable, "-c", source] for source in commands)
+        waits = []
+        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "test_command", side_effect=lambda *args, **kwargs: next(made)), \
+                mock.patch.object(uitests, "wait_for_settle", waits.append), contextlib.redirect_stdout(io.StringIO()):
+            status = uitests.main(["--out", "out"])
+        return status, (self.out / "ios-ui-summary.txt").read_text(), waits
+
+    def test_a_unit_only_request_runs_once_and_does_not_wait(self):
+        self.request({"classes": ["IOSRuntimeTests"]})
+        status, summary, waits = self.run_with([RunningTheScriptTests.BOTH_PASS])
+        self.assertEqual(status, 0, summary)
+        self.assertEqual(waits, [], "the unit tests need nothing of the simulator's first minutes")
+        self.assertNotIn("SETTLE", (self.out / "ios-ui.log").read_text())
+
+    def test_a_failed_unit_run_fails_the_job_though_the_interface_run_passes(self):
+        status, summary, waits = self.run_with([self.UNIT_RUN_FAILS, self.INTERFACE_RUN_PASSES])
+        self.assertEqual(status, 1)
+        self.assertTrue(summary.startswith("iOS UI tests: FAILED"), summary)
+        self.assertIn("FAILED IOSRuntimeTests.testA (TextMouthiOSTests)", summary)
+        self.assertEqual(len(waits), 1, "the interface run still waited for the simulator's first minutes")
 
 
 class ShardedRunTests(unittest.TestCase):
@@ -1334,10 +1576,10 @@ class ShardedRunTests(unittest.TestCase):
         seen = []
         real = uitests.test_command
 
-        def spy(udid, derived, bundle, classes, iterations=1):
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
             """Records the classes the command is made for."""
             seen.append(classes)
-            return real(udid, derived, bundle, classes, iterations)
+            return real(udid, derived, bundle, classes, iterations, bundles)
 
         with mock.patch.object(uitests, "test_command", spy), mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
                 mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
