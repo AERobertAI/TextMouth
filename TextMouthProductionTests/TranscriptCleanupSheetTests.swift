@@ -559,14 +559,17 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices())
         await model.load()
 
-        withHostedView(TranscriptCleanupSheet(model: model), size: NSSize(width: 600, height: 700), until: {
-            !self.buttons(in: $0).isEmpty
-        }) { hostingView in
-            let found = buttons(in: hostingView)
-            XCTAssertEqual(found.map(\.label), ["Edit Rules…", "Cancel", "Apply"])
-            XCTAssertEqual(found.map(\.hint), [
-                TranscriptCleanupWording.editRulesHint, TranscriptCleanupWording.cancelHint, TranscriptCleanupWording.applyHint,
-            ])
+        // From the run loop, where the hosted part can run (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            withHostedView(TranscriptCleanupSheet(model: model), size: NSSize(width: 600, height: 700), until: {
+                !self.buttons(in: $0).isEmpty
+            }) { hostingView in
+                let found = buttons(in: hostingView)
+                XCTAssertEqual(found.map(\.label), ["Edit Rules…", "Cancel", "Apply"])
+                XCTAssertEqual(found.map(\.hint), [
+                    TranscriptCleanupWording.editRulesHint, TranscriptCleanupWording.cancelHint, TranscriptCleanupWording.applyHint,
+                ])
+            }
         }
     }
 

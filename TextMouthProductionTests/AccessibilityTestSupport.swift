@@ -643,8 +643,16 @@ struct ClientPopUp {
     /// left open is closed after 5 seconds. Returns nil where no menu opened
     /// within 5 seconds, and anywhere but on a GitHub runner, where a menu
     /// would open on the user's screen (`skipUnlessMenusMayOpen()`).
+    ///
+    /// Where the main queue cannot run, in an async test's body, it fails the
+    /// test at once, saying so, and presses nothing: no menu could open or be
+    /// read there (`fromTheRunLoop(_:)`, TL33).
     func withOpenMenu<Result>(_ body: @escaping (NSMenu) -> Result) -> Result? {
         guard TestMachine.isGitHubRunner else { return nil }
+        guard ClientMenus.mainQueueRunsWhileTurning() else {
+            XCTFail(ClientMenus.starvedMainQueueFailure(label))
+            return nil
+        }
         var result: Result?
         let session = ClientMenuSession { menu in result = body(menu) }
         NotificationCenter.default.addObserver(
@@ -732,12 +740,36 @@ struct ClientPopUpMenu {
     }
 }
 
-/// What the tests read of an open menu.
+/// What the tests read of an open menu, and where one can open.
 @MainActor
 enum ClientMenus {
     /// The items `menu` lists: not separators, not hidden.
     static func listedItems(of menu: NSMenu) -> [NSMenuItem] {
         menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }
+    }
+
+    /// Whether work queued on the main queue runs while the caller turns the
+    /// run loop, as a menu's opening after a press and its reading both need:
+    /// it does in a synchronous test, in a hosted part an async test hands to
+    /// the run loop (`fromTheRunLoop(_:)`), and in the app; it never does in an
+    /// async test's body (TL33). A block is queued, and the run loop turned
+    /// until it has run or `timeout` seconds pass.
+    static func mainQueueRunsWhileTurning(within timeout: TimeInterval = 0.25) -> Bool {
+        var ran = false
+        DispatchQueue.main.async { ran = true }
+        let deadline = Date().addingTimeInterval(timeout)
+        while !ran, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        return ran
+    }
+
+    /// The failure of a menu read where the main queue cannot run: the
+    /// pop-up's name, the cause, and the remedy.
+    static func starvedMainQueueFailure(_ label: String) -> String {
+        "No menu can open for '\(label)' here: this code runs in an async test's body, a job of the main queue, "
+            + "where turning the run loop never runs the main queue, from which the menu opens after a press and "
+            + "is read (TL33). Hand the hosted part to the run loop: try await fromTheRunLoop { ... }"
     }
 }
 
@@ -1095,6 +1127,89 @@ extension XCTestCase {
     @MainActor
     private func clientChildren(of element: AXUIElement, _ attribute: String) -> [AXUIElement] {
         (ClientControl(element: element).attribute(attribute) as? [AXUIElement]) ?? []
+    }
+}
+
+// MARK: - Hosted parts handed to the run loop
+
+/// One hand-off of a hosted part from an async test's body to the main run
+/// loop (`fromTheRunLoop(_:)`): the part runs from a block of the run loop,
+/// and the test goes on with its outcome once it has run, or, should the run
+/// loop never run the block, after a limit, with an error saying so.
+/// Whichever comes first takes the suspended test, so it goes on once.
+@MainActor
+private final class RunLoopHandoff<Value: Sendable> {
+    /// The suspended test, until the block starts or the limit passes.
+    private var continuation: CheckedContinuation<Value, Error>?
+
+    /// A hand-off that lets `continuation`'s test go on.
+    init(_ continuation: CheckedContinuation<Value, Error>) {
+        self.continuation = continuation
+    }
+
+    /// Runs `body` and lets the test go on with what it returned or threw,
+    /// unless the limit already has.
+    func run(_ body: @MainActor () throws -> Value) {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(with: Result { try body() })
+    }
+
+    /// Lets the test go on with `RunLoopHandoffTimeout`, unless the block
+    /// has started.
+    func giveUp(after limit: TimeInterval) {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(throwing: RunLoopHandoffTimeout(seconds: limit))
+    }
+}
+
+/// The main run loop did not run a hosted part handed to it in time.
+struct RunLoopHandoffTimeout: Error, CustomStringConvertible {
+    /// How long the hand-off waited.
+    let seconds: TimeInterval
+
+    var description: String {
+        "The main run loop did not run the hosted part handed to it within \(Int(seconds)) seconds"
+    }
+}
+
+extension XCTestCase {
+    /// Runs `body`, a hosted part of an async test, from a block of the main
+    /// run loop, and returns what it returned, or throws what it threw, once
+    /// it has run.
+    ///
+    /// XCTest runs an async test's body on the main actor, as jobs of the
+    /// main queue, and Core Foundation runs the main queue only from a turn
+    /// of the run loop that is not itself inside one of its jobs. So turning
+    /// the run loop in the body (`waitUntil`, `withHostedView`) runs timers,
+    /// sources, and run-loop blocks, but never the main queue: work queued
+    /// there waits until the body suspends, a menu's opening after a press
+    /// and its reading among it (`ClientPopUp.withOpenMenu(_:)`, TL33). In a
+    /// block of the run loop the main queue runs while it turns, as it does in
+    /// a synchronous test and in the app, which meets VoiceOver's requests
+    /// from its run loop, never inside a job of the main queue.
+    ///
+    /// The block runs at the run loop's next turn: the test's own jobs are
+    /// the main queue's, so XCTest turns the run loop in a common mode, the
+    /// only kind in which Core Foundation runs the main queue, and the block
+    /// is queued for every common mode. Should it not run within 30 seconds,
+    /// the test goes on with `RunLoopHandoffTimeout`, so the wait has a limit.
+    @MainActor
+    @discardableResult
+    func fromTheRunLoop<Value: Sendable>(_ body: @escaping @MainActor () throws -> Value) async throws -> Value {
+        let limit: TimeInterval = 30
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Value, Error>) in
+            let handoff = RunLoopHandoff(continuation)
+            let mainLoop = CFRunLoopGetMain()
+            CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) {
+                MainActor.assumeIsolated { handoff.run(body) }
+            }
+            CFRunLoopWakeUp(mainLoop)
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
+                MainActor.assumeIsolated { handoff.giveUp(after: limit) }
+            }
+        }
     }
 }
 

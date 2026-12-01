@@ -269,24 +269,27 @@ final class TranscriptBookInfoTests: XCTestCase {
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let metadata = Self.audioMetadata
 
-        // No transcript yet: the other details are drawn, this one is not.
-        try hostEditor(metadata, book: book) { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
-        }
-
-        for (source, expected) in Self.origins {
-            var transcript = TranscriptFixtures.twoFiles
-            transcript.source = source
-            try TranscriptStore.write(transcript, into: book.tmbDirectory)
-            let line = expected
-            try hostEditor(metadata, book: book, expecting: "Transcript: \(line)") { hosting in
-                XCTAssertFalse(self.accessibilityElements(labelled: "Transcript: \(line)", in: hosting).isEmpty)
+        // From the run loop, where the hosted part can run (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            // No transcript yet: the other details are drawn, this one is not.
+            try hostEditor(metadata, book: book) { hosting in
+                XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
             }
-        }
 
-        // Given no book, the editor has nothing to read and shows nothing.
-        try hostEditor(metadata, book: nil) { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "an editor without a book shows the detail")
+            for (source, expected) in Self.origins {
+                var transcript = TranscriptFixtures.twoFiles
+                transcript.source = source
+                try TranscriptStore.write(transcript, into: book.tmbDirectory)
+                let line = expected
+                try hostEditor(metadata, book: book, expecting: "Transcript: \(line)") { hosting in
+                    XCTAssertFalse(self.accessibilityElements(labelled: "Transcript: \(line)", in: hosting).isEmpty)
+                }
+            }
+
+            // Given no book, the editor has nothing to read and shows nothing.
+            try hostEditor(metadata, book: nil) { hosting in
+                XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "an editor without a book shows the detail")
+            }
         }
     }
 
@@ -297,25 +300,28 @@ final class TranscriptBookInfoTests: XCTestCase {
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let info = LibraryBookInfo.audio(Self.audioMetadata, isCloudOnly: false)
 
-        try hostSheet(book, info: info, expecting: "Title, Harbour Captions") { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
-        }
-
-        for (source, expected) in Self.origins {
-            var transcript = TranscriptFixtures.twoFiles
-            transcript.source = source
-            try TranscriptStore.write(transcript, into: book.tmbDirectory)
-            let line = expected
-            try hostSheet(book, info: info, expecting: "Transcript, \(line)") { hosting in
-                XCTAssertFalse(self.accessibilityElements(labelled: "Transcript, \(line)", in: hosting).isEmpty)
+        // From the run loop, where the hosted part can run (`fromTheRunLoop`).
+        try await fromTheRunLoop { [self] in
+            try hostSheet(book, info: info, expecting: "Title, Harbour Captions") { hosting in
+                XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
             }
-        }
 
-        // A text book has no transcript, whatever its package holds.
-        var text = book
-        text.format = .txt
-        try hostSheet(text, info: .simple, expecting: "Title, Harbour Captions") { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a text book shows the detail")
+            for (source, expected) in Self.origins {
+                var transcript = TranscriptFixtures.twoFiles
+                transcript.source = source
+                try TranscriptStore.write(transcript, into: book.tmbDirectory)
+                let line = expected
+                try hostSheet(book, info: info, expecting: "Transcript, \(line)") { hosting in
+                    XCTAssertFalse(self.accessibilityElements(labelled: "Transcript, \(line)", in: hosting).isEmpty)
+                }
+            }
+
+            // A text book has no transcript, whatever its package holds.
+            var text = book
+            text.format = .txt
+            try hostSheet(text, info: .simple, expecting: "Title, Harbour Captions") { hosting in
+                XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a text book shows the detail")
+            }
         }
     }
 
