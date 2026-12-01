@@ -1019,10 +1019,10 @@ extension ClientControl {
     func accessibilityCustomActions() -> [ClientCustomAction] {
         var names: CFArray?
         guard AXUIElementCopyActionNames(element, &names) == .success, let listed = names as? [String] else { return [] }
-        // The server lists custom actions in the reverse of the order the app
-        // defines them (train 1201-0456); VoiceOver's list is read here in the
-        // order of the app's definition, as an in-process read gave it.
-        return listed.reversed().compactMap { action in
+        // In the order the server lists them, which is the order VoiceOver
+        // offers them: a test that asserts the app's order fails where the
+        // server's differs (train 1201-0456 listed a row's actions reversed).
+        return listed.compactMap { action in
             if action.hasPrefix("Name:") {
                 let name = String(action.dropFirst("Name:".count).prefix { $0 != "\n" })
                 return ClientCustomAction(name: name, control: self, serverName: action)
