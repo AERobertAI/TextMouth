@@ -292,7 +292,9 @@ final class EditedTextTravelTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Reconciles `book`'s edit with its traveling one off the main thread, as the library does.
+    /// Reconciles `book`'s edit with its traveling one off the main thread, as the library does. On the
+    /// main actor, as the tests that call it are, so the test case is never sent to another one.
+    @MainActor
     private func reconcile(_ book: Book) async -> EditedTextTravel.Outcome {
         await OffMainWork.run { EditedTextTravel.reconcile(book) }
     }

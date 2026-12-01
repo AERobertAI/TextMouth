@@ -484,7 +484,9 @@ extension XCTestCase {
 
     /// Saves `text` as `book`'s content.md and has TextMouth take it, as an edit saved while TextMouth was
     /// closed is taken (`BookTextEditSessions.settleEditSavedWhileClosed`); returns the book as its record
-    /// now holds it, its edit on record. Fails the test, and throws, when the edit was not taken.
+    /// now holds it, its edit on record. Fails the test, and throws, when the edit was not taken. On the
+    /// main actor, as the hosted tests that call it are, so the test case is never sent to another one.
+    @MainActor
     func takeEditSavedWhileClosed(of book: Book, to text: String) async throws -> Book {
         try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
         let found = await OffMainWork.run { BookTextEditSessions.shared.settleEditSavedWhileClosed(of: book, access: .live) }

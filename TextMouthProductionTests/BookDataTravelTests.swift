@@ -16,11 +16,13 @@ final class BookDataTravelTests: XCTestCase {
         XCTAssertEqual(classified.subtracting(known).sorted(), [], "BookDataTravel.rowKeys names keys a row no longer has.")
     }
 
-    /// Every stored key of the record's metadata and state has a verdict.
+    /// Every stored key of the record's metadata and state has a verdict. A stored key is one the record's
+    /// own coding writes (`isStoredKey`): `unknownKeys`, a coding key of the synthesized coding though
+    /// nothing is written under it, holds the keys a later TextMouth wrote, kept as they were (V04).
     func testEveryRecordKeyIsClassified() {
         let info = SyncTestFixtures.book().bookInfo(replacing: nil, contentIndex: nil)
-        let metadata = Self.storedKeys(of: info.metadata).filter(BookMetadata.isCodingKey)
-        let state = Self.storedKeys(of: info.state).filter(BookState.isCodingKey)
+        let metadata = Self.storedKeys(of: info.metadata).filter(BookMetadata.isStoredKey)
+        let state = Self.storedKeys(of: info.state).filter(BookState.isStoredKey)
         XCTAssertGreaterThan(metadata.count, 20, "the metadata's keys were found")
         XCTAssertGreaterThan(state.count, 15, "the state's keys were found")
         let unclassified = (metadata + state).filter { BookDataTravel.verdict(forRecordKey: $0) == nil }
