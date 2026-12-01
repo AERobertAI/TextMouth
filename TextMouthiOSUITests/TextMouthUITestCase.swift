@@ -394,6 +394,17 @@ class TextMouthUITestCase: XCTestCase {
         }
     }
 
+    /// Fails unless `label` is the label of the last element of `elements`: the element VoiceOver's four-finger tap near
+    /// the bottom of the screen lands on, as the spec puts the Library's Add to Library. Nothing may come after it, such as
+    /// the overflow button ("More") iOS 27 adds to a bar whose buttons do not fit, where it had moved Add to Library (B41).
+    func assertLast(_ label: String, in elements: [Element], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(
+            elements.last?.label, label,
+            "\"\(label)\" is not the screen's last element. Its last five: \(Self.describe(Array(elements.suffix(5))))",
+            file: file, line: line
+        )
+    }
+
     // MARK: - The Reader's Sheets
 
     /// Opens the reader's sheet from its control, waits for the sheet's
@@ -679,9 +690,10 @@ class TextMouthUITestCase: XCTestCase {
             why: "the system's search field, read whole by VoiceOver and braille"
         )
 
-        /// A button in a bar, at the bottom of the Library or at the top of a
-        /// sheet (Cancel, Done, Close): iOS doesn't grow bar items with
-        /// Dynamic Type, and shows them in the Large Content Viewer instead.
+        /// A button in a sheet's top bar (Cancel, Done, Close): iOS doesn't
+        /// grow bar items with Dynamic Type, and shows them in the Large
+        /// Content Viewer instead. The Library's bottom bar needs none: its
+        /// buttons are UIKit's own (B41), which the audit doesn't flag.
         static func barItem(_ label: String) -> Accepted {
             Accepted(type: .dynamicType, label: label, why: "a bar item, which iOS shows in the Large Content Viewer")
         }
