@@ -534,8 +534,9 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         try withHostedView(view, until: { !self.accessibilityElements(labelled: editedLabel, in: $0).isEmpty }) { hosting in
             let edited = try XCTUnwrap(accessibilityElements(labelled: editedLabel, in: hosting).first, "\(editedLabel) was not drawn")
             XCTAssertEqual(edited.accessibilityCustomActions().map(\.name), [ShortcutsSettingsWording.resetToDefaultTitle])
-            let unedited = accessibilityElements(labelled: "Where Am I?: W", in: hosting).first
-            XCTAssertEqual((unedited?.accessibilityCustomActions() ?? []).map(\.name), [])
+            // Found, or "offers none" would hold of a row never read.
+            let unedited = try XCTUnwrap(accessibilityElements(labelled: "Where Am I?: W", in: hosting).first, "Where Am I?: W was not drawn")
+            XCTAssertEqual(unedited.accessibilityCustomActions().map(\.name), [])
         }
     }
 }
