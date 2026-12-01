@@ -251,13 +251,9 @@ final class AudioEditorWindowTests: XCTestCase {
                     let repeated = element.accessibilityChildren().flatMap { elements(saying: row.label, under: $0) }
                     XCTAssertTrue(repeated.isEmpty, "\(row.label) is drawn again under its row for VoiceOver")
                     let buttons = accessibleControls(below: element).filter { $0.role == .button }.map(\.label)
-                    if !buttons.isEmpty {
-                        XCTAssertEqual(buttons, row.commands.map { AudioEditorWording.rowButton($0, row.subject) })
-                    }
+                    XCTAssertEqual(buttons, row.commands.map { AudioEditorWording.rowButton($0, row.subject) })
                     let actions = element.accessibilityCustomActions().map(\.name)
-                    if !actions.isEmpty {
-                        XCTAssertEqual(actions, row.commands)
-                    }
+                    XCTAssertEqual(actions, row.commands)
                 }
             }
         }
