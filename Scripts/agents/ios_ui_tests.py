@@ -473,14 +473,18 @@ SECONDS_PER_TEST = {UI_BUNDLE: 25.0, UNIT_BUNDLE: 0.05}
 # before the Mac's three shards do. Measured on the runs of November 23, 2026: about 1,350 seconds of tests (1,259 of
 # interface tests in 10 classes, the Arabic and Spanish switch alone 296), so a third job came only past 1,600 seconds.
 # Under Xcode 27.2 and the iOS 27.2 runtime the same suite took 3,757 seconds (3,325 of interface tests in 16 classes;
-# train 1201-0107, which ios-class-times.json now holds), so a full suite takes every job the slots allow.
+# train 1201-0107, which ios-class-times.json now holds), so a full suite takes every job the slots allow. A request with
+# interface tests is now split by the finer pair below (plan_shards.asks_interface_tests), since those tests begin only
+# after the simulator's first minutes and must fit in what their job's step leaves; this pair is for the rest.
 TARGET_SHARD_SECONDS = 800
 # The most iPhone jobs: a free account runs 5 macOS jobs at once, and the Mac tests' shards share them.
 MAX_SHARDS = 3
-# The most iPhone jobs when nothing else wants the slots: a request for one Mac shard leaves 4 of the 5 to the iPhone
-# (plan_shards.py). A job's set-up, 14 minutes in the median (the platform's download 3.8, the Simulator build 4.9, the
-# simulator's set-up 5.7; the 39 jobs of the 22 trains of November 23 to 25), is the same however few tests it holds, so a
-# fourth job takes the tests' share from about 15 minutes (unit tests 3.6, interface tests 11.3) down to about 11.
+# The most iPhone jobs when nothing else wants the slots, or when the request runs interface tests: a request for one Mac
+# shard leaves 4 of the 5 to the iPhone (plan_shards.py), and a full suite's 4 iPhone jobs leave the Mac one shard (built
+# and run as two, 30.3 and 27.5 minutes in run 46441238230; one fits its 80-minute run). A job's set-up, 14 minutes in the
+# median (the platform's download 3.8, the Simulator build 4.9, the simulator's set-up 5.7; the 39 jobs of the 22 trains of
+# November 23 to 25), is the same however few tests it holds, so a fourth job takes the tests' share from about 15 minutes
+# (unit tests 3.6, interface tests 11.3) down to about 11.
 MAX_SHARDS_WITH_ROOM = 4
 # One iPhone job's share of tests, in seconds, past which another job is taken when slots stand idle (the same room): an
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against

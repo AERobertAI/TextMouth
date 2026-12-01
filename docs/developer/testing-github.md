@@ -216,7 +216,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
 - **The iPhone job** (beside the shards): the build takes 3.5 minutes (7.3 before the file-time fix) and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
     The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
-    `Scripts/agents/ios-class-times.json` held the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stayed two iPhone jobs (it holds Xcode 27.2's now, 3,757 seconds: three jobs).
+    `Scripts/agents/ios-class-times.json` held the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stayed two iPhone jobs (it holds Xcode 27.2's now, 3,757 seconds: four jobs, the Mac one).
     The next full run took 26.2 minutes in all (34.1 before), its iPhone jobs 25.1 and 26.7.
   - **The interface tests add the most.**
     A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.
