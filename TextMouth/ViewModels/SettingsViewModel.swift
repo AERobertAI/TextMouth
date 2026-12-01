@@ -722,8 +722,13 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// The voice chosen, as the app's voice lookup finds it: nil when none is
+    /// chosen, it is not installed, or a speech service that does not answer
+    /// has not named it yet. Views read it as they draw, on the main thread,
+    /// which the lookup never holds for long (`VoiceLookup`).
     var selectedVoice: AVSpeechSynthesisVoice? {
-        AVSpeechSynthesisVoice(identifier: selectedVoiceID)
+        guard !selectedVoiceID.isEmpty else { return nil }
+        return VoiceLookup.standard.answeredVoice(.identifier(selectedVoiceID))
     }
 
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {

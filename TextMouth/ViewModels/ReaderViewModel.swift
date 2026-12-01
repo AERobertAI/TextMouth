@@ -1521,6 +1521,13 @@ final class ReaderViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        // The speech service named a voice after its lookup stopped waiting for it: the book's own, it may be, which
+        // takes priority again over the global voice speech took on the same notice. Posted on the app's center,
+        // where the lookup posts it, whichever center this reader was given.
+        NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: speechService.voiceLookup)
+            .sink { [weak self] _ in self?.applyLocalSpeechOverrides() }
+            .store(in: &cancellables)
+
         // Observe Bluetooth settings and forward to NowPlayingService at runtime
         nc.publisher(for: .bluetoothSettingsChanged)
             .receive(on: DispatchQueue.main)

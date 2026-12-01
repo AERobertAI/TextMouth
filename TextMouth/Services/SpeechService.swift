@@ -1060,15 +1060,27 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// Preferences store holding the global speed, pitch, and voice. The app
     /// uses the standard defaults; tests inject an isolated suite.
     private let userDefaults: UserDefaults
+    /// Finds the voices speech is made in, the global one here and a book's
+    /// own in its reader (`ReaderViewModel.applyLocalSpeechOverrides()`),
+    /// without making the main thread wait long on a speech service that does
+    /// not answer.
+    let voiceLookup: VoiceLookup
+    /// The language of the voice speech falls back to when no voice is saved,
+    /// or the saved one is not installed: US English.
+    static let fallbackVoiceLanguage = "en-US"
 
     /// Reads the global speech defaults from the app's standard preferences.
     override convenience init() {
         self.init(userDefaults: .standard)
     }
 
-    /// - Parameter userDefaults: Store holding the global speed, pitch, and voice.
-    init(userDefaults: UserDefaults) {
+    /// - Parameters:
+    ///   - userDefaults: Store holding the global speed, pitch, and voice.
+    ///   - voiceLookup: Finds the voices speech is made in: the app's lookup,
+    ///     unless a test passes its own.
+    init(userDefaults: UserDefaults, voiceLookup: VoiceLookup = .standard) {
         self.userDefaults = userDefaults
+        self.voiceLookup = voiceLookup
         super.init()
         directSynth.delegate = self
 
@@ -1078,17 +1090,54 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         wordsPerMinute = SettingsPolicy.wordsPerMinute.storedValue(in: userDefaults)
         pitchMultiplier = SettingsPolicy.pitchMultiplier.storedValue(in: userDefaults)
 
-        let savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
-        if let voiceID = savedVoiceID {
-            currentVoice = AVSpeechSynthesisVoice(identifier: voiceID)
-        }
-        if currentVoice == nil {
-            currentVoice = AVSpeechSynthesisVoice(language: "en-US")
-        }
+        takeStartingVoice()
 
         NotificationCenter.default.publisher(for: .speechSettingsChanged)
             .sink { [weak self] _ in self?.reloadSettings() }
             .store(in: &settingsCancellables)
+        // The speech service named a voice after the lookup stopped waiting
+        // for it: the saved voice, it may be, which speech takes now.
+        NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: voiceLookup)
+            .sink { [weak self] _ in self?.applySavedVoice() }
+            .store(in: &settingsCancellables)
+    }
+
+    /// Takes the voice speech starts in: the saved voice, or the system's US
+    /// English voice when none is saved or the saved one is not installed, as
+    /// `voiceLookup` finds them.
+    ///
+    /// A speech service that does not answer in time leaves the voice unset,
+    /// so the system's default voice speaks, and the reader opens at once
+    /// instead of waiting on the main thread (the iPhone tests of train
+    /// 1201-0330 waited 2 minutes 20 seconds). The saved voice is taken when
+    /// the service names it (`applySavedVoice()`, on the lookup's
+    /// `answeredLateNotification`).
+    private func takeStartingVoice() {
+        if let voiceID = userDefaults.string(forKey: "selectedVoiceID") {
+            switch voiceLookup.voice(.identifier(voiceID)) {
+            case .answered(let voice):
+                currentVoice = voice
+            case .waitingForTheService:
+                // Asking for US English as well would only wait on the same service again.
+                return
+            }
+        }
+        if currentVoice == nil {
+            currentVoice = voiceLookup.answeredVoice(.language(Self.fallbackVoiceLanguage))
+        }
+    }
+
+    /// Makes the saved voice the one speech is made in, when one is saved, it
+    /// is not the voice speech has, and `voiceLookup` finds it: at once, when
+    /// it is known or the speech service names it in time. A saved voice that
+    /// is not installed, or that the service has not named yet, leaves the
+    /// voice speech has.
+    private func applySavedVoice() {
+        guard let voiceID = userDefaults.string(forKey: "selectedVoiceID"),
+              voiceID != currentVoice?.identifier,
+              let voice = voiceLookup.answeredVoice(.identifier(voiceID))
+        else { return }
+        currentVoice = voice
     }
 
     /// Re-reads the global speech defaults after Settings changes them,
@@ -1104,12 +1153,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             pitchMultiplier = savedPitch
         }
 
-        let savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
-        if let voiceID = savedVoiceID, voiceID != currentVoice?.identifier {
-            if let newVoice = AVSpeechSynthesisVoice(identifier: voiceID) {
-                currentVoice = newVoice
-            }
-        }
+        applySavedVoice()
     }
 
     // MARK: - Voice Management

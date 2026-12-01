@@ -918,7 +918,7 @@ struct BookVoicePickerView: View {
                         Picker(ReaderViewWording.voiceTitle, selection: Binding(
                             get: { viewModel.speechService.currentVoice?.identifier ?? "" },
                             set: { id in
-                                if let voice = AVSpeechSynthesisVoice(identifier: id) {
+                                if let voice = viewModel.speechService.voiceLookup.answeredVoice(.identifier(id)) {
                                     viewModel.setLocalVoice(voice)
                                 }
                             }
