@@ -22,6 +22,15 @@ enum ReaderModeTestKit {
         repository.appendingPathComponent("TestData/reader-mode", isDirectory: true)
     }
 
+    /// The `Contents/Developer` folder of the Xcode these tests run under,
+    /// read from where XCTest was loaded, or nil when it was not loaded from
+    /// an Xcode.
+    static func runningDeveloperFolder() -> String? {
+        let path = Bundle(for: XCTestCase.self).bundlePath
+        guard let range = path.range(of: "/Contents/Developer/") else { return nil }
+        return String(path[..<range.lowerBound]) + "/Contents/Developer"
+    }
+
     /// The article the vendored finder finds in `html`, parsed as the app
     /// parses a page (`HTMLReaderMode.article`), without the app's limits or
     /// its judgement of what was found, so every page is searched.
@@ -361,14 +370,23 @@ final class ReaderModeBigPageTests: XCTestCase {
     /// count, so a page is held to them early. When the runner cannot build
     /// or run the probe, the test is skipped with its reason, not failed.
     func testBigPagesInAReleaseBuild() throws {
-        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
+        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to eight million characters")
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("TextMouthReaderSpeed-\(ProcessInfo.processInfo.processIdentifier)")
         let script = ReaderModeTestKit.repository.appendingPathComponent("Scripts/test/reader-speed/run.py").path
-        let result = CommandRunner.run("/usr/bin/python3", ["-I", script, "big", "--work", work.path], timeout: 1_500)
+        // The probe is built and run by the Xcode the tests run under. Without
+        // DEVELOPER_DIR, /usr/bin/python3 and xcrun reached the runner's default
+        // Xcode (27.1), which failed to load the frameworks of the running one
+        // (27.2), and the probe never ran (train 1130-2022, status 72).
+        let developer = ReaderModeTestKit.runningDeveloperFolder()
+        var command = ["/usr/bin/python3", "-I", script, "big", "--work", work.path]
+        if let developer {
+            command.insert("DEVELOPER_DIR=\(developer)", at: 0)
+        }
+        let result = CommandRunner.run("/usr/bin/env", command, timeout: 1_500)
         print(result.output)
         guard !result.timedOut, result.status == 0 else {
-            throw XCTSkip("The probe did not run here (status \(result.status), timed out: \(result.timedOut)): \(result.output.suffix(600))")
+            throw XCTSkip("The probe did not run here (status \(result.status), timed out: \(result.timedOut), Xcode \(developer ?? "by default")): \(result.output.suffix(600))")
         }
 
         /// The number after `name=` on a probe's line.
