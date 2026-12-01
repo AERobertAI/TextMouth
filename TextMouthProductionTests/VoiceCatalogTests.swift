@@ -363,7 +363,9 @@ final class VoiceCatalogTests: XCTestCase {
         guard case .waitingForTheService = first, case .waitingForTheService = again else {
             return XCTFail("a lookup the service did not answer gave an answer: \(first), \(again)")
         }
-        XCTAssertEqual(service.questions, [.identifier(voice.identifier)], "a question waiting on the service was asked again")
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedOnce = await eventually(within: 5) { service.questions == [.identifier(voice.identifier)] }
+        XCTAssertTrue(askedOnce, "the service was asked \(service.questions), not once for the voice")
 
         let toldLate = expectation(forNotification: VoiceLookup.answeredLateNotification, object: lookup)
         service.answer()
@@ -415,7 +417,9 @@ final class VoiceCatalogTests: XCTestCase {
 
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "making speech waited for the speech service")
         XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
-        XCTAssertEqual(service.questions, [.identifier(saved.identifier)], "speech asked for more than the saved voice")
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedForTheSavedVoice = await eventually(within: 5) { service.questions == [.identifier(saved.identifier)] }
+        XCTAssertTrue(askedForTheSavedVoice, "speech asked the service \(service.questions), not for the saved voice alone")
 
         service.answer()
         let tookIt = await eventually(within: 10) { speech.currentVoice?.identifier == saved.identifier }
