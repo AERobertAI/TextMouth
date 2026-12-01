@@ -193,7 +193,7 @@ class JobsTests(unittest.TestCase):
     def test_the_iphone_jobs_artifacts_have_names_of_their_own_and_the_join_reads_them_all(self):
         ios = self.job("ios")
         self.assertEqual(re.findall(r"name: (ios-[a-z-]+)-\$\{\{ matrix.shard \}\}", ios),
-                         ["ios-results", "ios-results", "ios-ui-result-bundle"])
+                         ["ios-results", "ios-results", "ios-ui-result-bundle", "ios-unit-result-bundle"])
         self.assertNotRegex(ios, r"name: ios-[a-z-]+\n", "no job may upload under a name another job uses")
         collect = self.job("collect")
         self.assertIn("pattern: ios-results-*", collect)
@@ -233,12 +233,12 @@ class JobsTests(unittest.TestCase):
     def test_every_upload_overwrites_so_that_a_rerun_of_a_job_can_upload_again(self):
         # github_run.rerun_lost_jobs re-runs the jobs no runner took, and the join after them, in the same run. An upload
         # of a name the first attempt already made fails without `overwrite`, and the join would then hand on the first
-        # attempt's results (github_run.rerun_supported reads the join's step for this). The six uploads are each shard's
-        # results and failed result bundle, the iPhone job's results and their one retry, its interface tests' result
-        # bundle, and the join's results.
+        # attempt's results (github_run.rerun_supported reads the join's step for this). The seven uploads are each shard's
+        # results and failed result bundle, the iPhone job's results and their one retry, its interface tests' and its unit
+        # tests' result bundles, and the join's results.
         uploads = re.split(r"(?m)^      - name: ", self.code)
         steps = [step for step in uploads if "uses: actions/upload-artifact@" in step]
-        self.assertGreaterEqual(len(steps), 6)
+        self.assertGreaterEqual(len(steps), 7)
         for step in steps:
             with self.subTest(step=step.split("\n")[0]):
                 self.assertIn("overwrite: true", step)
@@ -297,6 +297,14 @@ class JobsTests(unittest.TestCase):
         bundle = ios[ios.index("name: Upload the interface tests' result bundle"):]
         self.assertIn("if: ${{ failure() }}", bundle.split("uses:")[0])
         self.assertIn("path: build/remote-ios/ios-ui-result.xcresult", bundle)
+
+    def test_the_unit_tests_result_bundle_is_uploaded_only_on_failure_too(self):
+        # run-ios-ui-tests.py runs the unit tests in a run of their own, whose bundle the interface tests' does not hold.
+        ios = self.job("ios")
+        bundle = ios[ios.index("name: Upload the unit tests' result bundle"):]
+        self.assertIn("if: ${{ failure() }}", bundle.split("uses:")[0])
+        self.assertIn("continue-on-error: true", bundle.split("uses:")[0])
+        self.assertIn("path: build/remote-ios/ios-unit-result.xcresult", bundle.split("- name:")[0])
 
     def scripts_constants(self):
         """The limits the two iPhone scripts hold, as {script: module}."""

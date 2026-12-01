@@ -396,6 +396,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+      # The unit tests run in an xcodebuild run of their own, before the interface tests' (run-ios-ui-tests.py), and that run's
+      # bundle holds what its log cannot, such as Xcode's spindump of a test host that hung, so a failed job keeps it too,
+      # under a name of its own so that the interface tests' artifact keeps its layout.
+      - name: Upload the unit tests' result bundle
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-unit-result-bundle-${{ matrix.shard }}
+          overwrite: true
+          path: build/remote-ios/ios-unit-result.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
+
   collect:
     name: join the results
     needs: [plan, test, ios]
