@@ -41,8 +41,20 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   A destination inside the data directory is refused (BookExportModel.isInsideDataDirectory).
 - How others observe it: BookExportSheet shows the model, VoiceOver's focus on its first checkbox.
   LibraryExportSupport presents it on a Library window, for the selection File > Export… finds or the books a row's context menu acts on, and ReaderBookCommandsSupport on a reader, for its book, from File > Export… or the toolbar's Export button.
-  The end is announced once (BookExportWording.finished); the dialog closes when everything was exported (didEverything), and keeps its summary otherwise.
+  The end is announced once (BookExportWording.finished); the dialog closes when everything was exported (didEverything), or for a share once its picker is done, and keeps its summary otherwise.
   Each export writes one BOOK_EXPORT line, and each file that couldn't be written a BOOK_EXPORT_FAILED line.
+
+## Share or Save to a Folder
+<!-- id: export-share-or-save; keys: Share…, Share or save, sharing picker, staging folder, exportMode, FR72; src: TextMouth/Models/BookExportSharing.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift, TextMouthProductionTests/BookExportShareTests.swift -->
+
+The screen's first control (FR72) picks Share or Save to a Folder (`BookExportMode`, kept in the preferences under `exportMode`, Share when unset); a model made without `BookExportSharing` only saves.
+A share runs the same export into a new `TextMouthExportShare/<UUID>` folder in the app's temporary directory (`BookExportStaging`), with no folder chosen and none of a save's refusals.
+
+- Once a file is written, `filesToShare` is set: the Mac opens the sharing picker from Share… (`BookExportSharePicker`), the iPhone its share sheet ([Exports on the iPhone](exports-iphone.md)).
+- The picker's or the chosen service's end calls `sharingEnded()`, which removes the folder; Export is dimmed until then, since a service may read the files after the picker closes.
+- `screenClosed()` stops the export and removes the folder, so a late end offers nothing.
+- `clear(_:)` removes only a folder directly under the root, and each share removes any there older than a day (`removeStaleFolders`).
+- AppKit's picker delegate has no actor, so its callbacks hop to the main actor.
 
 ## Text export and its writers
 <!-- id: text-export-writers; keys: Convert to picker, text writers, conversion, writer options, export formats, iOS Word writer; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Views/Export/BookExportSheet.swift -->

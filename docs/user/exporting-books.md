@@ -48,10 +48,21 @@ VoiceOver starts on the first checkbox, and the first kind that can be exported 
   "TextMouth hasn't read this book's headings yet.
   Open the book once, then export again."
 
+## Share or save
+<!-- id: exporting-share-or-save; keys: Share…, Share or save, sharing picker, AirDrop, Mail, Messages, Save to a Folder; src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift -->
+
+The dialog's first control is a pop-up named "Share or save": Share, the choice until you make another, or Save to a Folder.
+Its hint is "Share opens the share sheet after exporting.
+Save to a Folder writes into a folder.", and TextMouth remembers the choice for the next export.
+With Share there is no folder to choose, and Export is called "Share…", hinted "Exports the checked items, then opens the share sheet."
+Once the files are made, VoiceOver says how it went, as in "Exported 3 items to the share sheet.", and the Mac's sharing picker opens from that button, offering the Mac's sharing services, such as AirDrop, Mail, and Messages.
+The files are made in a temporary folder of TextMouth's own, and removed once the service you chose is done with them, or once you close the picker or the dialog.
+Share… is dimmed until then; the dialog then closes, unless something couldn't be exported.
+
 ## Where the files go
 <!-- id: export-where-files-go; keys: Choose Folder…, New Folder, scratch folder, numbered names, never replaced, DAISY; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
-The files go to your Documents folder, or to the folder you last exported to since TextMouth opened.
+With Save to a Folder, the files go to your Documents folder, or to the folder you last exported to since TextMouth opened.
 Choose Folder… chooses another, and its New Folder button makes one; TextMouth's own data directory is refused.
 One book's items go straight into the folder, except its tracks, or a DAISY book's loose files, which go into a folder named after the book: tracks are numbered in the order the book plays them and named for their chapters, as in "01 - The Harbour.mp3".
 Several books get a folder each.
@@ -62,7 +73,7 @@ So an export never replaces or removes a file that was already in the folder, an
 ## Export, Cancel, and Stop
 <!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR23 -->
 
-Return presses Export, and Escape presses Cancel, or Stop while the export runs, which ends the export: the files finished so far stay in the folder, and the file being made is not kept.
+Return presses Export (Share… while the choice is Share), and Escape presses Cancel, or Stop while the export runs, which ends the export: the files finished so far stay in the folder, and the file being made is not kept.
 VoiceOver reads Export's hint as "Exports the checked items to the folder." and Stop's as "Stops the export.
 The file being made is not kept."
 A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; it counts finished files, so it does not move while one long book is converted.
