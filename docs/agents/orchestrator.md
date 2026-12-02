@@ -207,7 +207,7 @@ A lost connection is only a missed poll, and the next train collects a run this 
 Restart the loop between trains (`status` says "running now: no"): killed while a train is on GitHub, its requests are stranded in its folder with no record.
 A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals the classes out; `merge_shards.py` joins the results into the one artifact the Mac reads), and build products are cached between runs (`restore_mtimes.py`).
 A cache made on another runner image is emptied by a toolchain stamp, and its build is tried once more ([A cache made on another runner image](../developer/building-ios.md#a-cache-made-on-another-runner-image)).
-When the only errors of a train's iPhone build are cache failures, "has been modified since the module file" or "module file ... not found" (retried from an empty folder), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
+When the only errors of a train's iPhone build are cache failures (a stale module, a missing module, or a missing dependency scan, retried from an empty folder), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
 The full suite takes about 26 minutes, the iPhone job being the longest part (80 without finishing before the tuning).
 The runner cannot start the audio engine and has other limits, so `Scripts/agents/runner-skips.conf` lists the 14 entries (of about 12,470 tests) it does not run, each with its reason.
 Each remote result says which of an agent's requested tests were among them ("Not run on GitHub, no verdict").

@@ -51,7 +51,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    It uploads `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
    Before the build a stamp of the toolchain empties a restored module cache made on another runner image.
-   A build that still fails with "has been modified since the module file" or "module file ... not found" is tried once more ([A cache made on another runner image](building-ios.md#a-cache-made-on-another-runner-image)).
+   A build that still fails with a cache error (a stale module, a missing module, or a missing dependency scan) is tried once more ([A cache made on another runner image](building-ios.md#a-cache-made-on-another-runner-image)).
    A "fatal error:" line with a file and line in front is not counted, so a missing header ends "no error line" (TL08).
 
 ### The iPhone tests
