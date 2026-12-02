@@ -249,7 +249,8 @@ final class AccessibilityTestSupportTests: XCTestCase {
                     "AXCHECK_PROBE: hint \(element.label) \(element.role)/\(element.subrole) "
                         + "roleDescription=\(element.roleDescription.debugDescription) help=\(element.text(kAXHelpAttribute).debugDescription) "
                         + "description=\(element.text(kAXDescriptionAttribute).debugDescription) title=\(element.text(kAXTitleAttribute).debugDescription) "
-                        + "valueDescription=\(element.text(kAXValueDescriptionAttribute).debugDescription)"
+                        + "value=\(element.value.debugDescription) valueDescription=\(element.text(kAXValueDescriptionAttribute).debugDescription) "
+                        + "actions=\(probeActionNames(of: element))"
                 )
             }
         }
@@ -617,13 +618,13 @@ private struct SelectableTextProbe: View {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
-            .frame(height: 150)
+            .frame(height: 120)
             .accessibilityLabel("Probe T1 selectable")
             ScrollView {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.disabled)
             }
-            .frame(height: 150)
+            .frame(height: 120)
             .accessibilityLabel("Probe T2 not selectable")
             HStack {
                 Text("Duration")
@@ -651,6 +652,20 @@ private struct SelectableTextProbe: View {
             }
             .frame(height: 60)
             .accessibilityLabel("Probe T6 selectable, contained")
+            ScrollView {
+                Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .accessibilityRepresentation { Text(text) }
+            }
+            .frame(height: 50)
+            .accessibilityLabel("Probe T7 selectable, represented as a text")
+            ScrollView {
+                Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .accessibilityHidden(true)
+            }
+            .frame(height: 50)
+            .accessibilityLabel("Probe T8 selectable, hidden")
         }
         .frame(width: 450, height: 600, alignment: .topLeading)
     }
