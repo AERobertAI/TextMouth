@@ -17,9 +17,9 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
 - FeedDownloadTests.testADownloadThatStopsPartwayGoesOnFromWhereItStopped, whose stub drops the connection only once the app has written the first half.
 - StorageGenerationMoveTests and DataDirectoryMoveTests.testAMoveShowsItsProgressWhileItCopies: the cause was in the app, a reading-statistics save queued before a move that wrote during its copy, and the move now waits for it.
 - ViewsAndWindowsReaderSheetTests' redraw count, which publishes until three in a row draw nothing and then counts, since SwiftUI compares a re-made sheet by == only after AttributeGraph has worked out its type off the main thread, which load starves.
+- IntegrationSleepTimerTests, ContinueToNextBookTests, BookmarkKeyboardAccessTests, ReadingCheckpointTests, ShortcutConfigFileTests, PlaybackSettingsAuditTests, and FeedUICommandsTests.testCancelDownloadStopsIt, whose checks wait for their condition with 30-second deadlines that end when it holds.
 - ViewsAndWindowsLibraryListTests' redraw count, which lets the list's opening work end, then changes the book until three changes in a row each draw the list once and one row at most (`publishUntilSteady`) before it counts.
   On a loaded runner every row drew again for every change past three fixed warm-ups (Q54).
-- IntegrationSleepTimerTests, ContinueToNextBookTests, BookmarkKeyboardAccessTests, ReadingCheckpointTests, ShortcutConfigFileTests, PlaybackSettingsAuditTests, and FeedUICommandsTests.testCancelDownloadStopsIt, whose checks wait for their condition with 30-second deadlines that end when it holds.
 - Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
 
 ## The build train
