@@ -7,9 +7,9 @@ files a single job would have: run-summary.txt, run.log, summary.md, and request
 build-train.py and run_suite.py, never needs to know there were shards.
 
 - run-summary.txt: one Executed line with the shards' counts added (and the longest shard's time),
-  every FAILED, ERROR and CRASH line of every shard, and a last line of PASSED only if every expected
-  shard reported and passed. A shard that reported nothing (its job failed before the tests, or was
-  cancelled) fails the run and is named.
+  every FAILED, ERROR and CRASH line of every shard (each ERROR line once: every shard builds the same
+  tree), and a last line of PASSED only if every expected shard reported and passed. A shard that
+  reported nothing (its job failed before the tests, or was cancelled) fails the run and is named.
 - run.log: the shard logs one after another, each under a heading, then a closing "Test Suite 'All tests'"
   verdict and TEST SUCCEEDED or TEST FAILED, so the reading of a log's tail (run_suite.py,
   tests_all_passed) judges the whole run and not only the last shard.
@@ -193,7 +193,13 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
             seconds = max(seconds, shard["counts"][3])
         else:
             problems.append(f"shard {number} of {expected} ran no tests")
-        lines += [line.strip() for line in shard["summary"].splitlines() if is_kept(line.strip())]
+        for line in (text.strip() for text in shard["summary"].splitlines()):
+            # A compile error is the tree's, not the shard's, and every shard builds the same tree: a build that failed
+            # gives each shard the same errors (train 1130-0109's two shards listed 4 errors as 8, and a branch the train
+            # leaves out for its errors, TL40, was told each one twice). So each is kept once, as one job lists it; the
+            # other lines are each shard's own results and all stay.
+            if is_kept(line) and not (line.startswith("ERROR ") and line in lines):
+                lines.append(line)
         if not shard["passed"]:
             reasons = [line.strip()[len("FAILED:"):].strip() for line in shard["summary"].splitlines()
                        if line.strip().startswith("FAILED:")]
