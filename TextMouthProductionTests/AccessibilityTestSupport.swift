@@ -350,10 +350,15 @@ extension XCTestCase {
     func accessibleControls(in root: Any) -> [AccessibleControl] {
         guard let view = root as? NSView else { return [] }
         let elements = clientElements(in: view)
-        // A static text that titles another control (the words drawn beside a
+        // A static text that titles a control (the words drawn beside a
         // picker, a switch, or a slider) is that control's name, spoken with
         // it, not a control of its own: `ClientControl.label` already reads it.
-        let titles = elements.compactMap { $0.attribute(kAXTitleUIElementAttribute) }
+        // One that titles another text, as a row's "Format" titles its value,
+        // stays: a text's spoken words are its value
+        // (`ClientControl.accessibilityLabel()`), which leaves the title out.
+        let titles = elements
+            .filter { $0.role != "AXStaticText" && $0.role != "AXHeading" }
+            .compactMap { $0.attribute(kAXTitleUIElementAttribute) }
             .filter { CFGetTypeID($0) == AXUIElementGetTypeID() }
         return elements
             .filter { element in
