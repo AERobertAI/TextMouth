@@ -81,11 +81,9 @@ struct BookExportSheet: View {
         .frame(minWidth: 460, alignment: .leading)
         .background(WindowAccessor(onWindowFound: { window = $0 }))
         // However the dialog closes, an export still under way, or still
-        // waiting for a braille table's check, stops (review F3).
-        .onDisappear {
-            model.stop()
-            model.sharingEnded()
-        }
+        // waiting for a braille table's check, stops (review F3), and the
+        // files of a share go (FR72).
+        .onDisappear { model.screenClosed() }
         .task {
             await model.load()
         }

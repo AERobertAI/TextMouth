@@ -86,8 +86,9 @@ struct BookExportSharing {
         BookExportSharing(preferences: TextMouthRuntime.current.preferences, staging: .live)
     }
 
-    /// Whether the share sheet opens after an export: the choice is Share and at least one file was written.
-    static func shouldOpenShareSheet(mode: BookExportMode, exportedCount: Int) -> Bool {
-        mode == .share && exportedCount > 0
+    /// Whether the share sheet opens after an export: the choice is Share, at least one file was written, and the
+    /// screen it opens from is still open.
+    static func shouldOpenShareSheet(mode: BookExportMode, exportedCount: Int, screenIsOpen: Bool) -> Bool {
+        mode == .share && exportedCount > 0 && screenIsOpen
     }
 }

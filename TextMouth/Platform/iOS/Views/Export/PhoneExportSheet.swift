@@ -278,13 +278,10 @@ struct PhoneExportSheet: View {
         .interactiveDismissDisabled(model.isExporting && !model.goesOnWithoutItsSheet)
         .onChange(of: progressShape) { old, new in progressMoved(from: old, to: new) }
         .modifier(PhoneExportQuestionAlert(prompt: model.questionPrompt))
-        // However the sheet closes, an export still under way stops, but one making the spoken audio file, which goes on
-        // with a card in the Library.
+        // However the sheet closes, an export still under way stops, and the files of a share go (FR72), but one making
+        // the spoken audio file for a folder, which goes on with a card in the Library.
         .onDisappear {
-            if !session.letsGo(on: model) {
-                model.stop()
-                model.sharingEnded()
-            }
+            if !session.letsGo(on: model) { model.screenClosed() }
             session.sheetClosed(model)
         }
         .task { await arrive() }

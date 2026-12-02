@@ -52,11 +52,12 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertEqual(model.mode, .saveToFolder)
     }
 
-    /// The share sheet opens only for Share with something written.
+    /// The share sheet opens only for Share with something written, from a screen still open.
     func testTheDecisionToOpenTheShareSheet() {
-        XCTAssertTrue(BookExportSharing.shouldOpenShareSheet(mode: .share, exportedCount: 1))
-        XCTAssertFalse(BookExportSharing.shouldOpenShareSheet(mode: .share, exportedCount: 0))
-        XCTAssertFalse(BookExportSharing.shouldOpenShareSheet(mode: .saveToFolder, exportedCount: 3))
+        XCTAssertTrue(BookExportSharing.shouldOpenShareSheet(mode: .share, exportedCount: 1, screenIsOpen: true))
+        XCTAssertFalse(BookExportSharing.shouldOpenShareSheet(mode: .share, exportedCount: 0, screenIsOpen: true))
+        XCTAssertFalse(BookExportSharing.shouldOpenShareSheet(mode: .saveToFolder, exportedCount: 3, screenIsOpen: true))
+        XCTAssertFalse(BookExportSharing.shouldOpenShareSheet(mode: .share, exportedCount: 1, screenIsOpen: false))
     }
 
     // MARK: - The Folder a Share Is Written To
@@ -141,6 +142,27 @@ final class BookExportShareTests: XCTestCase {
         for file in files {
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "cleared once the share sheet is done")
         }
+    }
+
+    /// A share that ends once its screen has closed, as one under way when the dialog or the sheet goes, offers nothing
+    /// and leaves nothing staged: no screen is left to open the share sheet, and nothing else would remove its files.
+    func testAShareEndingAfterItsScreenClosedLeavesNothingStaged() async throws {
+        let world = try makeIntegrationWorld("Export Share Closed")
+        let book = try world.importBook(from: writeSource())
+        let staging = BookExportStaging(root: try makeSandboxDirectory("Export Share Closed Staging").appendingPathComponent("Root"))
+        let model = BookExportModel(
+            books: [book], library: world.library,
+            sharing: BookExportSharing(preferences: makeDefaults("Closed"), staging: staging)
+        )
+        await model.load()
+
+        model.screenClosed()
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+
+        XCTAssertFalse(outcome.exported.isEmpty, "nothing was written, so nothing was tested")
+        XCTAssertNil(model.filesToShare, "the share sheet was asked for with no screen to open it")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.root.path), [], "the files were left staged")
     }
 
     /// Sharing needs no folder chosen: Export is available with none, which a saving export waits for.

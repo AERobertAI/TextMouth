@@ -176,6 +176,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     @Published private(set) var filesToShare: [URL]?
     /// The folder the files of the last export for sharing are in, which `sharingEnded()` removes.
     private var stagedFolder: URL?
+    /// Whether the screen has closed (`screenClosed()`), so that an export ending after it offers nothing to share.
+    private var isScreenClosed = false
     /// Whether the last export was written for sharing, so its files are not in a folder the person chose and the
     /// iPhone's Share… button after a save has nothing to offer.
     private(set) var lastExportWasShared = false
@@ -573,6 +575,15 @@ final class BookExportModel: ObservableObject, Identifiable {
         guard let sharing, !isExporting, newMode != mode else { return }
         mode = newMode
         BookExportPreferences.mode.write(newMode, to: sharing.preferences)
+    }
+
+    /// The screen has closed, however it closed: an export under way stops, the files of the last export for sharing
+    /// are removed, and an export that ends after this offers nothing, with no screen left to open the share sheet
+    /// (FR72). The Mac's dialog calls it as it goes, and the iPhone's sheet unless its export goes on without it.
+    func screenClosed() {
+        isScreenClosed = true
+        stop()
+        sharingEnded()
     }
 
     /// The share sheet is done, or its files will not be shared: the files of the last export for sharing are removed
@@ -1059,8 +1070,10 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.cancellation = nil
         speechProgress = nil
         phase = .finished(outcome)
-        // Share opens the system's sheet with what was written; with nothing written there is nothing to keep.
-        if BookExportSharing.shouldOpenShareSheet(mode: staged == nil ? .saveToFolder : .share, exportedCount: outcome.exported.count) {
+        // Share opens the system's sheet with what was written, from a screen still open; else nothing is kept.
+        if BookExportSharing.shouldOpenShareSheet(
+            mode: staged == nil ? .saveToFolder : .share, exportedCount: outcome.exported.count, screenIsOpen: !isScreenClosed
+        ) {
             filesToShare = outcome.exported
         } else {
             sharingEnded()
