@@ -2,7 +2,7 @@
 <!-- id: web-sources; keys: FR67, Add from URL, web address, Reload from Web, reader mode, WebSource, SwiftReadability; src: TextMouth/Services/Web/WebFetcher.swift, TextMouth/Models/WebSource.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-Phase 1 of FR67 is built; scheduled reloads, sync of web books, and rendering with scripts are not (FR69).
+Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 ## A web address becomes a book
 <!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift; status: incomplete; issues: B43, FU24, FU30, R106 -->
@@ -31,11 +31,13 @@ Phase 1 of FR67 is built; scheduled reloads, sync of web books, and rendering wi
   It holds the address (the one every permanent redirect led to), the last answer's address, the ETag and Last-Modified exactly as the server wrote them, a digest, and when it was last checked and last changed.
   `lastProblem` is the sentence Book Information shows for why the last reload kept the old copy.
 - The digest is of the file's bytes, or, for a page, of the text it reads as (`WebPageText`), since a page's bytes change with every load.
-- It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes the later phases' `reload` and `runsScripts` through.
+- It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch.
+  It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes `runsScripts` through.
+- Sync carries only the address and the reload hours, in the book's `source` register; a book on a schedule stays off the backup and each device fetches it itself (`Book.staysOffSyncBackup`; see library-sync.md).
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
 
 ## Reload from Web
-<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, readsAsError, isFarLess; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
+<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, readsAsError, isFarLess, WebReloadChoice, WebReloadScheduler, ScheduleLoop, reloadInPlace; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
 
 - Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
@@ -43,20 +45,28 @@ Phase 1 of FR67 is built; scheduled reloads, sync of web books, and rendering wi
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
 - A replacement is Replace Existing's (`replaceBook`): places move to the new text, an Edit Text change is kept beside it as a copy, and no earlier version is kept.
   A page is compared with the book's own copy read the same way.
-- A book open in a reader, being transcribed or exported, or while storage work is held or its text is read again, waits (`webReloadRefusal(of:)`).
+- A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`); an audiobook open in a reader, a book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
 - Logged: WEB_RELOADED for a changed copy, and WEB_RELOAD_KEPT, with the reason, for one kept.
-- Not built: reloading on a schedule, Reload in the menus, and sync of the web address (FR69).
+- Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item); a menu asks nothing, so a doubtful copy is given up and the listener hears why.
+- Scheduled reloads: Book Information's Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.
+  `WebReloadScheduler` runs on the feed engine's loop (`ScheduleLoop`, `FeedEnvironment`): it looks a minute after launch (`firstLookDelay`) and every 15 minutes (`lookInterval`), never in Low Power Mode, never in a process hosting tests, and reloads the due books one at a time.
+  A book is due a whole interval after its last check or failure, kept in the record, so a failure is not retried at the next launch (`WebSource.isDue(at:)`).
+  A book that is open, edited, exported, or transcribed waits for a later look (`isBookBusyForSync`); offline or a network with data limits puts a turn off with nothing recorded.
+  The reload asks no question and says nothing aloud (`WebReloadOrigin.scheduled`): a doubtful copy is kept with its reason in `lastProblem`, and three failures in a row mark the book's row (`couldNotBeReloaded`).
+- A web address already held by a book counts as a duplicate when added again, whether by the sheet or by a file (`duplicateMatch(for:)`, FU24).
 
 ## Reader mode
-<!-- id: reader-mode; keys: HTMLReading, HTMLReaderMode, SwiftReadability, ReaderArticle, Reading pop-up, Article only, Whole page, ExtractorWork; src: TextMouth/Parsers/HTMLReaderMode.swift, TextMouth/Models/WebSource.swift, Vendor/SwiftReadability/Sources/SwiftReadability/Readability.swift, TextMouth/Views/Library/BookWebRows.swift; status: incomplete; issues: FU23 -->
+<!-- id: reader-mode; keys: HTMLReading, HTMLReaderMode, SwiftReadability, ReaderArticle, Reading pop-up, Article only, Whole page, ExtractorWork; src: TextMouth/Parsers/HTMLReaderMode.swift, TextMouth/Models/WebSource.swift, Vendor/SwiftReadability/Sources/SwiftReadability/Readability.swift, TextMouth/Views/Library/BookWebRows.swift -->
 
 - Reader mode finds a page's article with the vendored SwiftReadability, a port of Firefox's Reader View compiled inside the SwiftSoup module, so it can reach SwiftSoup's internals; its notices are in `Licenses/SwiftReadability`.
+  TextMouth's edits to it are a patch, `Scripts/vendor/swiftreadability/textmouth.patch`, applied by the vendor script (`Vendor/SwiftReadability/README.md`).
 - `Book.htmlReading` is nil (the whole page, as every HTML book was read), `.article`, or `.wholePage`; a page added from the web starts on `.article`, and Book Information's Reading pop-up offers the choice for any HTML book or web archive that is no feed's item.
 - The book's file stays the page as fetched.
   Both readers of an HTML book (`BookParser.parse` and the Markdown cache's `extractCache`) pass it through `HTMLReaderMode.reading(of:as:)`, so changing the choice re-reads the file with no network.
   The article starts with "From host" and ends with a link to the address.
 - A page with no article of at least 140 characters is read whole, and Book Information says so.
-- The extractor is bounded by what it costs, not only by length: a page over 150,000 characters of body text, 50,000 elements, 1,000,000 sibling steps, or 80,000,000 bytes of parent text is read whole (`ExtractorWork`).
+- The extractor is bounded by what it costs, not only by length: a page is read whole when its body text passes 2,000,000 characters (`longestPageCharacters`), or 5,000,000 (`longestChosenPageCharacters`) for a file of the listener's own set to Article only (`HTMLArticleRequest.searchesLongPages`), or when it passes `ExtractorWork`'s measures: 100,000 elements, 1,000,000,000 sibling steps, or 30,000,000 bytes of nested text.
+  The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`); the extractor's own work and memory grow with the page, not with its square (`research/READER-MODE-SPEED-2026-11-30.md`).
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
 - Importing a page parses it once more only to read its title (R106).
 

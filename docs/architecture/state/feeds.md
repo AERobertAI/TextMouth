@@ -86,7 +86,7 @@ A refresh.
 
 - Owner: FeedRefresher, inside FeedCenter.shared, which fetches through FeedNetwork: two ephemeral URLSessions, one for feeds and web pages and one for downloads, which cache nothing on disk, keep no cookies, and send TextMouth's own User-Agent.
   They are the app's only network connections, a search of the podcast directory going through them too, and App Transport Security allows arbitrary loads (Info.plist), since many feeds and episode hosts still use plain http; a feed that uses http is flagged (Feed.usesInsecureTransport).
-- Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0, and a turn that falls in Low Power Mode is skipped), and when the listener asks (refresh(_:) and refreshAll(origin:)).
+- Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0, and a turn that falls in Low Power Mode is skipped; the loop is `ScheduleLoop`, which the scheduled reloads of web books share, see web-sources.md), and when the listener asks (refresh(_:) and refreshAll(origin:)).
   The refreshes TextMouth makes by itself never use an expensive or constrained network, and skip a feed the server called gone (FeedRefreshOrigin.isDiscretionary).
   At most four feeds refresh at once, and one feed's refreshes never overlap.
   A feed the listener unsubscribed from is never refreshed (FR11's branch D; FeedRefresher.isChecked(_:)):
