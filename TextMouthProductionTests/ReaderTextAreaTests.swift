@@ -162,7 +162,9 @@ final class ReaderVisibleTextWindowTests: XCTestCase {
 ///
 /// Only the paused reader's text is read here, as an accessibility client
 /// reads it, as VoiceOver does. (The text drawn while a book plays gave its
-/// words whole too, under the same named scroll area.)
+/// words whole too, under the same named scroll area.) On macOS 27 the paused
+/// text reaches VoiceOver as one plain text, since the selectable text there
+/// held a copy of its words that VoiceOver moved to (train 1202-0423).
 @MainActor
 final class ReaderTextAreaAccessibilityTests: XCTestCase {
     /// A long book reopened near its end, paused: the text's value is the
@@ -197,7 +199,15 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
                 value == shown,
                 "the text's value is \(Self.describe(value)), not the \(shown.utf16.count) characters shown"
             )
-            XCTAssertEqual(text.accessibilityNumberOfCharacters(), shown.utf16.count)
+            if ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0)) {
+                // The one plain text VoiceOver is given on macOS 27 has no
+                // character count, as the playing reader's text never had, so
+                // nothing can show fewer characters than its words: it is read
+                // by its value, whole.
+                XCTAssertNil(text.accessibilityNumberOfCharacters(), "the text VoiceOver meets is the selectable one, which holds a copy")
+            } else {
+                XCTAssertEqual(text.accessibilityNumberOfCharacters(), shown.utf16.count)
+            }
             XCTAssertNotEqual(text.accessibilityLabel(), ReaderTextArea.accessibilityLabel)
 
             let named = accessibilityElements(labelled: ReaderTextArea.accessibilityLabel, in: hostingView)

@@ -413,13 +413,40 @@ struct ReaderTextArea: View {
                     visibleText
                         .textSelection(.disabled)
                 } else {
-                    visibleText
-                        .textSelection(.enabled)
+                    selectableText
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(Self.accessibilityLabel)
+    }
+
+    /// The paused reader's text, which can be selected and copied.
+    ///
+    /// On macOS 27 a selectable text gives VoiceOver an outer text holding a
+    /// copy of its words as a child, and names that copy in its navigation
+    /// order, so VoiceOver moved to the book's words twice (train 1202-0423).
+    /// There VoiceOver is given one plain text with the same words in its
+    /// place, read by its value, whole, as the playing reader's text always
+    /// has been; the text on screen can still be selected. Earlier macOS keep
+    /// the selectable text as it was.
+    @ViewBuilder
+    private var selectableText: some View {
+        #if os(macOS)
+        if #available(macOS 27, *) {
+            visibleText
+                .textSelection(.enabled)
+                .accessibilityRepresentation {
+                    Text(viewModel.displayVisibleTextWindow)
+                }
+        } else {
+            visibleText
+                .textSelection(.enabled)
+        }
+        #else
+        visibleText
+            .textSelection(.enabled)
+        #endif
     }
 
     /// The window of text around the current position, laid out across the
