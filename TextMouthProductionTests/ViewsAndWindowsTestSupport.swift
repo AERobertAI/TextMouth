@@ -168,13 +168,40 @@ extension XCTestCase {
         timeout: TimeInterval = 15,
         _ publish: () -> Void
     ) -> Bool {
+        publishUntilSteady(of: names, in: view, inARow: inARow, timeout: timeout, isSteady: { runs in
+            runs.values.allSatisfy { $0 == 0 }
+        }, publish)
+    }
+
+    /// Calls `publish`, each call followed by a flush of `view` and none of
+    /// them counted, until `inARow` calls in a row each draw the views in
+    /// `names` as `isSteady` says (given each view's body runs for that one
+    /// call), or `timeout` passes; returns whether they did. For publishes
+    /// that change what the views show, before `bodyRuns` counts what such
+    /// publishes draw: until AttributeGraph can compare a view's type (see
+    /// `publishUntilNoneDraws`), every child of a parent that draws again is
+    /// drawn again too, which on a loaded runner went on through the three
+    /// warm-ups of `bodyRuns` (all 12 rows of the Library list for each of
+    /// 10 changes, December 1). Publishes that really draw more than
+    /// `isSteady` allows never have `inARow` steady ones in a row, so the
+    /// wait runs out and the count after it fails.
+    @MainActor
+    @discardableResult
+    func publishUntilSteady(
+        of names: [String],
+        in view: NSView?,
+        inARow: Int = 3,
+        timeout: TimeInterval = 15,
+        isSteady: ([String: Int]) -> Bool,
+        _ publish: () -> Void
+    ) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
-        var quietInARow = 0
-        while quietInARow < inARow, Date() < deadline {
+        var steadyInARow = 0
+        while steadyInARow < inARow, Date() < deadline {
             let runs = bodyRuns(of: names, in: view, publishing: 1, warmUps: 0) { _ in publish() }
-            quietInARow = runs.values.allSatisfy { $0 == 0 } ? quietInARow + 1 : 0
+            steadyInARow = isSteady(runs) ? steadyInARow + 1 : 0
         }
-        return quietInARow >= inARow
+        return steadyInARow >= inARow
     }
 }
 

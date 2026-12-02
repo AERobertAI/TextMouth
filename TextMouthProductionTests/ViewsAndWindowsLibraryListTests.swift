@@ -121,21 +121,44 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
             .environmentObject(settings)
         )
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.5)
         let watched = ["LibraryView.list", "LibraryBookListRow"]
+        // The list's own opening work draws it again whatever else happens: let it end first.
+        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0.5)
 
         var offset = 1_000
-        let publishes = 10
-        let changeOneBook = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes) { _ in
+        func changeTheBook() {
             offset += 1
             ViewsAndWindowsFixtures.move(changing, to: offset, in: model)
         }
-        XCTAssertEqual(changeOneBook["LibraryView.list"], publishes, "The list drew other than once per change")
+        // Each change draws the list once and the changed row alone only once SwiftUI compares the
+        // rows by their own ==, which a loaded runner can hold off past fixed warm-ups (Q54): so
+        // change the book until three changes in a row draw so, then count.
+        publishUntilSteady(of: watched, in: hosted.hostingView, isSteady: { runs in
+            runs["LibraryView.list"] == 1 && runs["LibraryBookListRow", default: 0] <= 1
+        }) { changeTheBook() }
+        let publishes = 10
+        // The list's draws for each change, for the failure message.
+        var listDraws: [Int] = []
+        var listCount = ViewBodyCounter.count(of: "LibraryView.list")
+        func noteListDraws() {
+            let now = ViewBodyCounter.count(of: "LibraryView.list")
+            listDraws.append(now - listCount)
+            listCount = now
+        }
+        let changeOneBook = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { index in
+            if index > 0 { noteListDraws() }
+            changeTheBook()
+        }
+        noteListDraws()
+        XCTAssertEqual(changeOneBook["LibraryView.list"], publishes,
+                       "The list drew other than once per change (draws for each change: \(listDraws))")
         let rowsRedrawn = changeOneBook["LibraryBookListRow", default: 0]
         XCTAssertGreaterThan(rowsRedrawn, 0, "The changed book's row never drew again")
         XCTAssertLessThanOrEqual(rowsRedrawn, publishes, "Rows the change left alone drew again")
 
-        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes) { _ in
+        // A publish that changes nothing draws the list, and no row once the rows compare by ==.
+        publishUntilNoneDraws(of: ["LibraryBookListRow"], in: hosted.hostingView) { model.objectWillChange.send() }
+        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { _ in
             model.objectWillChange.send()
         }
         XCTAssertEqual(republish["LibraryBookListRow"], 0, "A publish that changed nothing redrew rows")
