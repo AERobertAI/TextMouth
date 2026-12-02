@@ -171,6 +171,7 @@ struct PhoneExportSheet: View {
             destinationIsChosen: folder != nil,
             destinationName: folder?.name,
             delivery: .coordinatedCopy,
+            sharing: BookExportSharing(preferences: defaults, staging: .live),
             memoryGuard: PhoneExportMemoryCheck.live,
             holdWhileExporting: { url in
                 // The folder's scope and a background task, for as long as the
@@ -212,8 +213,12 @@ struct PhoneExportSheet: View {
                 case .nothingToExport:
                     Text(BookExportWording.nothingToExport)
                 case .kinds:
+                    modeSection
                     kindsSection
-                    folderSection
+                    // A share needs no folder: its files go to the app's own.
+                    if !model.isSharing {
+                        folderSection
+                    }
                 }
                 progressSection
                 finishedSection
@@ -238,6 +243,21 @@ struct PhoneExportSheet: View {
                 // A cancel never reaches `onCompletion`: without this, focus would not come back.
                 onCancellation: { returnFocus(to: .folder) }
             )
+            // Apple asks for a popover on an iPad, anchored to the sheet; on an iPhone it adapts to a sheet. Presented
+            // here for both ways in: Share… after a save, and the files of an export for sharing.
+            .popover(item: $sharing) { shared in
+                PhoneShareSheet(files: shared.files) {
+                    shared.letGo()
+                    sharing = nil
+                }
+            }
+            .onChange(of: model.filesToShare) { _, files in
+                guard let files else { return }
+                sharing = SharedFiles(files: files, letGo: { [model] in model.sharingEnded() })
+            }
+            .onChange(of: sharing == nil) { _, closed in
+                if closed { returnFocus(to: model.lastExportWasShared ? .finished : .share) }
+            }
         }
         // VoiceOver's escape gesture presses the bar's first button: Stop while an export runs, Close while the spoken audio
         // file is made, and otherwise Cancel or Close, as Escape does on the Mac. It is on the whole sheet and not on its
@@ -251,7 +271,10 @@ struct PhoneExportSheet: View {
         // However the sheet closes, an export still under way stops, but one making the spoken audio file, which goes on
         // with a card in the Library.
         .onDisappear {
-            if !session.letsGo(on: model) { model.stop() }
+            if !session.letsGo(on: model) {
+                model.stop()
+                model.sharingEnded()
+            }
             session.sheetClosed(model)
         }
         .task { await arrive() }
@@ -276,7 +299,7 @@ struct PhoneExportSheet: View {
         PhoneExportOffer.bar(
             stage: stage, canExport: model.canExport,
             isExportingSpeech: model.isExportingSpeech, isMakingSpeech: model.isMakingSpeech,
-            anotherExportIsRunning: session.isBusy(for: model)
+            anotherExportIsRunning: session.isBusy(for: model), isSharing: model.isSharing
         )
     }
 
@@ -329,6 +352,17 @@ struct PhoneExportSheet: View {
             isMovingOffAGoneRow = false
             return PhoneExportOffer.progressRow(at: stage).map(Focus.init)
         })
+    }
+
+    // MARK: - Share or Save
+
+    /// The choice between Share and Save to a Folder, first in the list.
+    private var modeSection: some View {
+        Section {
+            if model.offersSharing {
+                BookExportModePicker(model: model)
+            }
+        }
     }
 
     // MARK: - The Kinds
@@ -541,7 +575,7 @@ struct PhoneExportSheet: View {
     /// written, which are in the folder the person chose, so the folder's scope is held while it shows.
     @ViewBuilder
     private var shareButton: some View {
-        if case .finished(let outcome) = model.phase,
+        if case .finished(let outcome) = model.phase, !model.lastExportWasShared,
            let share = PhoneExportOffer.shareButton(stage: stage, exportedCount: outcome.exported.count) {
             Button(share.title) {
                 let letGo = PhoneExportFolder.holdAccess(to: outcome.destination)
@@ -549,16 +583,6 @@ struct PhoneExportSheet: View {
             }
             .accessibilityHint(share.hint)
             .accessibilityFocused($focus, equals: .share)
-            // Apple asks for a popover on an iPad, anchored to the button; on an iPhone it adapts to a sheet.
-            .popover(item: $sharing) { shared in
-                PhoneShareSheet(files: shared.files) {
-                    shared.letGo()
-                    sharing = nil
-                }
-            }
-            .onChange(of: sharing == nil) { _, closed in
-                if closed { returnFocus(to: .share) }
-            }
         }
     }
 
