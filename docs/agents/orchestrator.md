@@ -209,7 +209,7 @@ A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals
 A cache made on another runner image is emptied by a toolchain stamp, and its build is tried once more ([A cache made on another runner image](../developer/building-ios.md#a-cache-made-on-another-runner-image)).
 When the only errors of a train's iPhone build are cache failures (a stale module, a missing module, or a missing dependency scan, retried from an empty folder), its summary says the module cache failed the build, not the branch's code, so nobody chases a file for it.
 The full suite takes about 26 minutes, the iPhone job being the longest part (80 without finishing before the tuning).
-The runner cannot start the audio engine and has other limits, so `Scripts/agents/runner-skips.conf` lists the 14 entries (of about 12,470 tests) it does not run, each with its reason.
+The runner cannot start the audio engine and has other limits, so `Scripts/agents/runner-skips.conf` lists the 29 entries it does not run, each with its reason.
 Each remote result says which of an agent's requested tests were among them ("Not run on GitHub, no verdict").
 A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
 A push to `TestBuild` also refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, once origin's main holds `test-build.yml`.
