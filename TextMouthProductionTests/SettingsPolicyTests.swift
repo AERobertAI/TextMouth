@@ -13,6 +13,7 @@ final class SettingsPolicyTests: XCTestCase {
         let expected: [(NumericSettingRule, ClosedRange<Double>, Double)] = [
             (SettingsPolicy.wordsPerMinute, 50...650, 200),
             (SettingsPolicy.pitchMultiplier, 0.5...2.0, 1),
+            (SettingsPolicy.defaultAudioSpeed, 0.25...4.0, 1),
             (SettingsPolicy.rewindSmartThreshold, 5...600, 70),
             (SettingsPolicy.sleepFadeOutDuration, 0...10, 0),
             (SettingsPolicy.punctuationPauseLevel, 0...3, 0),

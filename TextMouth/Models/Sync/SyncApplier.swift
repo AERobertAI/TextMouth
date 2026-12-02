@@ -50,6 +50,8 @@ private struct SyncApplier {
     var appliedKeys: Set<SyncKey> = []
     var feeds = SyncFeedApplication()
     var contentUpdates: [SyncContentUpdate] = []
+    var webBooksToAdd: [Book] = []
+    var sharedValueUpdates: [SyncSharedValueUpdate] = []
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
@@ -84,7 +86,8 @@ private struct SyncApplier {
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
-            feeds: feeds, contentUpdates: contentUpdates
+            feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
+            sharedValueUpdates: sharedValueUpdates
         )
     }
 
@@ -138,6 +141,7 @@ private struct SyncApplier {
             let updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
             if updated != book { library.books[position] = updated }
             noteContentUpdate(of: book.id)
+            noteSharedValueUpdates(of: book)
         }
         booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
@@ -160,6 +164,34 @@ private struct SyncApplier {
               let manifest = entry.value["manifest"]?.stringValue, manifest != held[id]?.manifest,
               let content = SyncValueCoding.decode(SyncContent.self, from: entry.value) else { return }
         contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
+    }
+
+    /// Notes the shared values of `book`, a row this device holds, against the winners (FU25). A value
+    /// that is the book's own already is applied. One that differs, and that this device can use, is
+    /// listed for the host (`SyncApplication.sharedValueUpdates`), which reads the book again where it
+    /// must; its key stays unapplied until then. A value this device can't use, a removal mark, and a
+    /// name this TextMouth does not know are left alone, and the book keeps its own.
+    private mutating func noteSharedValueUpdates(of book: Book) {
+        for shared in BookSharedValues.all {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let entry = entries[key], entry.value != .null else { continue }
+            if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
+                appliedKeys.insert(key)
+            } else if shared.isUsableHere(entry.value) {
+                sharedValueUpdates.append(SyncSharedValueUpdate(bookID: book.id, name: shared.name, value: entry.value))
+            }
+        }
+    }
+
+    /// Gives `book`, the row of a book new to this device, the shared values the winners hold
+    /// (FU25): nothing of the book has been read here, so its first reading uses them.
+    private mutating func setSharedValues(on book: inout Book) {
+        for shared in BookSharedValues.all {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
+                  shared.set(entry.value, &book) else { continue }
+            appliedKeys.insert(key)
+        }
     }
 
     /// Changes `book`, a row of this library, to what the winners say.
@@ -264,26 +296,31 @@ private struct SyncApplier {
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
+        // The books reloaded from the web on a schedule, which come without files (FR69).
+        var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         for (id, group) in entriesOfBook where !known.contains(id) {
-            guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id),
-                  let contentEntry = group[.book(id, .content)],
+            guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
+            if let source = scheduledSource(in: group, of: id) {
+                // Its files are in no backup, or no longer follow it: this device fetches the address itself.
+                var made = applyAside(to: Book(
+                    id: id, title: "", format: .html, filePath: "", md5Hash: Self.webPlaceholderHash(of: id),
+                    dateAdded: Date(timeIntervalSince1970: TimeInterval(presence.stamp.wall) / 1000)
+                ))
+                made.book.webSource?.awaitsFirstLoad = true
+                // A row needs a name until its page is fetched: its address's host.
+                if made.book.title.isEmpty { made.book.title = source.address.host ?? source.address.absoluteString }
+                webCandidates.append(made)
+                continue
+            }
+            guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
             if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
-            var book = Book(
+            let made = applyAside(to: Book(
                 id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration
-            )
-            // Applying the entries notes keys and records; set what was noted before aside, so that
-            // what this candidate notes can be kept or dropped with it.
-            let notedKeys = appliedKeys, notedRecords = entriesToRecord
-            appliedKeys = []
-            entriesToRecord = [:]
-            book = apply(to: book, folderID: nil)
-            let keys = appliedKeys.union([.book(id, .content)]), records = entriesToRecord
-            appliedKeys = notedKeys
-            entriesToRecord = notedRecords
-            candidates.append((SyncNewBook(book: book, content: content), keys, records))
+            ))
+            candidates.append((SyncNewBook(book: made.book, content: content), made.keys.union([.book(id, .content)]), made.records))
         }
         // Oldest first, so every device adds them in one order; of two that are one book (the same
         // file, imported on two devices) the older is offered and the other is left out.
@@ -292,12 +329,56 @@ private struct SyncApplier {
             .sorted { ($0.new.content.dateAdded, $0.new.book.id.uuidString) < ($1.new.content.dateAdded, $1.new.book.id.uuidString) }
             .filter { $0.new.content.md5Hash.isEmpty || seenHashes.insert($0.new.content.md5Hash).inserted }
         // A copy that was left out is no book of this library: none of its keys is applied.
-        for candidate in offered {
-            appliedKeys.formUnion(candidate.keys)
-            entriesToRecord.merge(candidate.records, uniquingKeysWith: { _, new in new })
-        }
+        for candidate in offered { keepNoted(candidate.keys, candidate.records) }
         booksToAdd = offered.map { $0.new }
-        if !booksToAdd.isEmpty { movesPackages = true }
+        // A web address this library already holds a book of stays one book here, as a feed's address stays
+        // one feed; of two new books of one address the older, then the lower ID, is added, on every device.
+        var seenAddresses = Set(source.books.compactMap { $0.webSource?.comparisonKey })
+        let offeredWeb = webCandidates
+            .sorted { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
+            .filter { candidate in candidate.book.webSource.map { seenAddresses.insert($0.comparisonKey).inserted } ?? false }
+        for candidate in offeredWeb { keepNoted(candidate.keys, candidate.records) }
+        webBooksToAdd = offeredWeb.map(\.book)
+        if !booksToAdd.isEmpty || !webBooksToAdd.isEmpty { movesPackages = true }
+    }
+
+    /// Applies the winning entries to `book`, a candidate for the library (`addNewBooks`), and gives it the
+    /// shared values the winners hold (`setSharedValues(on:)`, FU25), so its first reading here uses them.
+    /// The keys and records this notes are set aside rather than noted: they count only if the candidate is
+    /// offered (`keepNoted`), and what was noted before is as it was.
+    private mutating func applyAside(to book: Book) -> (book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue]) {
+        let notedKeys = appliedKeys, notedRecords = entriesToRecord
+        appliedKeys = []
+        entriesToRecord = [:]
+        var applied = apply(to: book, folderID: nil)
+        setSharedValues(on: &applied)
+        let made = (book: applied, keys: appliedKeys, records: entriesToRecord)
+        appliedKeys = notedKeys
+        entriesToRecord = notedRecords
+        return made
+    }
+
+    /// Notes the keys and records that applying an offered candidate set aside (`applyAside(to:)`).
+    private mutating func keepNoted(_ keys: Set<SyncKey>, _ records: [SyncKey: JSONValue]) {
+        appliedKeys.formUnion(keys)
+        entriesToRecord.merge(records, uniquingKeysWith: { _, new in new })
+    }
+
+    /// The `source` of the book `id` among its winning entries `group`, when it says the book is reloaded
+    /// from the web on a schedule (FR69): such a book's files stay off the backup, so a device lacking it
+    /// makes its row from the registers alone, whether or not an earlier copy of it was ever uploaded.
+    private func scheduledSource(in group: [SyncKey: SyncEntry], of id: UUID) -> SyncSourceValue? {
+        guard let entry = group[.book(id, .source)],
+              let source = SyncValueCoding.decode(SyncSourceValue.self, from: entry.value),
+              let hours = source.reload, WebSource.reloadHoursRange.contains(hours) else { return nil }
+        return source
+    }
+
+    /// The checksum a book not fetched from its web address yet is listed under (FR69): one of its own, since
+    /// the library lists one book for each checksum (`Library.addBook`) and its real one is known only once it
+    /// is fetched, when the copy's takes its place.
+    static func webPlaceholderHash(of id: UUID) -> String {
+        "web-" + id.uuidString.lowercased() // l10n: no (a stored placeholder checksum)
     }
 
     // MARK: - The reading list

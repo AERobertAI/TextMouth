@@ -66,7 +66,8 @@ struct StoreBackup: Sendable {
     let staging: URL
 
     /// Names that never belong to a manifest: the pointer and Finder's debris. The
-    /// cachedAudio folder is left out too, as a cache that is made again.
+    /// cachedAudio folder is left out too, as a cache that is made again, and so are
+    /// the copies a device keeps for itself (`isDeviceCopy(_:)`).
     static func isLeftOut(_ relativePath: String) -> Bool {
         let top = relativePath.split(separator: "/").first.map(String.init) ?? relativePath
         let name = (relativePath as NSString).lastPathComponent
@@ -76,6 +77,22 @@ struct StoreBackup: Sendable {
             || top.hasPrefix(ProtectionRemoval.temporaryPrefix) || name.hasPrefix(ProtectionRemoval.temporaryPrefix)
             || top == TextMouthPaths.cachedAudioFolderName
             || top == TextMouthPaths.removedFromLibraryMarkerName
+            || isDeviceCopy(relativePath)
+    }
+
+    /// Whether the file at `relativePath` is a copy this device keeps for itself beside a file of the
+    /// book, which stays where it was made: the descriptions a Describe Pictures run replaced (question 53
+    /// of November 30), and a copy kept of a transcript, of picture descriptions, or of an audio edit
+    /// history this device could not use (`SavedFile.preserveUnusable`). No device reads another's, and
+    /// each describing run would otherwise upload the old descriptions with the new. The transcript kept
+    /// before a cleanup is no such copy: Undo Cleanup reads it wherever the cleaned transcript went.
+    static func isDeviceCopy(_ relativePath: String) -> Bool {
+        let unusable = LibraryIndexQuarantine.nameMarker
+        let history = AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName
+        return relativePath == TextMouthPaths.pictureDescriptionsBeforeDescribingFileName
+            || relativePath.hasPrefix(TextMouthPaths.pictureDescriptionsFileName + unusable)
+            || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + unusable)
+            || relativePath.hasPrefix(history + unusable)
     }
 
     /// A file's role in the manifest: the book's own files are content,
@@ -101,10 +118,12 @@ struct StoreBackup: Sendable {
     }
 
     /// Whether a change to the file at `relativePath` is a change to the book that other devices take (B37):
-    /// every file but the device's own record and the text each device reads for itself. The book's own
-    /// files, its picture descriptions, and its transcript travel.
+    /// every file but the device's own record, the text each device reads for itself, and the copies a
+    /// device keeps for itself (`isDeviceCopy(_:)`), so one that a manifest of an earlier TextMouth lists is
+    /// neither fetched over this device's own nor removed from it. The book's own files, its picture
+    /// descriptions, and its transcript travel.
     static func travels(_ relativePath: String) -> Bool {
-        relativePath != TextMouthPaths.bookInfoFileName && !isDerivedText(relativePath)
+        relativePath != TextMouthPaths.bookInfoFileName && !isDerivedText(relativePath) && !isDeviceCopy(relativePath)
     }
 
     /// What two copies of a book are compared by: each traveling file's path and digest, in a fixed order.
@@ -182,7 +201,8 @@ struct StoreBackup: Sendable {
             return ProtectionDetector.isProtected(fileAt: file.url, format: format)
         }
         guard isProtected else { return files }
-        return files.filter { !isDerivedText($0.path) }
+        // The text a person edited is the book's words too (FU26).
+        return files.filter { !isDerivedText($0.path) && $0.path != EditedTextTravel.fileName }
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.

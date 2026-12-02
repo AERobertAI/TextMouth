@@ -52,6 +52,21 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.announceMovedToPlace(from: "iPhone"), "Moved to the place saved on iPhone.")
     }
 
+    /// What VoiceOver hears when a sync replaced text edited here, with where it was kept, and why what
+    /// would rewrite a book's text waits while it takes text edited on another device (FU26).
+    func testTheEditedTextSentences() {
+        let copy = URL(fileURLWithPath: "/Users/reader/Harbour Pilots.tmb/content.md.edited-20261130T120000Z")
+        XCTAssertEqual(
+            SyncWording.replacedEditedText(bookTitle: "Harbour Pilots", keptCopy: copy),
+            "A change made on another device replaced the text of “Harbour Pilots”. "
+                + "Its earlier text was kept as content.md.edited-20261130T120000Z, in the book's package."
+        )
+        XCTAssertEqual(
+            SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),
+            "TextMouth is updating “Harbour Pilots” with text edited on another device. Try again when that finishes."
+        )
+    }
+
     /// Keep on All Devices (section 16 of the plan).
     func testKeepOnAllDevices() {
         XCTAssertEqual(SyncWording.keepTitle, "Keep on All Devices")

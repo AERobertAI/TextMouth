@@ -212,11 +212,12 @@ final class PhoneExportSession: ObservableObject {
         cardEvents.send(.appeared)
     }
 
-    /// Whether the sheet may close without stopping `model`'s export: it is making the spoken audio file. A file of the
-    /// same book may still follow it (a transcript, an original), and a question about a chapter nested too deeply may come
-    /// with it; with the sheet closed, the prompt answers Cancel Export (`PhoneExportQuestionPrompt.sheetClosed()`).
+    /// Whether the sheet may close without stopping `model`'s export: it is making the spoken audio file for a folder,
+    /// never for sharing (`BookExportModel.goesOnWithoutItsSheet`). A file of the same book may still follow it (a
+    /// transcript, an original), and a question about a chapter nested too deeply may come with it; with the sheet closed,
+    /// the prompt answers Cancel Export (`PhoneExportQuestionPrompt.sheetClosed()`).
     func letsGo(on model: BookExportModel) -> Bool {
-        current === model && model.isMakingSpeech
+        current === model && model.goesOnWithoutItsSheet
     }
 
     /// Stops the export under way, from the card: its chapters spoken are kept.

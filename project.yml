@@ -1105,6 +1105,7 @@ targets:
       - TextMouthProductionTests/BardBrailleTests.swift
       - TextMouthProductionTests/BookAuthorPlaceholderTests.swift
       - TextMouthProductionTests/BookContentIndexTests.swift
+      - TextMouthProductionTests/BookDataTravelTests.swift
       - TextMouthProductionTests/BookExportDeliveryTests.swift
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
@@ -1343,6 +1344,7 @@ targets:
       - TextMouthProductionTests/SyncApplyTests.swift
       - TextMouthProductionTests/SyncBaselineTests.swift
       - TextMouthProductionTests/SyncCenterTests.swift
+      - TextMouthProductionTests/SyncConnectionTests.swift
       - TextMouthProductionTests/SyncEngineTests.swift
       - TextMouthProductionTests/SyncFeedTests.swift
       - TextMouthProductionTests/SyncFolderIOTests.swift

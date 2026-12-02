@@ -672,9 +672,13 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         return ReaderViewModel(
             book: book,
             libraryViewModel: library,
+            // Preferences of the test's own: the audiobook's global speed
+            // (FR71) is one of them, and the shared store may hold another
+            // test's.
             settingsViewModel: settingsViewModel ?? SettingsViewModel(
                 notificationCenter: NotificationCenter(),
-                initializeServices: false
+                initializeServices: false,
+                userDefaults: makeSandboxedPreferences("playback-settings-audit")
             )
         )
     }

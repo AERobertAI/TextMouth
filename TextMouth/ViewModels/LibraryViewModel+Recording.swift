@@ -35,7 +35,8 @@ extension LibraryViewModel {
             duration: take.duration,
             inputDeviceName: take.deviceName,
             originalTake: keepsTake
-                ? BookOrigin.OriginalTake(fileName: BookOrigin.originalTakeFileName, lastEditedAt: savedAt, policyOverride: nil)
+                // The setting it is saved under goes with the book to every device (FU29).
+                ? BookOrigin.OriginalTake(fileName: BookOrigin.originalTakeFileName, lastEditedAt: savedAt, policyOverride: nil, policyAtLastEdit: policy)
                 : nil
         )
         let takeToKeep = keepsTake ? take.url : nil

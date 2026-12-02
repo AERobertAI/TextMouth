@@ -101,6 +101,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// and the Add to Library sheet offer it. It has no key until the user
     /// gives it one in Settings.
     case addFromURL = "Add from URL…" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Reloads the selected book of the key Library window, or the key
+    /// reader's book, from the web address it was added from (FR69): the
+    /// Book menu, a library row's menu, and Book Information offer it. It
+    /// has no key until the user gives it one in Settings.
+    case reloadFromWeb = "Reload from Web" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case selectAll = "Select All" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case toggleEditMode = "Edit Mode" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case moveBookUp = "Move Book Up" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -332,6 +337,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .moveToLibrary: return InterfaceText.line("shortcutAction.title.moveToLibrary", "Move to Library…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens a sheet that adds a book or a web page from its web address. Also the title of the menu command and of the choice of the Add to Library sheet. Ends with an ellipsis; URL stays as it is.
         case .addFromURL: return InterfaceText.line("shortcutAction.title.addFromURL", "Add from URL…")
+        // The command's one name, which Book Information's button has too (FR69).
+        case .reloadFromWeb: return WebSourceWording.reloadButton
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Selects every row of the library list.
         case .selectAll: return InterfaceText.line("common.selectAll", "Select All")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Turns the library list's edit mode on or off. Also the title of the menu command of the same name.
@@ -602,6 +609,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .moveToFolder: return .moveToFolder
         case .moveToLibrary: return .moveToLibrary
         case .addFromURL: return .addFromURL
+        case .reloadFromWeb: return .reloadFromWeb
         case .selectAll: return .selectAll
         case .toggleEditMode: return .toggleEditMode
         case .moveBookUp: return .moveBookUp
@@ -655,7 +663,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
             return "Panels" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo, .speakImportProgress, .speakDownloadProgress:
             return "Information" // l10n: no (group id: `title(ofCategory:)` is shown)
-        case .openSelectedBook, .showBookInfo, .removeFromLibrary, .newFolder, .moveToFolder, .moveToLibrary, .addFromURL, .selectAll,
+        case .openSelectedBook, .showBookInfo, .removeFromLibrary, .newFolder, .moveToFolder, .moveToLibrary, .addFromURL, .reloadFromWeb,
+             .selectAll,
              .toggleEditMode,
              .moveBookUp, .moveBookDown, .addToReadingList, .removeFromReadingList, .folderOrFeedSettings,
              .goToView1, .goToView2, .goToView3, .goToView4, .goToView5, .goToView6, .goToView7, .goToView8, .goToView9,
@@ -2309,6 +2318,8 @@ extension ShortcutAction {
             .moveToLibrary: [],
             // No key by default (FR67), as Move to Library… has none.
             .addFromURL: [],
+            // No key by default (FR69, the user's answer to question 9).
+            .reloadFromWeb: [],
             .selectAll: [
                 KeyBinding(key: "a", command: true)
             ],

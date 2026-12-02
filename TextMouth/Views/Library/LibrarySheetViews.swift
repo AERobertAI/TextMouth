@@ -445,7 +445,7 @@ struct LibraryBookInfoSheet: View {
         // the form.
         .frame(
             width: 400,
-            height: (offersRereadChoice ? 470 : 350) + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 130 : 0)
+            height: (offersRereadChoice ? 470 : 350) + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0)
         )
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
         .task {

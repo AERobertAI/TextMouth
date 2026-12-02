@@ -373,6 +373,39 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
+    /// An edit that traveled to the listener's other devices (FU26) goes with
+    /// the old copy: the new package notes its drop, dated by the replacement,
+    /// so no device takes the old edit back over the new copy's text, and an
+    /// undo takes the note away with the rest that was carried in. A package
+    /// that held no traveling edit gets no note.
+    func testAnEditThatTraveledIsNotedDroppedInTheNewPackage() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Traveled Atlas", into: scene.shelf)
+        try EditedTextTravel.write(
+            EditedTextEnvelope(takenAt: Self.date, digest: "an edit", text: Self.oldWords + "\n\nA line edited on the iPhone."),
+            in: existing.tmbDirectory
+        )
+        let copy = try scene.importText(Self.oldWords, named: "Atlas of Tides", into: scene.imports)
+        let packageEntries = try entries(of: copy.tmbDirectory)
+        let replacedAt = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy, now: replacedAt)
+
+        XCTAssertEqual(
+            EditedTextTravel.read(in: preparation.movedTo), EditedTextEnvelope(takenAt: replacedAt, digest: nil, text: nil),
+            "the new copy carries no note of the old edit's drop"
+        )
+        preparation.undo()
+        XCTAssertEqual(try entries(of: copy.tmbDirectory), packageEntries, "the undo left the note")
+
+        // No traveling edit, no note.
+        let plain = try scene.importText(Self.oldWords, named: "Plain Atlas", into: scene.shelf)
+        let other = try scene.importText(Self.oldWords, named: "Other Atlas", into: scene.imports)
+        let quiet = try DuplicateReplacement.prepare(replacing: plain, with: other, now: replacedAt)
+        XCTAssertNil(EditedTextTravel.read(in: quiet.movedTo))
+        quiet.undo()
+    }
+
     /// Text saved in the old copy's content.md that no edit took is kept
     /// too, being no text TextMouth wrote; a text TextMouth wrote, untouched,
     /// is not kept, nor is anything carried into a package in the same

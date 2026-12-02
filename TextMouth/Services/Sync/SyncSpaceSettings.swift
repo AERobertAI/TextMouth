@@ -63,6 +63,17 @@ final class SyncSpaceSettings: ObservableObject {
         if announcing { announce(SyncWording.announceRemoveAfter(clamped)) }
     }
 
+    /// Chooses whether automatic syncing downloads on any connection (FU27), and says the choice. The sync
+    /// follows it from its next download on. Choosing what is chosen already changes and says nothing.
+    func setUsesAnyConnection(_ any: Bool) {
+        guard any != settings.usesAnyConnection else { return }
+        var changed = settings
+        changed.usesAnyConnection = any
+        save(changed)
+        SyncActivity.setUsesAnyConnection(any)
+        announce(any ? SyncWording.connectionAny : SyncWording.connectionWiFiOnly)
+    }
+
     /// Notes the first time removal applies on this device without a person having chosen it (the iPhone's
     /// default), so its days count from now and nothing is removed at once. Says nothing, since nothing changed
     /// that a person did.

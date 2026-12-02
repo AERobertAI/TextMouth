@@ -100,7 +100,7 @@ struct PlaybackControlsView: View {
                 .accessibilityLabel(viewModel.speedStepButtonLabel(forward: true))
                 .buttonStyle(.plain)
 
-                if viewModel.hasLocalSettings && !viewModel.isAudioBook {
+                if viewModel.canSaveSettingsToGlobal {
                     Button {
                         viewModel.saveSettingsToGlobal()
                     } label: {
@@ -108,11 +108,11 @@ struct PlaybackControlsView: View {
                             .font(.caption2)
                             .foregroundColor(.accentColor)
                     }
-                    .accessibilityLabel(BookSettingsWording.saveAsDefaultsLabel)
+                    .accessibilityLabel(BookSettingsWording.saveLabel(isAudioBook: viewModel.isAudioBook))
                     .buttonStyle(.plain)
                     // The tooltip, which VoiceOver reads as the hint, says
                     // what saving does rather than repeating the label.
-                    .help(BookSettingsWording.saveAsDefaultsHint)
+                    .help(BookSettingsWording.saveHint(isAudioBook: viewModel.isAudioBook))
                 }
             }
             } // showSpeedInPlaybackControls

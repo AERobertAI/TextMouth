@@ -14,6 +14,7 @@ extension ConfigService.AppConfig {
         config.wordsPerMinute = 425
         config.pitchMultiplier = 1.4
         config.selectedLanguage = "fr"
+        config.defaultAudioSpeed = 1.5
         config.skipForwardUnit = SkipUnit.heading.rawValue
         config.skipBackwardUnit = SkipUnit.sentence.rawValue
         config.importDeleteBehavior = .askEachTime
@@ -142,14 +143,16 @@ extension XCTestCase {
     /// its config.json is `configFile`, or a file in a folder of the test's
     /// own, written with `configWrite` (an atomic write unless the test
     /// counts or refuses writes) and never watched for changes. It posts to
-    /// a notification center of its own and starts no services. `label`
-    /// names the store and the folder for anyone reading the sandbox.
+    /// a notification center of its own, `notificationCenter` (a new one
+    /// unless the test's readers are to hear it), and starts no services.
+    /// `label` names the store and the folder for anyone reading the sandbox.
     /// (REV13: the playback settings, A10, Settings-fit, and save-cost tests
     /// each built this model themselves.)
     @MainActor
     func makeIsolatedSettings(
         _ label: String = "isolated-settings",
         configFile: URL? = nil,
+        notificationCenter: NotificationCenter = NotificationCenter(),
         configWrite: @escaping @MainActor (Data, URL) throws -> Void = { data, url in
             try data.write(to: url, options: .atomic)
         }
@@ -161,7 +164,7 @@ extension XCTestCase {
             close: { _ in }
         ))
         return SettingsViewModel(
-            notificationCenter: NotificationCenter(),
+            notificationCenter: notificationCenter,
             initializeServices: false,
             userDefaults: makeSandboxedPreferences(label),
             configService: configService

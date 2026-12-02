@@ -25,66 +25,82 @@ enum HTMLReaderMode {
     static let minimumArticleCharacters = 140
 
     /// The most text a page may hold for the extractor to be run on it, in
-    /// characters of its body's text (about 25,000 words, several times a
-    /// long article). A longer page, such as a whole book kept as one HTML
-    /// file, is read whole, as a page without an article is. What the
-    /// extractor costs depends on how the text is laid out more than on its
-    /// length (`ExtractorWork`): measured on November 30, 2026, 258,000
-    /// characters in 100 paragraphs took 0.3 seconds, and 1.3 million in
-    /// 3,000 paragraphs side by side over a minute and 8 GB.
-    static let longestPageCharacters = 150_000
+    /// characters of its body's text: about 330,000 words, a long novel. A
+    /// longer page is read whole, as a page without an article is, unless
+    /// the listener asked for the search (`longestChosenPageCharacters`).
+    ///
+    /// Every limit here was measured on November 30, 2026 in a build like
+    /// the app's Release build, on an 8 GB Apple silicon Mac, after the
+    /// extractor's steps that grew with the square of a page were fixed
+    /// (FU23, research/READER-MODE-SPEED-2026-11-30.md): its time and memory
+    /// now grow as the page does. A news page of 2.0 million characters and
+    /// 18,000 elements took 0.8 seconds and 64 MB; before, 400,000
+    /// characters of the same page took 3.7 seconds and 256 MB.
+    static let longestPageCharacters = 2_000_000
 
-    /// The most steps the extractor's walk across siblings may take on a
-    /// page (`ExtractorWork.siblingSteps`): about a second in a debug
-    /// build. Measured on November 30, 2026, 1,000 paragraphs side by side
-    /// (1,000,000 steps) took 2.0 seconds in a debug build, 2,000 took 7, and
-    /// the same 2,000 in groups of 20 (50,000 steps) took 0.3.
-    static let mostSiblingSteps = 1_000_000
+    /// The most text a page may hold for the extractor to be run on it when
+    /// the listener asked for it (`HTMLArticleRequest.searchesLongPages`: a
+    /// file of their own that they set to Article only), about a whole Bible;
+    /// the measures of `ExtractorWork` may then be two and a half times
+    /// theirs too. In a build like Release on an 8 GB Mac, with FU23's
+    /// fixes, a news page of 6.9 million characters took 3.0 seconds and
+    /// 182 MB at its peak, and 4.9 million in a page of links (166,000
+    /// elements) 8.6 seconds and 357 MB, the most of the pages measured.
+    /// Every iPhone iOS 26 runs on has 3 GB or more, which leaves an app
+    /// several times that; the wait is the listener's own choice.
+    static let longestChosenPageCharacters = 5_000_000
 
-    /// The most text the extractor may read again for the parents of a
-    /// page's paragraphs (`ExtractorWork.parentTextBytes`), in bytes: about
-    /// a second in a debug build, and 200 MB of memory, which the reading
-    /// holds until the extraction ends (about 2.5 MB for each million bytes).
-    /// Measured on November 30, 2026, 300 paragraphs under one parent over
-    /// 129,000 bytes of text (39 million) took 0.56 seconds and 96 MB.
-    static let mostParentTextBytes = 80_000_000
+    /// The most steps SwiftSoup may be set by the taking of nodes out of
+    /// one parent (`ExtractorWork.siblingSteps`): about 0.6 seconds. Taking
+    /// a child out moves every child after it along, and the extractor
+    /// takes out the white space between a div's blocks node by node, and
+    /// the line breaks of a div of lines: 12,800 paragraphs with a line
+    /// break between them in one div (330 million steps by this count) took
+    /// 0.15 seconds there, and as many pairs of `<br>` in one div (980
+    /// million) 0.57.
+    static let mostSiblingSteps = 1_000_000_000
+
+    /// The most text the extractor may be set to read again
+    /// (`ExtractorWork.nestedTextBytes`), in bytes: about 1.3 seconds. It
+    /// reads the whole text of a candidate, and of each div, section,
+    /// table, and list it weighs, so text costs once for each element
+    /// around it: 44 nanoseconds for each byte at each level, measured on
+    /// paragraphs nested a hundred divs deep, in English and in Japanese. A
+    /// page of 2 million bytes of text fits when its text lies 15 elements
+    /// deep on average, as articles do.
+    static let mostNestedTextBytes = 30_000_000
 
     /// The most elements a page's body may hold for the extractor to be run
-    /// on it (`ExtractorWork.elements`): past the two steps above, its work
-    /// and memory grow with every element, by about 0.15 ms and 5 KB a piece
-    /// in a debug build (November 30, 2026: 21,000 elements in small groups
-    /// took 4.6 seconds and 122 MB), so a page that is almost all markup,
-    /// many elements under a few children each, could take minutes and
-    /// gigabytes within both other limits. Real pages hold a few thousand.
-    static let mostElements = 50_000
+    /// on it (`ExtractorWork.elements`): about 2.7 seconds and 200 MB. Past
+    /// the two measures above, its work and memory grow with every element,
+    /// by about 27 microseconds and 2 KB a piece (118,000 small elements
+    /// took 3.2 seconds and 239 MB). A page of a million characters of
+    /// running text holds some 10,000.
+    static let mostElements = 100_000
 
     /// What the vendored extractor would cost on a page, counted before it
-    /// runs, so that a page of many small elements, which can be well under
-    /// `longestPageCharacters`, is read whole instead of taking minutes and
-    /// gigabytes: the elements it walks (`elements`), and its two steps whose
-    /// cost grows faster than a page:
-    /// - its walk from each element to the next asks SwiftSoup for the
-    ///   element's next sibling, which lists the parent's children again
-    ///   (`Element.nextElementSibling()`), so a parent costs its element
-    ///   children times its child nodes (`siblingSteps`);
-    /// - for each paragraph it reads the whole text of the paragraph's
-    ///   parent (`isCompactStandaloneBylineParagraph`), so a parent costs
-    ///   its element children, each of which may be a paragraph by then,
-    ///   times the bytes of text under it (`parentTextBytes`).
+    /// runs, so that a page it would take long over, which can be well
+    /// under `longestPageCharacters`, is read whole instead: the elements
+    /// it walks (`elements`), and the two costs that depend on how a page
+    /// is laid out, not on its length:
+    /// - nodes taken out of a parent one by one, each moving the children
+    ///   after it along (`siblingSteps`);
+    /// - text read again for every element around it (`nestedTextBytes`).
     struct ExtractorWork: Equatable {
         /// For each element of the body, the body included: its element
-        /// children times its child nodes.
+        /// children times its child nodes, which the steps of taking nodes
+        /// out of it one by one grow with.
         var siblingSteps: Int
-        /// For each element of the body, the body included: its element
-        /// children times the bytes of text under it.
-        var parentTextBytes: Int
+        /// For each element of the body, the body included: the bytes of
+        /// text under it.
+        var nestedTextBytes: Int
         /// The elements of the body, the body included.
         var elements: Int
 
         /// Work counted already, as a test names it.
-        init(siblingSteps: Int, parentTextBytes: Int, elements: Int = 0) {
+        init(siblingSteps: Int, nestedTextBytes: Int, elements: Int = 0) {
             self.siblingSteps = siblingSteps
-            self.parentTextBytes = parentTextBytes
+            self.nestedTextBytes = nestedTextBytes
             self.elements = elements
         }
 
@@ -94,7 +110,7 @@ enum HTMLReaderMode {
         /// its bytes, which the markup's limits hold far under `Int.max`
         /// (`MarkupGuard.Limits.standard`).
         init(of document: Document) {
-            self.init(siblingSteps: 0, parentTextBytes: 0)
+            self.init(siblingSteps: 0, nestedTextBytes: 0)
             guard let body = document.body() else { return }
             // Every element of the body in document order, each before its
             // children, so the list read backwards meets every element after
@@ -122,16 +138,24 @@ enum HTMLReaderMode {
                 }
                 textUnder[ObjectIdentifier(element)] = text
                 siblingSteps += elementChildren * nodes.count
-                parentTextBytes += elementChildren * text
+                nestedTextBytes += text
             }
         }
 
-        /// Whether the extractor may run on the page: both steps, and the
-        /// elements, within their limits (`mostSiblingSteps`,
-        /// `mostParentTextBytes`, `mostElements`).
+        /// Whether the extractor may run on the page: each measure within
+        /// its limit (`mostSiblingSteps`, `mostNestedTextBytes`,
+        /// `mostElements`).
         var fitsTheExtractor: Bool {
-            siblingSteps <= HTMLReaderMode.mostSiblingSteps && parentTextBytes <= HTMLReaderMode.mostParentTextBytes
-                && elements <= HTMLReaderMode.mostElements
+            fits(pagesUpTo: HTMLReaderMode.longestPageCharacters)
+        }
+
+        /// Whether the extractor may run on the page in a search of pages of
+        /// up to `longest` characters: each limit grows with `longest` as a
+        /// page's measures do. The products stay far under `Int.max`.
+        func fits(pagesUpTo longest: Int) -> Bool {
+            let scaled = { (limit: Int) in limit * longest / HTMLReaderMode.longestPageCharacters }
+            return siblingSteps <= scaled(HTMLReaderMode.mostSiblingSteps) && nestedTextBytes <= scaled(HTMLReaderMode.mostNestedTextBytes)
+                && elements <= scaled(HTMLReaderMode.mostElements)
         }
     }
 
@@ -150,15 +174,20 @@ enum HTMLReaderMode {
     /// extractor is run on (`longestPageCharacters`) or would set it more
     /// work than it may do (`ExtractorWork`), the extractor finds nothing,
     /// the page does not look like an article
-    /// (`ReaderArticle.isProbablyReaderable`), or what was found is shorter
-    /// than `minimumArticleCharacters`.
+    /// (`ReaderArticle.looksLikeAnArticle`), or what was found is shorter
+    /// than `minimumArticleCharacters`. A page that does not look like an
+    /// article is not searched for one: the search would be thrown away.
     /// `pageURL`, the address the page came from, resolves its relative links.
-    static func article(inPage html: String, pageURL: URL? = nil) -> Article? {
+    /// `searchingLongPages` raises the limits to those of a search the
+    /// listener asked for (`longestChosenPageCharacters`).
+    static func article(inPage html: String, pageURL: URL? = nil, searchingLongPages: Bool = false) -> Article? {
+        let longest = searchingLongPages ? longestChosenPageCharacters : longestPageCharacters
+        // The body's text is counted and let go at once, not held through the search.
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
-              let bodyText = try? document.body()?.text(), bodyText.utf16.count <= longestPageCharacters,
-              ExtractorWork(of: document).fitsTheExtractor,
+              let bodyCharacters = (try? document.body()?.text())?.utf16.count, bodyCharacters <= longest,
+              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest),
               let found = ReaderArticle.extract(from: document),
-              found.isProbablyReaderable, found.textLength >= minimumArticleCharacters else { return nil }
+              found.textLength >= minimumArticleCharacters else { return nil }
         return Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html)
     }
 
@@ -167,7 +196,8 @@ enum HTMLReaderMode {
     /// page as it is when no article is found; for no request, the whole
     /// page, untouched.
     static func reading(of html: String, as request: HTMLArticleRequest?) -> String {
-        guard let request, let article = article(inPage: html, pageURL: request.sourceURL) else { return html }
+        guard let request,
+              let article = article(inPage: html, pageURL: request.sourceURL, searchingLongPages: request.searchesLongPages) else { return html }
         return articlePage(article, sourceURL: request.sourceURL)
     }
 

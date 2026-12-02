@@ -49,8 +49,42 @@ enum SyncBookValues {
         case .position: return book.readingPosition.map { SyncValueCoding.json($0, using: encoder) } ?? .null
         case .skippedHeadings: return SyncValueCoding.json(SyncSkippedHeadingsValue(book), using: encoder)
         case .lastOpened: return SyncValueCoding.json(date: book.lastOpened, using: encoder)
+        case .source: return sourceValue(of: book, using: encoder)
         case .presence, .content, .folder, .keep: return nil
         }
+    }
+
+    /// The value `SyncProjection.of` records for `field` of `book`: `value(of:in:using:)`, except that a
+    /// book added any other way than from a web address records no `source` at all (FR69). Its null would
+    /// apply as nothing (`setSource`), yet every book projecting one would make the first sync after the
+    /// register arrived stamp an entry for each book of the library, on each device, and an older
+    /// TextMouth would meet the key for every book. The applier and the row merge still read null
+    /// (`value(of:in:using:)`), so a book without a record takes one from another device's register.
+    static func projectedValue(of field: SyncBookField, in book: Book, using encoder: JSONEncoder? = nil) -> JSONValue? {
+        if field == .source, book.webSource == nil { return nil }
+        return value(of: field, in: book, using: encoder)
+    }
+
+    /// The value of a book's `source` register (FR69): its web address and reload interval, or null
+    /// for a book added any other way.
+    private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
+        guard let source = book.webSource else { return .null }
+        return SyncValueCoding.json(SyncSourceValue(address: source.address, reload: source.reloadHours), using: encoder)
+    }
+
+    /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
+    /// record is never taken away by a device that holds none. Otherwise the book's record takes the
+    /// address and the interval, keeping what its own server said of its copy; a book without a record
+    /// gets one, with nothing fetched under it yet. False for a value that is no source.
+    private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
+        if value == .null { return true }
+        guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
+        var source = book.webSource ?? WebSource(address: decoded.address)
+        source.address = decoded.address
+        // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
+        source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
+        book.webSource = source
+        return true
     }
 
     /// Writes `value` to `field` of `book`. Returns false, changing nothing,
@@ -93,6 +127,8 @@ enum SyncBookValues {
                 guard let date = SyncValueCoding.date(from: value) else { return false }
                 book.lastOpened = date
             }
+        case .source:
+            return setSource(value, in: &book)
         case .presence, .content, .folder, .keep:
             return false
         }
@@ -129,14 +165,21 @@ enum SyncBookValues {
 // MARK: - Keys
 
 extension SyncKey {
-    /// The book a key is about: the book's own fields, its bookmarks, and its place on the reading list.
+    /// The book a key is about: the book's own fields and shared values, its bookmarks, and its
+    /// place on the reading list.
     var bookID: UUID? {
         switch self {
-        case .book(let id, _): return id
+        case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
         case .folder, .readingListOption, .feed: return nil
         }
+    }
+
+    /// Whether the key is a book's shared value (FU25).
+    var isSharedValue: Bool {
+        if case .bookValue = self { return true }
+        return false
     }
 
     /// The folder a key is about, or nil.
@@ -326,11 +369,15 @@ extension SyncProjection {
             }
             values[.book(book.id, .folder)] = SyncValueCoding.id(index.id(atPath: book.folderPath))
             for field in SyncBookValues.rowFields {
-                values[.book(book.id, field)] = SyncBookValues.value(of: field, in: book, using: encoder)
+                values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book, using: encoder)
                 // The details a person edited by hand outrank any other change to them.
                 if let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) == true {
                     byHand.insert(.book(book.id, field))
                 }
+            }
+            // The shared values (FU25): a key only for a choice the book holds.
+            for shared in BookSharedValues.all {
+                if let value = shared.value(book) { values[.bookValue(book.id, name: shared.name)] = value }
             }
             for bookmark in book.bookmarks {
                 values[.bookmark(book: book.id, id: bookmark.id)] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
@@ -383,6 +430,9 @@ extension SyncValueCoding {
         case .feed(_, let field):
             // A feed's setting through its own type, so a field a later TextMouth added is no change (V04).
             return SyncFeedValues.comparable(value, of: field)
+        case .bookValue(_, let name):
+            // A shared value without what each device decides for itself (FU25).
+            return BookSharedValues.named(name)?.comparable(value) ?? value
         default:
             return value
         }

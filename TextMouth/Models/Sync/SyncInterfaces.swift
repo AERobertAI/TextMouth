@@ -95,6 +95,21 @@ enum SyncBookField: String, Codable, Sendable, CaseIterable {
     /// Keep on All Devices (section 16): `true` or `false`, stamped by `SyncCenter.setKeep`. Never projected
     /// from the library (`SyncProjection.of` leaves it out) and applied to no row (`SyncMerge.apply`).
     case keep
+    /// Where on the web the book came from, and how often it is reloaded by itself (FR69): `address`
+    /// and `reload` (`SyncSourceValue`), or null for a book added any other way. What a server said of
+    /// a copy (validators, digests, check times) stays on each device. A TextMouth before it knows no
+    /// such field, and leaves its entries out.
+    case source
+}
+
+/// The value of a book's `source` register (FR69): what a person decided of a book added from a web
+/// address, which every device takes. A device lacking a book whose `reload` is set makes its row from
+/// the registers and fetches `address` itself, as each device fetches a feed's items.
+struct SyncSourceValue: Codable, Equatable, Sendable {
+    /// The address the book is fetched from (`WebSource.address`).
+    var address: URL
+    /// The hours between the book's own reloads (`WebSource.reloadHours`); nil when only a person reloads it.
+    var reload: Int?
 }
 
 /// The fields of a folder that sync.
@@ -132,11 +147,16 @@ enum SyncKey: Hashable, Codable, Sendable {
     case folder(UUID, SyncFolderField), readingList(book: UUID), readingListOption(SyncListOption)
     /// A feed's field (FR56). A TextMouth before it knows no `feed/` key and leaves its entries out.
     case feed(UUID, SyncFeedField)
+    /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
+    /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
+    /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
+    case bookValue(UUID, name: String)
 
     /// The key as one line of text, which is how a file holds it and how
     /// keys are sorted: `book/<id>/<field>`, `bookmark/<book id>/<id>`,
     /// `folder/<id>/<field>`, `readingList/<book id>`,
-    /// `readingListOption/<option>`, and `feed/<id>/<field>`, with lower-case IDs.
+    /// `readingListOption/<option>`, `feed/<id>/<field>`, and `bookValue/<book id>/<name>`, with
+    /// lower-case IDs.
     var text: String {
         switch self {
         case .book(let id, let field): return "book/\(Self.text(of: id))/\(field.rawValue)"
@@ -145,6 +165,7 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingList(let book): return "readingList/\(Self.text(of: book))"
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
+        case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         }
     }
 
@@ -171,6 +192,9 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feed", 3):
             guard let id = UUID(uuidString: parts[1]), let field = SyncFeedField(rawValue: parts[2]) else { return nil }
             self = .feed(id, field)
+        case ("bookValue", 3):
+            guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
+            self = .bookValue(id, name: parts[2])
         default:
             return nil
         }
@@ -306,6 +330,15 @@ struct SyncApplication: Sendable {
     /// The books this device holds whose winning content names another version than the one it holds
     /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
     var contentUpdates: [SyncContentUpdate] = []
+    /// The books another device reloads from the web on a schedule, which this device lacks (FR69):
+    /// their rows, made from the registers alone, for the host to give a package that waits for its
+    /// first fetch from the address (`SyncPlaceholder.makeWebPackage`). Their files are in no backup,
+    /// so they are never among `booksToAdd`.
+    var webBooksToAdd: [Book] = []
+    /// The shared values another device chose for books this device holds, each differing from the
+    /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
+    /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
+    var sharedValueUpdates: [SyncSharedValueUpdate] = []
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

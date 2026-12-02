@@ -299,6 +299,12 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var rewindSmartMode: Bool {
         didSet { syncToConfig() }
     }
+    /// Stored default audiobook speed; use `defaultAudioSpeed`. A change is
+    /// broadcast as the voice settings' are, so every open audiobook that
+    /// follows it takes it at once (`ReaderViewModel.applyAudioSpeedOfTheBook()`).
+    @AppStorage private var storedDefaultAudioSpeed: Double {
+        didSet { broadcastChanges(); syncToConfig() }
+    }
     /// Stored smart-rewind threshold; use `rewindSmartThreshold`.
     @AppStorage private var storedRewindSmartThreshold: Double {
         didSet { syncToConfig() }
@@ -454,6 +460,14 @@ final class SettingsViewModel: ObservableObject {
         set { storedPitchMultiplier = SettingsPolicy.pitchMultiplier.validated(newValue) }
     }
 
+    /// The speed of every audiobook that keeps none of its own (FR71), a
+    /// multiple of normal speed, snapped to the grid every audio speed is on
+    /// (`AudioSpeed.normalized(_:)`).
+    var defaultAudioSpeed: Double {
+        get { AudioSpeed.normalized(SettingsPolicy.defaultAudioSpeed.validated(storedDefaultAudioSpeed)) }
+        set { storedDefaultAudioSpeed = AudioSpeed.normalized(SettingsPolicy.defaultAudioSpeed.validated(newValue)) }
+    }
+
     /// Seconds a pause must last before smart rewind-on-resume rewinds.
     var rewindSmartThreshold: Double {
         get { SettingsPolicy.rewindSmartThreshold.validated(storedRewindSmartThreshold) }
@@ -598,6 +612,7 @@ final class SettingsViewModel: ObservableObject {
         _storedWordsPerMinute = SettingsPolicy.wordsPerMinute.appStorage(in: userDefaults)
         _storedPitchMultiplier = SettingsPolicy.pitchMultiplier.appStorage(in: userDefaults)
         _selectedLanguage = AppStorage(wrappedValue: "en", "selectedLanguage", store: userDefaults)
+        _storedDefaultAudioSpeed = SettingsPolicy.defaultAudioSpeed.appStorage(in: userDefaults)
         _skipForwardUnitRaw = SettingsPolicy.skipForwardUnit.appStorage(in: userDefaults)
         _skipBackwardUnitRaw = SettingsPolicy.skipBackwardUnit.appStorage(in: userDefaults)
         _shiftSkipForwardUnitRaw = SettingsPolicy.shiftSkipForwardUnit.appStorage(in: userDefaults)
@@ -758,6 +773,7 @@ final class SettingsViewModel: ObservableObject {
         config.wordsPerMinute = wordsPerMinute
         config.pitchMultiplier = pitchMultiplier
         config.selectedLanguage = selectedLanguage
+        config.defaultAudioSpeed = defaultAudioSpeed
         config.skipForwardUnit = skipForwardUnit.rawValue
         config.skipBackwardUnit = skipBackwardUnit.rawValue
         config.shiftSkipForwardUnit = shiftSkipForwardUnit.rawValue
@@ -827,6 +843,7 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.wordsPerMinute, rule: SettingsPolicy.wordsPerMinute, into: \.wordsPerMinute)
             adopt(config.pitchMultiplier, rule: SettingsPolicy.pitchMultiplier, into: \.pitchMultiplier)
             adopt(config.selectedLanguage.nonEmpty, into: \.selectedLanguage)
+            adopt(config.defaultAudioSpeed, rule: SettingsPolicy.defaultAudioSpeed, into: \.defaultAudioSpeed)
             adopt(config.skipForwardUnit, rule: SettingsPolicy.skipForwardUnit, into: \.skipForwardUnitRaw)
             adopt(config.skipBackwardUnit, rule: SettingsPolicy.skipBackwardUnit, into: \.skipBackwardUnitRaw)
             adopt(

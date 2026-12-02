@@ -274,6 +274,16 @@ extension LibraryViewModel: SyncLibraryHost {
                 DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
+        // The books another device reloads from the web on a schedule (FR69): a package each, which waits
+        // for its first fetch from the address (the scheduled reloads make it, or the listener's opening it).
+        for webBook in application.webBooksToAdd where !known.contains(webBook.id) {
+            do {
+                added.append(try await OffMainWork.runThrowing { try SyncPlaceholder.makeWebPackage(for: webBook) })
+            } catch {
+                failed.insert(webBook.id)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+            }
+        }
         guard maySyncNow else { return [] }
 
         // 2. The folders and the moves, as the library is now.
@@ -419,12 +429,15 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Called after each sync run with the books kept on all devices (section
     /// 16): this Mac keeps them downloaded as books kept on this Mac are,
     /// and, where the network allows (`mayDownload`: a path that is neither
-    /// expensive nor constrained), downloads those evicted.
+    /// expensive nor constrained, or any path after Sync Now or under the
+    /// setting "Any connection", FU27), downloads those evicted.
     ///
     /// `mayDownload` is the network check of the kept books' downloads in a
     /// synced library: `downloadEvictedKeptBooks` downloads there only when
     /// called from here (`afterSync`), and the cloud refresher's own call
-    /// leaves such a library alone.
+    /// leaves such a library alone. The sweep of unopened downloads, which
+    /// nobody asks for, follows the unasked rule instead
+    /// (`SyncActivity.allowsUnaskedDownloads`).
     ///
     /// Each placeholder's state is recorded as In Cloud first, so the rows
     /// say so and the kept books' downloads find them: the cloud refresher
@@ -446,8 +459,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 // Under "All books" every book this device lacks downloads, never removing one (FR45).
                 cloudCommands.downloadMissingBooks(in: self)
             }
-            // Under "Books you open or keep" a book unopened for the days goes, on any connection.
-            await removeUnopenedDownloads(mayDownload: mayDownload)
+            // Under "Books you open or keep" a book unopened for the days goes, on any connection. Its proof
+            // downloads only where an unasked download may: a Sync Now before it asked for nothing removed (FU27).
+            await removeUnopenedDownloads(mayDownload: SyncActivity.allowsUnaskedDownloads)
         }
     }
 
@@ -478,12 +492,33 @@ extension LibraryViewModel: SyncLibraryHost {
     /// name it had where it was backed up, so the row's file path is set to
     /// it in the book's package when that differs, and the row is saved.
     /// Nothing changes for a book that is gone, a manifest naming no content
-    /// file, or a path already right.
+    /// file, or a path already right. A book that came with text edited on
+    /// another device takes it before its first reading here
+    /// (`takeTravelingEditBeforeFirstReading(of:)`, FU26).
     func syncDidFetch(bookID: UUID, contentPath: String?) {
-        guard let contentPath, let book = bookByID(bookID) else { return }
-        let path = book.tmbDirectory.appendingPathComponent(contentPath).path
-        guard book.filePath != path else { return }
-        updateBook(id: bookID) { $0.filePath = path }
+        guard let book = bookByID(bookID) else { return }
+        if let contentPath {
+            let path = book.tmbDirectory.appendingPathComponent(contentPath).path
+            if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
+        }
+        // An edit made on another device comes before the first reading here (FU26).
+        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+    }
+
+    /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
+    /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
+    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    func loadWebBookForSync(_ id: UUID) async throws {
+        switch await reloadFromWeb(bookID: id) {
+        case .unchanged, .updated:
+            return
+        case .kept(let said):
+            throw BookCloudError.provider(said)
+        case .asks(let question):
+            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
+            _ = await finishReload(question, replacing: false)
+            throw BookCloudError.provider(question.message)
+        }
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of
@@ -511,6 +546,121 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+    }
+
+    /// Brings the book of `update` to a shared value another device chose for it (FU25).
+    /// - A book whose text was never read here (it came by sync and was never opened here) takes the
+    ///   value in its row, and its record takes it as decided, so its first reading uses it, wherever
+    ///   its file is.
+    /// - A book read here is read again with the value, as Book Information's own choice reads it
+    ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
+    ///   new text, and text TextMouth did not write is kept beside the new one. While its file is not on
+    ///   this device (its download freed), the value waits for the file, as Book Information's choice
+    ///   does: marking only the row's text outdated would let the record, which still describes that
+    ///   text, bring the old reading back at the next launch.
+    /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
+    /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
+        guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
+        if book.recordsNoReadingHere {
+            var changed = book
+            guard shared.set(update.value, &changed) else { return .left }
+            guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
+            library.books[index] = changed
+            save()
+            LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)
+            return .landed
+        }
+        guard let choice = shared.reread(update.value) else { return .left }
+        let package = book.tmbDirectory, file = book.bookFileURL
+        let fileIsHere = await OffMainWork.run {
+            !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
+        }
+        guard fileIsHere else { return .waits }
+        if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
+        switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
+        case .success:
+            return .landed
+        case .failure(let reason):
+            // The title only, never text: the reason is the listener's own sentence of the refusal.
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading; another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            return .left
+        }
+    }
+
+    /// Reconciles each text book's edit with the edit that travels in its package (FU26,
+    /// `EditedTextTravel.reconcile`), one book at a time. The books with anything to reconcile are found
+    /// in one look off the main thread: an edit on record here, or a traveling edit in the package, so a
+    /// book with neither costs one look at its folder. Each is asked again right before its turn, since
+    /// the book before it took time (`reconcileEditedText(of:)`).
+    func syncReconcileEditedTexts() async {
+        guard SyncActivity.isOn, dataDirectoryUnavailability == nil else { return }
+        let books = library.libraryBooks.filter { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty && !$0.isFeedItem }
+        let edited = books.filter { $0.editedText != nil }
+        let others = books.filter { $0.editedText == nil }
+        let files = others.map { EditedTextTravel.url(in: $0.tmbDirectory) }
+        let hasFile = await OffMainWork.run { files.map { FileManager.default.fileExists(atPath: $0.path) } }
+        let traveling = zip(others, hasFile).filter { $0.1 }.map { $0.0 }
+        for book in edited + traveling {
+            guard SyncActivity.isOn, maySyncNow else { return }
+            await reconcileEditedText(of: book.id)
+        }
+    }
+
+    /// Reconciles the edit of the book `id` when it is free: not open in a reader, not being edited,
+    /// exported, transcribed, fetched, or read again, and its traveling edit not refused in this run of
+    /// the app. From the look that finds it free to the row's update, the book is marked as being read
+    /// again (`TextRereads`), so Edit Text, Redo Text Extraction, Replace Existing, and another re-read
+    /// wait, and a reader opened meanwhile loads the text once it is settled.
+    private func reconcileEditedText(of id: UUID) async {
+        guard !editedTextsRefused.contains(id), let book = bookByID(id), isFreeForEditedText(book) else { return }
+        textRereads.begin(id, for: .travelingEdit)
+        defer { textRereads.end(id) }
+        await reconcileMarkedEditedText(of: book)
+    }
+
+    /// Reconciles the edit of `book`, which the caller has marked as being read again, off the main
+    /// thread, and brings the row to what a take committed: the text's index and the places it moved.
+    /// When the take replaced text edited here, the listener hears where that text was kept. A traveling
+    /// edit this TextMouth refused is not tried again in this run of the app.
+    private func reconcileMarkedEditedText(of book: Book) async {
+        let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book) }
+        switch outcome {
+        case .taken(let committed, let movedPlaces, let keptCopy):
+            analysisSummaries.flush()
+            applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
+            if let keptCopy {
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+            }
+        case .refused:
+            editedTextsRefused.insert(book.id)
+        case .nothing, .published, .waits:
+            break
+        }
+    }
+
+    /// Has a book that has just arrived take the edit another device made of its text before this device
+    /// first reads it (FU26): when its package holds a traveling edit and its row records no reading here
+    /// (`Book.recordsNoReadingHere`; the take asks the record too), the book is marked as
+    /// being read again at once, so a reader that waited for the download waits for the edited text too,
+    /// and the edit is taken off the main thread. A book read here before is left to the backup's next
+    /// look, which takes the edit once nothing uses the book.
+    private func takeTravelingEditBeforeFirstReading(of book: Book) {
+        guard SyncActivity.isOn, !book.format.isAudio, !book.isFeedItem, !book.tmbDirectoryName.isEmpty, book.recordsNoReadingHere,
+              !editedTextsRefused.contains(book.id), !textEditSessions.isEditing(book.id),
+              textEncodingChangeRefusal(of: book) == nil,
+              FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path) else { return }
+        textRereads.begin(book.id, for: .travelingEdit)
+        Task { @MainActor in
+            defer { self.textRereads.end(book.id) }
+            await self.reconcileMarkedEditedText(of: book)
+        }
+    }
+
+    /// Whether `book`'s text may be written or replaced by a sync now: nothing is using the book,
+    /// no Edit Text session watches its content.md, and no re-read or text batch is rewriting text.
+    private func isFreeForEditedText(_ book: Book) -> Bool {
+        !isBookBusyForSync(book.id) && !textEditSessions.isEditing(book.id) && textEncodingChangeRefusal(of: book) == nil
     }
 
     /// Records the books `ids`, placeholders, as In Cloud in the shared

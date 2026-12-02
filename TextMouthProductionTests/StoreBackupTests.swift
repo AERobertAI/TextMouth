@@ -55,6 +55,42 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(other.manifest.files.map(\.path), ["book.epub", "bookInfo.json", "content.md", "contentIndex.json"])
     }
 
+    /// The copies a device keeps for itself never go into the manifest (question 53 of November 30): the
+    /// descriptions a describing run replaced, and the copies kept of a transcript, of descriptions, and of an
+    /// edit history it could not use. A new copy is no change to the book; the files beside them travel.
+    func testTheCopiesADeviceKeepsForItselfAreLeftOut() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-device-copies")
+        let package = try makePackage(in: sandbox)
+        try FileManager.default.createDirectory(
+            at: package.appendingPathComponent(AudioEditPackage.folderName), withIntermediateDirectories: true
+        )
+        let unusable = LibraryIndexQuarantine.nameMarker + "20261130T120000Z"
+        let history = AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName
+        let travelling = [
+            TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName,
+            TextMouthPaths.transcriptBeforeCleanupFileName, history,
+        ]
+        let copies = [
+            TextMouthPaths.pictureDescriptionsBeforeDescribingFileName, TextMouthPaths.pictureDescriptionsFileName + unusable,
+            TextMouthPaths.transcriptFileName + unusable, history + unusable,
+        ]
+        for name in travelling + copies {
+            try Data("{}".utf8).write(to: package.appendingPathComponent(name))
+        }
+        let (backup, _) = makeBackup(sandbox)
+        let result = try backup.back(up: package, bookID: bookID)
+        let paths = Set(result.manifest.files.map(\.path))
+        XCTAssertEqual(paths.intersection(copies).sorted(), [], "a device's own copy went into the manifest")
+        XCTAssertEqual(paths.intersection(travelling).sorted(), travelling.sorted(), "a file of the book was left out")
+
+        // Describing the book again writes a new copy of the descriptions it replaced: the book has not changed.
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        try Data("{\"described\":\"before\"}".utf8).write(
+            to: package.appendingPathComponent(TextMouthPaths.pictureDescriptionsBeforeDescribingFileName)
+        )
+        XCTAssertFalse(StoreBackup.looksChanged(package, since: pointer), "a device's own copy counted as a change")
+    }
+
     /// The plain copy of a password removal is left out wherever it sits, so a sync during the removal never copies it.
     func testThePlainCopyOfAPasswordRemovalIsLeftOut() {
         XCTAssertTrue(StoreBackup.isLeftOut(".unprotecting-8F2C"))

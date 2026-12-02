@@ -30,7 +30,7 @@ struct LibraryExportSupport: ViewModifier {
                     VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
                     return
                 }
-                exportModel = BookExportModel(books: books, library: library)
+                exportModel = BookExportModel(books: books, library: library, sharing: .live)
             }
             .sheet(item: $exportModel) { model in
                 BookExportSheet(model: model, close: { exportModel = nil })

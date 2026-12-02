@@ -83,7 +83,22 @@ struct NetworkPathReport: Equatable, Sendable {
 
     /// Whether a download nobody asked for may start: a satisfied path that is neither expensive nor constrained (FR43, section 16).
     var allowsBackgroundDownloads: Bool {
-        isSatisfied && !isExpensive && !isConstrained
+        allowsDownloads(asked: false, anyConnection: false)
+    }
+
+    /// Whether the path's cost holds a download back (FU27), whether or not the path is satisfied:
+    /// - a download a person asked for (Sync Now, Download Now, opening a book) is never held;
+    /// - Low Data Mode (a constrained path) holds every other download;
+    /// - cellular data or a hotspot (an expensive path) holds it unless this device's Sync setting is
+    ///   "Any connection" (`SyncDeviceSettings.usesAnyConnection`).
+    func costHoldsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
+        !asked && (isConstrained || (isExpensive && !anyConnection))
+    }
+
+    /// Whether a download may start on this path: it is satisfied, and its cost does not hold the
+    /// download back (`costHoldsDownloads(asked:anyConnection:)`).
+    func allowsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
+        isSatisfied && !costHoldsDownloads(asked: asked, anyConnection: anyConnection)
     }
 }
 

@@ -90,7 +90,9 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
             html = nil
         }
         guard let html else { return false }
-        return HTMLReaderMode.article(inPage: html, pageURL: book.webSource?.address) == nil
+        // Searched as the book's readers search it, to the length its request allows.
+        let searchingLongPages = book.htmlArticleRequest?.searchesLongPages ?? false
+        return HTMLReaderMode.article(inPage: html, pageURL: book.webSource?.address, searchingLongPages: searchingLongPages) == nil
     }
 
     // MARK: Choosing
@@ -181,6 +183,24 @@ final class WebReloadModel: ObservableObject {
         take(await library.reloadFromWeb(bookID: bookID, network: network))
     }
 
+    /// Sets how often TextMouth reloads the book by itself (FR69) to
+    /// `choice`, the Reload pop-up's: its hours, or none for only when
+    /// asked. The change is the listener's, so the sync takes it to their
+    /// other devices (`SyncBookField.source`). A change of schedule clears
+    /// the count of failed reloads and when the last failed, so the row's
+    /// note starts over with it and the book is asked at the scheduler's
+    /// next look.
+    func setReloadChoice(_ choice: WebReloadChoice) {
+        let stored = choice.hours
+        guard stored != source?.reloadHours else { return }
+        library.updateBook(id: bookID) { book in
+            book.webSource?.reloadHours = stored
+            book.webSource?.failedReloads = nil
+            book.webSource?.lastFailed = nil
+        }
+        source = library.bookByID(bookID)?.webSource
+    }
+
     /// Answers the question asked: `replacing` puts the copy fetched in the
     /// book's place; otherwise the book stays, and nothing is said.
     func answer(_ asked: WebReloadQuestion, replacing: Bool) async {
@@ -223,11 +243,13 @@ final class WebReloadModel: ObservableObject {
 /// - the Reading pop-up, for an HTML book or a web archive ("Article only,
 ///   Reading, pop-up button"), with a note under it when no article is found;
 /// - the web address the book came from;
+/// - the Reload pop-up, how often TextMouth reloads the book by itself
+///   ("Only when I ask, Reload, pop-up button", how a book starts, FR69);
 /// - Reload from Web, with its hint;
 /// - what the last reload came to, or why an earlier one kept the copy.
 ///
-/// Phase 2's reload interval and phase 4's "run the page's scripts" switch
-/// belong between the address and Reload from Web.
+/// Phase 4's "run the page's scripts" switch belongs between the Reload
+/// pop-up and Reload from Web.
 ///
 /// The rows own their models, and tell their sheet through `isBusy` while a
 /// re-read or a reload runs, so the sheet can stay open until it ends.
@@ -298,6 +320,24 @@ struct BookWebRows: View {
                 .textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
+        // How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
+        // November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
+        Picker(
+            WebSourceWording.reloadScheduleLabel,
+            selection: Binding(
+                get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
+                set: { reload.setReloadChoice($0) }
+            )
+        ) {
+            ForEach(WebReloadChoice.allCases) { choice in
+                Text(WebSourceWording.reloadChoiceName(choice)).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
+        .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
+        .accessibilityHint(WebSourceWording.reloadScheduleHint)
+        .disabled(reload.isWorking)
         Button(WebSourceWording.reloadButton) {
             Task { await reload.reload() }
         }

@@ -183,12 +183,16 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Describe Pictures…: describes the book's pictures that have no
     /// description, with no sheet.
     case describePictures
+    /// Reload from Web (FR69): reloads a book added from a web address, in
+    /// place, the reader moved to its place in the new text.
+    case reloadFromWeb
 
     /// The command's name in the menu: the Mac's command's own.
     var title: String {
         switch self {
         case .editAudio: return AudioEditorWording.editAudioCommand
         case .describePictures: return PictureWording.describeCommand
+        case .reloadFromWeb: return ShortcutAction.reloadFromWeb.title
         }
     }
 
@@ -202,6 +206,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         switch self {
         case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
         case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
+        case .reloadFromWeb: return book.offersWebReload
         }
     }
 

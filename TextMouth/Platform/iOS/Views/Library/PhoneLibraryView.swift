@@ -755,6 +755,12 @@ struct PhoneLibraryView: View {
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .reloadFromWeb:
+            // As the Mac's menus run it: VoiceOver hears that the address is asked, then what came of it (FR69).
+            Task {
+                await library.reloadFromWebSayingOutcome(bookID: bookID)
+                rows.rebuild()
+            }
         case .moveUp, .moveDown:
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
