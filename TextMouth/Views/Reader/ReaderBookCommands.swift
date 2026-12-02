@@ -299,7 +299,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
         guard exportModel == nil else { return }
         let library = viewModel.libraryViewModel
         let book = library.bookByID(viewModel.book.id) ?? viewModel.book
-        exportModel = BookExportModel(books: [book], library: library)
+        exportModel = BookExportModel(books: [book], library: library, sharing: .live)
     }
 
     /// Whether this reader takes the menu command `notification` carries:
