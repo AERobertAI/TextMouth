@@ -176,7 +176,8 @@ TextMouth reads Markdown through cmark-gfm directly (MarkdownTree), with no swif
 
 SwiftSoup 2.13.9 (https://github.com/scinfu/SwiftSoup, under the MIT License, itself a port of jsoup, also MIT) is vendored in Vendor/SwiftSoup, no longer a Swift package.
 
-- `Scripts/vendor/swiftsoup/make_vendor.py` writes its sources from the release with attribute edits only, and its test runs in `make check-selftest` (see Vendor/SwiftSoup/README.md, and [Building TextMouth](building.md)).
+- `Scripts/vendor/swiftsoup/make_vendor.py` writes its sources from the release with attribute edits and seven statement fixes (`FIXES`, FU23), and its test runs in `make check-selftest` (see Vendor/SwiftSoup/README.md, and [Building TextMouth](building.md)).
+- SwiftReadability, reader mode's article finder, is vendored beside it the same way: `Scripts/vendor/swiftreadability/make_vendor.py` writes the copy and applies TextMouth's edits as `textmouth.patch` (see Vendor/SwiftReadability/README.md).
 - The licence asks that its notice go with every copy of the code or of a substantial part of it, which the app carries in Licenses/SwiftSoup (above); BundledLicenseTests checks it.
 - Two files of TextMouth's follow its code closely, as maps and not as copies, so that the markup guard counts what SwiftSoup will build before it builds it:
   - `MarkupScanner` (Parsers/MarkupScanner.swift) follows SwiftSoup's tokeniser, `TokeniserState`, state by state, with its oddities.
