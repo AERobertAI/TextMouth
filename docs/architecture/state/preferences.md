@@ -107,6 +107,7 @@ The preferences store.
   PreferenceObserver (key-value observing) tells SettingsViewModel when a service-owned key changes, so config.json follows.
   A change of logLocation, of showExportInReaderToolbar, of a feed setting, or of a transcription setting is also announced, so the controls showing it, and the readers' toolbars, follow it.
   SpeechService reads the speed, pitch, and voice from its store through SettingsPolicy.
+  A change of the voice, speed, pitch, or global audio speed (defaultAudioSpeed, FR71) posts speechSettingsChanged, and each open reader applies its book's own settings over it; an audiobook with no speed of its own takes the new audio speed (ReaderViewModel.applyAudioSpeedOfTheBook).
 
 ## The config.json mirror
 <!-- id: config-json-mirror; keys: config file, settings file, save delay, file watcher, outside edit, dataDirectoryPath; src: TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/LenientFields.swift, TextMouth/App/UnsavedChangesTermination.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Services/InterfaceTextOverrides.swift -->

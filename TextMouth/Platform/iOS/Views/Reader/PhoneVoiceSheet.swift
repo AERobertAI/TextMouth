@@ -67,6 +67,9 @@ struct PhoneVoiceSheet: View {
         let pitch: Double
         /// An audiobook's speed, as a multiple.
         let audioSpeed: Double
+        /// The speed of an audiobook with none of its own, which its Reset
+        /// button names (FR71).
+        let defaultAudioSpeed: Double
         /// What happens when the book ends.
         let endOfBook: EndOfBookBehavior
         /// Whether the book has an end-of-book choice of its own.
@@ -82,6 +85,7 @@ struct PhoneVoiceSheet: View {
             wordsPerMinute = reader.speechService.wordsPerMinute
             pitch = reader.speechService.pitchMultiplier
             audioSpeed = reader.audioSpeed
+            defaultAudioSpeed = reader.settingsViewModel.defaultAudioSpeed
             endOfBook = reader.effectiveEndOfBookBehavior
             hasOwnEndOfBook = reader.book.localEndOfBookBehavior != nil
             hasOwnSettings = reader.hasLocalSettings
@@ -217,24 +221,25 @@ struct PhoneVoiceSheet: View {
         }
     }
 
-    /// Save to Global Settings, a text book's alone, and the Reset button,
-    /// which stays in its place and is dimmed while the book has no settings
-    /// of its own, so nothing appears or vanishes as settings change.
+    /// Save to Global Settings, for a text book and an audiobook alike
+    /// (FR71), and the Reset button, which stays in its place and is dimmed
+    /// while the book has no settings of its own, so nothing appears or
+    /// vanishes as settings change.
     private var globalSection: some View {
-        Section {
-            if !shown.isAudioBook {
-                PhoneActionButton(title: BookSettingsWording.saveButtonTitle) {
-                    sayAfterwards { reader.saveSettingsToGlobal() }
-                }
-                .accessibilityLabel(BookSettingsWording.saveAsDefaultsLabel)
-                .accessibilityHint(BookSettingsWording.saveAsDefaultsHint)
+        // The buttons' words, as the Mac's sheet says them.
+        let words = PhoneVoiceModel.globalButtons(isAudioBook: shown.isAudioBook, audioDefault: shown.defaultAudioSpeed)
+        return Section {
+            PhoneActionButton(title: words.saveTitle) {
+                sayAfterwards { reader.saveSettingsToGlobal() }
             }
-            PhoneActionButton(title: BookSettingsWording.resetButtonTitle(isAudioBook: shown.isAudioBook)) {
+            .accessibilityLabel(words.saveLabel)
+            .accessibilityHint(words.saveHint)
+            PhoneActionButton(title: words.resetTitle) {
                 sayAfterwards { reader.resetToGlobalSettings() }
             }
             .disabled(!shown.hasOwnSettings)
-            .accessibilityLabel(BookSettingsWording.resetLabel(isAudioBook: shown.isAudioBook))
-            .accessibilityHint(BookSettingsWording.resetHint(isAudioBook: shown.isAudioBook))
+            .accessibilityLabel(words.resetLabel)
+            .accessibilityHint(words.resetHint)
         }
     }
 

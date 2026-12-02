@@ -496,7 +496,10 @@ final class UnknownKeysTests: XCTestCase {
     ///   written as "" (the current choice) into a file that lacks it.
     ///   `pictureDescriptionInstructions` is not here: a file without it
     ///   leaves it nil, and nil is never written.
-    private static let settingsAddedSince0411: Set<String> = ["pictureReading"]
+    /// - "defaultAudioSpeed", the speed of every audiobook with no speed of
+    ///   its own (FR71), written as 1 (the normal speed) into a file that
+    ///   lacks it.
+    private static let settingsAddedSince0411: Set<String> = ["pictureReading", "defaultAudioSpeed"]
 
     /// Each file TextMouth 0.4.11 wrote is, after a load and a save by this
     /// version, the same bytes, and is found to hold no unknown key. The

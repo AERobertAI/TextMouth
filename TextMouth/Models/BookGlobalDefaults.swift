@@ -1,0 +1,65 @@
+import Foundation
+
+/// What saving a book's own settings as the global defaults copies (FR71):
+/// the one rule for both kinds of book, which the Mac's playback bar and
+/// sheet and the iPhone's sheet all follow through
+/// `ReaderViewModel.saveSettingsToGlobal()`.
+///
+/// - A text book's own voice, speed (words a minute), and pitch become the
+///   defaults of every book without settings of its own.
+/// - An audiobook's own speed, a multiple of normal (`Book.localWPM` holds it
+///   for an audiobook, never words a minute), becomes the default speed of
+///   every audiobook without one (`SettingsViewModel.defaultAudioSpeed`).
+///   Its voice and pitch are not copied: an audiobook has none.
+///
+/// A field is nil where the book keeps nothing of its own, and the global
+/// default is then left as it is.
+struct BookGlobalDefaults: Equatable {
+    /// A text book's own voice identifier.
+    var voiceID: String?
+    /// A text book's own speed, in words a minute.
+    var wordsPerMinute: Double?
+    /// A text book's own pitch.
+    var pitch: Double?
+    /// An audiobook's own speed, as a multiple of normal, snapped to the
+    /// grid every audio speed is on.
+    var audioSpeed: Double?
+
+    /// What `book` would make the defaults: its own settings of the kind its
+    /// format uses, and nothing of the other kind.
+    init(of book: Book) {
+        if book.format.isAudio {
+            audioSpeed = book.localWPM.map { AudioSpeed.normalized($0) }
+        } else {
+            let own = book.localVoiceSettings
+            voiceID = own.voiceID
+            wordsPerMinute = own.wordsPerMinute
+            pitch = own.pitch
+        }
+    }
+
+    /// Whether the book has no setting of its own to save, so the command
+    /// has nothing to do (the playback bar leaves its button out then).
+    var isEmpty: Bool {
+        voiceID == nil && wordsPerMinute == nil && pitch == nil && audioSpeed == nil
+    }
+
+    /// Makes each setting the book has of its own the global one, leaving
+    /// the global settings it has none of as they are. `settings` clamps
+    /// each value to its own range as it takes it.
+    @MainActor
+    func apply(to settings: SettingsViewModel) {
+        if let wordsPerMinute {
+            settings.wordsPerMinute = wordsPerMinute
+        }
+        if let pitch {
+            settings.pitchMultiplier = pitch
+        }
+        if let voiceID {
+            settings.selectedVoiceID = voiceID
+        }
+        if let audioSpeed {
+            settings.defaultAudioSpeed = audioSpeed
+        }
+    }
+}

@@ -1567,6 +1567,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localWPM ?? fallback
     }
 
+    /// The playback speed of this audiobook: its own (saved in `localWPM`,
+    /// which holds a multiplier for an audiobook), else `fallback`, the
+    /// global default (`SettingsViewModel.defaultAudioSpeed`, FR71). Either
+    /// way it is clamped and snapped as every audio speed is
+    /// (`AudioSpeed.normalized(_:)`), including a legacy zero-speed value.
+    func effectiveAudioSpeed(fallback: Double) -> Double {
+        AudioSpeed.normalized(localWPM ?? fallback)
+    }
+
     /// Resolve the saved forward unit, safely falling back for legacy or
     /// manually edited state containing no value or an unknown value.
     func effectiveSkipForwardUnit(fallback: SkipUnit) -> SkipUnit {
@@ -1949,7 +1958,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             // For audio, localWPM stores the multiplier. Normalize it exactly
             // as the reader and player do (clamped and snapped) before
             // division, including legacy zero-speed values.
-            let speed = AudioSpeed.normalized(localWPM ?? AudioSpeed.normal)
+            // The library's estimates know no global default yet (FR71's
+            // follow-up), so a book with no speed of its own is at normal.
+            let speed = effectiveAudioSpeed(fallback: AudioSpeed.normal)
             let adjustedDuration = duration / speed
             guard let pos = readingPosition else { return adjustedDuration }
             let globalOffset = pos.globalCharacterOffset ?? pos.characterOffset
