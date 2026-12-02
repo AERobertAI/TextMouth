@@ -203,7 +203,17 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
             let named = accessibilityElements(labelled: ReaderTextArea.accessibilityLabel, in: hostingView)
             XCTAssertEqual(named.map { $0.accessibilityRole() }, [.scrollArea])
             let area = try XCTUnwrap(named.first)
-            XCTAssertEqual(accessibleControls(below: area).filter { $0.role == .staticText }.count, 1, "the named scroll area holds the text: \(accessibleControls(below: area).map { "\($0.role.rawValue) \($0.label.prefix(30))" })")
+            // VoiceOver lands on the text once: of the elements it moves to in
+            // the named scroll area, through each one's navigation order, one is
+            // a text. (On macOS 27 a selectable text holds a copy of its words
+            // as a child, which VoiceOver moves to only if the navigation order
+            // names it.)
+            let landedOn = area.navigationDescendants().filter { $0.role == "AXStaticText" }
+            XCTAssertEqual(
+                landedOn.count, 1,
+                "VoiceOver moves to \(landedOn.count) texts in the named scroll area; below it are "
+                    + "\(accessibleControls(below: area).map { "\($0.role.rawValue) \($0.label.prefix(30))" })"
+            )
         }
     }
 
