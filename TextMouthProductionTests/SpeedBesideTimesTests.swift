@@ -48,28 +48,21 @@ final class SpeedBesideTimesTests: XCTestCase {
 
     /// The setting's checkbox is in Playback settings, named plainly, with
     /// what it does as its hint, unchecked until it is turned on. Hosted in
-    /// a frame of its own fixed size, tall enough for every section. SwiftUI
-    /// builds a checkbox's accessibility element only for a connected
-    /// assistive app, so where none is exposed the test is skipped; its
-    /// words are pinned without a window above.
+    /// a frame of its own fixed size, tall enough for every section, and read
+    /// as an accessibility client reads it; its words are pinned without a
+    /// window above.
     func testTheSettingsCheckboxIsInPlaybackSettings() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = makeSettings("recordingtime-speed-tab")
         let size = NSSize(width: 600, height: 1800)
         try withHostedView(
             PlaybackSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
             size: size,
-            // The tab is drawn once its fade-out stepper, which AppKit
-            // exposes itself, is there.
+            // The tab is drawn once its fade-out stepper is there.
             until: { hostingView in
                 self.accessibleControls(in: hostingView).contains { $0.role == .incrementor }
             }
         ) { hostingView in
             let checkboxes = accessibleControls(in: hostingView).filter { $0.role == .checkBox }
-            guard !checkboxes.isEmpty else {
-                throw XCTSkip("This session exposes no SwiftUI checkbox in a hosted window")
-            }
             let checkbox = try XCTUnwrap(
                 checkboxes.first { $0.label == ReaderTimeWording.settingTitle },
                 "the setting's checkbox was not drawn among \(checkboxes.map(\.label))"

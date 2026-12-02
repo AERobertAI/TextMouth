@@ -12,10 +12,9 @@ import XCTest
 /// Close; and the sheet announces its lines once VoiceOver has reached that
 /// control.
 ///
-/// SwiftUI builds the spoken labels of its own buttons only for a connected
-/// assistive app, so their words are pinned through `TranscriptionWording`
-/// and the sheet's model, where they come from, and a test that reads the
-/// drawn buttons' labels skips, rather than fails, when none are exposed.
+/// The words of the buttons are pinned through `TranscriptionWording` and the
+/// sheet's model, where they come from, and a test reads the drawn buttons'
+/// labels as an accessibility client reads them.
 /// Every sheet here reaches scripted services: nothing asks the system's
 /// recognizer, and nothing downloads.
 ///
@@ -60,7 +59,6 @@ final class TranscriptionSheetViewTests: XCTestCase {
     /// The ready sheet's buttons are Cancel and Transcribe, each labelled
     /// and hinted, in that order.
     func testTheReadySheetLabelsItsButtons() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let model = TranscriptionSheetModel(
             request: .book(TranscriptionSheetTests.audiobook("Harbour Bells", seconds: 3_060)),
             library: nil,
@@ -68,11 +66,8 @@ final class TranscriptionSheetViewTests: XCTestCase {
         )
         await model.load()
 
-        try withHostedView(TranscriptionSheet(model: model), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+        withHostedView(TranscriptionSheet(model: model), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
             let found = buttons(in: hostingView)
-            guard !found.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             XCTAssertEqual(found.map(\.label), ["Cancel", "Transcribe"])
             XCTAssertEqual(found.map(\.hint), [TranscriptionWording.cancelHint, TranscriptionWording.transcribeHint])
         }

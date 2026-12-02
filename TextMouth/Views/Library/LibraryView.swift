@@ -1318,11 +1318,9 @@ struct LibraryView: View {
                 .accessibilityAction(.default) {
                     currentFolderPath = folder.fullPath
                 }
-                .accessibilityActions {
-                    ForEach(feedActions) { action in
-                        Button(action.title) { performFeedAction(action) }
-                    }
-                }
+                .voiceOverActions(feedActions.map { action in
+                    VoiceOverAction(action.title) { performFeedAction(action) }
+                })
                 .contextMenu {
                     folderMenu(folder)
                     if !feedActions.isEmpty {

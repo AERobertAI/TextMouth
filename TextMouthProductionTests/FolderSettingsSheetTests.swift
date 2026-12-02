@@ -237,12 +237,10 @@ final class FolderSettingsSheetTests: XCTestCase {
         }) { hosting in
             let popUp = clientPopUps(in: hosting).first { $0.label == NextBookWindowWording.label(.book) }
             XCTAssertEqual(popUp?.isEnabled, false, "the global behavior stops, so the folder's books do not go on")
-            if hostedWindowsExposeAccessibility() {
-                let picker = accessibleControls(in: hosting).first {
-                    $0.role == .popUpButton && $0.label == "Open the next book in"
-                }
-                XCTAssertEqual(picker?.hint, NextBookWindowWording.hint(.book, enabled: false))
+            let picker = accessibleControls(in: hosting).first {
+                $0.role == .popUpButton && $0.label == "Open the next book in"
             }
+            XCTAssertEqual(picker?.hint, NextBookWindowWording.hint(.book, enabled: false))
         }
         model.continuation = .playBookBelow
         withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
@@ -321,12 +319,10 @@ final class FolderSettingsSheetTests: XCTestCase {
             XCTAssertEqual(checkboxes.count, 1, "the Skip finished books checkbox alone")
             XCTAssertEqual(checkboxes.first?.state, .on)
 
-            if hostedWindowsExposeAccessibility() {
-                let controls = accessibleControls(in: hosting)
-                let picker = controls.first { $0.role == .popUpButton && $0.label == "When a book ends" }
-                XCTAssertEqual(picker?.label, "When a book ends")
-                XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.book))
-            }
+            let controls = accessibleControls(in: hosting)
+            let picker = controls.first { $0.role == .popUpButton && $0.label == "When a book ends" }
+            XCTAssertEqual(picker?.label, "When a book ends")
+            XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.book))
         }
 
         // The words the controls speak, pinned where the hosted window

@@ -3,57 +3,22 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 
-/// The skip that keeps the checks of hosted controls from failing where a
-/// session exposes no accessibility elements for a hosted window's AppKit
-/// controls, as a CI runner does. Putting each answer in place of the
-/// measured one shows, on any Mac, that without the capability a test is
-/// skipped with the one message naming it before its checks run. Where the
-/// capability exists, as on the development Mac, the checks still run: a
-/// stepper deliberately left without a label fails its label check. The
-/// up-front skip of the checks that read SwiftUI's own texts and buttons
-/// in-process is shown both ways too, and so is the skip of the checks that
-/// find SwiftUI's pickers and checkboxes as AppKit views, with its measure
-/// pinned to the macOS release. Controls are read and pressed as VoiceOver
-/// does, and a pop-up's menu is opened, read, and chosen in a synchronous
-/// test and in an async test's body alike, where the main queue never runs.
+/// The support the hosted accessibility tests stand on. Every control and
+/// element is read as an accessibility client reads it, through the
+/// accessibility server, as VoiceOver does, on every macOS: a stepper
+/// deliberately left without a label fails its label check; a form's
+/// controls, and a button's custom action, are found, read, and pressed by
+/// the names the tests ask them by. The skip of the checks that find SwiftUI's
+/// pickers and checkboxes as AppKit views is shown both ways, with its
+/// measure pinned to the macOS release. A pop-up's menu is opened, read, and
+/// chosen in a synchronous test and in an async test's body alike.
 @MainActor
 final class AccessibilityTestSupportTests: XCTestCase {
 
     /// The label every check below expects of a stepper.
     private nonisolated static let stepperLabel = "Pause length"
 
-    // MARK: - Without the Capability
-
-    /// Without the capability, the skip carries the one message naming it;
-    /// with it, the test goes on.
-    func testTheSkipNamesTheCapabilityAndComesOnlyWithoutIt() throws {
-        try HostedWindowAccessibility.assuming(false) {
-            XCTAssertThrowsError(try skipUnlessHostedWindowsExposeAccessibility()) { error in
-                XCTAssertEqual((error as? XCTSkip)?.message, HostedWindowAccessibility.unavailableMessage)
-            }
-        }
-        try HostedWindowAccessibility.assuming(true) {
-            XCTAssertNoThrow(try skipUnlessHostedWindowsExposeAccessibility())
-        }
-    }
-
-    /// Without the capability, a test that reads hosted controls is skipped
-    /// before its checks meet the empty list that would fail them.
-    func testHostedControlsSkipBeforeTheChecksWithoutTheCapability() throws {
-        var checksRan = false
-
-        try HostedWindowAccessibility.assuming(false) {
-            XCTAssertThrowsError(
-                try withHostedControls(LoneStepper(label: Self.stepperLabel)) { _ in checksRan = true }
-            ) { error in
-                XCTAssertEqual((error as? XCTSkip)?.message, HostedWindowAccessibility.unavailableMessage)
-            }
-        }
-
-        XCTAssertFalse(checksRan, "The checks ran without the capability")
-    }
-
-    // MARK: - With the Capability
+    // MARK: - Read as an Accessibility Client
 
     /// A labelled stepper passes the label check that the tests of hosted
     /// controls make, so the failure in the next test comes from the missing
@@ -64,12 +29,9 @@ final class AccessibilityTestSupportTests: XCTestCase {
         }
     }
 
-    /// Where the session has the capability, the checks run: a stepper
-    /// deliberately left without a label fails the same label check, here
-    /// as an expected failure, rather than being skipped. Without the
-    /// capability no check can run, so this test is skipped as well.
+    /// A stepper deliberately left without a label fails the same label
+    /// check, here as an expected failure.
     func testAnUnlabelledStepperStillFailsTheLabelCheck() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         var labelsChecked: [String]?
 
         try XCTExpectFailure(
@@ -90,24 +52,15 @@ final class AccessibilityTestSupportTests: XCTestCase {
         XCTAssertEqual(labelsChecked, [""], "The label check ran on the one stepper, which has no label")
     }
 
-    // MARK: - SwiftUI's Own Elements
-
-    /// Where SwiftUI exposes nothing of its own to an in-process read, the
-    /// skip carries the one message saying so, word for word; where it
-    /// exposes its elements, the test goes on.
-    func testTheSwiftUISkipSaysWhyAndComesOnlyWithoutTheExposure() throws {
-        XCTAssertEqual(
-            SwiftUIElementExposure.unavailableMessage,
-            "SwiftUI exposes the accessibility elements of its own texts and buttons only to an accessibility client, "
-                + "never to a test reading them in-process"
-        )
-        try SwiftUIElementExposure.assuming(false) {
-            XCTAssertThrowsError(try skipUnlessSwiftUIExposesItsOwnElements()) { error in
-                XCTAssertEqual((error as? XCTSkip)?.message, SwiftUIElementExposure.unavailableMessage)
+    /// A text field named by its placeholder alone is named so only while it
+    /// is empty, as VoiceOver speaks a placeholder only then: filled, it has
+    /// no name, and a label check of it fails (REV13).
+    func testAPlaceholderNamesOnlyAnEmptyField() {
+        for (text, expected) in [("", "Hours"), ("12", "")] {
+            withHostedView(PlaceholderField(text: text), until: { self.clientControls(in: $0).contains { $0.role == "AXTextField" } }) { hosting in
+                let field = clientControls(in: hosting).first { $0.role == "AXTextField" }
+                XCTAssertEqual(field?.label, expected, "a field holding \(text.debugDescription)")
             }
-        }
-        try SwiftUIElementExposure.assuming(true) {
-            XCTAssertNoThrow(try skipUnlessSwiftUIExposesItsOwnElements())
         }
     }
 
@@ -209,6 +162,51 @@ final class AccessibilityTestSupportTests: XCTestCase {
         checkTheMenuIsReadAndChosen()
     }
 
+    /// The form's controls are listed as VoiceOver lands on them, each with
+    /// its role, name, and value, and answer a test's reads and presses as an
+    /// in-process element did: a pop-up's value, a checkbox's press, a
+    /// dimmed checkbox, a stepper's increment, and a button's press and
+    /// custom action, found by its label and by its identifier.
+    func testAHostedFormsControlsAreReadAsAccessibleControls() throws {
+        let model = ClientFormModel()
+        try withHostedControls(ClientForm(model: model)) { controls in
+            let harbour = try control(labelled: "Harbour", in: controls)
+            XCTAssertEqual(harbour.role, .popUpButton)
+            XCTAssertEqual(harbour.element.accessibilityValue() as? String, "North Pier")
+            let lights = try control(labelled: "Lights on", in: controls)
+            XCTAssertEqual(lights.role, .checkBox)
+            XCTAssertEqual((lights.element.accessibilityValue() as? NSNumber)?.boolValue, false)
+            XCTAssertTrue(lights.element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil { model.lightsOn }, "the press did not reach the checkbox's binding")
+            let bell = try control(labelled: "Bell rung", in: controls)
+            XCTAssertFalse(bell.element.isAccessibilityEnabled(), "the second checkbox is dimmed")
+
+            let rope = try control(labelled: "Rope", in: controls)
+            XCTAssertEqual(rope.role, .incrementor)
+            XCTAssertTrue(rope.element.accessibilityPerformIncrement())
+            XCTAssertTrue(waitUntil { model.rope == 1 }, "the increment did not reach the stepper's binding")
+
+            let ring = try control(labelled: "Ring", in: controls)
+            XCTAssertEqual(ring.role, .button)
+            XCTAssertEqual(ring.element.accessibilityCustomActions().map(\.name), ["Ring twice"])
+            XCTAssertTrue(ring.element.accessibilityCustomActions().first?.perform() ?? false)
+            XCTAssertTrue(waitUntil { model.rings == 2 }, "the custom action did not ring twice")
+            XCTAssertTrue(ring.element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil { model.rings == 3 }, "the press did not ring once")
+        }
+    }
+
+    /// An element is found by its label and by its identifier in the window
+    /// that holds a hosted view, with the label VoiceOver speaks.
+    func testElementsAreFoundByLabelAndByIdentifier() {
+        let model = ClientFormModel()
+        withHostedView(ClientForm(model: model), until: { !self.accessibilityElements(identified: "harbour-ring", in: $0).isEmpty }) { hosting in
+            XCTAssertEqual(accessibilityElements(identified: "harbour-ring", in: hosting).map { $0.accessibilityLabel() }, ["Ring"])
+            XCTAssertEqual(accessibilityElements(labelled: "Ring", in: hosting).map { $0.accessibilityIdentifier() }, ["harbour-ring"])
+            XCTAssertTrue(accessibilityElements(labelled: "No such control", in: hosting).isEmpty)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The steppers among `controls`.
@@ -259,11 +257,17 @@ private final class ClientFormModel: ObservableObject {
     @Published var bellRung = true
     /// The slider's value.
     @Published var tide = 0.25
+    /// The stepper's value.
+    @Published var rope = 0
+    /// How many times the button's bell was rung: once for a press, twice
+    /// for its custom action.
+    @Published var rings = 0
 }
 
 /// A form of the controls SwiftUI draws itself from macOS 27 on, as the
 /// settings tabs and sheets draw theirs: a menu picker, two checkboxes (the
-/// second dimmed), a radio group, and a slider, in a frame of the hosting
+/// second dimmed), a radio group, a slider, a stepper, and a button with a
+/// custom action, in a frame of the hosting
 /// window's size, so the window never follows the form's width.
 private struct ClientForm: View {
     @ObservedObject var model: ClientFormModel
@@ -288,8 +292,28 @@ private struct ClientForm: View {
             Slider(value: $model.tide, in: 0...1) {
                 Text("Tide")
             }
+            Stepper("Rope", value: $model.rope, in: 0...5)
+                .accessibilityLabel("Rope")
+            Button("Ring") { model.rings += 1 }
+                .accessibilityAction(named: "Ring twice") { model.rings += 2 }
+                .accessibilityIdentifier("harbour-ring")
         }
         .formStyle(.grouped)
         .frame(width: 450, height: 600)
     }
+}
+
+/// An AppKit text field holding `text`, whose only name is its placeholder,
+/// "Hours", as the reader's Jump to Time fields once were (REV13).
+private struct PlaceholderField: NSViewRepresentable {
+    /// What the field holds.
+    let text: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.placeholderString = "Hours"
+        return field
+    }
+
+    func updateNSView(_ nsView: NSTextField, context: Context) {}
 }

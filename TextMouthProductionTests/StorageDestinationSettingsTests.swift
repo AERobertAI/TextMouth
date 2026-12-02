@@ -113,41 +113,32 @@ final class StorageDestinationSettingsTests: XCTestCase {
     }
 
     /// While the library moves, the move's Cancel is among Storage
-    /// settings' labelled buttons, with Change Location, where SwiftUI
-    /// exposes them.
+    /// settings' labelled buttons, with Change Location.
     func testStorageSettingsLabelTheMovesCancel() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let view = makeStorageSettingsShowingAMove(copiedPercent: 60)
 
         try withHostedControls(view) { controls in
             // A stepper's arrows, such as the Recordings group's days
-            // stepper has, are AppKit buttons without labels: they say
-            // nothing about whether SwiftUI exposes its own buttons.
+            // stepper has, are buttons without labels: they say nothing
+            // about the group's own buttons.
             let labels = controls.filter { $0.role == .button && !$0.label.isEmpty }.map(\.label)
-            guard !labels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertTrue(labels.contains(DataDirectoryMoveWording.cancelLabel), "\(labels)")
             XCTAssertTrue(labels.contains(StorageLocationWording.chooserLabel(isLibraryAvailable: true)), "\(labels)")
         }
     }
 
     /// Compare Libraries is among Storage settings' labelled buttons beside
-    /// Change Location, where SwiftUI exposes them, with the words that say
-    /// what it does and that it changes nothing.
+    /// Change Location, with the words that say what it does and that it
+    /// changes nothing.
     func testStorageSettingsOfferCompareLibraries() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let view = makeStorageSettingsShowingAMove(copiedPercent: 60)
 
         try withHostedControls(view) { controls in
             let buttons = controls.filter { $0.role == .button && !$0.label.isEmpty }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertTrue(buttons.map(\.label).contains(LibraryComparisonWording.title), "\(buttons.map(\.label))")
         }
         XCTAssertEqual(LibraryComparisonWording.buttonTitle, "Compare Libraries…")
-        XCTAssertTrue(LibraryComparisonWording.buttonHint.hasSuffix("Nothing in either copy is changed."))
+        XCTAssertTrue(LibraryComparisonWording.buttonHint.hasSuffix("Neither copy changes."))
     }
 
     // MARK: - Fixtures

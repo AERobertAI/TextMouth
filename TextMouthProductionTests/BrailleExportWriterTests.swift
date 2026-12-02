@@ -432,7 +432,6 @@ final class BrailleExportWriterTests: XCTestCase {
     /// the two steppers saying their numbers with units, and the page numbers
     /// checkbox, each by its label with its hint exactly.
     func testTheBRFOptionsViewIsLabelledAndHinted() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
         try withOptionsView(box, choosesLineEnds: true, popUps: 5) { hosting in
             let controls = accessibleControls(in: hosting)
@@ -448,21 +447,20 @@ final class BrailleExportWriterTests: XCTestCase {
             XCTAssertEqual(lines.valueDescription, "25 lines")
             XCTAssertEqual(lines.hint, "How many lines each braille page holds, from 4 to 50.")
             XCTAssertEqual(try control(labelled: "Line ends", in: controls).hint, "CR LF suits most braille displays and embossers.")
-            // The check box must be there. SwiftUI draws it as an AppKit
-            // button (not a pop-up), but gives it its label, hint, and value
-            // to the accessibility tree only for a connected assistive app,
-            // so a session that lists the dialog's other controls may not
-            // list it. A check box missing from the view fails the test
-            // either way; where the tree lists it, its words are checked too
-            // (the wording itself is pinned by the wording test above).
-            let checkBoxes = descendants(of: hosting, as: NSButton.self).filter { !($0 is NSPopUpButton) }
-            XCTAssertEqual(checkBoxes.count, 1, "the view should draw one check box: \(checkBoxes)")
+            // The check box must be there, found as VoiceOver finds it: a
+            // check box missing from the view fails the test, and its words
+            // are checked too (the wording itself is pinned by the wording
+            // test above).
+            let checkBoxes = clientCheckboxes(in: hosting)
+            XCTAssertEqual(checkBoxes.count, 1, "the view should draw one check box: \(checkBoxes.map(\.label))")
             // Page numbers are on by default.
             XCTAssertEqual(checkBoxes.first?.state, .on)
-            if let numbers = controls.first(where: { $0.role == .checkBox && $0.label == "Braille page numbers" }) {
-                XCTAssertEqual(numbers.hint, "Whether each page's last line carries its braille page number.")
-                XCTAssertEqual((numbers.element.accessibilityValue() as? NSNumber)?.boolValue, true)
-            }
+            let numbers = try XCTUnwrap(
+                controls.first { $0.role == .checkBox && $0.label == "Braille page numbers" },
+                "\(controls.map(\.label))"
+            )
+            XCTAssertEqual(numbers.hint, "Whether each page's last line carries its braille page number.")
+            XCTAssertEqual((numbers.element.accessibilityValue() as? NSNumber)?.boolValue, true)
         }
     }
 
@@ -472,7 +470,6 @@ final class BrailleExportWriterTests: XCTestCase {
     /// pop-up button", and comes after the line ends, so every other pop-up
     /// keeps its place in the reading order.
     func testTheBrailleFileCharactersPopUpIsLabelledAndHinted() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
         try withOptionsView(box, choosesLineEnds: true, popUps: 5) { hosting in
             let controls = accessibleControls(in: hosting)
@@ -494,7 +491,6 @@ final class BrailleExportWriterTests: XCTestCase {
     /// file characters pop-ups: only the language, code, and contraction
     /// pop-ups.
     func testThePEFOptionsViewHasNoLineEnds() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
         try withOptionsView(box, choosesLineEnds: false, popUps: 3) { hosting in
             let controls = accessibleControls(in: hosting)
@@ -502,21 +498,20 @@ final class BrailleExportWriterTests: XCTestCase {
             XCTAssertFalse(controls.contains { $0.label == "Braille file characters" }, "\(controls.map(\.label))")
             _ = try control(labelled: "Braille code", in: controls)
             _ = try control(labelled: "Cells per line", in: controls)
-            XCTAssertEqual(descendants(of: hosting, as: NSPopUpButton.self).count, 3)
+            XCTAssertEqual(clientPopUps(in: hosting).count, 3)
         }
     }
 
     /// The pop-ups show the table's code and contraction and offer what the
     /// bundle has; choosing a code, a contraction, a line end, or the
-    /// braille file characters sets the options, as the Braille tab does,
-    /// and a stepper raised as VoiceOver raises it sets its number.
-    func testTheControlsSetTheOptions() throws {
-        // The steppers are read through the accessibility tree, which a CI
-        // runner does not expose: skip there, as the other hosted checks do.
-        try skipUnlessHostedWindowsExposeAccessibility()
+    /// braille file characters sets the options, as the Braille tab does.
+    /// It opens the pop-ups' menus, as VoiceOver does, so it runs on a GitHub
+    /// runner only.
+    func testThePopUpsSetTheOptions() throws {
+        try skipUnlessMenusMayOpen()
         let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
         try withOptionsView(box, choosesLineEnds: true, popUps: 5) { hosting in
-            let found = descendants(of: hosting, as: NSPopUpButton.self)
+            let found = clientPopUps(in: hosting)
             XCTAssertEqual(found.count, 5)
             guard found.count == 5 else { return }
             // In reading order: language, code, contraction, line ends, and
@@ -540,28 +535,35 @@ final class BrailleExportWriterTests: XCTestCase {
             // The pop-ups follow: the code is the American one, still contracted.
             XCTAssertTrue(waitUntil {
                 hosting.layoutSubtreeIfNeeded()
-                let now = self.descendants(of: hosting, as: NSPopUpButton.self)
+                let now = self.clientPopUps(in: hosting)
                 return now.count == 5 && now[1].titleOfSelectedItem == "English Braille, American Edition"
                     && now[2].titleOfSelectedItem == "Contracted (Grade 2)"
             })
             // Then its Grade 1 table.
-            let next = descendants(of: hosting, as: NSPopUpButton.self)
+            let next = clientPopUps(in: hosting)
             guard next.count == 5 else { return XCTFail("\(next.count) pop-ups") }
             next[2].menu?.performActionForItem(at: 0)
             XCTAssertTrue(waitUntil { box.options.table == "en-us-g1.ctb" }, "the table is \(box.options.table)")
 
             // The line end.
-            let again = descendants(of: hosting, as: NSPopUpButton.self)
+            let again = clientPopUps(in: hosting)
             guard again.count == 5 else { return XCTFail("\(again.count) pop-ups") }
             again[3].menu?.performActionForItem(at: 1)
             XCTAssertTrue(waitUntil { box.options.lineEnd == .lf })
 
             // The braille file characters: the second code, Eurobraille.
-            let last = descendants(of: hosting, as: NSPopUpButton.self)
+            let last = clientPopUps(in: hosting)
             guard last.count == 5 else { return XCTFail("\(last.count) pop-ups") }
             last[4].menu?.performActionForItem(at: 1)
             XCTAssertTrue(waitUntil { box.options.fileCode == .eurobraille }, "the code is \(box.options.fileCode.name)")
+        }
+    }
 
+    /// A stepper raised as VoiceOver raises it sets its number, and the value
+    /// spoken follows the number.
+    func testTheSteppersSetTheCellsAndLines() throws {
+        let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
+        try withOptionsView(box, choosesLineEnds: true, popUps: 5) { hosting in
             // The steppers, raised once each, as VoiceOver raises them.
             let controls = accessibleControls(in: hosting)
             XCTAssertFalse(controls.isEmpty)
@@ -687,8 +689,8 @@ final class BrailleExportWriterTests: XCTestCase {
             .filter { !$0.isEmpty }
     }
 
-    /// Hosts the options view at the dialog's width until it has drawn
-    /// `popUps` pop-up buttons, and passes the hosting view to `body`.
+    /// Hosts the options view at the dialog's width until VoiceOver finds
+    /// `popUps` pop-up buttons in it, and passes the hosting view to `body`.
     private func withOptionsView(
         _ box: OptionsBox, choosesLineEnds: Bool, popUps: Int, _ body: (NSView) throws -> Void
     ) throws {
@@ -696,7 +698,7 @@ final class BrailleExportWriterTests: XCTestCase {
         let view = OptionsHarness(box: box, choosesLineEnds: choosesLineEnds).frame(width: size.width, height: size.height)
         try withHostedView(
             view, size: size,
-            until: { self.descendants(of: $0, as: NSPopUpButton.self).count == popUps }
+            until: { self.clientPopUps(in: $0).count == popUps }
         ) { hosting in
             try body(hosting)
         }

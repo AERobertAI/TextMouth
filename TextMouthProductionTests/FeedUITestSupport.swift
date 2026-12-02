@@ -51,17 +51,6 @@ extension XCTestCase {
         }
         return clientInReadingOrder(buttons).map(ClientButton.init(control:))
     }
-
-    /// Every accessibility element below `root` whose identifier is
-    /// `identifier`, such as the one a VoiceOver focus request looks for.
-    @MainActor
-    func feedElements(identified identifier: String, in root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let match = node.accessibilityIdentifier() == identifier ? [node] : []
-        return match + (node.accessibilityChildren() ?? []).flatMap {
-            feedElements(identified: identifier, in: $0)
-        }
-    }
 }
 
 /// Every item of `menu` and of its submenus, depth first.

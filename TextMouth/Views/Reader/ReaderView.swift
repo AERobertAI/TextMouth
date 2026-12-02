@@ -413,13 +413,40 @@ struct ReaderTextArea: View {
                     visibleText
                         .textSelection(.disabled)
                 } else {
-                    visibleText
-                        .textSelection(.enabled)
+                    selectableText
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(Self.accessibilityLabel)
+    }
+
+    /// The paused reader's text, which can be selected and copied.
+    ///
+    /// On macOS 27 a selectable text gives VoiceOver an outer text holding a
+    /// copy of its words as a child, and names that copy in its navigation
+    /// order, so VoiceOver moved to the book's words twice (train 1202-0423).
+    /// There VoiceOver is given one plain text with the same words in its
+    /// place, read by its value, whole, as the playing reader's text always
+    /// has been; the text on screen can still be selected. Earlier macOS keep
+    /// the selectable text as it was.
+    @ViewBuilder
+    private var selectableText: some View {
+        #if os(macOS)
+        if #available(macOS 27, *) {
+            visibleText
+                .textSelection(.enabled)
+                .accessibilityRepresentation {
+                    Text(viewModel.displayVisibleTextWindow)
+                }
+        } else {
+            visibleText
+                .textSelection(.enabled)
+        }
+        #else
+        visibleText
+            .textSelection(.enabled)
+        #endif
     }
 
     /// The window of text around the current position, laid out across the
@@ -1075,10 +1102,9 @@ struct BookVoicePickerView: View {
     /// 1.25 times speed", then the step as its hint. The speed shown above
     /// it is for the eye alone, as on a text book's sheet.
     ///
-    /// On macOS the slider is an AppKit cell. SwiftUI copies an explicit
-    /// `accessibilityLabel` onto it, but not the label view, so the label
-    /// is repeated. `accessibilityValue` becomes the AXValueDescription that
-    /// VoiceOver speaks instead of the cell's bare number.
+    /// The slider is a `HintedSlider`, so VoiceOver says "slider" and then
+    /// the step as its hint on macOS 27 too, where SwiftUI's own slider spoke
+    /// the hint in place of "slider".
     private var audioSpeedSlider: some View {
         VStack(alignment: .leading, spacing: 8) {
             // The speed for the eye; VoiceOver hears it once, as the
@@ -1086,12 +1112,14 @@ struct BookVoicePickerView: View {
             Text(ReaderViewWording.speedShown(AudioSpeed.visibleLabel(for: viewModel.audioSpeed)))
                 .accessibilityHidden(true)
 
-            Slider(value: audioSpeedBinding, in: AudioSpeed.range, step: AudioSpeed.fineStep) {
-                Text(BookSettingsWording.audioSpeedLabel)
-            }
-            .accessibilityLabel(BookSettingsWording.audioSpeedLabel)
-            .accessibilityValue(AudioSpeed.spokenLabel(for: viewModel.audioSpeed))
-            .accessibilityHint(AudioSpeed.stepHint(AudioSpeed.fineStep))
+            HintedSlider(
+                value: audioSpeedBinding,
+                range: AudioSpeed.range,
+                step: AudioSpeed.fineStep,
+                label: BookSettingsWording.audioSpeedLabel,
+                spokenValue: AudioSpeed.spokenLabel(for: viewModel.audioSpeed),
+                hint: AudioSpeed.stepHint(AudioSpeed.fineStep)
+            )
         }
     }
 

@@ -757,11 +757,10 @@ final class GoToPageTests: XCTestCase {
     }
 
     /// The labels of the buttons the status row of `reader` exposes,
-    /// hosted in a frame of fixed size; skipped where hosted windows expose
-    /// no accessibility elements or draw the row's buttons as none (the
-    /// percent button, always drawn, is the witness).
-    private func statusRowButtons(of reader: ReaderViewModel) throws -> [AccessibleControl] {
-        try skipUnlessHostedWindowsExposeAccessibility()
+    /// hosted in a frame of fixed size, which fails the test where the row's
+    /// buttons are drawn as none (the percent button, always drawn, is the
+    /// witness).
+    private func statusRowButtons(of reader: ReaderViewModel) -> [AccessibleControl] {
         let size = NSSize(width: 640, height: 120)
         var buttons: [AccessibleControl] = []
         withHostedView(
@@ -771,9 +770,9 @@ final class GoToPageTests: XCTestCase {
         ) { hostingView in
             buttons = accessibleControls(in: hostingView).filter { $0.role == .button }
         }
-        try XCTSkipUnless(
+        XCTAssertTrue(
             buttons.contains { $0.label.hasSuffix("through the book") },
-            "The hosted status row exposed no buttons to accessibility"
+            "The hosted status row exposed no percent button to accessibility: \(buttons.map(\.label))"
         )
         return buttons
     }
@@ -781,7 +780,6 @@ final class GoToPageTests: XCTestCase {
     /// A reader on page 12 of 300 has a page button in its status row, named
     /// by the position, with the hint that says what it opens.
     func testTheStatusRowHasAPageButton() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let settings = try makeIsolatedSettings("page-button")
         let reader = makePagedReader(pages: Self.pagesAroundTwelve, settings: settings)
         defer { reader.close() }
@@ -789,7 +787,7 @@ final class GoToPageTests: XCTestCase {
         reader.currentCharacterOffset = 60
         reader.refreshPlaybackUI(chapterIndex: 0, offset: 60)
 
-        let buttons = try statusRowButtons(of: reader)
+        let buttons = statusRowButtons(of: reader)
 
         let button = try XCTUnwrap(buttons.first { $0.label == "Page 12 of 300" }, "\(buttons.map(\.label))")
         XCTAssertEqual(button.hint, "Opens jump to page controls")
@@ -798,23 +796,21 @@ final class GoToPageTests: XCTestCase {
     /// With the setting off, in a book without pages, or in a book of one
     /// page, the status row has no page button.
     func testTheStatusRowHasNoPageButtonWhenOffOrWithOnePageOrNone() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let hidden = try makeIsolatedSettings("page-button-off")
         hidden.showsPageInReader = false
         let off = makePagedReader(pages: Self.pagesAroundTwelve, settings: hidden)
         defer { off.close() }
-        // Read outside the assertion, which cannot take a skip thrown in it.
-        let offButtons = try statusRowButtons(of: off)
+        let offButtons = statusRowButtons(of: off)
         XCTAssertFalse(offButtons.contains { $0.label.hasPrefix("Page") })
 
         let plain = makePagedReader(pages: [], settings: try makeIsolatedSettings("page-button-none"))
         defer { plain.close() }
-        let plainButtons = try statusRowButtons(of: plain)
+        let plainButtons = statusRowButtons(of: plain)
         XCTAssertFalse(plainButtons.contains { $0.label.hasPrefix("Page") })
 
         let single = makePagedReader(pages: Self.onePage, settings: try makeIsolatedSettings("page-button-one"))
         defer { single.close() }
-        let singleButtons = try statusRowButtons(of: single)
+        let singleButtons = statusRowButtons(of: single)
         XCTAssertFalse(singleButtons.contains { $0.label.hasPrefix("Page") || $0.label.hasPrefix("Before page") })
     }
 

@@ -1486,10 +1486,9 @@ final class IntegrationSleepTimerTests: XCTestCase {
 /// the sheet's status line then reads where the timer stops playback. End
 /// of heading is the one place-based timer besides End of book since
 /// October 6, 2026, when End of chapter folded into it.
-/// SwiftUI builds the accessibility elements of its buttons only for a
-/// connected assistive app, so the test that presses them skips, rather
-/// than fails, when it exposes none; the wording tests cover every label
-/// either way. The book is silent audio, so starting playback is not heard.
+/// The test that presses the buttons finds and presses them as an
+/// accessibility client does, as VoiceOver; the wording tests cover every
+/// label too. The book is silent audio, so starting playback is not heard.
 @MainActor
 final class SleepTimerSheetTests: XCTestCase {
 
@@ -1550,7 +1549,6 @@ final class SleepTimerSheetTests: XCTestCase {
     /// this reader and announces it once; the status line then reads where
     /// the timer stops; pressing End of book replaces it.
     func testStopAtButtonsAreLabelledAndSetTheirTimers() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         preserveSleepTimers()
         let world = try makeIntegrationWorld("Sleep Timer Sheet")
         world.settings.sleepFadeOutDuration = 0
@@ -1571,11 +1569,8 @@ final class SleepTimerSheetTests: XCTestCase {
             autoClose: false
         )
 
-        try skipUnlessHostedWindowsExposeAccessibility()
         try withHostedView(sheet, until: { self.stopAtButtons(in: $0) != nil }) { hostingView in
-            guard let buttons = stopAtButtons(in: hostingView) else {
-                throw XCTSkip("SwiftUI exposed no buttons to accessibility in this run")
-            }
+            let buttons = try XCTUnwrap(stopAtButtons(in: hostingView), "the Stop At buttons were not drawn")
             XCTAssertEqual(buttons.endOfHeading.hint, SleepTimerView.endOfHeadingHint)
             XCTAssertEqual(buttons.endOfBook.hint, SleepTimerView.endOfBookHint(for: .continueNext))
             let labels = accessibleControls(in: hostingView).map(\.label)

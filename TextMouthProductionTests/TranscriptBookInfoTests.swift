@@ -264,8 +264,13 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// detail, shown and spoken as "Transcript: <line>", for a book with a
     /// transcript of each origin, and none for a book without one or when it
     /// is not given the book.
-    func testTheEditorHoldsTheDetailOfAnAudiobookWithATranscript() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
+    ///
+    /// Synchronous, as `testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript`
+    /// is: the sheet's `task` starts at once, but reads the transcript off the
+    /// main thread and comes back to the main actor through the main queue,
+    /// which an async test's body never lets run while it waits, so the row
+    /// never came (TL33).
+    func testTheEditorHoldsTheDetailOfAnAudiobookWithATranscript() throws {
         let world = try makeIntegrationWorld("Transcript Book Info Editor")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let metadata = Self.audioMetadata
@@ -293,8 +298,9 @@ final class TranscriptBookInfoTests: XCTestCase {
 
     /// The read-only sheet of an episode holds the detail, as "Transcript,
     /// <line>", for a transcript of each origin, and none without one.
-    func testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript() async throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
+    /// Synchronous, so the sheet's `task` can come back from reading the
+    /// transcript while the test waits for its row (TL33).
+    func testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript() throws {
         let world = try makeIntegrationWorld("Transcript Book Info Sheet")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let info = LibraryBookInfo.audio(Self.audioMetadata, isCloudOnly: false)
@@ -372,12 +378,10 @@ final class TranscriptBookInfoTests: XCTestCase {
         ),
     ]
 
-    /// Whether some accessibility element below `root` has a label that
-    /// starts with `prefix`.
-    private func hasLabel(startingWith prefix: String, in root: Any) -> Bool {
-        guard let node = root as? NSAccessibilityProtocol else { return false }
-        if let label = node.accessibilityLabel(), label.hasPrefix(prefix) { return true }
-        return (node.accessibilityChildren() ?? []).contains { hasLabel(startingWith: prefix, in: $0) }
+    /// Whether some accessibility element of the window that holds `root`
+    /// has a label that starts with `prefix`.
+    private func hasLabel(startingWith prefix: String, in root: NSView) -> Bool {
+        clientElements(in: root).contains { $0.accessibilityLabel()?.hasPrefix(prefix) == true }
     }
 
     /// Hosts the editor of an audiobook with `metadata`, given `book`, until
@@ -400,7 +404,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             // The Duration is drawn at once; give the transcript's read time
             // to come back before a test says it never did.
             if label == nil { _ = waitUntil(timeout: 1) { false } }
-            XCTAssertFalse(accessibilityElements(labelled: wanted, in: hosting).isEmpty, "\(wanted) was not drawn")
+            XCTAssertFalse(accessibilityElements(labelled: wanted, in: hosting).isEmpty, "\(wanted) was not drawn in \(clientDump(in: hosting))")
             try body(hosting)
         }
     }
@@ -421,7 +425,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             // detail drawn at once; give the transcript's read time to come
             // back before a test says it never did.
             if !label.hasPrefix("Transcript") { _ = waitUntil(timeout: 1) { false } }
-            XCTAssertFalse(accessibilityElements(labelled: label, in: hosting).isEmpty, "\(label) was not drawn")
+            XCTAssertFalse(accessibilityElements(labelled: label, in: hosting).isEmpty, "\(label) was not drawn in \(clientDump(in: hosting))")
             try body(hosting)
         }
     }

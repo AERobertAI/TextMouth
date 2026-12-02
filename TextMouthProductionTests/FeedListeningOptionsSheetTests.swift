@@ -274,12 +274,10 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             let popUp = windowPopUp(in: hosting)
             XCTAssertEqual(popUp?.titleOfSelectedItem, "A New Window", "the choice is kept while dimmed")
             XCTAssertEqual(popUp?.isEnabled, false)
-            if hostedWindowsExposeAccessibility() {
-                let picker = accessibleControls(in: hosting).first {
-                    $0.role == .popUpButton && $0.label == "Open the next episode in"
-                }
-                XCTAssertEqual(picker?.hint, NextBookWindowWording.hint(.episode, enabled: false))
+            let picker = accessibleControls(in: hosting).first {
+                $0.role == .popUpButton && $0.label == "Open the next episode in"
             }
+            XCTAssertEqual(picker?.hint, NextBookWindowWording.hint(.episode, enabled: false))
         }
     }
 
@@ -359,10 +357,8 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
                 "Play the article above",
                 "Stop",
             ])
-            if hostedWindowsExposeAccessibility() {
-                let labels = accessibleControls(in: hosting).map(\.label)
-                XCTAssertTrue(labels.contains("When an article ends"), "\(labels)")
-            }
+            let labels = accessibleControls(in: hosting).map(\.label)
+            XCTAssertTrue(labels.contains("When an article ends"), "\(labels)")
         }
         // The words, pinned where the hosted window cannot show them.
         XCTAssertEqual(ListeningOptionsWording.continuationLabel(.article), "When an article ends")
@@ -375,8 +371,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
 
     /// The sheet shows the wording functions' output, not a copy of it: the
     /// pop-up's titles are `continuationTitle` for each choice, and, where
-    /// the session exposes accessibility, the controls speak the label and
-    /// hint functions' output.
+    /// the controls speak the label and hint functions' output.
     func testTheSheetShowsTheWordingFunctionsOutput() async throws {
         try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningWording")
@@ -389,14 +384,10 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             XCTAssertEqual(endPopUp(in: hosting)?.itemTitles, expectedTitles)
             XCTAssertEqual(expectedTitles.first, "Use the global setting (Loop to Start)")
 
-            // Only the pop-up is exposed as a control here: SwiftUI builds its
-            // checkboxes' accessibility elements only for a connected
-            // assistive app, so their words are pinned by the wording tests.
-            if hostedWindowsExposeAccessibility() {
-                let controls = accessibleControls(in: hosting)
-                let picker = controls.first { $0.role == .popUpButton && $0.label == ListeningOptionsWording.continuationLabel(.episode) }
-                XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.episode))
-            }
+            // The checkboxes' words are pinned by the wording tests.
+            let controls = accessibleControls(in: hosting)
+            let picker = controls.first { $0.role == .popUpButton && $0.label == ListeningOptionsWording.continuationLabel(.episode) }
+            XCTAssertEqual(picker?.hint, ListeningOptionsWording.continuationHint(.episode))
         }
     }
 

@@ -496,12 +496,10 @@ final class ReadingListViewTests: XCTestCase {
     }
 
     /// Hosted, the bar's reading list buttons reach accessibility under
-    /// their counted labels, the dimmed one by its plain name; skipped
-    /// where SwiftUI exposes no buttons to accessibility, as on this Mac,
-    /// where the wording tests above pin the labels.
+    /// their counted labels, the dimmed one by its plain name, as VoiceOver
+    /// finds them; the wording tests above pin the labels too.
     @MainActor
     func testTheEditBarsReadingListButtonsReachAccessibility() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let shelf = Self.shelf()
         let bar = EditModeBar(
             selectedCount: 3,
@@ -519,9 +517,6 @@ final class ReadingListViewTests: XCTestCase {
         )
         try withHostedControls(bar) { controls in
             let labels = controls.filter { $0.role == .button }.map(\.label)
-            guard !labels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertTrue(labels.contains("Add 2 books to the reading list"), "\(labels)")
             XCTAssertTrue(labels.contains("Remove 1 book from the reading list"), "\(labels)")
         }
@@ -575,25 +570,23 @@ final class ReadingListViewTests: XCTestCase {
     }
 
     /// Hosted, the row is one element whose label is the row's, saying "In
-    /// reading list", and which carries no value, as VoiceOver reads it;
-    /// skipped where SwiftUI exposes no elements without an assistive app.
+    /// reading list", which VoiceOver speaks once, as it reads it: the row's
+    /// words are in exactly one of the attributes it speaks, never in its
+    /// description and again in its value. (SwiftUI on macOS 27 makes a row
+    /// of texts a static text, whose words are its value and which has no
+    /// description; an element whose words were its description carried no
+    /// value.)
     @MainActor
     func testAHostedRowSaysItInItsLabel() throws {
         let row = BookRow(book: Self.book("Loose Pages", in: ""), isInReadingList: true)
         let label = row.rowAccessibilityLabel
         XCTAssertTrue(label.contains("In reading list"), label)
-        // The label above is checked without a window; what follows reads
-        // SwiftUI's own elements in-process.
-        try skipUnlessSwiftUIExposesItsOwnElements()
 
         try withHostedView(row, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hostingView in
             let found = accessibilityElements(labelled: label, in: hostingView)
-            guard let element = found.first else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
+            let element = try XCTUnwrap(found.first, "\(label) was not drawn")
             XCTAssertEqual(found.count, 1, "the row is one element")
-            let value = element.accessibilityValue() as? String
-            XCTAssertTrue(value == nil || value?.isEmpty == true, "the row carries no value: \(String(describing: value))")
+            XCTAssertEqual(element.spokenTexts, [label], "VoiceOver speaks the row's words once: \(element.attributeDump)")
         }
     }
 
@@ -810,7 +803,6 @@ final class ReadingListViewTests: XCTestCase {
     /// them.
     @MainActor
     func testTheKeepChoiceIsShownOnlyInACloudLibrary() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         for (inCloud, keeps) in [(false, true), (true, true), (true, false)] {
             let bar = ReadingListOptionsBar(
                 continuation: .playBookBelow,
@@ -836,14 +828,11 @@ final class ReadingListViewTests: XCTestCase {
     /// Hosted, the picker is a pop-up button VoiceOver reads by its label,
     /// "When a book ends", with the option chosen as its value and its
     /// hint, for each option; and each checkbox is checked while its option
-    /// is on. SwiftUI exposes the pop-up button to accessibility in a hosted
-    /// window, but not the checkboxes, whose states are read here from the
-    /// AppKit buttons behind them, in the order the bar lays them out
-    /// (Skip finished books, then Remove books when finished); their labels
-    /// and hints are pinned by `testTheOptionsBarsWordsArePinned`.
+    /// is on. The checkboxes' states are read in the order the bar lays them
+    /// out (Skip finished books, then Remove books when finished); their
+    /// labels and hints are pinned by `testTheOptionsBarsWordsArePinned`.
     @MainActor
     func testTheOptionsBarsControlsSpeakTheirLabelsValuesAndHints() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let choices: [(ReadingList.Continuation, Bool, Bool)] = [
             (.playBookBelow, true, false), (.playBookAbove, false, true), (.stop, true, true), (.stop, false, false),
         ]

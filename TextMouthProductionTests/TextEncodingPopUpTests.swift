@@ -183,11 +183,8 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
 
     /// The hosted sheet's pop-up is labelled "Text Encoding", its value (its
     /// selected item's title, which VoiceOver speaks before the label) names
-    /// the encoding and what decided it, its hint says what it does, and it
-    /// lists the options by the catalog's names, the selected one with what
-    /// decided it.
+    /// the encoding and what decided it, and its hint says what it does.
     func testThePopUpIsLabelledAndValuedForVoiceOver() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
             .frame(width: 400, height: 470)
@@ -198,7 +195,21 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
             XCTAssertEqual(control.role, .popUpButton)
             XCTAssertEqual(control.element.accessibilityValue() as? String, "Windows-1251 (Cyrillic), guessed")
             XCTAssertEqual(control.hint, TextEncodingWording.popUpHint)
-            let popUp = try XCTUnwrap(descendants(of: hosting, as: NSPopUpButton.self).first)
+        }
+    }
+
+    /// The hosted sheet's pop-up lists the options by the catalog's names,
+    /// the selected one with what decided it. It opens the pop-up's menu, as
+    /// VoiceOver does, so it runs on a GitHub runner only.
+    func testThePopUpListsTheOptionsByTheCatalogsNames() throws {
+        try skipUnlessMenusMayOpen()
+        let book = try makeTextBook("Wharf", bytes: Self.russian1251, record: TextEncodingRecord(identifier: "windows-1251", source: nil))
+        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
+            .frame(width: 400, height: 470)
+        try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+            !clientPopUps(in: $0).filter { $0.label == TextEncodingWording.bookInfoLabel }.isEmpty
+        }) { hosting in
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first { $0.label == TextEncodingWording.bookInfoLabel })
             let expected = TextEncodingChoices.options.map { option in
                 option == .encoding("windows-1251") ? "Windows-1251 (Cyrillic), guessed" : TextEncodingChoices.name(of: option)
             }
@@ -210,7 +221,6 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
     /// A book of a format that has no use for an encoding, and text typed
     /// in, have no Text Encoding pop-up.
     func testOnlyTextBooksFromTheListenersFilesHaveThePopUp() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         var typed = try makeTextBook("Typed", bytes: Data("Typed in.\n".utf8))
         typed.sourceFilePath = nil
         let sheet = LibraryBookInfoSheet(book: typed, libraryViewModel: makeModel(with: [typed]))
@@ -219,7 +229,7 @@ final class TextEncodingPopUpTests: CloudMaintenanceTestCase {
             accessibleControls(in: $0).contains { $0.role == .textField }
         }) { hosting in
             XCTAssertFalse(accessibleControls(in: hosting).contains { $0.label == TextEncodingWording.bookInfoLabel })
-            XCTAssertTrue(descendants(of: hosting, as: NSPopUpButton.self).isEmpty)
+            XCTAssertTrue(clientPopUps(in: hosting).isEmpty)
         }
     }
 }

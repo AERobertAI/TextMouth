@@ -49,7 +49,6 @@ final class AudioEditorWaveformTests: XCTestCase {
     /// VoiceOver meets nothing of the waveform: it holds no element of its
     /// own, wherever hosted windows expose their elements.
     func testTheWaveformIsHiddenFromVoiceOver() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let levels = AudioEditorLevels(decibels: Array(repeating: -20, count: 500), duration: 5)
         let waveform = AudioEditorWaveform(
             levels: levels,

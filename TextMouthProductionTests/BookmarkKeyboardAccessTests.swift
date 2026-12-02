@@ -7,12 +7,11 @@ import XCTest
 /// operations the bookmarks panel builds on, where the panel sends focus
 /// after each operation, its commands, and the panel as AppKit draws it.
 ///
-/// SwiftUI builds accessibility elements, and with them the labels, only
-/// for a connected assistive app. So the rendered tests read what AppKit
-/// draws: each row's Edit Note and Delete buttons, and the trigger view
-/// behind the one control the panel has asked VoiceOver to move to. Where
-/// keyboard navigation is on (buttons take keyboard focus only then), they
-/// also press keys in the offscreen panel and check where the reader went.
+/// The rendered tests read each row's buttons and actions as an
+/// accessibility client reads them, and the trigger view behind the one
+/// control the panel has asked VoiceOver to move to. Where keyboard
+/// navigation is on (buttons take keyboard focus only then), they also press
+/// keys in the offscreen panel and check where the reader went.
 @MainActor
 final class BookmarkKeyboardAccessTests: XCTestCase {
     // MARK: - Reader operations
@@ -324,11 +323,9 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// after its bookmark, and Edit Note and Delete buttons naming the
     /// bookmark by number. The row offers all three commands as actions.
     ///
-    /// SwiftUI builds these accessibility elements only for a connected
-    /// assistive app such as VoiceOver. Without one the test is skipped;
-    /// the wording tests above still cover every label.
+    /// The elements are read as an accessibility client such as VoiceOver
+    /// reads them; the wording tests above cover every label too.
     func testRenderedRowsExposeGoToEditNoteAndDeleteToAccessibility() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let reader = makeReader(bookmarks: makeBookmarks(count: 3))
         defer { reader.close() }
         // The loop below checks one row per bookmark, so without all three
@@ -339,17 +336,14 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             let buttonLabels = accessibleControls(in: hostingView)
                 .filter { $0.role == .button }
                 .map(\.label)
-            guard !buttonLabels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
 
             for bookmark in reader.bookmarks {
-                let rowLabel = "Bookmark \(bookmark.number)"
+                let rowLabel = BookmarkPanelView(viewModel: reader).bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
                 for label in [rowLabel] + BookmarkCommand.rowButtons.map({ $0.buttonLabel(forBookmarkNumber: bookmark.number) }) {
                     XCTAssertTrue(buttonLabels.contains(label), "\(label) is not among \(buttonLabels)")
                 }
                 let offersEveryCommand = accessibilityElements(labelled: rowLabel, in: hostingView).contains { element in
-                    let actions = Set((element.accessibilityCustomActions() ?? []).map(\.name))
+                    let actions = Set(element.accessibilityCustomActions().map(\.name))
                     return actions.isSuperset(of: BookmarkCommand.allCases.map(\.title))
                 }
                 XCTAssertTrue(offersEveryCommand, "\(rowLabel) offers Go To, Edit Note, and Delete as actions")

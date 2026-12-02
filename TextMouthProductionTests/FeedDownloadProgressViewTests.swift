@@ -150,9 +150,8 @@ final class FeedDownloadProgressViewTests: XCTestCase {
     /// VoiceOver finds the section as one container labelled with every
     /// line it shows, holding the Cancel Feed Downloads button, hint
     /// included, as a control of its own; pressing it through accessibility
-    /// cancels once. SwiftUI builds these elements only for a connected
-    /// assistive app, so the test skips, rather than fails, without them;
-    /// the wording tests cover every label either way.
+    /// cancels once, as an accessibility client finds and presses it; the
+    /// wording tests cover every label too.
     func testTheSectionIsAContainerReadingEveryLineThatHoldsItsCancel() throws {
         let clock = CommandClock()
         let progress = FeedDownloadProgress(now: { clock.now })
@@ -171,20 +170,11 @@ final class FeedDownloadProgressViewTests: XCTestCase {
             status,
             "Feed Downloads: 0 of 2 done. Download 1 of 2: “Ep. 368” from Finish It!, 40% of 63 MB. 2 waiting until this Mac is on a network without data limits."
         )
-        // The status above is checked without a window; what follows reads
-        // SwiftUI's own elements in-process.
-        try skipUnlessSwiftUIExposesItsOwnElements()
 
-        try withHostedView(section, until: { !self.accessibilityElements(labelled: status, in: $0).isEmpty }) { hostingView in
+        withHostedView(section, until: { !self.accessibilityElements(labelled: status, in: $0).isEmpty }) { hostingView in
             let containers = accessibilityElements(labelled: status, in: hostingView)
-            guard !containers.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
             XCTAssertEqual(containers.count, 1, "One element carries the status")
             let buttons = accessibleControls(in: hostingView).filter { $0.role == .button }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             XCTAssertEqual(buttons.map(\.label), [FeedDownloadProgressWording.cancelButtonLabel])
             XCTAssertEqual(buttons.first?.hint, hint)
             XCTAssertTrue(buttons[0].element.accessibilityPerformPress())

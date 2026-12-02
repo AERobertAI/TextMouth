@@ -371,7 +371,11 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             XCTAssertEqual(slider.label, BookSettingsWording.audioSpeedLabel)
             XCTAssertEqual(slider.label, "Audio speed")
             XCTAssertEqual(slider.valueDescription, "1.25 times speed")
-            XCTAssertEqual(slider.hint, "Changes the speed in steps of 0.05 times")
+            XCTAssertEqual(slider.hint, "Changes the speed in steps of 0.05 times", slider.element.attributeDump)
+            // VoiceOver names the control a slider, and says the hint as its
+            // hint, never in the role's place (SwiftUI's own slider on macOS
+            // 27 put it there).
+            XCTAssertEqual(slider.element.roleDescription, NSAccessibility.Role.slider.description(with: nil))
 
             _ = slider.element.accessibilityPerformIncrement()
             XCTAssertEqual(reader.audioSpeed, 1.3)
@@ -472,7 +476,6 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     /// its accessibility label even when hidden, so a hidden "Seconds" would
     /// be heard as "Seconds, Minimum pause threshold".
     func testPlaybackSettingsSteppersSpeakTheirLabelsOnce() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = try makeIsolatedSettings()
         // The pause threshold's stepper shows only for a smart rewind.
         settings.rewindOnResumeUnit = .sentence
@@ -506,7 +509,6 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     /// "Event for step 1, Step 1". A pop-up button's value is the title of
     /// the item it has chosen.
     func testGestureStepPickersSpeakTheirLabelsOnce() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = try makeIsolatedSettings()
         // The pattern editor shows only while the gesture is on.
         settings.restartTimerGestureEnabled = true

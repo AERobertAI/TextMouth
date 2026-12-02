@@ -195,12 +195,9 @@ final class RemovalOutcomeTests: XCTestCase {
     }
 
     /// VoiceOver hears each removal button say exactly what it does: the
-    /// Duplicate Finder's and the library edit bar's. SwiftUI may build
-    /// accessibility elements for its buttons only for a connected assistive
-    /// app; when it exposes none here, the test is skipped, and the labels
-    /// are still covered by the wording tests.
+    /// Duplicate Finder's and the library edit bar's, as an accessibility
+    /// client finds them; the labels are covered by the wording tests too.
     func testRemovalButtonLabelsReachAccessibility() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let buttons = VStack {
             DuplicateRemovalButton(wording: RemovalWording(.moveToTrash, count: 2), action: {})
             EditModeBar(
@@ -216,9 +213,6 @@ final class RemovalOutcomeTests: XCTestCase {
 
         try withHostedControls(buttons) { controls in
             let labels = controls.filter { $0.role == .button }.map(\.label)
-            guard !labels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertTrue(labels.contains("Move 2 selected books to the Trash"), "\(labels)")
             XCTAssertTrue(labels.contains("Delete 2 books permanently"), "\(labels)")
         }

@@ -279,7 +279,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
             )
 
             let controls = accessibleControls(in: hosting)
-            guard !controls.isEmpty else { return }
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
             @MainActor func control(_ label: String, _ role: NSAccessibility.Role) -> AccessibleControl? {
                 accessibleControls(in: hosting).first { $0.role == role && $0.label == label }
             }

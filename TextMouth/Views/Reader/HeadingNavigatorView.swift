@@ -738,7 +738,7 @@ private struct HeadingNavigatorRow: View, Equatable {
         // exactly where VoiceOver speaks the human-readable "current heading"
         // status.
         .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
-        .accessibilityActions { commands }
+        .voiceOverActions(commands)
         // This is the sole initial VoiceOver focus mechanism. It targets the
         // current heading when possible, while remaining fixed if playback
         // later advances into another heading.
@@ -746,17 +746,19 @@ private struct HeadingNavigatorRow: View, Equatable {
             isTarget: isInitialFocusTarget,
             delay: 0.2
         ))
-        .contextMenu { commands }
+        .contextMenu {
+            ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
+                Button(command.name, action: command.perform)
+            }
+        }
     }
 
     /// The row's commands, its VoiceOver actions and its context menu
-    /// alike: Go To, then Skip Section, or Include Section for a section
-    /// already skipped (`HeadingRow.commandTitles(isSkipped:)`).
-    @ViewBuilder
-    private var commands: some View {
+    /// alike, in this order: Go To, then Skip Section, or Include Section for
+    /// a section already skipped (`HeadingRow.commandTitles(isSkipped:)`).
+    private var commands: [VoiceOverAction] {
         let titles = HeadingRow.commandTitles(isSkipped: item.isSkipped)
-        Button(titles.goTo, action: goTo)
-        Button(titles.toggleSkip, action: toggleSkip)
+        return [VoiceOverAction(titles.goTo, perform: goTo), VoiceOverAction(titles.toggleSkip, perform: toggleSkip)]
     }
 }
 

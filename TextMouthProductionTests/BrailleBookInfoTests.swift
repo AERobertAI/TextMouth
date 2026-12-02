@@ -149,28 +149,23 @@ final class BrailleBookInfoTests: XCTestCase {
 
     // MARK: - Book Information
 
-    /// Every text the hosted sheet exposes to accessibility, labels and
-    /// values together.
+    /// Every text the hosted sheet exposes to an accessibility client, labels
+    /// and values together.
     private func texts(of book: Book) throws -> [String] {
         let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: LibraryViewModel(initializeServices: false))
         var found: [String] = []
         try withHostedControls(sheet) { controls in
-            found = controls.flatMap { [$0.label, $0.valueDescription] }
+            found = controls.flatMap { [$0.label, $0.valueDescription, $0.element.accessibilityValue() as? String ?? ""] }
         }
         return found
     }
 
     /// The sheet has a "Braille Code" row with the description for a braille
-    /// book, and none for an EPUB. SwiftUI builds the elements of its own
-    /// texts only for a connected assistive app; where the sheet's Format row
-    /// is not exposed either, the check is skipped, as the sheet's other
-    /// hosted checks are.
+    /// book, and none for an EPUB, read as an accessibility client reads the
+    /// sheet's texts.
     func testTheSheetHasABrailleCodeRowForABrailleBookOnly() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let braille = try texts(of: brailleBook(table: "en-ueb-g2.ctb"))
-        guard braille.contains(where: { $0.contains("Format") }) else {
-            throw XCTSkip("SwiftUI exposed no row of the sheet to accessibility in this run")
-        }
+        XCTAssertTrue(braille.contains { $0.contains("Format") }, "\(braille)")
         XCTAssertTrue(braille.contains { $0.contains("Braille Code") }, "\(braille)")
         XCTAssertTrue(braille.contains { $0.contains("Unified English Braille, contracted (Grade 2)") }, "\(braille)")
 

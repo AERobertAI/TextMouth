@@ -152,11 +152,9 @@ final class FullSummaryActionTests: XCTestCase {
         )
     }
 
-    /// The tab's rows for the two say so to VoiceOver. SwiftUI builds these
-    /// elements only for an assistive app, so without one the test is
-    /// skipped; the wording above holds either way.
+    /// The tab's rows for the two say so to VoiceOver, read as an
+    /// accessibility client reads them; the wording above holds too.
     func testTheirRowsSayTheirKeysToVoiceOver() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("full-summary-tab-rows"), installsEventMonitor: false)
         let labels = ["Where Am I? Full Summary: W twice", "Speak Full Info: Shift + Command + I twice"]
         let view = VStack {
@@ -165,10 +163,7 @@ final class FullSummaryActionTests: XCTestCase {
         }
         .environmentObject(manager)
 
-        try withHostedView(view, until: { hosting in labels.allSatisfy { !self.accessibilityElements(labelled: $0, in: hosting).isEmpty } }) { hosting in
-            guard labels.contains(where: { !accessibilityElements(labelled: $0, in: hosting).isEmpty }) else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
+        withHostedView(view, until: { hosting in labels.allSatisfy { !self.accessibilityElements(labelled: $0, in: hosting).isEmpty } }) { hosting in
             for label in labels {
                 XCTAssertFalse(accessibilityElements(labelled: label, in: hosting).isEmpty, "no row says \(label)")
             }

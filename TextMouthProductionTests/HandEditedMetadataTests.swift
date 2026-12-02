@@ -466,7 +466,6 @@ final class HandEditedMetadataTests: XCTestCase {
 
     /// The labels VoiceOver reads for the text fields of the reader's Book
     /// Info sheet (`ReaderBookInfoSheet`) over `reader`, hosted offscreen.
-    /// The test is skipped where hosted windows expose no controls.
     @MainActor
     private func textFieldLabels(ofBookInfoOver reader: ReaderViewModel) throws -> [String] {
         var labels: [String] = []

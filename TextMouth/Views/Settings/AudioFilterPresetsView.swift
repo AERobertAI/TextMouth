@@ -435,11 +435,9 @@ struct AudioFilterPresetRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(AudioFilterPresetsWording.row(preset, isChangedPremade: isChangedPremade))
-        .accessibilityActions {
-            ForEach(AudioFilterPresetCommand.available(for: preset, at: index, of: count), id: \.self) { command in
-                Button(command.title) { perform(command) }
-            }
-        }
+        .voiceOverActions(AudioFilterPresetCommand.available(for: preset, at: index, of: count).map { command in
+            VoiceOverAction(command.title) { perform(command) }
+        })
     }
 }
 

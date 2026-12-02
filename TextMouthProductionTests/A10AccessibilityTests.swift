@@ -43,10 +43,8 @@ final class SubstitutionCaptureGroupHintTests: XCTestCase {
 @MainActor
 final class EditModeBarExitTests: XCTestCase {
     /// Hosted, the bar's buttons reach accessibility without an "Exit edit
-    /// mode" among them; skipped where SwiftUI exposes no buttons to a
-    /// hosted window, as the edit bar's other tests are.
+    /// mode" among them.
     func testTheEditBarHasNoExitButtonOfItsOwn() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let bar = EditModeBar(
             selectedCount: 1,
             totalCount: 3,
@@ -58,9 +56,7 @@ final class EditModeBarExitTests: XCTestCase {
         )
         try withHostedControls(bar) { controls in
             let labels = controls.filter { $0.role == .button }.map(\.label)
-            guard !labels.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
+            XCTAssertFalse(labels.isEmpty, "the edit bar's buttons were not found")
             XCTAssertFalse(labels.contains("Exit edit mode"), "\(labels)")
             XCTAssertFalse(labels.contains("Done"), "\(labels)")
         }
@@ -359,9 +355,7 @@ final class HeadingFilterWordingTests: XCTestCase {
                 controls.first { $0.role == .radioGroup && $0.label == HeadingNavigatorView.levelFilterLabel },
                 "\(controls.map { "\($0.role.rawValue) \($0.label)" })"
             )
-            let choices = (filter.element.accessibilityChildren() ?? []).compactMap {
-                ($0 as? NSAccessibilityProtocol)?.accessibilityLabel()
-            }
+            let choices = filter.element.accessibilityChildren().compactMap { $0.accessibilityLabel() }
             XCTAssertEqual(choices, ["Level 1", "Levels 1 to 2", "All levels"])
             let labels = controls.map(\.label)
             XCTAssertFalse(labels.contains("Heading level filter"), "\(labels)")
@@ -539,14 +533,13 @@ final class UnitWordTests: XCTestCase {
 
 extension XCTestCase {
     /// Hosts `view` in a frame of its own fixed size, so the window never
-    /// follows its content, and passes the AppKit controls VoiceOver reads
-    /// to `body`; skipped where hosted windows expose none.
+    /// follows its content, and passes the controls VoiceOver reads to
+    /// `body`.
     @MainActor
     fileprivate func withA10HostedControls<Content: View>(
         _ view: Content,
         _ body: ([AccessibleControl]) throws -> Void
     ) throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let size = NSSize(width: 600, height: 900)
         try withHostedView(
             view.frame(width: size.width, height: size.height),

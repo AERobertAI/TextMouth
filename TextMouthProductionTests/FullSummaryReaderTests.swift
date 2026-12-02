@@ -208,28 +208,18 @@ final class FullSummaryReaderTests: XCTestCase {
     }
 
     /// Hosted, the button offers VoiceOver that action, and performing it
-    /// asks for the full summary. SwiftUI builds the button's elements only
-    /// for an assistive app, so without one this is skipped; the test above
-    /// holds either way.
+    /// asks for the full summary, as an accessibility client performs it.
     func testTheToolbarButtonOffersTheFullSummaryToVoiceOver() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         var asked: [SummaryDetail] = []
         let button = ReaderWhereAmIToolbarButton(isSpeaking: false) { asked.append($0) }
         let label = ReaderWhereAmIToolbarButton.spokenLabel
         try withHostedView(button, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hosting in
-            guard let element = accessibilityElements(labelled: label, in: hosting).first else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
-            let actions = element.accessibilityCustomActions() ?? []
+            let element = try XCTUnwrap(accessibilityElements(labelled: label, in: hosting).first, "\(label) was not drawn")
+            let actions = element.accessibilityCustomActions()
             XCTAssertEqual(actions.map(\.name), [ReaderWhereAmIToolbarButton.fullSummaryActionName])
-            guard let action = actions.first else { return }
-            // Performed as VoiceOver performs it: by its handler, or by its
-            // target and selector.
-            if let handler = action.handler {
-                _ = handler()
-            } else if let target = action.target, let selector = action.selector {
-                _ = target.perform(selector, with: action)
-            }
+            let action = try XCTUnwrap(actions.first)
+            // Performed as VoiceOver performs it, through the server.
+            XCTAssertTrue(action.perform(), "the server refused the action")
             XCTAssertEqual(asked, [.full], "the VoiceOver action did not ask for the full summary")
         }
     }

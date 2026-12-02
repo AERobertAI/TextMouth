@@ -580,16 +580,13 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// with the item chosen, each slider with its value in words; and no
     /// label names the kind of control, which VoiceOver says itself.
     ///
-    /// The controls are read among the window's accessibility elements, as
-    /// VoiceOver finds them, and as the dialog's other pop-up tests read
-    /// theirs (`TextEncodingPopUpTests`, `BrailleSettingsViewTests`). The
-    /// options are in no group of their own: under one, SwiftUI stood its
-    /// own elements, with no role, value, or hint, in for the AppKit
-    /// controls, for a test reading the window in-process (train 1107-0800).
-    /// Skipped only where the session exposes no hosted control to
-    /// accessibility at all.
+    /// The controls are read among the window's accessibility elements as an
+    /// accessibility client finds them, as VoiceOver does, and as the dialog's
+    /// other pop-up tests read theirs (`TextEncodingPopUpTests`,
+    /// `BrailleSettingsViewTests`). The options are in no group of their own:
+    /// under one, SwiftUI stood its own elements, with no role, value, or
+    /// hint, in for the controls (train 1107-0800).
     func testVoiceOverHearsEachControlsLabelValueAndHint() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let state = makeState()
         state.setFrom(notes.id)
         try withOptionsView(state, popUps: 3) { hosting in
@@ -620,6 +617,10 @@ final class SpeechExportOptionsTests: XCTestCase {
             XCTAssertEqual(pitch.role, .slider)
             XCTAssertEqual(pitch.valueDescription, "1.2x")
             XCTAssertEqual(pitch.hint, SpeechExportWording.pitchHint)
+            // VoiceOver names each a slider, and says its hint as a hint, never
+            // in the role's place (SwiftUI's own slider on macOS 27 put it there).
+            let slider = try XCTUnwrap(NSAccessibility.Role.slider.description(with: nil))
+            XCTAssertEqual([rate.element.roleDescription, pitch.element.roleDescription], [slider, slider])
 
             XCTAssertFalse(
                 controls.contains {

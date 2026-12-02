@@ -493,15 +493,14 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertEqual(listAndDownload?.isEnabled, false, "the pop-up was available while following the global setting")
             XCTAssertEqual(listAndDownload?.titleOfSelectedItem, "Every episode listed, newest 5 downloaded")
             let controls = accessibleControls(in: hosting)
-            if !controls.isEmpty {
-                let labels = controls.map(\.label)
-                XCTAssertTrue(labels.contains(FeedWording.listAndDownloadLabel), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedWording.newestCountLabel), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedThresholdWording.deleteDownloadsAfterPlaying.label), "\(labels)")
-                XCTAssertTrue(labels.contains(FeedWording.folderInfoLabel), "\(labels)")
-                let number = controls.first { $0.role == .incrementor && $0.label == FeedWording.newestCountLabel }
-                XCTAssertEqual(number?.valueDescription, "5 episodes")
-            }
+            XCTAssertFalse(controls.isEmpty, "VoiceOver found no control")
+            let labels = controls.map(\.label)
+            XCTAssertTrue(labels.contains(FeedWording.listAndDownloadLabel), "\(labels)")
+            XCTAssertTrue(labels.contains(FeedWording.newestCountLabel), "\(labels)")
+            XCTAssertTrue(labels.contains(FeedThresholdWording.deleteDownloadsAfterPlaying.label), "\(labels)")
+            XCTAssertTrue(labels.contains(FeedWording.folderInfoLabel), "\(labels)")
+            let number = controls.first { $0.role == .incrementor && $0.label == FeedWording.newestCountLabel }
+            XCTAssertEqual(number?.valueDescription, "5 episodes")
 
             // The feed's own choice: its controls are available.
             model.usesGlobalItemPolicy = false

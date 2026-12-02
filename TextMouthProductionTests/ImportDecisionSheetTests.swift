@@ -6,10 +6,9 @@ import XCTest
 /// The import question sheet as the user meets it (TODO I01): every choice
 /// has an explicit label and a hint, the choice that removes nothing comes
 /// first, Return and Escape choose the marked choices, deleting a file is
-/// never on a key, and the sheet announces its question. SwiftUI builds the
-/// accessibility elements of its buttons only for a connected assistive
-/// app, so the test that reads them skips, rather than fails, when it
-/// exposes none; the wording test covers every label either way.
+/// never on a key, and the sheet announces its question. The test that reads
+/// the buttons reads them as an accessibility client does, as VoiceOver; the
+/// wording test covers every label too.
 @MainActor
 final class ImportDecisionSheetTests: XCTestCase {
 
@@ -53,15 +52,11 @@ final class ImportDecisionSheetTests: XCTestCase {
     /// Existing and Cancel, each with its label and hint, and pressing a
     /// button through accessibility answers with its choice.
     func testTheDuplicateSheetLabelsItsChoicesAndAnswersWithThem() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let answers = CallLog<ImportDecisionAnswer>()
         let sheet = makeSheet(for: Self.duplicateQuestion(), answers: answers)
 
-        try withHostedView(sheet, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+        withHostedView(sheet, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
             let found = buttons(in: hostingView)
-            guard !found.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no button to accessibility without an assistive app")
-            }
             XCTAssertEqual(found.map(\.label), ["Keep Both", "Replace Existing", "Cancel"])
             XCTAssertEqual(found.map(\.hint), [
                 ImportDecisionChoiceWording.keepBoth.hint,

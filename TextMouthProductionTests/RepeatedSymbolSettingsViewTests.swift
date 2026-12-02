@@ -5,17 +5,11 @@ import XCTest
 
 /// The Repeated Symbols group of the Text settings: the words each control
 /// speaks, the threshold and Never collapse logic, the reset action, and the
-/// group as AppKit renders it, read through accessibility the way VoiceOver
-/// reads it.
-///
-/// AppKit exposes the picker, the stepper, and the text fields itself, so
-/// their labels, values, and hints are read directly; where a session
-/// exposes none of a hosted window's AppKit controls, as on a CI runner,
-/// those tests are skipped. SwiftUI builds the accessibility labels of its
-/// own toggles and buttons only for a connected assistive app, so their
-/// words are pinned by the wording tests, and the checkbox is clicked as the
-/// AppKit button SwiftUI draws for it. Every service here has no preferences
-/// store, so nothing a test changes is saved.
+/// group as it is drawn, read through accessibility the way VoiceOver reads
+/// it: the picker, the stepper, and the text fields are found through the
+/// accessibility server, and their labels, values, and hints read there. The
+/// words of the checkbox are pinned by the wording tests. Every service here
+/// has no preferences store, so nothing a test changes is saved.
 @MainActor
 final class RepeatedSymbolSettingsViewTests: XCTestCase {
 
@@ -157,9 +151,8 @@ final class RepeatedSymbolSettingsViewTests: XCTestCase {
     /// picker says the collapsing styles are off; once unchecked, both are
     /// enabled again at that threshold.
     ///
-    /// SwiftUI does not put its checkbox in the accessibility tree without a
-    /// connected assistive app, so the test stores what checking and
-    /// unchecking it store, computed as its binding computes them.
+    /// The test stores what checking and unchecking the checkbox store,
+    /// computed as its binding computes them.
     func testNeverCollapseDimsTheThresholdControls() throws {
         typealias Settings = RepeatedSymbolsSettingsView
         let service = TextSubstitutionService(rules: [])
@@ -207,7 +200,6 @@ final class RepeatedSymbolSettingsViewTests: XCTestCase {
     /// The group is part of the Text settings tab, below the substitution
     /// rules, where the user looks for pronunciation settings.
     func testTheTextTabShowsTheGroup() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let service = TextSubstitutionService(rules: [SubstitutionRule(name: "Mr.", pattern: "Mr.", replacement: "Mister")])
 
         withHostedView(

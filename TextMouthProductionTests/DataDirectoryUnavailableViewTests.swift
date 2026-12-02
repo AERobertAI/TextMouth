@@ -9,10 +9,9 @@ import XCTest
 /// settings is read after the reason and before the buttons, the reason is
 /// announced once for each reason however many windows show the screen,
 /// and an app-wide action that needs the library is refused in words.
-/// SwiftUI builds the accessibility elements of its text and buttons only
-/// for a connected assistive app, so the tests that read them skip, rather
-/// than fail, when it exposes none; the wording test covers every label
-/// either way.
+/// The tests that read the screen's text and buttons read them as an
+/// accessibility client does, as VoiceOver; the wording test covers every
+/// label too.
 @MainActor
 final class DataDirectoryUnavailableViewTests: XCTestCase {
 
@@ -57,15 +56,11 @@ final class DataDirectoryUnavailableViewTests: XCTestCase {
     /// Try Again and Quit TextMouth each have their label and hint, in that
     /// order, and pressing Try Again through accessibility tries again.
     func testTheButtonsAreLabelledAndTryAgainCanBePressed() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let tries = CallLog<String>()
         let screen = makeScreen(onTryAgain: { tries.record("try") })
 
         try withHostedControls(screen) { controls in
             let buttons = controls.filter { $0.role == .button }
-            guard !buttons.isEmpty else {
-                throw XCTSkip("SwiftUI exposed no AppKit button to accessibility in this run")
-            }
             XCTAssertEqual(buttons.map(\.label), ["Try Again", "Quit TextMouth"])
             XCTAssertEqual(
                 buttons.map(\.hint),
@@ -79,15 +74,12 @@ final class DataDirectoryUnavailableViewTests: XCTestCase {
     /// VoiceOver reads the pointer to Storage settings after the reason and
     /// before Try Again and Quit TextMouth, which follow in that order.
     func testThePointerIsReadAfterTheReasonAndBeforeTheButtons() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let pointer = DataDirectoryUnavailableText.anotherFolderPointer
         let screen = makeScreen()
 
-        try withHostedView(screen, until: { !self.accessibilityElements(labelled: pointer, in: $0).isEmpty }) { hostingView in
+        withHostedView(screen, until: { !self.accessibilityElements(labelled: pointer, in: $0).isEmpty }) { hostingView in
             let labels = labelsInReadingOrder(in: hostingView)
-            guard labels.contains(pointer) else {
-                throw XCTSkip("SwiftUI exposed no text to accessibility without an assistive app")
-            }
+            XCTAssertTrue(labels.contains(pointer), "\(pointer) is not among \(labels)")
             let expected = [reason.explanation, pointer, DataDirectoryUnavailableText.tryAgain, DataDirectoryUnavailableText.quit]
             let positions = expected.compactMap { labels.firstIndex(of: $0) }
             XCTAssertEqual(positions.count, expected.count, "VoiceOver can't reach each of \(expected) in \(labels)")
@@ -109,17 +101,13 @@ final class DataDirectoryUnavailableViewTests: XCTestCase {
     }
 
     /// The reason is the one VoiceOver focus target: exactly one focus
-    /// request is attached, and, where SwiftUI exposes its elements, it is
-    /// on the element that reads the reason.
+    /// request is attached, and it is on the element that reads the reason.
     func testVoiceOverFocusMovesToTheReason() throws {
         let screen = makeScreen()
 
         withHostedView(screen, until: { !self.descendants(of: $0, as: VoiceOverFocusTriggerView.self).isEmpty }) { hostingView in
             XCTAssertEqual(descendants(of: hostingView, as: VoiceOverFocusTriggerView.self).count, 1)
-            let targets = elements(identified: voiceOverFocusID, in: hostingView)
-            if !targets.isEmpty {
-                XCTAssertEqual(targets.map { $0.accessibilityLabel() ?? "" }, [reason.explanation])
-            }
+            XCTAssertEqual(voiceOverFocusTargetLabels(in: hostingView), [reason.explanation])
         }
     }
 
@@ -212,21 +200,11 @@ final class DataDirectoryUnavailableViewTests: XCTestCase {
         )
     }
 
-    /// Every accessibility element below `root` whose identifier is
-    /// `identifier`.
-    private func elements(identified identifier: String, in root: Any) -> [NSAccessibilityProtocol] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let match = node.accessibilityIdentifier() == identifier ? [node] : []
-        return match + (node.accessibilityChildren() ?? []).flatMap { elements(identified: identifier, in: $0) }
-    }
-
-    /// The label of every accessibility element below `root` that has one,
-    /// depth first in child order: the order VoiceOver moves through them.
-    private func labelsInReadingOrder(in root: Any) -> [String] {
-        guard let node = root as? NSAccessibilityProtocol else { return [] }
-        let label = node.accessibilityLabel() ?? ""
-        let own = label.isEmpty ? [] : [label]
-        return own + (node.accessibilityChildren() ?? []).flatMap { labelsInReadingOrder(in: $0) }
+    /// The label of every accessibility element of the window that holds
+    /// `view` that has one, depth first in the order the accessibility
+    /// server gives them: the order VoiceOver moves through them.
+    private func labelsInReadingOrder(in view: NSView) -> [String] {
+        clientElements(in: view).compactMap { $0.accessibilityLabel() }
     }
 }
 

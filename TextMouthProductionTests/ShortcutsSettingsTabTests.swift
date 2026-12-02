@@ -7,8 +7,8 @@ import XCTest
 /// said in words, never in symbols, which a braille display shows as signs;
 /// an edited row says "Edited" and offers Reset to Default, as a button and
 /// a VoiceOver action; a recorded key is announced, with the action it was
-/// taken from. The wording is pinned without a window, since SwiftUI
-/// exposes its buttons and rows only to a connected assistive app.
+/// taken from. The wording is pinned without a window, and the hosted rows
+/// are read as an accessibility client reads them.
 @MainActor
 final class ShortcutsSettingsTabTests: XCTestCase {
 
@@ -500,8 +500,7 @@ final class ShortcutsSettingsTabTests: XCTestCase {
 
     /// The stepper says its label, the time in seconds, and its hint, as
     /// VoiceOver reads them; stepping it up saves a tenth of a second more,
-    /// said at once. Without an assistive app's view of hosted windows the
-    /// test is skipped, and the wording above holds either way.
+    /// said at once.
     func testTheDoublePressStepperSaysTheTime() throws {
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("shortcut-tab-stepper"), installsEventMonitor: false)
 
@@ -522,10 +521,7 @@ final class ShortcutsSettingsTabTests: XCTestCase {
 
     /// An edited row is one element whose label ends "Edited." and whose
     /// VoiceOver action is Reset to Default; an unedited row offers none.
-    /// SwiftUI builds these elements only for an assistive app, so without
-    /// one the test is skipped; the wording above holds either way.
     func testAnEditedRowOffersResetToDefaultToVoiceOver() throws {
-        try skipUnlessSwiftUIExposesItsOwnElements()
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("shortcut-tab-row"), installsEventMonitor: false)
         manager.updateBindings(for: .releaseMediaControls, to: [KeyBinding(key: "r", shift: true)])
         let editedLabel = "Release Media Controls: Shift + R. Edited."
@@ -536,12 +532,11 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         .environmentObject(manager)
 
         try withHostedView(view, until: { !self.accessibilityElements(labelled: editedLabel, in: $0).isEmpty }) { hosting in
-            guard let edited = accessibilityElements(labelled: editedLabel, in: hosting).first else {
-                throw XCTSkip("SwiftUI exposed no accessibility elements without an assistive app")
-            }
-            XCTAssertEqual((edited.accessibilityCustomActions() ?? []).map(\.name), [ShortcutsSettingsWording.resetToDefaultTitle])
-            let unedited = accessibilityElements(labelled: "Where Am I?: W", in: hosting).first
-            XCTAssertEqual((unedited?.accessibilityCustomActions() ?? []).map(\.name), [])
+            let edited = try XCTUnwrap(accessibilityElements(labelled: editedLabel, in: hosting).first, "\(editedLabel) was not drawn")
+            XCTAssertEqual(edited.accessibilityCustomActions().map(\.name), [ShortcutsSettingsWording.resetToDefaultTitle])
+            // Found, or "offers none" would hold of a row never read.
+            let unedited = try XCTUnwrap(accessibilityElements(labelled: "Where Am I?: W", in: hosting).first, "Where Am I?: W was not drawn")
+            XCTAssertEqual(unedited.accessibilityCustomActions().map(\.name), [])
         }
     }
 }
