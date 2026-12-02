@@ -11,7 +11,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 
 - Add to Library, the plus button in the Library window's toolbar, opens a sheet with every way to add to the library.
 - It takes the place of the toolbar's Import, New from Text, and Add Feed buttons, whose commands are all in the sheet.
-- VoiceOver calls the button "Add to Library", and its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed".
+- VoiceOver calls the button "Add to Library", and its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
 - When the window lists no books and has no Continue button, VoiceOver's focus starts on it, where it started on the Import button before.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.
@@ -21,6 +21,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - New from Text…: "Makes a book from text you paste or type."
   - New Recording…: "Records from a microphone into a new audiobook."
   - Add Feed…: "Opens a sheet to type a feed's address and choose its folder"
+  - Add from URL…: "Adds a book or a web page from its web address."
 - Each button is named by its menu command, and VoiceOver adds the command's key in words when it has one, as in "Open Book…, Command + O".
 - Choosing a button closes the sheet and then does what its menu command does, each described below.
 - Cancel, or Escape, closes the sheet and does nothing.
@@ -173,6 +174,36 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 <!-- id: add-feed; keys: subscribe, podcast, RSS, Shift-Command-F, Add Feed sheet; src: TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
 
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
+
+## Add from URL…
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR69 -->
+
+- Library menu, Add from URL…, or the Add from URL… button of the Add to Library sheet (above), adds a book or a web page from its web address.
+  It has no key until you give it one in the Shortcuts tab of Settings.
+  On the iPhone it is a row of the Add to Library sheet.
+- The sheet has a Web address field, Add, and Cancel.
+  Type or paste the address of a book, an audio file, or a web page.
+  An address with no http or https in front is read as https.
+- Once you pause typing, TextMouth warns about two kinds of address.
+  For plain http it says "This address isn't private (http): others on the network can see what you fetch."
+  For one on your home or office network it says "This address is on your own network.
+  The system may ask for permission to reach it."
+- Add says "Checking the address…" while it fetches.
+  The sheet stays until the file has come, and closes when the import begins; the import then shows its progress and asks its questions as for any book.
+  A failure leaves the sheet and the address as they were, with a sentence that says why, which VoiceOver speaks.
+- TextMouth reads any format it reads from a file.
+  An address that gives a kind of file it can't read is refused: "TextMouth can't read the kind of file at that address."
+  A file may be up to 2 GB, and a web page the size a feed may be.
+  The disk must have room for the file.
+- A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
+  See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
+- A book already added from the same address is not added again.
+  The sheet says "“Title” was already added from this address.
+  Use Reload from Web in its Book Information to update it."
+- A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
+  A site on the internet that sends TextMouth to an address on your own network is not followed.
+- A ZIP or other archive from the web imports as it does from a file, each book for itself, and none of them can be reloaded.
+- Reloading on a schedule and Add from URL in the share sheet are not built yet (FR69).
 
 ## ZIP archives
 <!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift -->
