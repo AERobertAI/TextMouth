@@ -57,6 +57,10 @@ With it set:
 - the library counts as local, and the folder, or any path inside it, as iCloud Drive (`seamFolder`, `isSeamFolder`), so R6's refusals let a sandbox pass;
 - the iPhone's Set Up and Join take the folder as if it had been picked, since a test can't drive the system's picker.
 
+The seam skips the Sync section's judgment of a picked folder, which hid B40.
+`PhoneSyncSettingsTests.testTheAppsModelsJudgePickedFoldersAsTheSyncDoes` installs the iPhone's placeholder service and checks both settings models on the forms the Files picker hands from iCloud Drive.
+`UbiquitousItemStatusProviderTests` check that each is judged by its path alone.
+
 ## The real drive
 <!-- id: sync-test-real-drive; keys: SyncRealDriveTests, TEXTMOUTH_CLOUD_TEST_ROOTS, SYNC SPIKE, privacy prompt, TextMouth Cloud Tests, orchestrator; src: TextMouthProductionTests/SyncRealDriveTests.swift, TextMouthProductionTests/CloudDriveTestSupport.swift -->
 

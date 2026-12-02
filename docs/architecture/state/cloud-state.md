@@ -13,7 +13,9 @@ Where the library lives, and each book's cloud state.
 - Owner: nothing stores either.
   Both are read fresh from file-system metadata, with downloading switched off, by the two services CloudServices holds.
   The contract (Models/CloudStorageContract.swift) defines what they answer with (StorageLocation, CloudItemStatus, BookPackage, BookDownloadProgress, BookCloudState, and BookCloudError) and the words each state and failure is shown and spoken in.
-  Until TextMouthApp installs the services, LocalItemStatusProvider and LocalBookStorage treat every library as local; tests install fakes (TextMouthProductionTests/CloudTestDoubles.swift) and put the previous services back.
+  Until TextMouthApp installs the services, LocalItemStatusProvider and LocalBookStorage treat every library as local.
+The iPhone never installs them, so code that must judge a folder on both asks `SyncCenterEnvironment.liveLocate` (B40).
+Tests install fakes (TextMouthProductionTests/CloudTestDoubles.swift) and put the previous services back.
   - UbiquitousItemStatusProvider reads single items, files and folders: Foundation's ubiquitous-item keys and the file system's dataless flag, which overrules a key that disagrees.
     It also reports, from the same read, whether the item carries sync flags of its own (SyncFlagReporting.flaggedStatus(of:), a FlaggedItemStatus).
     It tells where a folder lives from its path (iCloud Drive's Mobile Documents, or a File Provider drive in CloudStorage, named for its service), from iCloud Drive managing it elsewhere, as it does Desktop and Documents, or from its volume.
