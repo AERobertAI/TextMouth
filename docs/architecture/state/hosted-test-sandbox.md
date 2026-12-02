@@ -78,21 +78,17 @@ Performance baselines.
   The measurement open.textBookCached checks that each run read the same kept file.
 
 ## Hosted windows and accessibility controls
-<!-- id: hosted-windows-accessibility-controls; keys: GitHub Actions runner, skipped tests, CI, accessibility tree, missing stepper; src: TextMouthProductionTests/ReaderTextAreaTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/AccessibilityTestSupportTests.swift -->
+<!-- id: hosted-windows-accessibility-controls; keys: GitHub Actions runner, accessibility tree, ClientControl, accessibleControls, title text, placeholder; src: TextMouthProductionTests/ReaderTextAreaTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/AccessibilityTestSupportTests.swift -->
 
-Whether hosted windows expose their controls to accessibility.
+How a test names what VoiceOver would say of a hosted control.
 
-- Owner: HostedWindowAccessibility (TextMouthProductionTests/AccessibilityTestSupport.swift), which holds this run's answer: whether the AppKit controls SwiftUI draws in a hosted window, its sliders, steppers, pop-up buttons, and text fields, appear among the window's accessibility elements.
-  The development Mac exposes them; a GitHub Actions macOS runner draws the same controls but exposes none of them, so a check that reads them there would fail for want of the capability rather than for a missing control.
-  SwiftUI's own text and buttons have elements only for a connected assistive app, except a Text that can be selected (textSelection(.enabled)).
-  That Text is drawn through AppKit and appears among those controls as a static text whose value and character count a test reads (ReaderTextAreaAccessibilityTests).
-- Who may write it: the first call of hostedWindowsExposeAccessibility() in a run measures it, on a probe of its own, never on the view under test.
-  It hosts a labelled stepper (LoneStepper) and waits, as withHostedView waits out a slow first render, for a stepper to appear among the window's accessibility elements.
-  HostedWindowAccessibility.assuming(_:_:) puts another answer in its place for the tests of the skip itself, which must see both answers on every Mac, and then puts back the one it had.
-- How others observe it: every test that reads hosted controls through accessibleControls(in:) first calls skipUnlessHostedWindowsExposeAccessibility(), through withHostedControls, which throws for that reason, or on its own.
-  Where the answer is no it is skipped, before its view is hosted, with the one message HostedWindowAccessibility.unavailableMessage.
-  The run's log then has one HOSTED_ACCESSIBILITY_UNAVAILABLE line saying how many steppers the probe drew.
-  Because the probe never looks at the view under test, a control missing from that view, or left without its label, still fails wherever the controls are exposed, as AccessibilityTestSupportTests shows with a stepper left without a label, an expected failure.
+- Owner: `accessibleControls(in:)` (TextMouthProductionTests/AccessibilityTestSupport.swift), which lists every element VoiceOver can land on in a hosted window, read through the accessibility server (see below), on the development Mac and on a GitHub Actions runner alike.
+  A selectable Text appears as one static text whose value a test reads (ReaderTextAreaAccessibilityTests).
+- A control's name is `ClientControl.label`: its description, else its title, else the text of the element that titles it, else, only while a text field is empty, its placeholder.
+  A filled field speaks no placeholder, so a field named by its placeholder alone has no name once it holds text.
+- A static text that titles a control is that control's name and no control of its own; one that titles another text stays, since a text's spoken words are its value.
+- `control(labelled:)` requires a control: a static text or heading with the same words never stands in, so a missing control fails.
+- A row's words must be spoken once: a test requires them exactly once across the element's description, title, and value, as VoiceOver speaks them.
 
 ## A hosted view's work during a wait
 <!-- id: hosted-view-work-during-wait; keys: async test, test hangs, never runs, view tasks, task starvation; src: TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/TranscriptionSheetViewTests.swift -->
@@ -102,7 +98,8 @@ A hosted view's own work while a test waits.
 - Owner: the test.
   An asynchronous test method runs as a job of the main queue, and the run loop a test spins while it waits (waitUntil, which withHostedView uses) never drains that queue.
   So a hosted view's own tasks, such as the Transcribe Audio sheet's loading and a transcription's progress, never run while an asynchronous test waits for them.
-  A test that waits for them is synchronous, as TranscriptionSheetViewTests' are.
+  A task a hosted view starts in an asynchronous test begins, but cannot resume after its first suspension, since the test's waits do not let the main queue run.
+  A test that waits for such work is synchronous, as TranscriptionSheetViewTests' are, and so are the Transcript rows of Book Information's tests.
 - A read of a pop-up's open menu works in both kinds of test, since it never uses the main queue: ClientMenuSession takes the open menu from a timer of the run loop's common modes, which fires while AppKit tracks a menu.
   A hand-off through DispatchQueue.main.async in an asynchronous test never ran, so the menu sat open until its 5-second closer and the read came back empty.
   A read that gets no menu logs a CLIENT_MENU_UNREAD line with the pop-up's state and place.
