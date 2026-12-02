@@ -116,7 +116,7 @@ A hosted view's controls, found and pressed through the accessibility server.
   Built with the macOS 27 SDK, SwiftUI draws its pickers, checkboxes, radio buttons, and sliders itself, with no AppKit control to find as a view; switches, steppers, and text fields stay AppKit views.
   The tests therefore find, read, and press them as VoiceOver does: `clientControls(in:)`, `clientPopUps(in:)`, `clientCheckboxes(in:)`, and the like return ClientControl, ClientPopUp, ClientButton, and ClientSlider, on every macOS.
 - A process may ask the server about its own windows without Accessibility permission, on the main thread only, since a press asked elsewhere stops at SwiftUI's main-thread check and ends the test host.
-  The first such read turns in-process accessibility on for the rest of the process, so `HostedWindowAccessibility` and `SwiftUIElementExposure` measure their answers before it and keep them.
+  The first such read turns in-process accessibility on for the rest of the process; since every test reads through the server, none skips for want of SwiftUI's own elements.
 - `ClientPopUp.itemTitles` and `ClientPopUpMenu.performActionForItem(at:)` open the menu with AXPress, which is what VoiceOver's VO-Space does.
   A menu opens on the screen, so those tests call `skipUnlessMenusMayOpen()` and run only on a GitHub runner.
   AXShowMenu opens nothing on SwiftUI's own pop-ups.
