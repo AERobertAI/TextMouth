@@ -1029,21 +1029,6 @@ extension ClientControl {
         [self] + accessibilityChildren().flatMap { $0.accessibilityDescendants() }
     }
 
-    /// The children VoiceOver moves through below the element: those its
-    /// navigation order names (AXChildrenInNavigationOrder) where it gives
-    /// one, which may leave out children it holds, such as the copy of its
-    /// words a selectable text holds on macOS 27; otherwise all its children.
-    func navigationChildren() -> [ClientControl] {
-        guard let listed = attribute("AXChildrenInNavigationOrder") as? [AXUIElement] else { return accessibilityChildren() }
-        return listed.map { ClientControl(element: $0) }
-    }
-
-    /// The element and every element VoiceOver can move to below it, depth
-    /// first, through `navigationChildren()`.
-    func navigationDescendants() -> [ClientControl] {
-        [self] + navigationChildren().flatMap { $0.navigationDescendants() }
-    }
-
     /// The custom actions VoiceOver offers on the element, such as "Reset to
     /// default", in the order the server lists them. The server names each
     /// as "Name:<words>" with the action's target and selector after it; the
