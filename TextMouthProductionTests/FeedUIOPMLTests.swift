@@ -353,6 +353,7 @@ final class FeedUIOPMLTests: XCTestCase {
     /// The Import OPML sheet draws the folder picker, labelled, offering the
     /// top level and the library's folders.
     func testTheImportSheetDrawsItsFolderPicker() throws {
+        try skipUnlessMenusMayOpen()
         let world = try FeedTestWorld(self, label: "FeedUIOPMLDrawn")
         let model = OPMLImportModel(
             fileName: "subscriptions.opml",
@@ -370,9 +371,9 @@ final class FeedUIOPMLTests: XCTestCase {
         )
 
         withHostedView(sheet, size: NSSize(width: 520, height: 360), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty
+            !self.clientPopUps(in: $0).isEmpty
         }) { hosting in
-            XCTAssertEqual(descendants(of: hosting, as: NSPopUpButton.self).first?.itemTitles, [LibraryFolderOption.rootLabel, world.folder.path])
+            XCTAssertEqual(clientPopUps(in: hosting).first?.itemTitles, [LibraryFolderOption.rootLabel, world.folder.path])
             let controls = accessibleControls(in: hosting)
             if !controls.isEmpty {
                 XCTAssertNotNil(controls.first { $0.label == FeedWording.importFolderLabel }, "\(controls.map(\.label))")
@@ -450,7 +451,7 @@ final class FeedUIOPMLTests: XCTestCase {
                 hosting.layoutSubtreeIfNeeded()
                 return self.newFolderNameFields(in: hosting).isEmpty
             }, "the made folder's fields stayed open")
-            let popUp = descendants(of: hosting, as: NSPopUpButton.self).first
+            let popUp = clientPopUps(in: hosting).first
             XCTAssertTrue(waitUntil { popUp?.titleOfSelectedItem == folderName }, "the place chosen is \(popUp?.titleOfSelectedItem ?? "none")")
             settleHostedView(hosting)
             XCTAssertTrue(pressReturnKey(in: hosting))

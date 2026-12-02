@@ -257,6 +257,9 @@ struct LibraryBookInfoSheet: View {
     /// every book the sheet shows, cheaply (the tables are listed when the
     /// sheet loads), and shown only for one that offers the choice.
     @StateObject private var brailleCode: BrailleCodeChoiceModel
+    /// Whether the web rows are reading the book again or reloading it
+    /// (`BookWebRows`, FR67), which keeps the sheet open as a re-read does.
+    @State private var webRowsAreBusy = false
     @Environment(\.dismiss) private var dismiss
     /// Whether sync is on, which shows the Kept on all devices checkbox (FR43).
     @ObservedObject private var cloudStates = BookCloudStates.shared
@@ -278,6 +281,7 @@ struct LibraryBookInfoSheet: View {
     /// the Braille File Characters pop-up, or the Braille Code pop-up.
     private var offersRereadChoice: Bool {
         book.offersTextEncodingChoice || book.offersBrailleFileCodeChoice || book.offersBrailleTableChoice
+            || BookWebRows.hasRows(for: book)
     }
 
     /// The message the sheet's one line for a refusal shows: that of the
@@ -293,7 +297,7 @@ struct LibraryBookInfoSheet: View {
     /// Whether the book is being read again from any pop-up, which shows
     /// the work indicator and keeps the sheet open until it ends.
     private var isReadingAgain: Bool {
-        encoding.isWorking || fileCode.isWorking || brailleCode.isWorking
+        encoding.isWorking || fileCode.isWorking || brailleCode.isWorking || webRowsAreBusy
     }
 
     var body: some View {
@@ -373,6 +377,11 @@ struct LibraryBookInfoSheet: View {
                 if book.offersTextEncodingChoice {
                     BookRereadPopUp(model: encoding, label: TextEncodingWording.bookInfoLabel, hint: TextEncodingWording.popUpHint)
                 }
+                // An HTML book's Reading pop-up, and the web address and
+                // Reload from Web of a book added from one (FR67).
+                if BookWebRows.hasRows(for: book) {
+                    BookWebRows(book: book, library: libraryViewModel, isBusy: $webRowsAreBusy)
+                }
                 LabeledContent(LibrarySheetWording.addedRow) {
                     Text(book.dateAdded, style: .date)
                 }
@@ -395,7 +404,8 @@ struct LibraryBookInfoSheet: View {
             // new choice or re-read in either braille pop-up clears the
             // other's older one.
             OperationFailureNotice(message: rereadFailureMessage)
-            if isReadingAgain {
+            // The web rows show their own work beside themselves.
+            if isReadingAgain, !webRowsAreBusy {
                 SheetWorkIndicator(label: TextEncodingWording.workingLabel)
             }
 
@@ -433,7 +443,10 @@ struct LibraryBookInfoSheet: View {
         // Taller with either re-read pop-up, the Text Encoding or the Braille
         // File Characters one, and room for a refusal of a few lines below
         // the form.
-        .frame(width: 400, height: (offersRereadChoice ? 470 : 350) + (cloudStates.syncIsOn ? 90 : 0))
+        .frame(
+            width: 400,
+            height: (offersRereadChoice ? 470 : 350) + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 130 : 0)
+        )
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
         .task {
             // What the file is read in, worked out off the main actor, so the

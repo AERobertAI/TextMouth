@@ -141,6 +141,26 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   - "TextMouth couldn't read “Moby-Dick” again, so it left the book as it was." when the reading failed, with a colon and the reason after "as it was" when there is one.
 - Before the alert or after Read Again, when the book has left the library meanwhile: "The book is no longer in the library, so it was not read again."
 
+## Web address and Reading
+<!-- id: web-address-and-reading; keys: Reload from Web, Reading, Article only, Whole page, reader mode, web page, FR67; src: TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Models/WebSource.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FR69 -->
+
+- A book added with Add from URL… has a Web Address row and a Reload from Web button in Book Information, on the Mac and the iPhone.
+  The button's hint is "Asks the web address whether this book changed, and updates it if so."
+- Reload asks the address whether the book changed.
+  It says "“Title” hasn't changed." or "“Title” was updated from the web." and VoiceOver speaks it.
+- A reload never replaces your copy with an error.
+  A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
+- When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
+- A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
+- A book that is open in a reader, or being transcribed or exported, waits until it is free.
+- A page and every HTML book have a Reading pop-up with two items: Article only and Whole page.
+  The pop-up's hint is "Choose how much of the page is read.
+  The book's file is read again."
+  A page added from the web starts on Article only, and begins "From" and the site's name.
+  A page in which no article is found is read whole, and the pop-up says "No article was found in this page, so the whole page is read."
+  Books of your own HTML files start on Whole page, as before.
+- Remove from Library Only keeps the web address and the Reading choice, so a book added back can still be reloaded.
+
 ## Braille Code
 <!-- id: braille-code; keys: braille table, liblouis, UEB, BRF, BRL, PEF, Grade 2; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/ViewModels/BookRereadChoosing.swift -->
 

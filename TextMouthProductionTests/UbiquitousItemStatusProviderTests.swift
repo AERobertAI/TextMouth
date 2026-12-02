@@ -149,6 +149,34 @@ final class UbiquitousItemStatusProviderTests: XCTestCase {
         XCTAssertEqual(provider.location(of: container, isPhone: false), .otherVolume(name: "Data"))
     }
 
+    /// A folder in iCloud Drive is in it in every form the iPhone's Files picker hands one (B40), judged by its path
+    /// alone: no read is made, so neither the folder's security scope, open or not, nor a folder that hasn't downloaded
+    /// yet can change the answer. A Mac judges the same paths alike.
+    func testEveryFolderThePickerHandsInICloudDriveIsJudgedByItsPath() throws {
+        let provider = Self.provider(knowing: [:], failingReads: true)
+        for folder in try FilesPickerFolders.inICloudDrive() {
+            XCTAssertEqual(provider.location(of: folder, isPhone: true), .cloud(.iCloudDrive), folder.absoluteString)
+            XCTAssertEqual(provider.location(of: folder, isPhone: false), .cloud(.iCloudDrive), folder.absoluteString)
+        }
+    }
+
+    /// A folder the picker hands from outside iCloud Drive is not in it on an iPhone, so sync refuses it (R6): On My
+    /// iPhone (a File Provider's storage on the phone itself), another app's own folder, a folder named as iCloud
+    /// Drive's are but not in it, and a drive in a CloudStorage folder, should a phone ever keep one there.
+    func testAnIPhonesFoldersOutsideICloudDriveAreNotInIt() {
+        let onMyIPhone = "/private/var/mobile/Containers/Shared/AppGroup/0A1B/File Provider Storage/Library Backup"
+        let appsOwn = "/private/var/mobile/Containers/Data/Application/0C2D/Documents/Library Backup"
+        let namedLikeICloudDrive = "/private/var/mobile/Containers/Data/Application/0C2D/Documents/Mobile Documents/com~apple~CloudDocs/Books"
+        let unmanaged = Metadata(isUbiquitousItem: false)
+        let provider = Self.provider(knowing: [onMyIPhone: unmanaged, appsOwn: unmanaged, namedLikeICloudDrive: unmanaged])
+
+        for path in [onMyIPhone, appsOwn, namedLikeICloudDrive] {
+            XCTAssertEqual(provider.location(of: URL(fileURLWithPath: path, isDirectory: true), isPhone: true), .local, path)
+        }
+        let drive = URL(fileURLWithPath: "/private/var/mobile/Library/CloudStorage/Dropbox/Books", isDirectory: true)
+        XCTAssertEqual(provider.location(of: drive, isPhone: true), .cloud(.dropbox))
+    }
+
     /// A folder on the startup volume is local, also when its volume's URL
     /// is spelled with a trailing slash.
     func testAFolderOnTheStartupVolumeIsLocal() {

@@ -79,6 +79,17 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     /// the book has them. Nil for a book without a text cache, and for a
     /// marker written before it was kept; read as leniently as `editedText`.
     @LenientOptional var textCacheFingerprint: TextCacheFingerprint? = nil
+    /// How the book's HTML page was read (`Book.htmlReading`, FR67), so a
+    /// page added back from this marker is read as it was, not whole, which
+    /// would change its text under the places it keeps. Nil for a book that
+    /// records none, and for a marker written before it was kept; a value
+    /// that cannot be read is nil too, and never makes the marker unreadable.
+    @LenientOptional var htmlReading: HTMLReading? = nil
+    /// The web address the book was added from, with what its server last
+    /// said of it (`Book.webSource`, FR67), so a book added back can still
+    /// be reloaded. Nil for every other book and for a marker written before
+    /// it was kept; read as leniently as `htmlReading`.
+    @LenientOptional var webSource: WebSource? = nil
 
     /// The marker recording that `book` was removed at `removedAt`.
     init(book: Book, removedAt: Date = Date()) {
@@ -95,6 +106,8 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
         brailleTableOrigin = book.brailleTableOrigin
         editedText = book.editedText
         textCacheFingerprint = book.textCacheFingerprint
+        htmlReading = book.htmlReading
+        webSource = book.webSource
     }
 }
 

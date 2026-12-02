@@ -732,7 +732,9 @@ enum LibraryPersistenceService {
         pageReaderVersion: String?? = nil,
         textEncoding: TextEncodingRecord? = nil,
         brailleFileCode: String? = nil,
-        brailleTable: BrailleTableDecision? = nil
+        brailleTable: BrailleTableDecision? = nil,
+        htmlReading: HTMLReading? = nil,
+        webSource: WebSource? = nil
     ) throws -> Book? {
         guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
@@ -774,6 +776,16 @@ enum LibraryPersistenceService {
                 merged.brailleTable = brailleTable.table
                 merged.brailleTableVersion = brailleTable.version
                 merged.brailleTableOrigin = brailleTable.origin
+            }
+            // How the new text's page was read (FR67): reader mode's
+            // article or the whole page, a decision like the three above.
+            if let htmlReading {
+                merged.htmlReading = htmlReading
+            }
+            // What a reload learnt of the book's web address (FR67), in
+            // the same write as the text it brought.
+            if let webSource {
+                merged.webSource = webSource
             }
             // The places a rebuild moved, each only where the latest state
             // still holds it as it was when the old text was copied aside.
@@ -960,6 +972,8 @@ enum LibraryPersistenceService {
         book.brailleTable = written.brailleTable
         book.brailleTableVersion = written.brailleTableVersion
         book.brailleTableOrigin = written.brailleTableOrigin
+        book.htmlReading = written.htmlReading
+        book.webSource = written.webSource
         return book
     }
 

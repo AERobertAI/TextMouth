@@ -387,14 +387,18 @@ final class BrailleEmphasisReadingTests: XCTestCase {
     /// the letter "kh", which the pass dropped from every word it began
     /// (review, October 24, 2026): Punjabi "ਖਾਣਾ ਖਾਓ" came back "ਆਣਾ ਆਓ".
     /// Each word, written and read back, reads as main read it: the Punjabi
-    /// exactly, and Hindi "खेल" as ".एल", liblouis's own reading. Skips a
-    /// table this Mac does not offer.
+    /// exactly, and Hindi "खेल" as liblouis itself reads it with this Mac's
+    /// table. Skips a table this Mac does not offer.
     func testTheEBAEPassLeavesTheBharatiTablesAlone() throws {
+        // liblouis's own reading of Hindi "खेल" changed with macOS's tables:
+        // those of macOS 26 (liblouis 3.34.0) read it back as ".एल", those of
+        // macOS 27 (liblouis 3.37.0) as it is written (TL33).
+        let hindiReadBack = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "खेल" : ".एल"
         let cases: [(table: String, print: String, readBack: String)] = [
             ("mac:pa.tbl", "ਖਾਣਾ ਖਾਓ", "ਖਾਣਾ ਖਾਓ"),
             ("mac:pa.tbl", "ਖੇਡ", "ਖੇਡ"),
             ("mac:pa.tbl", "ਖਿੜਕੀ ਖੋਲ੍ਹੋ", "ਖਿੜਕੀ ਖੋਲ੍ਹੋ"),
-            ("mac:hi.tbl", "खेल", ".एल"),
+            ("mac:hi.tbl", "खेल", hindiReadBack),
         ]
         let offered = cases.filter { BrailleTableCatalog.table(withID: $0.table) != nil }
         try XCTSkipIf(offered.isEmpty, "This Mac offers neither pa.tbl nor hi.tbl (\(BrailleTableCatalog.macTablesFolder.path))")

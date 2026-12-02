@@ -299,6 +299,13 @@ private struct PhoneBookInfoFacts: View {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: "\(words)")
             }
         }
+        // An HTML book's Reading pop-up, and the web address and Reload from
+        // Web of a book added from one (FR67), as on the Mac.
+        if BookWebRows.hasRows(for: book) {
+            Section {
+                BookWebRows(book: book, library: library)
+            }
+        }
         PhoneBookInfoKeep(book: book, library: library)
     }
 }

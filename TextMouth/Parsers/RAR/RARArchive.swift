@@ -16,9 +16,19 @@ struct ArchiveReaderLimits: Equatable, Sendable {
     var members: Int
     /// The most volumes an archive may span.
     var volumes: Int
+    /// The most bytes the names an archive lists may hold together, UTF-8
+    /// (`largestNames`); tests give less.
+    var names = ArchiveReaderLimits.largestNames
+
+    /// The most bytes of names every reader keeps: 32 MB, which 100,000
+    /// members of 335 bytes each fill. A name may be as long as a header (2
+    /// MB in a RAR archive or a tar archive's extended header), so without
+    /// this an archive's listing could hold as much memory as its file has
+    /// bytes, or, where headers are compressed, far more.
+    static let largestNames = 1 << 25
 
     /// The limits every reader uses: 1 GB of window on the Mac and 256 MB
-    /// on the iPhone, 100,000 members, 1,000 volumes.
+    /// on the iPhone, 100,000 members, 1,000 volumes, 32 MB of names.
     static let standard: ArchiveReaderLimits = {
         #if os(iOS)
         let memory: Int64 = 256 << 20
@@ -93,6 +103,20 @@ final class RARArchive {
     /// The unpacker of the solid run, or the member, unpacked last, and the
     /// index of the member it can go on with.
     private var unpacking: (unpacker: RARUnpacker, next: Int)?
+    /// The solid run that stopped decoding, if one has: the member that
+    /// starts it, the member it stopped in, and why. The run's members
+    /// after that one continue from bytes that never decoded, so each is
+    /// refused at once with the same error: without this record each would
+    /// decode the run again from its start to the same failure, a run's
+    /// work for every member after it.
+    private var failedRun: (start: Int, member: Int, error: RARError)?
+    /// The machine commands the filter programs of all its members may
+    /// run, which every unpacker it makes shares: were each member to start
+    /// with a run of its own, an archive of thousands of members of a byte
+    /// each could run thousands of runs.
+    private let programBudget = RARVMBudget()
+    /// How many commands that is, for the tests.
+    var programCommandsLeft: Int { programBudget.commandsLeft }
 
     // MARK: - Opening
 
@@ -113,6 +137,8 @@ final class RARArchive {
 
         var volumes: [any ArchiveVolume] = []
         var members: [RARMember] = []
+        // The bytes of every member's name listed so far.
+        var nameBytes = 0
         var blockCount = 0
         // Whether the last member listed still waits for blocks.
         var memberIsOpen = false
@@ -146,6 +172,10 @@ final class RARArchive {
                     }
                     if block.isFirst {
                         guard !memberIsOpen else { throw RARError.damaged(.fileBlocks) }
+                        // Refused before the name is kept: no name is longer
+                        // than a header, so the sum cannot overflow.
+                        nameBytes += block.member.name.utf8.count
+                        guard nameBytes <= limits.names else { throw RARError.tooLarge(.names) }
                         members.append(block.member)
                     } else {
                         // A first volume that opens inside a member is a later volume.
@@ -342,13 +372,37 @@ final class RARArchive {
         case .stored:
             try copyStored(member, cipher: cipher, limit: limit, sink: sink)
         case .packed(let version):
-            let (unpacker, continues) = try self.unpacker(for: index, version: version)
-            // Kept again only once the member has unpacked to its end: an
-            // unpacker stopped partway cannot go on with the next member.
-            unpacking = nil
-            try unpackPacked(member, with: unpacker, solid: continues, cipher: cipher, limit: limit, sink: sink)
-            unpacking = (unpacker, index + 1)
+            let start = runStart(of: index)
+            if let failed = failedRun, failed.start == start, failed.member < index { throw failed.error }
+            // Whether a failure, if any, is the run's own and not the sink's.
+            var isDecoding = true
+            do {
+                let (unpacker, continues) = try self.unpacker(for: index, inRunFrom: start, version: version)
+                // Kept again only once the member has unpacked to its end: an
+                // unpacker stopped partway cannot go on with the next member.
+                unpacking = nil
+                try unpackPacked(member, with: unpacker, solid: continues, cipher: cipher, limit: limit) { piece in
+                    isDecoding = false
+                    try sink(piece)
+                    isDecoding = true
+                }
+                unpacking = (unpacker, index + 1)
+            } catch let error as RARError where isDecoding && error != .tooLarge(.member) {
+                // A member past the caller's limit says nothing of the run:
+                // every other failure of the decoding ends it from here on.
+                failedRun = (start, index, error)
+                throw error
+            }
         }
+    }
+
+    /// The index of the member that starts the solid run the compressed
+    /// member at `index` belongs to: the nearest compressed member at or
+    /// before it that is not solid, or the archive's first member.
+    private func runStart(of index: Int) -> Int {
+        var start = index
+        while start > 0, members[start].isSolid || !isPacked(members[start]) { start -= 1 }
+        return start
     }
 
     /// Unpacks a compressed member with `unpacker`, its packed bytes read
@@ -386,26 +440,31 @@ final class RARArchive {
             blocks: member.blocks, volumes: volumes, cipher: cipher.map { ($0.key, $0.iv) }, chunkSize: Self.chunkSize)
     }
 
-    /// The unpacker for the compressed member at `index`: the one that just
-    /// unpacked the member before it in the same solid run, or a new one,
-    /// which first unpacks, and discards, whatever of the run comes before.
+    /// The unpacker for the compressed member at `index`, whose solid run
+    /// starts at `start` (`runStart(of:)`): the one that just unpacked the
+    /// member before it in the same run, or a new one, which first unpacks,
+    /// and discards, whatever of the run comes before.
     /// - Returns: the unpacker, and whether the member continues from one
     ///   it has unpacked; a solid member with none before it starts afresh.
-    private func unpacker(for index: Int, version: RARDecoderVersion) throws -> (unpacker: RARUnpacker, continues: Bool) {
+    /// - Throws: `ImportCancelled` when the import running here is
+    ///   cancelled while the members before are unpacked.
+    private func unpacker(
+        for index: Int, inRunFrom start: Int, version: RARDecoderVersion
+    ) throws -> (unpacker: RARUnpacker, continues: Bool) {
         guard members[index].isSolid else { return (try makeUnpacker(forRunAt: index, version: version), false) }
         // The one kept goes on, if no compressed member lies between.
         if let unpacking, unpacking.next <= index, !hasPackedMember(in: unpacking.next..<index) {
             return (unpacking.unpacker, true)
         }
-        // Back to the member that starts the run: the nearest compressed
-        // member before this one that is not solid.
-        var start = index
-        while start > 0, members[start].isSolid || !isPacked(members[start]) { start -= 1 }
         let unpacker = try makeUnpacker(forRunAt: start, version: version)
         var continues = false
         for earlier in start..<index where isPacked(members[earlier]) {
             let member = members[earlier]
-            try unpackPacked(member, with: unpacker, solid: continues, cipher: try cipher(for: member), limit: .max) { _ in }
+            // Nothing takes these bytes, so nothing else would ask whether
+            // the import was cancelled while they are decoded.
+            try unpackPacked(member, with: unpacker, solid: continues, cipher: try cipher(for: member), limit: .max) { _ in
+                try ImportCancellation.throwIfCancelled()
+            }
             continues = true
         }
         return (unpacker, continues)
@@ -424,7 +483,8 @@ final class RARArchive {
 
     /// A new unpacker for the run of compressed members that starts at
     /// `start`: its window is the largest dictionary the run names, but no
-    /// larger than the bytes the run unpacks to, and never past the limit.
+    /// larger than the bytes the run unpacks to, and never past the limit;
+    /// its filter programs draw on the archive's budget.
     private func makeUnpacker(forRunAt start: Int, version: RARDecoderVersion) throws -> RARUnpacker {
         var dictionary: Int64 = 0
         // The run's unpacked bytes; nil once a member declares no size.
@@ -443,7 +503,7 @@ final class RARArchive {
         guard dictionary <= RARHeaders5.maxDictionarySize else { throw RARError.tooLarge(.dictionary) }
         let window = min(dictionary, total ?? dictionary)
         guard window <= limits.memory else { throw RARError.tooLarge(.dictionary) }
-        return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid)
+        return try RARUnpacker(version: version, windowSize: Int(window), solidArchive: isSolid, budget: programBudget)
     }
 }
 

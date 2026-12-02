@@ -9,6 +9,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import ios_ui_tests as ui  # noqa: E402
@@ -195,6 +196,26 @@ class TheUnitTestsTests(TreeCase):
         self.assertEqual(ui.bundle_of("IOSRuntimeTests", root), "TextMouthiOSTests")
         self.assertEqual(ui.bundle_of("SearchUITests", root), "TextMouthiOSUITests")
         self.assertEqual(ui.bundle_of("FooTests", root), "")
+
+    def test_many_names_are_looked_up_with_one_reading_of_each_bundle(self):
+        # A job looks up its 70 or so classes at once: read again for each, the sources took minutes on the runner.
+        root = self.with_units(One=self.UNIT)
+        names = ["IOSRuntimeTests", "SearchUITests", "FooTests", "ReaderUITests/testPlay", "IOSRuntimeTests/testA"]
+        with mock.patch.object(ui, "unit_classes", wraps=ui.unit_classes) as unit, \
+                mock.patch.object(ui, "ui_classes", wraps=ui.ui_classes) as interface:
+            found = ui.bundles_of(names, root)
+        self.assertEqual(found, {"IOSRuntimeTests": ui.UNIT_BUNDLE, "SearchUITests": ui.UI_BUNDLE, "FooTests": "",
+                                 "ReaderUITests/testPlay": ui.UI_BUNDLE, "IOSRuntimeTests/testA": ui.UNIT_BUNDLE})
+        self.assertEqual((unit.call_count, interface.call_count), (1, 1))
+        # One name at a time says the same of each.
+        self.assertEqual({name: ui.bundle_of(name, root) for name in names}, found)
+
+    def test_no_names_read_no_sources(self):
+        with mock.patch.object(ui, "unit_classes") as unit, mock.patch.object(ui, "ui_classes") as interface:
+            self.assertEqual(ui.bundles_of([], self.standard()), {})
+            self.assertEqual(ui.bundles_of(iter(()), self.standard()), {})
+        unit.assert_not_called()
+        interface.assert_not_called()
 
     def test_the_counts_of_asked_classes_are_kept_apart_by_bundle(self):
         root = self.with_units(One=self.UNIT)
@@ -520,6 +541,26 @@ class ShardingTests(TreeCase):
         # Every class is in exactly one job.
         dealt = [name for number in jobs for name in ui.slice_for(classes, number, count, ROOT)]
         self.assertEqual(sorted(dealt), sorted(classes))
+
+
+class TheVoiceClassesTests(unittest.TestCase):
+    """The unit test classes that write with the system's voices, which run-ios-ui-tests.py runs after the simulator's first
+    minutes (TL38)."""
+
+    def test_the_voice_classes_are_the_test_classes_of_the_speech_write_files(self):
+        self.assertEqual(ui.voice_classes(ROOT), ["SpeechRenderCompletenessTests"])
+
+    def test_every_unit_test_class_declared_in_a_speech_write_file_is_a_voice_class(self):
+        """voice_classes reads only those files, so a class there whose base is a helper of another file would be missed;
+        read against all the bundle's classes, such a class shows here."""
+        every = set(ui.unit_counts(ROOT))
+        files = [path for path in ui.unit_source_files(ROOT) if path.name in ui.SPEECH_WRITE_FILES]
+        declared = {name for path in files for name in re.findall(r"\bclass\s+([A-Za-z0-9_]+)", path.read_text())}
+        self.assertEqual(sorted(declared & every), ui.voice_classes(ROOT))
+
+    def test_a_tree_without_the_files_has_no_voice_class(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(ui.voice_classes(Path(folder)), [])
 
 
 if __name__ == "__main__":

@@ -101,10 +101,15 @@ final class LargeTextUITests: TextMouthUITestCase {
         XCTAssertGreaterThanOrEqual(frame.height, needed + 1, "The label's frame \(frame) leaves less than a point over its words, \(needed)")
     }
 
-    /// The Add to Library sheet, at the largest size.
+    /// Add to Library at the largest size: still a button of the Library's bar and the screen's last element, where
+    /// VoiceOver's four-finger tap near the bottom lands (iOS 27 had moved it into the bar's overflow menu while the bar's
+    /// buttons were words, B41); then its sheet, audited at that size.
     func testAddToLibraryHoldsAtTheLargestText() throws {
         let app = try launch(sendingTheBook: false, textSize: Self.largestText)
-        tap(app.buttons["Add to Library"], until: app.buttons["Open Book…"], in: app, what: "Add to Library")
+        let addToLibrary = app.buttons["Add to Library"]
+        XCTAssertTrue(addToLibrary.appears(within: Self.patience), "No Add to Library in the bar at the largest text:\n\(app.debugDescription)")
+        assertLast("Add to Library", in: try elementsInOrder(of: app))
+        tap(addToLibrary, until: app.buttons["Open Book…"], in: app, what: "Add to Library")
         try audit(app, screen: "Add to Library sheet at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Add to Library"), .barItem("Cancel")])
     }
 

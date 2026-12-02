@@ -218,8 +218,8 @@ final class DuplicateFinderTests: XCTestCase {
         defer { takeDown(hosted.window) }
 
         XCTAssertTrue(
-            waitUntil { self.descendants(of: hosted.hostingView, as: NSButton.self).count == rows },
-            "the page drew \(descendants(of: hosted.hostingView, as: NSButton.self).count) checkboxes for \(rows) books"
+            waitUntil { self.clientCheckboxes(in: hosted.hostingView).count == rows },
+            "the page drew \(clientCheckboxes(in: hosted.hostingView).count) checkboxes for \(rows) books"
         )
         XCTAssertLessThanOrEqual(rows, DuplicateGroupPages.rowsPerPage)
     }

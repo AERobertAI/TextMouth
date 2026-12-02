@@ -133,21 +133,6 @@ Speech, for text books.
   Refused again (a second RENDER_REFUSED), nothing is installed, and speech, which began directly, goes on directly.
   AudioEngineService's render(_:completion:) runs its job on the engine's renderQueue (the global queue unless a test passes its own), and a job whose engine is gone reports false on the main queue, so SpeechRenderCoordinator's queue, which waits for each report, is never held.
 
-## Installed voices
-<!-- id: installed-voices; keys: voice list, voice picker, language, enumerate voices; src: TextMouth/Services/VoiceCatalog.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
-
-The installed voices.
-
-- Owner: VoiceCatalog.shared, on the main actor: the voices and their languages.
-  The system keeps no list, and each AVSpeechSynthesisVoice.speechVoices() call enumerates every installed voice afresh, so the catalog lists them off the main thread.
-  Since 0.4.5 each listing runs on a thread of its own, started from the catalog's own serial queue and never in Swift's concurrency pool, where a listing that never returned held one of its few threads for good.
-  The queue gives up on a listing after 10 seconds (listingDeadline), skips one cancelled before it starts, and a later loadIfNeeded() or reload() tries again. waitUntilListed(limit:) answers false when its limit (15 seconds unless given) passes first.
-- Who may write it:
-  - loadIfNeeded(), which the first Library window, the Settings window, and the reader's voice sheet call as they appear, lists the voices once;
-  - listNow() lists them at once, on the main thread, only at the very first launch, when SettingsViewModel must choose a default voice;
-  - and reload() lists them again on AVSpeechSynthesizer.availableVoicesDidChangeNotification, as when a voice finishes downloading.
-- How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
-
 ## Audiobook playback and its failures
 <!-- id: audiobook-playback-failures; keys: audio player, M4B, MP3, chapter end, retry, DAISY, stopped responding; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Models/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/SleepTimerService.swift -->
 

@@ -67,7 +67,7 @@ extension FeedFetchError {
         case .timedOut(let host):
             // Translators: Why a podcast search failed: the directory took too long. The first %@ is the server's host name; %lld is the number of seconds waited.
             return InterfaceText.line("feedFetchError.searchMessage.timedOut", "The podcast directory at \(host) didn't answer for \(number: Int(FeedNetwork.requestTimeout)) seconds.")
-        case .needsPassword, .serverError(status: 429, host: _):
+        case .needsPassword, .forbidden, .tooManyRequests:
             // Translators: Why a podcast search failed: the directory limits searches to about 20 a minute.
             return InterfaceText.line("feedFetchError.searchMessage.needsPassword", "The podcast directory refused the search; it allows about 20 a minute. Wait a minute and try again.")
         case .serverError(let status, let host):

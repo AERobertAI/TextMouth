@@ -267,6 +267,26 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertEqual(record.calls, ["syncNow", "count", "stop"])
     }
 
+    // MARK: - The Folder the Files Picker Hands (B40)
+
+    /// The app's own models judge a picked folder as the sync does, with the placeholder cloud services an iPhone keeps
+    /// installed. The iPhone's model judged through `CloudServices.itemStatus`, which only the Mac's launch replaces, and
+    /// the placeholder calls every folder local, so every Set Up and Join on an iPhone was refused as not in iCloud Drive
+    /// (B40). A folder in iCloud Drive passes in each form the picker hands one, and a folder in the app's own data
+    /// directory, kept on the device as On My iPhone's folders are, is still refused.
+    func testTheAppsModelsJudgePickedFoldersAsTheSyncDoes() throws {
+        let previous = CloudServices.itemStatus
+        CloudServices.itemStatus = LocalItemStatusProvider()
+        addTeardownBlock { @MainActor in CloudServices.itemStatus = previous }
+        let onThisDevice = TextMouthPaths.root.appendingPathComponent("Library Backup", isDirectory: true)
+        for model in [PhoneSyncSettingsController.appModel(), SyncSettingsModel(isPhone: true)] {
+            for folder in try FilesPickerFolders.inICloudDrive() {
+                XCTAssertNil(model.refusal(forChosen: folder), folder.absoluteString)
+            }
+            XCTAssertEqual(model.refusal(forChosen: onThisDevice), SyncWording.notInICloudDrive)
+        }
+    }
+
     // MARK: - Keep on All Devices
 
     /// With sync off a book's row offers neither keep command (R1); with it on, one of the two by whether the book is kept,
@@ -331,5 +351,37 @@ final class PhoneSyncSettingsTests: XCTestCase {
     func testTheSectionComesLast() {
         XCTAssertEqual(PhoneSettingsSection.allCases.last, .sync)
         XCTAssertEqual(PhoneSettingsSection.sync.title, "Sync")
+    }
+}
+
+// MARK: - Folders the Files Picker Hands
+
+/// Made-up folders as the iPhone's Files picker hands them, for the tests of where sync judges a folder to live (B40,
+/// `UbiquitousItemStatusProviderTests` too). Nothing is at any of these paths, and nothing is read from them.
+enum FilesPickerFolders {
+    /// A folder in iCloud Drive in each form the picker hands one:
+    /// - a folder in iCloud Drive on a phone, under its Mobile Documents folder;
+    /// - the same through `/var`, as a bookmark may resolve it;
+    /// - the URL as the picker writes it, escaped and ending in a slash;
+    /// - iCloud Drive itself;
+    /// - a folder in a Mac's Desktop, kept in iCloud Drive;
+    /// - a folder in another app's iCloud container, which Files shows in iCloud Drive;
+    /// - a folder in iCloud Drive in a simulator's home.
+    static func inICloudDrive() throws -> [URL] {
+        let asThePickerWritesIt = try XCTUnwrap(
+            URL(string: "file:///private/var/mobile/Library/Mobile%20Documents/com~apple~CloudDocs/Library%20Backup/")
+        )
+        return [
+            URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Library Backup", isDirectory: true),
+            URL(fileURLWithPath: "/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Library Backup", isDirectory: true),
+            asThePickerWritesIt,
+            URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true),
+            URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Desktop/Library Backup", isDirectory: true),
+            URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/iCloud~com~example~notes/Documents/Books", isDirectory: true),
+            URL(
+                fileURLWithPath: "/Users/reader/Library/Developer/CoreSimulator/Devices/ABC/data/Library/Mobile Documents/com~apple~CloudDocs/Books",
+                isDirectory: true
+            ),
+        ]
     }
 }

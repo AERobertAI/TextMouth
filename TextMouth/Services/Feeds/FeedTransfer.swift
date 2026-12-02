@@ -65,8 +65,8 @@ extension FeedNetwork {
     /// `downloadSession`, or goes on from `resumeData` where a download
     /// stopped. `progress` hears the bytes written and the bytes expected (or
     /// -1), on the session's queue, as they arrive. Redirects are followed
-    /// to http and https addresses only, and an answer other than a success
-    /// fails. Cancelling the task that awaits this stops the download, even
+    /// to http and https addresses only, never from beyond the listener's
+    /// own network into it, and an answer other than a success fails. Cancelling the task that awaits this stops the download, even
     /// before it begins; `handle`, when given, can stop it keeping its
     /// resume data instead.
     /// - Throws: `FeedTransferFailure`.
@@ -97,6 +97,11 @@ extension FeedNetwork {
         guard reachability.isOnline() else {
             throw FeedTransferFailure(error: .offline, resumeData: resumeData)
         }
+        // A server that said 429 with a Retry-After is left alone until
+        // then (FU19), as a fetch leaves it; the part downloaded is kept.
+        if let until = hostWaits.wait(for: url) {
+            throw FeedTransferFailure(error: .tooManyRequests(host: host, retryAfter: until), resumeData: resumeData)
+        }
         let task = resumeData.map { downloadSession.downloadTask(withResumeData: $0) }
             ?? downloadSession.downloadTask(with: request(for: url, discretionary: discretionary))
         handle?.attach(task)
@@ -106,6 +111,7 @@ extension FeedNetwork {
                 let delegate = FeedDownloadTaskDelegate(
                     destination: destination,
                     host: host,
+                    hostWaits: hostWaits,
                     progress: progress,
                     continuation: continuation
                 )
@@ -138,12 +144,17 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
         var failure: FeedFetchError?
         var mimeType: String?
         var finalURL: URL?
+        /// Why a redirect was not followed, after which the download was
+        /// stopped (`FeedFetchError.refusingRedirect`).
+        var refusedRedirect: FeedFetchError?
     }
 
     /// Where the finished file goes.
     private let destination: URL
     /// The host a failure names.
     private let host: String
+    /// Notes a 429's Retry-After for the requests that follow (FU19).
+    private let hostWaits: FeedHostWaits
     /// Hears the bytes written and expected.
     private let progress: @Sendable (Int64, Int64) -> Void
     /// The download waiting for the task, resumed once at most.
@@ -155,11 +166,13 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     init(
         destination: URL,
         host: String,
+        hostWaits: FeedHostWaits,
         progress: @escaping @Sendable (Int64, Int64) -> Void,
         continuation: CheckedContinuation<FeedDownloadedFile, Error>
     ) {
         self.destination = destination
         self.host = host
+        self.hostWaits = hostWaits
         self.progress = progress
         self.continuation = FeedOnceContinuation(continuation)
     }
@@ -181,7 +194,8 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let response = downloadTask.response as? HTTPURLResponse
         let finalHost = response?.url.map(FeedHost.of) ?? host
-        if let failure = FeedFetchError.from(status: response?.statusCode ?? 0, host: finalHost) {
+        let retryAfter = response.flatMap { hostWaits.note($0) }
+        if let failure = FeedFetchError.from(status: response?.statusCode ?? 0, host: finalHost, retryAfter: retryAfter) {
             state.withLock { $0.failure = failure }
             return
         }
@@ -202,7 +216,9 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
         }
     }
 
-    /// Follows a redirect only to an http or https address.
+    /// Follows a redirect only to an http or https address, and never from
+    /// an address beyond the listener's own network to one on it
+    /// (`FeedFetchError.refusingRedirect`): the download then stops, saying why.
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -214,6 +230,12 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
             completionHandler(nil)
             return
         }
+        if let refusal = FeedFetchError.refusingRedirect(from: task.originalRequest?.url, by: response, to: url) {
+            state.withLock { $0.refusedRedirect = refusal }
+            completionHandler(nil)
+            task.cancel()
+            return
+        }
         completionHandler(request)
     }
 
@@ -221,7 +243,10 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
     /// on from.
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let finished = state.withLock { $0 }
-        if let error {
+        if let refusal = finished.refusedRedirect {
+            // Stopped on purpose at a redirect: why, not the cancellation it caused.
+            continuation.resume(throwing: FeedTransferFailure(error: refusal, resumeData: nil))
+        } else if let error {
             let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
             continuation.resume(throwing: FeedTransferFailure(error: .from(error, host: host), resumeData: resumeData))
         } else if let failure = finished.failure {

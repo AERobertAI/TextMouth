@@ -36,8 +36,8 @@ Part of [TextMouth's documentation](../../README.md).
     - `searchField`: the clipped-text finding on "Search books", because the system's search field clips its placeholder at the largest text sizes, and VoiceOver and braille read it whole.
     - `barItem(label)`: the Dynamic Type finding on a button in a bar, because iOS draws the button and does not grow bar items with Dynamic Type.
       It shows them in the Large Content Viewer instead.
-      Two bars count: the bar at the bottom of the Library ("Settings", "Add to Library"), and the top bar of a sheet (Cancel, Close, Done, Save, and Back to Book).
-      Each sheet's test names its own buttons.
+      Only the top bar of a sheet counts (Cancel, Close, Done, Save, and Back to Book), and each sheet's test names its own buttons.
+      The Library's bottom bar has none to accept: its four buttons are `Label`s with an icon each, drawn by UIKit, which the audit does not flag, where words were SwiftUI text that failed Dynamic Type and, on iOS 27, contrast (B41).
     - `navigationTitle(title)`: the clipped-text finding on a screen's title, because iOS truncates a long title at large sizes, and VoiceOver and braille read it whole.
       It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, "Voice & Speed for This Book", Book Information, and "Navigation unit".
   - **A false positive, proven:** `firstHeader(title)` is the contrast finding on the first section header under a bar, "Voice" on Settings and "New Timer" on Sleep Timer.
@@ -134,7 +134,7 @@ Part of [TextMouth's documentation](../../README.md).
     It accepts the title, `brailleCaption`, and `unnamedUnsupported`, and, scrolled, the other two nameless findings.
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
-  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet.
+  - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands; iOS 27 moves a bar button that does not fit into a "More" menu (B41).
     It accepts its title and Cancel, and nothing else.
   - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
     - the field,

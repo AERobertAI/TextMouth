@@ -122,7 +122,7 @@ final class FeedUISettingsTests: XCTestCase {
             // before deleting played downloads.
             XCTAssertEqual(descendants(of: hosting, as: NSStepper.self).count, 3)
             XCTAssertEqual(editableTextFields(in: hosting).count, 3, "a number field for each number")
-            XCTAssertEqual(descendants(of: hosting, as: NSPopUpButton.self).count, 1, "no List and download pop-up menu")
+            XCTAssertEqual(clientPopUps(in: hosting).count, 1, "no List and download pop-up menu")
             XCTAssertTrue(
                 waitUntil {
                     hosting.layoutSubtreeIfNeeded()

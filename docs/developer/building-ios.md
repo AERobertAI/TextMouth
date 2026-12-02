@@ -113,7 +113,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
 It names the runner's own architecture (`ARCHS=arm64`), since both would compile every file twice.
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
   A request that says `"ios": false` leaves it out.
-  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and the interface tests (`TextMouthiOSUITests`) in one `xcodebuild` run, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and then the interface tests (`TextMouthiOSUITests`) in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+  Each bundle has an `xcodebuild` run of its own, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
   It does so when the request asks for them (every full suite, the phone area, or a class of either bundle).
   The interface tests press Play and type as a person does, which is why the iPhone tests run there and not here: no iPhone test of either bundle needs a simulator on this Mac.
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
@@ -157,6 +158,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
 GitHub rolls a new macOS image out over days, so a job can restore a build cache that the other image made.
 Clang's module caches in it record the time of the toolchain's `module.modulemap`, and the build fails with "has been modified since the module file", an error that names no file of the repository.
 The build database can also claim a precompiled module that is not in the folder, which fails the build with "module file ... not found", a precompiled module file.
+Xcode 27's explicit modules add a third failure, "Failed to query serialized dependencies at '...scan'", a dependency scan (a `.scan` file) that the database counts as done and the folder lacks.
 `Scripts/agents/runner_module_cache.py` is the cure, used by `run-ios-build.py` and `run-on-runner.py` (the Mac shards), on a GitHub runner only:
 
 - Before a build, `prepare` compares the stamp `toolchain-stamp.json` with this runner's.
@@ -168,10 +170,11 @@ The build database can also claim a precompiled module that is not in the folder
   The compiled objects, the build database, and the package checkouts stay, so this is no clean build.
 - A build that still fails with the stale error is tried once more, after emptying the same folders, in what is left of its time limit.
   The iPhone build needs 1 minute left, and a Mac shard 5 minutes and no test suite started.
-- The "module file ... not found" error is not cured by emptying those folders, because the build database still claims the module.
-  On a runner, the iPhone build's retry for it starts from an empty derived-data folder, as the device build does, and writes the stamp again; a Mac shard does not look for it.
+- The "module file ... not found" and missing-scan errors are not cured by emptying those folders, because the build database still claims what was removed.
+  On a runner, the iPhone build's retry for any cache failure starts from an empty derived-data folder, as the device build does, and writes the stamp again; off a runner it only empties the caches.
+  A Mac shard looks only for the stale error.
 - The iPhone build's `ios-summary.txt` then has a `Retried:` line, and a Mac shard's `summary.md` a `Module caches:` line.
-  When the build's only errors are cache failures of either kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
+  When the build's only errors are cache failures of any kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.
 - The iPhone build reads the Swift frontend's `<unknown>:0: error:` lines as errors, so a stale module that fails that way is counted as the stale cache's only error.
 

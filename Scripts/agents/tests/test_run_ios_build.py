@@ -8,6 +8,8 @@ prints, and gives the script an output folder in a temporary directory.
 import contextlib
 import importlib.util
 import io
+import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -570,6 +572,20 @@ class SizeTests(unittest.TestCase):
                       "error: no slice for arm64).", summary)
         self.assertIn("no slice for arm64", (out / "ios.log").read_text())
 
+    def test_a_device_build_that_fails_adds_the_failing_targets_tasks_from_before_its_tail(self):
+        # The compiler's own words come far ahead of the error that ends the log, beyond the tail, as in train 1130-0109.
+        log = FailureDigestTests.LOG.replace("FILLER", "\n".join(f"Ld other{n}.o (in target 'LAME_iOS' from project 'TextMouth')"
+                                                                for n in range(ios.SIZE_LOG_LINES_KEPT + 50)))
+        script = f"import sys; print({log!r}); sys.exit(65)"
+        _, out, _ = self.run_main('{"ios_size": true}', script)
+        joined = (out / "ios.log").read_text()
+        tail, digest = joined.split("===== the failed device build:", 1)
+        self.assertNotIn("Stack dump:", tail.split("device build for the app's size")[1], "the test's premise: the tail misses it")
+        self.assertIn("Stack dump:", digest)
+        self.assertIn("error: unable to open dependencies file", digest)
+        self.assertNotIn("other10.o", digest, "a task of a target no error names")
+
+
     def limits_passed(self, *arguments):
         """Runs main for a size request with the device build replaced by a spy, and returns the limits it was given."""
         limits = []
@@ -675,6 +691,93 @@ class SizeTests(unittest.TestCase):
     def test_a_device_build_that_made_no_app_is_not_measured(self):
         summary, _, _ = self.run_main('{"ios_size": true}', "print('** BUILD SUCCEEDED **')")
         self.assertIn("Size: not measured: the device build failed (xcodebuild status 0, 0 errors)", summary)
+
+
+    def test_on_a_runner_the_failing_swift_compilation_runs_again_by_itself_and_nowhere_else(self):
+        script = f"import sys; print({FailureDigestTests.COMPILATION_LOG!r}); sys.exit(65)"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(ios.runner_module_cache, "prepare", return_value="skipped"), \
+                mock.patch.object(ios, "compiler_crash_reports", return_value=[]):
+            _, out, _ = self.run_main('{"ios_size": true}', script)
+        rerun = (out / "ios.log").read_text().split("run again by itself =====", 1)[1]
+        self.assertIn("ended with exit status 1", rerun)
+        self.assertIn("Stack dump:", rerun)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            _, quiet, _ = self.run_main('{"ios_size": true}', script)
+        self.assertNotIn("run again by itself", (quiet / "ios.log").read_text(), "a compilation was run again off a runner")
+
+
+class FailureDigestTests(unittest.TestCase):
+    """What a failed device build adds to ios.log besides its tail: every task of each target its errors name, and the
+    Swift compiler's crash reports."""
+
+    # A device build of train 1130-0109's shape: the compiler's output in a task of SwiftSoup_iOS, other targets' tasks
+    # after it (FILLER, which the tests replace), and the error that names the target last.
+    LOG = "\n".join([
+        "SwiftDriver SwiftSoup_iOS normal arm64 com.apple.xcode.tools.swift.compiler (in target 'SwiftSoup_iOS' from project 'TextMouth')",
+        "    builtin-SwiftDriver -- swiftc -module-name SwiftSoup -Osize " + "-Xfrontend -flag " * 200,
+        "SwiftCompile normal arm64 Compiling ArticleGrabber.swift, Attribute.swift (in target 'SwiftSoup_iOS' from project 'TextMouth')",
+        "Stack dump:",
+        "0.\tProgram arguments: swift-frontend -frontend -c",
+        "FILLER",
+        "SwiftDriver\\ Compilation\\ Requirements SwiftSoup_iOS normal arm64 com.apple.xcode.tools.swift.compiler (in target "
+        "'SwiftSoup_iOS' from project 'TextMouth')",
+        "error: unable to open dependencies file (/x/SwiftSoup_iOS-primary.d) (in target 'SwiftSoup_iOS' from project 'TextMouth')",
+        "** BUILD FAILED **",
+    ])
+
+    def test_every_task_of_a_target_an_error_names_is_kept_and_no_other(self):
+        digest = ios.failure_digest(self.LOG.replace("FILLER", "CompileC encoder.o encoder.c (in target 'LAME_iOS' from project 'TextMouth')\n"
+                                                                  "    clang -x c encoder.c"))
+        for expected in ("Stack dump:", "0.\tProgram arguments: swift-frontend -frontend -c", "** BUILD FAILED **"):
+            self.assertIn(expected, digest)
+        self.assertFalse([line for line in digest if "encoder" in line], digest)
+        self.assertTrue(all(len(line) <= ios.FAILURE_DIGEST_LINE_LENGTH for line in digest), "a command line was kept whole")
+
+    def test_the_digest_stops_at_its_limit_and_is_empty_when_no_error_names_a_target(self):
+        self.assertEqual(len(ios.failure_digest(self.LOG, limit=3)), 3)
+        self.assertEqual(ios.failure_digest("Ld x.o (in target 'App' from project 'TextMouth')\nerror: no target named\n"), [])
+
+    # A failing target's Swift compilation, as xcodebuild prints its task: the command is a stand-in that prints what a
+    # crashing compiler prints, and the flag only Xcode reads, which the rerun leaves out.
+    RERUN = shlex.join([sys.executable, "-c", "print('Stack dump:'); print('0.  Program arguments: swift-frontend'); "
+                        "raise SystemExit(1)", "-use-frontend-parseable-output"])
+    COMPILATION_LOG = "\n".join([
+        "SwiftDriver\\ Compilation SwiftSoup_iOS normal arm64 com.apple.xcode.tools.swift.compiler (in target 'SwiftSoup_iOS' "
+        "from project 'TextMouth')",
+        "    builtin-Swift-Compilation -- " + RERUN,
+        "SwiftDriver\\ Compilation Other normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Other' from project 'TextMouth')",
+        "    builtin-Swift-Compilation -- swiftc -module-name Other",
+        "SwiftDriver\\ Compilation\\ Requirements SwiftSoup_iOS normal arm64 com.apple.xcode.tools.swift.compiler (in target "
+        "'SwiftSoup_iOS' from project 'TextMouth')",
+        "    builtin-Swift-Compilation-Requirements -- swiftc -module-name SwiftSoup",
+        "error: unable to open dependencies file (/x/SwiftSoup_iOS-primary.d) (in target 'SwiftSoup_iOS' from project 'TextMouth')",
+    ])
+
+    def test_the_failing_targets_swift_compilations_are_found_and_no_other(self):
+        self.assertEqual(ios.failing_swift_compilations(self.COMPILATION_LOG), [self.RERUN])
+        self.assertEqual(ios.failing_swift_compilations(self.LOG), [], "a Requirements task is no compilation")
+
+    def test_a_compilation_run_again_says_how_it_ended_and_what_it_printed(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        log = Path(folder.name) / "rerun.log"
+        lines = ios.rerun_swift_compilation(self.RERUN, log, 1)
+        self.assertEqual(lines[0], "The compilation run again by itself ended with exit status 1; the last lines it printed:")
+        self.assertEqual(lines[1:], ["Stack dump:", "0.  Program arguments: swift-frontend"], "the parseable flag reached the run")
+        self.assertIn("could not be read", ios.rerun_swift_compilation("swiftc 'unclosed", log, 1)[0])
+
+    def test_crash_reports_are_the_compilers_since_the_build_began_newest_first(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        reports = Path(folder.name)
+        for name, written, text in (("swift-frontend-1.ips", 100, "old"), ("swift-frontend-2.ips", 300, "newer\nline"),
+                                    ("swift-frontend-3.ips", 200, "new"), ("TextMouth-4.ips", 400, "another program")):
+            (reports / name).write_text(text)
+            os.utime(reports / name, (written, written))
+        self.assertEqual(ios.compiler_crash_reports(150, folder=reports, lines=1),
+                         ["--- swift-frontend-2.ips ---", "newer", "--- swift-frontend-3.ips ---", "new"])
+        self.assertEqual(ios.compiler_crash_reports(0, folder=reports / "missing"), [])
 
 
 class SplitSizeTests(unittest.TestCase):

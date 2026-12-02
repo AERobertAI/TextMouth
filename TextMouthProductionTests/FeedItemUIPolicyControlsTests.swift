@@ -250,6 +250,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
     /// stepper says the number with its unit, saves what VoiceOver's
     /// increment does, and is dimmed while downloads are by hand.
     func testTheTabsPopUpMenuSpeaksTheChoiceAndSavesIt() throws {
+        try skipUnlessMenusMayOpen()
         let settings = makeSettings(makeSandboxedPreferences("FeedItemUIPopUp"))
         let world = try FeedTestWorld(self, label: "FeedItemUIPopUpWorld")
         let notifier = FakeFeedNotifier(authorization: .denied, answer: .denied)
@@ -257,10 +258,10 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
             .environmentObject(settings)
 
         try withHostedView(view, size: NSSize(width: 700, height: 800), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty && self.descendants(of: $0, as: NSStepper.self).count == 3
+            !self.clientPopUps(in: $0).isEmpty && self.descendants(of: $0, as: NSStepper.self).count == 3
         }) { hosting in
-            let popUp = try XCTUnwrap(descendants(of: hosting, as: NSPopUpButton.self).first)
-            XCTAssertEqual(descendants(of: hosting, as: NSPopUpButton.self).count, 1, "one pop-up menu in the tab")
+            let popUp = try XCTUnwrap(clientPopUps(in: hosting).first)
+            XCTAssertEqual(clientPopUps(in: hosting).count, 1, "one pop-up menu in the tab")
             XCTAssertEqual(popUp.itemTitles, [
                 "Every item listed, newest 5 downloaded", "Every item listed, downloads by hand", "Only the newest 5 listed",
             ])

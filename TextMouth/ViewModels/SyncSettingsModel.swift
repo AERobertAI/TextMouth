@@ -17,9 +17,9 @@ final class SyncSettingsModel: ObservableObject {
     /// or what went wrong, in `SyncWording`'s words; nil when none.
     @Published private(set) var message: String?
 
-    /// Where the library's data directory lives now.
+    /// Where the library's data directory lives now, as the sync judges it.
     private let libraryLocation: () -> StorageLocation
-    /// Where a chosen folder lives.
+    /// Where a chosen folder lives, as the sync judges it.
     private let locationOf: (URL) -> StorageLocation
     /// Whether anything is at a path: Set Up Sync's check for a folder already made.
     private let exists: (URL) -> Bool
@@ -42,10 +42,12 @@ final class SyncSettingsModel: ObservableObject {
     static let storeFileName = "store.json" // l10n: no (a file name)
     static let storeStandInName = ".store.json.icloud" // l10n: no (a file name)
 
-    /// A model over the app's sync and library, or over stand-ins in tests.
+    /// A model over the app's sync and library, or over stand-ins in tests. By default it judges where the library and a
+    /// chosen folder live with the sync's own judgment (`SyncCenterEnvironment.liveLocate`), as the center checks them,
+    /// on the Mac and the iPhone alike (B40).
     init(
-        libraryLocation: @escaping () -> StorageLocation = { CloudServices.itemStatus.location(of: TextMouthPaths.root) },
-        locationOf: @escaping (URL) -> StorageLocation = { CloudServices.itemStatus.location(of: $0) },
+        libraryLocation: @escaping () -> StorageLocation = { SyncCenterEnvironment.liveLocate(TextMouthPaths.root) },
+        locationOf: @escaping (URL) -> StorageLocation = { SyncCenterEnvironment.liveLocate($0) },
         exists: @escaping (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) },
         listFolder: @escaping (URL) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? [] },
         setUp: @escaping (URL) async throws -> Void = { try await SyncCenter.shared.setUp(in: $0) },

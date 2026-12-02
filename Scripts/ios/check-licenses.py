@@ -74,6 +74,9 @@ FOLLOWED_CODE = {
     "rars": ("rars", ["Vendor/package-licenses/rars/COPYING"]),
     # zstd, whose educational decoder the Zstandard decoder follows (FMT62), under the BSD License.
     "zstd": ("zstd", ["Vendor/package-licenses/zstd/LICENSE"]),
+    # SwiftReadability, reader mode's article extractor (FR67), under the BSD 3-Clause License. It is no target of its
+    # own: its vendored sources are compiled inside the SwiftSoup target, so it is listed here, always required.
+    "SwiftReadability": ("SwiftReadability", ["Vendor/SwiftReadability/LICENSE", "Vendor/SwiftReadability/NOTICE-Mozilla-Readability"]),
 }
 
 

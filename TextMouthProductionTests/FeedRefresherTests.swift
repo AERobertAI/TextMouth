@@ -755,7 +755,9 @@ final class FeedRefresherTests: XCTestCase {
         let host = world.server.host
         let cases: [(StubResponse, String)] = [
             (StubResponse(status: 401), "This feed needs a password, which TextMouth can't send yet."),
-            (StubResponse(status: 403), "This feed needs a password, which TextMouth can't send yet."),
+            // A 403 is a refusal, not a request for a password, and a 429 says so too (FU19).
+            (StubResponse(status: 403), "\(host) refused the request (error 403). Some sites block apps like TextMouth."),
+            (StubResponse(status: 429), "\(host) is getting too many requests (error 429). Try again later."),
             (StubResponse(status: 503), "\(host) couldn't send the feed (error 503). Try again later."),
             (.failing(.cannotFindHost), "The server \(host) couldn't be found. Check the address."),
             (.failing(.timedOut), "\(host) didn't answer for 30 seconds."),

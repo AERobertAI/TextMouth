@@ -23,6 +23,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// Existing carries to a copy of the same file when the listener chose
     /// both for the old copy in Book Information.
     case brailleFileCodeAndTable(BrailleFileCode, BrailleTable)
+    /// An HTML book's or a web archive's page read in this reading: reader
+    /// mode's article alone, or the whole page (`HTMLReading`, FR67).
+    case htmlReading(HTMLReading)
 
     /// Whether `book` is of the kind this choice reads again, whether or not Book Information offers
     /// it there: what a choice another device made needs (FU25). A text encoding fits any book read
@@ -42,6 +45,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleFileCode: return book.offersBrailleFileCodeChoice
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
+        case .htmlReading: return book.offersHTMLReadingChoice
         }
     }
 
@@ -52,6 +56,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .textEncoding: return LibraryViewModel.textEncodingChangedLogTag
         case .brailleFileCode, .brailleFileCodeAndTable: return LibraryViewModel.brailleFileCodeChangedLogTag
         case .brailleTable: return LibraryViewModel.brailleTableChangedLogTag
+        case .htmlReading: return LibraryViewModel.htmlReadingChangedLogTag
         }
     }
 }
@@ -73,6 +78,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// ready off the main actor, which may read it again in the old copy's
     /// reading.
     case replacement
+    /// An HTML book read again in another reading (Book Information's
+    /// Reading pop-up), or a book reloaded from its web address (FR67).
+    case webPage
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
@@ -84,6 +92,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .textEncoding: self = .encoding
         case .brailleFileCode: self = .brailleFileCode
         case .brailleTable, .brailleFileCodeAndTable: self = .brailleCode
+        case .htmlReading: self = .webPage
         }
     }
 
@@ -95,6 +104,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleFileCode: return BrailleFileCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .brailleCode: return BrailleCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
+        case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         }
     }
@@ -393,6 +403,10 @@ extension LibraryViewModel {
             // both set on the book to be read again.
             if let refusal = try settingBrailleFileCode(code, on: &updated, of: book) { return refusal }
             settingBrailleTable(table, on: &updated)
+        case .htmlReading(let reading):
+            // Nothing to check beforehand: a page in which reader mode finds
+            // no article is read whole, and Book Information says so.
+            updated.htmlReading = reading
         }
         // 2. Text TextMouth did not write, kept beside the new text, the
         // copies already there noted first.
@@ -416,6 +430,7 @@ extension LibraryViewModel {
             let decidedEncoding: TextEncodingRecord?
             let decidedCode: String?
             let decidedTable: LibraryPersistenceService.BrailleTableDecision?
+            var decidedReading: HTMLReading?
             switch choice {
             case .textEncoding:
                 // Automatic records its guess, if it made one, and that the
@@ -441,6 +456,11 @@ extension LibraryViewModel {
                 decidedEncoding = nil
                 decidedCode = code.id
                 decidedTable = .init(table: table.id, version: updated.brailleTableVersion)
+            case .htmlReading(let reading):
+                decidedEncoding = nil
+                decidedCode = nil
+                decidedTable = nil
+                decidedReading = reading
             }
             // A file that went to the cloud meanwhile may have been read in
             // part, so nothing is committed from it.
@@ -453,7 +473,8 @@ extension LibraryViewModel {
                 pageReaderVersion: .some(generated.pageReaderVersion),
                 textEncoding: decidedEncoding,
                 brailleFileCode: decidedCode,
-                brailleTable: decidedTable
+                brailleTable: decidedTable,
+                htmlReading: decidedReading
             ) else { throw CommitDropped() }
             // Which readers have the book open is asked now, at the commit,
             // as the batch asks it (`updateTextCache`): a reader opened while
@@ -487,6 +508,8 @@ extension LibraryViewModel {
                 reading = BrailleTableCatalog.description(ofTableID: table.id)
             case .brailleFileCodeAndTable(let code, let table):
                 reading = "\(code.name), \(BrailleTableCatalog.description(ofTableID: table.id))"
+            case .htmlReading(let chosen):
+                reading = HTMLReadingWording.name(of: chosen)
             }
             return .readAgain(update, reading: reading, keptCopy: lastKept)
         } catch {
@@ -623,6 +646,8 @@ extension LibraryViewModel {
                 brailleFileCodeLogLine(title: title, code: code, keptCopy: keptCopy),
                 brailleTableLogLine(title: title, table: table, keptCopy: nil),
             ]
+        case .htmlReading(let reading):
+            return ["\(htmlReadingChangedLogTag): \(title): read again as \(reading.rawValue)" + keptCopyClause(keptCopy)]
         }
     }
 
@@ -670,6 +695,11 @@ extension LibraryViewModel {
     /// The tag that begins the log line of a braille book read again with
     /// another braille table.
     nonisolated static let brailleTableChangedLogTag = "BRAILLE_TABLE_CHANGED"
+
+    /// The tag that begins the log line of an HTML book read again in
+    /// another reading (FR67), as
+    /// `HTML_READING_CHANGED: Ledger: read again as article`.
+    nonisolated static let htmlReadingChangedLogTag = "HTML_READING_CHANGED"
 
     /// What a re-read's log line ends with: where text TextMouth did not
     /// write was kept, by the copy's name, as "; its earlier text was kept as
