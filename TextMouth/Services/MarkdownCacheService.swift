@@ -255,7 +255,7 @@ enum MarkdownCacheService {
                 brailleTableVersion: book.brailleTableVersion,
                 brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
                 encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding), includesPages: true,
-                pictureDescriptions: try pictureDescriptions(of: book)
+                pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest
             )
         } catch EPUBParserError.noReadableChapters(let report) {
             // Nothing can be cached, but which chapters could not be read is
@@ -377,7 +377,7 @@ enum MarkdownCacheService {
                 brailleTable: current.brailleTable, brailleTableVersion: current.brailleTableVersion,
                 brailleFileCode: current.brailleFileCodeForReading(),
                 encodingPolicy: encodingPolicy(of: current), includesPages: includesPages, kindleHalf: kindleHalf,
-                pictureDescriptions: try pictureDescriptions(of: current)
+                pictureDescriptions: try pictureDescriptions(of: current), htmlArticle: current.htmlArticleRequest
             )
             return ExtractedText(markdown: extracted.markdown, pageRunFailed: extracted.pageRunFailed)
         }
@@ -669,10 +669,15 @@ enum MarkdownCacheService {
     /// - Parameter includesPages: Whether page markers are written: true for
     ///   every cache the app writes; false reads as cache format 3.0.7 did,
     ///   which PG09 compares against to find text changed by hand.
+    /// - Parameter htmlArticle: For an HTML book or a web archive read in
+    ///   reader mode (`Book.htmlArticleRequest`, FR67), the request that
+    ///   reads its article alone, as `BookParser.parse` reads it; nil reads
+    ///   the whole page.
     private static func extractCache(
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
-        kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil
+        kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil,
+        htmlArticle: HTMLArticleRequest? = nil
     ) throws -> ExtractedCache {
         let markdown: String
         var guessedEncoding: String?
@@ -683,9 +688,10 @@ enum MarkdownCacheService {
             let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = try HTMLToMarkdownConverter.convert(
-                decoded.text, stripDuplicateNavigation: true, includesPages: includesPages)
+                HTMLReaderMode.reading(of: decoded.text, as: htmlArticle), stripDuplicateNavigation: true,
+                includesPages: includesPages)
         case .webarchive:
-            markdown = try WebArchiveReader.mainPage(of: url).markdown(includesPages: includesPages)
+            markdown = try WebArchiveReader.mainPage(of: url).reading(as: htmlArticle).markdown(includesPages: includesPages)
         case .ssml:
             // Read as text, never as SSML for the speech engine (see BookParser).
             markdown = try HTMLToMarkdownConverter.convert(SSMLReader.html(from: url), includesPages: includesPages)

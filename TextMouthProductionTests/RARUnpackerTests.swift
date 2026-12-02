@@ -102,6 +102,21 @@ final class RARUnpackerTests: XCTestCase {
         XCTAssertEqual(try RARScript.unpack(unpacker(steps), unpackedSize: 5), [4, 6, 8, 10, 5])
     }
 
+    func testOnlyAFewFiltersMayRunOverOneStretch() throws {
+        // Each filter adds one to the four bytes of its stretch. Without
+        // the cap a queue's 8,192 filters could all run over one stretch of
+        // megabytes, for a record of a few bytes each.
+        func steps(_ filters: Int) -> [Step] {
+            var steps = [Step](repeating: .filter(offset: 0, length: 4) { bytes, _ in bytes = bytes.map { $0 &+ 1 } }, count: filters)
+            steps.append(.literal([0, 0, 0, 0, 9]))
+            return steps
+        }
+        let most = RARUnpacker.maxFiltersPerStretch
+        XCTAssertEqual(most, 16)
+        XCTAssertEqual(try RARScript.unpack(unpacker(steps(most)), unpackedSize: 5), [16, 16, 16, 16, 9])
+        assertUnpacking(steps(most + 1), unpackedSize: 5, throws: .tooLarge(.filters))
+    }
+
     func testOneFilterAfterAnother() throws {
         let plain = RARScript.noise(40, seed: 9)
         let steps: [Step] = [

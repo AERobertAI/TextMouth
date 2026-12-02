@@ -390,9 +390,11 @@ def unexplained_failure(train, output, log):
 
 
 # A line in which the Swift compiler reports a warning: "<file>.swift:<line>:<column>: warning: ..." or, about its own
-# settings, "<unknown>:0: warning: ...". The same definition as Scripts/check.sh's SWIFT_WARNING_PATTERN; other tools'
-# warnings (the linker's) and anything a test prints are not Swift warnings.
-SWIFT_WARNING = re.compile(r"^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: ")
+# settings, "<unknown>:0: warning: ...". Scripts/check.sh's SWIFT_WARNING_PATTERN, less one shape: a test log also holds
+# what XCTest prints while the tests run, and XCTest prints a test's runtime issue as "<unknown>:0: warning: -[Class
+# test] : ..." (from Xcode 27 on, the Thread Performance Checker's priority inversions among them, TL33), which no
+# compiler warning begins with. Other tools' warnings (the linker's) and anything a test prints are not Swift warnings.
+SWIFT_WARNING = re.compile(r"^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: (?!-\[)")
 # How many warnings a failed run names.
 WARNINGS_NAMED = 5
 

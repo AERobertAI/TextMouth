@@ -261,7 +261,7 @@ struct VoiceSettingsView: View {
     private func previewVoice() {
         previewSynthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: "Hello! This is TextMouth, ready to read for you.")
-        utterance.voice = AVSpeechSynthesisVoice(identifier: settingsViewModel.selectedVoiceID)
+        utterance.voice = settingsViewModel.selectedVoice
         utterance.rate = SpeechService.rateForWPM(settingsViewModel.wordsPerMinute)
         utterance.pitchMultiplier = Float(SpeechService.clampedPitch(settingsViewModel.pitchMultiplier))
         previewSynthesizer.speak(utterance)

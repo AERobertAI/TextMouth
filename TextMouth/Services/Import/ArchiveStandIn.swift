@@ -302,13 +302,16 @@ enum ArchiveStandIn {
     /// Writes the stand-in of `archive`, opened with a password when
     /// `passwordGiven` (FR65), to a new file at `file`, within the limits
     /// a batch import keeps, as `writeStandIn(ofFileAt:to:isCancelled:)` does.
+    /// - Parameter limit: the most bytes the stand-in may hold, and the most
+    ///   that may be unpacked for it (`largestArchive`); tests give less.
     static func writeStandIn<Source: OwnArchive>(
-        of archive: Source, passwordGiven: Bool, to file: URL, isCancelled: ImportCancellationCheck = { false }
+        of archive: Source, passwordGiven: Bool, to file: URL, limit: Int64 = largestArchive,
+        isCancelled: ImportCancellationCheck = { false }
     ) throws {
         try ArchiveBudget().admit(ArchiveInspection(of: archive), extractingInto: file.deletingLastPathComponent())
         var output = try FileArchiveOutput(creatingFileAt: file)
         defer { output.close() }
-        try write(archive, to: &output, limit: largestArchive, passwordGiven: passwordGiven, isCancelled: isCancelled)
+        try write(archive, to: &output, limit: limit, passwordGiven: passwordGiven, isCancelled: isCancelled)
     }
 
     // MARK: Writing
@@ -331,7 +334,8 @@ enum ArchiveStandIn {
 
     /// Writes `archive` as a stored ZIP archive to `output`.
     /// - Parameters:
-    ///   - limit: the most bytes the stand-in may hold.
+    ///   - limit: the most bytes the stand-in may hold, and the most that
+    ///     may be unpacked for it, kept or not.
     ///   - passwordGiven: whether a password was given, which a file that
     ///     does not open then judges.
     private static func write<Source: OwnArchive, Target: ArchiveOutput>(
@@ -340,6 +344,12 @@ enum ArchiveStandIn {
     ) throws {
         guard archive.members.count <= largestEntryCount else { throw Source.Failure.tooManyMembers }
         var entries: [Entry] = []
+        // The bytes unpacked so far, kept or dropped. A file that fails is
+        // cut from the stand-in, and a RAR 5 file may declare no size, which
+        // no budget then counts: without this count, an archive of files
+        // that each unpack to the limit and then fail would be unpacked
+        // file after file, with no end the limit could set.
+        var unpacked: Int64 = 0
         // Whether an encrypted file has unpacked soundly, which proves the password.
         var passwordIsProven = archive.headersAreEncrypted
         for (index, member) in archive.members.enumerated() where !member.isLink {
@@ -355,7 +365,10 @@ enum ArchiveStandIn {
                     var crc = ArchiveCRC32()
                     try archive.unpack(memberAt: index, limit: limit) { piece in
                         if isCancelled() { throw ImportCancelled() }
-                        guard output.count + Int64(piece.count) <= limit else { throw Source.Failure.memberTooLarge }
+                        unpacked += Int64(piece.count)
+                        guard unpacked <= limit, output.count + Int64(piece.count) <= limit else {
+                            throw Source.Failure.memberTooLarge
+                        }
                         try output.append(piece)
                         crc.update(piece)
                     }

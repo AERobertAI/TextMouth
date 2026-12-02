@@ -40,6 +40,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// already shown changes nothing: the value stays as it was stored, with no check and no write. This pins the pickers' two
     /// call sites of the lists' spelling, the table shown (`currentTable`) and the guard of a choice.
     func testAnIPhonesBareValueShowsVoiceOversTableAndChoosingItChangesNothing() throws {
+        try skipUnlessMenusMayOpen()
         try XCTSkipIf(BrailleTableCatalog.table(withID: "mac:fr-bfu-g2.ctb") == nil,
                       "This Mac has no VoiceOver table fr-bfu-g2.ctb (\(BrailleTableCatalog.macTablesFolder.path))")
         let bare = "fr-bfu-g2.ctb"
@@ -135,6 +136,7 @@ final class BrailleSettingsViewTests: XCTestCase {
 
     /// The code pop-up offers each bundled code by name.
     func testTheCodePopUpOffersTheBundledCodes() throws {
+        try skipUnlessMenusMayOpen()
         try withBrailleTab(settings: makeSettings()) { hosting, _ in
             let (language, code, _) = try popUps(in: hosting)
             XCTAssertEqual(language.itemTitles, [english])
@@ -145,6 +147,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// The contraction pop-up offers exactly the two contractions each code
     /// has, whichever code is chosen.
     func testTheContractionPopUpOffersWhatTheChosenCodeHas() throws {
+        try skipUnlessMenusMayOpen()
         let expected = ["Uncontracted (Grade 1)", "Contracted (Grade 2)"]
         for table in ["en-ueb-g2.ctb", "en_US.tbl"] {
             let settings = try makeSettings()
@@ -160,6 +163,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// its contracted table; then choosing Uncontracted chooses its
     /// uncontracted one. Each is stored.
     func testChoosingACodeAndAContractionStoresTheTable() throws {
+        try skipUnlessMenusMayOpen()
         let defaults = try isolatedDefaults()
         let settings = try makeSettings(defaults: defaults)
         XCTAssertEqual(settings.brailleTable, "en-ueb-g2.ctb")
@@ -206,7 +210,7 @@ final class BrailleSettingsViewTests: XCTestCase {
         // Nothing to wait for but a laid-out view, so ready at once.
         withHostedView(view, until: { _ in true }) { hosting in
             settleHostedView(hosting)
-            XCTAssertTrue(descendants(of: hosting, as: NSPopUpButton.self).isEmpty)
+            XCTAssertTrue(clientPopUps(in: hosting).isEmpty)
         }
     }
 
@@ -217,6 +221,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// chosen when nothing is stored: Unicode braille patterns are recognized
     /// by a file's bytes, never chosen for an import (review finding 4).
     func testTheBrailleFileCharactersPopUpListsTheSevenBitCodes() throws {
+        try skipUnlessMenusMayOpen()
         try withBrailleTab(settings: makeSettings()) { hosting, _ in
             let fileCode = try fileCodePopUp(in: hosting)
             XCTAssertEqual(fileCode.itemTitles, [northAmerican, eurobraille])
@@ -239,6 +244,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// Choosing Eurobraille stores its id, in the preferences store and in
     /// config.json, and leaves the table alone.
     func testChoosingEurobrailleStoresItsID() throws {
+        try skipUnlessMenusMayOpen()
         let defaults = try isolatedDefaults()
         let url = try makeConfigFileURL()
         let service = makeConfigService(fileURL: url)
@@ -274,6 +280,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// lists English first; the code pop-up lists only the shown language's
     /// codes.
     func testTheLanguagePopUpListsEnglishFirst() throws {
+        try skipUnlessMenusMayOpen()
         try withBrailleTab(settings: makeSettings(), codes: codesWithAFixtureMacLanguage()) { hosting, _ in
             let (language, code, _) = try popUps(in: hosting)
             XCTAssertEqual(language.itemTitles, [english, french])
@@ -287,6 +294,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// table's name and why. The fixture's table is on no Mac, so its check
     /// finds it gone without running the helper.
     func testARefusedMacTableIsNotTakenAndVoiceOverHearsWhy() throws {
+        try skipUnlessMenusMayOpen()
         let defaults = try isolatedDefaults()
         let settings = try makeSettings(defaults: defaults)
         var heard: [String] = []
@@ -315,6 +323,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// contraction, once the real check passes, and stores it with the Mac
     /// prefix, in the preferences store and in config.json.
     func testChoosingThisMacsFrenchTakesItOnceItsCheckPasses() throws {
+        try skipUnlessMenusMayOpen()
         try XCTSkipIf(BrailleTableCatalog.table(withID: "mac:fr-bfu-g2.ctb") == nil,
                       "This Mac does not offer its French contracted table (\(BrailleTableCatalog.macTablesFolder.path))")
         let defaults = try isolatedDefaults()
@@ -347,6 +356,7 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// folder can be made, the check says so, where a check in the real
     /// temporary directory would find the fixture's table gone instead.
     func testTheCheckWorksInTheFolderTheEnvironmentGives() throws {
+        try skipUnlessMenusMayOpen()
         let settings = try makeSettings()
         var heard: [String] = []
         let previousPoster = VoiceOverAnnouncer.poster
@@ -542,7 +552,7 @@ final class BrailleSettingsViewTests: XCTestCase {
         try withHostedView(
             view,
             size: NSSize(width: SettingsView.windowSize.width, height: SettingsView.windowSize.height),
-            until: { self.descendants(of: $0, as: NSPopUpButton.self).count == 4 }
+            until: { self.clientPopUps(in: $0).count == 4 }
         ) { hosting in
             try body(hosting, settings)
         }
@@ -551,21 +561,21 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// The language, code, and contraction pop-ups: the first three of the
     /// four, in reading order, by position (the fourth, the last, is the
     /// braille file characters, `fileCodePopUp(in:)`).
-    private func popUps(in hosting: NSView) throws -> (language: NSPopUpButton, code: NSPopUpButton, contraction: NSPopUpButton) {
+    private func popUps(in hosting: NSView) throws -> (language: ClientPopUp, code: ClientPopUp, contraction: ClientPopUp) {
         let found = drawnPopUps(in: hosting)
         return (try XCTUnwrap(found.first), try XCTUnwrap(found.dropFirst().first), try XCTUnwrap(found.dropFirst(2).first))
     }
 
     /// The braille file characters pop-up: the fourth in reading order,
     /// after the language, code, and contraction.
-    private func fileCodePopUp(in hosting: NSView) throws -> NSPopUpButton {
+    private func fileCodePopUp(in hosting: NSView) throws -> ClientPopUp {
         try XCTUnwrap(drawnPopUps(in: hosting).dropFirst(3).first)
     }
 
     /// Every pop-up the tab drew, in reading order, failing the test unless
     /// all four are drawn.
-    private func drawnPopUps(in hosting: NSView) -> [NSPopUpButton] {
-        let found = descendants(of: hosting, as: NSPopUpButton.self)
+    private func drawnPopUps(in hosting: NSView) -> [ClientPopUp] {
+        let found = clientPopUps(in: hosting)
         // A failure, not a skip: the tab must draw all four pop-ups.
         XCTAssertEqual(found.count, 4, "expected four pop-ups")
         return found
@@ -574,8 +584,8 @@ final class BrailleSettingsViewTests: XCTestCase {
     /// The same three pop-ups as `popUps(in:)`, or nil unless all four are
     /// drawn, with no assertion: for a `waitUntil` condition, which is asked
     /// again until it holds and must not record a failure on the way.
-    private func popUpTriple(in hosting: NSView) -> (language: NSPopUpButton, code: NSPopUpButton, contraction: NSPopUpButton)? {
-        let found = descendants(of: hosting, as: NSPopUpButton.self)
+    private func popUpTriple(in hosting: NSView) -> (language: ClientPopUp, code: ClientPopUp, contraction: ClientPopUp)? {
+        let found = clientPopUps(in: hosting)
         guard found.count == 4 else { return nil }
         return (found[0], found[1], found[2])
     }

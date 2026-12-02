@@ -79,11 +79,11 @@ final class TarArchive {
     /// largest header the RAR reader reads (rardecode's `maxHeaderSize`).
     static let largestExtendedHeader = 0x20_0000
     /// The most bytes the names an archive lists may hold together, UTF-8:
-    /// 32 MB, which 100,000 members of 335 bytes each fill. Each name may be
-    /// as long as an extended header, and a compressed archive's headers
-    /// cost its file almost nothing, so without this a file of a megabyte
-    /// could list names that fill the memory.
-    static let largestNames = 1 << 25
+    /// 32 MB, as every reader keeps (`ArchiveReaderLimits.largestNames`).
+    /// Each name may be as long as an extended header, and a compressed
+    /// archive's headers cost its file almost nothing, so without this a
+    /// file of a megabyte could list names that fill the memory.
+    static let largestNames = ArchiveReaderLimits.largestNames
     /// How many bytes of a plain archive's member are read at a time.
     fileprivate static let chunkSize = 1 << 20
 

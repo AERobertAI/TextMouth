@@ -214,13 +214,14 @@ final class RecordingWindowTests: XCTestCase {
     /// The Microphone pop-up itself follows a microphone connected while
     /// the window is open, as the catalog reports it.
     func testTheMicrophonePopUpListsAMicrophoneConnectedWhileOpen() throws {
+        try skipUnlessMenusMayOpen()
         let harness = try RecordingWindowHarness(test: self, devices: [TestMicrophones.builtIn])
 
         withHostedView(RecordingWindowView(model: harness.model), size: NSSize(width: 520, height: 640), until: {
-            !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty
+            !self.clientPopUps(in: $0).isEmpty
         }) { hosting in
-            let microphone = { () -> NSPopUpButton? in
-                self.descendants(of: hosting, as: NSPopUpButton.self).first { $0.itemTitles.contains("MacBook Air Microphone") }
+            let microphone = { () -> ClientPopUp? in
+                self.clientPopUps(in: hosting).first { $0.label == RecordingWording.microphoneLabel }
             }
             XCTAssertEqual(microphone()?.itemTitles, ["MacBook Air Microphone"])
 
@@ -557,11 +558,12 @@ final class RecordingWindowTests: XCTestCase {
     /// the microphones by name as its items, and the one in use as its
     /// value; the Save in pop-up and the stepper have labels of their own.
     func testTheControlsAreLabelled() throws {
+        try skipUnlessMenusMayOpen()
         let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.airPods.id)
         try skipUnlessHostedWindowsExposeAccessibility()
 
         try withHostedView(RecordingWindowView(model: harness.model), size: NSSize(width: 520, height: 640), until: {
-            self.descendants(of: $0, as: NSPopUpButton.self).count >= 2
+            self.clientPopUps(in: $0).count >= 2
         }) { hosting in
             let controls = accessibleControls(in: hosting)
             let microphone = try XCTUnwrap(controls.first { $0.label == "Microphone" }, "\(controls.map(\.label))")
@@ -571,7 +573,7 @@ final class RecordingWindowTests: XCTestCase {
             XCTAssertEqual(folder.hint, RecordingWording.folderHint)
             XCTAssertNotNil(controls.first { $0.label == RecordingWording.announceIntervalLabel }, "\(controls.map(\.label))")
 
-            let popUps = descendants(of: hosting, as: NSPopUpButton.self)
+            let popUps = clientPopUps(in: hosting)
             XCTAssertTrue(popUps.contains { $0.itemTitles == ["MacBook Air Microphone", "AirPods Pro", "Studio Microphone"] })
             XCTAssertTrue(popUps.contains { $0.itemTitles == ["Library", "Library / Fiction", "Library / Fiction / Sci-Fi"] })
         }

@@ -102,7 +102,7 @@ class PlanShardsTests(unittest.TestCase):
 
     def test_a_request_may_say_how_many_iphone_jobs_within_the_most(self):
         self.assertEqual(self.output({"ios_shards": 2})["ios_shards"], "2")
-        # With one Mac shard there is room for a fourth; with more Mac shards the most is 3.
+        # With one Mac shard there is room for a fourth; with more Mac shards, and no interface tests asked, the most is 3.
         self.assertEqual(self.output({"ios_shards": 99})["ios_shards"], str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
         self.assertEqual(self.output({"ios_shards": 99, "shards": 2})["ios_shards"], str(ios_ui_tests.MAX_SHARDS))
         self.assertEqual(self.output({"ios_shards": 0})["ios_shards"], "1")
@@ -139,18 +139,66 @@ class PlanShardsTests(unittest.TestCase):
         # 4,280 seconds of tests are 6 jobs at the plain target, so the most decides.
         full = {"full": True, "shards": 1}
         self.assertEqual(self.planned_ios_jobs(full, 4280), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
-        self.assertEqual(self.planned_ios_jobs({**full, "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS, "two Mac shards leave 3")
+        self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
+                         "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
         self.assertEqual((out["shards"], out["ios_shards"]), ("1", "4"))
 
     def test_with_room_the_tests_are_split_finer_than_without(self):
-        # 856 seconds are 2 jobs at either target (ceil 1.07 and 1.43).
+        # 856 seconds are 2 jobs at either target (ceil 1.07 and 1.43). The plain target is a request's that runs no interface
+        # tests beside two Mac shards.
         full = {"full": True, "shards": 1}
+        plain = {"classes": [self.UNIT_CLASS], "shards": 2}
         self.assertEqual(self.planned_ios_jobs(full, 856), 2)
-        self.assertEqual(self.planned_ios_jobs({**full, "shards": 2}, 856), 2)
+        self.assertEqual(self.planned_ios_jobs(plain, 856), 2)
         # 1,300 seconds: 2 jobs at the plain target (1.63), 3 at the finer one (2.17).
-        self.assertEqual(self.planned_ios_jobs({**full, "shards": 2}, 1300), 2)
+        self.assertEqual(self.planned_ios_jobs(plain, 1300), 2)
         self.assertEqual(self.planned_ios_jobs(full, 1300), 3)
+
+    # An iPhone unit test class of the tree, which runs no interface tests (see TheTwoRunsTests in test_run_ios_ui_tests.py).
+    UNIT_CLASS = "BookTextEncodingTests"
+    # The full suite as run_suite.py asks for it.
+    FULL_SUITE = {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS}
+
+    def test_a_request_with_interface_tests_is_split_as_finely_as_with_room_whatever_the_mac_wants(self):
+        # The interface tests begin only after the simulator's first minutes (run-ios-ui-tests.py's SETTLE_MINUTES), so each
+        # job's share must fit in what its step leaves after them: a full suite takes 4 iPhone jobs and the Mac 1 shard.
+        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+        with self.counting_ios_as(3757):
+            out = self.output(self.FULL_SUITE)
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "4"))
+        # 1,300 seconds of interface tests beside three Mac shards: 3 jobs at the finer target, not 2 at the plain one.
+        self.assertEqual(self.planned_ios_jobs({"classes": ["ReaderUITests"], "shards": 3}, 1300), 3)
+        self.assertTrue(plan_shards.asks_interface_tests(self.FULL_SUITE))
+        self.assertFalse(plan_shards.asks_interface_tests({"classes": [self.UNIT_CLASS]}))
+        self.assertFalse(plan_shards.asks_interface_tests({"full": True, "ios": False}))
+
+    # Minutes from the start of the tests' step to the end of the simulator's boot: 1.3 to 2.8 in the eight jobs of trains
+    # 1201-0850 and 1201-0948.
+    BOOT_MINUTES = 2
+    # The minutes each interface run must have to spare past its need: train 1201-0948's first job, on a runner the simulator
+    # kept busy, ran its interface tests about 1.35 times as slowly as the train before.
+    SPARE_MINUTES = 5
+
+    def test_every_iphone_job_of_a_full_suite_leaves_its_interface_run_minutes_to_spare_after_the_wait(self):
+        # The tree's own recorded times (ios-class-times.json) and the runner's own figures: what the step leaves after the
+        # wait for the simulator's first minutes must hold each job's interface run with SPARE_MINUTES more. Three jobs
+        # needed 26 to 28 minutes each of 28; should the interface tests outgrow four jobs, this fails before GitHub does.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_ios_ui_tests_for_plan", Path(plan_shards.__file__).with_name(
+            "run-ios-ui-tests.py"))
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        count = int(self.output(self.FULL_SUITE)["ios_shards"])
+        every = ios_ui_tests.wanted(self.FULL_SUITE)
+        room = runner.STEP_BUDGET_MINUTES - runner.KILL_GRACE_SECONDS / 60 - self.BOOT_MINUTES - runner.SETTLE_MINUTES
+        for number in range(1, count + 1):
+            interface = runner.split_by_bundle(ios_ui_tests.slice_for(every, number, count))[1]
+            need = runner.interface_need_seconds(interface) / 60
+            with self.subTest(job=number, need=round(need, 1), room=round(room, 1)):
+                self.assertGreaterEqual(room - need, self.SPARE_MINUTES,
+                                        "the full suite's iPhone jobs no longer fit their step after the wait: split them "
+                                        "finer or give the step more time")
 
     def test_a_request_with_no_iphone_tests_is_one_job_whatever_the_room(self):
         self.assertEqual(self.output({"classes": ["ChatterTests"], "shards": 1})["ios_shards"], "1")

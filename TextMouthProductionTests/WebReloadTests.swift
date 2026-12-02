@@ -1,0 +1,403 @@
+import XCTest
+@testable import TextMouth
+
+/// Add from URL… and Reload from end to end (FR67): a page is added in
+/// reader mode with its address; an address already added, and a failure,
+/// stay in the sheet; a reload finds the copy unchanged by a 304 or by its
+/// digest, replaces it with a changed one, and never replaces it with an
+/// error, a file of another kind, or, unasked, a page of far less text; and
+/// an edit of the text survives a reload as a copy. Every request is
+/// answered by a stub server: none reaches the network.
+@MainActor
+final class WebReloadTests: CloudMaintenanceTestCase {
+    /// The stub server of one test: XCTest makes a case of its own for each
+    /// test, so each test has a server of its own. Constants that are
+    /// `Sendable`, so the nonisolated set-up and tear-down reach them.
+    private nonisolated let server = FeedStubServer()
+    /// A network whose requests the stub servers answer.
+    private nonisolated let network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
+    /// What the sheet said aloud.
+    private var said: [String] = []
+
+    override func tearDownWithError() throws {
+        server.stop()
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Fixtures
+
+    /// An answer serving `html` as a web page, with `headers` besides.
+    private func page(_ html: String, headers: [String: String] = [:]) -> StubResponse {
+        var all = ["Content-Type": "text/html; charset=utf-8"]
+        all.merge(headers) { _, given in given }
+        return StubResponse(headers: all, body: Data(html.utf8))
+    }
+
+    /// A page that asks its visitor to sign in: a few words, no article.
+    private static let signIn = "<html><head><title>Sign in - Harbour Gazette</title></head><body><h1>Sign in</h1><p>Enter your password to go on reading.</p></body></html>"
+
+    /// A library model with no books, whose deletions stay out of the Trash.
+    private func makeLibrary() -> LibraryViewModel {
+        keepDeletionsOutOfTheTrash()
+        return makeModel(with: [])
+    }
+
+    /// The sheet's model adding to `model`, speaking into `said`.
+    private func makeSheet(for model: LibraryViewModel) -> AddFromURLModel {
+        AddFromURLModel(
+            library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50),
+            announce: { [weak self] in self?.said.append($0) }
+        )
+    }
+
+    /// Adds the page at `path` through the sheet's model and waits for its
+    /// import; the book as the library holds it.
+    private func addPage(_ path: String, to model: LibraryViewModel) async throws -> Book {
+        let before = model.library.books.count
+        let sheet = makeSheet(for: model)
+        sheet.address = server.url(path).absoluteString
+        await sheet.add()?.value
+        XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
+        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + 1 }
+        return try XCTUnwrap(model.library.books.last)
+    }
+
+    /// The text cached for `book`: its content.md, Markdown in which every
+    /// ASCII punctuation mark is escaped (`MarkdownLiteral`), so a test
+    /// looks for words with punctuation in their escaped form.
+    private func cachedText(of book: Book) throws -> String {
+        try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+    }
+
+    /// The book `book` as the library holds it now.
+    private func current(_ book: Book, in model: LibraryViewModel) throws -> Book {
+        try XCTUnwrap(model.bookByID(book.id), "the book left the library")
+    }
+
+    // MARK: - Adding
+
+    /// A page added from its address is an HTML book read in reader mode,
+    /// which records the address and what the server said of its copy; its
+    /// working file is gone, and it names no source file.
+    func testAPageIsAddedInReaderModeWithItsAddress() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]))
+        let model = makeLibrary()
+
+        let book = try await addPage("/harbour/ferry", to: model)
+
+        XCTAssertEqual(book.format, .html)
+        XCTAssertEqual(book.title, "The Morning Ferry - Harbour Gazette")
+        XCTAssertEqual(book.folderPath, folderPath)
+        XCTAssertEqual(book.htmlReading, .article)
+        XCTAssertNil(book.sourceFilePath)
+        let source = try XCTUnwrap(book.webSource)
+        XCTAssertEqual(source.address, server.url("/harbour/ferry"))
+        XCTAssertEqual(source.etag, "\"v1\"")
+        XCTAssertEqual(source.digest?.count, 64)
+        XCTAssertNotNil(source.lastChecked)
+        XCTAssertNil(source.lastProblem)
+        let text = try cachedText(of: book)
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("Paragraph 6: the harbour ferry")))
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("From \(server.host)")))
+        XCTAssertFalse(text.contains("Most read"), "the sidebar was read")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.webSource?.address, server.url("/harbour/ferry"))
+        // The page as fetched is the book's file, so Whole page needs no network.
+        XCTAssertTrue(try String(contentsOf: book.bookFileURL, encoding: .utf8).contains("Most read"))
+        XCTAssertEqual(said.first, "Checking the address…")
+        XCTAssertEqual(debugLogLines(containing: "WEB_ADDED: \(server.host): fetched html").count, 1)
+    }
+
+    /// A page is named by its own title, its white space run together, not
+    /// by the name its file was given from the address; a page that names
+    /// no title is named by its address, as any file is.
+    func testAPageIsNamedByItsOwnTitleOrElseByItsAddress() async throws {
+        let title = "<title>The Morning Ferry - Harbour Gazette</title>"
+        server.serve("/harbour/spaced", page(WebTestPages.article().replacingOccurrences(of: title, with: "<title>\n  The Morning\n   Ferry </title>")))
+        server.serve("/harbour/untitled", page(WebTestPages.article().replacingOccurrences(of: title, with: "")))
+        let model = makeLibrary()
+
+        let spaced = try await addPage("/harbour/spaced", to: model)
+        let untitled = try await addPage("/harbour/untitled", to: model)
+
+        XCTAssertEqual(spaced.title, "The Morning Ferry")
+        XCTAssertEqual(untitled.title, "untitled")
+    }
+
+    /// An address a book already came from adds nothing and fetches
+    /// nothing, however it is written; the sheet says which book.
+    func testAnAddressAlreadyAddedIsRefusedBeforeAnyFetch() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let requests = server.requests.count
+
+        for again in [server.url("/harbour/ferry").absoluteString, server.insecureURL("/harbour/ferry/").absoluteString + "#comments"] {
+            let sheet = makeSheet(for: model)
+            sheet.address = again
+            XCTAssertNil(sheet.add(), again)
+            XCTAssertEqual(
+                sheet.failureMessage,
+                "“\(book.title)” was already added from this address. Use Reload from Web in its Book Information to update it.",
+                again
+            )
+            XCTAssertFalse(sheet.isAdded)
+        }
+        XCTAssertEqual(server.requests.count, requests, "a duplicate was fetched")
+        XCTAssertEqual(model.library.books.count, 1)
+    }
+
+    /// A failure stays in the sheet, in the one wording, said once; nothing
+    /// is added. An address that names none can't be added at all.
+    func testAFailureStaysInTheSheet() async throws {
+        server.serve("/gone", StubResponse(status: 404))
+        server.serve("/setup", StubResponse(headers: ["Content-Type": "application/x-msdownload"], body: Data(count: 64)))
+        let model = makeLibrary()
+
+        let sheet = makeSheet(for: model)
+        XCTAssertFalse(sheet.canAdd)
+        sheet.address = "not an address at all"
+        XCTAssertFalse(sheet.canAdd)
+        XCTAssertNil(sheet.add())
+
+        sheet.address = server.url("/gone").absoluteString
+        XCTAssertTrue(sheet.canAdd)
+        await sheet.add()?.value
+        XCTAssertEqual(sheet.failureMessage, "The server says nothing is at that address (error 404).")
+        XCTAssertEqual(said.last, "The server says nothing is at that address (error 404).")
+        XCTAssertFalse(sheet.isAdded)
+        XCTAssertFalse(sheet.isWorking)
+
+        sheet.address = server.url("/setup").absoluteString
+        await sheet.add()?.value
+        XCTAssertEqual(sheet.failureMessage, "TextMouth can't read the kind of file at that address.")
+        XCTAssertEqual(model.library.books.count, 0)
+        XCTAssertEqual(debugLogLines(containing: "WEB_ADD_FAILED: \(server.host):").count, 2)
+    }
+
+    /// The sheet warns of plain http and of the listener's own network, and
+    /// says each warning once typing pauses: never while an address is still
+    /// being typed (its first letter alone reads as a name on that network),
+    /// and not again for the next address that calls for it.
+    func testTheSheetWarnsOfPlainHTTPAndLocalAddresses() async {
+        let sheet = makeSheet(for: makeLibrary())
+        XCTAssertEqual(sheet.notes, [])
+        sheet.address = "example.com/essay"
+        XCTAssertEqual(sheet.url?.absoluteString, "https://example.com/essay")
+        XCTAssertEqual(sheet.notes, [])
+
+        sheet.address = "e"
+        XCTAssertEqual(sheet.notes, [AddFromURLWording.localNote])
+        sheet.addressChanged()
+        sheet.address = "example.com"
+        await sheet.addressChanged().value
+        XCTAssertEqual(said, [], "a warning was said while the address was typed")
+
+        sheet.address = "http://nas.local/books/ledger.epub"
+        XCTAssertEqual(sheet.notes, [AddFromURLWording.insecureNote, AddFromURLWording.localNote])
+        await sheet.addressChanged().value
+        XCTAssertEqual(said, [AddFromURLWording.insecureNote + " " + AddFromURLWording.localNote])
+        sheet.address = "http://nas.local/books/other.epub"
+        await sheet.addressChanged().value
+        XCTAssertEqual(said.count, 1, "the same warnings were said again: \(said)")
+    }
+
+    // MARK: - Reload: Unchanged
+
+    /// A reload sends the copy's validators; a 304 leaves the book as it is
+    /// and records the check.
+    func testA304LeavesTheBookAndRecordsTheCheck() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), StubResponse(status: 304))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let text = try cachedText(of: book)
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, now: now)
+
+        XCTAssertEqual(outcome, .unchanged("“The Morning Ferry - Harbour Gazette” hasn't changed."))
+        XCTAssertEqual(server.requests(to: "/harbour/ferry").last?.value(forHTTPHeaderField: "If-None-Match"), "\"v1\"")
+        XCTAssertEqual(try current(book, in: model).webSource?.lastChecked, now)
+        XCTAssertEqual(try cachedText(of: book), text)
+    }
+
+    /// A server without validators sends the page again: the same article
+    /// under other furniture reads as the same text, so nothing is replaced.
+    func testThePageAgainWithTheSameTextIsUnchanged() async throws {
+        let later = WebTestPages.article().replacingOccurrences(of: "Storm warning for the strait", with: "Regatta results")
+        server.serve("/harbour/ferry", page(WebTestPages.article()), page(later, headers: ["ETag": "\"v2\""]))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .unchanged("“The Morning Ferry - Harbour Gazette” hasn't changed."))
+        let after = try current(book, in: model)
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName, "the package was replaced for the same text")
+        XCTAssertEqual(after.webSource?.etag, "\"v2\"", "the new validator was not kept for the next reload")
+        XCTAssertEqual(after.webSource?.digest, book.webSource?.digest)
+    }
+
+    /// The same page reloaded after the book's reading changed is unchanged:
+    /// it is compared with the book's own copy read the same way, not with
+    /// the digest of its text in the reading it was added in.
+    func testThePageAgainAfterAnotherReadingIsUnchanged() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        // Whole page now, as the Reading pop-up records it; the record keeps the article's digest.
+        model.updateBook(id: book.id) { $0.htmlReading = .wholePage }
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .unchanged("“The Morning Ferry - Harbour Gazette” hasn't changed."))
+        XCTAssertEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName, "the package was replaced for the same page")
+    }
+
+    // MARK: - Reload: Changed
+
+    /// A changed page replaces the book's copy under the same ID, read as
+    /// the book was read, and the web record says when it changed.
+    func testAChangedPageReplacesTheCopy() async throws {
+        let changed = WebTestPages.article(paragraphs: 7, about: "the night mail boat")
+        server.serve("/harbour/ferry", page(WebTestPages.article(), headers: ["ETag": "\"v1\""]), page(changed, headers: ["ETag": "\"v2\""]))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, now: now)
+
+        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        XCTAssertEqual(model.library.books.count, 1)
+        let after = try current(book, in: model)
+        XCTAssertEqual(after.title, "The Morning Ferry - Harbour Gazette", "the new copy was named by its file")
+        XCTAssertEqual(after.dateAdded, book.dateAdded)
+        XCTAssertEqual(after.htmlReading, .article)
+        XCTAssertEqual(after.webSource?.etag, "\"v2\"")
+        XCTAssertEqual(after.webSource?.lastChanged, now)
+        XCTAssertNotEqual(after.webSource?.digest, book.webSource?.digest)
+        let text = try cachedText(of: after)
+        XCTAssertTrue(text.contains(MarkdownLiteral.escaped("Paragraph 7: the night mail boat")))
+        XCTAssertFalse(text.contains("the harbour ferry"))
+        XCTAssertFalse(text.contains("Most read"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "the old copy was kept as an earlier version")
+        XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: The Morning Ferry - Harbour Gazette (\(server.host))").count, 1)
+    }
+
+    /// An edit of the text survives a reload: it is kept beside the new
+    /// text as a copy, as Replace Existing keeps one.
+    func testAnEditOfTheTextSurvivesAReload() async throws {
+        let changed = WebTestPages.article(paragraphs: 7, about: "the night mail boat")
+        server.serve("/harbour/ferry", page(WebTestPages.article()), page(changed))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let edited = try cachedText(of: book) + "\n\nMy own note: check the winter timetable.\n"
+        try edited.write(to: MarkdownCacheService.cacheURL(for: book), atomically: true, encoding: .utf8)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        let after = try current(book, in: model)
+        XCTAssertTrue(try cachedText(of: after).contains("the night mail boat"))
+        let copies = LibraryIndexQuarantine.existingCopies(of: MarkdownCacheService.cacheURL(for: after), marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(copies.count, 1, "the edit was not kept beside the new text")
+        let kept = try String(contentsOf: try XCTUnwrap(copies.first), encoding: .utf8)
+        XCTAssertTrue(kept.contains("My own note: check the winter timetable."))
+    }
+
+    // MARK: - Reload: Never Replaced
+
+    /// An error never replaces the copy: the book stays, and Book
+    /// Information can say why.
+    func testAnErrorNeverReplacesTheCopy() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()), StubResponse(status: 404, headers: ["Content-Type": "text/html"], body: Data("<html><body>Not here.</body></html>".utf8)), StubResponse(status: 503))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let text = try cachedText(of: book)
+
+        let missing = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        let reason = "The server says nothing is at that address (error 404)."
+        XCTAssertEqual(missing, .kept("“The Morning Ferry - Harbour Gazette” stays as it was. \(reason)"))
+        XCTAssertEqual(try current(book, in: model).webSource?.lastProblem, reason)
+        XCTAssertEqual(try cachedText(of: book), text)
+        XCTAssertEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName)
+
+        let down = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(down, .kept("“The Morning Ferry - Harbour Gazette” stays as it was. \(server.host) couldn't send the file (error 503). Try again later."))
+        XCTAssertEqual(try cachedText(of: book), text)
+        XCTAssertEqual(debugLogLines(containing: "WEB_RELOAD_KEPT: The Morning Ferry - Harbour Gazette (\(server.host))").count, 2)
+    }
+
+    /// A file of another kind never replaces the copy.
+    func testAFileOfAnotherKindNeverReplacesTheCopy() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()), StubResponse(headers: ["Content-Type": "application/pdf"], body: Data("%PDF-1.7\n".utf8)))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let text = try cachedText(of: book)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        let reason = "The address no longer gives a file of the same kind (HTML)."
+        XCTAssertEqual(outcome, .kept("“The Morning Ferry - Harbour Gazette” stays as it was. \(reason)"))
+        XCTAssertEqual(try current(book, in: model).webSource?.lastProblem, reason)
+        XCTAssertEqual(try current(book, in: model).format, .html)
+        XCTAssertEqual(try cachedText(of: book), text)
+    }
+
+    /// A page of a quarter of the words or less asks first: Keep My Copy
+    /// leaves the book, and Replace replaces it.
+    func testAPageOfFarLessTextAsksBeforeItReplaces() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()), page(Self.signIn))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let text = try cachedText(of: book)
+
+        guard case .asks(let first) = await model.reloadFromWeb(bookID: book.id, network: network) else {
+            return XCTFail("a sign-in page replaced the book unasked")
+        }
+        XCTAssertEqual(first.title, "Replace “The Morning Ferry - Harbour Gazette” with the page as it is now?")
+        XCTAssertEqual(first.message, "The page now holds far less text than your copy, or looks like a sign-in or error page.")
+        XCTAssertEqual(try cachedText(of: book), text, "the book changed before the answer")
+
+        let kept = await model.finishReload(first, replacing: false)
+        XCTAssertEqual(kept, .kept(""))
+        XCTAssertEqual(try cachedText(of: book), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.download.folder.path), "the refused copy stayed on disk")
+
+        guard case .asks(let second) = await model.reloadFromWeb(bookID: book.id, network: network) else {
+            return XCTFail("the second reload did not ask")
+        }
+        let replaced = await model.finishReload(second, replacing: true)
+        XCTAssertEqual(replaced, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
+        XCTAssertTrue(try cachedText(of: try current(book, in: model)).contains("Enter your password"))
+    }
+
+    /// What makes a reloaded page doubtful: a quarter of the words or less,
+    /// or an error's title where the book had none.
+    func testWhatMakesAReloadedPageDoubtful() {
+        var book = Book(title: "The Morning Ferry", format: .html, filePath: "/Users/reader/f.html", md5Hash: "f")
+        book.totalWordCount = 400
+        func page(words: Int, title: String?) -> WebPageText.Reading {
+            WebPageText.Reading(title: title, wordCount: words, digest: "d")
+        }
+        XCTAssertFalse(LibraryViewModel.isDoubtful(page(words: 101, title: "The Morning Ferry"), replacing: book))
+        XCTAssertTrue(LibraryViewModel.isDoubtful(page(words: 100, title: "The Morning Ferry"), replacing: book))
+        XCTAssertTrue(LibraryViewModel.isDoubtful(page(words: 0, title: nil), replacing: book))
+        for title in ["404 Not Found", "Page not found", "Access Denied", "403 Forbidden"] {
+            XCTAssertTrue(LibraryViewModel.isDoubtful(page(words: 400, title: title), replacing: book), title)
+        }
+        book.title = "Error 404: Not Found, a history"
+        XCTAssertFalse(LibraryViewModel.isDoubtful(page(words: 400, title: "404 Not Found"), replacing: book), "the book's own title read so")
+        book.totalWordCount = nil
+        XCTAssertFalse(LibraryViewModel.isDoubtful(page(words: 3, title: "Notes"), replacing: book), "a book with no count yet")
+    }
+
+    /// A book that was added some other way has nothing to reload.
+    func testABookWithoutAnAddressIsNotReloaded() async throws {
+        let book = try commitCache(of: try makePackagedBook())
+        let model = makeModel(with: [book])
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(outcome, .kept("The book is no longer in the library, so it was not read again."))
+        XCTAssertEqual(server.requests.count, 0)
+    }
+}

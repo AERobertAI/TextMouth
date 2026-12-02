@@ -355,6 +355,10 @@ enum FeedEpisodeExtras {
             return "offline"
         case .needsPassword:
             return "it needs a password"
+        case .forbidden:
+            return "the server refused (403)" // l10n: no (debug log text)
+        case .tooManyRequests:
+            return "the server gets too many requests (429)" // l10n: no (debug log text)
         case .gone:
             return "gone (410)"
         case .constrainedNetwork:

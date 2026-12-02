@@ -501,7 +501,12 @@ extension FileImportService {
             textEncoding: format.usesTextFileDecoder ? marker.textEncoding : nil,
             textEncodingSource: format.usesTextFileDecoder ? marker.textEncodingSource : nil,
             // Who chose the braille table goes with it (brfguess).
-            brailleTableOrigin: format == .braille ? marker.brailleTableOrigin : nil
+            brailleTableOrigin: format == .braille ? marker.brailleTableOrigin : nil,
+            // An HTML page is read as it was, reader mode's article or the
+            // whole page, which the deleted record held; and a book added
+            // from a web address keeps it, so it can still be reloaded (FR67).
+            htmlReading: format == .html || format == .webarchive ? marker.htmlReading : nil,
+            webSource: marker.webSource
         )
     }
 

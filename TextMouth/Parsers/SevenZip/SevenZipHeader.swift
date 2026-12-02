@@ -24,6 +24,13 @@ enum SevenZipLimits {
     static let coderProperties = 256
     /// How many times a header may be packed inside another.
     static let headerNesting = 4
+    /// The most bytes a link's stream may hold: 64 KB, far past the longest
+    /// path any system keeps (4,096 bytes on Linux, 1,024 on macOS, 32,767
+    /// characters on Windows). A link's bytes are the path it points at. No
+    /// import unpacks a link, so no budget counts its size, yet in a solid
+    /// folder its bytes are decoded on the way to the files after it: a
+    /// "link" of any size would be a stream decoded without a limit.
+    static let linkTarget: Int64 = 1 << 16
 }
 
 /// The property IDs of DOC/7zFormat.txt.
@@ -522,6 +529,9 @@ struct SevenZipListing {
                 // The sizes of one folder's files sum to its own size, which fits.
                 folderOffset += file.size
                 member.size = file.size
+                // A link's stream is a path: one longer than any path is a
+                // stream no budget would count (`SevenZipLimits.linkTarget`).
+                guard !member.isLink || file.size <= SevenZipLimits.linkTarget else { throw SevenZipError.tooLarge(.member) }
                 member.checksum = file.checksum
                 member.isEncrypted = streams.folders[place.folder].isEncrypted
                 member.isDirectory = false

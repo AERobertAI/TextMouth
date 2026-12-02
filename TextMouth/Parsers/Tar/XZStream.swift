@@ -60,6 +60,10 @@ final class XZStream: CompressedStream {
             case .streamStart(let first):
                 phase = try readStreamHeader(first: first) ? .blockOrIndex : .ended
             case .blockOrIndex:
+                // A block may decode to nothing, so a stream of such blocks
+                // gives its reader no piece, and no chance to stop: the
+                // import's cancellation is asked here, once a block.
+                try ImportCancellation.throwIfCancelled()
                 try input.fill(1)
                 guard let indicator = input.window.first else { throw TarError.damaged(.truncatedStream) }
                 if indicator == 0 {

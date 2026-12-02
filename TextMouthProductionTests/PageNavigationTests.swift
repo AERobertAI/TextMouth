@@ -109,6 +109,7 @@ final class PageNavigationTests: XCTestCase {
     /// pages and not for one without, and shows a Page already in force.
     /// Skipped where no pop-up is drawn offscreen.
     func testTheSharedPickerOffersPageOnlyForABookWithPages() throws {
+        try skipUnlessMenusMayOpen()
         let everyUnit = SkipUnit.allCases.map(\.title)
         let withoutPage = SkipUnit.allCases.filter { $0 != .page }.map(\.title)
         // (pages, the unit in force, the titles the pop-up lists, the title it shows)
@@ -129,10 +130,10 @@ final class PageNavigationTests: XCTestCase {
             try withHostedView(
                 PlaybackControlsView(viewModel: reader).frame(width: size.width, height: size.height),
                 size: size,
-                until: { !self.descendants(of: $0, as: NSPopUpButton.self).isEmpty }
+                until: { !self.clientPopUps(in: $0).isEmpty }
             ) { hosting in
                 let popUp = try XCTUnwrap(
-                    descendants(of: hosting, as: NSPopUpButton.self).first { $0.itemTitles.contains("15 seconds") },
+                    clientPopUps(in: hosting).first { $0.itemTitles.contains("15 seconds") },
                     "no navigation unit pop-up was drawn"
                 )
                 XCTAssertEqual(popUp.itemTitles, titles, "\(pages.count) pages, \(unit.rawValue) in force")

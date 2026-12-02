@@ -100,18 +100,22 @@ final class VoiceCatalogTests: XCTestCase {
     }
 
     /// A lister whose first call waits for `gate` (up to twenty seconds, so no test can hold a thread for ever) and
-    /// whose other calls return at once with no voices; `calls` counts every call.
+    /// whose other calls return at once with `voices`, none unless given; `calls` counts every call.
     private func listerHeldOnItsFirstCall(
         gate: DispatchSemaphore,
-        calls: OSAllocatedUnfairLock<Int>
+        calls: OSAllocatedUnfairLock<Int>,
+        thenListing voices: [AVSpeechSynthesisVoice] = []
     ) -> @Sendable () -> [AVSpeechSynthesisVoice] {
         {
             let call = calls.withLock { (count: inout Int) -> Int in
                 count += 1
                 return count
             }
-            if call == 1 { _ = gate.wait(timeout: .now() + 20) }
-            return []
+            if call == 1 {
+                _ = gate.wait(timeout: .now() + 20)
+                return []
+            }
+            return voices
         }
     }
 
@@ -277,6 +281,44 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(makeConfigService(fileURL: configURL).config.selectedVoiceID, Self.sampleVoices.first?.identifier)
     }
 
+    /// A first launch whose listing never answers, as the iPhone simulator's
+    /// speech service did on a GitHub runner (TL33), goes on once its launch
+    /// deadline passes, with no voice listed or chosen, and Settings chooses
+    /// the default voice when the next listing, off the main thread, brings
+    /// the list. Without the deadline the launch waited on the main thread
+    /// for ever, and the iPhone's test host never let XCTest connect.
+    func testAFirstLaunchWhoseListingNeverAnswersGoesOnAndChoosesTheVoiceLater() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let catalog = VoiceCatalog(
+            notificationCenter: NotificationCenter(),
+            listVoices: listerHeldOnItsFirstCall(gate: gate, calls: calls, thenListing: Self.sampleVoices),
+            launchListingDeadline: 0.3
+        )
+        let defaults = try isolatedDefaults()
+        // Every language, so the first voice listed is the one offered first.
+        defaults.set("", forKey: "selectedLanguage")
+        let started = Date()
+
+        let settings = try launchSettings(defaults: defaults, configURL: try makeConfigFileURL(), catalog: catalog)
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the launch waited for a listing that never answers")
+        XCTAssertEqual(calls.withLock { $0 }, 1, "the launch did not ask for the voices")
+        XCTAssertFalse(catalog.isLoaded, "a listing that gave up lists nothing")
+        XCTAssertEqual(settings.selectedVoiceID, "", "a voice was chosen with nothing listed")
+
+        catalog.loadIfNeeded()
+        let listed = await catalog.waitUntilListed(limit: 5)
+
+        XCTAssertTrue(listed, "the listing off the main thread never came")
+        XCTAssertEqual(calls.withLock { $0 }, 2)
+        XCTAssertEqual(
+            settings.selectedVoiceID, Self.sampleVoices.first?.identifier,
+            "the default voice was not chosen when the list came"
+        )
+    }
+
     /// Any other launch lists no voices: the catalog lists them later, off
     /// the main thread, and Settings offers them when they arrive, keeping
     /// the voice the preferences name.
@@ -299,6 +341,196 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(settings.selectedVoiceID, "com.example.voice.named")
     }
 
+    // MARK: - Finding One Voice
+
+    /// A lookup the speech service does not answer gives up at its deadline,
+    /// says it waits for the service, and does not ask again while it waits;
+    /// the late answer is kept, told of on the main queue, and found at once
+    /// after. Without the deadline a lookup waited on its caller's thread, the
+    /// main thread, as long as the service took: 2 minutes 20 seconds in the
+    /// iPhone tests of train 1201-0330.
+    func testALookupTheServiceDoesNotAnswerGivesUpAtItsDeadlineAndKeepsTheLateAnswer() async throws {
+        let voice = try XCTUnwrap(Self.sampleVoices.first)
+        let service = GatedVoiceService(naming: voice)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0.3, askService: service.ask)
+        let started = Date()
+
+        let first = lookup.voice(.identifier(voice.identifier))
+        let again = lookup.voice(.identifier(voice.identifier))
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the lookup waited past its deadline")
+        guard case .waitingForTheService = first, case .waitingForTheService = again else {
+            return XCTFail("a lookup the service did not answer gave an answer: \(first), \(again)")
+        }
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedOnce = await eventually(within: 5) { service.questions == [.identifier(voice.identifier)] }
+        XCTAssertTrue(askedOnce, "the service was asked \(service.questions), not once for the voice")
+
+        let toldLate = expectation(forNotification: VoiceLookup.answeredLateNotification, object: lookup)
+        service.answer()
+        await fulfillment(of: [toldLate], timeout: 10)
+
+        guard case .answered(let found) = lookup.voice(.identifier(voice.identifier)) else {
+            return XCTFail("the late answer was not kept")
+        }
+        XCTAssertEqual(found?.identifier, voice.identifier)
+        XCTAssertEqual(service.questions.count, 1, "the voice the service named late was asked for again")
+    }
+
+    /// A voice the catalog listed is found at once, without asking the speech
+    /// service; one it did not list is asked for. The app's catalog tells the
+    /// app's lookup of each list, so a reader opening never asks the service
+    /// for a voice chosen from that list.
+    func testAVoiceTheCatalogListedIsFoundWithoutAskingTheService() async throws {
+        let voices = Self.sampleVoices
+        let listed = try XCTUnwrap(voices.first)
+        let service = GatedVoiceService(naming: nil)
+        service.answer()
+        let lookup = VoiceLookup(deadline: 5, askService: service.ask)
+        let catalog = VoiceCatalog(feeding: lookup, notificationCenter: NotificationCenter(), listVoices: { voices })
+        catalog.loadIfNeeded()
+        await catalog.waitUntilListed()
+
+        XCTAssertEqual(lookup.answeredVoice(.identifier(listed.identifier))?.identifier, listed.identifier)
+        XCTAssertEqual(service.questions, [], "a voice the catalog listed was asked of the service")
+        XCTAssertNil(lookup.answeredVoice(.identifier("com.example.voice.unlisted")))
+        XCTAssertEqual(service.questions, [.identifier("com.example.voice.unlisted")])
+    }
+
+    /// Speech made while the speech service does not answer is made at once,
+    /// with no voice of its own, so the system's default speaks; it asks for
+    /// the saved voice alone, not for US English as well, and takes the saved
+    /// voice when the service names it. Before the lookup a reader opening
+    /// asked the service on the main thread and waited for it: 2 minutes 20
+    /// seconds in the iPhone tests of train 1201-0330, so XCTest could not read
+    /// the reader's screen.
+    func testSpeechMadeWhileTheServiceDoesNotAnswerIsMadeAtOnceAndTakesTheSavedVoiceLater() async throws {
+        let saved = try XCTUnwrap(Self.sampleVoices.first)
+        let service = GatedVoiceService(naming: saved)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        defaults.set(saved.identifier, forKey: "selectedVoiceID")
+        let started = Date()
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: VoiceLookup(deadline: 0.3, askService: service.ask))
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "making speech waited for the speech service")
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedForTheSavedVoice = await eventually(within: 5) { service.questions == [.identifier(saved.identifier)] }
+        XCTAssertTrue(askedForTheSavedVoice, "speech asked the service \(service.questions), not for the saved voice alone")
+
+        service.answer()
+        let tookIt = await eventually(within: 10) { speech.currentVoice?.identifier == saved.identifier }
+
+        XCTAssertTrue(tookIt, "speech did not take the saved voice when the service named it")
+    }
+
+    /// Speech made with no voice saved, as a test host's first reader is, while
+    /// the speech service does not answer, is made at once with no voice of its
+    /// own, so the system's default speaks; it asks for US English once, and
+    /// speech made after the service named it takes it at once, without asking
+    /// again. This is the question that froze the reader in the iPhone tests of
+    /// train 1201-0330 for 2 minutes 20 seconds, when speech asked it on the
+    /// main thread with no deadline (`AVSpeechSynthesisVoice(language:)`).
+    func testSpeechMadeWithNoVoiceSavedWhileTheServiceDoesNotAnswerIsMadeAtOnce() async throws {
+        // The voice the service names for US English: any installed voice stands in for it.
+        let usEnglish = try XCTUnwrap(Self.sampleVoices.first)
+        let service = GatedVoiceService(naming: usEnglish)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        let lookup = VoiceLookup(deadline: 0.3, askService: service.ask)
+        let fallback = VoiceLookup.Question.language(SpeechService.fallbackVoiceLanguage)
+        let started = Date()
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "making speech waited for the speech service")
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let askedForUSEnglish = await eventually(within: 5) { service.questions == [fallback] }
+        XCTAssertTrue(askedForUSEnglish, "speech asked the service \(service.questions), not for US English alone")
+
+        let toldLate = expectation(forNotification: VoiceLookup.answeredLateNotification, object: lookup)
+        service.answer()
+        await fulfillment(of: [toldLate], timeout: 10)
+        let later = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+
+        XCTAssertEqual(later.currentVoice?.identifier, usEnglish.identifier, "speech made after the late answer did not take US English")
+        XCTAssertEqual(service.questions, [fallback], "speech made after the late answer asked the service again")
+    }
+
+    /// A late answer of no voice is not told of, so speech does not ask the
+    /// service again. Told of, it had speech look the saved voice up again
+    /// (`SpeechService.applySavedVoice()`), which a service slower than the
+    /// deadline answered late again, round after round, each round holding
+    /// the main thread for the deadline, for as long as the service stayed
+    /// slow. Any voice not installed on the device is answered so, such as a
+    /// book's own voice that sync brings from the Mac. The question is asked
+    /// again when it is next looked up, as one the service named no voice for
+    /// always was.
+    func testALateAnswerOfNoVoiceIsNotToldOfSoSpeechDoesNotAskAgain() async throws {
+        let notInstalled = "com.example.voice.not-installed"
+        let question = VoiceLookup.Question.identifier(notInstalled)
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let defaults = try isolatedDefaults()
+        defaults.set(notInstalled, forKey: "selectedVoiceID")
+        let lookup = VoiceLookup(deadline: 0.3, askService: service.ask)
+        let notices = OSAllocatedUnfairLock(initialState: 0)
+        let watcher = NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: lookup)
+            .sink { _ in notices.withLock { $0 += 1 } }
+        defer { watcher.cancel() }
+
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+        // The service's thread records its question once it runs, which a loaded runner can delay past the deadline.
+        let asked = await eventually(within: 5) { service.questions == [question] }
+        XCTAssertTrue(asked, "speech asked the service \(service.questions), not for the saved voice alone")
+
+        service.answer()
+        // Two seconds for a notice to come on the main queue and for speech to ask again on it; neither may happen.
+        let askedAgain = await eventually(within: 2) { notices.withLock { $0 } > 0 || service.questions.count > 1 }
+
+        XCTAssertFalse(
+            askedAgain,
+            "a late answer of no voice was told of \(notices.withLock { $0 }) times, and speech asked the service \(service.questions)"
+        )
+        XCTAssertNil(speech.currentVoice, "speech took a voice the service never named")
+        guard case .answered(let found) = lookup.voice(question) else {
+            return XCTFail("the lookup still waits for a question the service has answered")
+        }
+        XCTAssertNil(found, "the lookup found a voice the service never named")
+        XCTAssertEqual(service.questions, [question, question], "a question the service named no voice for was not asked again")
+    }
+
+    /// A late answer gives a book its own voice again: on the lookup's notice
+    /// speech takes the saved voice (`SpeechService.applySavedVoice()`), and
+    /// the reader then gives the book its own, which takes priority, as after
+    /// a change in Settings. So a book whose voice the service had not named
+    /// as its reader opened is read in it once the service names it. Without
+    /// the reader's subscription speech kept the voice it had.
+    func testALateAnswerGivesABookItsOwnVoiceAgain() throws {
+        // Not the voice saved, which speech takes on the same notice, so that only the reader can give the book's.
+        let saved = UserDefaults.standard.string(forKey: "selectedVoiceID")
+        let voices = Self.sampleVoices.filter { $0.identifier != saved }
+        let ownVoice = try XCTUnwrap(voices.first, "needs two installed voices besides the one saved")
+        let otherVoice = try XCTUnwrap(voices.dropFirst().first, "needs two installed voices besides the one saved")
+        let reader = try makeReader(ofABookWithItsOwnVoice: ownVoice)
+        defer { reader.close() }
+        XCTAssertEqual(reader.speechService.currentVoice?.identifier, ownVoice.identifier, "the reader did not open in the book's voice")
+
+        // Speech has another voice, as when the service had not named the book's yet as the reader opened.
+        reader.speechService.currentVoice = otherVoice
+        NotificationCenter.default.post(name: VoiceLookup.answeredLateNotification, object: reader.speechService.voiceLookup)
+
+        XCTAssertEqual(
+            reader.speechService.currentVoice?.identifier,
+            ownVoice.identifier,
+            "the reader did not give the book its own voice again when its lookup told of a late answer"
+        )
+    }
+
     // MARK: - Fixtures
 
     /// A Settings model launched the way the app launches it, on `defaults`
@@ -318,6 +550,29 @@ final class VoiceCatalogTests: XCTestCase {
 
     /// A few of this Mac's own voices, in the catalog's order.
     private static let sampleVoices: [AVSpeechSynthesisVoice] = Array(VoiceCatalog.installedVoices().prefix(4))
+
+    /// A reader of a short text book whose own voice is `voice`, in a folder of
+    /// this test's own, with a library and settings of its own and its renders
+    /// held, so that nothing is rendered or spoken.
+    private func makeReader(ofABookWithItsOwnVoice voice: AVSpeechSynthesisVoice) throws -> ReaderViewModel {
+        let file = try makeSandboxDirectory("VoiceLookupReader").appendingPathComponent("own-voice.txt")
+        try Data("A book read in a voice of its own.".utf8).write(to: file)
+        let book = Book(
+            title: "Own Voice",
+            format: .txt,
+            filePath: file.path,
+            md5Hash: UUID().uuidString,
+            localVoiceID: voice.identifier
+        )
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        return ReaderViewModel(
+            book: book,
+            libraryViewModel: library,
+            settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
+            renderScheduler: HeldRenderQueue()
+        )
+    }
 
     /// A Settings model of this test's own: isolated preferences and
     /// config.json, and `catalog` for its voices.
@@ -370,6 +625,56 @@ private final class CountingVoiceLister: @unchecked Sendable {
                 if Thread.isMainThread { mainThreadCallCount += 1 }
                 return listed
             }
+        }
+    }
+}
+
+/// A speech service for `VoiceLookup` that answers only once the test lets it
+/// (`answer()`), or after twenty seconds so that no test holds a thread for
+/// ever, naming `voice` for every question; it records each question asked.
+/// Every field is accessed under the lock, so the lookup's threads and the
+/// test can share it.
+private final class GatedVoiceService: @unchecked Sendable {
+    private let lock = NSLock()
+    /// The questions asked, in order.
+    private var asked: [VoiceLookup.Question] = []
+    /// Whether the test has let the service answer.
+    private var isOpen = false
+    /// Wakes a question waiting once the test lets the service answer.
+    private let gate = DispatchSemaphore(value: 0)
+    /// The voice named for every question.
+    private let voice: AVSpeechSynthesisVoice?
+
+    /// A service that names `voice`, nil for none, once let.
+    init(naming voice: AVSpeechSynthesisVoice?) {
+        self.voice = voice
+    }
+
+    /// The questions asked so far, in order.
+    var questions: [VoiceLookup.Question] {
+        lock.withLock { asked }
+    }
+
+    /// Lets every question waiting, and every later one, be answered.
+    func answer() {
+        lock.withLock { isOpen = true }
+        gate.signal()
+    }
+
+    /// Answers a question once the test lets the service answer, as
+    /// `VoiceLookup` asks on a thread of its own.
+    var ask: @Sendable (VoiceLookup.Question) -> AVSpeechSynthesisVoice? {
+        { [self] question in
+            let open = lock.withLock { () -> Bool in
+                asked.append(question)
+                return isOpen
+            }
+            if !open {
+                _ = gate.wait(timeout: .now() + 20)
+                // Passes the wake-up on to the next question waiting, if any.
+                gate.signal()
+            }
+            return voice
         }
     }
 }

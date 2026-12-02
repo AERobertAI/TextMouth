@@ -62,6 +62,14 @@ struct ContentAnalysisSummary: Sendable {
     /// Who chose `brailleTable` (`Book.brailleTableOrigin`, brfguess), taken
     /// with it.
     let brailleTableOrigin: BrailleTableOrigin?
+    /// How the book's package record says its HTML page is read
+    /// (`Book.htmlReading`, FR67), which a row that lags behind a re-read in
+    /// another reading takes: the record's whenever it names one. Nil when
+    /// the record names none, or names another book.
+    let htmlReading: HTMLReading?
+    /// The web address the record keeps for the book, with what a reload
+    /// last learnt of it (`Book.webSource`, FR67), taken the same way.
+    let webSource: WebSource?
 
     /// The record's encoding and who decided it, as one.
     var textEncodingRecord: TextEncodingRecord {
@@ -84,6 +92,8 @@ struct ContentAnalysisSummary: Sendable {
         brailleTable = committed.brailleTable
         brailleTableVersion = committed.brailleTableVersion
         brailleTableOrigin = committed.brailleTableOrigin
+        htmlReading = committed.htmlReading
+        webSource = committed.webSource
     }
 
     /// The analysis fields of `recovered`, the library row with the analysis
@@ -120,6 +130,9 @@ struct ContentAnalysisSummary: Sendable {
         brailleTable = takesTable ? record.brailleTable : nil
         brailleTableVersion = takesTable ? record.brailleTableVersion : nil
         brailleTableOrigin = takesTable ? record.brailleTableOrigin : nil
+        // An HTML book's reading and a book's web address, from its own record only.
+        htmlReading = isOwnRecord && recovered.offersHTMLReadingChoice ? record.htmlReading : nil
+        webSource = isOwnRecord ? record.webSource : nil
     }
 
     /// The moves that bring the places of `row`, the library row, to those
@@ -204,6 +217,15 @@ struct ContentAnalysisSummary: Sendable {
             book.brailleTable = brailleTable
             book.brailleTableVersion = brailleTableVersion
             book.brailleTableOrigin = brailleTableOrigin
+        }
+        // The reading of an HTML page, and the web address with what a
+        // reload learnt, are the record's whenever it names them: a
+        // re-read or a reload writes the record first (FR67).
+        if let htmlReading {
+            book.htmlReading = htmlReading
+        }
+        if let webSource {
+            book.webSource = webSource
         }
     }
 }

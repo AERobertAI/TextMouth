@@ -28,6 +28,9 @@ final class SpeechMarkupGuardTests: XCTestCase {
     /// with 0 frames.
     static let chunkAfterOpeningTag = "could recruit, Alfred?</sm> Alfred didn't reply directly."
 
+    /// The words of `chunkAfterOpeningTag` without its tag.
+    static let chunkWithoutItsTag = "could recruit, Alfred? Alfred didn't reply directly."
+
     /// The replacements, as they read in an expectation.
     private static let open = SpeechMarkupGuard.openingBracketReplacement
     private static let close = SpeechMarkupGuard.closingBracketReplacement
@@ -403,21 +406,27 @@ final class SpeechMarkupGuardTests: XCTestCase {
 
     /// The chunk with an unmatched closing tag renders in full once
     /// guarded, where the engine refused it raw (cancelled, 0 frames, on
-    /// October 7, 2026). Rendered offline: nothing is heard. What the engine
+    /// October 7, 2026): at least nine tenths of the frames its words render
+    /// without the tag. Rendered offline: nothing is heard. What the engine
     /// does with the raw chunk on this Mac is printed for the record, not
-    /// asserted, since the guard must render whatever the engine does.
+    /// asserted, since the guard must render whatever the engine does; on
+    /// macOS 27 it renders the raw chunk whole, the tag spoken as well, so
+    /// the raw chunk's length says nothing about what the guard kept (TL33).
     func testAChunkWithAnUnmatchedClosingTagRendersOnceGuarded() throws {
         let voice = try OfflineRenderProbe.compactVoice()
+        let plain = OfflineRenderProbe(Self.chunkWithoutItsTag, voice: voice)
+        XCTAssertEqual(render(plain), .finished, "the words alone did not render")
         let raw = OfflineRenderProbe(Self.chunkAfterOpeningTag, voice: voice)
         let rawEnd = render(raw)
         let guarded = OfflineRenderProbe(SpeechMarkupGuard.neutralized(Self.chunkAfterOpeningTag), voice: voice)
         let guardedEnd = render(guarded)
 
         print("SpeechMarkupGuard: the raw chunk \(rawEnd.map { "\($0)" } ?? "timed out") with \(raw.frames) frames; "
-            + "the guarded chunk \(guardedEnd.map { "\($0)" } ?? "timed out") with \(guarded.frames) frames")
+            + "the guarded chunk \(guardedEnd.map { "\($0)" } ?? "timed out") with \(guarded.frames) frames; "
+            + "its words alone \(plain.frames)")
         XCTAssertEqual(guardedEnd, .finished, "the guarded chunk did not render")
         XCTAssertGreaterThan(guarded.frames, 0)
-        XCTAssertGreaterThanOrEqual(guarded.frames, raw.frames, "the guard lost audio")
+        XCTAssertGreaterThanOrEqual(guarded.frames * 10, plain.frames * 9, "the guard lost audio")
     }
 
     /// Shapes that swallowed the rest of their sentence on October 7, which
@@ -462,7 +471,7 @@ final class SpeechMarkupGuardTests: XCTestCase {
             throw XCTSkip("The engine on this Mac did not refuse the chunk; there is no refusal to recover from")
         }
 
-        let fresh = OfflineRenderProbe("could recruit, Alfred? Alfred didn't reply directly.", voice: voice)
+        let fresh = OfflineRenderProbe(Self.chunkWithoutItsTag, voice: voice)
         let end = render(fresh)
 
         XCTAssertEqual(end, .finished, "the fresh synthesizer did not speak")

@@ -274,6 +274,10 @@ final class LogContentPolicyTests: XCTestCase {
         // Information (braillecodes), and with the braille table (its braille code) the listener chose
         // there.
         "BRAILLE_FILE_CODE_CHANGED", "BRAILLE_TABLE_CHANGED",
+        // An HTML book read again in another reading, reader mode's article or the whole page; a
+        // file fetched from a web address for its import, or not; and a book reloaded from its web
+        // address, or kept as it was (FR67).
+        "HTML_READING_CHANGED", "WEB_ADDED", "WEB_ADD_FAILED", "WEB_RELOADED", "WEB_RELOAD_KEPT",
         // The data directory: a move and what it waits for (TODO S04); a library found again, lost,
         // or back, a switch to another library, the library's identity and session lease, and the
         // files read once it is back (FR02).

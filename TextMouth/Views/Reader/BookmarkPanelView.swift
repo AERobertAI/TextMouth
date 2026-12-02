@@ -256,10 +256,11 @@ struct BookmarkPanelView: View {
             }
             .buttonStyle(.plain)
             .focused($focusedControl, equals: .bookmark(bookmark.id))
-            // A focused button presses on Space by itself. Return, which
-            // would otherwise look for a default button, goes to the
-            // bookmark too; a held key does not repeat the navigation.
-            .onKeyPress(keys: [.return], phases: .down) { _ in
+            // Return and Space go to the bookmark here: Return would
+            // otherwise look for a default button, and on macOS 27 a Space
+            // press, down and up, no longer reached the button SwiftUI draws
+            // itself (TL33). A held key does not repeat the navigation.
+            .onKeyPress(keys: [.return, .space], phases: .down) { _ in
                 perform(.goTo, on: bookmark)
                 return .handled
             }

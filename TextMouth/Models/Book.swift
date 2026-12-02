@@ -534,6 +534,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var brailleFileCode: String? = nil
         var textEncoding: String? = nil
         var textEncodingSource: TextEncodingSource? = nil
+        var htmlReading: HTMLReading? = nil
+        var webSource: WebSource? = nil
         var unknownKeys = UnknownKeys()
         init(id: UUID, format: BookFormat, dateAdded: Date) {
             self.id = id
@@ -591,6 +593,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.brailleFileCode = brailleFileCode
             c.textEncoding = textEncoding
             c.textEncodingSource = textEncodingSource
+            c.htmlReading = htmlReading
+            c.webSource = webSource
             c.unknownKeys = unknownKeys
             return c
         }
@@ -923,6 +927,29 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.feedLink = newValue }
         _modify { makeUnique(); yield &storage.feedLink }
     }
+    /// How this HTML book's page is read (FR67): reader mode's article, or
+    /// the whole page, as Book Information's Reading pop-up chose it or as
+    /// Add from URL… set it (`.article`). Nil for every book that records
+    /// none, which reads the whole page, as every HTML book did before the
+    /// choice (`standingHTMLReading`). A value that cannot be read, as a
+    /// later TextMouth's may be, counts as none. A re-read writes it into
+    /// the package record with the new text, and the row takes it
+    /// afterwards. Kept in the row and the record.
+    var htmlReading: HTMLReading? {
+        get { storage.htmlReading }
+        set { makeUnique(); storage.htmlReading = newValue }
+        _modify { makeUnique(); yield &storage.htmlReading }
+    }
+    /// The web address this book was added from with Add from URL…, and
+    /// what its server said of the copy the book holds (FR67): nil for
+    /// every other book. Read when present and written only when set, so
+    /// every other row is exactly as it was. Kept in the row and the
+    /// record, which keeps it when a row lost its own.
+    var webSource: WebSource? {
+        get { storage.webSource }
+        set { makeUnique(); storage.webSource = newValue }
+        _modify { makeUnique(); yield &storage.webSource }
+    }
     /// The braille table this braille book's text was read with (FMT21), by
     /// its stored value (`BrailleTableSource`): a bundled table's file name,
     /// such as "en-ueb-g2.ctb", or "mac:" and the file name of one of this
@@ -1049,7 +1076,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource
+        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
     /// of a row is kept as it is (`unknownKeys`). Not private, so a test can
@@ -1071,6 +1098,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             CodingKeys.editedText.stringValue: EditedText.keySchema,
             CodingKeys.handEdits.stringValue: HandEdits.keySchema,
             CodingKeys.feedLink.stringValue: FeedBookLink.keySchema,
+            CodingKeys.webSource.stringValue: WebSource.keySchema,
         ]
     )
     func encode(to encoder: Encoder) throws {
@@ -1129,6 +1157,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.brailleFileCode, forKey: .brailleFileCode)
         try container.encodeIfPresent(storage.textEncoding, forKey: .textEncoding)
         try container.encodeIfPresent(storage.textEncodingSource, forKey: .textEncodingSource)
+        try container.encodeIfPresent(storage.htmlReading, forKey: .htmlReading)
+        try container.encodeIfPresent(storage.webSource, forKey: .webSource)
     }
     static func == (lhs: Book, rhs: Book) -> Bool {
         if lhs.storage === rhs.storage { return true }
@@ -1183,6 +1213,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.brailleFileCode == rhs.storage.brailleFileCode
             && lhs.storage.textEncoding == rhs.storage.textEncoding
             && lhs.storage.textEncodingSource == rhs.storage.textEncodingSource
+            && lhs.storage.htmlReading == rhs.storage.htmlReading
+            && lhs.storage.webSource == rhs.storage.webSource
             && lhs.storage.unknownKeys == rhs.storage.unknownKeys
     }
     func hash(into hasher: inout Hasher) {
@@ -1237,6 +1269,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         hasher.combine(storage.brailleFileCode)
         hasher.combine(storage.textEncoding)
         hasher.combine(storage.textEncodingSource)
+        hasher.combine(storage.htmlReading)
+        hasher.combine(storage.webSource)
         // The unknown keys add nothing to a hash (`UnknownKeys.hash(into:)`).
     }
     /// A book is unopened while it has never been opened (`lastOpened` is
@@ -1322,7 +1356,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         brailleFileCode: String? = nil,
         textEncoding: String? = nil,
         textEncodingSource: TextEncodingSource? = nil,
-        brailleTableOrigin: BrailleTableOrigin? = nil
+        brailleTableOrigin: BrailleTableOrigin? = nil,
+        htmlReading: HTMLReading? = nil,
+        webSource: WebSource? = nil
     ) {
         storage = Storage(id: id, format: format, dateAdded: dateAdded)
         // The assignments below write this new, unshared box directly, so
@@ -1377,6 +1413,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.textEncoding = textEncoding
         storage.textEncodingSource = textEncodingSource
         storage.brailleTableOrigin = brailleTableOrigin
+        storage.htmlReading = htmlReading
+        storage.webSource = webSource
     }
 
     // Custom decoding to handle missing fields from old library.json.
@@ -1482,6 +1520,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         // TextMouth's value), counts as nobody: the table then reads as the
         // listener's own, with no "guessed" said of it.
         storage.brailleTableOrigin = fields.optionalValue(.brailleTableOrigin) { $0 }
+        // How an HTML book is read, and where on the web a book came from
+        // (FR67): either that cannot be read counts as none, so the book
+        // reads the whole page, or is a book with no address to reload,
+        // instead of the whole library failing over it.
+        storage.htmlReading = fields.optionalValue(.htmlReading) { $0 }
+        storage.webSource = fields.optionalValue(.webSource) { $0 }
         // Every member that is none of the keys above is kept as it is, to
         // be written back with the row (V04).
         storage.unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
@@ -1770,6 +1814,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var brailleTable: String?
         var brailleTableVersion: String?
         var brailleTableOrigin: BrailleTableOrigin?
+        var htmlReading: HTMLReading?
+        var webSource: WebSource?
     }
 
     /// This book's library fields. Setting them changes exactly those
@@ -1784,7 +1830,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 brailleFileCode: brailleFileCode,
                 brailleTable: brailleTable,
                 brailleTableVersion: brailleTableVersion,
-                brailleTableOrigin: brailleTableOrigin
+                brailleTableOrigin: brailleTableOrigin,
+                htmlReading: htmlReading,
+                webSource: webSource
             )
         }
         set {
@@ -1796,6 +1844,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             brailleTable = newValue.brailleTable
             brailleTableVersion = newValue.brailleTableVersion
             brailleTableOrigin = newValue.brailleTableOrigin
+            htmlReading = newValue.htmlReading
+            webSource = newValue.webSource
         }
     }
 
@@ -2197,6 +2247,11 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.state.revision = BookState.revision(after: max(stored?.info.state.revision ?? 0, revisionFloor))
         // The feed item: the row's, or else the stored record's (FR03, FR11).
         info.metadata.feedLink = feedLink ?? stored?.info.metadata.feedLink
+        // How an HTML book is read, and the web address a book came from
+        // (FR67): the row's, or else the stored record's, so a row that
+        // lost either never erases it.
+        info.metadata.htmlReading = htmlReading ?? stored?.info.metadata.htmlReading
+        info.metadata.webSource = webSource ?? stored?.info.metadata.webSource
         // Move to Library's note: this write's, or else the stored record's
         // (risk 4).
         info.metadata.movedToLibrary = movedToLibrary ?? stored?.info.metadata.movedToLibrary
@@ -2295,6 +2350,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.metadata.brailleTableOrigin = brailleTableOrigin
         info.metadata.brailleFileCode = brailleFileCode
         info.metadata.textEncodingRecord = textEncodingRecord
+        info.metadata.htmlReading = htmlReading
+        info.metadata.webSource = webSource
         return info
     }
 
@@ -2370,7 +2427,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             brailleFileCode: metadata.brailleFileCode,
             textEncoding: metadata.textEncoding,
             textEncodingSource: metadata.textEncodingSource,
-            brailleTableOrigin: metadata.brailleTableOrigin
+            brailleTableOrigin: metadata.brailleTableOrigin,
+            htmlReading: metadata.htmlReading,
+            webSource: metadata.webSource
         )
     }
 

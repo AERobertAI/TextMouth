@@ -113,7 +113,7 @@ test("All actions have default binding entries") {
             .releaseMediaControls, .addToReadingList, .removeFromReadingList,
             .nextInReadingList, .previousInReadingList, .speakImportProgress,
             .speakDownloadProgress, .moveToLibrary, .folderOrFeedSettings,
-            .nextInFolder, .previousInFolder,
+            .nextInFolder, .previousInFolder, .addFromURL,
         ].contains(action) {
             try assertGreater(bindings!.count, 0, "\(action.rawValue) should have at least one binding")
         }
@@ -308,7 +308,8 @@ test("Library category includes all library actions") {
     // to Go to View 9 (the Library views of October 30, 2026), and Search
     // Library… (November 13, 2026: Edit > Find, listed with the Library group),
     // and Sync Now (FR43, November 25, 2026: in the menu while sync is on).
-    try assertEqual(libraryActions.count, 26, "Should have 26 library actions")
+    // Add from URL… (FR67) makes 27.
+    try assertEqual(libraryActions.count, 27, "Should have 27 library actions")
     let names = libraryActions.map { $0.rawValue }
     try assertTrue(names.contains("Search Library…"))
     try assertTrue(names.contains("Sync Now"))
@@ -316,6 +317,7 @@ test("Library category includes all library actions") {
     try assertTrue(names.contains("New Folder"))
     try assertTrue(names.contains("Move to Folder"))
     try assertTrue(names.contains("Move to Library…"))
+    try assertTrue(names.contains("Add from URL…"))
     try assertTrue(names.contains("Select All"))
     try assertTrue(names.contains("Open Selected Book"))
     try assertTrue(names.contains("Book Info"))

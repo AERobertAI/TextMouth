@@ -28,51 +28,28 @@ extension XCTestCase {
         return started
     }
 
-    /// The radio buttons SwiftUI drew in `view` for a radio-group picker:
-    /// how many, and the place of the one chosen. SwiftUI draws each as an
-    /// AppKit button with no title of its own, as it draws a checkbox, its
-    /// words beside it, or as the cells of a matrix; in a view with no
-    /// checkbox, every untitled button is a radio button.
+    /// The radio buttons of a radio-group picker in `view`, as an
+    /// accessibility client such as VoiceOver finds them
+    /// (`clientRadioButtons(in:)`): how many, and the place of the one
+    /// chosen. From macOS 27 on, SwiftUI draws them itself, with no AppKit
+    /// button for a test to find (TL33).
     @MainActor
     func feedRadioChoices(in view: NSView) -> (count: Int, chosen: Int?) {
-        let buttons = untitledButtons(in: view)
-        if !buttons.isEmpty {
-            return (buttons.count, buttons.firstIndex { $0.state == .on })
-        }
-        for matrix in descendants(of: view, as: NSMatrix.self) where !matrix.cells.isEmpty {
-            return (matrix.cells.count, matrix.selectedRow >= 0 ? matrix.selectedRow : nil)
-        }
-        return (0, nil)
+        let radios = clientRadioButtons(in: view)
+        return (radios.count, radios.firstIndex { $0.state == .on })
     }
 
-    /// The checkboxes SwiftUI drew in `view`, in reading order: AppKit
-    /// buttons with no title of their own, their words drawn beside them, as
-    /// the Export dialog's tests find them. An accessibility role would say
-    /// more, but SwiftUI gives its controls one only for a connected
-    /// assistive app.
-    ///
-    /// Their states show the settings, but a test cannot press them: SwiftUI
-    /// gives these buttons no action, so `performClick` changes nothing.
+    /// SwiftUI's checkboxes and radio buttons in `view`, in reading order,
+    /// as an accessibility client such as VoiceOver finds, reads, and presses
+    /// them (`ClientButton`); switches are left out. From macOS 27 on,
+    /// SwiftUI draws them itself, with no AppKit button for a test to find
+    /// (TL33), and a press reaches them as VoiceOver's does.
     @MainActor
-    func feedCheckboxes(in view: NSView) -> [NSButton] {
-        untitledButtons(in: view)
-    }
-
-    /// The AppKit buttons in `view` without a title, which are SwiftUI's
-    /// checkboxes and radio buttons, leaving out pop-up buttons, in reading
-    /// order: top to bottom, then left to right, as the window shows them,
-    /// since SwiftUI does not promise to keep its views in that order.
-    @MainActor
-    private func untitledButtons(in view: NSView) -> [NSButton] {
-        let buttons = descendants(of: view, as: NSButton.self).filter { !($0 is NSPopUpButton) && $0.title.isEmpty }
-        // Each button's frame in window coordinates, in which y grows upward.
-        let placed = buttons.map { (button: $0, frame: $0.convert($0.bounds, to: nil)) }
-        return placed
-            .sorted { first, second in
-                let (firstRow, secondRow) = (first.frame.midY.rounded(), second.frame.midY.rounded())
-                return firstRow != secondRow ? firstRow > secondRow : first.frame.minX < second.frame.minX
-            }
-            .map { $0.button }
+    func feedCheckboxes(in view: NSView) -> [ClientButton] {
+        let buttons = clientElements(in: view).filter { control in
+            (control.role == "AXCheckBox" && control.subrole != "AXSwitch") || control.role == "AXRadioButton"
+        }
+        return clientInReadingOrder(buttons).map(ClientButton.init(control:))
     }
 
     /// Every accessibility element below `root` whose identifier is

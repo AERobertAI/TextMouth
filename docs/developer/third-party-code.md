@@ -15,7 +15,8 @@ The licence files of all thirteen ship inside the Mac app, in Contents/Resources
 - Licenses/swift-cmark holds COPYING;
 - Licenses/TrueAudio holds COPYRIGHT and README, Licenses/WavPack holds COPYING, and Licenses/MonkeysAudio holds License.txt: the notices of the decoders TextMouth's own TTA, WavPack, and Monkey's Audio readers are ported from;
 - Licenses/rardecode holds LICENSE and Licenses/rars holds COPYING: the notices of the decoders the RAR reader is ported from;
-- Licenses/zstd holds LICENSE: the BSD notice of the decoder the Zstandard reader follows, which the Mac's credits name too.
+- Licenses/zstd holds LICENSE: the BSD notice of the decoder the Zstandard reader follows, which the Mac's credits name too;
+- Licenses/SwiftReadability holds LICENSE and NOTICE-Mozilla-Readability: the notices of reader mode's article extractor, vendored in Vendor/SwiftReadability and compiled inside the SwiftSoup module (FR67), and of Mozilla's Readability, which it ports.
 
 Both apps ship the same folders.
 The file project.yml copies them from Vendor, never into the repository a second time, so each stays its author's own text.

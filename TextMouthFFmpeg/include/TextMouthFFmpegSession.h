@@ -34,7 +34,7 @@ typedef enum {
 } tmff_session_mode;
 
 /* Does, once, what FFmpeg asks the system for and remembers, before the process confines itself
-   (main.c: the pure-computation sandbox refuses the system's sysctl, which FFmpeg's detection of
+   (main.c: the confinement's sandbox refuses the system's sysctl, which FFmpeg's detection of
    the processor's features reads: asked afterwards it finds fewer, and decodes with slower
    code). Returns the features found, a nonzero number on this build's processors. Calling it
    again is harmless. */

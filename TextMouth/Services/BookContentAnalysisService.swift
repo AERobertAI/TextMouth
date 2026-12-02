@@ -106,7 +106,8 @@ enum BookContentAnalysisService {
                     url: url, format: book.format, brailleTable: book.brailleTable,
                     brailleTableVersion: book.brailleTableVersion,
                     brailleFileCode: book.brailleFileCodeForReading(),
-                    encodingPolicy: book.recordedTextEncodingRecord().policy
+                    encodingPolicy: book.recordedTextEncodingRecord().policy,
+                    htmlArticle: book.htmlArticleRequest
                 )
                 let index = content.contentIndex.replacingFormat(book.format)
                 return Result(
