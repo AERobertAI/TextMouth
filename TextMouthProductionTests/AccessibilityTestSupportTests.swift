@@ -626,13 +626,13 @@ private struct SelectableTextProbe: View {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
-            .frame(height: 120)
+            .frame(height: 80)
             .accessibilityLabel("Probe T1 selectable")
             ScrollView {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.disabled)
             }
-            .frame(height: 120)
+            .frame(height: 80)
             .accessibilityLabel("Probe T2 not selectable")
             HStack {
                 Text("Duration")
@@ -651,14 +651,14 @@ private struct SelectableTextProbe: View {
                     .textSelection(.enabled)
                     .accessibilityElement(children: .combine)
             }
-            .frame(height: 60)
+            .frame(height: 50)
             .accessibilityLabel("Probe T5 selectable, combined")
             ScrollView {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                     .accessibilityElement(children: .contain)
             }
-            .frame(height: 60)
+            .frame(height: 50)
             .accessibilityLabel("Probe T6 selectable, contained")
             ScrollView {
                 Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
@@ -674,6 +674,20 @@ private struct SelectableTextProbe: View {
             }
             .frame(height: 50)
             .accessibilityLabel("Probe T8 selectable, hidden")
+            ScrollView {
+                Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .accessibilityElement(children: .ignore)
+            }
+            .frame(height: 50)
+            .accessibilityLabel("Probe T9 selectable, children ignored")
+            ScrollView {
+                Text(text).font(.body).padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .accessibilityChildren { EmptyView() }
+            }
+            .frame(height: 50)
+            .accessibilityLabel("Probe T10 selectable, no children")
         }
         .frame(width: 450, height: 600, alignment: .topLeading)
     }
