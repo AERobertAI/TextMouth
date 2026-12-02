@@ -235,8 +235,8 @@ final class BookExportShareTests: XCTestCase {
 
     /// The screen draws the choice as one pop-up, "Share or save", valued Share, with its hint, first; with Share the
     /// folder line is gone and the button is Share…, and with Save to a Folder both come back.
+    /// It reads as an accessibility client, as VoiceOver does, which needs no in-process gate (TL33).
     func testTheScreenDrawsTheChoiceAndFollowsIt() async throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let world = try makeIntegrationWorld("Export Share Screen")
         let book = try world.importBook(from: writeSource())
         let model = BookExportModel(
@@ -269,7 +269,6 @@ final class BookExportShareTests: XCTestCase {
     /// The choice is a menu VoiceOver opens: it lists Share then Save to a Folder, and choosing the second is
     /// remembered. A menu opens on the screen, so only on a GitHub runner.
     func testTheChoiceIsMadeFromItsMenu() async throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         try skipUnlessMenusMayOpen()
         let world = try makeIntegrationWorld("Export Share Menu")
         let book = try world.importBook(from: writeSource())
