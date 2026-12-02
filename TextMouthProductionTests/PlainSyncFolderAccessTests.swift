@@ -6,15 +6,16 @@ import XCTest
 /// writes that never go over a file but `device.json`'s, and the states of a
 /// plain local folder, which reports no upload state at all.
 final class PlainSyncFolderAccessTests: XCTestCase {
-    /// How long a read or a fetch of a local file may take here: as long as the app's own read of the
-    /// store (`SyncCenter`, 30 seconds). Such a read returns as soon as the file coordinator lets it, at
-    /// once on a calm machine, but a newly booted iPhone simulator, busy with its first minutes, took more
-    /// than a second (run 46762766059: `testFetchCopiesAFileOut` 5.4 minutes after the boot failed with
-    /// `notDownloaded`, and `testNothingHalfMadeIsLeftBeside`, whose two writes are coordinated within the
-    /// app's own 30 seconds, took 21.7). These tests check what the access reads and copies; SyncFolderIOTests
-    /// checks the limits themselves: a coordinated call cancelled at its limit, in real time, and the wait for
-    /// a download, on virtual time.
-    private static let readLimit = Duration.seconds(30)
+    /// How long a read or a fetch of a local file may take here and in `PhoneSyncFolderAccessTests`, whose
+    /// access wraps this one: as long as the app's own read of the store (`SyncCenter`, 30 seconds). Such a
+    /// read returns as soon as the file coordinator lets it, at once on a calm machine, but a newly booted
+    /// iPhone simulator, busy with its first minutes, took more than a second (run 46762766059:
+    /// `testFetchCopiesAFileOut` 5.4 minutes after the boot failed with `notDownloaded`, and
+    /// `testNothingHalfMadeIsLeftBeside`, whose two writes are coordinated within the app's own 30 seconds,
+    /// took 21.7). These tests check what the access reads and copies; SyncFolderIOTests checks the limits
+    /// themselves: a coordinated call cancelled at its limit, in real time, and the wait for a download, on
+    /// virtual time.
+    static let readLimit = Duration.seconds(30)
 
     /// An access to a new sandbox folder, and the folder.
     private func makeAccess() throws -> (access: PlainSyncFolderAccess, folder: URL) {
