@@ -401,9 +401,17 @@ def changed_files(base, commit):
 def errors_in_branch(errors, base, commit):
     """The compile errors (summarize's "ERROR …" lines) that name a file `commit`
     changes since its branch left `base`. The lines give a file by its name
-    alone, so a name is matched wherever the branch's file is."""
+    alone, so a name is matched wherever the branch's file is, but only whole:
+    on December 2, 2026, 51 of the repository's Swift file names ended another's,
+    most of them a Mac view and its iPhone twin (ReaderView.swift and
+    PhoneReaderView.swift), and a branch that changes the one must not be left
+    out of a train, or told of errors, for the other's."""
     names = {Path(path).name for path in changed_files(base, commit)}
-    return [error for error in errors if any(name in error for name in names)]
+    if not names:
+        return []  # An empty alternation would match every line.
+    # A changed name with no file-name character before it, and none after it but a closing full stop.
+    whole = re.compile(r"(?<![\w.+-])(?:" + "|".join(map(re.escape, sorted(names))) + r")(?!\.?[\w+-])")
+    return [error for error in errors if whole.search(error)]
 
 
 def tests_have_ended(log):

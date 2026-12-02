@@ -277,6 +277,16 @@ class MergeTests(ThrowawayRepoTestCase):
         self.assertEqual(train.errors_in_branch(["ERROR newer.txt:1: oops", "ERROR asked.txt:2: no"],
                                                 "main", self.asked), ["ERROR asked.txt:2: no"])
 
+    def test_an_error_is_the_branchs_only_where_it_names_a_file_of_the_branch_whole(self):
+        # Many file names end another's (ReaderView.swift, PhoneReaderView.swift): a branch that changes the one is not
+        # blamed, and so not left out of a train, for an error in the other. A path or a closing full stop still names it.
+        self.git("checkout", "-q", "-b", "mac-half", "main")
+        head = self.commit("ReaderView.swift")
+        errors = ["ERROR PhoneReaderView.swift:3: nope", "ERROR ReaderView.swift.orig:1: nope",
+                  "ERROR ReaderView.swift:4: nope", "ERROR Build input file cannot be found: '/x/ReaderView.swift'",
+                  "ERROR no such file as ReaderView.swift. Was it removed?"]
+        self.assertEqual(train.errors_in_branch(errors, "main", head), errors[2:])
+
 
 class RebuildTests(ThrowawayRepoTestCase):
     """When a train builds again without the branches that broke the build, it merges
