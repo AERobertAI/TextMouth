@@ -123,7 +123,9 @@ extension ReaderViewModel {
         )
     }
 
-    /// Copy this book's local voice, speed, and pitch to the global settings.
+    /// Copy this book's own settings to the global ones: a text book's voice,
+    /// speed, and pitch, or an audiobook's speed (`BookGlobalDefaults`, the
+    /// one rule for both kinds, FR71).
     ///
     /// VoiceOver hears that the settings were applied, not that they were
     /// saved (TODO A09): the settings model saves them to config.json itself,
@@ -131,20 +133,20 @@ extension ReaderViewModel {
     /// banner in the Library window announces it, so no second message is
     /// needed here.
     func saveSettingsToGlobal() {
-        // Global speed is measured in WPM; audio multipliers cannot be copied
-        // into it. Audio speed remains a per-book setting.
-        guard !isAudioBook else { return }
-        let localSettings = book.localVoiceSettings
-        if let localWPM = localSettings.wordsPerMinute {
-            settingsViewModel.wordsPerMinute = localWPM
-        }
-        if let localPitch = localSettings.pitch {
-            settingsViewModel.pitchMultiplier = localPitch
-        }
-        if let localVoiceID = localSettings.voiceID {
-            settingsViewModel.selectedVoiceID = localVoiceID
-        }
+        // An audiobook's multiplier is never copied into the words-a-minute
+        // setting: the rule puts it in the audio default beside it.
+        BookGlobalDefaults(of: book).apply(to: settingsViewModel)
+        // The sheets that name the speed a reset goes to follow the reader's
+        // announcements, which a change of the global settings alone makes
+        // none of (`ReaderSnapshot`).
+        objectWillChange.send()
         announceToVoiceOver(VoiceAndSpeedWording.appliedAsGlobalDefaults)
+    }
+
+    /// Whether the book has a setting of its own for Save to Global Settings
+    /// to copy; the playback bar's button and the sheets' follow it.
+    var canSaveSettingsToGlobal: Bool {
+        !BookGlobalDefaults(of: book).isEmpty
     }
 
     /// Reset this book to use global voice, speed, and pitch settings
@@ -157,7 +159,8 @@ extension ReaderViewModel {
             pitch: nil
         )
         if isAudioBook {
-            audioSpeed = AudioSpeed.normal
+            // The book follows the global speed again (FR71).
+            audioSpeed = settingsViewModel.defaultAudioSpeed
             audioPlaybackService.setSpeed(audioSpeed)
             announceToVoiceOver(VoiceAndSpeedWording.audioSpeedReset(to: AudioSpeed.spokenLabel(for: audioSpeed)))
             return
@@ -189,10 +192,10 @@ extension ReaderViewModel {
     /// book's own settings change under it: the settings its record held,
     /// taken as the book opened (`takeNewerRecordedState(_:)`, risk 2), which
     /// may clear one the reader opened with. An audiobook takes its own
-    /// speed, or the normal one, as the reader takes it when it opens.
+    /// speed, or the global one, as the reader takes it when it opens.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
-            audioSpeed = book.localWPM.map { AudioSpeed.normalized($0) } ?? AudioSpeed.normal
+            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
             return
         }
         applyGlobalSpeechSettingsWhereTheBookKeepsNone()

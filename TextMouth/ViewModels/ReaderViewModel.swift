@@ -930,10 +930,9 @@ final class ReaderViewModel: ObservableObject {
         if isAudioBook {
             setupAudioCallbacks()
             // Audio books keep their multiplier in `localWPM`. Restore it
-            // clamped and snapped, exactly as the player and estimates use it.
-            if let localSpeed = book.localWPM {
-                audioSpeed = AudioSpeed.normalized(localSpeed)
-            }
+            // clamped and snapped, exactly as the player and estimates use it;
+            // a book with none follows the global default (FR71).
+            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
         }
 
         loadContent()
