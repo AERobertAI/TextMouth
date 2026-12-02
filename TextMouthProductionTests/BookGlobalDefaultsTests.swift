@@ -84,6 +84,25 @@ final class BookGlobalDefaultsTests: XCTestCase {
         XCTAssertEqual(settings.defaultAudioSpeed, 1, "a number with no magnitude is the normal speed")
     }
 
+    /// config.json's field is never trusted: a file from before it reads as
+    /// the normal speed, and a speed off the player's grid or past its range
+    /// is snapped or clamped as it is applied, so the file is written back
+    /// with the speed that plays.
+    func testConfigJSONsAudioSpeedIsReadSafely() throws {
+        let older = try ConfigService.decode(Data(#"{"wordsPerMinute": 0, "confirmBeforeDelete": false}"#.utf8))
+        XCTAssertEqual(older.defaultAudioSpeed, 1, "a file without the field is at the normal speed")
+
+        let settings = try makeIsolatedSettings("fr71-config")
+        var config = ConfigService.AppConfig()
+        config.defaultAudioSpeed = 1.37
+        settings.applyConfigChanges(config)
+        XCTAssertEqual(settings.defaultAudioSpeed, 1.35, "an off-grid speed is snapped")
+
+        config.defaultAudioSpeed = 9
+        settings.applyConfigChanges(config)
+        XCTAssertEqual(settings.defaultAudioSpeed, 4, "a speed past the range is clamped")
+    }
+
     // MARK: - The reader
 
     /// Save to Global Settings on an audiobook makes its speed the global
