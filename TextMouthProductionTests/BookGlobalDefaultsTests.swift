@@ -128,6 +128,27 @@ final class BookGlobalDefaultsTests: XCTestCase {
         XCTAssertEqual(own.audioSpeed, 0.8)
     }
 
+    /// An open audiobook with no speed of its own takes a new global speed
+    /// at once, its player too, as an open text book takes a new global
+    /// speed: a Save in another window, or an edit of config.json, reaches
+    /// it. One with a speed of its own keeps it, and neither is given one.
+    func testOpenAudiobooksFollowANewGlobalSpeedAtOnce() throws {
+        let center = NotificationCenter()
+        let settings = try makeIsolatedSettings("fr71-live", notificationCenter: center)
+        let following = makeAudioReader(settings: settings, localWPM: nil, notificationCenter: center)
+        let own = makeAudioReader(settings: settings, localWPM: 0.8, notificationCenter: center)
+        defer { following.close(); own.close() }
+        XCTAssertEqual(following.audioSpeed, 1)
+
+        settings.defaultAudioSpeed = 1.5
+
+        XCTAssertEqual(following.audioSpeed, 1.5)
+        XCTAssertEqual(following.audioPlaybackService.playbackSpeed, 1.5, "the player plays at the new speed")
+        XCTAssertNil(following.book.localWPM, "following the global speed gives the book none of its own")
+        XCTAssertEqual(own.audioSpeed, 0.8)
+        XCTAssertEqual(own.book.localWPM, 0.8)
+    }
+
     /// The Reset button sets an audiobook back to the global speed, which is
     /// the normal one until another is saved, and says which.
     func testResettingAnAudiobookGoesToTheGlobalSpeed() throws {
@@ -234,8 +255,13 @@ final class BookGlobalDefaultsTests: XCTestCase {
     // MARK: - Helpers
 
     /// A reader of an audiobook with `localWPM` as its own speed, on
-    /// `settings`.
-    private func makeAudioReader(settings: SettingsViewModel, localWPM: Double?) -> ReaderViewModel {
+    /// `settings`, listening on `notificationCenter` (the app's unless the
+    /// test's settings post to a center of its own that the reader hears).
+    private func makeAudioReader(
+        settings: SettingsViewModel,
+        localWPM: Double?,
+        notificationCenter: NotificationCenter = .default
+    ) -> ReaderViewModel {
         let book = Book(
             title: "Radio Hour",
             format: .audio,
@@ -245,6 +271,11 @@ final class BookGlobalDefaultsTests: XCTestCase {
         )
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
-        return ReaderViewModel(book: book, libraryViewModel: library, settingsViewModel: settings)
+        return ReaderViewModel(
+            book: book,
+            libraryViewModel: library,
+            settingsViewModel: settings,
+            notificationCenter: notificationCenter
+        )
     }
 }

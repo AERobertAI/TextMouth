@@ -299,9 +299,11 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var rewindSmartMode: Bool {
         didSet { syncToConfig() }
     }
-    /// Stored default audiobook speed; use `defaultAudioSpeed`.
+    /// Stored default audiobook speed; use `defaultAudioSpeed`. A change is
+    /// broadcast as the voice settings' are, so every open audiobook that
+    /// follows it takes it at once (`ReaderViewModel.applyAudioSpeedOfTheBook()`).
     @AppStorage private var storedDefaultAudioSpeed: Double {
-        didSet { syncToConfig() }
+        didSet { broadcastChanges(); syncToConfig() }
     }
     /// Stored smart-rewind threshold; use `rewindSmartThreshold`.
     @AppStorage private var storedRewindSmartThreshold: Double {

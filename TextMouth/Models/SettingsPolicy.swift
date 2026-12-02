@@ -603,8 +603,8 @@ extension SettingsPolicy {
     static let bookStateSource = "saved book state" // l10n: no (debug log text)
 
     /// Validates a per-book speed saved in `localWPM`, or returns nil when the
-    /// value cannot be a speed, so the book follows the global setting (normal
-    /// speed for an audio book). Text books store words per minute, clamped
+    /// value cannot be a speed, so the book follows the global setting (the
+    /// global audio speed for an audio book, FR71). Text books store words per minute, clamped
     /// like the global speed; audio books store a playback multiplier, which
     /// `AudioSpeed.normalized(_:)` clamps and snaps exactly as the reader and
     /// player do.

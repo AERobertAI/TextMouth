@@ -195,11 +195,28 @@ extension ReaderViewModel {
     /// speed, or the global one, as the reader takes it when it opens.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
-            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
+            applyAudioSpeedOfTheBook()
             return
         }
         applyGlobalSpeechSettingsWhereTheBookKeepsNone()
         applyLocalSpeechOverrides()
+    }
+
+    /// Gives an audiobook's reader and player the speed the book plays at:
+    /// its own, or the global audio speed when it keeps none (FR71). It runs
+    /// when the book's own settings change under the reader, and whenever
+    /// the global settings change, so an open audiobook that follows the
+    /// global speed takes a new one at once (a Save to Global Settings in
+    /// another window, or an edit of config.json), as an open text book
+    /// takes a new global speed; a book with a speed of its own keeps it.
+    /// Nothing is announced: the window that changed the speed says so. A
+    /// text book has no audio speed.
+    func applyAudioSpeedOfTheBook() {
+        guard isAudioBook else { return }
+        let speed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
+        guard speed != audioSpeed else { return }
+        audioSpeed = speed
+        audioPlaybackService.setSpeed(speed)
     }
 
     /// Whether this book has local voice/speed/pitch overrides

@@ -1517,6 +1517,9 @@ final class ReaderViewModel: ObservableObject {
                 // The next timer will pick up the new value automatically.
                 // Re-apply per-book overrides (they take priority over global)
                 self.applyLocalSpeechOverrides()
+                // An audiobook with no speed of its own takes a new global
+                // audio speed, as a text book takes a new global speed (FR71).
+                self.applyAudioSpeedOfTheBook()
             }
             .store(in: &cancellables)
 
