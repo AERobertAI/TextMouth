@@ -142,24 +142,18 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
             runs["LibraryView.list"] == 1 && runs["LibraryBookListRow", default: 0] <= 1
         }) { changeTheBook() }
         let publishes = 10
-        // The list's draws for each change, for the failure message.
-        var listDraws: [Int] = []
-        var listCount = ViewBodyCounter.count(of: "LibraryView.list")
-        func noteListDraws() {
-            let now = ViewBodyCounter.count(of: "LibraryView.list")
-            listDraws.append(now - listCount)
-            listCount = now
+        // Counted one change at a time, the same publishes and flushes, so a failure says which change drew more.
+        let eachChange = (0..<publishes).map { _ in
+            bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in changeTheBook() }
         }
-        let changeOneBook = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { index in
-            if index > 0 { noteListDraws() }
-            changeTheBook()
-        }
-        noteListDraws()
-        XCTAssertEqual(changeOneBook["LibraryView.list"], publishes,
+        let listDraws = eachChange.map { $0["LibraryView.list", default: 0] }
+        let rowDraws = eachChange.map { $0["LibraryBookListRow", default: 0] }
+        XCTAssertEqual(listDraws.reduce(0, +), publishes,
                        "The list drew other than once per change (draws for each change: \(listDraws))")
-        let rowsRedrawn = changeOneBook["LibraryBookListRow", default: 0]
+        let rowsRedrawn = rowDraws.reduce(0, +)
         XCTAssertGreaterThan(rowsRedrawn, 0, "The changed book's row never drew again")
-        XCTAssertLessThanOrEqual(rowsRedrawn, publishes, "Rows the change left alone drew again")
+        XCTAssertLessThanOrEqual(rowsRedrawn, publishes,
+                                 "Rows the change left alone drew again (rows drawn for each change: \(rowDraws))")
 
         // A publish that changes nothing draws the list, and no row once the rows compare by ==.
         publishUntilNoneDraws(of: ["LibraryBookListRow"], in: hosted.hostingView) { model.objectWillChange.send() }
