@@ -266,7 +266,10 @@ struct PhoneExportSheet: View {
                 sharing = SharedFiles(files: files, letGo: { [model] in model.sharingEnded() })
             }
             .onChange(of: sharing == nil) { _, closed in
-                if closed { returnFocus(to: model.lastExportWasShared ? .finished : .share) }
+                guard closed else { return }
+                // However the share sheet went, a share's files are done with, and Share… can be pressed again.
+                model.sharingEnded()
+                returnFocus(to: model.lastExportWasShared ? .finished : .share)
             }
         }
         // VoiceOver's escape gesture presses the bar's first button: Stop while an export runs, Close while the spoken audio

@@ -550,14 +550,17 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Whether Export can be pressed: the books are listed, nothing is
-    /// being exported, a folder is chosen, and a checked kind has something
-    /// on this Mac, spoken audio only once its options are made.
+    /// being exported, a folder is chosen (or the files are shared), and a
+    /// checked kind has something on this Mac, spoken audio only once its
+    /// options are made. Not while the files of the last share are still
+    /// with the share sheet, or with the service chosen in it: a new export
+    /// would remove them under it (FR72).
     var canExport: Bool {
         switch phase {
         case .listing, .exporting:
             return false
         case .ready, .finished:
-            return (isSharing || isDestinationChosen) && choices.contains { choice in
+            return filesToShare == nil && (isSharing || isDestinationChosen) && choices.contains { choice in
                 checked.contains(choice.kind) && choice.isAvailable && (choice.kind != .spokenAudio || speechOptions != nil)
             }
         }

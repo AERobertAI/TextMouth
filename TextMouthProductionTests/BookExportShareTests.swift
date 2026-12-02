@@ -135,10 +135,12 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertTrue(model.lastExportWasShared)
         XCTAssertEqual(announcements.messages.count, 1)
         XCTAssertTrue(announcements.messages[0].hasSuffix("to the share sheet."), announcements.messages[0])
+        XCTAssertFalse(model.canExport, "a new export could begin, and remove these files, while the share sheet has them")
 
         model.sharingEnded()
 
         XCTAssertNil(model.filesToShare)
+        XCTAssertTrue(model.canExport, "Share… stayed dimmed once the share sheet was done")
         for file in files {
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "cleared once the share sheet is done")
         }
