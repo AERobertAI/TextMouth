@@ -47,8 +47,11 @@ struct BookExportStaging: Sendable {
     )
 
     /// Makes a new, empty folder for one export, after sweeping the ones older than a day that an earlier run left.
+    /// Refuses a root that is a symbolic link, which could lead the export's files, and their removal, anywhere.
     func makeFolder(now: Date = Date()) throws -> URL {
         removeStaleFolders(now: now)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        guard !rootIsLink else { throw CocoaError(.fileWriteNoPermission) }
         let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
@@ -56,20 +59,33 @@ struct BookExportStaging: Sendable {
 
     /// Removes one export's folder with what it holds; a folder already gone is no error.
     func clear(_ folder: URL) {
-        // Only a folder made here is ever removed.
-        guard folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL else { return }
+        // Only a folder made here is ever removed: named by a UUID, directly under a root that is no link.
+        guard folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
+              Self.isStagingName(folder.lastPathComponent), !rootIsLink else { return }
         try? FileManager.default.removeItem(at: folder)
     }
 
     /// Removes the folders under the root that were last changed more than `age` ago, which a share sheet never outlasts.
+    /// Only folders named as `makeFolder` names them, and never through a root that is a link.
     func removeStaleFolders(olderThan age: TimeInterval = 24 * 60 * 60, now: Date = Date()) {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard let folders = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: keys) else { return }
-        for folder in folders {
-            guard let changed = try? folder.resourceValues(forKeys: Set(keys)).contentModificationDate,
+        guard !rootIsLink, let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return }
+        for name in names where Self.isStagingName(name) {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            guard let changed = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                   now.timeIntervalSince(changed) > age else { continue }
             try? FileManager.default.removeItem(at: folder)
         }
+    }
+
+    /// Whether `name` is one `makeFolder` gives a folder: a UUID.
+    private static func isStagingName(_ name: String) -> Bool {
+        UUID(uuidString: name) != nil
+    }
+
+    /// Whether the root is a symbolic link. Its attributes are its own, not those of what it points to.
+    private var rootIsLink: Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: root.path)
+        return (attributes?[.type] as? FileAttributeType) == .typeSymbolicLink
     }
 }
 

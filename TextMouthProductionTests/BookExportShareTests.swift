@@ -104,6 +104,34 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path), "a folder made now is not stale")
     }
 
+    /// No removal goes through a staging root that is a symbolic link, and no folder is made through one; under a real
+    /// root, only folders named as a share names them are ever removed, by the sweep or by clearing.
+    func testRemovalsNeverFollowALinkOrTakeAnotherName() throws {
+        let sandbox = try makeSandboxDirectory("Share Staging Link")
+        let later = Date().addingTimeInterval(2 * 24 * 60 * 60)
+        // Somewhere else, a folder named as a staging folder would be, which a link at the root points to.
+        let elsewhere = sandbox.appendingPathComponent("Elsewhere", isDirectory: true)
+        let victim = elsewhere.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: sandbox.appendingPathComponent("Linked").path, withDestinationPath: elsewhere.path)
+        let linked = BookExportStaging(root: sandbox.appendingPathComponent("Linked", isDirectory: true))
+
+        linked.removeStaleFolders(now: later)
+        linked.clear(linked.root.appendingPathComponent(victim.lastPathComponent, isDirectory: true))
+        XCTAssertThrowsError(try linked.makeFolder(), "a folder was made through a linked root")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: victim.path), "a removal went through a linked root")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path).count, 1)
+
+        let staging = BookExportStaging(root: sandbox.appendingPathComponent("Root", isDirectory: true))
+        let own = try staging.makeFolder()
+        let other = staging.root.appendingPathComponent("Keep", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        staging.removeStaleFolders(now: later)
+        staging.clear(other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: own.path), "a share's old folder was not swept")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path), "what no share made was removed")
+    }
+
     // MARK: - Exporting for Sharing
 
     /// With Share, the files are written to the app's own folder, not the folder chosen; the share sheet is asked for
