@@ -230,6 +230,8 @@ final class ConfigService: ObservableObject {
         /// Pitch multiplier (0.5–2.0, default 1.0). 0 means "not yet set by user"
         var pitchMultiplier: Double = SettingsPolicy.pitchMultiplier.configDefault
         var selectedLanguage: String = ""
+        /// Playback speed of an audiobook that keeps none of its own, as a multiple of normal speed (0.25–4, default 1).
+        var defaultAudioSpeed: Double = SettingsPolicy.defaultAudioSpeed.configDefault
         var skipForwardUnit: String = ""
         var skipBackwardUnit: String = ""
         var importDeleteBehavior: ImportDeleteBehavior = SettingsPolicy.importDeleteBehavior.defaultValue
@@ -503,6 +505,7 @@ final class ConfigService: ObservableObject {
             wordsPerMinute = fields.number(.wordsPerMinute, rule: SettingsPolicy.wordsPerMinute)
             pitchMultiplier = fields.number(.pitchMultiplier, rule: SettingsPolicy.pitchMultiplier)
             selectedLanguage = fields.value(.selectedLanguage, default: fallback.selectedLanguage)
+            defaultAudioSpeed = fields.number(.defaultAudioSpeed, rule: SettingsPolicy.defaultAudioSpeed)
             skipForwardUnit = fields.rawChoice(.skipForwardUnit, rule: SettingsPolicy.skipForwardUnit)
             skipBackwardUnit = fields.rawChoice(.skipBackwardUnit, rule: SettingsPolicy.skipBackwardUnit)
             importDeleteBehavior = fields.choice(.importDeleteBehavior, rule: SettingsPolicy.importDeleteBehavior)
@@ -678,7 +681,7 @@ final class ConfigService: ObservableObject {
             /// the config.json field that carries it, by Settings tab.
             static let mirrored: [(storeKey: String, field: String)] = {
                 // Voice.
-                var mirrored = sameNames(["selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage"])
+                var mirrored = sameNames(["selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed"])
                 // Playback.
                 mirrored += sameNames([
                     "skipForwardUnit", "skipBackwardUnit", "shiftSkipForwardUnit", "shiftSkipBackwardUnit",

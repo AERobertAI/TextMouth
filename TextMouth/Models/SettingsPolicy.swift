@@ -377,6 +377,14 @@ enum SettingsPolicy {
     static let pitchMultiplier = NumericSettingRule(
         key: "pitchMultiplier", range: 0.5...2.0, defaultValue: 1.0, unsetValue: 0
     )
+    /// The playback speed of every audiobook that keeps no speed of its own,
+    /// as a multiple of the recording's own speed (FR71). It is set by
+    /// saving an audiobook's speed as the global default (`BookGlobalDefaults`)
+    /// or by editing config.json. The range and the snapping grid are
+    /// `AudioSpeed`'s, so a default is always a speed a book can have.
+    static let defaultAudioSpeed = NumericSettingRule(
+        key: "defaultAudioSpeed", range: AudioSpeed.range, defaultValue: AudioSpeed.normal
+    )
     /// Seconds a pause must last before smart rewind-on-resume rewinds
     /// (Playback settings stepper).
     static let rewindSmartThreshold = NumericSettingRule(
