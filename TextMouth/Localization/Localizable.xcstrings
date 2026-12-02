@@ -95462,7 +95462,7 @@
       }
     },
     "bookSettings.resetButtonTitle.global" : {
-      "comment" : "Button of a text book's own settings sheet that removes its own voice, speed and pitch.",
+      "comment" : "Button of a book's own settings sheet that removes its own voice, speed and pitch, or an audiobook's own speed, once the speed for every audiobook is not the normal one.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -95930,7 +95930,7 @@
       }
     },
     "bookSettings.resetHint" : {
-      "comment" : "Hint of the button that sets an audiobook's speed back to normal. %@ names the normal speed, such as \"1.0 times speed\".",
+      "comment" : "Hint of the button that sets an audiobook's speed back to the speed for every audiobook. %@ names that speed, such as \"1.0 times speed\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -96237,6 +96237,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "重置為正常音訊速度"
+          }
+        }
+      }
+    },
+    "bookSettings.resetLabel.global" : {
+      "comment" : "What VoiceOver calls the button that removes an audiobook's own speed, so it plays at the speed for every audiobook, which is not the normal one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إعادة ضبط سرعة صوت هذا الكتاب إلى الإعداد الافتراضي العام"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও গতি গ্লোবাল ডিফল্টে রিসেট করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audiogeschwindigkeit dieses Buchs auf den globalen Standardwert zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset this book's audio speed to the global default"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restablecer la velocidad de audio de este libro al valor global"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بازنشانی سرعت صدای این کتاب به پیش‌فرض سراسری"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rétablir la vitesse audio de ce livre à la valeur globale par défaut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אפס את מהירות השמע של ספר זה לברירת המחדל הכללית"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक की ऑडियो गति को वैश्विक डिफ़ॉल्ट पर रीसेट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setel ulang kecepatan audio buku ini ke default global"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ripristina la velocità audio di questo libro al valore predefinito globale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオ速度を全体のデフォルトに戻す"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오 속도를 전역 기본값으로 재설정"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Herstel de audiosnelheid van dit boek naar de algemene standaardwaarde"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przywróć prędkość dźwięku tej książki do ustawienia globalnego"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restaurar a velocidade do áudio deste livro para o padrão global"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сбросить скорость аудио этой книги до общего значения по умолчанию"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Återställ den här bokens ljudhastighet till den globala standardinställningen"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รีเซ็ตความเร็วเสียงของหนังสือเล่มนี้เป็นค่าเริ่มต้นส่วนกลาง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın ses hızını genel varsayılana sıfırla"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скинути швидкість аудіо цієї книги до глобальної типової"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کی آڈیو رفتار کو عالمی ڈیفالٹ پر ری سیٹ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đặt lại tốc độ âm thanh của sách này về mặc định chung"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将此图书的音频速度重置为全局默认设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將此書的音訊速度重置為全域預設值"
           }
         }
       }
@@ -96709,6 +96865,162 @@
         }
       }
     },
+    "bookSettings.saveAsDefaultsHint.audio" : {
+      "comment" : "Hint and tooltip of the buttons that save an audiobook's speed as the speed for every audiobook without a speed of its own.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدّث سرعة الصوت الافتراضية لكل كتاب صوتي ليس له سرعة خاصة به."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যেসব অডিওবুকের নিজস্ব গতি নেই, সেগুলোর জন্য ডিফল্ট অডিও গতি হালনাগাদ করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktualisiert die Standard-Audiogeschwindigkeit für jedes Hörbuch ohne eigene Geschwindigkeit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates the default audio speed for every audiobook without a speed of its own."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Actualiza la velocidad de audio predeterminada de todos los audiolibros que no tienen velocidad propia."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سرعت صدای پیش‌فرض را برای هر کتاب صوتی که سرعت خودش را ندارد به‌روز می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met à jour la vitesse audio par défaut pour chaque livre audio sans vitesse propre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מעדכן את מהירות השמע המוגדרת כברירת מחדל לכל ספר שמע שאין לו מהירות משלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "उन सभी ऑडियोबुक के लिए डिफ़ॉल्ट ऑडियो गति अपडेट करता है जिनकी अपनी गति नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memperbarui kecepatan audio default untuk setiap buku audio yang tidak memiliki kecepatan sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiorna la velocità audio predefinita per ogni audiolibro senza una velocità propria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "専用の速度がないすべてのオーディオブックに対して、デフォルトのオーディオ速度を更新します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "자체 속도가 없는 모든 오디오북의 기본 오디오 속도를 업데이트합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Werkt de standaard audiosnelheid bij voor elk luisterboek zonder eigen snelheid."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktualizuje domyślną prędkość dźwięku dla każdego audiobooka bez własnej prędkości."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Atualiza a velocidade de áudio padrão de todos os audiolivros sem velocidade própria."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Обновляет скорость аудио по умолчанию для каждой аудиокниги без собственной скорости."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uppdaterar standardljudhastigheten för varje ljudbok utan egen hastighet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อัปเดตความเร็วเสียงเริ่มต้นสำหรับหนังสือเสียงทุกเล่มที่ไม่มีความเร็วของตัวเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kendi hızı olmayan her sesli kitap için varsayılan ses hızını günceller."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оновлює типову швидкість аудіо для кожної аудіокниги без власної швидкості."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ان تمام آڈیو بکس کے لیے ڈیفالٹ آڈیو رفتار اپ ڈیٹ کرتا ہے جن کی اپنی رفتار نہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cập nhật tốc độ âm thanh mặc định cho mọi sách nói chưa có tốc độ riêng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更新没有专属速度的所有有声书的默认音频速度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "為沒有專屬速度的每本有聲書，更新預設的音訊速度。"
+          }
+        }
+      }
+    },
     "bookSettings.saveAsDefaultsLabel" : {
       "comment" : "What VoiceOver calls the buttons that save a text book's voice, speed and pitch as the settings for every book.",
       "extractionState" : "manual",
@@ -96861,6 +97173,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "將此書的語音、速度與音調儲存為全域預設值"
+          }
+        }
+      }
+    },
+    "bookSettings.saveAsDefaultsLabel.audio" : {
+      "comment" : "What VoiceOver calls the buttons that save an audiobook's speed as the speed for every audiobook.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حفظ سرعة صوت هذا الكتاب كإعداد افتراضي عام"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অডিও গতি গ্লোবাল ডিফল্ট হিসেবে সংরক্ষণ করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audiogeschwindigkeit dieses Buchs als globalen Standardwert sichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save this book's audio speed as the global default"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardar la velocidad de audio de este libro como valor global predeterminado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیره سرعت صدای این کتاب به‌عنوان پیش‌فرض سراسری"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistrer la vitesse audio de ce livre comme valeur globale par défaut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמור את מהירות השמע של ספר זה כברירת המחדל הכללית"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक की ऑडियो गति को वैश्विक डिफ़ॉल्ट के रूप में सहेजें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Simpan kecepatan audio buku ini sebagai default global"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salva la velocità audio di questo libro come valore predefinito globale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのオーディオ速度を全体のデフォルトとして保存"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 오디오 속도를 전역 기본값으로 저장"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewaar de audiosnelheid van dit boek als algemene standaardwaarde"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zachowaj prędkość dźwięku tej książki jako ustawienie globalne"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvar a velocidade do áudio deste livro como padrão global"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранить скорость аудио этой книги как общее значение по умолчанию"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spara den här bokens ljudhastighet som global standardinställning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกความเร็วเสียงของหนังสือเล่มนี้เป็นค่าเริ่มต้นส่วนกลาง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabın ses hızını genel varsayılan olarak kaydet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зберегти швидкість аудіо цієї книги як глобальну типову"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کی آڈیو رفتار کو عالمی ڈیفالٹ کے طور پر محفوظ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lưu tốc độ âm thanh của sách này làm mặc định chung"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将此图书的音频速度存储为全局默认设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將此書的音訊速度儲存為全域預設值"
           }
         }
       }
