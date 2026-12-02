@@ -1070,10 +1070,9 @@ struct BookVoicePickerView: View {
     /// 1.25 times speed", then the step as its hint. The speed shown above
     /// it is for the eye alone, as on a text book's sheet.
     ///
-    /// On macOS the slider is an AppKit cell. SwiftUI copies an explicit
-    /// `accessibilityLabel` onto it, but not the label view, so the label
-    /// is repeated. `accessibilityValue` becomes the AXValueDescription that
-    /// VoiceOver speaks instead of the cell's bare number.
+    /// The slider is a `HintedSlider`, so VoiceOver says "slider" and then
+    /// the step as its hint on macOS 27 too, where SwiftUI's own slider spoke
+    /// the hint in place of "slider".
     private var audioSpeedSlider: some View {
         VStack(alignment: .leading, spacing: 8) {
             // The speed for the eye; VoiceOver hears it once, as the
@@ -1081,12 +1080,14 @@ struct BookVoicePickerView: View {
             Text(ReaderViewWording.speedShown(AudioSpeed.visibleLabel(for: viewModel.audioSpeed)))
                 .accessibilityHidden(true)
 
-            Slider(value: audioSpeedBinding, in: AudioSpeed.range, step: AudioSpeed.fineStep) {
-                Text(BookSettingsWording.audioSpeedLabel)
-            }
-            .accessibilityLabel(BookSettingsWording.audioSpeedLabel)
-            .accessibilityValue(AudioSpeed.spokenLabel(for: viewModel.audioSpeed))
-            .accessibilityHint(AudioSpeed.stepHint(AudioSpeed.fineStep))
+            HintedSlider(
+                value: audioSpeedBinding,
+                range: AudioSpeed.range,
+                step: AudioSpeed.fineStep,
+                label: BookSettingsWording.audioSpeedLabel,
+                spokenValue: AudioSpeed.spokenLabel(for: viewModel.audioSpeed),
+                hint: AudioSpeed.stepHint(AudioSpeed.fineStep)
+            )
         }
     }
 

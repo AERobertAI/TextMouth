@@ -372,6 +372,10 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             XCTAssertEqual(slider.label, "Audio speed")
             XCTAssertEqual(slider.valueDescription, "1.25 times speed")
             XCTAssertEqual(slider.hint, "Changes the speed in steps of 0.05 times", slider.element.attributeDump)
+            // VoiceOver names the control a slider, and says the hint as its
+            // hint, never in the role's place (SwiftUI's own slider on macOS
+            // 27 put it there).
+            XCTAssertEqual(slider.element.roleDescription, NSAccessibility.Role.slider.description(with: nil))
 
             _ = slider.element.accessibilityPerformIncrement()
             XCTAssertEqual(reader.audioSpeed, 1.3)

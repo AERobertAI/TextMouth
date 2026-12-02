@@ -617,6 +617,10 @@ final class SpeechExportOptionsTests: XCTestCase {
             XCTAssertEqual(pitch.role, .slider)
             XCTAssertEqual(pitch.valueDescription, "1.2x")
             XCTAssertEqual(pitch.hint, SpeechExportWording.pitchHint)
+            // VoiceOver names each a slider, and says its hint as a hint, never
+            // in the role's place (SwiftUI's own slider on macOS 27 put it there).
+            let slider = try XCTUnwrap(NSAccessibility.Role.slider.description(with: nil))
+            XCTAssertEqual([rate.element.roleDescription, pitch.element.roleDescription], [slider, slider])
 
             XCTAssertFalse(
                 controls.contains {

@@ -109,9 +109,9 @@ struct SpeechExportOptionsView: View {
 
     /// A slider labelled `label`, setting `value` within `range` by `step`,
     /// with its value in words, `spoken`, shown after it. VoiceOver hears the
-    /// label, `spoken` as the slider's value, and `hint`; the words shown
-    /// after the slider are hidden from it, as it would otherwise hear the
-    /// value twice (TODO A10).
+    /// label, `spoken` as the slider's value, "slider", and `hint` as its hint
+    /// (`HintedSlider`); the words shown after the slider are hidden from it,
+    /// as it would otherwise hear the value twice (TODO A10).
     private func sliderRow(
         _ label: String,
         value: Binding<Double>,
@@ -121,12 +121,7 @@ struct SpeechExportOptionsView: View {
         hint: String
     ) -> some View {
         HStack(spacing: 8) {
-            Slider(value: value, in: range, step: step) {
-                Text(label)
-            }
-            .accessibilityLabel(label)
-            .accessibilityValue(spoken)
-            .accessibilityHint(hint)
+            HintedSlider(value: value, range: range, step: step, label: label, spokenValue: spoken, hint: hint)
             Text(spoken)
                 .monospacedDigit()
                 .accessibilityHidden(true)
