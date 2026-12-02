@@ -374,6 +374,27 @@ class RebuildTests(ThrowawayRepoTestCase):
         _, _, _, _, taken_back = self.rebuild(requests=None)
         self.assertEqual(self.branches(taken_back), ["rival"])
 
+    def test_a_remote_run_that_executed_no_test_leaves_out_the_branch_that_broke_its_build(self):
+        """TL40: a run on GitHub whose build failed counts 0 tests where a train on this Mac prints no Executed
+        line; train 1201-2329 read it as a run, so fr72's compile errors kept five branches' tests from running."""
+        output = ("ERROR Broken.swift:1:1: error: does not compile\n"
+                  "Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                  "FAILED\n")
+        merged, _, rerun, broken, _ = train.without_broken_branches(
+            "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
+        self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
+        self.assertNotIn("broken", self.branches(merged))
+        self.assertEqual(len(self.tested), 1, "the rest ran again once")
+        self.assertNotIn("broken", self.tested[0])
+        self.assertIn("PASSED", rerun)
+
+    def test_only_an_executed_line_that_counts_no_test_means_none_ran(self):
+        self.assertTrue(train.ran_no_tests("no tests ran"))
+        self.assertTrue(train.ran_no_tests("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 "
+                                           "(0.000) seconds"))
+        self.assertFalse(train.ran_no_tests("Executed 10 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds"))
+        self.assertFalse(train.ran_no_tests("Executed 100 tests, with 1 failure (0 unexpected) in 9.0 (9.0) seconds"))
+
     def test_nothing_is_taken_back_when_no_branch_broke_the_build(self):
         # A build that compiled leaves everything as it was, and merges nothing again.
         result = train.without_broken_branches("main", "1", self.train_dir, self.merged, self.conflicts,

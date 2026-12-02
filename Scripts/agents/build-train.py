@@ -660,7 +660,7 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
     that conflict), the final run's output, the branches left out for breaking
     the build, each as (request, its errors), and the requests taken back."""
     _, executed, _, errors, _ = summarize(output)
-    if not errors or executed != "no tests ran":
+    if not errors or not ran_no_tests(executed):
         return merged, conflicts, output, [], []
     blamed = [(request, errors_in_branch(errors, base, request["head"])) for request in merged]
     broken = [(request, mine) for request, mine in blamed if mine]
@@ -846,6 +846,18 @@ def yours_words(mac_failures, iphone_failures, compile_errors):
         return f"{counted(mac_failures, 'failure')}, {counted(compile_errors, 'compile error')}"
     return (f"{counted(mac_failures, 'Mac failure')}, {counted(iphone_failures, 'iPhone failure')}, "
             f"{counted(compile_errors, 'compile error')}")
+
+
+# An Executed line that counts no test. A run on GitHub whose build failed prints one ("Executed 0 tests, with 0 tests
+# skipped and 0 failures ..."), where a train on this Mac prints no Executed line at all, which summarize reads as
+# "no tests ran". Read as anything else, a remote train never left out the branch that broke its build: train
+# 1201-2329 (December 1, 2026) blamed fr72's two files rightly and still ran nothing for its five branches (TL40).
+NO_TEST_EXECUTED = re.compile(r"^Executed 0 tests\b")
+
+
+def ran_no_tests(executed):
+    """Whether `executed`, summarize's Executed line, says that no test ran: there was none, or it counts 0 tests."""
+    return executed == "no tests ran" or bool(NO_TEST_EXECUTED.match(executed))
 
 
 def summarize(output):
