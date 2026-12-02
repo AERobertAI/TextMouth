@@ -304,15 +304,15 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   - `PhoneReaderControl.export`, "Export this book", an item of Book Actions, which opens `PhoneReaderSheet.export` over the reader, so a speech refusal's report waits for it to close.
 - `PhoneExportSheet` is a `NavigationStack` over one `List`, its buttons placed by `PhoneSheetButton`.
   What it offers and says at each stage is decided in plain types the Mac's host tests: `PhoneExportOffer.kinds` (every kind), `Stage`, `content(stage:kindCount:)`, the `Bar`, the Stop row, the spoken audio and braille rows, `shareButton`, the card, and `folderRow(folderName:)`.
-  The bar is Cancel, or Stop while exporting, or Close, then Export; Close takes Stop's place while the spoken audio file is made, and Export is dimmed while another export runs.
+  The bar is Cancel, or Stop while exporting, or Close, then Export, called Share… while the list's first row, Share or save (FR72), says Share; Close takes Stop's place while the spoken audio file is made for a folder, and Export is dimmed while another export runs.
   Every word is the Mac's (`BookExportWording`), except the memory sentence (`PhoneExportWording`).
 - Focus lands on the first kind `PhoneFocusPolicy.screenChangedDelay` after the books are listed.
-  It returns to the opener after a Convert to list, the folder picker, or an alert closes (`returnFocus(to:)`, with `@AccessibilityFocusState`).
+  It returns to the opener after a Convert to list, the Share or save choices, the folder picker, or an alert closes, and to the end's words after a share's share sheet (`returnFocus(to:)`, with `@AccessibilityFocusState`).
   When the Stop row or the progress row goes, focus moves to the progress row while the export goes on, or to the end's words once it has ended; the move picks its row when it fires, since a quick file after the audio can end the export within the wait.
-- The folder row opens `fileImporter` for a folder, and `onCancellation` returns focus to the row, since a cancel never reaches `onCompletion`.
+- The folder row, drawn only for Save to a Folder, opens `fileImporter` for a folder, and `onCancellation` returns focus to the row, since a cancel never reaches `onCompletion`.
   `PhoneExportFolder.keep(_:in:)` keeps the choice (see [Exports on the iPhone](state/exports-iphone.md)).
 - While an export runs the sheet has `interactiveDismissDisabled`.
-  While the spoken audio file is made it may be dismissed, and then goes on as a card in the Library (see [Exports on the iPhone](state/exports-iphone.md)).
+  While the spoken audio file is made for a folder it may be dismissed, and then goes on as a card in the Library (see [Exports on the iPhone](state/exports-iphone.md)).
   The accessibility escape action, on the whole sheet and not the list, presses Stop while an export runs and otherwise closes the sheet.
   Every options choice (braille's and spoken audio's) is presented from the sheet's list, never from a row, since a row that scrolls away takes its presenter with it.
   The sheet stays open after an export ends and shows the model's `finishedWords`.

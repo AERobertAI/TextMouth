@@ -13,3 +13,4 @@ addFromURL.alreadyAdded
 webSource.reloadEvery
 webSource.reloadEveryHint
 webSource.reloadOnlyWhenAskedHint
+bookExport.shareDestinationName

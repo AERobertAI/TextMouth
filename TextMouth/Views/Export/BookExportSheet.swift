@@ -16,6 +16,12 @@ import SwiftUI
 /// RTF, Word); the checkbox's label and hint then name the writer, and the
 /// writer's own options view, when it has one, shows under the row.
 ///
+/// At the top, while the model offers it (FR72), a Share or Save to a Folder choice
+/// (`BookExportModePicker`). With Share, the default, the folder line goes, and Export
+/// writes the files to a folder of the app's own and opens the system's sharing picker
+/// from the button (`BookExportSharePicker`); the dialog closes once the picker is done.
+/// With Save to a Folder the dialog works as it did.
+///
 /// A chapter nested too deeply to export with its structure is put to the
 /// person in an alert over this dialog (FR24, `ExportDeepChapterAlert`): Return
 /// writes it as written, and Escape cancels the export.
@@ -44,6 +50,10 @@ struct BookExportSheet: View {
                 .font(.title2)
                 .accessibilityAddTraits(.isHeader)
 
+            if model.offersSharing {
+                BookExportModePicker(model: model)
+            }
+
             choices
 
             if let notice = model.cloudNotice {
@@ -52,7 +62,9 @@ struct BookExportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            destination
+            if !model.isSharing {
+                destination
+            }
 
             if let progress = model.progressText {
                 progressBar(progress)
@@ -69,8 +81,9 @@ struct BookExportSheet: View {
         .frame(minWidth: 460, alignment: .leading)
         .background(WindowAccessor(onWindowFound: { window = $0 }))
         // However the dialog closes, an export still under way, or still
-        // waiting for a braille table's check, stops (review F3).
-        .onDisappear { model.stop() }
+        // waiting for a braille table's check, stops (review F3), and the
+        // files of a share go (FR72).
+        .onDisappear { model.screenClosed() }
         .task {
             await model.load()
         }
@@ -195,13 +208,27 @@ struct BookExportSheet: View {
                 }
                 .keyboardShortcut(.cancelAction)
             }
-            Button(BookExportWording.exportTitle) {
+            Button(model.isSharing ? BookExportWording.shareTitle : BookExportWording.exportTitle) {
                 Task { await export() }
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canExport)
-            .accessibilityHint(choiceChecks.isChecking ? BookExportWording.exportWaitsHint : BookExportWording.exportHint)
+            .accessibilityHint(exportHint)
+            #if os(macOS)
+            // The sharing picker opens from this button once the files are written.
+            .background(BookExportSharePicker(files: model.filesToShare) {
+                model.sharingEnded()
+                // What an export could not do stays in the dialog to be read.
+                if model.summary == nil { close() }
+            })
+            #endif
         }
+    }
+
+    /// The Export button's hint: that it waits for a braille table's check, that it shares, or that it saves.
+    private var exportHint: String {
+        if choiceChecks.isChecking { return BookExportWording.exportWaitsHint }
+        return model.isSharing ? BookExportWording.shareHint : BookExportWording.exportHint
     }
 
     // MARK: Actions
@@ -234,7 +261,8 @@ struct BookExportSheet: View {
         let announcingWindow = window
         #endif
         guard let outcome = await model.export(announcingFrom: announcingWindow, presentingFrom: window) else { return }
-        if BookExportModel.didEverything(outcome) {
+        // The sharing picker closes the dialog when it is done with the files.
+        if BookExportModel.didEverything(outcome), model.filesToShare == nil {
             close()
         }
     }
