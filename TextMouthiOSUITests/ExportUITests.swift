@@ -125,11 +125,15 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue((app.sliders["Pitch"].value as? String ?? "").contains("x)"), "Pitch says \(String(describing: app.sliders["Pitch"].value))")
         XCTAssertTrue(app.buttons["Share…"].exists)
 
+        // With Share no folder row follows the licence line, so the screen's bottom edge cuts it (845.67 to 940 of the
+        // iPhone 17's 874 points, train 1202-0327), and the audit measured the contrast of the part showing, in the bottom
+        // safe area. A row crossing an edge is accepted; every row wholly on the screen is still measured.
         try audit(
             app,
             screen: "Export sheet with spoken audio",
             informing: .dynamicType,
-            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .firstHeader("What to export")]
+            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .firstHeader("What to export")],
+            acceptingTextCutByTheScroll: true
         )
     }
 
