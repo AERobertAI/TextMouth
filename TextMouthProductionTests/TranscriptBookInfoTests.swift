@@ -266,9 +266,10 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// is not given the book.
     ///
     /// Synchronous, as `testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript`
-    /// is: the sheet reads the transcript in its `task`, whose main-actor work
-    /// runs from the main queue, which an async test's body never lets run
-    /// while it waits (TL33).
+    /// is: the sheet's `task` starts at once, but reads the transcript off the
+    /// main thread and comes back to the main actor through the main queue,
+    /// which an async test's body never lets run while it waits, so the row
+    /// never came (TL33).
     func testTheEditorHoldsTheDetailOfAnAudiobookWithATranscript() throws {
         let world = try makeIntegrationWorld("Transcript Book Info Editor")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
@@ -297,8 +298,8 @@ final class TranscriptBookInfoTests: XCTestCase {
 
     /// The read-only sheet of an episode holds the detail, as "Transcript,
     /// <line>", for a transcript of each origin, and none without one.
-    /// Synchronous, so the sheet's `task` can read the transcript while the
-    /// test waits for its row (TL33).
+    /// Synchronous, so the sheet's `task` can come back from reading the
+    /// transcript while the test waits for its row (TL33).
     func testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript() throws {
         let world = try makeIntegrationWorld("Transcript Book Info Sheet")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
