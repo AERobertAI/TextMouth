@@ -273,9 +273,9 @@ struct PhoneExportSheet: View {
         // file is made, and otherwise Cancel or Close, as Escape does on the Mac. It is on the whole sheet and not on its
         // list, since focus stays in the bar once Export is pressed, and the bar is no part of the list.
         .accessibilityAction(.escape) { escape() }
-        // No swipe may close the sheet while an export runs, unless it is making the spoken audio file, which goes on
-        // without it: Stop does.
-        .interactiveDismissDisabled(model.isExporting && !model.isMakingSpeech)
+        // No swipe may close the sheet while an export runs, unless it is making the spoken audio file for a folder,
+        // which goes on without it: Stop does.
+        .interactiveDismissDisabled(model.isExporting && !model.goesOnWithoutItsSheet)
         .onChange(of: progressShape) { old, new in progressMoved(from: old, to: new) }
         .modifier(PhoneExportQuestionAlert(prompt: model.questionPrompt))
         // However the sheet closes, an export still under way stops, but one making the spoken audio file, which goes on
@@ -308,7 +308,8 @@ struct PhoneExportSheet: View {
     private var currentBar: PhoneExportOffer.Bar {
         PhoneExportOffer.bar(
             stage: stage, canExport: model.canExport,
-            isExportingSpeech: model.isExportingSpeech, isMakingSpeech: model.isMakingSpeech,
+            // A share never goes on without the sheet, so Stop stays in its bar (FR72).
+            isExportingSpeech: model.isExportingSpeech, isMakingSpeech: model.goesOnWithoutItsSheet,
             anotherExportIsRunning: session.isBusy(for: model), isSharing: model.isSharing
         )
     }
@@ -336,7 +337,7 @@ struct PhoneExportSheet: View {
 
     /// The progress the sheet shows now.
     private var progressShape: ProgressShape {
-        ProgressShape(stage: stage, isMakingSpeech: model.isMakingSpeech)
+        ProgressShape(stage: stage, isMakingSpeech: model.goesOnWithoutItsSheet)
     }
 
     /// The export moved on. As the spoken audio file begins, Close takes Stop's place in the bar: focus moves to the Stop
@@ -505,7 +506,7 @@ struct PhoneExportSheet: View {
     /// hint says the chapters spoken are kept.
     @ViewBuilder
     private var stopRow: some View {
-        if let stop = PhoneExportOffer.stopRow(stage: stage, isMakingSpeech: model.isMakingSpeech) {
+        if let stop = PhoneExportOffer.stopRow(stage: stage, isMakingSpeech: model.goesOnWithoutItsSheet) {
             Button(stop.title) { model.stop() }
                 .accessibilityHint(stop.hint)
                 .accessibilityFocused($focus, equals: .stopRow)

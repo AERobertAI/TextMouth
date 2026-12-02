@@ -1055,6 +1055,41 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(session.cardModel, "the card did not close once the export had ended")
     }
 
+    /// An export for sharing never goes on without its sheet (FR72), even while its spoken audio file is made: the share
+    /// sheet, the only way to its files, opens from the sheet. So the sheet's closing stops it, and once it ends its file
+    /// is offered from the app's own folder.
+    func testAnExportForSharingNeverGoesOnWithoutItsSheet() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, beforeWrite: { utterance in
+            if utterance.text.contains("Six") { gate.pass() }
+        })
+        let staging = BookExportStaging(root: try makeSandboxDirectory("Speech Session Share Staging").appendingPathComponent("Root"))
+        let dialog = try await makeDialog(
+            "Speech Session Share",
+            synthesizer: synthesizer,
+            sharing: BookExportSharing(preferences: makeSandboxedPreferences("Speech Session Share Choice"), staging: staging)
+        )
+        let model = dialog.model
+        checkOnlySpokenAudio(model)
+        XCTAssertTrue(model.isSharing, "Share is not the choice a new screen starts with")
+        let session = PhoneExportSession(tasking: .none)
+
+        let run = ExportRun(of: model, through: session)
+        let reached = await eventually { model.progressText == "Speaking chapter 3 of 3…" }
+        XCTAssertTrue(reached)
+        XCTAssertTrue(model.isMakingSpeech)
+        XCTAssertFalse(model.goesOnWithoutItsSheet, "a share would go on with no sheet to open its share sheet")
+        XCTAssertFalse(session.letsGo(on: model), "the session let a share go on without its sheet")
+
+        gate.open()
+        let outcome = try await end(of: run)
+        let files = try XCTUnwrap(model.filesToShare, "the spoken audio file was not offered to the share sheet")
+        XCTAssertEqual(files, outcome.exported)
+        XCTAssertTrue(files.allSatisfy { $0.path.hasPrefix(staging.root.path) }, "\(files)")
+        model.sharingEnded()
+    }
+
     /// Stop from the card stops the export under way, its chapters kept.
     func testStopFromTheCardStopsTheExport() async throws {
         let gate = Gate()
@@ -1338,7 +1373,8 @@ final class SpeechExportDialogTests: XCTestCase {
         defaults: UserDefaults? = nil,
         substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
         speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay(),
-        makesSpeechOptions: Bool = true
+        makesSpeechOptions: Bool = true,
+        sharing: BookExportSharing? = nil
     ) async throws -> Dialog {
         let dialog = try makeUnlistedDialog(
             label,
@@ -1350,7 +1386,8 @@ final class SpeechExportDialogTests: XCTestCase {
             knownVoices: knownVoices,
             defaults: defaults,
             substitutions: substitutions,
-            speechExportsUnderWay: speechExportsUnderWay
+            speechExportsUnderWay: speechExportsUnderWay,
+            sharing: sharing
         )
         await dialog.model.load()
         if makesSpeechOptions {
@@ -1376,7 +1413,8 @@ final class SpeechExportDialogTests: XCTestCase {
         knownVoices: Set<String> = [SpeechExportDialogTests.ordinaryVoice, SpeechExportDialogTests.personalVoice],
         defaults: UserDefaults? = nil,
         substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
-        speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay()
+        speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay(),
+        sharing: BookExportSharing? = nil
     ) throws -> Dialog {
         let world = try makeIntegrationWorld(label)
         let chosen = try world.importBook(from: writeSource(named: "Harbour Pilots.md", markdown: markdown))
@@ -1390,7 +1428,8 @@ final class SpeechExportDialogTests: XCTestCase {
             speechEnvironment: environment,
             speechDefaults: defaults ?? makeSandboxedPreferences(label),
             substitutionService: substitutions,
-            speechExportsUnderWay: speechExportsUnderWay
+            speechExportsUnderWay: speechExportsUnderWay,
+            sharing: sharing
         )
         return Dialog(world: world, book: chosen, folder: folder, model: model, synthesizer: synthesizer, storeRoot: environment.storeRoot)
     }

@@ -634,11 +634,18 @@ final class BookExportModel: ObservableObject, Identifiable {
     var announcementPriority: NSAccessibilityPriorityLevel = .high
 
     /// Whether the spoken audio file is being made now: its chapters spoken, or the file encoded. Only then may the
-    /// iPhone's sheet close and the export go on. A file of the same book can follow it (a transcript, an original), and
-    /// asks about a chapter nested too deeply, which needs the sheet; with the sheet closed the iPhone's prompt answers
-    /// Cancel Export (`PhoneExportQuestionPrompt.sheetClosed()`).
+    /// iPhone's sheet close and the export go on (`goesOnWithoutItsSheet`). A file of the same book can follow it (a
+    /// transcript, an original), and asks about a chapter nested too deeply, which needs the sheet; with the sheet closed
+    /// the iPhone's prompt answers Cancel Export (`PhoneExportQuestionPrompt.sheetClosed()`).
     var isMakingSpeech: Bool {
         isExporting && speechProgress != nil
+    }
+
+    /// Whether the iPhone's sheet may close now and the export go on, with Close in its bar: the spoken audio file is
+    /// being made, for a folder. An export for sharing never goes on without its sheet (FR72): the share sheet, the only
+    /// way to its files, opens from it.
+    var goesOnWithoutItsSheet: Bool {
+        isMakingSpeech && !lastExportWasShared
     }
 
     // MARK: Converting
