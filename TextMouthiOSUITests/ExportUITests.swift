@@ -64,22 +64,26 @@ final class ExportUITests: TextMouthUITestCase {
     // MARK: - The Sheet
 
     /// The sheet opens from the reader's Export this book: its title, Cancel
-    /// and Export, "What to export", a switch for each kind the iPhone offers
-    /// (the book's own file, its Markdown, its plain text, and no spoken
-    /// audio), and the folder row asking for a folder. Export is dimmed until
-    /// a folder is chosen. The sheet passes Apple's audit, and Cancel closes
-    /// it, which returns the reader's control.
+    /// and Share… (Share is the choice until another is made, FR72), the
+    /// Share or save choice valued Share, "What to export", a switch for each
+    /// kind the iPhone offers (the book's own file, its Markdown, its plain
+    /// text, and spoken audio), and no folder row, since a share needs no
+    /// folder. Share… can be pressed at once. The sheet passes Apple's audit,
+    /// and Cancel closes it, which returns the reader's control.
     func testTheSheetHasTheSpecsOrderPassesTheAuditAndCancels() throws {
         let app = try launchIntoTheReader()
 
         let elements = try openTheSheet(in: app)
 
         assertOrder(
-            [Self.sheetTitle, "Cancel", "Export", "What to export", "Original file…", "Text as Markdown…", "Text as plain text…", "Text as spoken audio…", "Choose Folder…"],
+            [Self.sheetTitle, "Cancel", "Share…", "Share or save", "What to export", "Original file…", "Text as Markdown…", "Text as plain text…", "Text as spoken audio…"],
             in: elements
         )
-        XCTAssertTrue(app.buttons["Export"].exists)
-        XCTAssertFalse(app.buttons["Export"].isEnabled, "Export is enabled before a folder is chosen")
+        XCTAssertTrue(app.buttons["Share…"].exists)
+        XCTAssertTrue(app.buttons["Share…"].isEnabled, "Share… is dimmed, though a share needs no folder")
+        XCTAssertEqual(app.buttons["Share or save"].value as? String, "Share")
+        XCTAssertFalse(app.buttons["Choose Folder…"].exists, "A share shows a folder row")
+        XCTAssertFalse(app.buttons["Export"].exists, "Export is on a sheet whose choice is Share")
         XCTAssertEqual(kindSwitch("Original file", in: app).value as? String, "1", "The first kind is not on")
         XCTAssertEqual(kindSwitch("Text as Markdown", in: app).value as? String, "0")
         keepScreenshot(of: app, named: "Export")
@@ -88,7 +92,7 @@ final class ExportUITests: TextMouthUITestCase {
             app,
             screen: "Export sheet",
             informing: .dynamicType,
-            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Export"), .firstHeader("What to export")]
+            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .firstHeader("What to export")]
         )
 
         try readTheSpokenAudioRows(in: app)
@@ -108,7 +112,7 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.sliders["Speed"].appears(within: Self.patience), "No Speed slider:\n\(app.debugDescription)")
 
         let rows = try elementsInOrder(of: app)
-        assertOrder(["Text as spoken audio…", "Format", "Speed", "Pitch", "Choose Folder…"], in: rows)
+        assertOrder(["Text as spoken audio…", "Format", "Speed", "Pitch"], in: rows)
         // A book with headings has From and To after the Format; one without says the whole book is exported.
         if rows.contains(where: { $0.label == "From" }) {
             assertOrder(["Format", "From", "To", "Speed"], in: rows)
@@ -119,13 +123,13 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue((format.value as? String ?? "").hasPrefix("M4B"), "Format says \(String(describing: format.value))")
         XCTAssertTrue((app.sliders["Speed"].value as? String ?? "").hasSuffix("words per minute"), "Speed says \(String(describing: app.sliders["Speed"].value))")
         XCTAssertTrue((app.sliders["Pitch"].value as? String ?? "").contains("x)"), "Pitch says \(String(describing: app.sliders["Pitch"].value))")
-        XCTAssertTrue(app.buttons["Export"].exists)
+        XCTAssertTrue(app.buttons["Share…"].exists)
 
         try audit(
             app,
             screen: "Export sheet with spoken audio",
             informing: .dynamicType,
-            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Export"), .firstHeader("What to export")]
+            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .firstHeader("What to export")]
         )
     }
 
@@ -155,7 +159,7 @@ final class ExportUITests: TextMouthUITestCase {
     /// and the model's); it opens the choices, the Markdown and then the
     /// iPhone's writers, in the Mac's order, Cancel first, the current one
     /// selected. Choosing HTML puts HTML in the row. With a folder named at
-    /// launch, Export then writes the book's own file and its HTML into it,
+    /// launch, which makes the choice Save to a Folder, Export then writes the book's own file and its HTML into it,
     /// the bar offers Close, and the sheet stays open saying what it did, in
     /// the Mac's words, naming the folder.
     func testConvertToListsTheIPhonesWritersAndExportWritesIntoTheFolder() throws {
@@ -272,7 +276,7 @@ final class ExportUITests: TextMouthUITestCase {
             screen: "Export sheet at the largest text",
             types: [.dynamicType, .textClipped],
             informing: .dynamicType,
-            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Export"), .scrolledPastTheEdge]
+            accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Share…"), .scrolledPastTheEdge]
         )
 
         try openTheBrailleChoicesWithTheCodeRowScrolledAway(in: app)

@@ -188,10 +188,12 @@ struct PhoneExportSheet: View {
 
     /// The folder the sheet starts with: the one kept, or, in a debug build
     /// launched by a UI test that names one, that folder (with no picker to
-    /// drive). Nil when there is none, and the folder row asks for one.
+    /// drive). Nil when there is none, and the folder row asks for one. A launch that names a folder is one that saves
+    /// into it, so it also makes the choice Save to a Folder (FR72), which the model reads as it is made.
     private static func startingFolder(in defaults: UserDefaults) -> PhoneExportFolder? {
         #if DEBUG
         if let folder = PhoneLaunchRequest.exportFolder(ProcessInfo.processInfo.environment) {
+            BookExportPreferences.mode.write(.saveToFolder, to: defaults)
             return PhoneExportFolder(url: folder)
         }
         #endif
