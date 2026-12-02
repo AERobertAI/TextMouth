@@ -97,6 +97,11 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
     // MARK: - Drawing Again
 
+    /// How long the Library list's own opening work waits: it asks VoiceOver to move to its first element
+    /// 1.2 seconds after it appears (`StandardVoiceOverFocus(delay: 1.2)` on the element
+    /// `LibraryFocusTarget.preferred` picks: here the time summary, as no book is the one last opened).
+    private static let listOwnDelay: TimeInterval = 1.2
+
     /// A change to one book in a 134-book folder in manual order draws the
     /// list once, redraws the changed book's row alone, and leaves every
     /// other row as it was; a publish that changes nothing redraws no row.
@@ -122,8 +127,8 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         )
         defer { takeDown(hosted.window) }
         let watched = ["LibraryView.list", "LibraryBookListRow"]
-        // The list's own opening work draws it again whatever else happens: let it end first.
-        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0.5)
+        // The list's own opening work can draw it again whatever else happens: let it end first.
+        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: Self.listOwnDelay)
 
         var offset = 1_000
         func changeTheBook() {
