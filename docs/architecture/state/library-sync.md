@@ -82,8 +82,11 @@ A device's first record in a store (a joining, restored, or copied library) is s
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
-A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, and `feed/<id>/<field>`.
-- A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, and `keep`.
+A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, and `feed/<id>/<field>`.
+- A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
+- `source` (`SyncSourceValue`) holds the address and the reload hours (`WebSource.reloadHours`), nothing a server said of a copy.
+  A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
+  A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup; of two new books of one address the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
@@ -108,6 +111,23 @@ The reading list sorts by key, then ID.
 - a cycle is cut at its latest parent change, to the top;
 - a folder deeper than `BookFolder.maxDepth` rises to it;
 - two live folders of one name under one parent fold into the older, the applier recording the moves and the removal.
+
+## A book's data and its shared values
+<!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, FU26, FU29, textEncoding, brailleTable, brailleFileCode, htmlReading, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
+
+`BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict, a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files) or a reason to stay (a path, a cache each device makes again, this device's own history).
+A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
+- A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, and `htmlReading`.
+  A book that holds none projects no key.
+  A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
+- A book new to a device takes the winners as its first reading (`setSharedValues`).
+  A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  The key is applied only once the book follows it, and a busy book is tried at the next sync.
+  A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
+- Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
+  `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
+  An audiobook's edit is in its transcript, which travels already.
+- The audio originals' cleanup choice at a book's last edit travels in the edit history (`AudioEditHistory.policyAtLastEdit`); a book follows its own override, then this one, then the device's setting (`AudioOriginalPolicy.effective`), so the shortest device setting no longer decides for all.
 
 ## Recording and applying
 <!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->

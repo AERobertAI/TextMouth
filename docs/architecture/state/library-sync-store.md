@@ -18,6 +18,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.
+- A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`), and `StoreFetch` asks the host to fetch the book's address (`loadWebBookForSync`) where it would fetch files; the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
@@ -52,6 +53,8 @@ Which books go when, in `SyncCenter.backUpBooks`:
 After a book's first copy its package can change, and the change travels as the book's next version.
 `StoreBackup.travels(_:)` says which files count: every file but `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
 So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
+A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
+A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
 
 Backing up (`SyncCenter.scanBooksForBackup`):
 - a book with a recorded `content` is looked at by `StoreBackup.look(at:)`, which compares each file's size and time with the pointer's and reads no file of an unchanged book; the result is `.unchanged`, `.changed`, or `.holdsAnotherVersion`;
@@ -67,7 +70,7 @@ The baseline and the registers part ways here.
 A listed key stays out of `appliedKeys` until its files are here, so the baseline always says which version the device holds.
 
 Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.make`), for each book:
-- it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path that is costly or unreported (`allowsBackgroundDownloads`), the rule of unasked downloads;
+- it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
 - a file whose digest the pointer names stays; a changed file that is away stays away; a changed file this device also changed and has not uploaded is kept, and the backup then uploads the two together (`keptLocalChanges`); any other changed file is fetched, a dropped one removed;
 - every blob is checked in `Staging/` before anything in the package changes, `mayReplace` is asked again, the files move in, and the pointer is written last;
 - the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
@@ -109,7 +112,10 @@ A run records, renews a stale bookmark, opens the folder, reads `store.json` (ex
 
 `NetworkReachability` keeps one `NWPathMonitor`, whose reports carry `isExpensive` and `isConstrained`.
 An expensive or constrained path changes no write: writes are local and iCloud Drive decides when to upload.
-It does stop unasked downloads (`allowsBackgroundDownloads`, below) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
+It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(asked:anyConnection:)`, below) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
+- Sync Now's downloads count as asked (`SyncCenter.mayDownload(asked:)`), so they use any connection, as Download Now and opening a book do.
+- Any other run waits for a path that is neither expensive nor constrained, unless this device's setting "Automatic syncing uses: Any connection" (`SyncPreferences.usesAnyConnection`, never in config.json) lets it use cellular data.
+  Low Data Mode holds it back either way, and nothing starts before the first path report unless asked.
 
 ## The iPhone's background hold
 <!-- id: library-sync-iphone-hold; keys: beginHold, HoldEnd, didEnterBackground, background task, 20 seconds, PhoneLifeCycle; src: TextMouth/Phone/PhoneSyncLifeCycle.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
@@ -121,7 +127,7 @@ It does stop unasked downloads (`allowsBackgroundDownloads`, below) and adds the
 - With sync off every handler does nothing (R1).
 
 ## Keep on All Devices and the downloads after a sync
-<!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsBackgroundDownloads, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NetworkReachability.swift -->
+<!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NetworkReachability.swift -->
 
 Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stamped by `SyncCenter.setKeep(_:for:)` when a person chooses.
 `SyncProjection.of` never projects it and `SyncMerge.apply` applies it to no row, so it lives only in the registers and the folder, and adds no key to library.json, config.json, or bookInfo.json (R5).
@@ -129,7 +135,7 @@ Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stam
 
 After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `downloadEvictedKeptBooks(in:afterSync: true)`:
 - it downloads kept and listed books that are only in the cloud here, one at a time, as many as fit in the free space less 1 GB (`downloadWhatFits`, sized from the manifests by `StoreBookStorage.bytesToDownload`);
-- `mayDownload` is `NetworkPathReport.allowsBackgroundDownloads`: a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise; nothing starts before the first path report;
+- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under The moments: by default a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise; nothing starts before the first path report, except after Sync Now;
 - a library in a cloud folder is left to the cloud refresher, and a synced library to this call alone;
 - the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
 
