@@ -35,7 +35,7 @@ struct BookSharedValue: Sendable {
 /// The shared values, and their look-ups.
 enum BookSharedValues {
     /// Every shared value, in a fixed order.
-    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode]
+    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -151,6 +151,26 @@ enum BookSharedValues {
         comparable: { $0 },
         reread: { value in value.stringValue.flatMap(BrailleFileCode.code(withID:)).map { .brailleFileCode($0) } },
         isUsableHere: { value in value.stringValue.flatMap(BrailleFileCode.code(withID:)) != nil }
+    )
+
+    // MARK: The Reading of an HTML book (FR67)
+
+    /// How an HTML book or a web archive is read, by its raw value: `"article"` (reader mode) or
+    /// `"wholePage"`. A book that records none is read whole and projects no key. A device that has
+    /// read the book reads it again with the other device's choice, as Book Information's Reading
+    /// pop-up does.
+    static let htmlReading = BookSharedValue(
+        name: "htmlReading",
+        rowKeys: ["htmlReading"],
+        value: { book in book.htmlReading.map { .string($0.rawValue) } },
+        set: { value, book in
+            guard let reading = value.stringValue.flatMap(HTMLReading.init(rawValue:)) else { return false }
+            book.htmlReading = reading
+            return true
+        },
+        comparable: { $0 },
+        reread: { value in value.stringValue.flatMap(HTMLReading.init(rawValue:)).map { .htmlReading($0) } },
+        isUsableHere: { value in value.stringValue.flatMap(HTMLReading.init(rawValue:)) != nil }
     )
 }
 

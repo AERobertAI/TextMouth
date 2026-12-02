@@ -101,6 +101,9 @@ enum BookDataTravel {
         "brailleFileCode": .travels(.sharedValue("brailleFileCode")),
         "textEncoding": .travels(.sharedValue("textEncoding")),
         "textEncodingSource": .travels(.sharedValue("textEncoding")),
+        "htmlReading": .travels(.sharedValue("htmlReading")),
+        // Until Add from URL phase 2 brings its `source` register (FR69), whose address and reload travel.
+        "webSource": .stays("What a server said of a web copy is each device's own; the address travels with phase 2's source register (FR69)."), // l10n: no (a reason for developers)
     ]
 
     // MARK: The package's record

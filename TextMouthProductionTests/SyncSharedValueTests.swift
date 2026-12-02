@@ -188,6 +188,27 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertFalse(SyncValueCoding.isSame(mac, other, for: key))
     }
 
+    /// An HTML book's Reading travels as a shared value (FR67): a book that chose one projects it, a book
+    /// that records none (read whole) projects nothing, a reading this TextMouth does not know is no
+    /// choice, and a device that holds the book is handed the other's choice to read it again with.
+    func testAnHTMLBooksReadingTravels() {
+        var page = Fixtures.book()
+        page.htmlReading = .article
+        let plain = Fixtures.book()
+        let key = SyncKey.bookValue(page.id, name: "htmlReading")
+        let projection = SyncProjection.of(Fixtures.library(books: [page, plain]), contents: [:])
+        XCTAssertEqual(projection.values[key], .string("article"))
+        XCTAssertNil(projection.values[.bookValue(plain.id, name: "htmlReading")])
+
+        XCTAssertEqual(BookSharedValues.htmlReading.reread(.string("wholePage")), .htmlReading(.wholePage))
+        XCTAssertNil(BookSharedValues.htmlReading.reread(.string("aLaterReading")))
+        XCTAssertFalse(BookSharedValues.htmlReading.isUsableHere(.string("aLaterReading")))
+
+        let winners = Fixtures.registers(Fixtures.presence(of: page, wall: 1) + [Fixtures.entry(key, .string("wholePage"), wall: 5)])
+        let application = SyncMerge.apply(winners, to: Fixtures.library(books: [page]), voices: nil, held: [page.id: Fixtures.content(of: page)])
+        XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: page.id, name: "htmlReading", value: .string("wholePage"))])
+    }
+
     // MARK: - Two devices
 
     /// Both devices choose for one book while apart: the later choice wins on both, and the device
