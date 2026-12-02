@@ -131,7 +131,9 @@ extension ReaderViewModel {
     /// saved (TODO A09): the settings model saves them to config.json itself,
     /// and a save that fails is reported to `PersistenceFailureCenter`, whose
     /// banner in the Library window announces it, so no second message is
-    /// needed here.
+    /// needed here. An audiobook's announcement names the global audio speed
+    /// afterwards (FR71): the book's own, now saved, or, for a book that
+    /// keeps none and so had nothing to save, the speed it already follows.
     func saveSettingsToGlobal() {
         // An audiobook's multiplier is never copied into the words-a-minute
         // setting: the rule puts it in the audio default beside it.
@@ -140,7 +142,9 @@ extension ReaderViewModel {
         // announcements, which a change of the global settings alone makes
         // none of (`ReaderSnapshot`).
         objectWillChange.send()
-        announceToVoiceOver(VoiceAndSpeedWording.appliedAsGlobalDefaults)
+        announceToVoiceOver(isAudioBook
+            ? VoiceAndSpeedWording.defaultAudioSpeed(AudioSpeed.spokenLabel(for: settingsViewModel.defaultAudioSpeed))
+            : VoiceAndSpeedWording.appliedAsGlobalDefaults)
     }
 
     /// Whether the book has a setting of its own for Save to Global Settings
@@ -401,6 +405,14 @@ enum VoiceAndSpeedWording {
     static var appliedAsGlobalDefaults: String {
         // Translators: Announcement after the open book's own voice, speed, and pitch were applied as the global settings.
         InterfaceText.line("voiceAndSpeed.appliedAsGlobalDefaults", "Settings applied as global defaults")
+    }
+
+    /// Said after Save to Global Settings for an audiobook (FR71): the speed
+    /// every audiobook without a speed of its own plays at afterwards,
+    /// "Default audio speed: 1.5 times speed".
+    static func defaultAudioSpeed(_ speed: String) -> String {
+        // Translators: Announcement after an audiobook's speed was saved as the speed for every audiobook without a speed of its own. %@ is that speed as VoiceOver says it, such as "1.5 times speed".
+        InterfaceText.line("voiceAndSpeed.defaultAudioSpeed", "Default audio speed: \(speed)")
     }
 
     /// Said after an audiobook's speed goes back to the normal one: "Audio

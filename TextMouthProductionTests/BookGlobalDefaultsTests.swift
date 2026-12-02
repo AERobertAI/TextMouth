@@ -87,7 +87,7 @@ final class BookGlobalDefaultsTests: XCTestCase {
     // MARK: - The reader
 
     /// Save to Global Settings on an audiobook makes its speed the global
-    /// one, says what a text book's says, and moves no text setting.
+    /// one, says which speed that is, and moves no text setting.
     func testSavingAnAudiobookSetsTheGlobalAudioSpeed() throws {
         let settings = try makeIsolatedSettings("fr71-save")
         let reader = makeAudioReader(settings: settings, localWPM: 1.35)
@@ -99,8 +99,24 @@ final class BookGlobalDefaultsTests: XCTestCase {
 
         XCTAssertEqual(settings.defaultAudioSpeed, 1.35)
         XCTAssertEqual(settings.wordsPerMinute, wordsBefore)
-        XCTAssertEqual(heard.announcements.map(\.message), ["Settings applied as global defaults"])
+        XCTAssertEqual(heard.announcements.map(\.message), ["Default audio speed: 1.35 times speed"])
         XCTAssertEqual(reader.book.localWPM, 1.35, "the book keeps its own speed, as a text book keeps its own")
+    }
+
+    /// Save on an audiobook with no speed of its own (the sheets offer it
+    /// as they do a text book's) changes nothing and claims nothing: it says
+    /// the global speed the book already plays at.
+    func testSavingAnAudiobookWithNoSpeedOfItsOwnSaysTheSpeedItFollows() throws {
+        let settings = try makeIsolatedSettings("fr71-save-none")
+        settings.defaultAudioSpeed = 1.5
+        let reader = makeAudioReader(settings: settings, localWPM: nil)
+        defer { reader.close() }
+
+        let heard = recordingAnnouncements { reader.saveSettingsToGlobal() }
+
+        XCTAssertEqual(settings.defaultAudioSpeed, 1.5)
+        XCTAssertNil(reader.book.localWPM)
+        XCTAssertEqual(heard.announcements.map(\.message), ["Default audio speed: 1.5 times speed"])
     }
 
     /// Whether the command has anything to copy follows the book's own
