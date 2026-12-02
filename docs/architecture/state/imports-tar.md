@@ -48,7 +48,9 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - A compressed stream may decode to at most `TarArchive.largestStream`, 9 GB: the 8 GB an import may extract from archives that hold audio, and 1 GB for headers.
   Past it the archive is `tooLarge(.stream)`; for Zstandard, whose decoder has no cap on decoded size, this limit is the only bound.
 - A pax record or GNU long name is at most `largestExtendedHeader`, 2 MB, and every name listed together is at most `largestNames`, 32 MB, which 100,000 members of 335 bytes fill.
-  The second limit is there because a compressed archive's headers cost its file almost nothing.
+  The second limit is there because a compressed archive's headers cost its file almost nothing, and it is the one every reader keeps (`ArchiveReaderLimits.largestNames`).
+- Each decoder (gzip, bzip2, xz, Zstandard) asks the import's cancellation as it takes input and in each loop, so blocks or members that decode to nothing can be stopped.
+  A compressed archive is still decoded whole at every open, up to the stream limit.
 - One zero block ends an archive, though the format says two; what follows is not read.
   An archive may also end at the end of its bytes between members.
 - Of two members with the same name, the last is listed, as an archive appended to holds them and as tar takes them.

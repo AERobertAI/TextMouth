@@ -57,7 +57,7 @@ TextMouth converts WMA, Speex, Musepack, WebM, Matroska, AVI, Flash video, and R
 It is a small program in the app, TextMouthFFmpeg, which TextMouth starts for each file, first to ask what the file holds and then to decode its sound, each as a separate process that TextMouth watches.
 An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the import.
 
-- Once it has opened the file, the converter confines itself with macOS's computing-only sandbox: it can compute, read that one file, and write its answer, and nothing else, so it opens no other file, makes no network connection, and starts no program, whatever the file holds.
+- Once it has opened the file, the converter confines itself with a macOS sandbox that allows nothing: it can compute, read that one file, and write its answer, and nothing else, so it opens no other file, makes no network connection, and starts no program, whatever the file holds.
   If macOS refuses the sandbox, the converter reads nothing, and the import says "TextMouth's converter could not make itself safe before reading “NAME”, so it did not read the file.
   Install TextMouth again, then import the file again."
 - TextMouth stops the converter's probe when it runs longer than 30 seconds plus one more for each 20 MB of the file, or holds more than 512 MB of memory.

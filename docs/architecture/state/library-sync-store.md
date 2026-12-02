@@ -170,6 +170,7 @@ Each rule has a test in the branch that first needed it.
 - R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; `device.json` alone is written with `replacing: true`; blobs, manifests, change files, and snapshots are written once.
 - R5, no new key in library.json, config.json, bookInfo.json, or a feed's record: `OnDiskContractTests` key sets pass unchanged; Keep on All Devices, a book's content, and a feed's synced fields live in the registers.
 - R6, a local library and an iCloud Drive folder: `SyncCenter.requireLocalLibrary` and `requireICloudDrive` refuse otherwise, and `SyncSettingsModel.refusal` says so before anything is made.
+  Both judge with `SyncCenterEnvironment.liveLocate` (a folder under `Library/Mobile Documents/` is iCloud Drive by its path, else the file system's word), on the Mac and the iPhone, never through `CloudServices.itemStatus`, which stays the placeholder on an iPhone (B40).
 - R7, a removal crosses only when a person made it in a running TextMouth:
   `SyncLaunchHold` puts back a book, folder, or feed missing at launch unless its package holds a removal marker.
   `massRemovalLimit` holds a mass removal until Sync Now confirms it, counting books and feeds each against their own number.

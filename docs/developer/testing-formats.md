@@ -231,6 +231,7 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 - FFmpegHelperStreamTests read streams written by hand (FFmpegTestStream, which spells the protocol's letters and numbers out, so a change to the header that its comment does not follow fails them) and refuse every way a stream can break the protocol, each by name.
 - FFmpegHelperProtocolTests run the real helper on real samples: the stream it writes, the exit status of each refusal, the 4 KB cut of a tag, and the import's Stop.
   Its Debug-only `confinement` mode proves that the sandbox leaves the open file readable and refuses the hosts file and a network connection.
+  A test starts the helper inside an allow-everything `sandbox-exec` sandbox, where its own confinement is refused, and expects exit status 12 and no output in a probe and a decode.
 - FFmpegImportPlanTests are pure functions of the helper's reports: the target of each sound, the limits of a source with no length, the formats' names, the failure each way a run can end in, and every sentence a listener hears.
 - FFmpegImportConversionTests drive the import through FFmpegAudioConverter.Tool stand-ins, a script in front of the real helper where a run must end otherwise (a probe written by hand, a hang, a crash, an early end, a damaged stream).
   They cover the tracks a book leaves out, with and without the helper.

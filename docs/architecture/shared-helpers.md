@@ -211,6 +211,8 @@ The Transcribe Audio sheet and the Clean Up sheet both mark theirs with it.
 
 VoiceCatalog (Services/VoiceCatalog.swift): the installed voices, listed once off the main thread and again when the system's voices change.
 Offer its list rather than asking the system for the voices.
+To find one voice, ask `VoiceLookup` (the same file), never `AVSpeechSynthesisVoice(identifier:)` or `(language:)`, which wait on the calling thread for a speech service that may never answer.
+`ThreadOfItsOwn.run(within:...)` runs such work on a thread of its own, which the caller waits for a limited time.
 
 ## SpeechMarkupGuard
 <!-- id: speechmarkupguard; keys: SSML, angle brackets, UTF-16 offset; src: TextMouth/Services/SpeechMarkupGuard.swift -->

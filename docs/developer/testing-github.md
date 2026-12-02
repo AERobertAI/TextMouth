@@ -51,7 +51,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    It uploads `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
    Before the build a stamp of the toolchain empties a restored module cache made on another runner image.
-   A build that still fails with "has been modified since the module file" or "module file ... not found" is tried once more ([A cache made on another runner image](building-ios.md#a-cache-made-on-another-runner-image)).
+   A build that still fails with a cache error (a stale module, a missing module, or a missing dependency scan) is tried once more ([A cache made on another runner image](building-ios.md#a-cache-made-on-another-runner-image)).
    A "fatal error:" line with a file and line in front is not counted, so a missing header ends "no error line" (TL08).
 
 ### The iPhone tests
@@ -168,11 +168,12 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, accessibility tests, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 14 entries, each one test, of about 12,470 tests.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 29 entries, each one test.
   Each is `Class.testName  # reason`, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   The families that stay out:
   - `AudioEngineBehaviorTests` (2): AudioQueue cannot start there;
+  - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;
   - `DocumentGoldenTests` (2): goldens recorded on this Mac's macOS, which another macOS draws differently;
@@ -186,9 +187,8 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   A request of only skipped classes pushes nothing and has no verdict.
   To run them on this Mac the orchestrator uses a local `python3 -I Scripts/agents/build-train.py run` (without `--remote`), which takes the heavy-work lock and builds here; `run-area.py` on its own does not take the lock.
 - **Accessibility tests skip,** as they do on any session that exposes none (the HOSTED_ACCESSIBILITY_UNAVAILABLE and SWIFTUI_ELEMENTS_UNEXPOSED lines in the log).
-  About 50 skip at run time with "no accessibility elements for the AppKit controls": the runner's hosted window exposes nothing, even to a trusted process (`AXIsProcessTrusted` is true and it finds 1 `AXGroup`, also with VoiceOver's Quickstart started), and no cause or fix was found.
-  The 34 that say SwiftUI exposes its elements only to an accessibility client skip on this Mac too.
-  A full run skips about 160 tests in all, the 14 entries among them.
+  Tests that read SwiftUI's controls as a client run on the runner, and those that open a pop-up's menu run only there (see [Tests that skip](testing.md#tests-that-skip-in-an-ordinary-run)).
+  Those that read AppKit controls in-process skip with "no accessibility elements for the AppKit controls": the runner's window exposes none, even to a trusted process.
 - A test must not pin a limit that depends on a machine's speed: a search time tuned on the runner, and AppKit's type-select wait (under 1.0 s on this Mac, 1.2 to 1.3 s on the runner), each failed on the other machine.
   Pin margins every Mac meets.
 

@@ -30,6 +30,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 
 - Memory is the frame's window plus one block (the buffer, which wraps when the next block would not fit), the block's literals, the tables, and the input not yet decoded, which stays under one block and one piece when the caller feeds only when `next()` returns nil.
 - The buffer grows as it is written, so a frame that declares a large window and decodes to little costs little, and a frame whose declared content is smaller than the window needs only the content.
+  It grows by `ArchiveWindowGrowth.hold`, which RAR's window uses too: doubling to 32 MB, then the whole capacity at once, so a growth never holds more than the capacity plus 32 MB.
 - A frame whose window, or single-segment content, is over `windowLimit` is `tooLarge(.window)`, refused before anything is allocated.
   The callers pass the archive memory caps (1 GB on the Mac, 256 MB on the iPhone), as `ArchiveReaderLimits.standard` holds them.
   `windowLimit` is kept a block below `Int.max`, so a caller that passes `Int.max` for no limit cannot overflow the buffer's size.

@@ -57,13 +57,14 @@ Delete a kept sandbox when you are done with it.
   - Opt-in tests that need a copied book or a library to profile, set up as TextMouthTests/README.md describes.
     That file also explains the playback profiling script, Scripts/profile-production-playback.sh.
   - Tests that read the accessibility structure SwiftUI builds, which it builds only while an assistive client such as VoiceOver is running.
-  - Tests that read, through accessibility, the AppKit controls SwiftUI draws in a hosted window, such as steppers, sliders, and pop-up buttons, in a session that exposes none of them.
-    Each run looks once, at a stepper of its own, and where it finds none exposed, every such test skips with one message, "This session exposes no accessibility elements for the AppKit controls in a hosted window", and the test log has one HOSTED_ACCESSIBILITY_UNAVAILABLE line.
-    Where the controls are exposed, as on the development Mac, a control missing from a view, or left without its label, still fails its test.
-  - 33 hosted VoiceOver tests, in 29 classes, which read the accessibility elements of SwiftUI's own texts and buttons.
-    The test host is built with CODE_SIGNING_ALLOWED=NO and lacks Accessibility permission (AXIsProcessTrusted() is false), and SwiftUI exposes those elements only to an accessibility client, never to a test reading them in the same process.
-    Each of the 33 skips at once with one message, "SwiftUI exposes the accessibility elements of its own texts and buttons only to an accessibility client, never to a test reading them in-process", and the log has SWIFTUI_ELEMENTS_UNEXPOSED lines.
-    Running them would take a test host signed with a developer identity and granted Accessibility once in System Settings, or a trusted helper that reads the window as a client.
+  - Tests that read, through accessibility, the AppKit controls SwiftUI draws in a hosted window, such as steppers and text fields, in a session that exposes none of them.
+    Each run looks once, at a stepper of its own, and where it finds none exposed, every such test skips with one message, "This session exposes no accessibility elements for the AppKit controls in a hosted window", and the log has one HOSTED_ACCESSIBILITY_UNAVAILABLE line.
+    Where they are exposed, a missing or unlabelled control still fails.
+  - Tests that read SwiftUI's own texts and buttons in-process.
+    SwiftUI exposes those only to an accessibility client, never in-process, so each skips at once.
+    The message is "SwiftUI exposes the accessibility elements of its own texts and buttons only to an accessibility client, never to a test reading them in-process"; the log has SWIFTUI_ELEMENTS_UNEXPOSED lines.
+  - Tests that open a pop-up's menu, as VoiceOver does, skip anywhere but on a GitHub runner, since the menu opens on the screen.
+    Tests of SwiftUI's own pickers, checkboxes, radio buttons, and sliders otherwise read and press them through the accessibility server on every Mac, with no Accessibility permission ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
   - The bookmark keyboard tests, which need Keyboard navigation turned on in System Settings.
   - The microphone test, which records about three seconds, with a pause, from this Mac's default microphone, and runs only with TEST_RUNNER_TEXTMOUTH_MICROPHONE=1; its first run may show macOS's microphone prompt.
     Every other recording test uses a stand-in microphone and an answer of its own to the permission question, so the suite never shows the prompt.

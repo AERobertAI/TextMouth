@@ -131,7 +131,8 @@ A read that must never download runs inside DatalessFiles.withoutDownloading, wh
 Other work leaves the main thread too.
 The look-ahead prepares the speech of a chapter too long to render ahead on a global queue, which ChapterSpeechInputs allows by being values and prepare() by being pure, and the main actor keeps the result only while the chapter's inputs are unchanged.
 Rendered speech is fed to the engine's player node from RenderedSpeechFeeder's own serial queue, which every call on the node goes through, so a busy main thread never leaves the node without audio, and a completion handler of the node never waits on the feeder.
-The installed voices are listed on a queue of VoiceCatalog's own (`listingQueue`), which waits at most `listingDeadline`, ten seconds, for each listing.
+The installed voices are listed on a queue of VoiceCatalog's own (`listingQueue`), which waits at most `listingDeadline`, ten seconds, for each listing, and the first launch's listing at most three.
+A voice lookup waits at most three seconds on a thread of its own (`VoiceLookup`, `ThreadOfItsOwn`), at the asking thread's priority, so a main thread waiting on it is never held up by a lower class.
 Launch finds the books its cache batch must rebuild on a utility queue, where its metadata refresh reads the files of the rows an older reader read too.
 Storage settings ask whether the data directory exists off the main thread.
 Transcription runs on an actor of its own (TranscriptionService), one book at a time, with its blocking reads on a global queue (OffMainWork).
