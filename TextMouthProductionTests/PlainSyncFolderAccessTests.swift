@@ -10,8 +10,10 @@ final class PlainSyncFolderAccessTests: XCTestCase {
     /// store (`SyncCenter`, 30 seconds). Such a read returns as soon as the file coordinator lets it, at
     /// once on a calm machine, but a newly booted iPhone simulator, busy with its first minutes, took more
     /// than a second (run 46762766059: `testFetchCopiesAFileOut` 5.4 minutes after the boot failed with
-    /// `notDownloaded`). These tests check what the access reads and copies; the limit itself is
-    /// SyncFolderIOTests', on virtual time.
+    /// `notDownloaded`, and `testNothingHalfMadeIsLeftBeside`, whose two writes are coordinated within the
+    /// app's own 30 seconds, took 21.7). These tests check what the access reads and copies; SyncFolderIOTests
+    /// checks the limits themselves: a coordinated call cancelled at its limit, in real time, and the wait for
+    /// a download, on virtual time.
     private static let readLimit = Duration.seconds(30)
 
     /// An access to a new sandbox folder, and the folder.
