@@ -514,7 +514,10 @@ final class PhoneAudioEditorTests: XCTestCase {
             LibraryViewModel.canDescribePictures(of: pictureBook) ? [.describePictures] : []
         )
         XCTAssertEqual(PhoneBookActionCommand.describePictures.title, PictureWording.describeCommand)
-        XCTAssertEqual(PhoneBookActionCommand.allCases, [.editAudio, .describePictures], "Edit Audio… first, after Export this book")
+        XCTAssertEqual(
+            PhoneBookActionCommand.allCases, [.editAudio, .describePictures, .reloadFromWeb],
+            "Edit Audio… first, after Export this book; Reload from Web last (FR69)"
+        )
         XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [])
     }
 }

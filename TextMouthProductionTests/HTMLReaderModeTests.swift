@@ -485,16 +485,20 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertNil(plain["htmlReading"])
         XCTAssertNil(plain["webSource"])
 
-        // Phase 2's and phase 4's keys, as a later TextMouth writes them, come back as they were.
+        // Phase 2's reload interval (FR69) is a key this version knows, and comes back as it was; a later
+        // phase's keys, as a later TextMouth writes them, come back as they were too.
         var later = written
         var laterSource = source
-        laterSource["reload"] = ["everyHours": 6]
+        laterSource["reload"] = 6
+        laterSource["shareSheet"] = ["everyHours": 6]
         laterSource["runsScripts"] = true
         later["webSource"] = laterSource
         let kept = try row(of: try decoded(later))
         let keptSource = try XCTUnwrap(kept["webSource"] as? [String: Any])
         XCTAssertEqual(keptSource["runsScripts"] as? Bool, true)
-        XCTAssertEqual((keptSource["reload"] as? [String: Any])?["everyHours"] as? Int, 6)
+        XCTAssertEqual(keptSource["reload"] as? Int, 6)
+        XCTAssertEqual((keptSource["shareSheet"] as? [String: Any])?["everyHours"] as? Int, 6)
+        XCTAssertEqual(try decoded(later).webSource?.reloadHours, 6)
 
         var damaged = written
         damaged["htmlReading"] = "aloud"

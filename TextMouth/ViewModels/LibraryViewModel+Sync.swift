@@ -274,6 +274,16 @@ extension LibraryViewModel: SyncLibraryHost {
                 DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
+        // The books another device reloads from the web on a schedule (FR69): a package each, which waits
+        // for its first fetch from the address (the scheduled reloads make it, or the listener's opening it).
+        for webBook in application.webBooksToAdd where !known.contains(webBook.id) {
+            do {
+                added.append(try await OffMainWork.runThrowing { try SyncPlaceholder.makeWebPackage(for: webBook) })
+            } catch {
+                failed.insert(webBook.id)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+            }
+        }
         guard maySyncNow else { return [] }
 
         // 2. The folders and the moves, as the library is now.
@@ -484,6 +494,22 @@ extension LibraryViewModel: SyncLibraryHost {
         let path = book.tmbDirectory.appendingPathComponent(contentPath).path
         guard book.filePath != path else { return }
         updateBook(id: bookID) { $0.filePath = path }
+    }
+
+    /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
+    /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
+    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    func loadWebBookForSync(_ id: UUID) async throws {
+        switch await reloadFromWeb(bookID: id) {
+        case .unchanged, .updated:
+            return
+        case .kept(let said):
+            throw BookCloudError.provider(said)
+        case .asks(let question):
+            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
+            _ = await finishReload(question, replacing: false)
+            throw BookCloudError.provider(question.message)
+        }
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of

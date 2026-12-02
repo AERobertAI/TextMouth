@@ -307,6 +307,9 @@ struct PhoneReaderView: View {
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
             VoiceOverAnnouncer.announce(said)
+        case .reloadFromWeb:
+            // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
+            await library.reloadFromWebSayingOutcome(bookID: book.id)
         }
     }
 

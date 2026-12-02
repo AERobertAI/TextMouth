@@ -172,6 +172,9 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), as the
+    /// listener's own work: Download Now, or the reader's download view. Throws why it could not.
+    func loadWebBookForSync(_ id: UUID) async throws
 }
 
 extension SyncLibraryHost {
@@ -192,5 +195,8 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host without books from web addresses has none to fetch.
+    func loadWebBookForSync(_ id: UUID) async throws {}
 }
 

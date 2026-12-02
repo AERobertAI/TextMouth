@@ -31,6 +31,8 @@ enum PhoneLibraryOffer {
         case export
         /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
         case editAudio
+        /// Reloads the book from the web address it was added from (FR69).
+        case reloadFromWeb
         /// Moves the book one place up the order the list shows.
         case moveUp
         /// Moves the book one place down the order the list shows.
@@ -146,6 +148,10 @@ enum PhoneLibraryOffer {
         // Export… (FR53, phase E1): never a feed's episode, nor a text book.
         if LibraryAudioCommand.isAudioEditable(book) {
             commands.append(Command(action: .editAudio, title: AudioEditorWording.editAudioCommand))
+        }
+        // Reload from Web for a book added from a web address, by the Mac's own rule and under its name (FR69).
+        if book.offersWebReload {
+            commands.append(Command(action: .reloadFromWeb, title: ShortcutAction.reloadFromWeb.title))
         }
         for move in moves?.offered ?? [] {
             let action: Action = move.direction < 0 ? .moveUp : .moveDown

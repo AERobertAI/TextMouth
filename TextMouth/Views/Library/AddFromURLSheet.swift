@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Adding From a Web Address (FR67)
 
@@ -6,6 +7,10 @@ extension Notification.Name {
     /// Library > Add from URL…, and the Add to Library sheet's choice: the
     /// key Library window opens its Add from URL sheet.
     static let addFromURL = Notification.Name("addFromURL")
+    /// Posted by Book > Reload from Web and by the command's key, when the
+    /// user gave it one (FR69): the key reader reloads its book, and the
+    /// Library window that takes it reloads its selected book.
+    static let reloadFromWeb = Notification.Name("reloadFromWeb")
 }
 
 /// The work of the Add from URL… sheet (FR67), on the Mac and the iPhone:
@@ -123,18 +128,15 @@ final class AddFromURLModel: ObservableObject, Identifiable {
 
     /// Fetches the address and hands its file to the library's import, and
     /// returns the work, which tests await. An address a book of the
-    /// library already came from adds nothing, and the sheet says which
-    /// book (the duplicate check), before anything is fetched, and again
-    /// after a permanent redirect led to such an address. Does nothing
-    /// while a fetch runs.
+    /// library already came from is fetched all the same, and its import
+    /// asks what a duplicate file's asks (Replace Existing, Keep Both, or
+    /// neither; FU24): the new copy of a web page is read as that book is,
+    /// so Replace Existing does what Reload does. Does nothing while a
+    /// fetch runs.
     @discardableResult
     func add() -> Task<Void, Never>? {
         guard canAdd, let url else { return nil }
         failureMessage = nil
-        if let existing = library.bookAdded(fromWebAddress: url) {
-            fail(AddFromURLWording.alreadyAdded(bookTitle: existing.title))
-            return nil
-        }
         isWorking = true
         // A warning not said yet, as when Add follows a paste at once, is
         // said before the work.
@@ -153,13 +155,13 @@ final class AddFromURLModel: ObservableObject, Identifiable {
                     WebFetcher.discard(download)
                     return
                 }
-                if let existing = library.bookAdded(fromWebAddress: download.source.address) {
-                    WebFetcher.discard(download)
-                    fail(AddFromURLWording.alreadyAdded(bookTitle: existing.title))
-                    return
-                }
+                // A book already added from this address: its copy is read as it is, and the import asks.
+                let existing = library.bookAdded(fromWebAddress: download.source.address) ?? library.bookAdded(fromWebAddress: url)
                 DiagnosticLog.event(.import, "\(Self.addedLogTag): \(logHost): fetched \(download.file.pathExtension)")
-                library.importWebDownload(download, toFolder: folderPath, from: origin)
+                library.importWebDownload(
+                    download, toFolder: folderPath, from: origin,
+                    reading: existing.flatMap { $0.offersHTMLReadingChoice ? $0.standingHTMLReading : nil } ?? .article
+                )
                 isAdded = true
             } catch {
                 guard !Task.isCancelled else { return }
@@ -300,6 +302,51 @@ struct AddFromURLSheet: View {
     }
 }
 
+// MARK: - Reload from Web in a Library Window (FR69)
+
+/// A Library window's part in Reload from Web (FR69): it publishes whether
+/// the Book menu's command is offered for its selection (one book, added
+/// from a web address), and takes the command, from the menu or by the key
+/// the listener gave it, when the window takes commands. VoiceOver hears
+/// what the reload came to, from this window.
+struct LibraryWebReloadSupport: ViewModifier {
+    /// The library the window shows.
+    let library: LibraryViewModel
+    /// The window, once known.
+    let hostWindow: PlatformWindow?
+    /// The books selected in the window.
+    let selectedBooks: [Book]
+    /// Whether this window takes the menu command `notification` posts.
+    let takesCommand: (Notification) -> Bool
+
+    /// The one book selected, when it is one; the command acts on no
+    /// selection of several, as Book Info acts on one book.
+    private var selectedBook: Book? {
+        selectedBooks.count == 1 ? selectedBooks.first : nil
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.canReloadBookFromWeb, selectedBook?.offersWebReload ?? false)
+            .onReceive(NotificationCenter.default.publisher(for: .reloadFromWeb)) { notification in
+                guard takesCommand(notification) else { return }
+                guard let book = selectedBook else {
+                    VoiceOverAnnouncer.announce(WebSourceWording.notFromWeb, from: hostWindow)
+                    return
+                }
+                Self.reload(book, in: library, from: hostWindow)
+            }
+    }
+
+    /// Reloads `book` from its web address, saying what came of it from
+    /// `window`: what the row's menu item does too.
+    static func reload(_ book: Book, in library: LibraryViewModel, from window: PlatformWindow?) {
+        Task {
+            await library.reloadFromWebSayingOutcome(bookID: book.id) { VoiceOverAnnouncer.announce($0, from: window) }
+        }
+    }
+}
+
 // MARK: - The Window's Part
 
 /// A Library window's part in Add from URL… (FR67): it takes the command
@@ -320,14 +367,85 @@ struct LibraryAddFromURLSupport: ViewModifier {
     @State private var model: AddFromURLModel?
 
     func body(content: Content) -> some View {
-        content
+        takingAddresses(content)
             .onReceive(NotificationCenter.default.publisher(for: .addFromURL)) { notification in
                 // A sheet already open stays as it is.
                 guard takesCommand(notification), model == nil else { return }
-                model = AddFromURLModel(library: library, folderPath: folderPath, origin: ImportOrigin(window: hostWindow))
+                open()
             }
             .sheet(item: $model) { shown in
                 AddFromURLSheet(model: shown, onAdded: { model = nil }, onCancel: { model = nil })
             }
     }
+
+    /// Opens the sheet, holding `address` when one was dropped or pasted;
+    /// the listener presses Add, as in a sheet opened empty. A sheet already
+    /// open stays as it is.
+    private func open(with address: URL? = nil) {
+        guard model == nil else { return }
+        let shown = AddFromURLModel(library: library, folderPath: folderPath, origin: ImportOrigin(window: hostWindow))
+        if let address {
+            shown.address = address.absoluteString
+        }
+        model = shown
+    }
+
+    /// `content` taking a web address dragged onto the Library window or
+    /// pasted into it (Edit > Paste, while its list has the keyboard), on
+    /// the Mac (FR69): either opens the sheet with the address filled in.
+    /// A dragged file is not taken here, nor is text that names no address.
+    @ViewBuilder
+    private func takingAddresses(_ content: Content) -> some View {
+        #if os(macOS)
+        content
+            .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) }) // lint-ok: the keyboard's ways are Edit > Paste here and Library > Add from URL…
+            .onPasteCommand(of: [.url, .utf8PlainText, .plainText]) { providers in
+                WebAddressDrop.loadAddress(from: providers) { open(with: $0) }
+            }
+        #else
+        content
+        #endif
+    }
 }
+
+#if os(macOS)
+/// Takes a web address dragged onto a Library window (FR69): a link from a
+/// browser, or an address from its address bar. A file's URL is refused, so
+/// dragging a file here stays what it was.
+struct WebAddressDrop: DropDelegate {
+    /// Called on the main actor with the address dropped.
+    let take: @MainActor (URL) -> Void
+
+    /// Only items that are a URL and no file.
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [.url]) && !info.hasItemsConforming(to: [.fileURL])
+    }
+
+    /// Reads the first address dropped, and hands it on.
+    func performDrop(info: DropInfo) -> Bool {
+        Self.loadAddress(from: info.itemProviders(for: [.url]), then: take)
+    }
+
+    /// Reads the first of `providers` that holds a URL or text, and calls
+    /// `take` on the main actor when it names a web address
+    /// (`WebAddressKind.address(inPastedText:)`).
+    /// - Returns: whether a provider was asked.
+    @discardableResult
+    static func loadAddress(from providers: [NSItemProvider], then take: @escaping @MainActor (URL) -> Void) -> Bool {
+        /// Hands `text` on when it names a web address.
+        @Sendable func offer(_ text: String?) {
+            guard let address = text.flatMap(WebAddressKind.address(inPastedText:)) else { return }
+            Task { @MainActor in take(address) }
+        }
+        if let provider = providers.first(where: { $0.canLoadObject(ofClass: URL.self) }) {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in offer(url?.absoluteString) }
+            return true
+        }
+        if let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) {
+            _ = provider.loadObject(ofClass: String.self) { text, _ in offer(text) }
+            return true
+        }
+        return false
+    }
+}
+#endif

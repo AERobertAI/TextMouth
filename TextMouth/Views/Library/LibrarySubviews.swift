@@ -646,6 +646,11 @@ struct BookRow: View {
     var audioCommands: [LibraryAudioCommand] = []
     /// Runs one of `audioCommands`.
     var performAudioCommand: (LibraryAudioCommand) -> Void = { _ in }
+    /// Reload from Web for the row's book, added from a web address (FR69):
+    /// the context menu's command, and the row's VoiceOver action after the
+    /// audio commands, under the same name, as the iPhone's row offers it;
+    /// nil for any other row (`LibraryBookListRow.webReload`).
+    var reloadFromWeb: (() -> Void)? = nil
     /// The commands of the feed item the book was downloaded from, in its
     /// feed's folder (FR03), which follow the cloud commands as VoiceOver
     /// actions; none for any other book.
@@ -730,6 +735,11 @@ struct BookRow: View {
                     if let transcriptionNote {
                         RowNoteBadge(symbolName: transcriptionNote.symbolName, text: transcriptionNote.text)
                     }
+
+                    // "Couldn't be reloaded", or "Not loaded on this Mac yet", for a book from a web address (FR69).
+                    if let webNote = WebSourceWording.rowNote(for: book) {
+                        RowNoteBadge(symbolName: "exclamationmark.arrow.triangle.2.circlepath", text: webNote)
+                    }
                 }
                 HStack {
                     Text(Book.displayAuthor(book.author))
@@ -775,6 +785,9 @@ struct BookRow: View {
             ForEach(audioCommands) { command in
                 Button(command.title) { performAudioCommand(command) }
             }
+            if let reloadFromWeb {
+                Button(ShortcutAction.reloadFromWeb.title, action: reloadFromWeb)
+            }
             ForEach(feedActions) { action in
                 Button(action.title) { performFeedAction(action) }
             }
@@ -804,6 +817,7 @@ struct BookRow: View {
             (manualMoves?.offered ?? []).map(\.title),
             cloudCommands.map(\.title),
             audioCommands.map(\.title),
+            reloadFromWeb == nil ? [] : [ShortcutAction.reloadFromWeb.title],
             feedActions.map(\.title),
             readingListCommands.map(\.title),
         ]
@@ -843,6 +857,10 @@ struct BookRow: View {
         }
         if let transcriptionNote {
             parts.append(transcriptionNote.text)
+        }
+        // What the row says of a book from a web address, in words (FR69).
+        if let webNote = WebSourceWording.rowNote(for: book) {
+            parts.append(webNote)
         }
         let besideDownloadPercentage = cloudState?.speaksPercentage ?? false
         if let progress = Self.spokenProgress(for: shownBook, besideDownloadPercentage: besideDownloadPercentage) {
@@ -1009,6 +1027,9 @@ struct LibraryBookRowActions {
     /// Runs Add to Reading List or Remove from Reading List (FR09). Doing
     /// nothing unless the list supplies it.
     var performReadingListCommand: (ReadingListCommand) -> Void = { _ in }
+    /// Reloads a book from the web address it was added from (FR69). Doing
+    /// nothing unless the list supplies it.
+    var reloadFromWeb: (Book) -> Void = { _ in }
 }
 
 /// One book's row in the library list: the row, its context menu, its
@@ -1083,6 +1104,16 @@ struct LibraryBookListRow: View, Equatable {
     /// What the commands do. Never compared.
     let actions: LibraryBookRowActions
 
+    /// Reload from Web for the row's book (FR69), by the one rule every
+    /// menu offers it by (`Book.offersWebReload`), for a row that is not
+    /// one of a selection of several, since the command acts on one book:
+    /// the context menu's item and the row's VoiceOver action. Nil otherwise.
+    /// It follows `book` and `targets`, which the rows compare.
+    var webReload: (() -> Void)? {
+        guard targets.count <= 1, book.offersWebReload else { return nil }
+        return { [actions, book] in actions.reloadFromWeb(book) }
+    }
+
     /// Whether two rows show the same thing: every input but `actions`.
     nonisolated static func == (lhs: LibraryBookListRow, rhs: LibraryBookListRow) -> Bool {
         lhs.book == rhs.book
@@ -1125,6 +1156,7 @@ struct LibraryBookListRow: View, Equatable {
             performCloudCommand: actions.performCloudCommand,
             audioCommands: audioCommands,
             performAudioCommand: actions.performAudioCommand,
+            reloadFromWeb: webReload,
             feedActions: feedActions,
             performFeedAction: actions.performFeedAction,
             readingListCommands: readingListCommands,
@@ -1208,6 +1240,11 @@ struct LibraryBookListRow: View, Equatable {
             Button(command.title) {
                 actions.performAudioCommand(command)
             }
+        }
+        // Reload from Web, for one book added from a web address (FR69):
+        // the Book menu's command, by the same rule, also a VoiceOver action.
+        if let webReload {
+            Button(ShortcutAction.reloadFromWeb.title, action: webReload)
         }
         // Move Up and Move Down: single book only, where the list shows an
         // order the user arranges, a folder's manual order (TODO A06) or

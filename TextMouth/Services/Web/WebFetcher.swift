@@ -29,6 +29,15 @@ enum WebFetchError: Error, Equatable, Sendable {
         }
     }
 
+    /// Whether the failure only puts a scheduled reload off (FR69), by the
+    /// feed engine's own rule for a scheduled refresh
+    /// (`FeedRefreshError.isPostponement`, and offline): nothing is wrong
+    /// with the address, so nothing is recorded against the book.
+    var postponesScheduledWork: Bool {
+        guard case .fetch(let error) = self else { return false }
+        return FeedRefreshError.fetch(error).isPostponement || error == .offline
+    }
+
     /// The failure in English, for the debug log.
     var logName: String {
         switch self {
@@ -107,11 +116,14 @@ enum WebFetcher {
     /// `.notModified`; otherwise always the copy. The download's record is
     /// `source` brought up to date: the address every permanent redirect led
     /// to, the last answer's address, its validators and digest, and `now`
-    /// as when it was checked.
+    /// as when it was checked. A `discretionary` fetch, a scheduled
+    /// reload's (FR69), waits for a network without data limits, as a
+    /// scheduled refresh of a feed does.
     /// - Throws: `WebFetchError`; nothing is left on disk then.
     static func fetch(
         _ source: WebSource,
         conditional: Bool,
+        discretionary: Bool = false,
         network: FeedNetwork = .app,
         now: Date = Date()
     ) async throws -> WebFetchResult {
@@ -129,6 +141,7 @@ enum WebFetcher {
                 lastModified: conditional ? source.lastModified : nil,
                 // What TextMouth reads, in the interface's language.
                 headers: ["Accept": acceptHeader, "Accept-Language": InterfaceLanguage.current.language], // l10n: no (HTTP header names)
+                discretionary: discretionary,
                 to: body,
                 limit: maximumFileBytes,
                 admit: { response in admission(of: response, savingIn: folder, limits: limits) }

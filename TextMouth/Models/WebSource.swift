@@ -10,10 +10,13 @@ import Foundation
 /// (`BookMetadata.webSource`). Nil for every book added any other way, and
 /// left out of both files then, so they are exactly as they were.
 ///
-/// Later phases add keys here, and an older TextMouth keeps them as it
-/// found them (`unknownKeys`, V04): phase 2 a reload interval (`reload`),
-/// and phase 4 whether the page's scripts run before it is read
-/// (`runsScripts`).
+/// Phase 2 (FR69) added the reload interval (`reloadHours`), the count of
+/// scheduled reloads that failed in a row (`failedReloads`) and when the
+/// last of them failed (`lastFailed`), and whether this device has yet to
+/// fetch the book at all (`awaitsFirstLoad`). Later
+/// phases add keys here, and an older TextMouth keeps them as it found them
+/// (`unknownKeys`, V04): phase 4 whether the page's scripts run before it
+/// is read (`runsScripts`).
 struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The address the book is fetched from: the one the listener gave, or
     /// the one every redirect led to when all were permanent (301, 308).
@@ -39,6 +42,25 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Why the last reload kept the old copy, in a sentence Book
     /// Information shows; nil once a reload succeeds.
     var lastProblem: String?
+    /// How often TextMouth reloads the book by itself, in hours, from 1 to
+    /// 168 (`reloadHoursRange`); nil, the default, for never, when only the
+    /// listener reloads it (FR69). Stored under the key `reload`.
+    var reloadHours: Int?
+    /// How many scheduled reloads in a row kept the copy for a problem; nil
+    /// for none. Three mark the book's row (`couldNotBeReloaded`), and any
+    /// reload that reaches the address clears it.
+    var failedReloads: Int?
+    /// When TextMouth's own reload of the book last failed (FR69): a failing
+    /// address is asked again only a whole interval later (`isDue(at:)`),
+    /// as a healthy one is after `lastChecked`, through relaunches too; nil
+    /// once a reload reaches the address. This device's own, as the other
+    /// times are.
+    var lastFailed: Date?
+    /// Whether this device has not fetched the book yet: another device
+    /// reloads it on a schedule, so its file is no part of the sync's
+    /// backup, and this device's row was made from the synced registers
+    /// alone (`SyncApplication.webBooksToAdd`). Written only while true.
+    var awaitsFirstLoad = false
     /// The keys of the stored record that this TextMouth does not know
     /// (V04), written back as they were; none in a record made here.
     var unknownKeys = UnknownKeys()
@@ -46,6 +68,46 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// A record of `address` with nothing fetched yet.
     init(address: URL) {
         self.address = address
+    }
+
+    // MARK: The Reload Schedule (FR69)
+
+    /// The hours a stored reload interval may be: every hour to every week.
+    /// Book Information sets one of `WebReloadChoice`'s; a record edited by
+    /// hand may hold any other in this range, which is kept as it is.
+    static let reloadHoursRange = 1...168
+
+    /// How many scheduled reloads must fail in a row before the book's
+    /// library row says so.
+    static let failuresThatMarkTheRow = 3
+
+    /// Whether TextMouth reloads the book by itself, on `reloadHours`.
+    var isScheduled: Bool {
+        reloadHours != nil
+    }
+
+    /// Whether the book's row says it couldn't be reloaded: its last
+    /// `failuresThatMarkTheRow` scheduled reloads, or more, kept the copy.
+    var couldNotBeReloaded: Bool {
+        (failedReloads ?? 0) >= Self.failuresThatMarkTheRow
+    }
+
+    /// The hours between tries to fetch a book this device has yet to
+    /// fetch, when its record names no interval of its own (the other
+    /// device set it back to manual before this one fetched it).
+    static let firstLoadRetryHours = 24
+
+    /// Whether TextMouth's own reload is due at `now`: the book is
+    /// scheduled, or still to be fetched here (`awaitsFirstLoad`), and
+    /// either was never asked here (a book this device has yet to fetch, or
+    /// one just scheduled) or was last asked, successfully or not, a whole
+    /// interval ago or more. A failure waits a whole interval too
+    /// (`lastFailed`), so a server in trouble is asked no more often than a
+    /// healthy one, however often TextMouth is opened.
+    func isDue(at now: Date) -> Bool {
+        guard let hours = reloadHours ?? (awaitsFirstLoad ? Self.firstLoadRetryHours : nil) else { return false }
+        guard let asked = [lastChecked, lastFailed].compactMap({ $0 }).max() else { return true }
+        return now.timeIntervalSince(asked) >= TimeInterval(hours) * 3_600
     }
 
     /// The address as two records of the same page share it, whatever the
@@ -81,9 +143,50 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // MARK: - Coding
 
 // In an extension, so the struct keeps its own initializer.
+/// One choice of Book Information's Reload pop-up (FR69), the user's own
+/// list (question 13 of November 29): only when the listener asks, the
+/// default, or every hour, 6, 12, or 24 hours, or weekly. Its raw value is
+/// the hours it stores in `WebSource.reloadHours` (0 for none), so the
+/// record keeps the form it had before the pop-up.
+enum WebReloadChoice: Int, CaseIterable, Identifiable, Sendable {
+    /// Only when the listener asks: no interval, how a book starts.
+    case onlyWhenAsked = 0
+    /// Every hour.
+    case everyHour = 1
+    /// Every 6 hours.
+    case every6Hours = 6
+    /// Every 12 hours.
+    case every12Hours = 12
+    /// Every 24 hours.
+    case every24Hours = 24
+    /// Every week: 168 hours.
+    case weekly = 168
+
+    /// The choice's identity in the pop-up: its hours.
+    var id: Int { rawValue }
+
+    /// The interval the choice stores, in hours; nil for only when asked.
+    var hours: Int? {
+        self == .onlyWhenAsked ? nil : rawValue
+    }
+
+    /// The choice the pop-up shows for `hours`, a stored interval: its own
+    /// choice, only when asked for none, or, for an interval that is none
+    /// of the choices (a record edited by hand), the scheduled choice
+    /// nearest to it, the shorter of two as near. Showing it writes nothing:
+    /// the interval stays as stored until the listener picks a choice.
+    static func shown(forStoredHours hours: Int?) -> WebReloadChoice {
+        guard let hours else { return .onlyWhenAsked }
+        // `min(by:)` keeps the first of equals, and the choices run from the shortest interval.
+        return allCases.filter { $0 != .onlyWhenAsked }.min { abs($0.rawValue - hours) < abs($1.rawValue - hours) } ?? .weekly
+    }
+}
+
 extension WebSource {
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case address, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
+        case reloadHours = "reload"
+        case failedReloads, lastFailed, awaitsFirstLoad
     }
 
     /// The names of a record's keys that this version knows.
@@ -108,6 +211,12 @@ extension WebSource {
         lastChecked = try? container.decodeIfPresent(Date.self, forKey: .lastChecked)
         lastChanged = try? container.decodeIfPresent(Date.self, forKey: .lastChanged)
         lastProblem = try? container.decodeIfPresent(String.self, forKey: .lastProblem)
+        // An interval outside the range (a damaged record, or a later TextMouth's) reads as never.
+        let hours = try? container.decodeIfPresent(Int.self, forKey: .reloadHours)
+        reloadHours = hours.flatMap { Self.reloadHoursRange.contains($0) ? $0 : nil }
+        failedReloads = try? container.decodeIfPresent(Int.self, forKey: .failedReloads)
+        lastFailed = try? container.decodeIfPresent(Date.self, forKey: .lastFailed)
+        awaitsFirstLoad = (try? container.decodeIfPresent(Bool.self, forKey: .awaitsFirstLoad)) ?? false
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -124,6 +233,12 @@ extension WebSource {
         try container.encodeIfPresent(lastChecked, forKey: .lastChecked)
         try container.encodeIfPresent(lastChanged, forKey: .lastChanged)
         try container.encodeIfPresent(lastProblem, forKey: .lastProblem)
+        try container.encodeIfPresent(reloadHours, forKey: .reloadHours)
+        try container.encodeIfPresent(failedReloads, forKey: .failedReloads)
+        try container.encodeIfPresent(lastFailed, forKey: .lastFailed)
+        if awaitsFirstLoad {
+            try container.encode(true, forKey: .awaitsFirstLoad)
+        }
     }
 }
 
@@ -160,6 +275,38 @@ struct HTMLArticleRequest: Equatable, Sendable {
 }
 
 extension Book {
+    /// Whether Reload from Web is offered for this book (FR69): the one
+    /// rule of Book Information's button, the Library row's command, the
+    /// Book menu's, the iPhone's Book Actions, and the command's key. A book
+    /// added from a web address that is no feed's item.
+    var offersWebReload: Bool {
+        webSource != nil && !isFeedItem
+    }
+
+    /// Whether a reload replaces this book's file in place while a reader
+    /// has it open, as Redo Text Extraction reads an open book again (FR69):
+    /// a book read as text. An audiobook open in a reader plays the very
+    /// file a reload would replace, so its reload waits for the reader to
+    /// close.
+    var reloadsInPlace: Bool {
+        !format.isAudio
+    }
+
+    /// Whether the sync leaves this book's files out of its backup (FR69):
+    /// a book reloaded on a schedule, which each device fetches from its
+    /// address itself, as each fetches a feed's items.
+    var staysOffSyncBackup: Bool {
+        guard let source = webSource, !isFeedItem else { return false }
+        // A book not fetched here yet has no file to back up, whatever its schedule says now.
+        return source.isScheduled || source.awaitsFirstLoad
+    }
+
+    /// Whether this device has yet to fetch this book from its web address
+    /// (`WebSource.awaitsFirstLoad`).
+    var awaitsFirstWebLoad: Bool {
+        webSource?.awaitsFirstLoad == true
+    }
+
     /// Whether Book Information offers this book the Reading pop-up: an
     /// HTML book or a web archive that is no feed's item (a feed's article
     /// is written by TextMouth from the article already found) and is not

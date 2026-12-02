@@ -64,6 +64,47 @@ enum SyncPlaceholder {
         return book
     }
 
+    // MARK: A Book Fetched From Its Web Address (FR69)
+
+    /// The name of the marker in the package of a book this device has yet to fetch from its web address
+    /// (`makeWebPackage`). Its dot keeps it out of what a package's contents list, as the pointer's does.
+    static let webMarkerName = ".webNotLoaded"
+
+    /// Makes the package of `book`, a book another device reloads from the web on a schedule
+    /// (`SyncApplication.webBooksToAdd`), in the library directory, and returns its row, ready to join
+    /// the library: its bookInfo.json, and a marker saying its file is still to be fetched from its
+    /// address. It holds no pointer: the sync's store has no copy of it. The first fetch replaces the
+    /// whole package (`LibraryViewModel.reloadFromWeb`). Making it again writes the same files.
+    /// - Throws: `Failure` for a name or folder the library refuses, or the file system's error.
+    static func makeWebPackage(for book: Book, libraryDirectory: URL = TextMouthPaths.libraryDir) throws -> Book {
+        var book = book
+        guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
+        if book.tmbDirectoryName.isEmpty {
+            book.tmbDirectoryName = TextMouthPaths.tmbName(
+                title: book.title, author: book.author, dateAdded: book.dateAdded, bookID: book.id
+            )
+        }
+        guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
+        let package = packageDirectory(of: book, in: libraryDirectory)
+        book.filePath = package.appendingPathComponent(defaultContentName).path
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try book.saveBookInfoThrowing(inPackageAt: package)
+        try Data().write(to: package.appendingPathComponent(webMarkerName), options: .atomic)
+        return book
+    }
+
+    /// Whether the package at `package` is of a book this device has yet to fetch from its web address.
+    static func awaitsWebLoad(_ package: URL) -> Bool {
+        FileManager.default.fileExists(atPath: package.appendingPathComponent(webMarkerName).path)
+    }
+
+    /// Whether the files of the book at `package` are away: in the sync's store (`StoreFetch.isMissingFiles`),
+    /// or still to be fetched from the book's web address. Either way the book reads as not downloaded, and
+    /// Download Now and the reader's download view bring it (`StoreBookStorage`).
+    static func filesAreAway(_ package: URL) -> Bool {
+        StoreFetch.isMissingFiles(package) || awaitsWebLoad(package)
+    }
+
     /// The name given to a content file when the row names none.
     static let defaultContentName = "book"
 
@@ -89,6 +130,6 @@ enum SyncPlaceholder {
     /// and the book's file is not on this device. A package with a pointer
     /// and its file is a fetched book, which keeps the pointer.
     static func isPlaceholder(package: URL, contentFile: URL) -> Bool {
-        StoreFetch.pointer(in: package) != nil && !FileManager.default.fileExists(atPath: contentFile.path)
+        (StoreFetch.pointer(in: package) != nil || awaitsWebLoad(package)) && !FileManager.default.fileExists(atPath: contentFile.path)
     }
 }

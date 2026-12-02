@@ -1433,6 +1433,11 @@ extension Book {
         localEndOfBookBehavior = other.localEndOfBookBehavior
         localSkipForwardUnit = other.localSkipForwardUnit
         localSkipBackwardUnit = other.localSkipBackwardUnit
+        // How often the book reloads from the web is the listener's setting too: a new copy
+        // of the same address, added again and chosen to replace it, keeps it (FU24).
+        if webSource != nil, let hours = other.webSource?.reloadHours {
+            webSource?.reloadHours = hours
+        }
     }
 
     /// Takes the values of the metadata fields the user edited by hand in
