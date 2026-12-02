@@ -103,6 +103,23 @@ class MergeShardsTests(unittest.TestCase):
         self.assertNotIn("FAILED in 9 seconds", lines)
         self.assertEqual(lines[-1], "FAILED")
 
+    def test_a_build_that_failed_in_every_shard_lists_each_error_once_and_reads_as_no_test_run(self):
+        # Every shard builds the same tree, so each gives the build's errors (train 1130-0109's two shards listed 4 as 8),
+        # though one may stop at other files than another (train 1128-2123's did). The train reads the join as a run in
+        # which no test ran, so it leaves out the branch whose files hold the errors (TL40) and tells it each error once.
+        failed_log = "/x/Broken.swift:1:1: error: does not compile\n** TEST FAILED **\n"
+        self.shard(1, "no tests ran\nERROR Broken.swift:1: does not compile\nERROR Other.swift:2: nor this\n"
+                      "FAILED in 9 seconds\n", log=failed_log)
+        self.shard(2, "no tests ran\nERROR Other.swift:2: nor this\nERROR Third.swift:3: nor that\n"
+                      "FAILED in 9 seconds\n", log=failed_log)
+        passed, summary = self.merged(2)
+        self.assertFalse(passed)
+        _, executed, _, errors, _ = self.train.summarize(summary)
+        self.assertEqual(errors, ["ERROR Broken.swift:1: does not compile", "ERROR Other.swift:2: nor this",
+                                  "ERROR Third.swift:3: nor that"])
+        self.assertTrue(self.train.ran_no_tests(executed), executed)
+        self.assertIn("- Failures and errors: 3", (self.out / "summary.md").read_text())
+
     def test_the_merged_log_is_judged_by_the_whole_run_not_the_last_shard(self):
         # The first shard failed and the last passed: reading only the last shard's tail would say PASSED.
         self.shard(1, FAILING, log=LOG_FAILED)

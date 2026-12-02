@@ -28,8 +28,17 @@ train = test_command.load_build_train()
 DONE = {"status": "completed", "conclusion": "success", "url": "https://github.example/runs/7001"}
 DONE_FAILED = {**DONE, "conclusion": "failure"}
 DONE_CANCELLED = {**DONE, "conclusion": "cancelled"}
-# The summary of a build that did not compile, as run-area.py prints it.
-BROKEN_SUMMARY = "no tests ran\nERROR Broken.swift:1:1: error: does not compile\nFAILED in 30 seconds\n"
+# The summary of a build that did not compile, as a run on GitHub uploads it: merge_shards.py's join of the shards'
+# summaries, whose Executed line counts 0 tests (train 1201-2329's form). One shard's own summary says "no tests ran", as
+# run-area.py prints it; this file used that form until TL40, so it passed while no remote train ever left out the
+# branch that broke its build.
+BROKEN_SUMMARY = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                  "shards: 1\n"
+                  "ERROR Broken.swift:1: does not compile\n"
+                  "FAILED: shard 1 of 1 ran no tests\n"
+                  "FAILED: shard 1 of 1 did not pass (no test failed, but the log holds an error: "
+                  "ERROR Broken.swift:1: does not compile)\n"
+                  "FAILED\n")
 
 
 class RemoteTrainCase(RemoteTestCase):

@@ -401,9 +401,17 @@ def changed_files(base, commit):
 def errors_in_branch(errors, base, commit):
     """The compile errors (summarize's "ERROR …" lines) that name a file `commit`
     changes since its branch left `base`. The lines give a file by its name
-    alone, so a name is matched wherever the branch's file is."""
+    alone, so a name is matched wherever the branch's file is, but only whole:
+    on December 2, 2026, 51 of the repository's Swift file names ended another's,
+    most of them a Mac view and its iPhone twin (ReaderView.swift and
+    PhoneReaderView.swift), and a branch that changes the one must not be left
+    out of a train, or told of errors, for the other's."""
     names = {Path(path).name for path in changed_files(base, commit)}
-    return [error for error in errors if any(name in error for name in names)]
+    if not names:
+        return []  # An empty alternation would match every line.
+    # A changed name with no file-name character before it, and none after it but a closing full stop.
+    whole = re.compile(r"(?<![\w.+-])(?:" + "|".join(map(re.escape, sorted(names))) + r")(?!\.?[\w+-])")
+    return [error for error in errors if whole.search(error)]
 
 
 def tests_have_ended(log):
@@ -660,7 +668,7 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
     that conflict), the final run's output, the branches left out for breaking
     the build, each as (request, its errors), and the requests taken back."""
     _, executed, _, errors, _ = summarize(output)
-    if not errors or executed != "no tests ran":
+    if not errors or not ran_no_tests(executed):
         return merged, conflicts, output, [], []
     blamed = [(request, errors_in_branch(errors, base, request["head"])) for request in merged]
     broken = [(request, mine) for request, mine in blamed if mine]
@@ -848,10 +856,27 @@ def yours_words(mac_failures, iphone_failures, compile_errors):
             f"{counted(compile_errors, 'compile error')}")
 
 
+# An Executed line that counts no test. A run on GitHub whose build failed prints one ("Executed 0 tests, with 0 tests
+# skipped and 0 failures ..."), where a train on this Mac prints no Executed line at all, which summarize reads as
+# "no tests ran". Read as anything else, a remote train never left out the branch that broke its build: train
+# 1201-2329 (December 1, 2026) blamed fr72's two files rightly and still ran nothing for its five branches (TL40).
+NO_TEST_EXECUTED = re.compile(r"^Executed 0 tests\b")
+
+
+def ran_no_tests(executed):
+    """Whether `executed`, summarize's Executed line, says that no test ran: there was none, or it counts 0 tests."""
+    return executed == "no tests ran" or bool(NO_TEST_EXECUTED.match(executed))
+
+
 def summarize(output):
-    """The run's verdict, its Executed line, its failures, and its compile errors."""
+    """The run's verdict, its Executed line, its failures, and its compile errors. The Executed line is the last line
+    that begins with "Executed ", as run-area.py and merge_shards.py print it, or "no tests ran" when there is none."""
     lines = output.splitlines()
-    executed = next((l.strip() for l in reversed(lines) if "Executed" in l), "no tests ran")
+    # Only a line that begins so. The failures and errors come after it, and one that names a test or a symbol with the
+    # word inside (the suite has WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart) was read as the
+    # Executed line: a result then showed a FAILED line for the count, and in a build that failed, ran_no_tests did not see
+    # that no test ran, so the train kept the branch that broke the build (TL40).
+    executed = next((l.strip() for l in reversed(lines) if l.strip().startswith("Executed ")), "no tests ran")
     failures = [l.strip() for l in lines if l.strip().startswith("FAILED ") and " at " in l]
     errors = [l.strip() for l in lines if l.strip().startswith("ERROR ")]
     crashed = any(l.strip().startswith("CRASH") for l in lines)

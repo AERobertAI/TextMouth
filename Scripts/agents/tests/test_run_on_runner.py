@@ -118,6 +118,15 @@ class AreaRunTests(RunnerTestCase):
         verdict, _, failures, _, _ = train.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, len(failures)), ("FAILED", 1))
 
+    def test_the_pages_executed_line_is_the_trains_reading_and_not_a_failure_whose_name_holds_the_word(self):
+        # The page and the train read the Executed line alike (build-train.py's summarize): only a line that begins with
+        # "Executed ". The suite has a test named testAToolThatCannotBeExecutedCouldNotStart.
+        printed = ("Executed 3 tests, with 1 failures\nFAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart "
+                   "at WatchedProcessSafetyTests.swift:212: wrong\nFAILED in 5 seconds\n")
+        with mock.patch.object(test_command, "area_command", self.child(printed, None, status=1)):
+            self.run_main()
+        self.assertIn("- Executed 3 tests, with 1 failures\n", (self.out / "summary.md").read_text())
+
     def test_a_host_that_restarted_fails_though_the_summary_says_passed(self):
         restarted = "Restarting after unexpected exit, crash, or test timeout\n" + LOG_PASSED
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, restarted)):

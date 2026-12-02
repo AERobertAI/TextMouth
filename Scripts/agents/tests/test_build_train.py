@@ -277,6 +277,16 @@ class MergeTests(ThrowawayRepoTestCase):
         self.assertEqual(train.errors_in_branch(["ERROR newer.txt:1: oops", "ERROR asked.txt:2: no"],
                                                 "main", self.asked), ["ERROR asked.txt:2: no"])
 
+    def test_an_error_is_the_branchs_only_where_it_names_a_file_of_the_branch_whole(self):
+        # Many file names end another's (ReaderView.swift, PhoneReaderView.swift): a branch that changes the one is not
+        # blamed, and so not left out of a train, for an error in the other. A path or a closing full stop still names it.
+        self.git("checkout", "-q", "-b", "mac-half", "main")
+        head = self.commit("ReaderView.swift")
+        errors = ["ERROR PhoneReaderView.swift:3: nope", "ERROR ReaderView.swift.orig:1: nope",
+                  "ERROR ReaderView.swift:4: nope", "ERROR Build input file cannot be found: '/x/ReaderView.swift'",
+                  "ERROR no such file as ReaderView.swift. Was it removed?"]
+        self.assertEqual(train.errors_in_branch(errors, "main", head), errors[2:])
+
 
 class RebuildTests(ThrowawayRepoTestCase):
     """When a train builds again without the branches that broke the build, it merges
@@ -374,6 +384,38 @@ class RebuildTests(ThrowawayRepoTestCase):
         _, _, _, _, taken_back = self.rebuild(requests=None)
         self.assertEqual(self.branches(taken_back), ["rival"])
 
+    def test_a_remote_run_that_executed_no_test_leaves_out_the_branch_that_broke_its_build(self):
+        """TL40: a run on GitHub whose build failed counts 0 tests where a train on this Mac prints no Executed
+        line; train 1201-2329 read it as a run, so fr72's compile errors kept five branches' tests from running."""
+        output = ("ERROR Broken.swift:1:1: error: does not compile\n"
+                  "Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                  "FAILED\n")
+        merged, _, rerun, broken, _ = train.without_broken_branches(
+            "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
+        self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
+        self.assertNotIn("broken", self.branches(merged))
+        self.assertEqual(len(self.tested), 1, "the rest ran again once")
+        self.assertNotIn("broken", self.tested[0])
+        self.assertIn("PASSED", rerun)
+
+    def test_only_an_executed_line_that_counts_no_test_means_none_ran(self):
+        self.assertTrue(train.ran_no_tests("no tests ran"))
+        self.assertTrue(train.ran_no_tests("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 "
+                                           "(0.000) seconds"))
+        self.assertFalse(train.ran_no_tests("Executed 10 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds"))
+        self.assertFalse(train.ran_no_tests("Executed 100 tests, with 1 failure (0 unexpected) in 9.0 (9.0) seconds"))
+
+    def test_an_error_naming_a_symbol_with_executed_in_it_still_leaves_out_the_branch_that_broke_the_build(self):
+        # Only a line that begins with "Executed " is the Executed line. The suite has a test named
+        # testAToolThatCannotBeExecutedCouldNotStart, and an error after the Executed line that named it was read as one.
+        output = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                  "shards: 1\nERROR Broken.swift:1: cannot find 'testAToolThatCannotBeExecutedCouldNotStart' in scope\n"
+                  "FAILED\n")
+        merged, _, _, broken, _ = train.without_broken_branches(
+            "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
+        self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
+        self.assertNotIn("broken", self.branches(merged))
+
     def test_nothing_is_taken_back_when_no_branch_broke_the_build(self):
         # A build that compiled leaves everything as it was, and merges nothing again.
         result = train.without_broken_branches("main", "1", self.train_dir, self.merged, self.conflicts,
@@ -470,6 +512,16 @@ class RerunNoteTests(unittest.TestCase):
             line = train.remote_line(Path(folder))
         self.assertTrue(line.startswith("- Run on GitHub: u (40.0 minutes"))
         self.assertIn("re-run once: tests / a", line)
+
+
+class SummarizeTests(unittest.TestCase):
+    """The train's reading of a run's summary, which every caller shares (test_command.load_build_train)."""
+
+    def test_a_failed_test_whose_name_holds_executed_is_no_executed_line(self):
+        output = ("Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds\n"
+                  "FAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart at "
+                  "WatchedProcessSafetyTests.swift:212: wrong\nFAILED\n")
+        self.assertEqual(train.summarize(output)[1], "Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds")
 
 
 if __name__ == "__main__":
