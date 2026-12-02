@@ -40,11 +40,16 @@ struct BookOrigin: Codable, Equatable, Sendable {
         /// setting. Nothing sets one yet: the per-book override the user
         /// asked for comes with the editor.
         var policyOverride: AudioOriginalPolicy?
+        /// The global original setting of the device that saved the
+        /// recording, as it was then (FU29, `AudioEditHistory.policyAtLastEdit`),
+        /// which travels with the book; nil in a record written before it
+        /// was kept.
+        var policyAtLastEdit: AudioOriginalPolicy?
 
-        /// The policy this take is kept under: its book's own, or else
-        /// `global`.
+        /// The policy this take is kept under: its book's own, or else the
+        /// setting it was saved under, or else `global`.
         func effectivePolicy(global: AudioOriginalPolicy) -> AudioOriginalPolicy {
-            policyOverride ?? global
+            AudioOriginalPolicy.effective(own: policyOverride, atLastEdit: policyAtLastEdit, global: global)
         }
     }
 

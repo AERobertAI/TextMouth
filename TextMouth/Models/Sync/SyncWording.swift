@@ -290,4 +290,26 @@ enum SyncWording {
         // Translators: Added after the stalled-download sentence when the connection is cellular or a hotspot. iCloud Drive has a setting that stops it using cellular data.
         InterfaceText.line("sync.fetch.cellularHint", "If iCloud Drive can't use cellular data, connect to Wi-Fi.")
     }
+
+    // MARK: - A book's edited text (FU26)
+
+    /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another
+    /// device or by a choice made there that read the book again, with where the earlier text was kept:
+    /// "A change made on another device replaced the text of “Harbour Pilots”. Its earlier text was kept as
+    /// content.md.edited-20261130T120000Z, in the book's package."
+    static func replacedEditedText(bookTitle: String, keptCopy: URL) -> String {
+        SentenceWording.joined([
+            // Translators: Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.
+            InterfaceText.line("sync.editedText.replaced", "A change made on another device replaced the text of “\(bookTitle)”."),
+            BookTextEditWording.earlierTextKept(keptCopy),
+        ])
+    }
+
+    /// Why what would rewrite the text of the book titled `bookTitle` waits while it takes text edited on
+    /// another device, in the words of the other re-reads' sentences: Edit Text, Redo Text Extraction, Replace
+    /// Existing, and a re-read (`TextRereadWork.travelingEdit`).
+    static func takingEditedTextRefusal(bookTitle: String) -> String {
+        // Translators: Why Edit Text, Redo Text Extraction, Replace Existing, or reading a book again waits a moment: TextMouth is putting into the book the text edited on another of the listener's devices. %@ is the book's title.
+        InterfaceText.line("sync.editedText.takingRefusal", "TextMouth is updating “\(bookTitle)” with text edited on another device. Try again when that finishes.")
+    }
 }

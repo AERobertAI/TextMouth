@@ -29,6 +29,10 @@ final class AudioEditSession: ObservableObject {
     @Published private(set) var timeline: AudioEditTimeline
     /// The book's own original policy; nil follows the global setting.
     @Published private(set) var policyOverride: AudioOriginalPolicy?
+    /// The setting the book's audio was last edited under, which the book
+    /// follows on every device while it has no policy of its own (FU29,
+    /// `AudioEditHistory.policyAtLastEdit`); nil follows this device's setting.
+    @Published private(set) var policyAtLastEdit: AudioOriginalPolicy?
 
     /// The library the book is in.
     private weak var library: LibraryViewModel?
@@ -75,6 +79,7 @@ final class AudioEditSession: ObservableObject {
         timeline: AudioEditTimeline,
         savedFileRoute: AudioEditorTimeMap.Route?,
         policyOverride: AudioOriginalPolicy?,
+        policyAtLastEdit: AudioOriginalPolicy?,
         library: LibraryViewModel,
         place: AudioBookPlace,
         base: AudioEditBase,
@@ -88,6 +93,7 @@ final class AudioEditSession: ObservableObject {
         self.timeline = timeline
         self.savedFileRoute = savedFileRoute
         self.policyOverride = policyOverride
+        self.policyAtLastEdit = policyAtLastEdit
         self.library = library
         self.place = place
         self.base = base
@@ -125,8 +131,8 @@ final class AudioEditSession: ObservableObject {
         // never deletes the original this session starts from.
         let lease = library.audioEditActivity.lease(bookID)
         do {
-            let (list, policy) = try await Self.changeHistory(place: place, startingOver: startingOver) { history in
-                (history.listOrNew(for: file), history.policyOverride)
+            let (list, policy, policyAtLastEdit) = try await Self.changeHistory(place: place, startingOver: startingOver) { history in
+                (history.listOrNew(for: file), history.policyOverride, history.policyAtLastEdit)
             }
             let base = try await Self.loadBase(of: list, place: place)
             let scratch = try AudioEditScratch.folder(for: bookID)
@@ -140,6 +146,7 @@ final class AudioEditSession: ObservableObject {
                 timeline: timeline,
                 savedFileRoute: route,
                 policyOverride: policy,
+                policyAtLastEdit: policyAtLastEdit,
                 library: library,
                 place: place,
                 base: base,
@@ -449,10 +456,11 @@ final class AudioEditSession: ObservableObject {
         savedFileRoute = AudioEditorTimeMap.Route()
         audioFile = outcome.audioFile
         let file = audioFile
-        let (list, policy) = try await Self.changeHistory(place: place) { history in
-            (history.listOrNew(for: file), history.policyOverride)
+        let (list, policy, atLastEdit) = try await Self.changeHistory(place: place) { history in
+            (history.listOrNew(for: file), history.policyOverride, history.policyAtLastEdit)
         }
         policyOverride = policy
+        policyAtLastEdit = atLastEdit
         base = try await Self.loadBase(of: list, place: place)
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         timelines = [:]

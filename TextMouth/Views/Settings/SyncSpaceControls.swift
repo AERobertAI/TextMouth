@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The two controls of a device's own choice of books (FR45), which the Sync section of Settings shows on the
-/// Mac and on the iPhone alike: "Books on this device", with its two choices, and, under "Books you open or
-/// keep", the days a book may stay unopened before its download is removed.
+/// The controls of a device's own choices (FR45, FU27), which the Sync section of Settings shows on the
+/// Mac and on the iPhone alike: "Books on this device", with its two choices; under "Books you open or
+/// keep", the days a book may stay unopened before its download is removed; and "Automatic syncing uses",
+/// Wi-Fi only or any connection.
 ///
 /// Each control speaks a label, a value, and a hint, and says the new state after every change (the model
 /// announces it); a change never moves focus, and the days control appears below the choice, never above it,
@@ -49,6 +50,19 @@ struct SyncSpaceControls: View {
                 }
             }
         }
+
+        // The connection automatic syncing downloads on (FU27): a pop-up, last, so nothing above it moves.
+        Picker(SyncWording.connectionLabel, selection: connectionBinding) {
+            Text(SyncWording.connectionWiFiOnly).tag(false)
+            Text(SyncWording.connectionAny).tag(true)
+        }
+        .accessibilityLabel(SyncWording.connectionLabel)
+        .accessibilityHint(SyncWording.connectionHint)
+    }
+
+    /// Whether automatic syncing uses any connection, as a binding that says the new choice when a person changes it.
+    private var connectionBinding: Binding<Bool> {
+        Binding(get: { settings.settings.usesAnyConnection }, set: { settings.setUsesAnyConnection($0) })
     }
 
     /// The choice as a binding, which says the new state when a person changes it.

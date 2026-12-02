@@ -307,6 +307,9 @@ final class LibraryViewModel: ObservableObject {
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).
     private(set) lazy var webReloads = WebReloadScheduler(environment: feeds.environment)
+    /// The books whose traveling edit this TextMouth could not take as their text in this run of
+    /// the app (FU26, `syncReconcileEditedTexts`), so no sync writes their text again for nothing.
+    var editedTextsRefused: Set<UUID> = []
     /// The books whose text is being read again in another encoding, with
     /// other braille file characters, or with another braille code, or whose
     /// copy Replace Existing is replacing, from the moment the listener confirms

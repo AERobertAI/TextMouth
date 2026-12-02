@@ -184,6 +184,7 @@ final class BrailleCodeRereadTests: CloudMaintenanceTestCase {
             (.brailleCode, braille, "TextMouth is reading “\(braille.title)” again with another braille code. Try again when that finishes."),
             (.replacement, braille, "TextMouth is replacing “\(braille.title)” with the new copy. Try again when that finishes."),
             (.replacement, text, "TextMouth is replacing “Gazette” with the new copy. Try again when that finishes."),
+            (.travelingEdit, text, "TextMouth is updating “Gazette” with text edited on another device. Try again when that finishes."),
         ]
         for testCase in cases {
             model.textRereads.begin(testCase.book.id, for: testCase.work)

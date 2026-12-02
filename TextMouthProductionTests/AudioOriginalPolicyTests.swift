@@ -282,6 +282,75 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertNil(try editList(in: deleted).original)
     }
 
+    // MARK: - The Setting at the Last Edit (FU29)
+
+    /// The policy a book follows: its own, then the setting its audio was
+    /// last edited under, then this device's.
+    func testTheBooksOwnPolicyThenTheSettingAtItsLastEditThenThisDevices() {
+        let thirty = AudioOriginalPolicy.deleteAfter(days: 30)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: .keep, atLastEdit: thirty, global: .delete), .keep)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: nil, atLastEdit: thirty, global: .delete), thirty)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: nil, atLastEdit: nil, global: .delete), .delete)
+    }
+
+    /// An edited book that arrived from a device whose setting keeps
+    /// originals 30 days keeps its original here for 30 days too, though
+    /// this device's own setting deletes at once: the shortest setting no
+    /// longer deletes the originals on every device.
+    func testAnEditedBookFollowsTheSettingItWasLastEditedUnder() throws {
+        let package = try makeEditedPackage(policy: nil, atLastEdit: .deleteAfter(days: 30), rendered: true)
+
+        let early = sweep([package], bookFile: "Canal Survey.m4b", global: .delete, now: Self.saved.addingTimeInterval(Self.day))
+        XCTAssertEqual(early.removed, 0, "this device's shorter setting deleted the original")
+        XCTAssertNotNil(try editList(in: package).original)
+
+        let due = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved.addingTimeInterval(30 * Self.day))
+        XCTAssertEqual(due.removed, 1, "this device's longer setting kept the original past the book's days")
+    }
+
+    /// A recording never edited carries the setting it was saved under in
+    /// its origin record, and follows it the same way.
+    func testARecordingFollowsTheSettingItWasSavedUnder() throws {
+        let package = try makeRecordingPackage(policy: nil, atLastEdit: .keep)
+
+        let result = sweep([package], global: .delete, now: Self.saved.addingTimeInterval(365 * Self.day))
+
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertTrue(hasTake(package))
+        XCTAssertEqual(try BookOrigin.load(fromPackage: package)?.originalTake?.policyAtLastEdit, .keep)
+    }
+
+    /// A book's own policy still wins over the setting it was last edited under.
+    func testABooksOwnPolicyWinsOverTheSettingAtItsLastEdit() throws {
+        let package = try makeEditedPackage(policy: .delete, atLastEdit: .keep, rendered: true)
+
+        let result = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved)
+
+        XCTAssertEqual(result.removed, 1)
+    }
+
+    /// The setting is one optional key of edits.json, at the same layout
+    /// version: it is written when set, read back, and a history written
+    /// without it, as every earlier one, reads as following this device's.
+    func testTheSettingAtTheLastEditIsOneOptionalKeyOfTheHistory() throws {
+        let with = try makeEditedPackage(policy: nil, atLastEdit: .deleteAfter(days: 7), rendered: true)
+        let text = try String(contentsOf: AudioEditPackage.historyURL(in: with), encoding: .utf8)
+        XCTAssertTrue(text.contains("\"policyAtLastEdit\""))
+        guard case .found(let read, _) = AudioEditHistoryStore.read(fromPackage: with, bookFile: "Canal Survey.m4b") else {
+            return XCTFail("the history could not be read")
+        }
+        XCTAssertEqual(read.policyAtLastEdit, .deleteAfter(days: 7))
+
+        let without = try makeEditedPackage(policy: nil, rendered: true)
+        let earlier = try String(contentsOf: AudioEditPackage.historyURL(in: without), encoding: .utf8)
+        XCTAssertFalse(earlier.contains("policyAtLastEdit"), "a history that records none is written as before")
+        guard case .found(let plain, _) = AudioEditHistoryStore.read(fromPackage: without, bookFile: "Canal Survey.m4b") else {
+            return XCTFail("the history could not be read")
+        }
+        XCTAssertNil(plain.policyAtLastEdit)
+        XCTAssertEqual(plain.effectivePolicy(global: .keep), .keep)
+    }
+
     /// A history the sweep cannot trust, damaged or from a later version,
     /// deletes no original.
     func testAHistoryTheSweepCannotTrustIsLeftAlone() throws {
@@ -534,6 +603,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
     /// under the book's own `policy`.
     private func makeRecordingPackage(
         policy: AudioOriginalPolicy?,
+        atLastEdit: AudioOriginalPolicy? = nil,
         keepsTake: Bool = true,
         writesRecord: Bool = true,
         in folder: URL? = nil
@@ -550,7 +620,9 @@ final class AudioOriginalPolicyTests: XCTestCase {
                 duration: 95,
                 inputDeviceName: "MacBook Air Microphone",
                 originalTake: keepsTake
-                    ? BookOrigin.OriginalTake(fileName: BookOrigin.originalTakeFileName, lastEditedAt: Self.saved, policyOverride: policy)
+                    ? BookOrigin.OriginalTake(
+                        fileName: BookOrigin.originalTakeFileName, lastEditedAt: Self.saved, policyOverride: policy, policyAtLastEdit: atLastEdit
+                    )
                     : nil
             ).save(toPackage: package)
         }
@@ -562,7 +634,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
     /// under the history's folder, and a history of one cut made at `saved`,
     /// rendered into the book's file then when `rendered`, under the book's
     /// own `policy`.
-    private func makeEditedPackage(policy: AudioOriginalPolicy?, rendered: Bool) throws -> URL {
+    private func makeEditedPackage(policy: AudioOriginalPolicy?, atLastEdit: AudioOriginalPolicy? = nil, rendered: Bool) throws -> URL {
         let parent = try RecordingAudioFixtures.makeTakesFolder(for: self)
         let package = parent.appendingPathComponent("Canal Survey-Unknown-\(UUID().uuidString.prefix(8)).tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
@@ -576,7 +648,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
             list.markRendered(entryIDs: [cut.id], at: Self.saved)
         }
         try AudioEditHistoryStore.write(
-            AudioEditHistory(policyOverride: policy, files: [list]),
+            AudioEditHistory(policyOverride: policy, policyAtLastEdit: atLastEdit, files: [list]),
             source: .noRecord,
             toPackage: package,
             bookFile: "Canal Survey.m4b"

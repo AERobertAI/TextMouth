@@ -128,6 +128,32 @@ extension SyncWording {
         InterfaceText.line("sync.booksOnDevice.announce.openedOrKept", "Books you open or keep. Nothing is removed now.")
     }
 
+    // MARK: - The connection automatic syncing uses (FU27)
+
+    /// The label of the setting that says which connections automatic syncing downloads on.
+    static var connectionLabel: String {
+        // Translators: Label of the Sync setting that chooses which network connections automatic syncing may download books on. The two choices follow it.
+        InterfaceText.line("sync.connection.label", "Automatic syncing uses")
+    }
+
+    /// The choice that downloads on Wi-Fi alone.
+    static var connectionWiFiOnly: String {
+        // Translators: Choice of the Automatic syncing uses setting: books download by themselves only on Wi-Fi, never on cellular data.
+        InterfaceText.line("sync.connection.wifiOnly", "Wi-Fi only")
+    }
+
+    /// The choice that downloads on any connection.
+    static var connectionAny: String {
+        // Translators: Choice of the Automatic syncing uses setting: books download by themselves on any connection, cellular data included.
+        InterfaceText.line("sync.connection.any", "Any connection")
+    }
+
+    /// The hint of the Automatic syncing uses setting.
+    static var connectionHint: String {
+        // Translators: VoiceOver hint of the Automatic syncing uses setting. Sync Now is the name of a command; Low Data Mode is the system's setting of that name.
+        InterfaceText.line("sync.connection.hint", "Sync Now always uses any connection. Low Data Mode holds automatic syncing back.")
+    }
+
     /// The label of the days a book may stay unopened.
     static var removeAfterLabel: String {
         // Translators: Label of the setting that removes a book's download from this device after the book has been unopened for some days. Off, or 1 to 30 days, follows it.

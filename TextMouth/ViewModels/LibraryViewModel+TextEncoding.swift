@@ -41,6 +41,14 @@ enum TextRereadChoice: Hashable, Sendable {
         return nil
     }
 
+    /// Whether `book` is of the kind this choice reads again, whether or not Book Information offers
+    /// it there: what a choice another device made needs (FU25). A text encoding fits any book read
+    /// through the text file decoder; the braille choices fit as they are offered.
+    func fits(_ book: Book) -> Bool {
+        if case .textEncoding = self { return book.format.usesTextFileDecoder && !book.isFeedItem }
+        return isOffered(to: book)
+    }
+
     /// Whether Book Information offers `book` a choice of this kind: its
     /// Text Encoding pop-up (`Book.offersTextEncodingChoice`), its braille
     /// file characters (`Book.offersBrailleFileCodeChoice`), or its braille
@@ -89,6 +97,10 @@ enum TextRereadWork: Equatable, Sendable {
     /// An HTML book read again in another reading (Book Information's
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
+    /// A text book taking the text a person edited on another of their
+    /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
+    /// writing its own edit to travel.
+    case travelingEdit
 
     /// The work a re-read of `choice` is.
     init(_ choice: TextRereadChoice) {
@@ -109,6 +121,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleCode: return BrailleCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
         case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
+        case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         }
     }
 }
@@ -245,16 +258,22 @@ extension LibraryViewModel {
     /// - Returns: `.success` with what VoiceOver was told, or `.failure`
     ///   with why nothing changed, which Book Information shows and
     ///   announces.
+    /// - Parameter fromAnotherDevice: true when a sync carries out a choice made on another of the
+    ///   listener's devices (FU25): the choice needs only a book of its kind, since a book that
+    ///   arrived by sync has no source file here for Book Information to offer the encoding by, and
+    ///   nothing is said aloud, since nobody asked for it on this device, unless text edited here
+    ///   was replaced: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
+        fromAnotherDevice: Bool = false,
         access: MaintenanceFileAccess = .live
     ) async -> OperationOutcome {
         guard let book = bookByID(bookID) else {
             return .failure(TextEncodingWording.bookGoneRefusal)
         }
         // Book Information offers no such choice for such a book; refused all the same.
-        guard choice.isOffered(to: book) else {
+        guard choice.isOffered(to: book) || (fromAnotherDevice && choice.fits(book)) else {
             return .failure(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
         }
         if let refusal = textEncodingChangeRefusal(of: book) {
@@ -304,7 +323,12 @@ extension LibraryViewModel {
             let announcement = TextEncodingWording.readAgainAnnouncement(
                 bookTitle: book.title, readingDescription: reading, keptCopy: keptCopy, stoppedEditing: wasEditing
             )
-            VoiceOverAnnouncer.announce(announcement)
+            if !fromAnotherDevice {
+                VoiceOverAnnouncer.announce(announcement)
+            } else if let keptCopy {
+                // Nobody asked for it here, but text edited here was replaced: the listener hears where it was kept.
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+            }
             return .success(announcement)
         }
     }

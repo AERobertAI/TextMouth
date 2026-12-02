@@ -165,14 +165,21 @@ enum SyncBookValues {
 // MARK: - Keys
 
 extension SyncKey {
-    /// The book a key is about: the book's own fields, its bookmarks, and its place on the reading list.
+    /// The book a key is about: the book's own fields and shared values, its bookmarks, and its
+    /// place on the reading list.
     var bookID: UUID? {
         switch self {
-        case .book(let id, _): return id
+        case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
         case .folder, .readingListOption, .feed: return nil
         }
+    }
+
+    /// Whether the key is a book's shared value (FU25).
+    var isSharedValue: Bool {
+        if case .bookValue = self { return true }
+        return false
     }
 
     /// The folder a key is about, or nil.
@@ -368,6 +375,10 @@ extension SyncProjection {
                     byHand.insert(.book(book.id, field))
                 }
             }
+            // The shared values (FU25): a key only for a choice the book holds.
+            for shared in BookSharedValues.all {
+                if let value = shared.value(book) { values[.bookValue(book.id, name: shared.name)] = value }
+            }
             for bookmark in book.bookmarks {
                 values[.bookmark(book: book.id, id: bookmark.id)] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
             }
@@ -419,6 +430,9 @@ extension SyncValueCoding {
         case .feed(_, let field):
             // A feed's setting through its own type, so a field a later TextMouth added is no change (V04).
             return SyncFeedValues.comparable(value, of: field)
+        case .bookValue(_, let name):
+            // A shared value without what each device decides for itself (FU25).
+            return BookSharedValues.named(name)?.comparable(value) ?? value
         default:
             return value
         }

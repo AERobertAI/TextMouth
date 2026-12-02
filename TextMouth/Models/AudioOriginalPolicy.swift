@@ -85,6 +85,23 @@ enum AudioOriginalPolicy: Equatable, Sendable {
     }
 }
 
+// MARK: - The Policy a Book Follows
+
+extension AudioOriginalPolicy {
+    /// The policy a book's originals are kept under (FU29): the book's own
+    /// choice; or else the setting in force where its audio was last edited
+    /// or recorded, which travels with the book, so every device deletes
+    /// its originals at the same time; or else `global`, this device's
+    /// setting, for a book that records neither.
+    static func effective(
+        own: AudioOriginalPolicy?,
+        atLastEdit: AudioOriginalPolicy?,
+        global: AudioOriginalPolicy
+    ) -> AudioOriginalPolicy {
+        own ?? atLastEdit ?? global
+    }
+}
+
 // MARK: - The Global Setting
 
 extension SettingsPolicy {

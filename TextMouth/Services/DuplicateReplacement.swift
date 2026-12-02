@@ -542,6 +542,11 @@ enum DuplicateReplacement {
         var broughtTranscriptNotUsed: BroughtTranscript?
         /// The old copy's places as the new copy keeps them.
         var places = PlaceRelocator.Places()
+        /// When the old copy's edit that traveled to the listener's other devices (FU26,
+        /// `EditedTextTravel`) was dropped: the time of the replacement, or nil when the old package
+        /// held none. The new package notes the drop, so no device takes the old edit back over the
+        /// new copy's text, and none that edits later loses its edit.
+        var travelingEditDroppedAt: Date?
     }
 
     /// Makes the new copy `copy`'s package ready to take the place of
@@ -736,6 +741,10 @@ enum DuplicateReplacement {
             newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex },
             movedAt: now
         )
+        // An edit that traveled is the old copy's text, which the new copy replaces on every device.
+        if EditedTextTravel.holdsTravelingText(in: old.package) {
+            carried.travelingEditDroppedAt = now
+        }
         return carried
     }
 
@@ -1074,6 +1083,9 @@ enum DuplicateReplacement {
             if let beforeCleanup = carried.transcriptBeforeCleanup {
                 try beforeCleanup.write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: package), options: .atomic)
             }
+        }
+        if let droppedAt = carried.travelingEditDroppedAt {
+            try EditedTextTravel.writeDrop(in: package, at: droppedAt)
         }
         return keptText
     }
