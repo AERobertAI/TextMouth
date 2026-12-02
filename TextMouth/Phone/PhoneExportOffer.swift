@@ -101,6 +101,8 @@ enum PhoneExportOffer {
     /// file is made (`isMakingSpeech`), Close takes Stop's place, since the sheet may close and the export go on, and
     /// Stop moves to its own row (`stopRow`).
     ///
+    /// When the files are shared (`isSharing`, FR72), Export is called Share… and its hint says it opens the share sheet.
+    ///
     /// While another export runs (`anotherExportIsRunning`), Export is dimmed, and its hint says so and where the other's
     /// card is: a second export would end the first's card and task (`PhoneExportSession`).
     static func bar(
@@ -108,7 +110,8 @@ enum PhoneExportOffer {
         canExport: Bool,
         isExportingSpeech: Bool = false,
         isMakingSpeech: Bool = false,
-        anotherExportIsRunning: Bool = false
+        anotherExportIsRunning: Bool = false,
+        isSharing: Bool = false
     ) -> Bar {
         let leading: BarButton
         switch stage {
@@ -126,8 +129,10 @@ enum PhoneExportOffer {
         }
         let export = BarButton(
             role: .export,
-            title: BookExportWording.exportTitle,
-            hint: anotherExportIsRunning ? PhoneExportWording.anotherExportRuns : BookExportWording.exportHint,
+            title: isSharing ? PhoneExportWording.share : BookExportWording.exportTitle,
+            hint: anotherExportIsRunning
+                ? PhoneExportWording.anotherExportRuns
+                : (isSharing ? BookExportWording.shareHint : BookExportWording.exportHint),
             isEnabled: canExport && !anotherExportIsRunning
         )
         return Bar(leading: leading, export: export)

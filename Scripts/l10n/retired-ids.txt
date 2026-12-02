@@ -9,3 +9,4 @@ phoneReader.previousHeadingHint
 refusedFormatAdvice.rarArchive
 refusedFormatAdvice.rarComic
 refusedFormatAdvice.zstandard
+bookExport.shareDestinationName

@@ -165,6 +165,20 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The chosen folder's name as the person is told it, when the caller read it under the folder's scope (the
     /// iPhone's `PhoneExportFolder`); nil on the Mac, whose export names the folder as Finder shows it.
     @Published private(set) var destinationName: String?
+    /// What lets the screen offer Share (FR72): where the choice is remembered and where files are staged; nil offers
+    /// only Save to a Folder, as a screen made without it always did.
+    private let sharing: BookExportSharing?
+    /// Whether the files are shared or saved into `destination`, as the person last chose (`setMode`). Always
+    /// `.saveToFolder` where nothing can be shared.
+    @Published private(set) var mode: BookExportMode
+    /// The files the share sheet is to be opened with, set once an export for sharing has written any and until the
+    /// sheet is done (`sharingEnded()`). The screen opens the system's sheet when this appears.
+    @Published private(set) var filesToShare: [URL]?
+    /// The folder the files of the last export for sharing are in, which `sharingEnded()` removes.
+    private var stagedFolder: URL?
+    /// Whether the last export was written for sharing, so its files are not in a folder the person chose and the
+    /// iPhone's Share… button after a save has nothing to offer.
+    private(set) var lastExportWasShared = false
     /// The folder's name as the sheet's row and the end of an export say it: the name read under its scope when there is one,
     /// else the name its path gives (`BookExportWording.folderName(of:)`). The one fallback for both.
     var shownFolderName: String {
@@ -360,6 +374,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     ///   - memoryGuard: What is asked before a book's text is converted.
     ///   - holdWhileExporting: Holds what an export needs while it runs, and
     ///     returns what lets it go.
+    ///   - sharing: What lets the screen offer Share and remember the choice (FR72); nil offers only Save to a Folder.
     init(
         books: [Book],
         library: LibraryViewModel? = nil,
@@ -376,7 +391,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         destinationName: String? = nil,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
-        holdWhileExporting: @escaping @MainActor (URL) -> (@MainActor () -> Void) = { _ in {} }
+        holdWhileExporting: @escaping @MainActor (URL) -> (@MainActor () -> Void) = { _ in {} },
+        sharing: BookExportSharing? = nil
     ) {
         switch deepChapterPrompting {
         case .standard:
@@ -404,6 +420,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         self.books = books
         self.offeredKinds = offeredKinds ?? Set(BookExportKind.allCases)
+        self.sharing = sharing
+        mode = sharing.map { BookExportPreferences.mode.read(from: $0.preferences) } ?? .saveToFolder
         self.isDestinationChosen = destinationIsChosen
         self.destinationName = destinationName
         self.delivery = delivery
@@ -537,9 +555,33 @@ final class BookExportModel: ObservableObject, Identifiable {
         case .listing, .exporting:
             return false
         case .ready, .finished:
-            return isDestinationChosen && choices.contains { choice in
+            return (isSharing || isDestinationChosen) && choices.contains { choice in
                 checked.contains(choice.kind) && choice.isAvailable && (choice.kind != .spokenAudio || speechOptions != nil)
             }
+        }
+    }
+
+    /// Whether the screen offers the choice between Share and Save to a Folder.
+    var offersSharing: Bool { sharing != nil }
+
+    /// Whether the next export is for sharing: Share is offered and chosen. Then no folder need be chosen.
+    var isSharing: Bool { sharing != nil && mode == .share }
+
+    /// Makes `newMode` the choice and remembers it for the next export; nothing changes while an export runs, or where
+    /// nothing can be shared.
+    func setMode(_ newMode: BookExportMode) {
+        guard let sharing, !isExporting, newMode != mode else { return }
+        mode = newMode
+        BookExportPreferences.mode.write(newMode, to: sharing.preferences)
+    }
+
+    /// The share sheet is done, or its files will not be shared: the files of the last export for sharing are removed
+    /// and the screen has nothing more to open.
+    func sharingEnded() {
+        filesToShare = nil
+        if let folder = stagedFolder {
+            sharing?.staging.clear(folder)
+            stagedFolder = nil
         }
     }
 
@@ -899,10 +941,30 @@ final class BookExportModel: ObservableObject, Identifiable {
         } else {
             speechFormat = nil
         }
-        let folder = destination
+        // The files of an earlier export for sharing are done with.
+        sharingEnded()
+        // A share is written to a folder of the app's own, and a save into the folder chosen.
+        let staged: URL?
+        if isSharing, let sharing {
+            do {
+                staged = try sharing.staging.makeFolder()
+            } catch {
+                self.cancellation = nil
+                phase = earlier.phase
+                summaryWording = { BookExportWording.shareFolderFailed }
+                VoiceOverAnnouncer.announce(BookExportWording.shareFolderFailed, from: window)
+                return nil
+            }
+        } else {
+            staged = nil
+        }
+        stagedFolder = staged
+        lastExportWasShared = staged != nil
+        let folder = staged ?? destination
         // The name as the row shows it, taken before the run's hold lets go of the folder's scope.
-        let knownFolderName = shownFolderName
-        guard !Self.isInsideDataDirectory(folder) else {
+        // (nil for a share, whose files go to the share sheet.)
+        let knownFolderName = staged == nil ? shownFolderName : nil
+        guard staged != nil || !Self.isInsideDataDirectory(folder) else {
             self.cancellation = nil
             phase = earlier.phase
             summaryWording = { BookExportWording.destinationInLibrary }
@@ -912,7 +974,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         // The folder speech exports keep their chapters in is emptied when a
         // speech export finishes, and at the next launch, so nothing is
         // exported into it.
-        guard !Self.isFolder(folder, inside: speechEnvironment.storeRoot) else {
+        guard staged != nil || !Self.isFolder(folder, inside: speechEnvironment.storeRoot) else {
             self.cancellation = nil
             phase = earlier.phase
             summaryWording = { SpeechExportWording.destinationInKeptChapters }
@@ -920,7 +982,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             return nil
         }
         let access = self.access
-        Self.lastDestination = folder
+        if staged == nil { Self.lastDestination = folder }
         // What the run needs is held for the whole of it, and let go at its end.
         let releaseHold = holdWhileExporting(folder)
         defer { releaseHold() }
@@ -990,6 +1052,12 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.cancellation = nil
         speechProgress = nil
         phase = .finished(outcome)
+        // Share opens the system's sheet with what was written; with nothing written there is nothing to keep.
+        if BookExportSharing.shouldOpenShareSheet(mode: staged == nil ? .saveToFolder : .share, exportedCount: outcome.exported.count) {
+            filesToShare = outcome.exported
+        } else {
+            sharingEnded()
+        }
         // The finished sentence is made from values taken now, by a closure that can be run again in another language.
         let latest = speechRecord.latest
         let format = speechFormat
@@ -1018,7 +1086,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// has chapters for, that. Made from values, so it can be made again in another interface language.
     private static func finishedWords(
         _ outcome: BookExportOutcome,
-        folderName: String,
+        folderName: String?,
         latest: SpeechExportProgress?,
         speechFormat: SpeechExportFormat?
     ) -> String {
