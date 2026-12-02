@@ -861,9 +861,14 @@ def ran_no_tests(executed):
 
 
 def summarize(output):
-    """The run's verdict, its Executed line, its failures, and its compile errors."""
+    """The run's verdict, its Executed line, its failures, and its compile errors. The Executed line is the last line
+    that begins with "Executed ", as run-area.py and merge_shards.py print it, or "no tests ran" when there is none."""
     lines = output.splitlines()
-    executed = next((l.strip() for l in reversed(lines) if "Executed" in l), "no tests ran")
+    # Only a line that begins so. The failures and errors come after it, and one that names a test or a symbol with the
+    # word inside (the suite has WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart) was read as the
+    # Executed line: a result then showed a FAILED line for the count, and in a build that failed, ran_no_tests did not see
+    # that no test ran, so the train kept the branch that broke the build (TL40).
+    executed = next((l.strip() for l in reversed(lines) if l.strip().startswith("Executed ")), "no tests ran")
     failures = [l.strip() for l in lines if l.strip().startswith("FAILED ") and " at " in l]
     errors = [l.strip() for l in lines if l.strip().startswith("ERROR ")]
     crashed = any(l.strip().startswith("CRASH") for l in lines)

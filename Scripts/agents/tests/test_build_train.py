@@ -395,6 +395,17 @@ class RebuildTests(ThrowawayRepoTestCase):
         self.assertFalse(train.ran_no_tests("Executed 10 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds"))
         self.assertFalse(train.ran_no_tests("Executed 100 tests, with 1 failure (0 unexpected) in 9.0 (9.0) seconds"))
 
+    def test_an_error_naming_a_symbol_with_executed_in_it_still_leaves_out_the_branch_that_broke_the_build(self):
+        # Only a line that begins with "Executed " is the Executed line. The suite has a test named
+        # testAToolThatCannotBeExecutedCouldNotStart, and an error after the Executed line that named it was read as one.
+        output = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
+                  "shards: 1\nERROR Broken.swift:1: cannot find 'testAToolThatCannotBeExecutedCouldNotStart' in scope\n"
+                  "FAILED\n")
+        merged, _, _, broken, _ = train.without_broken_branches(
+            "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
+        self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
+        self.assertNotIn("broken", self.branches(merged))
+
     def test_nothing_is_taken_back_when_no_branch_broke_the_build(self):
         # A build that compiled leaves everything as it was, and merges nothing again.
         result = train.without_broken_branches("main", "1", self.train_dir, self.merged, self.conflicts,
@@ -491,6 +502,16 @@ class RerunNoteTests(unittest.TestCase):
             line = train.remote_line(Path(folder))
         self.assertTrue(line.startswith("- Run on GitHub: u (40.0 minutes"))
         self.assertIn("re-run once: tests / a", line)
+
+
+class SummarizeTests(unittest.TestCase):
+    """The train's reading of a run's summary, which every caller shares (test_command.load_build_train)."""
+
+    def test_a_failed_test_whose_name_holds_executed_is_no_executed_line(self):
+        output = ("Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds\n"
+                  "FAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart at "
+                  "WatchedProcessSafetyTests.swift:212: wrong\nFAILED\n")
+        self.assertEqual(train.summarize(output)[1], "Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds")
 
 
 if __name__ == "__main__":
