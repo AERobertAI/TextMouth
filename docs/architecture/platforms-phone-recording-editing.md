@@ -64,6 +64,7 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
 - `PhoneAudioEditor.swift` holds, as plain values the Mac's tests check: the step (`PhoneAudioEditorStep`), what VoiceOver reads of the time display and the step (`PhoneAudioEditorControls`), the rotors (`PhoneAudioEditorRotor`), the button groups, and a hardware keyboard's keys.
   `PhoneAudioEditorView` only draws and carries them out.
   The time display and the step are the reader's `PhoneControl`, whose words are computed when VoiceOver asks.
+  Its title follows a change of text size on the open screen: `PhoneControlButton` registers for the content size trait and redraws the title in the new headline font and lays out again, since a button whose bounds stay the same does not (B41).
   Every command is the Mac's `AudioEditorModel.perform`, and the hub's `perform(_:)` adds only what Punch In needs: pausing a book and holding the audio session for recording.
 - `PhoneAudioEditorPlayer` asks the audio session whether audio may start before each play.
   The hub pauses the editor's audio as the app leaves the foreground and on an interruption.
