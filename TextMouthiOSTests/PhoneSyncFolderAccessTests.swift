@@ -87,7 +87,7 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
 
         XCTAssertThrowsError(try access.list(original)) { XCTAssertEqual($0 as? SyncProblem, .folderMissing) }
         do {
-            _ = try await access.read(file, within: .seconds(5))
+            _ = try await access.read(file, within: PlainSyncFolderAccessTests.readLimit)
             XCTFail("a file of a moved folder was read where it was")
         } catch {
             XCTAssertEqual(error as? SyncProblem, .folderMissing)
@@ -161,14 +161,14 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         let access = try makeAccess(for: root)
         let device = root.appendingPathComponent("Devices/abc/device.json")
         try access.write(Data("device".utf8), to: device, replacing: true)
-        let written = try await access.read(device, within: .seconds(5))
+        let written = try await access.read(device, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(written, Data("device".utf8))
 
         let source = root.appendingPathComponent("source.bin")
         try Data("blob".utf8).write(to: source)
         let blob = root.appendingPathComponent("Books/b1/abcdef.epub")
         try access.copyIn(source, to: blob)
-        let copied = try await access.read(blob, within: .seconds(5))
+        let copied = try await access.read(blob, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(copied, Data("blob".utf8))
     }
 
@@ -193,10 +193,10 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         let file = folder.appendingPathComponent("store.json")
         try access.write(Data("one".utf8), to: file, replacing: false)
         XCTAssertThrowsError(try access.write(Data("two".utf8), to: file, replacing: false)) { XCTAssertEqual($0 as? SyncProblem, .exists) }
-        let afterRefusal = try await access.read(file, within: .seconds(5))
+        let afterRefusal = try await access.read(file, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(afterRefusal, Data("one".utf8))
         try access.write(Data("three".utf8), to: file, replacing: true)
-        let afterReplacing = try await access.read(file, within: .seconds(5))
+        let afterReplacing = try await access.read(file, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(afterReplacing, Data("three".utf8))
     }
 
@@ -222,7 +222,7 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         let blob = folder.appendingPathComponent("Books/b1/abc.epub")
         try access.write(Data(repeating: 7, count: 1_000_000), to: blob, replacing: false)
         let destination = folder.appendingPathComponent("elsewhere/b1/abc.epub")
-        try await access.fetch(blob, to: destination, within: .seconds(5))
+        try await access.fetch(blob, to: destination, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(try Data(contentsOf: destination).count, 1_000_000)
     }
 
@@ -232,7 +232,7 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let access = try makeAccess(for: folder)
         do {
-            _ = try await access.read(folder.appendingPathComponent("0001.changes.json"), within: .seconds(5))
+            _ = try await access.read(folder.appendingPathComponent("0001.changes.json"), within: PlainSyncFolderAccessTests.readLimit)
             XCTFail("a missing file was read")
         } catch {
             XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: "device-1"))
@@ -244,7 +244,7 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         let folder = try makeFolder()
         let file = folder.appendingPathComponent("a.json")
         try Data("x".utf8).write(to: file)
-        let data = try await makeAccess(for: folder, online: false).read(file, within: .seconds(5))
+        let data = try await makeAccess(for: folder, online: false).read(file, within: PlainSyncFolderAccessTests.readLimit)
         XCTAssertEqual(data, Data("x".utf8))
     }
 
