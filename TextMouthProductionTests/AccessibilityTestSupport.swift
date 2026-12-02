@@ -700,11 +700,6 @@ struct ClientControl {
     /// checkbox's 0 or 1; empty when it has none.
     var value: String { text(kAXValueAttribute) }
 
-    /// The element's hint, which VoiceOver speaks after its name (an
-    /// accessibility hint, or a tooltip, which SwiftUI also stores as the
-    /// element's help); empty when it has none.
-    var hint: String { text(kAXHelpAttribute) }
-
     /// Whether the element is available, as VoiceOver says "dimmed" when it
     /// is not.
     var isEnabled: Bool { (attribute(kAXEnabledAttribute) as? Bool) ?? false }

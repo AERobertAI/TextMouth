@@ -211,7 +211,6 @@ final class BookGlobalDefaultsTests: XCTestCase {
     /// its label and hint, and a press makes the book's speed the global
     /// one.
     func testTheAudiobookSheetsSaveButtonIsReadAndPressedAsVoiceOverDoes() throws {
-        try skipUnlessHostedWindowsExposeAccessibility()
         let settings = try makeIsolatedSettings("fr71-sheet")
         let reader = makeAudioReader(settings: settings, localWPM: 1.35)
         defer { reader.close() }
@@ -225,7 +224,7 @@ final class BookGlobalDefaultsTests: XCTestCase {
             let button = try XCTUnwrap(clientControls(in: hosting).first { $0.label == label })
             XCTAssertEqual(button.role, "AXButton")
             XCTAssertTrue(button.isEnabled)
-            XCTAssertEqual(button.hint, BookSettingsWording.saveHint(isAudioBook: true))
+            XCTAssertEqual(button.text(kAXHelpAttribute), BookSettingsWording.saveHint(isAudioBook: true))
 
             XCTAssertTrue(button.perform(kAXPressAction), "the press was refused")
             XCTAssertTrue(waitUntil { settings.defaultAudioSpeed == 1.35 }, "the press did not save the speed")
