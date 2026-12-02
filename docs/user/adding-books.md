@@ -176,7 +176,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
 
 ## Add from URL…
-<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR69, FR73 -->
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
 
 - Library menu, Add from URL…, or the Add from URL… button of the Add to Library sheet (above), adds a book or a web page from its web address.
   It has no key until you give it one in the Shortcuts tab of Settings.
@@ -197,13 +197,17 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   The disk must have room for the file.
 - A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
   See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
-- A book already added from the same address is not added again.
-  The sheet says "“Title” was already added from this address.
-  Use Reload from Web in its Book Information to update it."
+- An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
+  A web page you replace the book with is read as that book is.
+- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in.
+  Press Add as usual.
 - A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
   A site on the internet that sends TextMouth to an address on your own network is not followed.
-- A ZIP or other archive from the web imports as it does from a file, each book for itself, and none of them can be reloaded.
-- Reloading on a schedule (FR69) and adding from the share sheet (FR73) are not in this version yet.
+- A ZIP or other archive of several books imports each book for itself, and none of them can be reloaded.
+  A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
+- A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
+- Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
+- Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
 <!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift -->

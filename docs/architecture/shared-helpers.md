@@ -200,6 +200,20 @@ VoiceOverAnnouncer.announceAfterSheetCloses(_:from:), and AnnouncementAfterSheet
 A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
 The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
 
+## VoiceOver actions and sliders on macOS 27
+<!-- id: voiceover-actions-sliders; keys: voiceOverActions, VoiceOverAction, HintedSlider, custom actions, role description, macOS 27, AXIncrement; src: TextMouth/Views/VoiceOverActions.swift, TextMouth/Views/HintedSlider.swift -->
+
+SwiftUI on macOS 27 changes what VoiceOver meets in two places, and each has a helper.
+- `View.voiceOverActions(_:)` offers a view's custom actions from a list of `VoiceOverAction`s, in the order VoiceOver should list them.
+  SwiftUI 27 hands VoiceOver a view's actions last first, however they are defined (`accessibilityAction(named:)` chained, or `accessibilityActions`), so a marker's Delete came first.
+  The helper defines them in reverse on macOS 27 only; earlier macOS and the iPhone define them in order (`VoiceOverActionsTests`).
+  Every Mac list uses it, including the Library row's, where Reload from Web follows the audio commands.
+- `HintedSlider` is AppKit's slider on the Mac and SwiftUI's on the iPhone.
+  SwiftUI 27's own slider speaks any hint (`accessibilityHint` or `help`) as its role description, so VoiceOver never said "slider".
+  AppKit's keeps its role and says the hint as a hint.
+  It moves one step for VoiceOver's increment, the arrow keys, and a set value; the audiobook speed slider and Export's Rate and Pitch use it.
+- The paused reader's selectable text gives VoiceOver one plain text on macOS 27, where it came twice; VoiceOver cannot select within it there.
+
 ## Sheet focus marker
 <!-- id: sheet-focus-marker; keys: focus state, accessibility focus, FocusState, defaultFocus; src: TextMouth/Views/Transcription/TranscriptionSheet.swift -->
 

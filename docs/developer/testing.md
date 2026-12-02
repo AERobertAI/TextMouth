@@ -50,19 +50,14 @@ Delete a kept sandbox when you are done with it.
   To run several classes, or whole areas, in one build, use `Scripts/test/run-area.py` (see [Reusable test tools](testing-tools.md)).
 
 ### Tests that skip in an ordinary run
-<!-- id: tests-that-skip-ordinary-run; keys: XCTSkip, skipped tests, accessibility permission, SwiftUI elements, profiling, opt-in tests; src: TextMouthTests/README.md, Scripts/profile-production-playback.sh, TextMouthProductionTests/ProductionPlaybackProfilingTests.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/RecordingEndToEndTests.swift, TextMouthProductionTests/RecordingPermissionTests.swift, TextMouth/Services/AudioInputPermission.swift -->
+<!-- id: tests-that-skip-ordinary-run; keys: XCTSkip, skipped tests, accessibility permission, profiling, opt-in tests; src: TextMouthTests/README.md, Scripts/profile-production-playback.sh, TextMouthProductionTests/ProductionPlaybackProfilingTests.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/RecordingEndToEndTests.swift, TextMouthProductionTests/RecordingPermissionTests.swift, TextMouth/Services/AudioInputPermission.swift -->
 
 - A full run compiles the app and runs every test; [Reusable test tools](testing-tools.md) gives how long that takes.
   Some tests skip in an ordinary run:
   - Opt-in tests that need a copied book or a library to profile, set up as TextMouthTests/README.md describes.
     That file also explains the playback profiling script, Scripts/profile-production-playback.sh.
-  - Tests that read the accessibility structure SwiftUI builds, which it builds only while an assistive client such as VoiceOver is running.
-  - Tests that read, through accessibility, the AppKit controls SwiftUI draws in a hosted window, such as steppers and text fields, in a session that exposes none of them.
-    Each run looks once, at a stepper of its own, and where it finds none exposed, every such test skips with one message, "This session exposes no accessibility elements for the AppKit controls in a hosted window", and the log has one HOSTED_ACCESSIBILITY_UNAVAILABLE line.
-    Where they are exposed, a missing or unlabelled control still fails.
-  - Tests that read SwiftUI's own texts and buttons in-process.
-    SwiftUI exposes those only to an accessibility client, never in-process, so each skips at once.
-    The message is "SwiftUI exposes the accessibility elements of its own texts and buttons only to an accessibility client, never to a test reading them in-process"; the log has SWIFTUI_ELEMENTS_UNEXPOSED lines.
+  - No test skips for want of an accessibility client: hosted tests read the window through the accessibility server, as VoiceOver does ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
+    Its rules ([here](../architecture/state/hosted-test-sandbox.md#hosted-windows-and-accessibility-controls)): words spoken once, a placeholder only while its field is empty, `control(labelled:)` requires a control, title texts.
   - Tests that open a pop-up's menu, as VoiceOver does, skip anywhere but on a GitHub runner, since the menu opens on the screen.
     Tests of SwiftUI's own pickers, checkboxes, radio buttons, and sliders otherwise read and press them through the accessibility server on every Mac, with no Accessibility permission ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
   - The bookmark keyboard tests, which need Keyboard navigation turned on in System Settings.
@@ -103,6 +98,15 @@ Delete a kept sandbox when you are done with it.
   LibraryTitleTypingTests, TitleTypingTests, and the other Leading articles classes are ordinary tests (see [Windows](../architecture/state/windows.md), letter navigation in the Library list).
 - The sweeps of the reusable test tools (VoiceSweepTests, ImportFuzzTests, StorageDrillTests, and CorpusReportTests), which run only from their scripts (see [Reusable test tools](testing-tools.md)).
 - The performance baselines tests, while the Mac is busy, and on a Mac model or in a build configuration other than their baselines' (see The performance baselines).
+
+### Reader mode's speed probe and its tests
+<!-- id: reader-speed-probe; keys: ReaderModeBigPageTests, ReaderModeWorkTests, ReaderModeGoldenTests, reader-speed, TestData/reader-mode, FU23; src: Scripts/test/reader-speed/run.py, Scripts/test/reader-speed/main.swift, TextMouthProductionTests/ReaderModeSpeedTests.swift, TestData/reader-mode/README.md -->
+
+`python3 -I Scripts/test/reader-speed/run.py` builds a probe of the vendored SwiftSoup and SwiftReadability, and times the article finder on each layout of page.
+- `sweep` is a light run at small sizes; `big` runs 2, 1, 4, and 8 million characters, the sizes `HTMLReaderMode`'s limits rest on, and belongs on GitHub's runner (`ReaderModeBigPageTests`) or behind the heavy-work lock.
+- `--seconds N` stops after N seconds, naming each page left on a `READERSPEED-STOPPED` line.
+- `record` writes each page of `TestData/reader-mode` again as its `.article` (read that README first).
+  `ReaderModeGoldenTests` holds each page to its article, `ReaderModeWorkTests` the work counts.
 
 ### The tests on GitHub's macOS runner
 <!-- id: tests-github-macos-runner; keys: GitHub Actions, check gate, runner skips, CI; src: .github/workflows/check.yml, Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/PerformanceBaselineSupport.swift -->

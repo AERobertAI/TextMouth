@@ -165,10 +165,10 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The slowest test on this Mac takes 21 seconds.
 
 ### Tests left out
-<!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, accessibility tests, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
+<!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 29 entries, each one test.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 26 entries, each one test.
   Each is `Class.testName  # reason`, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   The families that stay out:
@@ -177,7 +177,6 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;
   - `DocumentGoldenTests` (2): goldens recorded on this Mac's macOS, which another macOS draws differently;
-  - `MetadataEditorBaselineTests` (3): they read labelled text fields through accessibility, and the runner exposes none;
   - `IntegrationPersistenceTests`, `MenuKeyShortcutTests`, `LibraryLaunchFilesTests`, and `RecordingSaveTests` (1 each): the flaky ones below.
   A request that says `"no_skips": true` (sent by hand with `github_run.py`; no train or suite sets it) runs with none of the skips, as a probe of which entries are still needed.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test of its own class, that its reason says the Mac still runs it, and that version control keeps the file.
@@ -186,9 +185,8 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   A remote result has a line "Not run on GitHub, no verdict: X (reason)" for each class or test the agent asked for (its classes, and the classes of its areas) that the merged tree's skips file leaves out, so a PASSED verdict is never read as covering them.
   A request of only skipped classes pushes nothing and has no verdict.
   To run them on this Mac the orchestrator uses a local `python3 -I Scripts/agents/build-train.py run` (without `--remote`), which takes the heavy-work lock and builds here; `run-area.py` on its own does not take the lock.
-- **Accessibility tests skip,** as they do on any session that exposes none (the HOSTED_ACCESSIBILITY_UNAVAILABLE and SWIFTUI_ELEMENTS_UNEXPOSED lines in the log).
-  Tests that read SwiftUI's controls as a client run on the runner, and those that open a pop-up's menu run only there (see [Tests that skip](testing.md#tests-that-skip-in-an-ordinary-run)).
-  Those that read AppKit controls in-process skip with "no accessibility elements for the AppKit controls": the runner's window exposes none, even to a trusted process.
+- **Accessibility tests run.**
+  Every hosted test reads the window through the accessibility server, as VoiceOver does, so none skips for want of a client; only those that open a pop-up's menu run solely on the runner (see [Tests that skip](testing.md#tests-that-skip-in-an-ordinary-run)).
 - A test must not pin a limit that depends on a machine's speed: a search time tuned on the runner, and AppKit's type-select wait (under 1.0 s on this Mac, 1.2 to 1.3 s on the runner), each failed on the other machine.
   Pin margins every Mac meets.
 

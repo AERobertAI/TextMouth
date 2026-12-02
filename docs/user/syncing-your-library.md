@@ -19,6 +19,8 @@ Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title and author, and its own voice and speed settings;
+- how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
+- the web address of a book added from the web, and how often it reloads;
 - folders, and which book is in which;
 - the reading list, its order, and its options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
@@ -34,11 +36,22 @@ A book's files are on a device only where it is downloaded or kept; every other 
 A change to a book you added earlier travels too.
 This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
 Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words, and leaves a book that is open in a reader alone until you close it.
+A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
+A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
 If you changed the book on two devices before either saw the other's change, the later version wins whole, and the earlier one's changed files stay in the sync folder, unlisted.
 If only one device has a change still waiting, the two are merged file by file.
-A device that holds the book waits for Wi-Fi or Ethernet, as other unasked downloads do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
+A device that holds the book waits for Wi-Fi or Ethernet, as other downloads you didn't ask for do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
+
+How a book is read travels as your choice.
+A book new to a device is read there as you chose, and a book that device has read is read again with your choice.
+A guess TextMouth made on import changes no book a device has read already.
+A choice a device can't use, such as a braille table it doesn't have, leaves that device's book as it was.
+The days after which an edited recording's original audio is deleted travel with the book, as they were set where it was last edited, so every device deletes on the same day.
+
+A book from the web that reloads by itself is the one book whose files stay out of the sync folder.
+Another device makes its row from the address and fetches the page itself; until it has, the row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet".
 
 ## Setting up
 <!-- id: sync-setting-up; keys: Set Up Sync, Join Sync Folder, Storage tab, folder panel, TextMouth Sync folder, first sync; src: TextMouth/Platform/macOS/Views/SyncSettingsSection.swift, TextMouth/ViewModels/SyncSettingsModel.swift, TextMouth/Models/Sync/SyncWording.swift -->
@@ -117,6 +130,7 @@ VoiceOver hears "Syncing.", and when the sync ends one of:
 - the status line, when something is wrong or changes are still waiting.
 
 A sync already running makes one more run after it, and Sync Now then says nothing new.
+Sync Now downloads over any connection, cellular data included, since you asked for it.
 Automatic syncs are silent, but for one notice when sync stops working, and "Moved to the place saved on iPhone." for an open book, below.
 
 ## When sync runs
@@ -132,6 +146,9 @@ A sync runs
 
 Only one sync runs at a time; a moment that comes during one makes one more run after it.
 Syncing waits while the library is busy with a move, a recovery, or other storage work, and never blocks the Library window.
+In Settings, Sync, the pop-up button Automatic syncing uses has Wi-Fi only, the default, and Any connection.
+Its hint says that Sync Now always uses any connection, and that Low Data Mode holds automatic syncing back.
+It is each device's own choice.
 With no network, or with the folder missing, your changes stay on this Mac and go the next time a sync reaches the folder.
 
 ## Books on each device
@@ -192,9 +209,9 @@ A book that leaves the list returns to its own choice.
 <!-- id: sync-downloads-after; keys: Wi-Fi, Ethernet, Low Data Mode, cellular, hotspot, free space, one GB; src: TextMouth/Services/NetworkReachability.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 After each sync, TextMouth downloads the books that are kept on all devices or on a reading list it keeps, and that are only in the cloud here; under All books, every book that is only in the cloud, except one you freed.
-It does so one at a time, only as many as fit in the free space less 1 GB, and only on Wi-Fi or Ethernet with Low Data Mode off, checked before each book.
+It does so one at a time, only as many as fit in the free space less 1 GB, and only on Wi-Fi or Ethernet with Low Data Mode off, checked before each book, unless Automatic syncing uses is Any connection, which allows cellular data too; Low Data Mode still holds it back.
 A book that doesn't fit is left, and the status line says how many.
-On a cellular or hotspot connection it waits for a later sync, so it spends none of that data.
+On a cellular or hotspot connection with the default choice it waits for a later sync, so it spends none of that data.
 A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
@@ -238,7 +255,6 @@ Update TextMouth to use it."
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
 
 - Settings, the feeds' global settings, an episode's place and played marks, text substitutions, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
-- An edit of a book's text doesn't reach a device that has the book already.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
 - Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
 - So a book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
