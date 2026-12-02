@@ -176,7 +176,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
 
 ## Add from URL…
-<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR69 -->
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR69, FR73 -->
 
 - Library menu, Add from URL…, or the Add from URL… button of the Add to Library sheet (above), adds a book or a web page from its web address.
   It has no key until you give it one in the Shortcuts tab of Settings.
@@ -193,7 +193,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A failure leaves the sheet and the address as they were, with a sentence that says why, which VoiceOver speaks.
 - TextMouth reads any format it reads from a file.
   An address that gives a kind of file it can't read is refused: "TextMouth can't read the kind of file at that address."
-  A file may be up to 2 GB, and a web page the size a feed may be.
+  A file may be up to 2 GB, and a web page up to 25 MB.
   The disk must have room for the file.
 - A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
   See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
@@ -203,7 +203,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
   A site on the internet that sends TextMouth to an address on your own network is not followed.
 - A ZIP or other archive from the web imports as it does from a file, each book for itself, and none of them can be reloaded.
-- Reloading on a schedule and Add from URL in the share sheet are not built yet (FR69).
+- Reloading on a schedule (FR69) and adding from the share sheet (FR73) are not in this version yet.
 
 ## ZIP archives
 <!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift -->
