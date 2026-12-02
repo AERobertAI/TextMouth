@@ -96,6 +96,9 @@ enum AudioEditBookRender {
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
             guard !list.isRendered else { return list }
+            // The setting in force at this save goes with the book, so every device the book travels to
+            // keeps its originals as long as this one does (FU29).
+            history.policyAtLastEdit = request.globalPolicy
             if list.original == nil {
                 guard list.lastRenderedAt == nil else {
                     // Edits waiting for an original that is gone: only the

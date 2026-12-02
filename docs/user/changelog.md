@@ -4,6 +4,27 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.4 (December 1, 2026)
+
+### Add from URL
+- Library menu, Add from URL…, and a row of the Add to Library sheet, on the Mac and the iPhone, add a book, an audio file, or a web page from its web address.
+- A web page is read in reader mode, which keeps the article and leaves out menus, sidebars, and comments, and the book is named by the page's title.
+- Reload from Web, in Book Information, fetches the page or file again.
+- See [Adding books](adding-books.md#add-from-url) and [Book Information](book-information.md#web-address-and-reading).
+
+### Imports on macOS 27
+- On macOS 27, WMA, MKV, and the other formats TextMouth converts with FFmpeg import again; every one failed before.
+
+### On the iPhone
+- Set Up and Join for a sync folder in iCloud Drive work; before, every folder was refused.
+  See [Syncing on the iPhone](syncing-on-iphone.md).
+- The Library's bar shows Settings, New Folder, Sort, and Add to Library as icons: a gear, a folder, arrows, and a plus, with the same names for VoiceOver.
+  Add to Library stays on the bar at the largest text sizes.
+- Opening a book no longer freezes TextMouth while the system's voices are slow to answer.
+
+### Archives
+- RAR, 7z, tar, and Zstandard archives that could hang an import or fill memory are refused with a message instead.
+
 ## 0.6.3 (November 30, 2026)
 
 ### A changed book travels between devices

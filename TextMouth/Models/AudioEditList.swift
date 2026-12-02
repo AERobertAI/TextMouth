@@ -366,14 +366,25 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     /// This book's own original policy, which wins over the global setting
     /// for every original the book keeps; nil follows the global setting.
     var policyOverride: AudioOriginalPolicy?
+    /// The global original setting of the device that last saved edits of
+    /// this book's audio, as it was then (FU29). The history travels with
+    /// the book to the listener's other devices, each with a setting of its
+    /// own; without this the shortest of them would delete the originals
+    /// everywhere. A book with no policy of its own follows this one on
+    /// every device, and the device's setting only while it is nil: a book
+    /// last edited before it was kept, or by an earlier TextMouth, which
+    /// ignores the key and drops it when it writes the history.
+    var policyAtLastEdit: AudioOriginalPolicy?
     /// One list for each audio file edited, in the order they were first
     /// edited.
     private(set) var files: [AudioEditList]
 
-    /// A history holding `files`, under the book's own `policyOverride`.
-    init(policyOverride: AudioOriginalPolicy? = nil, files: [AudioEditList] = []) {
+    /// A history holding `files`, under the book's own `policyOverride`,
+    /// last edited under the setting `policyAtLastEdit`.
+    init(policyOverride: AudioOriginalPolicy? = nil, policyAtLastEdit: AudioOriginalPolicy? = nil, files: [AudioEditList] = []) {
         version = Self.currentVersion
         self.policyOverride = policyOverride
+        self.policyAtLastEdit = policyAtLastEdit
         self.files = files
     }
 
@@ -398,9 +409,10 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     }
 
     /// The policy this book's originals are kept under: its own, or else
-    /// `global`.
+    /// the setting its audio was last edited under (`policyAtLastEdit`), or
+    /// else `global`, this device's setting.
     func effectivePolicy(global: AudioOriginalPolicy) -> AudioOriginalPolicy {
-        policyOverride ?? global
+        AudioOriginalPolicy.effective(own: policyOverride, atLastEdit: policyAtLastEdit, global: global)
     }
 
     /// Every take any list can still use (`AudioEditList.takesInUse`).

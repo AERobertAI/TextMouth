@@ -133,12 +133,45 @@ enum SyncActivity {
     /// Set by `SyncCenter` when it turns sync on or off.
     static func set(_ on: Bool) { flag.withLock { $0 = on } }
 
-    private static let cellular = OSAllocatedUnfairLock(initialState: false)
+    /// What decides whether a download waits for a cheaper network (FU27).
+    private struct Network {
+        /// The last path report; nil before the first.
+        var path: NetworkPathReport?
+        /// This device's Sync setting "Any connection" (`SyncDeviceSettings.usesAnyConnection`).
+        var usesAnyConnection = false
+        /// Whether the last sync that read was Sync Now: what it brings was asked for, until the next sync.
+        var wasAsked = false
+    }
+
+    private static let network = OSAllocatedUnfairLock(initialState: Network())
     /// Whether the network path is expensive (cellular, a hotspot) or constrained (Low Data Mode): a fetch that
     /// stalls then adds section 7's hint about cellular data.
-    static var pathIsCostly: Bool { cellular.withLock { $0 } }
+    static var pathIsCostly: Bool { network.withLock { $0.path.map { $0.isExpensive || $0.isConstrained } ?? false } }
+    /// Whether the path's cost holds back the downloads a sync starts (`NetworkPathReport.costHoldsDownloads`):
+    /// never after Sync Now, always in Low Data Mode otherwise, and on cellular data unless the setting is
+    /// "Any connection". False before the first path report, as `pathIsCostly` is.
+    static var costHoldsDownloads: Bool {
+        network.withLock { state in
+            state.path?.costHoldsDownloads(asked: state.wasAsked, anyConnection: state.usesAnyConnection) ?? false
+        }
+    }
+    /// Whether a download nobody asked for may start now (`NetworkPathReport.allowsDownloads`): a reported,
+    /// satisfied path whose cost holds back no unasked download under this device's setting. What Sync Now
+    /// asked for does not count, so the sweep of unopened downloads, which nobody asks for, never proves a
+    /// removal over cellular data because a Sync Now came before it. False before the first path report.
+    static var allowsUnaskedDownloads: Bool {
+        network.withLock { state in
+            state.path?.allowsDownloads(asked: false, anyConnection: state.usesAnyConnection) ?? false
+        }
+    }
+    /// Whether the network has reported its path yet.
+    static var pathIsKnown: Bool { network.withLock { $0.path != nil } }
     /// Set by `SyncCenter` from each path report.
-    static func setPathIsCostly(_ costly: Bool) { cellular.withLock { $0 = costly } }
+    static func setPath(_ report: NetworkPathReport?) { network.withLock { $0.path = report } }
+    /// Set by `SyncCenter` when sync turns on and before each run, and by `SyncSpaceSettings` at each change.
+    static func setUsesAnyConnection(_ any: Bool) { network.withLock { $0.usesAnyConnection = any } }
+    /// Set by `SyncCenter` as each sync that reads ends: true for Sync Now, false for any other.
+    static func setWasAsked(_ asked: Bool) { network.withLock { $0.wasAsked = asked } }
 }
 
 /// What the library offers the sync; `LibraryViewModel` conforms (sync-mac).
@@ -172,6 +205,18 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), as the
+    /// listener's own work: Download Now, or the reader's download view. Throws why it could not.
+    func loadWebBookForSync(_ id: UUID) async throws
+    /// Brings a book this device holds to a shared value another device chose for it (FU25): a text
+    /// encoding, a braille table, braille file characters, or an HTML book's reading
+    /// (`BookSharedValues.all`). A book never read here takes the value for its first reading; one read
+    /// here is read again with it, its places moving with the text, when it is free and its file is here.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
+    /// Reconciles each text book's edit with the edit that travels in its package (FU26,
+    /// `EditedTextTravel`), before the backup looks at the books: an edit made here is written to
+    /// travel, and one made on another device is taken as the book's text, its places moving with it.
+    func syncReconcileEditedTexts() async
 }
 
 extension SyncLibraryHost {
@@ -192,5 +237,14 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host without books from web addresses has none to fetch.
+    func loadWebBookForSync(_ id: UUID) async throws {}
+
+    /// A host that reads no book has nothing to read again: the value counts as followed.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome { .landed }
+
+    /// A host that keeps no text of its books has no edit to reconcile.
+    func syncReconcileEditedTexts() async {}
 }
 

@@ -58,8 +58,9 @@ A text conversion walks all of content.md into an `ExportDocument`, and HTML, RT
 The iPhone's sheet reads the shared `BookExportModel` and gives it these at its start (`PhoneExportSheet.makeModel`), each with a default that leaves the Mac as it was:
 
 - `offering`: `PhoneExportOffer.kinds`, every `BookExportKind`, spoken audio included (the model itself offers it for one text book alone).
-- `destination`, `destinationIsChosen`, and `destinationName`: the kept folder, or none, in which case Export stays dimmed until `chooseDestination(_:named:)`.
+- `destination`, `destinationIsChosen`, and `destinationName`: the kept folder, or none, in which case Export stays dimmed for a save until `chooseDestination(_:named:)`.
 - `delivery`: `.coordinatedCopy`; `memoryGuard`: `PhoneExportMemoryCheck.live`; `holdWhileExporting`: the folder's scope and a background task.
+- `sharing`: the sheet's preferences and `BookExportStaging.live`, for the Share or save row (Share or Save to a Folder, in [Exports](exports.md)); a UI test's launch that names a folder makes the choice Save to a Folder.
 - `deepChapterPrompting`: `.standard`, which on iOS makes a `PhoneExportQuestionPrompt`.
   It shows `PhoneExportQuestion` as an alert over the sheet and resumes the waiting export exactly once, whichever of a button, `dismiss()`, and a second question comes first, so an export never waits for ever.
   A dismissal by the escape gesture or by Stop answers Cancel Export.
@@ -84,7 +85,7 @@ What differs is how it keeps running, who stops it, and what it says.
 - The card's focus has one owner (`PhoneExportCardFocus`): the dismissal of the sheet that closed on the card gives it the card's title, the end moves focus only off the card's Stop, and closing it goes to the Library's first row.
   A new export that replaces an ended card asks for no focus (the `replaced` event), so focus stays in the new sheet; the card has an identifier the list scrolls to.
   The session clears iOS's words (`wordsBeforeTheEnd`) at every end, so they never begin the next export's.
-- The sheet may close only while the audio file is made (`BookExportModel.isMakingSpeech`).
+- The sheet may close only while the audio file is made for a folder (`BookExportModel.goesOnWithoutItsSheet`); a share keeps Stop in the bar, since only its sheet can open the share sheet.
   `sheetClosed(_:)` then makes the card (`cardModel`, told to the Library by `cardEvents`) and lowers the end's announcement.
   A file of the same book can follow the spoken audio (a transcript, an original), and may ask about a chapter nested too deeply, so `PhoneExportQuestionPrompt` answers Cancel Export at once once the sheet has closed, and the end says so.
   `testAFileCanFollowTheSpokenAudioSoThePromptHasToAnswerForAClosedSheet` pins the order.
@@ -96,10 +97,11 @@ What differs is how it keeps running, who stops it, and what it says.
   - no test presses Export with spoken audio on the iPhone.
 
 ## Several books and Share…
-<!-- id: export-iphone-several-share; keys: exportFolder, booksInFolderTree, PhoneShareSheet, shareButton, holdAccess, popover; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/PhoneShareSheet.swift, TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportOffer.swift -->
+<!-- id: export-iphone-several-share; keys: exportFolder, booksInFolderTree, PhoneShareSheet, shareButton, holdAccess, popover, filesToShare, Share or save; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/PhoneShareSheet.swift, TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportOffer.swift -->
 
 - A folder row's `.exportFolder` command, titled by `BookExportWording.commandTitle(count:)` for the books in the folder tree, opens `PhoneExportSheet` over `Library.booksInFolderTree(_:)`.
   The shared service plans a folder for each book.
-- `PhoneExportOffer.shareButton(stage:exportedCount:)` offers Share… after an export that wrote a file.
+- `PhoneExportOffer.shareButton(stage:exportedCount:)` offers Share… after a save that wrote a file; after a share (`lastExportWasShared`) it is not drawn.
   The sheet holds the destination's scope (`PhoneExportFolder.holdAccess(to:)`) while `PhoneShareSheet` (a `UIActivityViewController`) shows.
-  It is a popover anchored to the button, which iOS adapts to a sheet in compact width.
+  It is a popover on the sheet's list, which iOS adapts to a sheet in compact width.
+- The same popover shows a share's files once its export ends (`filesToShare`); its going, however it goes, calls `sharingEnded()`, which removes them, and focus returns to the end's words.

@@ -19,6 +19,10 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
     var lastSnapshotAt: Date?
     /// Whether this device has recorded its library into the store (its first record is a joining one).
     var hasRecordedLibrary: Bool?
+    /// Whether this device has recorded its books' shared values into the store (FU25): its first record
+    /// of them, at the upgrade that brought them, is stamped as a joining one, so the choices every book
+    /// already held never outrank a choice a person makes on another device afterwards.
+    var hasRecordedSharedValues: Bool?
 }
 
 /// Each other device's last `seq` this device has merged (`cursors.json`).

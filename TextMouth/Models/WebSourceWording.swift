@@ -56,13 +56,6 @@ enum AddFromURLWording {
         InterfaceText.line("addFromURL.localNote", "This address is on your own network. The system may ask for permission to reach it.")
     }
 
-    /// Why nothing is added: the address is already the source of the book
-    /// titled `bookTitle`.
-    static func alreadyAdded(bookTitle: String) -> String {
-        // Translators: Why the Add from URL sheet adds nothing: a book in the library already came from this address. %@ is that book's title. Reload is a button in the Book Information sheet.
-        InterfaceText.line("addFromURL.alreadyAdded", "“\(bookTitle)” was already added from this address. Use Reload from Web in its Book Information to update it.")
-    }
-
     /// The warnings an address calls for, in the order the sheet shows
     /// them: plain http, then the listener's own network.
     static func notes(for address: URL) -> [String] {
@@ -82,6 +75,26 @@ enum AddFromURLWording {
 /// says so first, and a redirect to one from beyond it is never followed
 /// (`FeedNetwork`).
 enum WebAddressKind {
+    /// The web address `text` names, when a listener pastes or drops it onto
+    /// the Library (FR69): one line without white space that is an http or
+    /// https address written with its scheme, or a host with a dot in it,
+    /// read as Add Feed reads an address (`FeedAddress.normalized`, https
+    /// when no scheme is given). Nil for anything else, a sentence, a single
+    /// word, or a file's path among them, so a paste of ordinary text opens
+    /// nothing; a host on the listener's own network without a dot ("nas")
+    /// is taken only with its scheme ("http://nas/book.epub").
+    static func address(inPastedText text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        // A word alone reads as a host without a dot, so only a scheme written out makes such a host an address.
+        let namesItsScheme = lower.hasPrefix("http://") || lower.hasPrefix("https://") // l10n: no (URL schemes)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              !trimmed.hasPrefix("/"), !lower.hasPrefix("file:"), // l10n: no (a URL scheme)
+              let url = FeedAddress.normalized(trimmed), let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let host = url.host, host.contains(".") || namesItsScheme else { return nil } // l10n: no (URL schemes)
+        return url
+    }
+
     /// Whether `url`'s host is on the local network: "localhost" or a name
     /// under it, a name ending in ".local", a name without a dot, or an
     /// address in a range that never leaves it, written in any form the
@@ -203,6 +216,86 @@ enum WebSourceWording {
 
     /// What Book Information says while the address is asked.
     static var working: String { FeedWording.checkingAddress }
+
+    // MARK: The Reload Pop-Up (FR69)
+
+    /// The label of Book Information's Reload pop-up, which says how often
+    /// TextMouth reloads the book by itself (`WebReloadChoice`).
+    static var reloadScheduleLabel: String {
+        // Translators: Label of a pop-up button in Book Information for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are "Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", and "Weekly". A noun, as in "Reload: Every 6 hours"; Title case.
+        InterfaceText.line("webSource.reloadSchedule", "Reload")
+    }
+
+    /// The VoiceOver hint of the Reload pop-up.
+    static var reloadScheduleHint: String {
+        // Translators: VoiceOver hint of the Reload pop-up button in Book Information, whose choices say how often TextMouth reloads a book from its web address by itself.
+        InterfaceText.line("webSource.reloadScheduleHint", "How often TextMouth reloads the book from the web while it runs")
+    }
+
+    /// The name of `choice` in the Reload pop-up, which VoiceOver reads as
+    /// the pop-up's value.
+    static func reloadChoiceName(_ choice: WebReloadChoice) -> String {
+        switch choice {
+        case .onlyWhenAsked:
+            // Translators: The first choice, and the default, of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address only when the listener asks.
+            return InterfaceText.line("webSource.reloadOnlyWhenAsked", "Only when I ask")
+        case .everyHour:
+            // Translators: A choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once an hour.
+            return InterfaceText.line("webSource.reloadEveryHour", "Every hour")
+        case .every6Hours, .every12Hours, .every24Hours:
+            let hours = CountWording.hours(choice.rawValue)
+            // Translators: A choice of the Reload pop-up button in Book Information: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as "6 hours", "12 hours", or "24 hours".
+            return InterfaceText.line("webSource.reloadEveryHours", "Every \(hours)")
+        case .weekly:
+            // Translators: The last choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once a week.
+            return InterfaceText.line("webSource.reloadWeekly", "Weekly")
+        }
+    }
+
+    // MARK: The Library Row's Notes (FR69)
+
+    /// What the library row of `book` says of its web address, shown and
+    /// spoken after its other notes, or nil for nothing: that this device
+    /// has yet to fetch it, or that its last three scheduled reloads, or
+    /// more, kept the copy for a problem.
+    static func rowNote(for book: Book, isPhone: Bool = ThisDevice.isPhone) -> String? {
+        guard let source = book.webSource, !book.isFeedItem else { return nil }
+        if source.awaitsFirstLoad { return notLoadedYet(isPhone: isPhone) }
+        return source.couldNotBeReloaded ? couldNotBeReloaded : nil
+    }
+
+    /// The row's note for a book whose scheduled reloads keep failing.
+    static var couldNotBeReloaded: String {
+        // Translators: Note on a library row, shown as a badge and read by VoiceOver after the book's title: TextMouth's own reloads of this book from its web address have failed several times in a row. Sentence case, no full stop.
+        InterfaceText.line("webSource.couldNotBeReloaded", "Couldn't be reloaded")
+    }
+
+    /// The row's note for a book another device reloads from the web, which
+    /// this device has yet to fetch from its address.
+    static func notLoadedYet(isPhone: Bool = ThisDevice.isPhone) -> String {
+        guard !isPhone else {
+            // Translators: Note on a library row on an iPhone, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this iPhone has not fetched it yet. Sentence case, no full stop.
+            return InterfaceText.line("webSource.notLoadedYetPhone", "Not loaded on this iPhone yet")
+        }
+        // Translators: Note on a library row, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this Mac has not fetched it yet. Sentence case, no full stop.
+        return InterfaceText.line("webSource.notLoadedYet", "Not loaded on this Mac yet")
+    }
+
+    // MARK: Reload From a Menu (FR69)
+
+    /// What Reload from Web says from a menu, or by its key, over a book it
+    /// is not offered for (`Book.offersWebReload`).
+    static var notFromWeb: String {
+        // Translators: Said when the Reload from Web command is chosen for a book that was not added from a web address.
+        InterfaceText.line("webSource.notFromWeb", "Reload from Web is for a book added from a web address.")
+    }
+
+    /// What follows a menu's reload that kept the book because the copy
+    /// fetched is doubtful: where the listener can replace it all the same.
+    static var askInBookInformation: String {
+        // Translators: Said after the Reload from Web menu command kept a book because the page fetched looks wrong: the listener can still replace it from the Book Information sheet, whose Reload from Web button asks first.
+        InterfaceText.line("webSource.askInBookInformation", "To replace it anyway, use Reload from Web in Book Information.")
+    }
 
     // MARK: What a Reload Came To
 

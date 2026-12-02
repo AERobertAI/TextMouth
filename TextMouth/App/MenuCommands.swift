@@ -850,6 +850,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canEditBookAudio) var canEditBookAudio
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
+    @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
 
     var body: some Commands {
         CommandGroup(after: .importExport) {
@@ -939,7 +940,34 @@ struct BookCommands: Commands {
                 NotificationCenter.default.post(name: .moveToLibrary, object: nil)
             }
             .disabled(canMoveBookToLibrary != true)
+
+            Divider()
+
+            // A book added from a web address, reloaded from it (FR69): the
+            // key reader's book, or the key Library window's selected book.
+            // It has no key until the user gives it one in Settings, which
+            // KeyboardShortcutManager handles for window targeting.
+            Button(ShortcutAction.reloadFromWeb.title) {
+                NotificationCenter.default.post(name: .reloadFromWeb, object: nil)
+            }
+            .disabled(canReloadBookFromWeb != true)
         }
+    }
+}
+
+/// Whether Reload from Web is offered for the book of the reader whose
+/// window is key, or for the one book selected in the key Library window
+/// (`Book.offersWebReload`, FR69). The reader publishes it as a scene value
+/// (`ReaderBookCommandsSupport`), and so does the Library window
+/// (`LibraryWebReloadSupport`).
+struct CanReloadBookFromWebKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var canReloadBookFromWeb: Bool? {
+        get { self[CanReloadBookFromWebKey.self] }
+        set { self[CanReloadBookFromWebKey.self] = newValue }
     }
 }
 

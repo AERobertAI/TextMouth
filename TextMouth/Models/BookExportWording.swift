@@ -433,6 +433,44 @@ enum BookExportWording {
         InterfaceText.line("bookExport.exportWaitsHint", "Exports the checked items once the braille table just chosen is checked.")
     }
 
+    // MARK: Share or Save to a Folder (FR72)
+
+    /// The choice at the top of the Export screen between sharing and saving: its label, the name of each value, and its hint.
+    static var modeLabel: String {
+        // Translators: The label of the choice at the top of the Export screen between sharing the exported files and saving them to a folder.
+        InterfaceText.line("bookExport.modeLabel", "Share or save")
+    }
+    static var modeShare: String {
+        // Translators: One value of the choice at the top of the Export screen: the exported files go to the share sheet.
+        InterfaceText.line("bookExport.modeShare", "Share")
+    }
+    static var modeSave: String {
+        // Translators: One value of the choice at the top of the Export screen: the exported files are saved into a folder.
+        InterfaceText.line("bookExport.modeSave", "Save to a Folder")
+    }
+    static var modeHint: String {
+        // Translators: The hint of the choice at the top of the Export screen between sharing and saving.
+        InterfaceText.line("bookExport.modeHint", "Share opens the share sheet after exporting. Save to a Folder writes into a folder.")
+    }
+
+    /// The Export button's title when the choice is Share: it exports, then opens the share sheet.
+    static var shareTitle: String {
+        // Translators: The title of the Export button when the files are shared; it exports, then opens the share sheet.
+        InterfaceText.line("bookExport.shareTitle", "Share…")
+    }
+
+    /// The Export button's hint when the choice is Share.
+    static var shareHint: String {
+        // Translators: The hint of the Export button in the Export dialog when the files are shared.
+        InterfaceText.line("bookExport.shareHint", "Exports the checked items, then opens the share sheet.")
+    }
+
+    /// What the dialog says when it cannot make the folder an export is written to before it is shared.
+    static var shareFolderFailed: String {
+        // Translators: What the Export dialog says when it cannot make a temporary folder to write the files to before sharing them.
+        InterfaceText.line("bookExport.shareFolderFailed", "Couldn't prepare the files to share.")
+    }
+
     /// The button that stops an export under way, and its hint.
     static var stopTitle: String {
         // Translators: The button in the Export dialog that stops an export under way.
@@ -594,12 +632,18 @@ enum BookExportWording {
     /// Documents.", then whether it was stopped, what it could not write and
     /// why, and the books it left in the cloud. Each part is a sentence of
     /// its own; an export that wrote nothing and met nothing says so.
-    static func finished(_ outcome: BookExportOutcome, folderName: String) -> String {
+    /// `folderName` is nil for files written for sharing (FR72), which the sentence says went to the share sheet.
+    static func finished(_ outcome: BookExportOutcome, folderName: String?) -> String {
         var sentences: [String] = []
         let count = outcome.exported.count
         if count > 0 {
-            // Translators: What an export says once it ends. %1$@ is a count of items, such as 3 items, and %2$@ the folder's name as Finder shows it.
-            sentences.append(InterfaceText.line("bookExport.finished.exported", "Exported \(items(count)) to \(folderName)."))
+            if let folderName {
+                // Translators: What an export says once it ends. %1$@ is a count of items, such as 3 items, and %2$@ the folder's name as Finder shows it.
+                sentences.append(InterfaceText.line("bookExport.finished.exported", "Exported \(items(count)) to \(folderName)."))
+            } else {
+                // Translators: What an export says once it ends when the files are shared. %@ is a count of items, such as 3 items.
+                sentences.append(InterfaceText.line("bookExport.finished.shared", "Exported \(items(count)) to the share sheet."))
+            }
         } else if outcome.failures.isEmpty && outcome.booksInCloud.isEmpty {
             sentences.append(outcome.wasCancelled
                 // Translators: What an export says once it ends when it was stopped before it wrote anything.

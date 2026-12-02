@@ -156,6 +156,7 @@ enum AudioEditHistoryStore {
     private static func adopting(_ take: BookOrigin.OriginalTake, of bookFile: String) -> AudioEditHistory {
         AudioEditHistory(
             policyOverride: take.policyOverride,
+            policyAtLastEdit: take.policyAtLastEdit,
             files: [AudioEditList(
                 audioFile: bookFile,
                 original: AudioOriginal(file: take.fileName, lastEditedAt: take.lastEditedAt)
@@ -223,7 +224,8 @@ enum AudioEditHistoryStore {
         return .take(BookOrigin.OriginalTake(
             fileName: original.file,
             lastEditedAt: original.lastEditedAt,
-            policyOverride: history.policyOverride
+            policyOverride: history.policyOverride,
+            policyAtLastEdit: history.policyAtLastEdit
         ))
     }
 

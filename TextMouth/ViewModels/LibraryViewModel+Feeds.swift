@@ -41,6 +41,8 @@ extension LibraryViewModel: FeedLibraryHost {
         moveFeedDownloadsOnceRecordsLoad()
         // A subscription or a feed's own setting changing is a change the sync records (FR56).
         followFeedsForSync()
+        // The scheduled reloads of books from web addresses ride the same environment and rules (FR69).
+        webReloads.start(library: self)
     }
 
     // MARK: - FeedLibraryHost

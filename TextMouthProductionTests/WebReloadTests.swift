@@ -123,27 +123,34 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(untitled.title, "untitled")
     }
 
-    /// An address a book already came from adds nothing and fetches
-    /// nothing, however it is written; the sheet says which book.
-    func testAnAddressAlreadyAddedIsRefusedBeforeAnyFetch() async throws {
+    /// An address a book already came from is the same address however it
+    /// is written, and is no longer refused (FU24): the sheet fetches it,
+    /// and its import asks what a duplicate file asks, naming that book
+    /// (`WebReloadScheduleTests` answers the question). Keeping neither
+    /// leaves the library as it was.
+    func testAnAddressAlreadyAddedAsksAsADuplicate() async throws {
         server.serve("/harbour/ferry", page(WebTestPages.article()))
         let model = makeLibrary()
         let book = try await addPage("/harbour/ferry", to: model)
-        let requests = server.requests.count
-
-        for again in [server.url("/harbour/ferry").absoluteString, server.insecureURL("/harbour/ferry/").absoluteString + "#comments"] {
-            let sheet = makeSheet(for: model)
-            sheet.address = again
-            XCTAssertNil(sheet.add(), again)
-            XCTAssertEqual(
-                sheet.failureMessage,
-                "“\(book.title)” was already added from this address. Use Reload from Web in its Book Information to update it.",
-                again
-            )
-            XCTAssertFalse(sheet.isAdded)
+        for written in [server.url("/harbour/ferry").absoluteString, server.insecureURL("/harbour/ferry/").absoluteString + "#comments"] {
+            let url = try XCTUnwrap(FeedAddress.normalized(written), written)
+            XCTAssertEqual(model.bookAdded(fromWebAddress: url)?.id, book.id, written)
+            XCTAssertNil(model.bookAdded(fromWebAddress: url, besides: book.id), written)
         }
-        XCTAssertEqual(server.requests.count, requests, "a duplicate was fetched")
-        XCTAssertEqual(model.library.books.count, 1)
+
+        let sheet = makeSheet(for: model)
+        sheet.address = server.url("/harbour/ferry").absoluteString
+        await sheet.add()?.value
+        XCTAssertNil(sheet.failureMessage)
+        XCTAssertTrue(sheet.isAdded)
+        await waitFor("the duplicate's question", timeout: 60) { model.importDecisions.current != nil }
+        let decision = try XCTUnwrap(model.importDecisions.current)
+        guard case .duplicate(let duplicate) = decision.kind else {
+            return XCTFail("the import asked something else")
+        }
+        XCTAssertEqual(duplicate.existing.id, book.id)
+        XCTAssertEqual(model.answerImportDecision(decision.id, with: .cancel).failureMessage, nil)
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
     /// A failure stays in the sheet, in the one wording, said once; nothing
@@ -399,5 +406,6 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
         XCTAssertEqual(outcome, .kept("The book is no longer in the library, so it was not read again."))
         XCTAssertEqual(server.requests.count, 0)
+        XCTAssertFalse(book.offersWebReload)
     }
 }

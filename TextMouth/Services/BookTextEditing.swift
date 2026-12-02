@@ -357,8 +357,9 @@ final class BookTextEditSessions: Sendable {
     /// Keeps `bytes`, text TextMouth just took or wrote as `book`'s
     /// content.md, aside in `MachineLocalPaths.editTextSnapshots` with the
     /// book's places. A copy that cannot be made is logged once as
-    /// `PLACES_NOT_KEPT` and gives nil.
-    private static func keepOldText(_ bytes: Data, of book: Book) -> PlaceSnapshot? {
+    /// `PLACES_NOT_KEPT` and gives nil. Not private: taking an edit another
+    /// device made keeps the text it replaces the same way (`EditedTextTravel`).
+    static func keepOldText(_ bytes: Data, of book: Book) -> PlaceSnapshot? {
         do {
             return try PlaceSnapshot.keep(text: bytes, record: record(of: book), in: MachineLocalPaths.editTextSnapshots)
         } catch {
@@ -516,6 +517,10 @@ final class BookTextEditSessions: Sendable {
         let wasTaken = digest != nil && digest == session.baseline.cache.digest
         let mayReplace = wasTaken || Self.hasChanged(session.baseline.source, at: Self.sourceURL(of: book), access: access)
         if let kept, mayReplace {
+            // An edit that travels is dropped on the listener's other devices too (FU26).
+            if digest != nil, digest == Self.recordedEditDigest(of: book, access: access) {
+                EditedTextTravel.noteDropped(in: book.tmbDirectory)
+            }
             sessions.withLock { $0[book.id]?.replacedCopy = kept }
             Self.logLine("TEXT_EDIT_KEPT", about: book, "content.md kept as \(kept.lastPathComponent) before its text was read again from the book's own file")
             return
@@ -811,6 +816,10 @@ final class BookTextEditSessions: Sendable {
         }
         // An edit already taken is what Redo Text Extraction replaces here;
         // anything else is text saved while no session watched.
+        // An edit that travels is dropped on the listener's other devices too (FU26).
+        if digest == Self.recordedEditDigest(of: book, access: access) {
+            EditedTextTravel.noteDropped(in: book.tmbDirectory)
+        }
         let what = digest == recorded.cache.digest
             ? "the text taken from Edit Text" : "text saved while no edit was open" // l10n: no (debug-log reason)
         Self.logLine(
@@ -935,7 +944,8 @@ final class BookTextEditSessions: Sendable {
         access: MaintenanceFileAccess,
         readingTexts: ReadingTextCache,
         keepingTextAside: Bool = false,
-        placesFrom oldText: PlaceSnapshot? = nil
+        placesFrom oldText: PlaceSnapshot? = nil,
+        editTakenAt: Date? = nil
     ) -> (found: BookTextEditCheck, baseline: BookTextBaseline?) {
         guard !book.tmbDirectoryName.isEmpty else { return (.missing, nil) }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
@@ -1034,8 +1044,10 @@ final class BookTextEditSessions: Sendable {
                 cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
                 movedPlaces: moved,
                 // The record that content.md holds this edit, so no
-                // automatic re-read replaces it (B12).
-                editedText: EditedText(cacheDigest: digest, takenAt: Date())
+                // automatic re-read replaces it (B12). An edit that came
+                // from another device keeps the time it was made there
+                // (`editTakenAt`, FU26), so a newer edit is told from it.
+                editedText: EditedText(cacheDigest: digest, takenAt: editTakenAt ?? Date())
             )
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_FAILED", error.localizedDescription)
@@ -1225,8 +1237,10 @@ final class BookTextEditSessions: Sendable {
     }
 
     /// Whether the source at `url` holds other bytes than `recorded` says it
-    /// held (`checkSource(_:at:access:)`).
-    private static func hasChanged(_ recorded: FileFingerprint?, at url: URL, access: MaintenanceFileAccess) -> Bool {
+    /// held (`checkSource(_:at:access:)`). Not private: an edit another device
+    /// made waits while the book's own file is not the one its text was read
+    /// from (`EditedTextTravel`).
+    static func hasChanged(_ recorded: FileFingerprint?, at url: URL, access: MaintenanceFileAccess) -> Bool {
         if case .changed = checkSource(recorded, at: url, access: access) {
             return true
         }

@@ -1,0 +1,74 @@
+# Web sources: Add from URL, Reload, and reader mode
+<!-- id: web-sources; keys: FR67, Add from URL, web address, Reload from Web, reader mode, WebSource, SwiftReadability; src: TextMouth/Services/Web/WebFetcher.swift, TextMouth/Models/WebSource.swift -->
+
+Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
+Phase 1 of FR67 is built; scheduled reloads, sync of web books, and rendering with scripts are not (FR69).
+
+## A web address becomes a book
+<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift; status: incomplete; issues: B43, FU24, FU30, R106 -->
+
+- Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
+  It asks `LibraryViewModel.bookAdded(fromWebAddress:)` first, so an address a book came from adds nothing and the sheet names the book; addresses compare by `WebSource.comparisonKey` (scheme and `www.` ignored, no trailing slash or fragment).
+- `WebFetcher.fetch` makes one GET on the feed engine's network (`FeedNetwork.fetchFile`) into a folder of its own under `MachineLocalPaths.webDownloads`: no cookie, cache, or Referer, TextMouth's own User-Agent, and `acceptHeader`.
+  A folder an interrupted import left is swept when the next fetch begins, after 24 hours (`staleAfter`).
+- The answer's kind is decided by `WebContentType`, the first of these that names a file TextMouth imports: the Content-Type, the Content-Disposition's name, the address's extension (not .php and its like), then the first 64 KB sniffed.
+  `application/octet-stream` and `text/plain` say nothing and are passed over.
+  The file is named for its book from the suggested name or the host, cut to 80 characters and 200 bytes, with no path, control character, or leading dot.
+- Refused before the body comes where the headers say so, and while it comes otherwise (`admission(of:savingIn:limits:)`): an unread kind (`unreadableKind`), a page over a feed's size limit, a file over 2 GB (`maximumFileBytes`), and a disk without room (`noRoom`, the import's reserve kept free).
+  A body of unknown length is held to the room left, so it cannot fill the disk, and an error page is never saved.
+- A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.
+  A server that keeps trickling bytes holds the fetch until Cancel (FU30).
+- `importWebDownload` imports the file as Open Book… does, with the import's progress, duplicate question, and failure alert, and removes the download's folder after.
+  The book records `Book.webSource`; a page starts in reader mode, named by its own `<title>`.
+  An archive imports each book for itself with no web address, and its folder waits for the sweep.
+  An archive's working file is offered "After Importing a Book" like the listener's own files (B43).
+- Logged: WEB_ADDED and WEB_ADD_FAILED, naming the host alone.
+
+## What is kept of a web address
+<!-- id: web-source-record; keys: webSource, etag, lastModified, digest, lastProblem, unknownKeys, bookInfo.json, removal marker; src: TextMouth/Models/WebSource.swift, TextMouth/Models/Book.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/FileImportService.swift -->
+
+- `WebSource` is in the book's row and its package record (`bookInfo.json`), and in neither for a book added any other way.
+  It holds the address (the one every permanent redirect led to), the last answer's address, the ETag and Last-Modified exactly as the server wrote them, a digest, and when it was last checked and last changed.
+  `lastProblem` is the sentence Book Information shows for why the last reload kept the old copy.
+- The digest is of the file's bytes, or, for a page, of the text it reads as (`WebPageText`), since a page's bytes change with every load.
+- It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes the later phases' `reload` and `runsScripts` through.
+- Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
+
+## Reload from Web
+<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, readsAsError, isFarLess; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
+
+- Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
+  It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
+- A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
+  A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
+- A replacement is Replace Existing's (`replaceBook`): places move to the new text, an Edit Text change is kept beside it as a copy, and no earlier version is kept.
+  A page is compared with the book's own copy read the same way.
+- A book open in a reader, being transcribed or exported, or while storage work is held or its text is read again, waits (`webReloadRefusal(of:)`).
+- Logged: WEB_RELOADED for a changed copy, and WEB_RELOAD_KEPT, with the reason, for one kept.
+- Not built: reloading on a schedule, Reload in the menus, and sync of the web address (FR69).
+
+## Reader mode
+<!-- id: reader-mode; keys: HTMLReading, HTMLReaderMode, SwiftReadability, ReaderArticle, Reading pop-up, Article only, Whole page, ExtractorWork; src: TextMouth/Parsers/HTMLReaderMode.swift, TextMouth/Models/WebSource.swift, Vendor/SwiftReadability/Sources/SwiftReadability/Readability.swift, TextMouth/Views/Library/BookWebRows.swift; status: incomplete; issues: FU23 -->
+
+- Reader mode finds a page's article with the vendored SwiftReadability, a port of Firefox's Reader View compiled inside the SwiftSoup module, so it can reach SwiftSoup's internals; its notices are in `Licenses/SwiftReadability`.
+- `Book.htmlReading` is nil (the whole page, as every HTML book was read), `.article`, or `.wholePage`; a page added from the web starts on `.article`, and Book Information's Reading pop-up offers the choice for any HTML book or web archive that is no feed's item.
+- The book's file stays the page as fetched.
+  Both readers of an HTML book (`BookParser.parse` and the Markdown cache's `extractCache`) pass it through `HTMLReaderMode.reading(of:as:)`, so changing the choice re-reads the file with no network.
+  The article starts with "From host" and ends with a link to the address.
+- A page with no article of at least 140 characters is read whole, and Book Information says so.
+- The extractor is bounded by what it costs, not only by length: a page over 150,000 characters of body text, 50,000 elements, 1,000,000 sibling steps, or 80,000,000 bytes of parent text is read whole (`ExtractorWork`).
+  The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
+- Importing a page parses it once more only to read its title (R106).
+
+## The network's rules
+<!-- id: web-network-rules; keys: FeedFetchError, FeedHostWaits, Retry-After, 403, 429, WebAddressKind, local network, FU19; src: TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/App/BuildIdentity.swift -->
+
+- One wording of a fetch's failure serves a feed, a feed item's file, and an address the listener gave: `FeedFetchError.message(for:isPhone:)` with a `FeedFetchSubject`, so the sentences are written once and name the server by its host alone.
+- A 403 reads "refused the request (error 403)", then "Some sites block apps like TextMouth", since for a web page it usually is a block.
+  A 429 says the server gets too many requests and, when it sent a Retry-After, when to try again.
+- `FeedHostWaits` keeps such a host's wait in memory for the network, at most an hour (`longestWait`), and every request to it, a refresh, a download, or Add from URL, fails at once with the same sentence.
+- The User-Agent names the device it runs on, so the iPhone no longer calls itself a Mac.
+- A server beyond the listener's own network is never followed to an address on it: `FeedNetwork.refusingRedirect` refuses the redirect, for page fetches, file fetches, and episode downloads alike.
+  `WebAddressKind.isLocal` is the one table of those addresses: localhost, names ending in .local or with no dot, and IPv4 and IPv6 ranges that never leave a network, in every form the system's resolver reads (`127.1`, `0x7f.1`, `2130706433`).
+  An address typed on the listener's own network is allowed, and the sheet says so, as it does for plain http; a feed whose episode names a local address directly is still fetched.
+- The sheet's warnings about a typed address are spoken once typing pauses (one second), so VoiceOver's echo of the first letters says none.

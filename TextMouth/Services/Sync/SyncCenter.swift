@@ -155,6 +155,8 @@ struct SyncCenterEnvironment {
     private var recordWantedAfterApply = false
     private var observingNetwork = false
     private var lastPath: NetworkPathReport?
+    /// The shared values the host left alone in this run of the app, by key (`applySharedValues`).
+    private var sharedValuesLeft: [SyncKey: JSONValue] = [:]
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
@@ -500,7 +502,7 @@ struct SyncCenterEnvironment {
     /// The network path changed: the scheduler decides whether it is "back".
     private func networkReport(_ report: NetworkPathReport) {
         lastPath = report
-        SyncActivity.setPathIsCostly(report.isExpensive || report.isConstrained)
+        SyncActivity.setPath(report)
         scheduler.notePath(satisfied: report.isSatisfied, at: environment.now())
         rearm()
     }
@@ -762,12 +764,16 @@ struct SyncCenterEnvironment {
             var applied = await host.applySync(application, from: source)
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
-            let updated = await updateContents(application.contentUpdates, host: host)
+            let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             applied.formUnion(updated)
+            // The choices another device made of how a book is read (FU25): each key lands once its book
+            // follows it, and a book that is busy is asked again at the next sync.
+            let values = await applySharedValues(application.sharedValueUpdates, host: host)
+            applied.formUnion(values.landed)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
             applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
-                || updated.count < application.contentUpdates.count
+                || updated.count < application.contentUpdates.count || values.waiting
             try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
@@ -777,8 +783,9 @@ struct SyncCenterEnvironment {
             }
         }
         keptBookIDs = await engine.keptBookIDs()
-        // Nothing downloads on its own until the network has told what kind of path it is.
-        host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: lastPath?.allowsBackgroundDownloads ?? false)
+        // What Sync Now brings was asked for, until the next sync (FU27): the downloads the host starts follow it.
+        SyncActivity.setWasAsked(reason == .syncNow)
+        host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
         startBackup()
 
@@ -820,10 +827,15 @@ struct SyncCenterEnvironment {
         let budget = StoreBackupBudget.limit(freeSpace: free)
         // The books to back up are found in one scan, off the main actor: the library's rows are read here, and
         // the packages (their pointers, their existence, their sizes) are looked at there, once for the run.
+        // An edit of a book's text made here is written to travel, and one another device made is taken,
+        // before the books are looked at (FU26): what the reconciling writes is this run's to upload.
+        if let host { await host.syncReconcileEditedTexts() }
         let scan = await scanBooksForBackup(engine: engine)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
-        if !scan.otherVersions.isEmpty, let host { _ = await updateContents(scan.otherVersions, host: host) }
+        if !scan.otherVersions.isEmpty, let host {
+            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload(asked: false))
+        }
         let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
         do {
@@ -943,6 +955,9 @@ struct SyncCenterEnvironment {
         let held = await engine.heldContents()
         let rows: [BackupRow] = host.library.libraryBooks.compactMap { book in
             guard awaitingUpload[book.id] == nil, !refusedBackups.contains(book.id) else { return nil }
+            // A book reloaded from the web on a schedule stays off the backup, as a feed's items do: each
+            // device fetches its address itself (FR69). Set back to manual, it is looked at again.
+            if book.staysOffSyncBackup { return nil }
             let recorded = contents[book.id]?.manifest
             // A book in use is looked at once it is free: a file half written is never a version of the book.
             if recorded != nil, host.isBookBusyForSync(book.id) { return nil }
@@ -1067,11 +1082,10 @@ struct SyncCenterEnvironment {
     /// is on its way up, while the files can't be fetched (offline, not downloaded, a costly network, no
     /// room), and while the library may not sync. A book with no package, or whose package this store does
     /// not track, has nothing to update: its key lands, so it is not asked about again.
-    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost) async -> Set<SyncKey> {
+    /// - Parameter mayDownload: whether the network allows the fetches now (`mayDownload(asked:)`).
+    private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
         guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
-        // Nothing unasked downloads on a costly path, or before the network has said what it is.
-        let mayDownload = lastPath?.allowsBackgroundDownloads ?? false
         let room = environment.freeSpace(dataDirectory) - StoreBackupBudget.reserve
         var landed = Set<SyncKey>()
         for update in updates {
@@ -1080,6 +1094,12 @@ struct SyncCenterEnvironment {
             let key = SyncKey.book(update.bookID, .content)
             guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
             let id = book.id
+            // A book this device reloads from the web itself takes no other device's files (FR69): whatever
+            // version the store still holds of it is from before it was scheduled.
+            if book.staysOffSyncBackup {
+                landed.insert(key)
+                continue
+            }
             guard mayReplaceFiles(of: id), !booksUpdating.contains(id) else { continue }
             booksUpdating.insert(id)
             defer { booksUpdating.remove(id) }
@@ -1112,6 +1132,42 @@ struct SyncCenterEnvironment {
             }
         }
         return landed
+    }
+
+    // MARK: Another device's choice of how a book is read (FU25)
+
+    /// Has the host carry out each of `updates` (`SyncLibraryHost.syncApplySharedValue`), one at a time.
+    /// Returns the keys that landed, and whether any book was busy and waits for the next sync. A value
+    /// the host left alone (an import's guess for a book already read here, a file the value does not
+    /// read) is not offered again in this run of the app, so no sync reads a book again for nothing.
+    private func applySharedValues(
+        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost
+    ) async -> (landed: Set<SyncKey>, waiting: Bool) {
+        var landed = Set<SyncKey>()
+        var waiting = false
+        for update in updates where sharedValuesLeft[update.key] != update.value {
+            guard status.isOn, host.maySyncNow else {
+                waiting = true
+                break
+            }
+            switch await host.syncApplySharedValue(update) {
+            case .landed: landed.insert(update.key)
+            case .waits: waiting = true
+            case .left: sharedValuesLeft[update.key] = update.value
+            }
+        }
+        return (landed, waiting)
+    }
+
+    /// Whether a sync's downloads may start now (FU27, `NetworkPathReport.allowsDownloads`). What Sync Now
+    /// brings was asked for and uses any connection, even before the network has said what kind of path it
+    /// is. Any other sync downloads only on a path that is neither costly nor unknown, except that this
+    /// device's setting "Any connection" lets it use cellular data; Low Data Mode still holds it back.
+    private func mayDownload(asked: Bool) -> Bool {
+        let anyConnection = SyncPreferences.usesAnyConnection.read(from: environment.preferences)
+        SyncActivity.setUsesAnyConnection(anyConnection)
+        guard let lastPath else { return asked }
+        return lastPath.allowsDownloads(asked: asked, anyConnection: anyConnection)
     }
 
     /// Whether the files of the book `id` may change now to another device's version (B37): sync is on, the
@@ -1171,6 +1227,12 @@ struct SyncCenterEnvironment {
 
     /// Fetches `package`'s missing files, telling `progress` after each.
     private func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
+        // A book to be fetched from its web address is the library's to fetch (FR69): the store holds no copy.
+        if SyncPlaceholder.awaitsWebLoad(package.url) {
+            guard let host else { throw SyncProblem.folderMissing }
+            try await host.loadWebBookForSync(package.bookID)
+            return
+        }
         guard let access, let storeID, let local else { throw SyncProblem.folderMissing }
         let contentPath = try await access.withFolder { root -> String? in
             let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: local.stagingFolder)

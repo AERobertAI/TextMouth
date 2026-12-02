@@ -1,0 +1,21 @@
+<!doctype html><html><head><title>Weighbridge Ledger Format</title></head><body>
+<div class="doc-nav"><a href="#intro">Intro</a> <a href="#fields">Fields</a> <a href="#example">Example</a></div>
+<div class="document" id="main-content">
+<h1>Weighbridge Ledger Format</h1>
+<p><svg viewBox="0 0 10 10" width="10" height="10" class="icon"><circle cx="5" cy="5" r="4"/></svg> Note 1 on the format: the weighbridge at the quarry gate opens at six, and the drivers, who have waited since before light, hand their dockets through the hatch one by one, grumbling a little, while the clerk writes each load into the ledger, stamps it, and waves the lorry on towards the crusher and the long dusty road down to the wharf.</p>
+<h2 id="fields">Fields</h2>
+<dl><dt>docket</dt><dd>The docket's number, as printed, with no spaces.</dd><dt>gross</dt><dd>The loaded weight in kilograms, a whole number.</dd><dt>tare</dt><dd>The empty weight, likewise.</dd></dl>
+<p>Note 2 on the fields: the weighbridge at the quarry gate opens at six, and the drivers, who have waited since before light, hand their dockets through the hatch one by one, grumbling a little, while the clerk writes each load into the ledger, stamps it, and waves the lorry on towards the crusher and the long dusty road down to the wharf.</p>
+<h2 id="example">Example</h2>
+<pre><code>docket,gross,tare
+A-1042,31250,11800
+A-1043,29900,11750
+</code></pre>
+<p>A line that ends in a comma, like <code>A-1044,30100,</code>, is a lorry still on the bridge; <kbd>Ctrl</kbd>+<kbd>S</kbd> saves the ledger.</p>
+<table><tr><th>Code</th><th>Meaning</th></tr><tr><td>S</td><td>Stone</td></tr><tr><td>L</td><td>Lime</td></tr><tr><td>G</td><td>Gravel</td></tr><tr><td>X</td><td>Void</td></tr></table>
+<p>Note 3 on the codes: the weighbridge at the quarry gate opens at six, and the drivers, who have waited since before light, hand their dockets through the hatch one by one, grumbling a little, while the clerk writes each load into the ledger, stamps it, and waves the lorry on towards the crusher and the long dusty road down to the wharf.</p>
+<h1>Weighbridge Ledger Format</h1>
+<p>Note 4 on a repeated heading: the weighbridge at the quarry gate opens at six, and the drivers, who have waited since before light, hand their dockets through the hatch one by one, grumbling a little, while the clerk writes each load into the ledger, stamps it, and waves the lorry on towards the crusher and the long dusty road down to the wharf.</p>
+</div>
+<div id="footer">Last changed by the clerk. <a href="/history">History</a></div>
+</body></html>

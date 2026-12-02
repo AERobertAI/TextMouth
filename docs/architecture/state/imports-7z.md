@@ -42,6 +42,8 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   Keys are kept by salt and cost, so each is derived once.
 - 7z holds no check of its password, so an encrypted header or file that does not read soundly is `wrongPasswordOrDamaged`, as in RAR 3 and 4.
   `provePassword` unpacks the quickest encrypted file to tell a wrong password before an import begins.
+  It runs before any budget has seen the archive, so the bytes before the file and the file's own are held to the most any import may unpack (`OwnArchives.largestProof`), past which the archive's `memberTooLarge` refuses it.
+  It asks the import's cancellation at every piece.
 - The reader takes the password as typed and hashes it in UTF-16LE (`Secret.Scheme.utf16LittleEndian` names 7z among its users); the unlock flow is in [Password-protected books](protected-books.md).
 
 ## Limits
@@ -49,6 +51,8 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 
 - The memory cap is the archive memory caps' (`ArchiveReaderLimits.standard`): 1 GB on the Mac and 256 MB on the iPhone, 100,000 members.
   One budget covers all the coders of a folder: each stage takes its dictionary or model from what the folder has left, and past it the folder is `tooLarge(.dictionary)`.
+- A link (a Unix symlink, whose stream is its target path) has a stream of at most 64 KB (`SevenZipLimits.linkTarget`), since no budget counts it; a larger one is `tooLarge(.member)`.
+- The decoders ask the import's cancellation while a member is skipped to, so a stream of bytes decoded on the way to a small file can be stopped.
 - A header, packed or unpacked, is at most 64 MB, a folder has at most 8 coders, and a coder's properties are at most 256 bytes (`SevenZipLimits`).
 - Every count is capped before anything is made for it, and no stream traps: each reader throws a `SevenZipError`.
 

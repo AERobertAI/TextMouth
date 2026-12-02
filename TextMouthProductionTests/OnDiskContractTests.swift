@@ -152,6 +152,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Move to Folder",
                 "Move to Library…",
                 "Add from URL…",
+                // FR69, November 30, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Reload from Web",
                 "Select All",
                 "Edit Mode",
                 "Move Book Up",
@@ -254,7 +256,7 @@ final class OnDiskContractTests: XCTestCase {
         let config = Self.configWithEverySettingSet()
         let object = try Self.object(from: ConfigService.fileData(for: config))
         let expected: Set<String> = [
-            "selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "skipForwardUnit",
+            "selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed", "skipForwardUnit",
             "skipBackwardUnit", "importDeleteBehavior", "dataDirectoryPath", "confirmBeforeDelete",
             "shiftSkipForwardUnit", "shiftSkipBackwardUnit", "rewindOnResumeUnit", "rewindSmartMode",
             "rewindSmartThreshold", "sleepFadeOutDuration", "sleepTimerAutoClose", "endOfBookBehavior",

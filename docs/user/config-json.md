@@ -39,9 +39,11 @@ How values are checked:
 Which settings it carries, by Settings tab:
 
 ### Voice settings
-<!-- id: voice-settings; keys: selectedVoiceID, wordsPerMinute, pitchMultiplier, selectedLanguage, speed, pitch; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->
+<!-- id: voice-settings; keys: selectedVoiceID, wordsPerMinute, pitchMultiplier, selectedLanguage, defaultAudioSpeed, speed, pitch, audiobook speed; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->
 
 Voice: selectedVoiceID, wordsPerMinute (50 to 650), pitchMultiplier (0.5 to 2), and selectedLanguage.
+defaultAudioSpeed is the speed of every audiobook with no speed of its own, a multiple of the recording's (0.25 to 4, default 1), rounded to the nearest 0.05.
+Save to Global Settings in an audiobook's Audio Settings writes it.
 
 ### Playback settings
 <!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->

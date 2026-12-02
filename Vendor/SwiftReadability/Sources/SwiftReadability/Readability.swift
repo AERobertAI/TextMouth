@@ -55,6 +55,9 @@ final class Readability {
     private lazy var articleGrabber = ArticleGrabber(options: options, regEx: regEx)
     private lazy var postprocessor = Postprocessor()
 
+    // TextMouth (FU23): the work of every processor of this extraction, for the tests (ReaderSpeed.swift).
+    var work: ReaderWork { preprocessor.work + metadataParser.work + articleGrabber.work + postprocessor.work }
+
     var debugEnabled: Bool { options.debug }
     var nbTopCandidates: Int { options.nbTopCandidates }
     var maxElemsToParse: Int { options.maxElemsToParse }

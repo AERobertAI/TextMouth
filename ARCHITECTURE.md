@@ -43,6 +43,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The reader's playback and speech](docs/architecture/state/reader-playback.md)
   - [The reader's moves between books, and search](docs/architecture/state/reader-navigation.md)
 - [Media playback](docs/architecture/state/media-playback.md)
+  - [Voices](docs/architecture/state/voices.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
   - [Windows: sheets, search, Speak Info](docs/architecture/state/windows-sheets.md)
@@ -53,6 +54,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 - [Imports](docs/architecture/state/imports.md): the import itself, its progress, questions, and folders.
   - [Duplicates](docs/architecture/state/imports-duplicates.md): unanswered duplicates, and Replace Existing.
+  - [Web sources](docs/architecture/state/web-sources.md): Add from URL, Reload from Web, and reader mode.
   - [DAISY 3 books](docs/architecture/state/imports-daisy.md): several DTBook files, and SMIL clocks.
   - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, Ogg, and chapters.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.

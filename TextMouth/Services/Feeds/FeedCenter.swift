@@ -601,26 +601,21 @@ final class FeedCenter: ObservableObject {
 
     /// Starts the scheduled refreshes over, on the interval setting: one
     /// every interval while TextMouth runs, none when the setting is 0, and
-    /// none while Low Power Mode is on, until the next interval.
+    /// none while Low Power Mode is on, until the next interval
+    /// (`ScheduleLoop`, which the scheduled reloads of web books share, FR69).
     private func startSchedule() {
         schedule?.cancel()
         schedule = nil
         guard environment.worksOnItsOwn, let interval = settings.refreshInterval else { return }
-        let sleep = environment.sleep
-        schedule = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await sleep(.seconds(interval))
-                } catch {
-                    return
-                }
-                guard let self, !Task.isCancelled else { return }
-                if self.environment.isLowPowerMode() {
-                    DiagnosticLog.trace(.feeds, "scheduled refresh put off while Low Power Mode is on")
-                    continue
-                }
-                await self.refreshAll(origin: .scheduled)
-            }
+        schedule = ScheduleLoop.start(
+            every: interval,
+            sleep: environment.sleep,
+            isLowPowerMode: environment.isLowPowerMode,
+            putOffNote: "scheduled refresh put off while Low Power Mode is on" // l10n: no (debug log text)
+        ) { [weak self] in
+            guard let self else { return false }
+            await self.refreshAll(origin: .scheduled)
+            return true
         }
     }
 

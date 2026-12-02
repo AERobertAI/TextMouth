@@ -85,7 +85,7 @@ public final class Attributes: NSCopying {
     weak var ownerElement: SwiftSoup.Element?
     
     public init() {
-        attributes.reserveCapacity(16)
+        // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.
     }
 
     /// Materializes a deferred attribute, throwing if the key fails validation (e.g. an
@@ -132,9 +132,8 @@ public final class Attributes: NSCopying {
         }
 
         if pendingAttributes == nil {
-            pendingAttributes = []
-            pendingAttributes!.reserveCapacity(16)
-            pendingAttributes!.append(pending)
+            // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.
+            pendingAttributes = [pending]
             pendingAttributesCount = 1
         } else {
             pendingAttributes!.append(pending)

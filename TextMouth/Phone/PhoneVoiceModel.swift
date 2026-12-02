@@ -204,6 +204,40 @@ struct PhoneVoiceModel {
         SpeechService.clampedPitch((pitch / pitchStep).rounded() * pitchStep)
     }
 
+    // MARK: Saving and resetting
+
+    /// The words of the sheet's Save to Global Settings and Reset buttons,
+    /// the Mac's (`BookSettingsWording`), for one book (FR71): both kinds of
+    /// book have both buttons, each naming what it copies or removes.
+    struct GlobalButtons: Equatable {
+        /// The Save button's title.
+        let saveTitle: String
+        /// What VoiceOver calls the Save button.
+        let saveLabel: String
+        /// The Save button's hint.
+        let saveHint: String
+        /// The Reset button's title.
+        let resetTitle: String
+        /// What VoiceOver calls the Reset button.
+        let resetLabel: String
+        /// The Reset button's hint.
+        let resetHint: String
+    }
+
+    /// The Save and Reset buttons' words for a book of the kind
+    /// `isAudioBook` says, `audioDefault` being the global audio speed an
+    /// audiobook's reset goes to.
+    static func globalButtons(isAudioBook: Bool, audioDefault: Double) -> GlobalButtons {
+        GlobalButtons(
+            saveTitle: BookSettingsWording.saveButtonTitle,
+            saveLabel: BookSettingsWording.saveLabel(isAudioBook: isAudioBook),
+            saveHint: BookSettingsWording.saveHint(isAudioBook: isAudioBook),
+            resetTitle: BookSettingsWording.resetButtonTitle(isAudioBook: isAudioBook, audioDefault: audioDefault),
+            resetLabel: BookSettingsWording.resetLabel(isAudioBook: isAudioBook, audioDefault: audioDefault),
+            resetHint: BookSettingsWording.resetHint(isAudioBook: isAudioBook, audioDefault: audioDefault)
+        )
+    }
+
     // MARK: When this book ends
 
     /// The When this book ends choices: the Mac's behaviors, in its order,

@@ -39,6 +39,8 @@ struct SyncDeviceSettings: Equatable, Sendable {
     /// days count from its last opening or this date, whichever is later, so
     /// turning the removal on never removes a book at once.
     var removalsBeganAt: Date?
+    /// Whether automatic syncing downloads on any connection (FU27); false for Wi-Fi only.
+    var usesAnyConnection = false
 
     /// The days that removal waits, when it applies at all: this choice is
     /// "Books you open or keep" and the days are not Off.
@@ -74,6 +76,7 @@ struct SyncDeviceSettings: Equatable, Sendable {
             settings.removeAfterDays = clampedDays(stored)
         }
         settings.removalsBeganAt = SyncPreferences.removalsBeganAt.read(from: store)
+        settings.usesAnyConnection = SyncPreferences.usesAnyConnection.read(from: store)
         return settings
     }
 
@@ -82,6 +85,7 @@ struct SyncDeviceSettings: Equatable, Sendable {
         SyncPreferences.booksOnThisDevice.write(books.rawValue, to: store)
         SyncPreferences.removeAfterDays.write(removeAfterDays ?? 0, to: store)
         SyncPreferences.removalsBeganAt.write(removalsBeganAt, to: store)
+        SyncPreferences.usesAnyConnection.write(usesAnyConnection, to: store)
     }
 
     /// These settings after a change: the new values, with the date the removal

@@ -26,19 +26,20 @@ VoiceOver reads the sheet in this order:
 
 1. The title.
 2. Cancel; or Stop while an export runs; or Close once one has ended.
-3. Export.
-4. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as Markdown, about 12 KB".
+3. Export, called "Share…" while the choice below is Share.
+4. "Share or save", a button whose value is Share or Save to a Folder, with the Mac's hint (see [Exporting books](exporting-books.md)); it opens the two choices.
+5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as Markdown, about 12 KB".
    - While a text kind's switch is on, its "Convert to" row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
    - The Convert to choices are Markdown, HTML, RTF, EPUB, BRF, and PEF; "Convert transcript to" and "Convert headings to" are the Mac's.
    - While BRF or PEF is the choice, the braille rows follow (below).
-5. The folder row.
-6. While an export runs, a progress row, as in "Exporting 3 of 40 items…", whose value VoiceOver gives as a percent.
-7. What the last export did.
+6. The folder row, only for Save to a Folder.
+7. While an export runs, a progress row, as in "Exporting 3 of 40 items…", whose value VoiceOver gives as a percent.
+8. What the last export did.
 
 - The first kind is on, and VoiceOver's focus starts on it a moment after the sheet opens.
   When the book holds nothing the iPhone exports, the sheet says "There is nothing to export."
-- Export is dimmed until a folder is chosen and a kind is on.
+- With Save to a Folder, Export is dimmed until a folder is chosen and a kind is on.
   Its hint is "Exports the checked items to the folder."
 - Every word is the Mac's, so the hints of each kind and format are the ones the Mac's pages list.
 
@@ -102,7 +103,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 Its rows follow it, in the Mac's words: "Format" (M4B, M4A, or MP3), "From" and "To" (or the line saying the book has no headings), "Speed" and "Pitch" (adjustable), "Voice: Moira", and a line about Apple's licence in the iPhone's words.
 A Personal Voice, or no voice, is refused before anything is spoken, in sentences that name the iPhone's own Settings.
 
-- The export goes on with the screen locked and with the sheet closed.
+- The export goes on with the screen locked, and a save's with the sheet closed.
   Once the audio file is being made, Close takes Stop's place in the bar, hinted "Closes Export.
   The export goes on, and the Library shows how far it has come."
   VoiceOver says "You can close this.
@@ -129,9 +130,11 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
 
 - A folder's books are exported at once from the folder's row, each into a folder of its own named for the book, with the Mac's file names inside it.
   Spoken audio is one book's, so a folder's export lists no such switch.
-- After an export that wrote files, "Share…" follows what the export did, hinted "Sends the files just exported to another app or person."
+- With Share, the share sheet opens by itself once the files are made, from a temporary folder of TextMouth's own that is emptied when the share sheet closes; focus then goes to what the export did.
+  A share can't go on with the Export sheet closed, so while its audio file is made Stop stays in the bar, where a save offers Close.
+- After a save that wrote files, "Share…" follows what the export did, hinted "Sends the files just exported to another app or person."
   It opens the system's share sheet for those files, which are in the folder you chose, so TextMouth holds that folder open for as long as the sheet is up.
-  On an iPad the sheet is a popover from the button; on an iPhone it is a sheet.
+  On an iPad the share sheet is a popover over the Export sheet; on an iPhone it is a sheet.
   Closing it puts VoiceOver's focus back on Share….
 - Settings' Share Logs… uses the same sheet.
 
