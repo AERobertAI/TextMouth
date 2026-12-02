@@ -142,7 +142,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - Before the alert or after Read Again, when the book has left the library meanwhile: "The book is no longer in the library, so it was not read again."
 
 ## Web address and Reading
-<!-- id: web-address-and-reading; keys: Reload from Web, Reading, Article only, Whole page, reader mode, web page, FR67; src: TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Models/WebSource.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FR69 -->
+<!-- id: web-address-and-reading; keys: Reload from Web, Reading, Article only, Whole page, reader mode, web page, FR67; src: TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Models/WebSource.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift -->
 
 - A book added with Add from URL… has a Web Address row and a Reload from Web button in Book Information, on the Mac and the iPhone.
   The button's hint is "Asks the web address whether this book changed, and updates it if so."
@@ -152,7 +152,20 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
 - When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
-- A book that is open in a reader, or being transcribed or exported, waits until it is free.
+- A text book open in a reader is reloaded there, and the reader reads the new text.
+  An audiobook open in a reader, and a book being transcribed or exported, wait until they are free.
+- A Reload pop-up chooses how often TextMouth reloads the book by itself while it runs.
+  Its choices are Only when I ask, Every hour, Every 6 hours, Every 12 hours, Every 24 hours, and Weekly; the first is the default.
+  Its hint is "How often TextMouth reloads the book from the web while it runs".
+- A reload by itself asks nothing and says nothing aloud, and waits while the book is open, being edited, exported, or transcribed, while you are offline, or on a network with data limits, and in Low Power Mode.
+  A copy that looks wrong is kept, and Book Information says why.
+  After a failure it waits a whole interval, even if you quit and open TextMouth.
+  After three failures in a row the book's row says "Couldn't be reloaded".
+- Reload from Web is also in the Book menu, in a Library row's menu and VoiceOver actions on the Mac, and in Book Actions on the iPhone.
+  It asks nothing: a copy that looks wrong is kept, and you hear "To replace it anyway, use Reload from Web in Book Information."
+- With sync on, the address and the Reload choice travel to your other devices.
+  A device without a book that reloads by itself makes it from the address, and its row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet" until the page comes.
+  That book's files are not backed up to the sync folder.
 - A page and every HTML book have a Reading pop-up with two items: Article only and Whole page.
   The pop-up's hint is "Choose how much of the page is read.
   The book's file is read again."
