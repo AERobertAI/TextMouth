@@ -19,6 +19,8 @@ Every version's decoder is built on the same five types:
 One unpacker serves one solid run: the tables and the dictionary carry from a member to the next, so a solid member is decoded to its end even when it is skipped.
 The decoders are `RAR15Decoder` (RAR 1.5), `RAR20Decoder` (2.0 and 2.6, with its sound mode), `RAR29Decoder` (RAR 3 and 4, with PPMd and the virtual machine), and `RAR5Decoder` (RAR 5 and 7).
 Unpack version 36 is refused, as rardecode refuses it.
+Each decoder asks the import's cancellation once a block, loop turn, or input piece, never a byte, so a stream of blocks that decode to nothing can be stopped; a cancel is never reported as damage.
+A failed solid run is recorded (`RARArchive.failedRun`), so each later member of it is refused without decoding the run again.
 A copy cut at the window's end is finished after the wrap, and when a member ends inside its last match the next solid member reads the overrun from the window.
 
 ## PPMd, the virtual machine, and filters
@@ -29,9 +31,11 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   The six standard programs (E8, E8E9, Itanium, delta, RGB, audio) run as Swift (`RAR3Filter`), and any other program runs in `RARVM`, which bounds memory and commands.
 - Caps against hostile archives:
   - one run of a program may execute 25,000,000 commands (`RARVM.commandLimit`);
-  - `RARVMBudget` bounds all of a member's runs together: that limit or 512 commands for each byte the member unpacks, whichever is more, since a stream may queue thousands of runs;
+  - one `RARVMBudget` bounds all the runs of the whole archive, which `RARArchive` shares among its decoders: one full run to start, plus 512 commands (`commandsPerByte`) for each byte the archive really unpacks, since a stream may queue thousands of runs and an archive thousands of members;
   - the programs a stream holds come to at most 256 KB of code (`RAR29Decoder.maxHeldProgramCode`, past which `tooLarge(.filters)`), and 1,024 programs;
-  - at most `maxQueuedFilters` filters wait in the window.
+  - at most `maxQueuedFilters` (8,192) filters wait in the window, and at most `maxFiltersPerStretch` (16) are applied over one stretch of output (`tooLarge(.filters)`);
+  - a RAR 5 filter covers at most 4 MB (`RAR5Decoder.maxFilterLength`, libarchive's cap), since its stretch is held whole beside the window and a delta filter copies it;
+  - a program a stream forgets still counts toward that code while a queued filter may hold it (`machineProgramCode`, counted from the run's start), so forgetting and defining again cannot parse gigabytes.
 - RAR 5 and 7 filters (delta, E8, E8E9, ARM) are Swift too; the ones more than one version uses are in `RARDecoder.swift`.
 - A damaged filter is `damaged(.filter)`, never the member's end.
 
@@ -57,6 +61,8 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 - `ArchiveReaderLimits.standard`, which the 7z reader uses too: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
   A member that asks for a bigger window is `tooLarge(.dictionary)`.
   The window also bounds the packed bytes a decoder that reads its member whole may hold.
+  A window takes its memory as it is written: it doubles up to 32 MB, then takes its whole size at once (`ArchiveWindowGrowth`, which the Zstandard window shares), so a header that declares 1 GB costs nothing until the stream writes it and a growth never holds more than the size plus 32 MB.
+- Every name of a listing together is at most 32 MB (`ArchiveReaderLimits.largestNames`, which tar shares): past it the listing is `tooLarge(.names)`.
 - RAR 7 is RAR 5's format with a bigger dictionary: the container reads, and `RAR5Decoder` has RAR 7's distance symbols.
   That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
 
@@ -71,6 +77,7 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
   A file that fails, or does not unpack, becomes an empty entry with a checksum no empty file has, so each reader refuses it in its own words and none of it is shown.
   What no decoder reads, a wrong or missing password, a missing volume, and a size past the limits refuse the whole archive in one of six sentences (`RARWording`, translated into every language).
 - The stand-in holds at most `0xFFFF0000` bytes and `0xFFFF` entries, since it has no ZIP64.
+  It also counts every byte unpacked for it, kept or dropped, against the same limit, so files that each unpack to the limit and then fail cannot go on file after file.
   A batch past that is not refused: it is extracted straight into the library after the Large Archive question (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
   Links are left out.
 - The library's file stays the RAR archive, so a protected one stays protected on disk and its checksum is the one the library knows.
