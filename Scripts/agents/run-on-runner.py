@@ -424,11 +424,12 @@ def enforce_no_warnings(request, output, passed, log):
     return output, False
 
 
-def write_results(request, out, output, passed, seconds, left_out=0):
-    """Writes request.json, run-summary.txt and summary.md into `out`."""
+def write_results(train, request, out, output, passed, seconds, left_out=0):
+    """Writes request.json, run-summary.txt and summary.md into `out`. The page's Executed line is the train's own
+    reading of `output` (summarize), so that the page and the train never name different lines."""
     (out / "request.json").write_text(json.dumps(request, indent=2) + "\n")
     (out / "run-summary.txt").write_text(output)
-    executed = next((l.strip() for l in reversed(output.splitlines()) if "Executed" in l), "no tests ran")
+    executed = train.summarize(output)[1]
     failed = [l.strip() for l in output.splitlines() if l.strip().startswith(("FAILED ", "ERROR "))]
     wanted = "the full suite" if request["full"] else (
         "areas " + (", ".join(request["areas"]) or "none") + "; classes " + (", ".join(request["classes"][:20]) or "none")
@@ -478,21 +479,23 @@ def main(argv):
     except BadSkipLine as error:
         print(f"run-on-runner: {error}", file=sys.stderr)
         return 2
+    # The train's reading of a run (summarize, and its watchdog), which the results below use too.
+    train = test_command.load_build_train()
     problem = time_scale_problem(request)
     if problem:
         # An error, not a crash: the results are written, saying why no test ran, and the run fails.
-        write_results(request, out, f"no tests ran\nFAILED: {problem}\n", False, 0.0, len(selected_skips(request, read_skips())))
+        write_results(train, request, out, f"no tests ran\nFAILED: {problem}\n", False, 0.0,
+                      len(selected_skips(request, read_skips())))
         print((out / "summary.md").read_text())
         return 1
     request = sliced(request, args.shard, args.of)
     started = time.monotonic()
-    train = test_command.load_build_train()
     # A request may ask for a shorter limit than the default (never a longer one), as a trial run does.
     limit = min(args.limit_minutes, float(request.get("limit_minutes", args.limit_minutes)))
     output, timed_out = run_tests(train, request, out, limit)
     output, passed = judge(train, output, out / "run.log", timed_out, limit)
     output, passed = enforce_no_warnings(request, output, passed, out / "run.log")
-    write_results(request, out, output, passed, time.monotonic() - started,
+    write_results(train, request, out, output, passed, time.monotonic() - started,
                   len(selected_skips(request, read_skips())))
     print((out / "summary.md").read_text())
     return 0 if passed else 1
