@@ -153,6 +153,10 @@ enum HTMLReading: String, Codable, Hashable, Sendable, CaseIterable {
 struct HTMLArticleRequest: Equatable, Sendable {
     /// The address the page was added from, if any.
     var sourceURL: URL?
+    /// Whether the search goes on past the most text reader mode searches
+    /// on its own (`HTMLReaderMode.longestPageCharacters`), up to the most
+    /// it searches when asked (`longestChosenPageCharacters`).
+    var searchesLongPages = false
 }
 
 extension Book {
@@ -173,8 +177,14 @@ extension Book {
     /// The request the readers of this book's file take: one for reader
     /// mode, naming the web address the book came from, or nil for the
     /// whole page and for every format but HTML and web archives.
+    ///
+    /// A file of the listener's own reads as an article only because they
+    /// chose Article only in Book Information, so its search goes on past
+    /// the length reader mode searches on its own (FU23). A page added from
+    /// the web was set to Article only by Add from URL…, which keeps that
+    /// length, as a feed's articles do.
     var htmlArticleRequest: HTMLArticleRequest? {
         guard format == .html || format == .webarchive, standingHTMLReading == .article else { return nil }
-        return HTMLArticleRequest(sourceURL: webSource?.address)
+        return HTMLArticleRequest(sourceURL: webSource?.address, searchesLongPages: webSource == nil)
     }
 }

@@ -167,10 +167,10 @@ final class ArticleGrabber: ProcessorBase {
     private let linkDensityModifier: Double
 
     // Dictionaries keyed by Element identity
-    private var readabilityObjects: [ObjectIdentifier: ReadabilityObject] = [:]
-    private var readabilityDataTable: [ObjectIdentifier: Bool] = [:]
+    private var readabilityObjects: [ElementKey: ReadabilityObject] = [:]
+    private var readabilityDataTable: [ElementKey: Bool] = [:]
     private final class LinkDensityCache {
-        var map: [ObjectIdentifier: Double] = [:]
+        var map: [ElementKey: Double] = [:]
         var textMutationVersion: Int = -1
     }
 
@@ -204,7 +204,7 @@ final class ArticleGrabber: ProcessorBase {
         outputSettings.prettyPrint(pretty: originalPrettyPrint)
 
         var attempts: [(Element, Int)] = []
-        var textLengthCache: [ObjectIdentifier: Int] = [:]
+        var textLengthCache: [ElementKey: Int] = [:]
         let linkDensityCache = LinkDensityCache()
         while true {
             let elementsToScore: [Element]
@@ -329,6 +329,13 @@ final class ArticleGrabber: ProcessorBase {
                 // dictionaries must be cleared between attempts to avoid stale lookups (and pointer reuse).
                 readabilityObjects.removeAll(keepingCapacity: true)
                 readabilityDataTable.removeAll(keepingCapacity: true)
+                // TextMouth (FU23): these two hold their elements (ElementKey),
+                // so the entries of the nodes just replaced go, or they would
+                // keep the old tree in memory through every attempt. The
+                // entries of elements still in the document (the body and
+                // above) stay, as they always have.
+                textLengthCache = textLengthCache.filter { $0.key.element.ownerDocument() != nil }
+                linkDensityCache.map = linkDensityCache.map.filter { $0.key.element.ownerDocument() != nil }
 
                 if options.stripUnlikelyCandidates {
                     options.stripUnlikelyCandidates = false
@@ -366,7 +373,7 @@ final class ArticleGrabber: ProcessorBase {
                               metadata: ArticleMetadata,
                               options: ArticleGrabberOptions,
                               timing: TimingSink? = nil,
-                              textLengthCache: inout [ObjectIdentifier: Int],
+                              textLengthCache: inout [ElementKey: Int],
                               linkDensityCache: LinkDensityCache) -> [Element] {
         var elementsToScore: [Element] = []
         var node: Element? = doc.body()
@@ -521,42 +528,52 @@ final class ArticleGrabber: ProcessorBase {
         guard let doc = div.ownerDocument() else { return }
         var phrasingCache: [ObjectIdentifier: Bool] = [:]
 
-        var childNode: Node? = div.getChildNodes().first
-        while let child = childNode {
-            let nextSibling = child.nextSibling()
-
-            if isPhrasingContent(child, cache: &phrasingCache) {
-                let insertionIndex = child.siblingIndex
-                var fragment: [Node] = []
-
-                var node: Node? = child
-                var nextAfterFragment: Node? = nextSibling
-                while let current = node, isPhrasingContent(current, cache: &phrasingCache) {
-                    let next = current.nextSibling()
-                    fragment.append(current)
-                    _ = try? current.remove()
-                    node = next
-                    nextAfterFragment = next
-                }
-
-                while let first = fragment.first, isWhitespace(first) {
-                    fragment.removeFirst()
-                }
-                while let last = fragment.last, isWhitespace(last) {
-                    fragment.removeLast()
-                }
-
-                if !fragment.isEmpty, let p = try? doc.createElement("p") {
-                    for n in fragment {
-                        _ = try? p.appendChild(n)
-                    }
-                    _ = try? div.insertChildren(insertionIndex, [p])
-                }
-
-                childNode = nextAfterFragment
-            } else {
-                childNode = nextSibling
+        // TextMouth (FU23): the runs of phrasing children are gathered from
+        // the div's last child back to its first, and each run's nodes are
+        // taken out last node first. The paragraphs made are the same ones.
+        // Taking a node out costs SwiftSoup a step for every node after it,
+        // so the port's walk from the front, which took each run's nodes out
+        // first node first, cost a div of text and inline elements the
+        // square of its nodes; from the back, a run costs its nodes times
+        // what follows the run, which is nothing for a div that is all text.
+        let children = div.getChildNodes()
+        // One past the last child not yet looked at.
+        var end = children.count
+        while end > 0 {
+            guard isPhrasingContent(children[end - 1], cache: &phrasingCache) else {
+                end -= 1
+                continue
             }
+            // The run is children[start..<end].
+            var start = end - 1
+            while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
+                start -= 1
+            }
+            var fragment = children[start..<end]
+            for node in fragment.reversed() {
+                // Taking a node out moves every node after it along one place.
+                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
+                _ = try? node.remove()
+            }
+
+            while let first = fragment.first, isWhitespace(first) {
+                fragment = fragment.dropFirst()
+            }
+            while let last = fragment.last, isWhitespace(last) {
+                fragment = fragment.dropLast()
+            }
+
+            if !fragment.isEmpty, let p = try? doc.createElement("p") {
+                for n in fragment {
+                    _ = try? p.appendChild(n)
+                }
+                // The children before the run are untouched, so the run's
+                // first place is still `start`. Putting the paragraph in
+                // moves every node after that place along one.
+                work.childNodesShifted += div.childNodeSize() - start
+                _ = try? div.insertChildren(start, [p])
+            }
+            end = start
         }
     }
 
@@ -701,36 +718,6 @@ final class ArticleGrabber: ProcessorBase {
         return 1 - distanceB
     }
 
-    private func textContentPreservingWhitespace(of node: Node) -> String {
-        if let text = node as? TextNode {
-            return text.getWholeText()
-        }
-        if let element = node as? Element {
-            return collectTextPreservingWhitespace(from: element)
-        }
-        return ""
-    }
-
-    private func collectTextPreservingWhitespace(from element: Element) -> String {
-        var output: [String] = []
-        output.reserveCapacity(8)
-        var stack = Array(element.getChildNodes().reversed())
-        while let node = stack.popLast() {
-            if let text = node as? TextNode {
-                output.append(text.getWholeText())
-            } else if let data = node as? DataNode {
-                output.append(data.getWholeData())
-            } else if let el = node as? Element {
-                let children = el.getChildNodes()
-                if !children.isEmpty {
-                    stack.append(contentsOf: children.reversed())
-                }
-            }
-        }
-        if output.isEmpty { return "" }
-        return output.joined()
-    }
-
     private func isElementWithoutContent(node: Element) -> Bool {
         let textBlank = !hasNonWhitespaceText(node)
         if !textBlank { return false }
@@ -769,14 +756,14 @@ final class ArticleGrabber: ProcessorBase {
     private func scoreElements(elementsToScore: [Element],
                                options: ArticleGrabberOptions,
                                timing: TimingSink? = nil,
-                               textLengthCache: inout [ObjectIdentifier: Int]) -> [Element] {
+                               textLengthCache: inout [ElementKey: Int]) -> [Element] {
         var candidates: [Element] = []
         for element in elementsToScore {
             if element.parent() == nil { continue }
             let innerText = timing?.measure("grab.scoreElements.innerText") {
                 getInnerText(element, regEx: regEx)
             } ?? getInnerText(element, regEx: regEx)
-            let key = ObjectIdentifier(element)
+            let key = ElementKey(element)
             if textLengthCache[key] == nil {
                 textLengthCache[key] = innerText.count
             }
@@ -820,7 +807,7 @@ final class ArticleGrabber: ProcessorBase {
 
     private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
         let readability = ReadabilityObject()
-        readabilityObjects[ObjectIdentifier(node)] = readability
+        readabilityObjects[ElementKey(node)] = readability
 
         switch node.tagNameUTF8() {
         case ReadabilityUTF8Arrays.div: readability.contentScore += 5
@@ -880,8 +867,8 @@ final class ArticleGrabber: ProcessorBase {
 
     private func textLength(of element: Element,
                             normalizeSpaces: Bool,
-                            cache: inout [ObjectIdentifier: Int]) -> Int {
-        let key = ObjectIdentifier(element)
+                            cache: inout [ElementKey: Int]) -> Int {
+        let key = ElementKey(element)
         if let cached = cache[key] { return cached }
         let length: Int
         if normalizeSpaces {
@@ -928,7 +915,10 @@ final class ArticleGrabber: ProcessorBase {
                                             length: inout Int,
                                             lastWasWhitespace: inout Bool) {
         for scalar in text.unicodeScalars {
-            if scalar.properties.isWhitespace {
+            // TextMouth (FU23): most characters are answered without the
+            // Unicode tables, which took most of this count's time
+            // (`isUnicodeWhiteSpace`, ReaderSpeed.swift).
+            if isUnicodeWhiteSpace(scalar) {
                 lastWasWhitespace = true
                 continue
             }
@@ -945,7 +935,7 @@ final class ArticleGrabber: ProcessorBase {
                                  candidates: [Element],
                                  options: ArticleGrabberOptions,
                                  timing: TimingSink? = nil,
-                                 textLengthCache: inout [ObjectIdentifier: Int],
+                                 textLengthCache: inout [ElementKey: Int],
                                  linkDensityCache: LinkDensityCache) -> (Element, Bool) {
         var topCandidates: [Element] = []
 
@@ -1069,7 +1059,7 @@ final class ArticleGrabber: ProcessorBase {
             cache.map.removeAll(keepingCapacity: true)
             cache.textMutationVersion = currentVersion
         }
-        let cacheKey = ObjectIdentifier(element)
+        let cacheKey = ElementKey(element)
         if let cached = cache.map[cacheKey] {
             return cached
         }
@@ -1218,7 +1208,7 @@ final class ArticleGrabber: ProcessorBase {
                 if shareRegex.firstMatch(in: matchString, options: [], range: range) == nil {
                     return false
                 }
-                let text = self.textContentPreservingWhitespace(of: node)
+                let text = textContentPreservingWhitespace(of: node)
                 return self.isTextLengthLessThan(text, shareElementThreshold)
             }
         }
@@ -1747,8 +1737,15 @@ final class ArticleGrabber: ProcessorBase {
             self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
         }
 
+        // TextMouth (FU23): each parent's text is read once for all of its
+        // paragraphs, not once for each of them. A removal changes the text of
+        // the removed paragraph's ancestors, so it empties the memory.
+        var parentTexts: [ElementKey: String] = [:]
         removeNodes(in: articleContent, tagName: "p") { paragraph in
-            self.isPRLabel(paragraph) || self.isCompactStandaloneBylineParagraph(paragraph, authorLabels: authorLabels)
+            let isChrome = self.isPRLabel(paragraph) ||
+                self.isCompactStandaloneBylineParagraph(paragraph, authorLabels: authorLabels, parentTexts: &parentTexts)
+            if isChrome { parentTexts.removeAll() }
+            return isChrome
         }
 
         removeCompactComponentContainers(
@@ -1814,10 +1811,22 @@ final class ArticleGrabber: ProcessorBase {
         return hasFollowingArticleBody(after: node)
     }
 
-    private func isCompactStandaloneBylineParagraph(_ paragraph: Element, authorLabels: [String]) -> Bool {
-        guard let parent = paragraph.parent() else { return false }
-        let parentText = getInnerText(parent, regEx: regEx)
-        guard parentText == getInnerText(paragraph, regEx: regEx) else { return false }
+    // TextMouth (FU23): `parentTexts` remembers each parent's text for the
+    // caller's pass. The paragraph is byline chrome only when its parent's
+    // text equals its own and `isKnownAuthorLabel` takes that text, which it
+    // does only for 1 to 100 characters and with an author label to look
+    // for; so without a label, or with a paragraph outside that length, the
+    // answer is no before the parent's text is read.
+    private func isCompactStandaloneBylineParagraph(_ paragraph: Element,
+                                                    authorLabels: [String],
+                                                    parentTexts: inout [ElementKey: String]) -> Bool {
+        guard !authorLabels.isEmpty, let parent = paragraph.parent() else { return false }
+        let paragraphText = getInnerText(paragraph, regEx: regEx)
+        guard !paragraphText.isEmpty, paragraphText.count <= 100 else { return false }
+        let key = ElementKey(parent)
+        let parentText = parentTexts[key] ?? getInnerText(parent, regEx: regEx)
+        parentTexts[key] = parentText
+        guard parentText == paragraphText else { return false }
         return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
     }
 
@@ -1842,8 +1851,10 @@ final class ArticleGrabber: ProcessorBase {
     }
 
     private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
+        // TextMouth (FU23): without a label to look for the answer is no, and the node's text is not read.
+        guard !authorLabels.isEmpty else { return false }
         let text = getInnerText(node, regEx: regEx)
-        guard !text.isEmpty, text.count <= 100, !authorLabels.isEmpty else { return false }
+        guard !text.isEmpty, text.count <= 100 else { return false }
         var remainder = text
         for label in authorLabels.sorted(by: { $0.count > $1.count }) {
             remainder = remainder.replacingOccurrences(of: label, with: "")
@@ -1890,7 +1901,8 @@ final class ArticleGrabber: ProcessorBase {
     private func hasFollowingArticleBody(after node: Element) -> Bool {
         var current: Element? = node
         while let element = current, let parent = element.parent() {
-            var sibling = try? element.nextElementSibling()
+            // TextMouth (FU23): each next sibling is found from the element's own place.
+            var sibling = element.nextElementSiblingFromHere(steps: &work.siblingSteps)
             while let candidate = sibling {
                 let text = getInnerText(candidate, regEx: regEx)
                 let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
@@ -1900,7 +1912,7 @@ final class ArticleGrabber: ProcessorBase {
                 if text.count > 100 || hasMedia {
                     return false
                 }
-                sibling = try? candidate.nextElementSibling()
+                sibling = candidate.nextElementSiblingFromHere(steps: &work.siblingSteps)
             }
             current = parent
         }
@@ -2068,17 +2080,10 @@ final class ArticleGrabber: ProcessorBase {
         return nextNode
     }
 
+    // TextMouth (FU23): the walk is `Element.nextInDocumentOrder`, which finds
+    // each next sibling from the element's own place (ReaderSpeed.swift).
     private func getNextNode(node: Element, ignoreSelfAndKids: Bool = false) -> Element? {
-        if !ignoreSelfAndKids, node.children().count > 0 {
-            return node.child(0)
-        }
-        if let next = try? node.nextElementSibling() { return next }
-        var parent = node.parent()
-        while let p = parent, (try? p.nextElementSibling()) == nil {
-            parent = p.parent()
-        }
-        if let sib = try? parent?.nextElementSibling() { return sib }
-        return nil
+        node.nextInDocumentOrder(skippingChildren: ignoreSelfAndKids, steps: &work.siblingSteps)
     }
 
     private func getTextDirection(topCandidate: Element, doc: Document) {
@@ -2099,14 +2104,14 @@ final class ArticleGrabber: ProcessorBase {
     }
 
     private func getReadabilityObject(element: Element) -> ReadabilityObject? {
-        readabilityObjects[ObjectIdentifier(element)]
+        readabilityObjects[ElementKey(element)]
     }
 
     private func getReadabilityDataTable(element: Element) -> Bool {
-        readabilityDataTable[ObjectIdentifier(element)] ?? false
+        readabilityDataTable[ElementKey(element)] ?? false
     }
 
     private func setReadabilityDataTable(table: Element, value: Bool) {
-        readabilityDataTable[ObjectIdentifier(table)] = value
+        readabilityDataTable[ElementKey(table)] = value
     }
 }

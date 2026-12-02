@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Tests of make_vendor.py: run `python3 -I Scripts/vendor/swiftsoup/test_make_vendor.py`.
 
-The one that matters most is test_the_release_and_its_copy_differ_only_by_attributes:
-with the attribute words taken out of both the release and the copy, and the
-white space between words ignored, the two are equal for every file, so no
-statement of SwiftSoup's parser was touched. It needs the release's checkout
-(the one Xcode's package resolution made in the main checkout) and is skipped
-without it; the other tests use a small release written to a temporary folder.
+The one that matters most is test_the_release_and_its_copy_differ_only_by_attributes_and_the_fixes:
+with the lines of each statement fix put back as the release has them, the
+attribute words taken out of both the release and the copy, and the white
+space between words ignored, the two are equal for every file, so no
+statement of SwiftSoup was touched but the fixes'. It needs the release's
+checkout (the one Xcode's package resolution made in the main checkout, or
+the folder TEXTMOUTH_SWIFTSOUP_CHECKOUT names) and is skipped without it; the
+other tests use a small release written to a temporary folder.
 """
 import contextlib
 import io
+import os
 import re
 import subprocess
 import sys
@@ -20,6 +23,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_vendor  # noqa: E402  (imported by path, after sys.path is set)
+
+# Since November 14, 2026 the app builds from the copy, and no package checkout
+# is left where the script looks by default: a clone of the release's tag,
+# named here, stands in for it.
+if os.environ.get("TEXTMOUTH_SWIFTSOUP_CHECKOUT"):
+    make_vendor.DEFAULT_SOURCE = Path(os.environ["TEXTMOUTH_SWIFTSOUP_CHECKOUT"])
 
 # The words and attributes the script may add or remove, written afresh here
 # (not taken from the script) so the proof does not share the script's mistakes.
@@ -33,9 +42,9 @@ def without_attributes(text):
 
 
 class OnlyAttributesChange(unittest.TestCase):
-    """The copy differs from the release by attribute words alone."""
+    """The copy differs from the release by attribute words, and by the statement fixes."""
 
-    def test_the_release_and_its_copy_differ_only_by_attributes(self):
+    def test_the_release_and_its_copy_differ_only_by_attributes_and_the_fixes(self):
         source = make_vendor.DEFAULT_SOURCE
         if not (source / "Sources").is_dir():
             self.skipTest(f"no SwiftSoup checkout at {source}")
@@ -45,6 +54,12 @@ class OnlyAttributesChange(unittest.TestCase):
         # No file is left out and none is added.
         self.assertEqual(sorted(texts), sorted(copied))
         self.assertGreater(len(texts), 50)
+        # Each fix's new lines are in the copy once; put back as the release
+        # has them, nothing but attributes is left to differ.
+        for name, old, new in make_vendor.FIXES:
+            self.assertEqual(texts[name].count(old), 1, f"the release holds a fix's lines once: {old}")
+            self.assertEqual(copied[name].count(new), 1, f"the copy holds a fix once: {new}")
+            copied[name] = copied[name].replace(new, old)
         for name, text in texts.items():
             self.assertEqual(without_attributes(text), without_attributes(copied[name]), name)
         # The edits happened: something was made internal, something final.
@@ -141,6 +156,28 @@ class Rules(unittest.TestCase):
         copy = self.transformed()
         self.assertEqual(without_attributes(self.RELEASE["A.swift"]), without_attributes(copy))
 
+    def test_a_fix_replaces_its_lines_and_nothing_else(self):
+        # The fix names the release's own line; the attribute edits then pass over the fixed line as over any other.
+        fix = ("A.swift", "    open override func notCalled() { }\n", "    open override func notCalled() { fixed() }\n")
+        fixed = make_vendor.transform(self.RELEASE, self.ALLOWED, self.FORCED, [fix])["A.swift"]
+        self.assertIn("    override func notCalled() { fixed() }\n", fixed)
+        self.assertEqual(fixed.replace("notCalled() { fixed() }", "notCalled() { }"), self.transformed())
+
+    def test_a_fix_that_does_not_fit_stops_the_script(self):
+        # Lines the release does not hold, lines it holds twice, and a file it lacks.
+        absent = ("A.swift", "    func gone() {}\n", "")
+        twice = ("A.swift", "}\n", "")
+        elsewhere = ("B.swift", "class Plain {}\n", "")
+        for fix in (absent, twice, elsewhere):
+            with self.assertRaises(make_vendor.VendorError, msg=fix[1]):
+                make_vendor.transform(self.RELEASE, self.ALLOWED, self.FORCED, [fix])
+
+    def test_every_fix_changes_something(self):
+        self.assertGreater(len(make_vendor.FIXES), 0)
+        for name, old, new in make_vendor.FIXES:
+            self.assertNotEqual(old, new, name)
+            self.assertIn("TextMouth (", new, "a fix says in the copy that it is TextMouth's")
+
 
 class Files(unittest.TestCase):
     """Writing, checking, and the lists."""
@@ -158,7 +195,8 @@ class Files(unittest.TestCase):
         allow, internal = folder / "allow.txt", folder / "internal.txt"
         allow.write_text("# a comment\ncalled\nhtml  # trailing comment\nLeaf\n", encoding="utf-8")
         internal.write_text("A.swift: public func html(accum: Internal) {}\n", encoding="utf-8")
-        return ["--allow", str(allow), "--internal", str(internal)]
+        # The miniature release has none of the files the statement fixes name.
+        return ["--allow", str(allow), "--internal", str(internal), "--no-fixes"]
 
     def test_write_then_check_agree_and_a_change_is_found(self):
         with tempfile.TemporaryDirectory() as scratch:

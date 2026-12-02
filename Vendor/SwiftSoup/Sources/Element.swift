@@ -124,9 +124,8 @@ final class SelectorResultCache {
         let probationaryCap = max(1, capacity - protectedCap)
         probationary = LRUMap(capacity: probationaryCap)
         protected = LRUMap(capacity: protectedCap)
+        // TextMouth (FU23): no room is reserved ahead; the set and its order grow as queries come.
         doorkeeperCapacity = max(1, capacity)
-        doorkeeper.reserveCapacity(doorkeeperCapacity)
-        doorkeeperOrder.reserveCapacity(doorkeeperCapacity)
     }
 
     func get(_ key: String) -> Elements? {
@@ -188,9 +187,9 @@ final class SelectorQueryStats {
 
     init(windowSize: Int) {
         self.windowSize = max(1, windowSize)
-        self.queries = Array(repeating: "", count: self.windowSize)
-        self.hits = Array(repeating: 0, count: self.windowSize)
-        self.uniqueCounts.reserveCapacity(self.windowSize)
+        // TextMouth (FU23): the window starts empty and grows to windowSize as `record` fills it.
+        self.queries = []
+        self.hits = []
     }
 
     func record(_ query: String, hit: Bool) {
@@ -208,9 +207,15 @@ final class SelectorQueryStats {
                 }
             }
         }
-        queries[index] = query
         let hitByte: UInt8 = hit ? 1 : 0
-        hits[index] = hitByte
+        // TextMouth (FU23): a place not yet in the window is added to it (`index` never passes its end).
+        if index < queries.count {
+            queries[index] = query
+            hits[index] = hitByte
+        } else {
+            queries.append(query)
+            hits.append(hitByte)
+        }
         if hitByte != 0 {
             hitCount &+= 1
         }
@@ -3071,9 +3076,8 @@ internal extension Element {
                         if needsHotAttributes,
                            (Element.isHotAttributeKey(key) || (dynamicKeys?.contains(key) ?? false)) {
                             let value = attr.lowerTrimmedValueSlice()
-                            var valueIndex = hotAttributeIndex[key] ?? [:]
-                            valueIndex[value, default: []].append(Weak(element))
-                            hotAttributeIndex[key] = valueIndex
+                            // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.
+                            hotAttributeIndex[key, default: [:]][value, default: []].append(Weak(element))
                         }
                     }
                 }
@@ -3314,9 +3318,8 @@ internal extension Element {
                     let key = lowerKeys ? attr.lowerKeySlice() : keySlice
                     guard Element.isHotAttributeKey(key) || (dynamicKeys?.contains(key) ?? false) else { continue }
                     let value = attr.lowerTrimmedValueSlice()
-                    var valueIndex = newIndex[key] ?? [:]
-                    valueIndex[value, default: []].append(Weak(element))
-                    newIndex[key] = valueIndex
+                    // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.
+                    newIndex[key, default: [:]][value, default: []].append(Weak(element))
                 }
             }
         }

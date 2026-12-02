@@ -9,11 +9,15 @@ Usage: python3 -I Scripts/vendor/swiftsoup/make_vendor.py [--source DIR] [--outp
                 whose revision must be the one pinned below.
   --output DIR  where the copy goes. Default: Vendor/SwiftSoup of this checkout.
   --allow, --internal  other lists than the two beside the script (for tests).
+  --no-fixes    leave out edit 4, the statement fixes (for tests of the other
+                edits on a small release that lacks the fixed files).
   --check       write nothing; exit 1 if the output differs from what the
                 script would write (a file differs, is missing, or is extra).
 
-The copy is SwiftSoup's own source with ATTRIBUTES CHANGED AND NOTHING ELSE.
-No statement, expression, or declaration of the parser is touched. The edits:
+The copy is SwiftSoup's own source with ATTRIBUTES CHANGED, and the statements
+FIXES lists below (edit 4) AND NOTHING ELSE. No statement, expression, or
+declaration of the tokeniser, the tree builders, the entity table, or the
+serialiser is touched. The edits:
 
   1. Every `@inline(__always)` is removed. SwiftSoup's source holds hundreds of
      them; each orders the compiler to copy a helper into every caller, which
@@ -29,9 +33,14 @@ No statement, expression, or declaration of the parser is touched. The edits:
   3. Every class that no class of the module inherits from is marked `final`,
      so its methods need no vtable entries.
 
+  4. The statements FIXES lists are replaced: TextMouth's own fixes to
+     SwiftSoup, each with its reason beside it. A fix whose lines the release
+     no longer holds exactly once stops the script.
+
 Nothing else changes, and no file is left out. test_make_vendor.py proves it:
-with those attribute words taken out of both the release and the copy, and
-the white space between words ignored, the two are equal.
+with those attribute words taken out of both the release and the copy, the
+fixes' lines put back as the release has them, and the white space between
+words ignored, the two are equal.
 
 To upgrade SwiftSoup, run this script on the new release, then SwiftSoupCorpusTests
 (and Scripts/test/swiftsoup-corpus/run.py): see Vendor/SwiftSoup/README.md.
@@ -66,6 +75,102 @@ DEFAULT_OUTPUT = REPOSITORY / "Vendor" / "SwiftSoup"
 
 ALLOW_LIST = HERE / "allow-api.txt"
 INTERNAL_LIST = HERE / "internal.txt"
+
+# TextMouth's own fixes to statements of the release (edit 4), as
+# (file, the release's lines, the lines that replace them). Each of the
+# release's blocks must be in its file exactly once.
+#
+# FU23, November 30, 2026: the index of elements by an attribute's value
+# (`[href=...]`, `[type=...]`, `[name=...]` and the like; the first such
+# selector on a document builds it) took the inner dictionary out of the outer
+# one, added to the copy, and stored it back. The copy shared its storage with
+# the one still in the outer dictionary, so every addition copied the whole
+# inner dictionary: a page of 12,800 links to different addresses spent 1.4
+# seconds there, four times that for twice the links. Adding to the entry
+# where it is copies nothing. The index built is the same.
+FIXES = [
+    (
+        "Element.swift",
+        "                            var valueIndex = hotAttributeIndex[key] ?? [:]\n"
+        "                            valueIndex[value, default: []].append(Weak(element))\n"
+        "                            hotAttributeIndex[key] = valueIndex\n",
+        "                            // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.\n"
+        "                            hotAttributeIndex[key, default: [:]][value, default: []].append(Weak(element))\n",
+    ),
+    (
+        "Element.swift",
+        "                    var valueIndex = newIndex[key] ?? [:]\n"
+        "                    valueIndex[value, default: []].append(Weak(element))\n"
+        "                    newIndex[key] = valueIndex\n",
+        "                    // TextMouth (FU23): added to in place; a copy taken out shares storage and is copied whole.\n"
+        "                    newIndex[key, default: [:]][value, default: []].append(Weak(element))\n",
+    ),
+    # FU23, November 30, 2026: every element a selector is run on from a
+    # string (`element.select("a")`) is given a cache of its results and a
+    # record of its last 512 queries, and both took all their room at once:
+    # 54 KB an element, 173 MB for a table of 3,200 rows whose rows were each
+    # asked for their links. The three fixes below let that room grow as it is
+    # used, so an element asked a dozen queries holds about a kilobyte. What
+    # the cache keeps, admits, and answers is the same.
+    (
+        "Element.swift",
+        "        doorkeeperCapacity = max(1, capacity)\n"
+        "        doorkeeper.reserveCapacity(doorkeeperCapacity)\n"
+        "        doorkeeperOrder.reserveCapacity(doorkeeperCapacity)\n",
+        "        // TextMouth (FU23): no room is reserved ahead; the set and its order grow as queries come.\n"
+        "        doorkeeperCapacity = max(1, capacity)\n",
+    ),
+    (
+        "Element.swift",
+        "        self.queries = Array(repeating: \"\", count: self.windowSize)\n"
+        "        self.hits = Array(repeating: 0, count: self.windowSize)\n"
+        "        self.uniqueCounts.reserveCapacity(self.windowSize)\n",
+        "        // TextMouth (FU23): the window starts empty and grows to windowSize as `record` fills it.\n"
+        "        self.queries = []\n"
+        "        self.hits = []\n",
+    ),
+    (
+        "Element.swift",
+        "        queries[index] = query\n"
+        "        let hitByte: UInt8 = hit ? 1 : 0\n"
+        "        hits[index] = hitByte\n",
+        "        let hitByte: UInt8 = hit ? 1 : 0\n"
+        "        // TextMouth (FU23): a place not yet in the window is added to it (`index` never passes its end).\n"
+        "        if index < queries.count {\n"
+        "            queries[index] = query\n"
+        "            hits[index] = hitByte\n"
+        "        } else {\n"
+        "            queries.append(query)\n"
+        "            hits.append(hitByte)\n"
+        "        }\n",
+    ),
+    # FU23, November 30, 2026: an element's attributes took room for sixteen
+    # as soon as it had one. `Attributes()` reserved sixteen places in its
+    # list, and the first attribute read from the page reserved sixteen
+    # pending attributes of about 80 bytes each: about 1.5 KB for an element
+    # with one attribute, as most elements with any have. A page of 20,000
+    # links held 2,040 bytes for each link and its text, and holds 714 with
+    # the two fixes below, which let both lists grow as attributes come; a
+    # news page of 2 million characters went from 22 MB to 16 MB of tree.
+    # What the lists hold is the same.
+    (
+        "Attributes.swift",
+        "    public init() {\n"
+        "        attributes.reserveCapacity(16)\n"
+        "    }\n",
+        "    public init() {\n"
+        "        // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.\n"
+        "    }\n",
+    ),
+    (
+        "Attributes.swift",
+        "            pendingAttributes = []\n"
+        "            pendingAttributes!.reserveCapacity(16)\n"
+        "            pendingAttributes!.append(pending)\n",
+        "            // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.\n"
+        "            pendingAttributes = [pending]\n",
+    ),
+]
 
 # Everything that may stand before a declaration's keyword.
 MODIFIER = (r"(?:@[\w.]+(?:\([^)]*\))?|public|open|final|static|override|convenience|required|mutating|nonmutating"
@@ -167,15 +272,36 @@ def finalize(line, parents):
     return f"{indent}{modifiers}final {keyword}{rest}\n"
 
 
-def transform(texts, allowed, internal_entries):
+def fixed(name, text, fixes):
+    """`text`, the file `name`, with each of `fixes` for that file applied (edit 4).
+
+    Raises VendorError when a fix's lines are not in the file exactly once."""
+    for file, old, new in fixes:
+        if file != name:
+            continue
+        if text.count(old) != 1:
+            raise VendorError(f"a fix's lines are in {name} {text.count(old)} times, not once (update FIXES):\n{old}")
+        text = text.replace(old, new)
+    return text
+
+
+def transform(texts, allowed, internal_entries, fixes=()):
     """The changed copy of `texts` ({file name: text}) as {file name: text}.
 
-    Raises VendorError when an internal.txt entry matches no line of its file."""
+    `fixes` are the statement fixes to apply (edit 4; none when left out).
+    Raises VendorError when an internal.txt entry matches no line of its file,
+    or a fix names a file the release does not hold or lines it holds other
+    than once."""
+    missing = sorted({file for file, _old, _new in fixes} - set(texts))
+    if missing:
+        raise VendorError(f"FIXES names files the release does not have: {', '.join(missing)}")
     parents = inherited_names(texts)
     changed = {}
     matched = {(file, entry) for file, entries in internal_entries.items() for entry in entries}
     for name, text in texts.items():
         forced = internal_entries.get(name, set())
+        # The fixes first, on the release's own lines; the attribute edits then pass over the fixed text.
+        text = fixed(name, text, fixes)
         text = FORCED_INLINE.sub("", text)
         text = CROSS_MODULE.sub("", text)
         lines = text.splitlines(keepends=True)
@@ -211,11 +337,11 @@ def read_release(source):
     return texts, read_exact(source / "LICENSE")
 
 
-def planned_files(source, allow_list=ALLOW_LIST, internal_list=INTERNAL_LIST):
-    """The files the script writes, as {path relative to the output: text}."""
+def planned_files(source, allow_list=ALLOW_LIST, internal_list=INTERNAL_LIST, fixes=FIXES):
+    """The files the script writes, as {path relative to the output: text}; `fixes` are the statement fixes applied."""
     texts, license_text = read_release(source)
     allowed = read_names(allow_list)
-    changed = transform(texts, allowed, read_internal_list(internal_list))
+    changed = transform(texts, allowed, read_internal_list(internal_list), fixes)
     files = {f"Sources/{name}": text for name, text in changed.items()}
     files["LICENSE"] = license_text
     return files
@@ -229,9 +355,10 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--allow", type=Path, default=ALLOW_LIST, help="the allow-api list (for tests)")
     parser.add_argument("--internal", type=Path, default=INTERNAL_LIST, help="the internal list (for tests)")
+    parser.add_argument("--no-fixes", action="store_true", help="leave out the statement fixes (for tests)")
     options = parser.parse_args(argv)
     try:
-        files = planned_files(options.source, options.allow, options.internal)
+        files = planned_files(options.source, options.allow, options.internal, () if options.no_fixes else FIXES)
     except VendorError as problem:
         print(f"make_vendor: {problem}", file=sys.stderr)
         return 2

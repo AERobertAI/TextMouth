@@ -12,9 +12,9 @@ writes them, and writes them again on every upgrade.
 
 ## What the script changes
 
-Attributes, and nothing else. No statement, expression, or declaration of the
-tokeniser, the tree builders, the entity table, or the serialiser is touched,
-and no file is left out.
+Attributes, and the statement fixes listed under them. No statement, expression,
+or declaration of the tokeniser, the tree builders, the entity table, or the
+serialiser is touched, and no file is left out.
 
 - Every `@inline(__always)` is removed: they told the compiler to copy a helper
   into every caller, which made a whole-module build three times the size.
@@ -27,8 +27,32 @@ and no file is left out.
 - Every class that no class inherits from is marked `final`.
 
 `Scripts/vendor/swiftsoup/test_make_vendor.py` proves it: with those attribute
-words taken out of both the release and this copy, and white space ignored,
-every file is equal.
+words taken out of both the release and this copy, the fixes' lines put back
+as the release has them, and white space ignored, every file is equal. No
+package checkout is left on a Mac that builds from this copy, so the test
+takes a clone of the release's tag: `TEXTMOUTH_SWIFTSOUP_CHECKOUT=<checkout>`.
+
+## TextMouth's statement fixes
+
+`FIXES` in the script holds each one as the release's lines and their
+replacement, with its measurements; a fix whose lines a release no longer
+holds exactly once stops the script. Every fixed line in `Sources/` carries
+a `TextMouth (FU23)` comment. They change what SwiftSoup costs, never what it
+answers (`research/READER-MODE-SPEED-2026-11-30.md`).
+
+- **The index of elements by an attribute's value** (`Element.swift`, twice).
+  The first `[name=value]` selector on a document builds it. It took the
+  inner dictionary out, added to the copy, and stored it back, which copied
+  the whole inner dictionary on every addition: the square of the page's
+  different `href` values. It is added to in place.
+- **The cache of selector results each element is given** (`Element.swift`,
+  three places). An element a selector is run on from a string got a results
+  cache and a record of its last 512 queries, with all their room taken at
+  once: 54 KB an element. The room now grows as it is used.
+- **An element's attributes** (`Attributes.swift`, twice). An element with
+  one attribute took room for sixteen in two lists, about 1.5 KB, which most
+  of a page's tree was: 2,040 bytes for each link of a page of links, 714
+  now. Both lists grow as attributes come.
 
 ## Why
 
@@ -60,4 +84,6 @@ ways, against what the released package built.
    the difference reviewed: `MarkupNesting` mirrors the tree builder's rules
    and may need the same change.
 5. Run `SwiftSoupCorpusTests`, the golden tests, and the `import`, `readers`,
-   and `feeds` areas.
+   `feeds`, and `web` areas.
+6. Check each statement fix against the release: if it fixed the same thing
+   itself, take the fix out of `FIXES`.

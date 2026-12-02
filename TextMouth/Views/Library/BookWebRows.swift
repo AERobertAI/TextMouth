@@ -90,7 +90,9 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
             html = nil
         }
         guard let html else { return false }
-        return HTMLReaderMode.article(inPage: html, pageURL: book.webSource?.address) == nil
+        // Searched as the book's readers search it, to the length its request allows.
+        let searchingLongPages = book.htmlArticleRequest?.searchesLongPages ?? false
+        return HTMLReaderMode.article(inPage: html, pageURL: book.webSource?.address, searchingLongPages: searchingLongPages) == nil
     }
 
     // MARK: Choosing
