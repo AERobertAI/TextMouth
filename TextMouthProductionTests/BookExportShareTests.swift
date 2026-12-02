@@ -189,7 +189,7 @@ final class BookExportShareTests: XCTestCase {
     /// The iPhone's Export button is Share… with its own hint while the choice is Share, and Export otherwise.
     func testThePhoneBarSaysShareOrExport() {
         let sharingBar = PhoneExportOffer.bar(stage: .ready, canExport: true, isSharing: true)
-        XCTAssertEqual(sharingBar.export.title, PhoneExportWording.share)
+        XCTAssertEqual(sharingBar.export.title, BookExportWording.shareTitle)
         XCTAssertEqual(sharingBar.export.hint, BookExportWording.shareHint)
         XCTAssertTrue(sharingBar.export.isEnabled)
 
@@ -204,6 +204,7 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertEqual(BookExportMode.allCases.map(\.name), ["Share", "Save to a Folder"])
         XCTAssertTrue(BookExportWording.modeHint.contains("share sheet"))
         XCTAssertTrue(BookExportWording.shareHint.contains("share sheet"))
+        XCTAssertEqual(BookExportWording.shareTitle, "Share…")
     }
 
     // MARK: - The Screen
@@ -211,7 +212,7 @@ final class BookExportShareTests: XCTestCase {
     /// The screen draws the choice as one pop-up, "Share or save", valued Share, with its hint, first; with Share the
     /// folder line is gone and the button is Share…, and with Save to a Folder both come back.
     func testTheScreenDrawsTheChoiceAndFollowsIt() async throws {
-        try skipUnlessSwiftUIDrawsAppKitControls()
+        try skipUnlessHostedWindowsExposeAccessibility()
         let world = try makeIntegrationWorld("Export Share Screen")
         let book = try world.importBook(from: writeSource())
         let model = BookExportModel(
@@ -244,7 +245,7 @@ final class BookExportShareTests: XCTestCase {
     /// The choice is a menu VoiceOver opens: it lists Share then Save to a Folder, and choosing the second is
     /// remembered. A menu opens on the screen, so only on a GitHub runner.
     func testTheChoiceIsMadeFromItsMenu() async throws {
-        try skipUnlessSwiftUIDrawsAppKitControls()
+        try skipUnlessHostedWindowsExposeAccessibility()
         try skipUnlessMenusMayOpen()
         let world = try makeIntegrationWorld("Export Share Menu")
         let book = try world.importBook(from: writeSource())

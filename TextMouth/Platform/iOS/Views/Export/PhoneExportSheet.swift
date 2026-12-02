@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 /// folder's books come in a later phase).
 ///
 /// VoiceOver's order: the title; Cancel (or Stop while an export runs, or
-/// Close once one has ended) and Export, in the bar; "What to export", a
+/// Close once one has ended) and Export (Share… while the choice is Share), in the bar; the Share or save row (FR72);
+/// "What to export", a
 /// heading, then a switch for each kind, each followed, while it is on, by its
 /// Convert to row and its options; the folder row; while an export runs, its
 /// progress; and what the last export did. Focus lands on the first kind
@@ -35,6 +36,8 @@ struct PhoneExportSheet: View {
         case format(BookExportKind)
         /// The folder row.
         case folder
+        /// The Share or save row (FR72).
+        case mode
         /// A braille row of a kind that opens a choice sheet.
         case braille(BookExportKind, PhoneExportOffer.BrailleChoice)
         /// A spoken audio row that opens a choice sheet.
@@ -63,7 +66,7 @@ struct PhoneExportSheet: View {
             case .progress: return .progress
             case .stopRow: return .stopRow
             case .finished: return .finished
-            case .kind, .format, .folder, .braille, .speech, .share: return nil
+            case .kind, .format, .folder, .mode, .braille, .speech, .share: return nil
             }
         }
     }
@@ -119,6 +122,8 @@ struct PhoneExportSheet: View {
     @AccessibilityFocusState private var focus: Focus?
     /// Whether the system's folder picker shows.
     @State private var isPickingFolder = false
+    /// Whether the Share or save choices show (FR72).
+    @State private var isChoosingMode = false
     /// The Convert to choices on show, if any.
     @State private var formatSheet: FormatSheet?
     /// The kind whose Convert to choices were last opened, which focus returns
@@ -230,6 +235,9 @@ struct PhoneExportSheet: View {
             .toolbar { bar }
             .sheet(item: $formatSheet, onDismiss: formatSheetClosed) { shown in
                 formatChoices(for: shown.kind)
+            }
+            .sheet(isPresented: $isChoosingMode, onDismiss: { returnFocus(to: .mode) }) {
+                modeChoices
             }
             // The options' choices are presented, and the braille options heard, here and not on a row: a row can
             // scroll away, and take its presenter with it, at a large text size or on a small phone.
@@ -358,13 +366,35 @@ struct PhoneExportSheet: View {
 
     // MARK: - Share or Save
 
-    /// The choice between Share and Save to a Folder, first in the list.
+    /// The choice between Share and Save to a Folder, first in the list: a row named "Share or save", valued with the
+    /// choice made, hinted with what each does, which opens the two choices as the Convert to row opens its own.
     private var modeSection: some View {
         Section {
             if model.offersSharing {
-                BookExportModePicker(model: model)
+                Button {
+                    isChoosingMode = true
+                } label: {
+                    PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
+                }
+                .disabled(model.isExporting)
+                .accessibilityLabel(BookExportWording.modeLabel)
+                .accessibilityValue(model.mode.name)
+                .accessibilityHint(BookExportWording.modeHint)
+                .accessibilityFocused($focus, equals: .mode)
             }
         }
+    }
+
+    /// The sheet of the two choices, the current one marked selected.
+    private var modeChoices: some View {
+        PhoneChoiceSheet(
+            title: BookExportWording.modeLabel,
+            choices: BookExportMode.allCases.map { PhoneChoice(id: $0.rawValue, label: $0.name) },
+            selected: model.mode.rawValue,
+            onChoose: { chosen in
+                if let mode = BookExportMode(rawValue: chosen) { model.setMode(mode) }
+            }
+        )
     }
 
     // MARK: - The Kinds

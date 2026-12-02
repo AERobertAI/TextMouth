@@ -210,7 +210,7 @@ struct BookExportSheet: View {
                 }
                 .keyboardShortcut(.cancelAction)
             }
-            Button(model.isSharing ? PhoneExportWording.share : BookExportWording.exportTitle) {
+            Button(model.isSharing ? BookExportWording.shareTitle : BookExportWording.exportTitle) {
                 Task { await export() }
             }
             .keyboardShortcut(.defaultAction)

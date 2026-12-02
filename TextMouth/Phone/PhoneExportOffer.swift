@@ -129,7 +129,7 @@ enum PhoneExportOffer {
         }
         let export = BarButton(
             role: .export,
-            title: isSharing ? PhoneExportWording.share : BookExportWording.exportTitle,
+            title: isSharing ? BookExportWording.shareTitle : BookExportWording.exportTitle,
             hint: anotherExportIsRunning
                 ? PhoneExportWording.anotherExportRuns
                 : (isSharing ? BookExportWording.shareHint : BookExportWording.exportHint),

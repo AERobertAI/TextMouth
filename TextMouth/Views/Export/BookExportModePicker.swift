@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The choice at the top of the Export screen, on the Mac and the iPhone (FR72): Share, which opens the share sheet
-/// once the files are made, or Save to a Folder. A pop-up menu, so that VoiceOver reads it as one control, "Share or
-/// save", with its value and a hint, as the Convert to choice is read. The model remembers the choice.
+/// The choice at the top of the Mac's Export dialog (FR72): Share, which opens the sharing picker once the files are
+/// made, or Save to a Folder. A pop-up menu, so that VoiceOver reads it as one control, "Share or save", with its value
+/// and a hint, as the Convert to choice is read. The model remembers the choice. The iPhone's sheet draws the same
+/// choice as a row opening a sheet of choices, as its Convert to rows do (`PhoneExportSheet`).
 struct BookExportModePicker: View {
     /// The screen's state; the choice is read from and written to it.
     @ObservedObject var model: BookExportModel

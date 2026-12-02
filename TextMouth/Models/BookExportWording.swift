@@ -453,6 +453,12 @@ enum BookExportWording {
         InterfaceText.line("bookExport.modeHint", "Share opens the share sheet after exporting. Save to a Folder writes into a folder.")
     }
 
+    /// The Export button's title when the choice is Share: it exports, then opens the share sheet.
+    static var shareTitle: String {
+        // Translators: The title of the Export button when the files are shared; it exports, then opens the share sheet.
+        InterfaceText.line("bookExport.shareTitle", "Share…")
+    }
+
     /// The Export button's hint when the choice is Share.
     static var shareHint: String {
         // Translators: The hint of the Export button in the Export dialog when the files are shared.
