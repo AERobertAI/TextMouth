@@ -151,6 +151,7 @@ final class OnDiskContractTests: XCTestCase {
                 "New Folder",
                 "Move to Folder",
                 "Move to Library…",
+                "Add from URL…",
                 "Select All",
                 "Edit Mode",
                 "Move Book Up",
@@ -322,6 +323,12 @@ final class OnDiskContractTests: XCTestCase {
             // in Book Information. An optional key, read leniently, written only for such a book; an older
             // TextMouth drops it, and the chosen encoding then reads as a guess of the same encoding.
             "textEncodingSource",
+            // FR67: how an HTML book's page is read ("article" or "wholePage"), and the web address a book
+            // was added from, with what its server said of the copy. Optional keys, read leniently, written
+            // only for such books; an older TextMouth drops them from the row, and the record keeps them
+            // only until that TextMouth writes it: the book then reads the whole page and has no address
+            // to reload.
+            "htmlReading", "webSource",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -358,6 +365,8 @@ final class OnDiskContractTests: XCTestCase {
             "brailleFileCode",
             // FMT16, and encodingchoice's source, as in a library row.
             "textEncoding", "textEncodingSource",
+            // FR67: the HTML reading and the web address, as in a library row.
+            "htmlReading", "webSource",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -442,6 +451,10 @@ final class OnDiskContractTests: XCTestCase {
             // reads in the code it was read in. An optional key; an older TextMouth ignores it, and reads the
             // file as North American Braille ASCII, as it always did.
             "brailleFileCode",
+            // FR67: how an HTML page is read and the web address a book came from, so that a book added back
+            // reads as it did and can be reloaded. Optional keys, read leniently; an older TextMouth ignores
+            // them, and reads the page whole with no address, as it always did.
+            "htmlReading", "webSource",
         ]
         XCTAssertEqual(
             Set(written.keys),
@@ -643,7 +656,7 @@ final class OnDiskContractTests: XCTestCase {
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font).
                 let raised = [
-                    "epub": "1.0.3", "html": "1.0.4", "txt": "1.0.1", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
+                    "epub": "1.0.3", "html": "1.0.5", "txt": "1.0.1", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
                     "docx": "1.3.0", "odt": "1.1.0", "wordml": "1.3.0",
                     // DAISY is at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
@@ -828,7 +841,9 @@ final class OnDiskContractTests: XCTestCase {
             brailleFileCode: "ascii-eurobraille",
             textEncoding: "windows-1251",
             textEncodingSource: .chosen,
-            brailleTableOrigin: .guessed
+            brailleTableOrigin: .guessed,
+            htmlReading: .article,
+            webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book.html"))
         )
     }
 

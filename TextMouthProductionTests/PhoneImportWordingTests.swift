@@ -217,10 +217,13 @@ final class PhoneImportWordingTests: XCTestCase {
         // New Recording… follows Import Folder…, in the Mac's order, then Add Feed… (FR53), and the note follows it.
         let newRecording = try XCTUnwrap(source.range(of: "                    newRecordingRow\n"))
         let addFeed = try XCTUnwrap(source.range(of: "                    addFeedRow\n"))
+        // Add from URL… is the last row (FR67).
+        let addFromURL = try XCTUnwrap(source.range(of: "                    addFromURLRow\n"))
         let footer = try XCTUnwrap(source.range(of: "} footer: {\n                    onlyOnTheMacNote"))
         XCTAssertLessThan(importFolder.lowerBound, newRecording.lowerBound)
         XCTAssertLessThan(newRecording.lowerBound, addFeed.lowerBound)
-        XCTAssertLessThan(addFeed.lowerBound, footer.lowerBound)
+        XCTAssertLessThan(addFeed.lowerBound, addFromURL.lowerBound)
+        XCTAssertLessThan(addFromURL.lowerBound, footer.lowerBound)
         XCTAssertTrue(source.contains("Text(PhoneImportWording.onlyOnTheMacNote)"))
     }
 }

@@ -15,7 +15,7 @@ enum AddToLibraryRun: Equatable, Sendable {
 /// (FR20): each is a menu command of its own, and choosing it does what that
 /// menu item does. The cases are in the order the sheet lists them.
 ///
-/// The choices are defined here once. A later "Import from URL…" is one more
+/// The choices are defined here once. Add from URL… (FR67) is one more
 /// case: its `action`, its `summary` (in `AddToLibraryWording`), and its
 /// `run`, and nothing else, since the sheet, its model, and the toolbar
 /// button all walk `allCases`.
@@ -25,6 +25,7 @@ enum AddToLibraryChoice: CaseIterable, Identifiable, Equatable, Sendable {
     case newFromText
     case newRecording
     case addFeed
+    case addFromURL
 
     var id: Self { self }
 
@@ -37,6 +38,7 @@ enum AddToLibraryChoice: CaseIterable, Identifiable, Equatable, Sendable {
         case .newFromText: return .newFromText
         case .newRecording: return .newRecording
         case .addFeed: return .addFeed
+        case .addFromURL: return .addFromURL
         }
     }
 
@@ -56,6 +58,7 @@ enum AddToLibraryChoice: CaseIterable, Identifiable, Equatable, Sendable {
         case .newFromText: return .notification(.newFromText)
         case .newRecording: return .recordingWindow
         case .addFeed: return .notification(.addFeed)
+        case .addFromURL: return .notification(.addFromURL)
         }
     }
 }

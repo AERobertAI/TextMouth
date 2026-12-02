@@ -9,7 +9,7 @@ Among its checks, `make check-selftest` runs every Python tool's selftest, and t
 The times below leave out the build, which takes about 5 minutes when nothing is built yet, and longer while agents hold all three build slots.
 
 ## Load-sensitive tests made to wait
-<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
+<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/ViewsAndWindowsLibraryListTests.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
 
 The tests in the first five bullets are not load-sensitive, each made to wait for the thing it checks rather than for a moment, and shown to fail when its app code is broken and to pass 5 to 20 times of 5 to 20 under a busy Mac:
 
@@ -18,7 +18,9 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
 - StorageGenerationMoveTests and DataDirectoryMoveTests.testAMoveShowsItsProgressWhileItCopies: the cause was in the app, a reading-statistics save queued before a move that wrote during its copy, and the move now waits for it.
 - ViewsAndWindowsReaderSheetTests' redraw count, which publishes until three in a row draw nothing and then counts, since SwiftUI compares a re-made sheet by == only after AttributeGraph has worked out its type off the main thread, which load starves.
 - IntegrationSleepTimerTests, ContinueToNextBookTests, BookmarkKeyboardAccessTests, ReadingCheckpointTests, ShortcutConfigFileTests, PlaybackSettingsAuditTests, and FeedUICommandsTests.testCancelDownloadStopsIt, whose checks wait for their condition with 30-second deadlines that end when it holds.
-- Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; five classes keep fixed warm-ups with the same risk.
+- ViewsAndWindowsLibraryListTests' redraw count, which lets the list's opening work end, then changes the book until three changes in a row each draw the list once and one row at most (`publishUntilSteady`) before it counts.
+  On a loaded runner every row drew again for every change past three fixed warm-ups (Q54).
+- Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
 
 ## The build train
 <!-- id: build-train; keys: train, queue, TestBuild, train/base, hung test, request, GitHub Actions, wait-for-result; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py, Scripts/agents/heavy_lock.py, Scripts/agents/github_run.py, Scripts/test/run-area.py, TextMouthProductionTests/ContentIndexValidationTests.swift -->
@@ -72,6 +74,8 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   A record is ignored when its run was cancelled or is gone, and the result says the results are those of an earlier train's run.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
+- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.
+  When a job that ran also failed, nothing is re-run and the first attempt is the verdict: `--failed` would run that job again, and a pass on its second try would hide its failure (TL39).
 
 ## Portable XML differential tests
 <!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->

@@ -183,6 +183,23 @@ final class RARLegacyCorpusTests: XCTestCase {
         XCTAssertEqual(later.unpackedSize, 2_700)
     }
 
+    func testEveryDecoderOfAnArchiveDrawsOnItsOneBudgetOfCommands() throws {
+        // The archive's three compressed files are not solid, so each has a
+        // decoder of its own. Each draws on the archive's one budget, which
+        // their bytes earn 512 commands each, and RAR's standard programs,
+        // run as Swift, spend none of it. Once each decoder had a budget of
+        // its own, and each member began it again with a full run.
+        let archive = try legacyRARArchive("libarchive-compress-best.rar")
+        XCTAssertEqual(archive.programCommandsLeft, RARVM.commandLimit)
+        var unpacked = 0
+        for (index, member) in archive.members.enumerated() where member.isFile {
+            guard case .packed = member.compression else { continue }
+            unpacked += try archive.contents(ofMemberAt: index, limit: 1 << 20).count
+        }
+        XCTAssertEqual(unpacked, 40_242, "the page twice, and the text")
+        XCTAssertGreaterThanOrEqual(archive.programCommandsLeft, RARVM.commandLimit + unpacked * RARVMBudget.commandsPerByte)
+    }
+
     // MARK: - Filters
 
     func testRARsStandardProgramsAreKnownInRealArchives() throws {

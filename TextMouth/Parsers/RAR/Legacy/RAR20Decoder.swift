@@ -279,6 +279,10 @@ final class RAR20Decoder: RARDecoder {
     /// Reads a block's two flag bits (sound or not, keep the old lengths
     /// or not) and its tables (rardecode's `readBlockHeader`).
     private func readBlockHeader() throws {
+        // A block may decode to no byte at all, so a stream of such blocks
+        // gives the unpacker nothing to pass on, and its sink no chance to
+        // stop: the import's cancellation is asked here, once a block.
+        try ImportCancellation.throwIfCancelled()
         blockIsAudio = try reader.readBits(1) > 0
         if try reader.readBits(1) == 0 {
             for index in codeLengths.indices { codeLengths[index] = 0 }

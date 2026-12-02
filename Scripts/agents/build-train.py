@@ -894,15 +894,18 @@ def remote_line(train_dir):
 
 
 def rerun_note(rerun):
-    """What the summary adds when GitHub gave some jobs no runner and the run was re-run once (github_run.rerun_lost_jobs):
-    which jobs were lost, which others were re-run with them, and whether a job was lost again. "" when nothing was re-run."""
+    """What the summary adds when GitHub gave some jobs no runner (github_run.rerun_lost_jobs): which jobs were lost, and
+    whether the run was re-run once, a job was lost again, GitHub refused the re-run, or the run was not re-run because
+    other jobs had failed (a re-run would have run them again). "" when no job was lost."""
     if not rerun:
         return ""
+    lost = '; '.join(rerun['lost'])
+    if rerun.get("failed"):
+        return (f"\n- Jobs lost to GitHub's runner shortage, not re-run, since other jobs failed and a re-run would have run "
+                f"them again: {lost} (failed: {'; '.join(rerun['failed'])})")
     if rerun.get("refused"):
-        return f"\n- Jobs lost to GitHub's runner shortage, not re-run (GitHub refused: {rerun['refused']}): {'; '.join(rerun['lost'])}"
-    note = f"\n- Jobs lost to GitHub's runner shortage and re-run once: {'; '.join(rerun['lost'])}"
-    if rerun.get("rerun"):
-        note += f" (also re-run, as they had failed: {'; '.join(rerun['rerun'])})"
+        return f"\n- Jobs lost to GitHub's runner shortage, not re-run (GitHub refused: {rerun['refused']}): {lost}"
+    note = f"\n- Jobs lost to GitHub's runner shortage and re-run once: {lost}"
     if rerun.get("lost_again"):
         note += f"; lost again, not re-run a second time: {'; '.join(rerun['lost_again'])}"
     return note

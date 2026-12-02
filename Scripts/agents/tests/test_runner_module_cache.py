@@ -265,6 +265,24 @@ class ReadingErrorsTests(unittest.TestCase):
             self.assertIsNone(cache.cache_failure(text), text)
         self.assertFalse(cache.stale_cache_only([self.MISSING, "A.swift:1:2: error: cannot find 'x' in scope"]))
 
+    # Train 1130-1802's retry line under Xcode 27.2, as the log printed it (its paths are the runner's).
+    SCAN = ("error: Failed to query serialized dependencies at '/Users/runner/work/TextMouth/TextMouth/build/"
+            "remote-DerivedData-ios/Build/Intermediates.noindex/ExplicitPrecompiledModules/"
+            "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan' with timestamp <unknown>; No such file or directory (2)")
+
+    def test_a_dependency_scan_that_is_not_there_is_named_as_the_caches_failure(self):
+        self.assertEqual(cache.cache_failure("PrecompileModule ...\n" + self.SCAN + "\n"), cache.MISSING_SCAN_MARKER)
+        self.assertTrue(cache.stale_cache_only([self.SCAN, self.SCAN.replace("cmark_gfm", "Foundation")]))
+        # A stale module in the same log is named first, as the failure the retry set out to cure.
+        self.assertEqual(cache.cache_failure(self.ERROR + "\n" + self.SCAN), cache.STALE_MARKER)
+
+    def test_other_serialized_dependency_failures_are_not_the_caches(self):
+        # Only a missing .scan is the cache's: another file, or another reason, may be the branch's to look at.
+        for text in (self.SCAN.replace(".scan'", ".d'"), self.SCAN.replace("No such file or directory", "Permission denied"),
+                     "error: Failed to query serialized dependencies"):
+            self.assertIsNone(cache.cache_failure(text), text)
+        self.assertFalse(cache.stale_cache_only([self.SCAN, "A.swift:1:2: error: cannot find 'x' in scope"]))
+
     def test_the_sentence_says_it_is_not_the_branchs_code(self):
         self.assertIn("not this branch's code", cache.STALE_SENTENCE)
 

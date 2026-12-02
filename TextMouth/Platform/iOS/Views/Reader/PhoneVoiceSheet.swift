@@ -268,7 +268,7 @@ struct PhoneVoiceSheet: View {
                 choices: model.voiceChoices,
                 selected: shown.voiceIdentifier
             ) { identifier in
-                guard let voice = AVSpeechSynthesisVoice(identifier: identifier) else { return }
+                guard let voice = reader.speechService.voiceLookup.answeredVoice(.identifier(identifier)) else { return }
                 keepForAfterChoosing { reader.setLocalVoice(voice) }
             }
         case .endOfBook:

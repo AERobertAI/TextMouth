@@ -18,8 +18,9 @@
 /// window, or the whole frame when it is smaller, plus the block being
 /// written.
 ///
-/// The buffer grows as it is written, so a frame that declares a large
-/// window and decodes to little costs little. When the next block would run
+/// The buffer grows as it is written (`ArchiveWindowGrowth`), so a frame
+/// that declares a large window and decodes to little costs little, and no
+/// growth holds two large copies of it at once. When the next block would run
 /// past the buffer's capacity, the buffer starts again at index 0; the
 /// stretch written before (`wrapEnd`) is still there for matches, since a
 /// wrap happens only past the window's own size.
@@ -71,9 +72,9 @@ struct ZstdWindow {
             position = 0
         }
         let end = min(position + maximum, capacity)
-        if buffer.count < end {
-            buffer.append(contentsOf: repeatElement(0, count: min(capacity, max(buffer.count * 2, end)) - buffer.count))
-        }
+        // Grown by the rule RAR's window keeps too: doubling, then the whole
+        // capacity at once, so no growth holds two large copies of the buffer.
+        ArchiveWindowGrowth.hold(end, in: &buffer, size: capacity)
         // The writer's settings are taken first, so nothing in the closure
         // reads `self` while the buffer is borrowed.
         let start = position

@@ -36,6 +36,21 @@ final class CompressedStreamTests: XCTestCase {
         }
     }
 
+    func testEachDecoderAsksWhetherItsImportWasCancelledAsItTakesItsInput() throws {
+        // A stream may hold members, blocks, or frames that decode to
+        // nothing, so only its decoder can ask.
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        for name in ["story.txt.gz", "story.txt.bz2", "story.txt.xz", "books.tar.zst"] {
+            let bytes = try TarSamples.bytes(name)
+            XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try TarSamples.decoded(bytes) }, name) {
+                XCTAssertTrue($0 is ImportCancelled, "\(name): \($0)")
+            }
+            // Outside a cancelled import the same stream decodes.
+            XCTAssertFalse(try TarSamples.decoded(bytes).bytes.isEmpty, name)
+        }
+    }
+
     func testEveryXzCheckKindIsVerified() throws {
         let text = try story()
         for name in ["check-none.txt.xz", "check-crc32.txt.xz", "story.txt.xz", "check-sha256.txt.xz"] {

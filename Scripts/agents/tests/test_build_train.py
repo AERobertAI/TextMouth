@@ -449,14 +449,19 @@ class RerunNoteTests(unittest.TestCase):
         self.assertEqual(train.rerun_note(None), "")
         self.assertEqual(train.rerun_note({}), "")
 
-    def test_the_lost_jobs_the_jobs_taken_along_and_a_second_loss_are_named(self):
-        note = train.rerun_note({"lost": ["tests / a", "tests / b"], "rerun": ["tests / c"], "lost_again": ["tests / b"]})
+    def test_the_lost_jobs_and_a_second_loss_are_named(self):
+        note = train.rerun_note({"lost": ["tests / a", "tests / b"], "lost_again": ["tests / b"]})
         self.assertIn("lost to GitHub's runner shortage and re-run once: tests / a; tests / b", note)
-        self.assertIn("also re-run, as they had failed: tests / c", note)
         self.assertIn("lost again, not re-run a second time: tests / b", note)
 
+    def test_a_run_not_rerun_because_a_job_failed_names_the_lost_and_the_failed_jobs(self):
+        note = train.rerun_note({"lost": ["tests / a"], "failed": ["tests / c"]})
+        self.assertIn("not re-run, since other jobs failed and a re-run would have run them again: tests / a", note)
+        self.assertIn("(failed: tests / c)", note)
+        self.assertNotIn("re-run once", note)
+
     def test_a_refused_rerun_says_so(self):
-        note = train.rerun_note({"lost": ["tests / a"], "rerun": [], "lost_again": [], "refused": "HTTP 403"})
+        note = train.rerun_note({"lost": ["tests / a"], "lost_again": [], "refused": "HTTP 403"})
         self.assertIn("not re-run (GitHub refused: HTTP 403): tests / a", note)
 
     def test_the_run_line_carries_the_note(self):

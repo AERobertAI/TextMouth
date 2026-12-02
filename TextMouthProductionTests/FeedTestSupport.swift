@@ -146,9 +146,10 @@ final class FeedStubServer: @unchecked Sendable {
     /// Every request received, in order.
     private var received: [URLRequest] = []
 
-    /// A server at a host of its own, answering until `stop()`.
-    init() {
-        host = "\(UUID().uuidString.lowercased()).stub.test"
+    /// A server at `host`, a host of its own unless a test names one (an
+    /// address on the listener's own network, say), answering until `stop()`.
+    init(host: String = "\(UUID().uuidString.lowercased()).stub.test") {
+        self.host = host
         Self.servers.withLock { $0[host] = self }
     }
 

@@ -51,6 +51,17 @@ struct PhoneControl: UIViewRepresentable {
     /// as the audio editor does (FR53); nil for none.
     var viewChanged: (@MainActor (UIView) -> Void)?
 
+    /// The text size in force where the control is drawn (B41). Reading it
+    /// makes SwiftUI update the control whenever the size changes on a
+    /// screen already showing, from Larger Text or from Apple's audit, which
+    /// steps through the sizes; `update(_:)` then has the button follow the
+    /// new size at once (`PhoneControlButton.followTextSize`), so
+    /// `sizeThatFits` measures the new title and the control grows. Before, a
+    /// screen that read no text size of its own left its controls at their
+    /// old height while UIKit grew their titles: the audio editor's Step
+    /// showed "Step:" cut off in the audit's recording, in train 1130-2113.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     func makeUIView(context: Context) -> PhoneControlButton {
         let button = PhoneControlButton()
         update(button)
@@ -61,9 +72,10 @@ struct PhoneControl: UIViewRepresentable {
         update(button)
     }
 
-    /// Gives `button` this control's closures, registers it for focus, and
-    /// refreshes its visible title.
+    /// Gives `button` this control's closures and the text size in force,
+    /// registers it for focus, and refreshes its visible title.
     private func update(_ button: PhoneControlButton) {
+        button.followTextSize(UIContentSizeCategory(dynamicTypeSize))
         button.describe = describe
         button.activate = activate
         button.increment = increment
@@ -129,6 +141,11 @@ final class PhoneControlButton: UIButton {
     }
     /// The observer of VoiceOver starting and stopping, while hidden from it.
     private var voiceOverObserver: NSObjectProtocol?
+    /// The text size the title is drawn for (B41), from whichever said it
+    /// last: UIKit's traits as the size changes, or SwiftUI's environment at
+    /// each update of `PhoneControl`. `.unspecified`, as the button is made,
+    /// draws the person's own setting.
+    private var titleTextSize: UIContentSizeCategory = .unspecified
 
     /// A plain, large button whose title wraps and follows the text size.
     init() {
@@ -136,11 +153,7 @@ final class PhoneControlButton: UIButton {
         var configuration = UIButton.Configuration.gray()
         configuration.titleLineBreakMode = .byWordWrapping
         configuration.titleAlignment = .center
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
-            return attributes
-        }
+        configuration.titleTextAttributesTransformer = Self.headlineTitle(at: titleTextSize)
         self.configuration = configuration
         titleLabel?.adjustsFontForContentSizeCategory = true
         titleLabel?.numberOfLines = 0
@@ -148,11 +161,46 @@ final class PhoneControlButton: UIButton {
         // A touch without VoiceOver activates it, as for a sighted helper or
         // Voice Control.
         addTarget(self, action: #selector(pressed), for: .primaryActionTriggered)
+        // A new text size can reach UIKit's traits before SwiftUI's next
+        // update (train 1130-2113's recording showed UIKit's titles grow
+        // first): the title follows it from here too, whichever comes first.
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: PhoneControlButton, _: UITraitCollection) in
+            button.followTextSize(button.traitCollection.preferredContentSizeCategory)
+        }
+    }
+
+    /// Draws the title in the headline font of `size` and lays the button out
+    /// again, when `size` is new (B41). A button whose bounds stay the same
+    /// does not lay its title out again by itself: at the sizes where the
+    /// title still fits on one line, the button keeps its 44 points, and the
+    /// audit's recording of train 1130-2350 showed the title keep the old
+    /// font's width, its larger words wrapped inside it and cut ("Step: 1",
+    /// "0:00 of"). Its intrinsic size is marked stale as well, for whoever
+    /// measures it next; SwiftUI measures it again at its own update, through
+    /// `PhoneControl.sizeThatFits`.
+    func followTextSize(_ size: UIContentSizeCategory) {
+        guard size != titleTextSize else { return }
+        titleTextSize = size
+        configuration?.titleTextAttributesTransformer = Self.headlineTitle(at: size)
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
     }
 
     /// Not made from a storyboard: the reader builds its controls in code.
     required init?(coder: NSCoder) {
         return nil
+    }
+
+    /// The title's look: the headline font at `size`, or at the person's own
+    /// setting for `.unspecified`, read each time the title is drawn.
+    private static func headlineTitle(at size: UIContentSizeCategory) -> UIConfigurationTextAttributesTransformer {
+        UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = size == .unspecified
+                ? UIFont.preferredFont(forTextStyle: .headline)
+                : UIFont.preferredFont(forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+            return attributes
+        }
     }
 
     /// Gives the button a menu that opens at a touch or VoiceOver's double

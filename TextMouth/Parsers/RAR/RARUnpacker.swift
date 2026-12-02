@@ -14,10 +14,20 @@ import Foundation
 /// dictionary carry from each member to the next, so its members are
 /// unpacked in the archive's order, none skipped.
 ///
-/// Memory is bounded by the window the caller sizes, plus as much again for
-/// the longest filter's stretch. The caller keeps the window no larger than
-/// the bytes it can be used for, and under its device's cap.
+/// Memory is bounded by the window the caller sizes, which holds only what
+/// has been written to it (`RARWindow`), plus a filter's stretch and a
+/// filter's copy of it: 4 MB each at most in RAR 5 (`RAR5Decoder`), and no
+/// more than the window, itself 4 MB at most, in RAR 3 and 4. The caller
+/// keeps the window no larger than the bytes it can be used for, and under
+/// its device's cap.
 final class RARUnpacker {
+    /// The most filters that may run over one stretch, one after another.
+    /// RAR 3 may chain a few (a delta under an x86 filter); each one is a
+    /// pass over the whole stretch for a record of a few bytes, so the 8,192
+    /// filters a queue may hold, all over one stretch of megabytes, would be
+    /// hours of work that no byte of output, and so no cancellation, breaks.
+    static let maxFiltersPerStretch = 16
+
     /// The decoder for this run's members.
     private let decoder: any RARDecoder
     /// The version the decoder was made for.
@@ -34,11 +44,18 @@ final class RARUnpacker {
 
     /// An unpacker for `version` with a window of `windowSize` bytes.
     ///
-    /// - Parameter solidArchive: whether the archive is solid (rardecode's
-    ///   `arcSolid`).
+    /// - Parameters:
+    ///   - solidArchive: whether the archive is solid (rardecode's
+    ///     `arcSolid`).
+    ///   - budget: the machine commands the archive's filter programs may
+    ///     run, shared by all its unpackers (`RARVMBudget`).
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
-    convenience init(version: RARDecoderVersion, windowSize: Int, solidArchive: Bool) throws {
-        self.init(decoder: try RARDecoders.make(for: version), version: version, windowSize: windowSize, solidArchive: solidArchive)
+    convenience init(
+        version: RARDecoderVersion, windowSize: Int, solidArchive: Bool, budget: RARVMBudget = RARVMBudget()
+    ) throws {
+        self.init(
+            decoder: try RARDecoders.make(for: version, budget: budget), version: version, windowSize: windowSize,
+            solidArchive: solidArchive)
     }
 
     /// An unpacker around a given decoder, for the factory above and for
@@ -171,11 +188,17 @@ final class RARUnpacker {
     /// The stretch of the first waiting filter, with that filter and every
     /// filter queued over the very same stretch applied (rardecode's
     /// `processFilters`).
+    /// - Throws: `tooLarge(.filters)` past `maxFiltersPerStretch` filters
+    ///   over the one stretch; `damaged(.filter)` for a filter at the same
+    ///   start of another length.
     private func filtered(first: RARFilterBlock) throws -> [UInt8] {
         var filter = first
         let length = filter.length
         var stretch = try collect(length)
+        var applied = 0
         while true {
+            guard applied < Self.maxFiltersPerStretch else { throw RARError.tooLarge(.filters) }
+            applied += 1
             window.removeNextFilter()
             try filter.apply(&stretch, position)
             guard let next = window.nextFilter else { return stretch }

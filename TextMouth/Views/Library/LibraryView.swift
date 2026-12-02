@@ -728,6 +728,14 @@ struct LibraryView: View {
             library: libraryViewModel,
             hostWindow: hostWindow
         ))
+        // Library > Add from URL…, and its sheet: the book goes in the
+        // folder this window shows (FR67).
+        .modifier(LibraryAddFromURLSupport(
+            library: libraryViewModel,
+            hostWindow: hostWindow,
+            folderPath: currentFolderPath,
+            takesCommand: takesCommand
+        ))
         // Library > Folder or Feed Settings, and the Folder Settings sheet
         // (FR19).
         .modifier(LibraryFolderSettingsSupport(
@@ -2278,6 +2286,7 @@ struct LibraryView: View {
                 if isCloudOnly {
                     bookInfoCloudOnlyNote
                 }
+                bookInfoWebRows(for: book)
                 // EPUB books get the rich metadata editor with publisher, date, etc.
                 MetadataEditorView(
                     metadata: metadata,
@@ -2313,6 +2322,7 @@ struct LibraryView: View {
                 if isCloudOnly {
                     bookInfoCloudOnlyNote
                 }
+                bookInfoWebRows(for: book)
                 // Audio books get the rich metadata editor with album, genre, etc.
                 MetadataEditorView(
                     audioMetadata: metadata,
@@ -2330,6 +2340,21 @@ struct LibraryView: View {
         case .simple:
             // Plain text, markdown, HTML — simple title/author editor
             LibraryBookInfoSheet(book: book, libraryViewModel: libraryViewModel)
+        }
+    }
+
+    /// The web address and Reload from Web of a book added from a web
+    /// address (FR67), above the metadata editor, which has no rows of
+    /// its own for them; nothing for any other book. An EPUB or an
+    /// audiobook has no Reading pop-up, so these are the address rows alone.
+    @ViewBuilder
+    private func bookInfoWebRows(for book: Book) -> some View {
+        if book.webSource != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                BookWebRows(book: book, library: libraryViewModel)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.horizontal, .top])
         }
     }
 

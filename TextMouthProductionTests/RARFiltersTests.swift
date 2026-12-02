@@ -133,4 +133,72 @@ final class RARFiltersTests: XCTestCase {
         }
         XCTAssertEqual(arm([], position: 0), [])
     }
+
+    // MARK: - A RAR 5 filter's length
+
+    /// A RAR 5 member of one block: a delta filter of one channel over the
+    /// `filterLength` bytes from the member's start, then the literal "A".
+    ///
+    /// Its main table codes 65 as "0" and 256 (a filter) as "1", by a
+    /// length table in which 1 is "0" and 19 (a long run of zeros, seven
+    /// bits of its length less 11) is "1".
+    private func rar5Member(filterLength: Int) -> [UInt8] {
+        var bits = RARBitWriter()
+        for symbol in 0..<20 { bits.write(symbol == 1 || symbol == 19 ? 1 : 0, bits: 4) }
+        /// A run of `count` zero lengths.
+        func writeZeroLengths(_ count: Int) {
+            bits.write(pattern: "1")
+            bits.write(count - 11, bits: 7)
+        }
+        // The 430 lengths of the four tables: all zero but those of 65 and 256.
+        writeZeroLengths(65)
+        bits.write(pattern: "0")
+        writeZeroLengths(138)
+        writeZeroLengths(52)
+        bits.write(pattern: "0")
+        writeZeroLengths(138)
+        writeZeroLengths(35)
+        // The filter: its offset, 0, in one byte; its length in four, the
+        // lowest first; type 0, delta; and one channel.
+        bits.write(pattern: "1 00 00000000 11")
+        for shift in stride(from: 0, to: 32, by: 8) { bits.write(filterLength >> shift & 0xFF, bits: 8) }
+        bits.write(pattern: "000 00000")
+        bits.write(pattern: "0")
+        // The block's header: new tables, the last block, one byte of size;
+        // how many bits of its last byte count; and its check byte.
+        let flags = 0x80 | 0x40 | (bits.bitCount - 1) % 8
+        let size = bits.bytes.count
+        var member: [UInt8] = [UInt8(flags), UInt8(0x5A ^ flags ^ size), UInt8(size)]
+        member += bits.bytes
+        return member
+    }
+
+    /// Unpacks a RAR 5 member of one byte in the smallest window.
+    private func unpackRAR5(_ packed: [UInt8]) throws -> [UInt8] {
+        let unpacker = try RARUnpacker(version: .v50, windowSize: 0, solidArchive: false)
+        var output: [UInt8] = []
+        try unpacker.unpack(packed: packed, version: .v50, solid: false, unpackedSize: 1, limit: 16) { output += $0 }
+        return output
+    }
+
+    func testARAR5FilterLongerThanFourMegabytesIsRefused() throws {
+        // A filter's stretch is held whole beside the window, and delta
+        // makes a second copy: one as long as a window of a gigabyte held
+        // three times the memory the window's own limit allows.
+        XCTAssertEqual(RAR5Decoder.maxFilterLength, 4 << 20)
+        // Over one byte, delta gives its difference from zero.
+        XCTAssertEqual(try unpackRAR5(rar5Member(filterLength: 1)), [0 &- UInt8(ascii: "A")])
+        XCTAssertThrowsError(try unpackRAR5(rar5Member(filterLength: RAR5Decoder.maxFilterLength + 1))) {
+            XCTAssertEqual($0 as? RARError, .damaged(.filter))
+        }
+    }
+
+    func testTheRAR5DecoderAsksAtEachBlockWhetherItsImportWasCancelled() throws {
+        // A block may decode to nothing, so only the decoder can ask.
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try unpackRAR5(rar5Member(filterLength: 1)) }) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+    }
 }

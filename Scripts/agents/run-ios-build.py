@@ -20,6 +20,8 @@ When the request asks for the app's size ("ios_size": true in .github/test-reque
 says how) in the folder "device" inside the derived-data folder, which the workflow's cache keeps, and adds the measurement
 to ios-summary.txt as lines starting "Size: " (the headlines) and "Size detail: ". A device build that fails or outlives
 --size-limit-minutes adds one "Size: not measured" line and changes nothing else: the Simulator build's verdict stands.
+A device build that fails also adds to ios.log every task of the targets its errors name and, on a runner, the Swift
+compiler's crash reports (failure_digest, compiler_crash_reports), since only a few files are uploaded.
 
 The workflow runs the device build in a job of its own, beside the iPhone jobs, so that no iPhone job waits for it (it took 12 to
 18 minutes, more than the Simulator build and the tests' set-up together). The iPhone jobs run `--no-size` (the Simulator
@@ -32,12 +34,13 @@ the run's tests and the iPhone build are judged apart, and the Mac shows the err
 cannot start (a missing output folder it cannot make). Every wait has a limit (--limit-minutes): a build that outlives
 it is stopped, and the summary says so.
 
-The restored derived-data folder may hold module caches made on another runner image, which fail a build with "file
-'...module.modulemap' has been modified since the module file ... was built", or with "module file '...pcm' not found"
-(runner_module_cache.py names both, in cache_failure). So the build is
-preceded by runner_module_cache.prepare, which empties those caches when the toolchain differs from the one that made
-them, and a build that still fails with either error is run once more with the caches emptied, in what is left of the same
-time limit; the summary's "Retried:" line says so and why.
+The restored derived-data folder may hold module caches made on another runner image or from older headers, which fail a
+build with "file '...module.modulemap' has been modified since the module file ... was built", with "module file '...pcm'
+not found", or with "Failed to query serialized dependencies at '...scan'" (runner_module_cache.py names the three, in
+cache_failure). So the build is preceded by runner_module_cache.prepare, which empties those caches when the toolchain
+differs from the one that made them, and a build that still fails with any of them is run once more, in what is left of
+the same time limit: on a runner from an empty derived-data folder, elsewhere with the caches emptied (see main). The
+summary's "Retried:" line says so and why.
 
 Usage: python3 -I -B Scripts/agents/run-ios-build.py [--out DIR] [--derived-data DIR] [--limit-minutes N]
 Run it from the repository root. Python 3 standard library only.
@@ -49,6 +52,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -85,6 +89,32 @@ SIZE_SUMMARY_FILE = merge_ios_shards.SIZE_SUMMARY_FILE
 # The folder of the device build, inside the derived-data folder, and how much of its log goes into ios.log.
 DEVICE_FOLDER = "device"
 SIZE_LOG_LINES_KEPT = 200
+# What else of a failed device build's log goes into ios.log (`failure_digest`): every line of the tasks of each target
+# its errors name, as many lines as this at most, each cut to the length after it, since a command line runs to thousands
+# of characters. The tail alone can miss why a build failed: train 1130-0109's device build ended with "unable to open
+# dependencies file" for SwiftSoup_iOS, and nothing before it in the tail said why.
+FAILURE_DIGEST_LINES_KEPT = 400
+FAILURE_DIGEST_LINE_LENGTH = 600
+# A task's heading in xcodebuild's log, which names its target; the task's command lines and what it printed follow it.
+TASK_HEADING = re.compile(r"^\S.* \(in target '(?P<target>[^']+)' from project '[^']+'\)$")
+# An error that names its target, as xcodebuild prints one for a task that failed.
+TARGET_ERROR = re.compile(r"error: .*\(in target '(?P<target>[^']+)' from project '[^']+'\)")
+# Where the system writes the Swift compiler's crash reports on a runner, how many a failed build's digest reads, and how
+# many lines of each.
+CRASH_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+CRASH_REPORTS_KEPT = 2
+CRASH_REPORT_LINES_KEPT = 80
+# A Swift compilation's command line under its "SwiftDriver Compilation" task, as xcodebuild prints it.
+SWIFT_COMPILATION = re.compile(r"^ +builtin-Swift-Compilation -- (?P<command>\S.*)$")
+# On a runner, the first Swift compilation of a failed device build's failing targets runs once more on its own
+# (`rerun_swift_compilation`), for at most this many minutes and only with this many left of the build's limit, and
+# the last lines of what it printed go into ios.log: in train 1130-0308 the compile of SwiftSoup_iOS printed nothing
+# inside the build, and no crash report was written, so only the compiler run by itself can say why it ended. Eight
+# minutes, since the second try emptied the module caches, which the compiler run again builds first; it comes out of
+# the device build's own limit, so the job's limit is never reached.
+RERUN_LIMIT_MINUTES = 8
+MINIMUM_RERUN_MINUTES = 2
+RERUN_LINES_KEPT = 150
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
 SCHEME = "TextMouthiOS"
 DESTINATION = "generic/platform=iOS Simulator"
@@ -183,12 +213,13 @@ def needs_retry(status, timed_out, log_text):
     return status != 0 and not timed_out and runner_module_cache.cache_failure(log_text) is not None
 
 
-def retry_note(first_minutes, failure=runner_module_cache.STALE_MARKER):
+def retry_note(first_minutes, failure=runner_module_cache.STALE_MARKER, started_over=False):
     """The summary's "Retried:" line: that the first try failed with the module-cache error `failure` (see
-    runner_module_cache.cache_failure), that the module caches were emptied and the build run again, and how long the
-    first try took."""
+    runner_module_cache.cache_failure), what was cleared before the build ran again (the whole derived-data folder when
+    `started_over`, else the module caches), and how long the first try took."""
+    cleared = "the derived-data folder was started over" if started_over else "the module caches were emptied"
     return (f"Retried: the first try ({first_minutes:.1f} minutes) failed with \"{failure}\", "
-            "so the module caches were emptied and the build ran once more")
+            f"so {cleared} and the build ran once more")
 
 
 def write_results(out, errors, log_text, status, timed_out, seconds, limit_minutes, retried=None):
@@ -273,6 +304,75 @@ def size_limit(simulator_limit_minutes, simulator_minutes):
     return math.floor((DEFAULT_SIZE_LIMIT_MINUTES + left) * 10) / 10
 
 
+def failure_digest(log_text, limit=FAILURE_DIGEST_LINES_KEPT, length=FAILURE_DIGEST_LINE_LENGTH):
+    """What a failed build's log says of the targets its errors name: every line of each of their tasks, the heading,
+    the command lines, and whatever the task printed, in the log's order, each line cut to `length` characters, at most
+    `limit` lines in all. Empty when no error names a target."""
+    lines = log_text.splitlines()
+    failing = {match.group("target") for match in map(TARGET_ERROR.search, lines) if match}
+    kept = []
+    in_failing_task = False
+    for line in lines:
+        heading = TASK_HEADING.match(line)
+        if heading:
+            in_failing_task = heading.group("target") in failing
+        if in_failing_task:
+            kept.append(line[:length])
+            if len(kept) == limit:
+                break
+    return kept
+
+
+def failing_swift_compilations(log_text):
+    """The command lines of the Swift compilations of the targets a failed build's errors name, in the log's order:
+    each "SwiftDriver Compilation" task's `builtin-Swift-Compilation -- swiftc ...` line, as xcodebuild printed it."""
+    lines = log_text.splitlines()
+    failing = {match.group("target") for match in map(TARGET_ERROR.search, lines) if match}
+    found = []
+    target = None
+    for line in lines:
+        heading = TASK_HEADING.match(line)
+        if heading:
+            target = heading.group("target")
+            continue
+        command = SWIFT_COMPILATION.match(line)
+        if command and target in failing:
+            found.append(command.group("command"))
+    return found
+
+
+def rerun_swift_compilation(command, log, limit_minutes, kept=RERUN_LINES_KEPT, length=FAILURE_DIGEST_LINE_LENGTH):
+    """Runs a failed build's Swift compilation once more by itself, from the repository's root, as xcodebuild printed
+    its command line but without the parseable output that only Xcode reads, with its output in `log`, for at most
+    `limit_minutes`. Returns a line saying how it ended, then the last `kept` lines it printed, each cut to `length`."""
+    try:
+        argv = [argument for argument in shlex.split(command) if argument != "-use-frontend-parseable-output"]
+    except ValueError as error:
+        return [f"The compilation could not be run again: its command line could not be read ({error})."]
+    status, timed_out = run_build(argv, log, limit_minutes)
+    printed = log.read_text(encoding="utf-8", errors="replace").splitlines()[-kept:]
+    ending = f"stopped after {limit_minutes:g} minutes" if timed_out else f"exit status {status}"
+    return [f"The compilation run again by itself ended with {ending}; the last lines it printed:",
+            *(line[:length] for line in printed)]
+
+
+def compiler_crash_reports(since, folder=CRASH_REPORTS, kept=CRASH_REPORTS_KEPT, lines=CRASH_REPORT_LINES_KEPT):
+    """The first `lines` lines of each of the newest `kept` Swift compiler crash reports in `folder` written since
+    `since` (seconds since the epoch), newest first, each after a line naming its file: a compiler that crashed may
+    print nothing a build's log keeps. Read on a runner only (device_size_lines), never on a Mac someone works on."""
+    try:
+        reports = [path for path in folder.iterdir()
+                   if path.name.startswith("swift-frontend") and path.stat().st_mtime >= since]
+    except OSError:
+        return []
+    reports.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    found = []
+    for report in reports[:kept]:
+        text = report.read_text(encoding="utf-8", errors="replace").splitlines()[:lines]
+        found += [f"--- {report.name} ---", *text]
+    return found
+
+
 def device_size_lines(derived_data, out, limit_minutes):
     """Builds the Release app for a device into `derived_data`, measures it, and returns the lines for ios-summary.txt:
     the measurement's, or one "Size: not measured" line saying why not. The build's log is kept in `out`/ios-size.log, and
@@ -289,6 +389,8 @@ def device_size_lines(derived_data, out, limit_minutes):
         # The stamp was missing or another toolchain's: what is left of the folder cannot be trusted either.
         start_device_folder_over(derived_data)
     started = time.monotonic()
+    # The wall clock's time as well, which a crash report's date is compared with.
+    started_at = time.time()
     status, timed_out = run_build(device_build_command(derived_data), log, limit_minutes)
     log_text = log.read_text(encoding="utf-8", errors="replace")
     left = limit_minutes - (time.monotonic() - started) / 60
@@ -302,6 +404,20 @@ def device_size_lines(derived_data, out, limit_minutes):
     tail = "\n".join(log_text.splitlines()[-SIZE_LOG_LINES_KEPT:])
     with open(out / "ios.log", "a", encoding="utf-8") as joined:
         joined.write(f"\n===== device build for the app's size (the last {SIZE_LOG_LINES_KEPT} lines) =====\n{tail}\n")
+        if status != 0 and not timed_out:
+            # What says why, wherever in the log it is; on a runner only, the compiler's own crash reports, and its
+            # first failing compilation run again by itself, in what is left of the limit.
+            on_runner = runner_module_cache.on_github_runner(os.environ)
+            crashes = compiler_crash_reports(started_at) if on_runner else []
+            joined.write("\n===== the failed device build: every task of the targets its errors name, then the Swift "
+                         "compiler's crash reports =====\n" + "\n".join(failure_digest(log_text) + crashes) + "\n")
+            left = limit_minutes - (time.monotonic() - started) / 60
+            compilations = failing_swift_compilations(log_text) if on_runner and left >= MINIMUM_RERUN_MINUTES else []
+            if compilations:
+                joined.flush()
+                rerun = rerun_swift_compilation(compilations[0], out / "ios-size-rerun.log", min(left, RERUN_LIMIT_MINUTES))
+                joined.write("\n===== the failed device build's first failing Swift compilation, run again by itself "
+                             "=====\n" + "\n".join(rerun) + "\n")
     app = Path(derived_data) / "Build" / "Products" / app_size.PRODUCTS_FOLDER / app_size.APP_NAME
     if timed_out:
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build was stopped after {limit_minutes:g} minutes."]
@@ -365,14 +481,19 @@ def main(argv):
         first_seconds = time.monotonic() - started
         left = args.limit_minutes - first_seconds / 60
         if left >= MINIMUM_RETRY_MINUTES:
-            # The caches that failed the build are emptied and the build runs again in what is left of the limit. Its
-            # output is added to the same log, and only that part is read for the result.
+            # What failed the build is cleared and the build runs again in what is left of the limit. Its output is added
+            # to the same log, and only that part is read for the result.
             failure = runner_module_cache.cache_failure(log_text)
-            # A module the build database claims and the folder lacks is not cured by emptying the caches: the database
-            # still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219 failed so
-            # with ExplicitPrecompiledModules/*.pcm "not found"). That failure starts from an empty folder, on a runner
-            # only, and the toolchain's stamp is written again.
-            if failure == runner_module_cache.MISSING_MARKER and start_device_folder_over(derived, names=(derived.name,)):
+            # Every cache failure starts from an empty folder, on a runner only, and the toolchain's stamp is written
+            # again. A file the build database claims and the folder lacks is not cured by emptying the caches: the
+            # database still claims it (the device build found this, hand run 44039539045; trains 1117-0527 and 1117-1219
+            # failed so with ExplicitPrecompiledModules/*.pcm "not found"). Under Xcode 27's explicit modules, emptying
+            # the caches makes that very state out of a stale module: it removes ExplicitPrecompiledModules' dependency
+            # scans (.scan files), which the database counts as done, so the retry of train 1130-1802 (a session header
+            # changed) failed with "Failed to query serialized dependencies". Only an empty folder rebuilds them all.
+            # Off a runner the folder is never removed, and the caches alone are emptied.
+            started_over = start_device_folder_over(derived, names=(derived.name,))
+            if started_over:
                 print(f"run-ios-build: {failure}; starting from an empty derived-data folder and building once more",
                       flush=True)
                 runner_module_cache.prepare(derived)
@@ -382,7 +503,7 @@ def main(argv):
             first_size = log.stat().st_size
             status, timed_out = run_build(command, log, left, append=True)
             log_text = log.read_bytes()[first_size:].decode("utf-8", errors="replace")
-            retried = retry_note(first_seconds / 60, failure)
+            retried = retry_note(first_seconds / 60, failure, started_over)
     simulator_seconds = time.monotonic() - started
     write_results(out, parse_errors(log_text), log_text, status, timed_out, simulator_seconds, args.limit_minutes, retried)
     if size_requested(ROOT / args.request) and not args.no_size:

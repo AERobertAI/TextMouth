@@ -21,8 +21,8 @@ import os
 /// catalog, so it shows the list when it arrives and whenever it changes.
 @MainActor
 final class VoiceCatalog: ObservableObject {
-    /// The app's catalog.
-    static let shared = VoiceCatalog()
+    /// The app's catalog, which tells the app's voice lookup of each list.
+    static let shared = VoiceCatalog(feeding: .standard)
 
     /// The voices offered: every installed voice except novelty voices,
     /// sorted by name. Empty until the voices are first listed.
@@ -57,9 +57,14 @@ final class VoiceCatalog: ObservableObject {
     private var listingGeneration = 0
     /// Lists the voices again when the installed voices change.
     private var changeSubscription: AnyCancellable?
+    /// The lookup told of each list (`VoiceLookup.remember(_:)`): the app's,
+    /// for the shared catalog; none for a test's.
+    private let lookup: VoiceLookup?
 
     /// A catalog that lists voices with `listVoices`.
     /// - Parameters:
+    ///   - lookup: The lookup to tell of each list, so that it finds a voice listed without asking the speech
+    ///     service: the app's for the shared catalog, none for a test's.
     ///   - notificationCenter: Where the system announces that the installed
     ///     voices changed: the app's center, unless a test passes its own.
     ///   - listVoices: Lists the voices offered; the installed ones, unless a
@@ -67,11 +72,13 @@ final class VoiceCatalog: ObservableObject {
     ///   - listingDeadline: How long one listing may take before the catalog gives up on it and lists the next.
     ///   - launchListingDeadline: How long the first launch waits for its listing (`listNow()`).
     init(
+        feeding lookup: VoiceLookup? = nil,
         notificationCenter: NotificationCenter = .default,
         listVoices: @escaping @Sendable () -> [AVSpeechSynthesisVoice] = { VoiceCatalog.installedVoices() },
         listingDeadline: TimeInterval = 10,
         launchListingDeadline: TimeInterval = 3
     ) {
+        self.lookup = lookup
         self.listVoices = listVoices
         self.listingDeadline = listingDeadline
         self.launchListingDeadline = launchListingDeadline
@@ -170,20 +177,17 @@ final class VoiceCatalog: ObservableObject {
     /// Lists the voices with `listVoices` on a thread of its own and returns them, or nil when they did not come
     /// within `deadline` seconds. The caller's thread waits for at most that long; a listing that never returns
     /// keeps only its own thread, left to end whenever it does, its list unused.
+    ///
+    /// The thread runs at the main thread's own class when the main thread waits for it, as the first launch does: a
+    /// listing thread of the utility class under it was a priority inversion, which XCTest reported on every launch
+    /// of the iPhone's test host ("waiting on a lower QoS thread running at Utility"). The queue's listings stay at
+    /// the utility class.
     private nonisolated static func listOnAThreadOfItsOwn(
         _ listVoices: @escaping @Sendable () -> [AVSpeechSynthesisVoice],
         within deadline: TimeInterval
     ) -> [AVSpeechSynthesisVoice]? {
-        let listed = OSAllocatedUnfairLock<[AVSpeechSynthesisVoice]?>(initialState: nil)
-        let finished = DispatchSemaphore(value: 0)
-        let thread = Thread {
-            let voices = listVoices()
-            listed.withLock { $0 = voices }
-            finished.signal()
-        }
-        thread.qualityOfService = .utility
-        thread.start()
-        return finished.wait(timeout: .now() + deadline) == .success ? listed.withLock { $0 } : nil
+        let qualityOfService: QualityOfService = Thread.isMainThread ? .userInteractive : .utility
+        return ThreadOfItsOwn.run(within: deadline, qualityOfService: qualityOfService, listVoices)
     }
 
     /// Waits until the listing under way, if any, has been published,
@@ -232,13 +236,15 @@ final class VoiceCatalog: ObservableObject {
         return voices.filter { $0.language.hasPrefix(language) }
     }
 
-    /// Makes `listed` the catalog's list, and its languages.
+    /// Makes `listed` the catalog's list, and its languages, and tells the
+    /// lookup it feeds, if any, so that a voice listed is found at once.
     private func publish(_ listed: [AVSpeechSynthesisVoice]) {
         listing = nil
         listingCount += 1
         voices = listed
         languages = Set(listed.map { String($0.language.prefix(2)) }).sortedStably()
         isLoaded = true
+        lookup?.remember(listed)
         didList.send()
     }
 
@@ -249,5 +255,223 @@ final class VoiceCatalog: ObservableObject {
         AVSpeechSynthesisVoice.speechVoices()
             .filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
             .sortedStably { $0.name < $1.name }
+    }
+}
+
+// MARK: - Finding One Voice
+
+/// Finds one voice, by its identifier or as a language's voice, without making
+/// the thread that asks wait long on a speech service that does not answer.
+///
+/// `AVSpeechSynthesisVoice(identifier:)` and `AVSpeechSynthesisVoice(language:)`
+/// ask the system's speech service and wait on the calling thread until it
+/// answers. A reader asked for its speech's voice that way as it opened, on the
+/// main thread: in the iPhone tests of train 1201-0330 the simulator's voice
+/// service (axassetsd) answered after 2 minutes 20 seconds, and the reader's
+/// screen stood frozen for all of them, so XCTest could not read it.
+///
+/// So a lookup answers:
+/// - at once, from what it knows: the voices the shared catalog listed last
+///   (`remember(_:)`), and every voice the service named for it before;
+/// - otherwise by asking the service on a thread of its own, the asking thread
+///   waiting at most `deadline`; a question already waiting on the service is
+///   not asked again, so a stuck service holds the main thread once, not at
+///   every lookup;
+/// - and when the service names a voice only after the wait ended, the lookup
+///   keeps it and posts `answeredLateNotification` on the main queue, on which
+///   speech and the reader look their voices up again. A late answer of no
+///   voice only ends the wait: told of, it had them ask the same question
+///   again, which a service slower than the deadline answered late again,
+///   round after round, each round holding the main thread for the deadline.
+final class VoiceLookup: Sendable {
+    /// The app's lookup, which the shared catalog tells of each list.
+    static let standard = VoiceLookup()
+
+    /// How long a lookup holds the thread that asks, in seconds: as long as
+    /// the first launch waits for the voices to be listed. A lookup takes tens
+    /// of milliseconds, and 0.4 s on a loaded GitHub runner.
+    static let standardDeadline: TimeInterval = 3
+
+    /// Posted on the main queue, with the lookup as its object, when the speech
+    /// service named a voice for a question the lookup had stopped waiting for:
+    /// a voice looked up since may be known now, so whatever needs one looks it
+    /// up again.
+    static let answeredLateNotification = Notification.Name("VoiceLookupAnsweredLate")
+
+    /// What a lookup asks the speech service for.
+    enum Question: Hashable, Sendable {
+        /// The voice with this identifier (`AVSpeechSynthesisVoice(identifier:)`).
+        case identifier(String)
+        /// The system's voice for this language, such as "en-US"
+        /// (`AVSpeechSynthesisVoice(language:)`).
+        case language(String)
+    }
+
+    /// What a lookup brought back within its deadline.
+    enum Answer: Sendable {
+        /// The speech service's answer: the voice, or nil when it has no such voice.
+        case answered(AVSpeechSynthesisVoice?)
+        /// The speech service has not answered yet: `answeredLateNotification`
+        /// says when it names a voice.
+        case waitingForTheService
+    }
+
+    /// What the lookup knows and what it waits for, kept under one lock.
+    private struct Knowledge: Sendable {
+        /// The voices found, by the question that found them, and the catalog's
+        /// voices by their identifiers. Only voices found are kept: a question the
+        /// service answered with none is asked again, as it always was.
+        var voices: [Question: AVSpeechSynthesisVoice] = [:]
+        /// The questions asked of the service that it has not answered yet.
+        var unanswered: Set<Question> = []
+    }
+
+    /// How long a lookup holds the thread that asks, in seconds.
+    let deadline: TimeInterval
+    /// Asks the speech service a question and waits for its answer.
+    private let askService: @Sendable (Question) -> AVSpeechSynthesisVoice?
+    /// What the lookup knows and waits for.
+    private let knowledge = OSAllocatedUnfairLock(initialState: Knowledge())
+
+    /// A lookup that asks the speech service with `askService`, waiting at most
+    /// `deadline` seconds for each answer.
+    /// - Parameters:
+    ///   - deadline: How long a lookup holds the thread that asks.
+    ///   - askService: Asks the system's speech service (`askTheSystem(_:)`),
+    ///     unless a test passes a service of its own.
+    init(
+        deadline: TimeInterval = VoiceLookup.standardDeadline,
+        askService: @escaping @Sendable (Question) -> AVSpeechSynthesisVoice? = { VoiceLookup.askTheSystem($0) }
+    ) {
+        self.deadline = deadline
+        self.askService = askService
+    }
+
+    /// Asks the system's speech service `question`, waiting until it answers.
+    static func askTheSystem(_ question: Question) -> AVSpeechSynthesisVoice? {
+        switch question {
+        case .identifier(let identifier):
+            return AVSpeechSynthesisVoice(identifier: identifier)
+        case .language(let language):
+            return AVSpeechSynthesisVoice(language: language)
+        }
+    }
+
+    /// The voice `question` asks for: what the lookup knows at once, else the
+    /// speech service's answer if it comes within `deadline`.
+    func voice(_ question: Question) -> Answer {
+        let known = knowledge.withLock { knowledge -> Answer? in
+            if let voice = knowledge.voices[question] { return .answered(voice) }
+            if knowledge.unanswered.contains(question) { return .waitingForTheService }
+            // Marked before the service is asked, so that its late answer, which clears the mark, always comes after.
+            knowledge.unanswered.insert(question)
+            return nil
+        }
+        if let known { return known }
+        let askService = self.askService
+        // The asking thread waits for this one, so it runs at the asker's class: the main thread's own, when it asks.
+        let qualityOfService: QualityOfService = Thread.isMainThread ? .userInteractive : .userInitiated
+        // The outer optional is whether the service answered in time; the voice inside is its answer, nil for none.
+        let answer = ThreadOfItsOwn.run(
+            within: deadline,
+            qualityOfService: qualityOfService,
+            late: { [self] (voice: AVSpeechSynthesisVoice?) in learn(voice, for: question, late: true) },
+            { () -> AVSpeechSynthesisVoice? in askService(question) }
+        )
+        guard let voice = answer else { return .waitingForTheService }
+        learn(voice, for: question, late: false)
+        return .answered(voice)
+    }
+
+    /// The voice `question` asks for when it is known now or the speech service
+    /// names it within `deadline`; nil when there is no such voice or the service
+    /// has not answered yet.
+    func answeredVoice(_ question: Question) -> AVSpeechSynthesisVoice? {
+        guard case .answered(let voice) = voice(question) else { return nil }
+        return voice
+    }
+
+    /// Takes `voices`, the catalog's new list of the installed voices, as all
+    /// the lookup knows: a voice no longer installed is forgotten, and so is
+    /// each language's voice, which the service is asked for again when needed.
+    func remember(_ voices: [AVSpeechSynthesisVoice]) {
+        var byIdentifier: [Question: AVSpeechSynthesisVoice] = [:]
+        for voice in voices where byIdentifier[.identifier(voice.identifier)] == nil {
+            byIdentifier[.identifier(voice.identifier)] = voice
+        }
+        let known = byIdentifier
+        knowledge.withLock { $0.voices = known }
+    }
+
+    /// Keeps the speech service's answer to `question`, if it named a voice, and
+    /// stops waiting for it; a voice named after the lookup stopped waiting is
+    /// told of on the main queue (`answeredLateNotification`).
+    private func learn(_ voice: AVSpeechSynthesisVoice?, for question: Question, late: Bool) {
+        knowledge.withLock { (knowledge: inout Knowledge) in
+            knowledge.unanswered.remove(question)
+            if let voice { knowledge.voices[question] = voice }
+        }
+        // A late answer of no voice is not told of: it leaves nothing new to find, and whatever looked again asked the
+        // service the same question, which a service slower than the deadline answered late again, round after round.
+        guard late, voice != nil else { return }
+        DispatchQueue.main.async { [self] in
+            NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
+        }
+    }
+}
+
+// MARK: - A Thread of Its Own
+
+/// Work that may never return, run so that its caller waits for it a limited
+/// time and holds no thread of Swift's concurrency pool: the speech service's
+/// listing and lookups, which a stuck service never answers (TL33).
+enum ThreadOfItsOwn {
+    /// The result of one run, and whether its caller stopped waiting first.
+    private struct Run<Value: Sendable>: Sendable {
+        /// The work's result, once it has finished.
+        var result: Value?
+        /// Whether the work has finished.
+        var finished = false
+        /// Whether the caller stopped waiting before the work finished.
+        var callerGaveUp = false
+    }
+
+    /// Runs `work` on a thread of its own at `qualityOfService`, and returns
+    /// its result if it finishes within `deadline` seconds, or nil if not.
+    ///
+    /// The calling thread waits at most that long. Work that runs past it keeps
+    /// only its own thread, left to end whenever it does, and hands its result
+    /// to `late`, if given, on that thread; `late` is never called for a result
+    /// this returns.
+    static func run<Value: Sendable>(
+        within deadline: TimeInterval,
+        qualityOfService: QualityOfService,
+        late: (@Sendable (Value) -> Void)? = nil,
+        _ work: @escaping @Sendable () -> Value
+    ) -> Value? {
+        let state = OSAllocatedUnfairLock(initialState: Run<Value>())
+        let finished = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            let result = work()
+            let callerGaveUp = state.withLock { run -> Bool in
+                run.result = result
+                run.finished = true
+                return run.callerGaveUp
+            }
+            finished.signal()
+            if callerGaveUp { late?(result) }
+        }
+        thread.qualityOfService = qualityOfService
+        thread.start()
+        _ = finished.wait(timeout: .now() + deadline)
+        // Decided under the lock, so that work finishing just as the wait ends is either returned here or handed to
+        // `late`, never both and never neither.
+        return state.withLock { run -> Value? in
+            guard run.finished else {
+                run.callerGaveUp = true
+                return nil
+            }
+            return run.result
+        }
     }
 }

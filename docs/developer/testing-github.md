@@ -21,7 +21,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
   - the unit tests (`TextMouthiOSTests`) and
   - the interface tests (`TextMouthiOSUITests`, pressing Play and typing).
 
-  The two bundles run in one `xcodebuild` run.
+  Each bundle has an `xcodebuild` run of its own.
 - **Still on this Mac:** the type-checks (`make typecheck-mac`, `make typecheck-ios`), the lints, `make check`, anything that needs the development Mac's voices, accessibility session, or signing identity, and the tests the runner leaves out (below).
 
 ## How a run goes
@@ -58,16 +58,16 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
 
    - **The iPhone tests.**
-     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with one `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
      The image has an iPhone 17 there, and the script makes one if it is missing.
      It does so when the request asks for them (`ios_ui_tests.py` decides):
      - every full suite,
      - a request for the area `phone` or `all`, or
      - a request that names a class of either bundle in `classes` (`ReaderUITests`, `SearchUITests`, `PhoneValueRowTests`, and so on; the Mac's runner moves those names aside, since `run-area.py` does not know them, and a request that names classes runs those classes alone, each in its own bundle).
 
-     One run for both bundles saves xcodebuild's start-up, 2 to 2.7 minutes.
+     The unit tests run first, and the interface tests wait out [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
      `"ios": false` leaves the whole iPhone job out, and `"ios_ui": false` only the tests.
-     Before the first test it sets the simulator's keyboard preferences, all four at once (the one-time swipe-typing page off, no prediction), and the job restarts the audio service as the shards do.
+     The job restarts the audio service as the shards do.
      The tests run in one simulator: two clones (`PARALLEL_WORKERS`) took no less time on the runner's three cores, and xcodebuild printed no failure message for a failed test then.
    - **Its results** are `ios-ui-summary.txt` and `ios-ui.log`.
      The summary holds:
@@ -81,7 +81,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      - `Reason:`.
 
      A test that began and has no outcome line, because the host app crashed in it or the time limit stopped the run there, is named as failed, "started and never finished".
-     A failed run also uploads its result bundle (`ios-ui-result-bundle`, 3 days), with the screenshots and element trees the tests attached.
+     A failed run also uploads both runs' result bundles (`ios-ui-result-bundle` and `ios-unit-result-bundle`, 3 days), with the screenshots and element trees the tests attached.
    - **A failed or missing iPhone test fails the iPhone job, and nothing else.**
      The script exits 1, the job turns red, and the later steps still run; the join keeps the Mac tests' verdict from `run-summary.txt`, which no iPhone test can change.
      A bundle that gives back fewer results than its asked classes hold (a unit test missing, or the whole unit bundle, though xcodebuild said it succeeded) fails the run too, with a reason that names the bundle.
@@ -216,7 +216,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
 - **The iPhone job** (beside the shards): the build takes 3.5 minutes (7.3 before the file-time fix) and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
     The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
-    `Scripts/agents/ios-class-times.json` holds the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stays two iPhone jobs (a third comes past 1,200 seconds of tests).
+    `Scripts/agents/ios-class-times.json` held the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stayed two iPhone jobs (it holds Xcode 27.2's now, 3,757 seconds: four jobs, the Mac one).
     The next full run took 26.2 minutes in all (34.1 before), its iPhone jobs 25.1 and 26.7.
   - **The interface tests add the most.**
     A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.

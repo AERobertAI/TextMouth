@@ -25,8 +25,8 @@ enum AddToLibraryWording {
 
     /// The toolbar button's accessibility hint: what its sheet offers.
     static var buttonHint: String {
-        // Translators: VoiceOver hint of the Add to Library toolbar button. Names the five choices the sheet offers, in the order the sheet lists them.
-        InterfaceText.line("addToLibrary.buttonHint", "Opens a sheet to open a book, import a folder, make a book from text, record audio, or add a feed")
+        // Translators: VoiceOver hint of the Add to Library toolbar button. Names the six choices the sheet offers, in the order the sheet lists them.
+        InterfaceText.line("addToLibrary.buttonHint", "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address")
     }
 
     /// The sheet's Cancel button.
@@ -48,6 +48,7 @@ enum AddToLibraryWording {
         // Translators: One-line summary and VoiceOver hint of the Record choice of the Add to Library sheet.
         case .newRecording: return InterfaceText.line("addToLibrary.summary.newRecording", "Records from a microphone into a new audiobook.")
         case .addFeed: return FeedWording.addFeedButtonHint
+        case .addFromURL: return AddFromURLWording.summary
         }
     }
 

@@ -30,23 +30,31 @@ enum BookParser {
     ///   default reads bytes that name no encoding as Windows-1252, as every
     ///   book was read before guesses were recorded. Every other format
     ///   ignores it.
+    /// - Parameter htmlArticle: For an HTML book or a web archive read in
+    ///   reader mode (`Book.htmlArticleRequest`, FR67), the request that
+    ///   reads its article alone, as the Markdown cache reads it. Nil reads
+    ///   the whole page; every other format ignores it.
     static func parse(
         url: URL,
         format: BookFormat,
         brailleTable: String? = nil,
         brailleTableVersion: String? = nil,
         brailleFileCode: String? = nil,
-        encodingPolicy: TextFileDecoder.EncodingPolicy = .fallback
+        encodingPolicy: TextFileDecoder.EncodingPolicy = .fallback,
+        htmlArticle: HTMLArticleRequest? = nil
     ) throws -> DocumentContent {
         switch format {
         case .epub:
             return try EPUBParser.parse(url: url)
         case .html:
             let html = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
-            return try HTMLParser.parse(html: html, title: url.deletingPathExtension().lastPathComponent)
+            return try HTMLParser.parse(
+                html: HTMLReaderMode.reading(of: html, as: htmlArticle), title: url.deletingPathExtension().lastPathComponent
+            )
         case .webarchive:
             // The archive's main page, as an HTML or a text book is read.
-            return try WebArchiveReader.mainPage(of: url).parsed(title: url.deletingPathExtension().lastPathComponent)
+            return try WebArchiveReader.mainPage(of: url).reading(as: htmlArticle)
+                .parsed(title: url.deletingPathExtension().lastPathComponent)
         case .ssml:
             // An SSML file is read as text, its markup removed (FMT07): it is
             // never handed to the speech engine as SSML
@@ -118,6 +126,16 @@ enum BookParser {
 // MARK: - Web Archive Pages
 
 extension WebArchiveReader.MainPage {
+    /// The page as `request` reads it (FR67): for reader mode, an HTML
+    /// page's article alone (`HTMLReaderMode.reading(of:as:)`); the page
+    /// as it is for no request, and for a page of plain text. Both
+    /// readings below start from this, so a direct reading and the cache
+    /// hear the same page.
+    func reading(as request: HTMLArticleRequest?) -> WebArchiveReader.MainPage {
+        guard isHTML, request != nil else { return self }
+        return WebArchiveReader.MainPage(text: HTMLReaderMode.reading(of: text, as: request), isHTML: true)
+    }
+
     /// The page as a book's content: an HTML page through the HTML parser, a
     /// text page through the plain-text parser, as an `.html` and a `.txt`
     /// file are read. This is the one place the choice between the two is made
