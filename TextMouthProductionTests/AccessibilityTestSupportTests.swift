@@ -223,6 +223,10 @@ final class AccessibilityTestSupportTests: XCTestCase {
             print("AXCHECK_PROBE: macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
             for element in clientElements(in: hosting) where element.accessibilityLabel()?.hasPrefix("Probe V") == true {
                 print("AXCHECK_PROBE: server \(element.accessibilityLabel() ?? "") \(element.role): \(probeActionNames(of: element))")
+                // The newer attribute an element may list its custom actions
+                // in, which VoiceOver could read in place of the action names.
+                let customActions = element.attribute("AXCustomActions").map { "\($0)" } ?? "none"
+                print("AXCHECK_PROBE: AXCustomActions \(element.accessibilityLabel() ?? ""): \(customActions.replacingOccurrences(of: "\n", with: " / "))")
             }
             for line in probeInProcessActions(in: hosting) {
                 print("AXCHECK_PROBE: in-process \(line)")
@@ -347,7 +351,11 @@ final class AccessibilityTestSupportTests: XCTestCase {
         _ = AXUIElementCopyParameterizedAttributeNames(element.element, &parameterizedNames)
         let parameterized = ((parameterizedNames as? [String]) ?? []).sorted().joined(separator: ",")
         let value = element.value
+        // The children VoiceOver moves through, where the element names them.
+        let navigation = ((element.attribute("AXChildrenInNavigationOrder") as? [AXUIElement]) ?? [])
+            .map { ClientControl(element: $0).role }
         let line = String(repeating: ". ", count: depth)
+            + "navigation=\(navigation) "
             + "\(element.role)/\(element.subrole) roleDescription=\(element.roleDescription.debugDescription) "
             + "description=\(element.text(kAXDescriptionAttribute).debugDescription) title=\(element.text(kAXTitleAttribute).debugDescription) "
             + "value=\(String(value.prefix(24)).debugDescription) (\(value.utf16.count)) characters=\(element.text(kAXNumberOfCharactersAttribute)) "
