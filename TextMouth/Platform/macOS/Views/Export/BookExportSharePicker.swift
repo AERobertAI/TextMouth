@@ -40,7 +40,7 @@ struct BookExportSharePicker: NSViewRepresentable {
 
     /// Owns the picker and hears the services' ends.
     @MainActor
-    final class Coordinator: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDelegate {
+    final class Coordinator: NSObject, @preconcurrency NSSharingServicePickerDelegate, @preconcurrency NSSharingServiceDelegate {
         /// What to call once the files are done with.
         var finished: @MainActor () -> Void = {}
         /// Whether a picker has been opened for the files now offered, so a redraw opens no second.

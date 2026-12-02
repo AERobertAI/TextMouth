@@ -171,7 +171,6 @@ struct PhoneExportSheet: View {
             destinationIsChosen: folder != nil,
             destinationName: folder?.name,
             delivery: .coordinatedCopy,
-            sharing: BookExportSharing(preferences: defaults, staging: .live),
             memoryGuard: PhoneExportMemoryCheck.live,
             holdWhileExporting: { url in
                 // The folder's scope and a background task, for as long as the
@@ -182,7 +181,8 @@ struct PhoneExportSheet: View {
                     endHold()
                     letGoOfFolder()
                 }
-            }
+            },
+            sharing: BookExportSharing(preferences: defaults, staging: .live)
         )
     }
 
