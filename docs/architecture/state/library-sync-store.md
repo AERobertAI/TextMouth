@@ -18,7 +18,8 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.
-- A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`), and `StoreFetch` asks the host to fetch the book's address (`loadWebBookForSync`) where it would fetch files; the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
+- A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
+  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
@@ -135,7 +136,9 @@ Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stam
 
 After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `downloadEvictedKeptBooks(in:afterSync: true)`:
 - it downloads kept and listed books that are only in the cloud here, one at a time, as many as fit in the free space less 1 GB (`downloadWhatFits`, sized from the manifests by `StoreBookStorage.bytesToDownload`);
-- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under The moments: by default a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise; nothing starts before the first path report, except after Sync Now;
+- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under The moments.
+  By default it needs a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise;
+  nothing starts before the first path report, except after Sync Now;
 - a library in a cloud folder is left to the cloud refresher, and a synced library to this call alone;
 - the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
 

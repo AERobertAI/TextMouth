@@ -8,7 +8,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 <!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift; status: incomplete; issues: B43, FU24, FU30, R106 -->
 
 - Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
-  It asks `LibraryViewModel.bookAdded(fromWebAddress:)` first, so an address a book came from adds nothing and the sheet names the book; addresses compare by `WebSource.comparisonKey` (scheme and `www.` ignored, no trailing slash or fragment).
+  An address a book came from (`LibraryViewModel.bookAdded(fromWebAddress:)`; addresses compare by `WebSource.comparisonKey`: scheme and `www.` ignored, no trailing slash or fragment) is fetched all the same.
+  The import asks the duplicate question of a file (Replace Existing, Keep Both, or neither; FU24), and reads the page as that book's own `htmlReading`.
+  On the Mac a web address dragged onto the Library window or pasted into it opens the sheet with the address filled in (`WebAddressDrop`).
 - `WebFetcher.fetch` makes one GET on the feed engine's network (`FeedNetwork.fetchFile`) into a folder of its own under `MachineLocalPaths.webDownloads`: no cookie, cache, or Referer, TextMouth's own User-Agent, and `acceptHeader`.
   A folder an interrupted import left is swept when the next fetch begins, after 24 hours (`staleAfter`).
 - The answer's kind is decided by `WebContentType`, the first of these that names a file TextMouth imports: the Content-Type, the Content-Disposition's name, the address's extension (not .php and its like), then the first 64 KB sniffed.
@@ -20,7 +22,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   A server that keeps trickling bytes holds the fetch until Cancel (FU30).
 - `importWebDownload` imports the file as Open Book… does, with the import's progress, duplicate question, and failure alert, and removes the download's folder after.
   The book records `Book.webSource`; a page starts in reader mode, named by its own `<title>`.
-  An archive imports each book for itself with no web address, and its folder waits for the sweep.
+  A file compressed alone keeps the address for the book it holds, and a reload fetches the compressed file and compares its bytes' digest; an archive of several books imports each for itself with no web address, and its folder waits for the sweep.
   An archive's working file is offered "After Importing a Book" like the listener's own files (B43).
 - Logged: WEB_ADDED and WEB_ADD_FAILED, naming the host alone.
 
@@ -37,7 +39,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
 
 ## Reload from Web
-<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, readsAsError, isFarLess, WebReloadChoice, WebReloadScheduler, ScheduleLoop, reloadInPlace; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
+<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
 
 - Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
@@ -45,9 +47,11 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
 - A replacement is Replace Existing's (`replaceBook`): places move to the new text, an Edit Text change is kept beside it as a copy, and no earlier version is kept.
   A page is compared with the book's own copy read the same way.
-- A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`); an audiobook open in a reader, a book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
+- A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`).
+  An audiobook open in a reader, a book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
 - Logged: WEB_RELOADED for a changed copy, and WEB_RELOAD_KEPT, with the reason, for one kept.
-- Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item); a menu asks nothing, so a doubtful copy is given up and the listener hears why.
+- Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item).
+  A menu asks nothing, so a doubtful copy is given up and the listener hears why.
 - Scheduled reloads: Book Information's Reload pop-up (`WebReloadChoice`) offers only when asked, every hour, 6, 12, or 24 hours, or weekly, stored as `WebSource.reloadHours`.
   `WebReloadScheduler` runs on the feed engine's loop (`ScheduleLoop`, `FeedEnvironment`): it looks a minute after launch (`firstLookDelay`) and every 15 minutes (`lookInterval`), never in Low Power Mode, never in a process hosting tests, and reloads the due books one at a time.
   A book is due a whole interval after its last check or failure, kept in the record, so a failure is not retried at the next launch (`WebSource.isDue(at:)`).
@@ -65,7 +69,10 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   Both readers of an HTML book (`BookParser.parse` and the Markdown cache's `extractCache`) pass it through `HTMLReaderMode.reading(of:as:)`, so changing the choice re-reads the file with no network.
   The article starts with "From host" and ends with a link to the address.
 - A page with no article of at least 140 characters is read whole, and Book Information says so.
-- The extractor is bounded by what it costs, not only by length: a page is read whole when its body text passes 2,000,000 characters (`longestPageCharacters`), or 5,000,000 (`longestChosenPageCharacters`) for a file of the listener's own set to Article only (`HTMLArticleRequest.searchesLongPages`), or when it passes `ExtractorWork`'s measures: 100,000 elements, 1,000,000,000 sibling steps, or 30,000,000 bytes of nested text.
+- The extractor is bounded by what it costs, not only by length: a page is read whole when its body text passes 2,000,000 characters (`longestPageCharacters`).
+  The limit is 5,000,000 (`longestChosenPageCharacters`) for a file of the listener's own set to Article only (`HTMLArticleRequest.searchesLongPages`).
+  A page is read whole too when it passes `ExtractorWork`'s measures.
+  Those are 100,000 elements, 1,000,000,000 sibling steps, and 30,000,000 bytes of nested text.
   The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`); the extractor's own work and memory grow with the page, not with its square (`research/READER-MODE-SPEED-2026-11-30.md`).
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
 - Importing a page parses it once more only to read its title (R106).

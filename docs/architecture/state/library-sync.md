@@ -86,7 +86,8 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
 - `source` (`SyncSourceValue`) holds the address and the reload hours (`WebSource.reloadHours`), nothing a server said of a copy.
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
-  A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup; of two new books of one address the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
+  A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup.
+  Of two new books of one address the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
@@ -113,9 +114,10 @@ The reading list sorts by key, then ID.
 - two live folders of one name under one parent fold into the older, the applier recording the moves and the removal.
 
 ## A book's data and its shared values
-<!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, FU26, FU29, textEncoding, brailleTable, brailleFileCode, htmlReading, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
+<!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, textEncoding, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
 
-`BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict, a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files) or a reason to stay (a path, a cache each device makes again, this device's own history).
+`BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
+A reason is a path, a cache each device makes again, or this device's own history.
 A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
 - A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, and `htmlReading`.
   A book that holds none projects no key.
