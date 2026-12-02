@@ -53,7 +53,7 @@ A share runs the same export into a new `TextMouthExportShare/<UUID>` folder in 
 - Once a file is written, `filesToShare` is set: the Mac opens the sharing picker from Share… (`BookExportSharePicker`), the iPhone its share sheet ([Exports on the iPhone](exports-iphone.md)).
 - The picker's or the chosen service's end calls `sharingEnded()`, which removes the folder; Export is dimmed until then, since a service may read the files after the picker closes.
 - `screenClosed()` stops the export and removes the folder, so a late end offers nothing.
-- `clear(_:)` removes only a folder directly under the root, and each share removes any there older than a day (`removeStaleFolders`).
+- `clear(_:)` and each share's day-old sweep (`removeStaleFolders`) remove only UUID-named folders under a root that is no link.
 - AppKit's picker delegate has no actor, so its callbacks hop to the main actor.
 
 ## Text export and its writers
