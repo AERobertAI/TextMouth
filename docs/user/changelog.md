@@ -4,6 +4,35 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.5 (December 2, 2026)
+
+### Export: Share or Save to a Folder
+- The Export screen, on the Mac and the iPhone, starts with a choice: Share, the default, or Save to a Folder.
+- With Share, the export opens the sharing picker on the Mac and the share sheet on the iPhone, for AirDrop, Messages, Mail, Files, and other apps; its temporary files are removed when you're done.
+- See [Exporting books](exporting-books.md#share-or-save) and [Exporting on the iPhone](exporting-on-iphone.md).
+
+### An audiobook's speed as the default
+- Save to Global Settings, in an audiobook's Audio Settings, saves its speed as the default for every audiobook without a speed of its own, open ones included; Reset returns a book to it.
+- See [A book's own settings](reader-windows.md#a-books-own-settings).
+
+### Books from web addresses
+- A book added from a web address can reload by itself, every 1, 6, 12, or 24 hours or every week, set in Book Information.
+- Reload from Web is in the menus and among a Library row's VoiceOver actions.
+- With sync on, your other devices get the book and fetch it from the address themselves.
+
+### A book's choices travel with it
+- With sync on, a book's text encoding, braille code, braille file characters, and the text you edited with Edit Text reach your other devices.
+- Sync Now works on any connection.
+- See [Syncing your library](syncing-your-library.md#what-sync-carries).
+
+### VoiceOver on macOS 27
+- A row's VoiceOver actions are in their order again: Go To comes first on a bookmark, not Delete.
+- The audiobook speed slider and Export's Rate and Pitch sliders say "slider" and their hints again.
+- The paused reader's text is read once, not twice.
+
+### Reader mode
+- Reader mode finds the article on long pages faster and with less memory, on pages of up to 2 million characters.
+
 ## 0.6.4 (December 1, 2026)
 
 ### Add from URL
