@@ -12,7 +12,7 @@ Labels: (read) is read in the repository or its logs, (measured) is a probe run 
 - The cheapest form is the app's own executable answering to the name `tmouth`: no second copy of the code, no module split, and no bytes added to either size limit.
 - Modules are a separate, larger project, and the code isn't ready for them: 685 of the Mac build's 1,048 files form one dependency cycle (read).
   At the level of declarations the cycle mostly dissolves: a parsers module of 84,087 lines needs 69 declarations moved into it and 61 references cut (read, by a scripted minimum cut).
-  A trial compile of that module confirmed the cut: every outside name the compiler missed was one the cut predicted, besides a few helper extensions (measured).
+  A trial compile of that module confirmed the cut: every outside declaration the compiler couldn't find was one the cut predicted, besides a few helper extensions (measured).
 - Modules would allow parser tests without the app host, with a much smaller build to run them; per-module settings such as reflection metadata; `package` access; and App Intents shared by an app and its extension.
 - They would not make the app faster: Release already compiles the app as one whole module under full LTO, so a split can only lose inlining that cross-module optimization then has to win back.
 - The iPhone's glue is App Intents (Shortcuts, Siri, Spotlight), which the Mac's `shortcuts run` also reaches from Terminal, plus the app's own interface.
@@ -51,8 +51,8 @@ Agents don't build on this Mac, so they would use the `tmouth` of each train's b
   Import, headings, pictures, and analysis took another 221 s (16.6%) and 2,578 tests.
   The readers area alone took 298 s; its slowest classes were `IWorkHostileFileTests` (50.6 s), `SwiftSoupCorpusTests` (36.1 s), `KF8HostileFileTests` (30.5 s), and `WordDocumentLegacyHostileTests` (30.2 s).
 - So leaving the host saves little time by itself; the gains are elsewhere (estimate):
-  - a parser change could be tested by building about 88,000 lines (Base and Parsers, with their tests) instead of the whole app's 374,000;
-  - tests without the host share no app state, so their bundle could run with parallel testing, which the trains turn off today (`-parallel-testing-enabled NO`), dividing the engine quarter by the cores used;
+  - a parser change could be tested by building Base and Parsers, about 88,000 lines, and their tests, instead of the whole app's 374,000 lines;
+  - tests without the host share no app state, so their bundle could run with parallel testing, which the trains turn off today (`-parallel-testing-enabled NO`), and that could divide the engine quarter's time by the cores used;
   - a Swift package's `swift test` could run them on any Mac without the Xcode project.
 
 ## The dependency map
@@ -87,11 +87,11 @@ Each reference from inside to outside costs 1, since it must be moved or injecte
 | Library reading (not proposed) | 97 | 11,834 | 56 (3,295 lines) | 36 | 76 types, about 593 members |
 
 Each module was cut above the ones before it, on the Mac build; members are matched by name, so their counts are upper bounds.
-- `TextMouthBase`: the strings engine (`InterfaceText`, its packs, `PackContainer`), `DiagnosticLog` with its file sink injected, `TextMouthRuntime`, `StoredPreference`, `AsyncBridge`, `ImportCancellation`, `DatalessFiles`, and `XMLEscaping`.
+- `TextMouthBase`: the strings engine (`InterfaceText`, its packs, `PackContainer`), `DiagnosticLog` with its file sink injected, `LogDescribing`, `TextMouthRuntime`, `StoredPreference`, `AsyncBridge`, `ImportCancellation`, `DatalessFiles`, and `XMLEscaping`.
 - `TextMouthParsers`: `Parsers/` with `BookFormat`, `DocumentContent`, the picture evidence, `TimedText`, `ArchiveBudget`, the own-archive protocols, and the wording helpers the parsers speak.
 - `TextMouthExport`: `Services/Export` without its option views; `TextMouthSearch`: `Services/TextSearch`; `TextMouthFeeds`: the feed, OPML, and JSON Feed parsers, discovery, dates, and text.
 - Library reading stays in the app: `Book` alone is named by 259 declarations above it, and the library's persistence belongs to the main actor.
-- Also in the app: the views, view models, platform code, the iPhone's screens, playback, speech, recording, sync, cloud storage, and the import pipeline's staging and queue, about 270,000 lines.
+- Also in the app: the views, view models, platform code, the iPhone's screens, playback, speech, recording, sync, cloud storage, and the import pipeline's staging and queue, about 275,000 lines.
 
 Words a person reads stay in the person's language.
 The strings engine moves to Base, and it finds `Strings.pack` through `Bundle.main`, which is the right bundle in both apps and in `tmouth` (see the probe below).
@@ -116,7 +116,7 @@ The real seams become a protocol in the module, with its implementation in the a
 
 Helper extensions the parsers call move down with them; the map couldn't see these, and the trial compile below found them:
 - `sortedStably` and `sortStably` (`Models/StableSort.swift`);
-- `String.nonBlank` and `String.forEachCharacter` (`Models/DocumentContent.swift`), and `String.utf16Length` and `utf16Offset(of:)` (`Services/OffsetMap.swift`);
+- `String.nonBlank` and `String.forEachCharacter` (`Models/DocumentContent.swift`), and `String.utf16Length` and `String.utf16Offset(of:)` (`Services/OffsetMap.swift`);
 - `ZstdError`'s `LocalizedError` conformance (`Services/Import/OwnArchive.swift`);
 - `IWorkKind`'s initializer from a `BookFormat` (`Services/Import/IWork/IWorkDocumentReader.swift`), which `BookFormat.isIWork` calls.
 
@@ -133,7 +133,7 @@ The second measurement compiled the two proposed modules alone (measured):
 - 68 errors were members of the helper extensions listed above, the map's known blind spot.
   The other 42 were the same members reached through a type alias, a private extension the copy left behind in its own file (`Duration`'s in `AsyncBridge.swift`), or errors that followed from the missing types (key paths, inference, synthesized `Codable`).
 - Type-checking every body took 6.6 s and at most 0.67 GB of memory, in one job.
-  The app's Debug build for testing takes about 7.5 minutes on GitHub (read), though that also generates code, compiles the tests, and links.
+  The app's Debug build for testing took about 7.5 minutes in train 1202-0438 (read), though that build also generates code, compiles the tests, and links.
 
 So the boundary is real: Phase 1's work list is the 36 outside declarations of the cut lists and the helper extensions in five files, and once the module exists the compiler holds the line.
 
@@ -144,7 +144,7 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 - The name `tmouth` is short and says whose it is; no command by that name is on this Mac (measured).
 - Apple's swift-argument-parser (Apache 2.0 with the Runtime Library Exception) finds a command's options with `Mirror(reflecting:)` over a default instance and reads each child's `label`, skipping any child without one (web, its source).
   The module holding its commands therefore needs field names in its reflection metadata, and its help strings are literals outside the strings system.
-  Its size wasn't measured.
+  Its repository holds about 1.06 MB of Swift, tests and examples included, at release 1.8.2 (web, GitHub's language count); what it would add to the app wasn't measured.
 - A parser of TextMouth's own would be about 300 lines (estimate) for subcommands, flags, options, and `--`, with help and errors in `InterfaceText`, so that `tmouth` speaks the 25 languages the app speaks.
 
 ## Shipping, signing, and the sandbox
@@ -197,14 +197,15 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 
 ## Optimization: metadata, build time, and size
 
-- Reflection metadata: SwiftUI's state needs field metadata, so `SWIFT_REFLECTION_METADATA_LEVEL=none` for the whole app trapped at launch ("No ObservableObject of type LibraryViewModel found"), and names are kept app-wide (read, SWIFT-SIZE-FLAGS page and the reflection branch's page).
+- Reflection metadata: SwiftUI's state needs field metadata, so `SWIFT_REFLECTION_METADATA_LEVEL=none` for the whole app trapped at launch ("No ObservableObject of type LibraryViewModel found", SWIFT-SIZE-FLAGS page).
+  Names are kept app-wide: dropping them alone saved 0.13 MB, and error descriptions in the logs need them (read, `Scripts/size_settings.py`).
   Codable and `@Observable` don't need it; `Mirror` and `String(describing:)` of an enum or an error do.
 - The reflection page found no switch per type, so a module is the only way to set it for part of the code.
   The non-UI modules could take `none`, or names off; the saving was estimated at 0.5-0.7 MB per app (EMBEDDED-SWIFT page) and needs one size build on GitHub before anyone counts on it.
   The 28 log lines that print errors through reflection, and the three names `ReflectionNamesTests` pins, need checking for which module they land in.
 - Incremental builds: a change to a function's body leaves its module's interface alone, so the modules above aren't recompiled.
   Today a Debug change recompiles the changed files and their dependents inside one 374,000-line module, and every Release build compiles all of it under WMO.
-  The local gain is mostly in test builds, since Release builds run on GitHub.
+  The gain is mostly in the Debug builds the tests use, on this Mac and in every train.
 - Static against dynamic: static modules under full LTO should cost nothing (estimate), since `-internalize-at-link` removes the `public` symbols nobody outside uses.
   Dynamic libraries lose that and add load commands and an export trie.
   The iPhone app is 19.4 MB, its executable 16.1 MB (train 1128-2357, read), against a limit of 30 MB (40 strict); every separate tool or extension linked statically copies the code.
@@ -212,7 +213,7 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 
 ## The iPhone
 
-- The candidate modules already compile for iOS: the iPhone target builds every file of `TextMouth/` except `Platform/macOS` and `Resources` (read, `project.yml`).
+- The candidate modules already compile for iOS: the iPhone target builds every Swift file of `TextMouth/` outside `Platform/macOS` and `Resources` (read, `project.yml`).
   The census in the iOS port research has since been worked off; what remains platform-specific is the seams above.
   Braille runs as a helper process on the Mac and in-process on the iPhone (`TextMouthBrailleLibrary_iOS`); FFmpeg runs as a sandboxed helper on the Mac and as `libFFmpegSession` on the iPhone; textutil exists only on the Mac.
   `PlatformFont` is already a typealias per platform.
@@ -231,7 +232,9 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 ## Phases
 
 1. **Seams in the one module, with no new target.**
-   Move the 70 or so misplaced declarations and the `Book` placeholders; split the export writers from their option views; move the search types out of the view file; inject `DiagnosticLog`'s file sink.
+   Move the 69 declarations the parsers' cut takes in (from 34 files) and the helper extensions beside the parsers, in files of their own.
+   Resolve the cut references: move the borrowed constants and the `Book` placeholders, and put a protocol in front of each of the six seams, `DiagnosticLog`'s file sink among them.
+   Split the export writers from their option views, and move the search types out of the view file.
    Turn the map into a layering check in `Scripts/` that fails when a file under `Parsers/` names an app-layer declaration, so the seams don't grow back.
    About one or two agent-days (estimate); low risk, since it only moves code, checked by the full suite and the goldens; doc markers' `src:` paths follow the moves (`doclib stale`).
 2. **`tmouth`, read-only, on the Mac.**
@@ -249,7 +252,7 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
    - every test file's `@testable import TextMouth` splits by module, and the iPhone tests share the Mac's test files by path;
    - the l10n lints scan `TextMouth/`, so the modules' folders stay under it;
    - the SwiftPM type-check manifest (`TextMouthTests/Package.swift`) needs the modules as targets;
-   - the iPhone target sets `PRODUCT_MODULE_NAME: TextMouth`, which the modules' names must not collide with.
+   - each module needs the same name on both platforms, as the iPhone app gets the Mac's through `PRODUCT_MODULE_NAME: TextMouth`, so that the shared test files' imports work on both.
    The trains and `areas.conf` name classes, not modules, so they keep working.
 4. **Settings per module, then more modules.**
    One size build on GitHub with reflection metadata `none`, and with names off, on Base and Parsers, adopted if it saves 0.5 MB or more; a trial of `-package-cmo`; then Export, Feeds, and Search.
