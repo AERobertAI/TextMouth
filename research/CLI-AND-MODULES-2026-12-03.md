@@ -161,7 +161,7 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 - Shipping a separate tool, a `type: tool` target copied into `Contents/MacOS` as the braille and FFmpeg helpers are, links Base and Parsers into the bundle a second time.
   The parsers are about a quarter of the code, so that copy would be several megabytes (estimate), against the 30 MB warning and 40 MB failure in `Scripts/check.sh`.
 - A dynamic framework avoids the copy but loses LTO and `-internalize-at-link` across its interface; full LTO saved 3.85 MB on the Mac app and 2.83 MB on the iPhone's (SWIFT-SIZE-FLAGS page).
-- Signing: the multi-call binary is the app's executable, already signed and notarized with the app, so nothing new is signed.
+- Signing: the multi-call binary is the app's executable, signed with the app, so nothing new is signed. The build signs the app with a stable identity of this Mac's own (`Scripts/make-signing-identity.sh`), not a Developer ID, and nothing is notarized; a `tmouth` given to others would need both.
 - The sandbox: the Mac app isn't sandboxed (`com.apple.security.app-sandbox` is false in `TextMouth.entitlements`), so `tmouth` runs as the user, with Terminal's privacy permissions.
   In a sandboxed app, Apple's page says an embedded tool must carry only `app-sandbox` and `inherit` (web).
   A process that the app doesn't start itself must not carry `inherit`, an Apple engineer advises; one started by launchd failed with "Process is not in an inherited sandbox" (web).
