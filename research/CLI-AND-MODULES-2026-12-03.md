@@ -214,7 +214,10 @@ So the boundary is real: Phase 1's work list is the 36 outside declarations of t
 ## The iPhone
 
 - The candidate modules already compile for iOS: the iPhone target builds every Swift file of `TextMouth/` outside `Platform/macOS` and `Resources` (read, `project.yml`).
-  The census in the iOS port research has since been worked off; what remains platform-specific is the seams above.
+  The census in the iOS port research has since been worked off; what remains platform-specific is the seams above and a few stand-ins.
+  On the iPhone build the parsers' cut takes in the same 734 declarations and cuts 71 references instead of 61 (read, by the map).
+  The extra ones name the iPhone's own stand-ins: `XMLDocument`, `XMLElement`, and `XMLNode` from `Platform/iOS/Parsers/XMLTree+iOS.swift` (Foundation's XML tree exists only on the Mac), `IOSUnavailable`, and an iPhone `WatchedProcess`.
+  The module would carry the XML stand-ins and `IOSUnavailable` as iPhone-only files, and behind the textutil seam it no longer needs the iPhone `WatchedProcess`.
   Braille runs as a helper process on the Mac and in-process on the iPhone (`TextMouthBrailleLibrary_iOS`); FFmpeg runs as a sandboxed helper on the Mac and as `libFFmpegSession` on the iPhone; textutil exists only on the Mac.
   `PlatformFont` is already a typealias per platform.
 - The glue, in order of value:
@@ -264,7 +267,7 @@ If the user wants something to use soon, do Phases 1 and 2; Phase 2 doesn't need
 ## Limits of this study
 
 - The map is lexical: it resolves names, not types, so members added by extensions in a third file and members that share a name are approximated.
-  The trial compile checked the parsers' cut on the Mac; the other modules' cuts and the iPhone's are the map's alone.
+  The trial compile checked the parsers' cut on the Mac; the iPhone's cut and the other modules' are the map's alone.
 - Its import pattern missed the seven `private import` lines, all of them the helpers' C modules (the FFmpeg and braille protocols, the FFmpeg session, LAME), so no UI import was missed.
 - Marking about 195 parser types and up to about 792 members `package` or `public` is wide, if mechanical, churn.
 - Moving files splits `git blame` history unless it is read with `--follow`.
