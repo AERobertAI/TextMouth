@@ -8,6 +8,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [AUDIO-RECORDING-EDITOR-RESEARCH-2026-10-03.md](AUDIO-RECORDING-EDITOR-RESEARCH-2026-10-03.md): Recording audio and a basic, fully accessible audio editor in TextMouth
 - [BRAILLE-CODES-RESEARCH-2026-10-25.md](BRAILLE-CODES-RESEARCH-2026-10-25.md): Braille character codes outside North America (research, October 25, 2026)
 - [CACHE-UPDATES-2026-09-09.md](CACHE-UPDATES-2026-09-09.md): Faster automatic cache updates
+- [CLI-AND-MODULES-2026-12-03.md](CLI-AND-MODULES-2026-12-03.md): Command-line tools (tmouth) and shared modules: research and design (FR76)
 - [CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md](CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md): Cloud library: manual test matrix with VoiceOver steps
 - [CLOUD-STORAGE-PLAN-2026-10-03.md](CLOUD-STORAGE-PLAN-2026-10-03.md): Cloud library: answers, revised design, and the working-draft plan (FR02)
 - [CLOUD-STORAGE-RESEARCH-2026-10-03.md](CLOUD-STORAGE-RESEARCH-2026-10-03.md): Keeping the TextMouth data directory in iCloud Drive or Google Drive
