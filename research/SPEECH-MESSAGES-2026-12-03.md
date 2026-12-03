@@ -75,7 +75,7 @@ One risk: "other settings" may include VoiceOver's volume, so a VoiceOver muted 
   Then turn Mute speech off.
   Repeat with the volume lowered to nothing instead of Mute speech.
 - **B. The finish flag while muted (iPhone).** This needs phase 0's logging build: with speech muted (three-finger double-tap), add a bookmark, unmute, and send the debug log's announcement lines.
-- **C. VoiceOver's voice while muted (Mac and iPhone).** This needs phase 1's setting: choose "TextMouth, in VoiceOver's voice", mute VoiceOver's speech, and ask Where Am I: are the words heard?
+- **C. VoiceOver's voice while muted (Mac and iPhone).** This needs phase 2's build, which offers "TextMouth, in VoiceOver's voice" as a trial choice: choose it, mute VoiceOver's speech, and ask Where Am I: are the words heard?
   Repeat with VoiceOver's volume lowered to nothing.
 
 ## 2. The messages today
@@ -89,7 +89,8 @@ A script walked every Swift file under `TextMouth/` at 468180227 and found every
   TextMouth's own voice speaks only Where Am I (both platforms) and the Library's Speak Info (`LibraryInfoSpeaker`, Mac); the voice previews speak samples, not messages.
   The reader's Speak Info says the Library's words through VoiceOver instead (`ReaderViewModel.speakInfo`): one report, two routes.
   With VoiceOver off or its speech muted, the 489 say nothing aloud.
-- **Priorities:** high at 258 sites, medium at 17, low at 36; the other 178 go through closures that their owners inject (the audio editor's, the recording window's, the searches'), mostly high on the Mac and low on the iPhone.
+- **Priorities:** high at 258 sites, medium at 17, and low at 36.
+  The other 178 go through closures their owners are given; the audio editor's and the recording window's, 129 of them, are high on the Mac and low on the iPhone (`PhoneAnnouncer.say`).
 - **Paths:** 11 primitives, and 53 wrappers and stored closures around them (33 functions, 20 closures), most of them so a test can listen.
   `LibraryInfoSpeaker` repeats Where Am I's synthesizer code (`docs/architecture/known-duplication.md`, "Library info speaker").
 - **Sounds:** only Where Am I has a start and an end sound (Glass and Submarine by default, `SoundEvent.whereAmIStart` and `whereAmIEnd`); the play, pause, and skip sounds belong to the commands.
@@ -143,11 +144,12 @@ Each category has the same six settings, with defaults chosen so that nothing ch
 
 - **On or off.** Errors can be turned down but not off: an error's words are the only sign that something failed.
 - **Verbosity:** Full (the whole sentence), Brief (a message's short form, where it has one, such as "Chapter 3" for "Heading: Chapter 3"), and Sound only (the start sound, no words).
-  Errors stop at Brief. Progress has its own cadence: every milestone, start and end only, or end only.
+  Errors stop at Brief.
+  Progress has its own cadence: every milestone, start and end only, or end only.
   A message without a short form says its full sentence at Brief, so short forms can be written over time, the chattiest first (navigation, confirmations, progress).
 - **Who speaks:**
   - VoiceOver: speech and braille, as VoiceOver's own settings say (today's route for 489 sites).
-  - TextMouth's voice: the book's voice unless a message voice is chosen, with one rate and one volume for all messages; Where Am I's route today.
+  - TextMouth's voice: the book's voice and rate, as Where Am I speaks today, unless a message voice and rate are chosen.
   - TextMouth's voice and braille: TextMouth speaks and also posts the announcement to VoiceOver, which shows it on the braille display; meant for while VoiceOver's speech is muted, since otherwise VoiceOver would speak it too.
   - TextMouth, in VoiceOver's voice: `prefersAssistiveTechnologySettings`, after hand test C.
   - A braille flash alone is not possible: no public API sends text to the braille display without speech.
@@ -157,8 +159,11 @@ Each category has the same six settings, with defaults chosen so that nothing ch
 - **Sounds:** a start and an end sound for each category, chosen from None, the Mac's 14 system sounds, and a set of short sounds of TextMouth's own in both apps.
   The Mac's are Basso, Blow, Bottle, Frog, Funk, Glass, Hero, Morse, Ping, Pop, Purr, Sosumi, Submarine, and Tink; the iPhone needs TextMouth's own, since it has none of them.
   Where Am I's pair becomes the information category's pair, read from its stored keys so nothing changes.
-  Proposed defaults: errors Basso, warnings Funk, refusals Bottle, confirmations Pop, progress Purr, background Blow, information Glass and Submarine, hints none; navigation and playback none, since their commands already sound.
-  The end sound plays only when the book paused, to say it resumes.
+  Proposed start sounds: errors Basso, warnings Funk, refusals Bottle, confirmations Pop, progress Purr, background Blow, information Glass, and hints Tink.
+  Proposed end sound: Submarine for all of them, as Where Am I's, so one sound means "the message is over".
+  Navigation and playback start at None, since their messages come in fast runs of key presses; the user can give them sounds.
+  The end sound needs the end of the words: TextMouth's voice and the iPhone's VoiceOver report it, but the Mac's VoiceOver doesn't.
+  So on the Mac's VoiceOver route only the start sound plays, until phase 5's measured timing can place the end sound.
 - **While a book plays:** pause and resume (Where Am I's model), lower the book (duck), speak over it, or hold the message until the book pauses.
   Proposed defaults: errors, warnings, and information pause; background holds; the rest speak over, since they answer a key press and are short.
   With nothing playing, the message speaks at once with its sounds.
@@ -168,7 +173,8 @@ Each category has the same six settings, with defaults chosen so that nothing ch
   - Refusals, navigation, confirmations, and playback answer a key press: each interrupts the one before it of its own kind, so ten presses of Next Heading say only where the last landed.
   - Information interrupts too, as Where Am I does today.
   - Progress, background, and hints wait for the speech before them, at low priority.
-  - A message the same as one said in the last two seconds is dropped; a newer progress message of one job replaces its older one still waiting.
+  - A message the same as one said in the last two seconds plays its start sound alone, so a repeated key press is still answered.
+  - A newer progress message of one job replaces its older one still waiting.
   - Background speaks at most once in 5 seconds; the rest go to the history.
   - The Mac's three priorities and the iPhone's three map onto this; iOS's high (cannot be interrupted) is kept for errors.
 - **History:** the last 50 messages, kept in memory only, with their category and time: a Message History window on the Mac (a list a braille display reads at its own pace) and a sheet on the iPhone, and Repeat Last Message.
@@ -186,18 +192,23 @@ Each category has the same six settings, with defaults chosen so that nothing ch
   Its tests move with the code and must pass unchanged, which shows both that nothing was copied and that the REV11 to REV13 cases still hold.
   Where Am I keeps its own part, the brief and full summaries and what a second press does (`SummaryPress`); the center adds "replace the message of the same kind that is speaking".
   The Library's Speak Info speaks through the same voice, and `LibraryInfoSpeaker`'s copy of the synthesizer code goes (the known duplication).
-  The iPhone's Preview Voice speaks through it too, with the book's voice and a pause, so `PhoneSettingsVoicePreview`'s copy goes as well.
+  The iPhone's Preview Voice speaks through it too, in the voice it previews and with the same pause, so `PhoneSettingsVoicePreview`'s copy goes as well.
+  The voice keeps Where Am I's markup guard (`SpeechMarkupGuard.neutralized`), since messages quote the book.
 - **Platforms:** the Mac posts from the application element, as Apple's header asks, once a hand check shows nothing lost.
   The iPhone's `PhoneAnnouncer` delay and joining become the center's, and `AnnouncementAfterSheet` and `PhoneSheetFarewell` become one shared type.
 - **Settings, Mac:** a Messages tab in Settings, with the categories as a list and then the selected category's controls.
   Those are an On checkbox, the Verbosity, Speaks with, Start sound, End sound, and While a book plays pop-ups, and Preview.
   Below them are the shared ones: the message voice, a rate slider, a volume slider, and the muted switch.
   Every control is reached with Tab, and each label names its category ("Errors, start sound: Basso"), so a value read alone is never ambiguous; no stepper beside a slider.
+  Each pop-up's VoiceOver value is its choice, and its hint says what it changes ("Plays before each error message").
+  The sound pop-ups reuse the Sound Effects settings' row, a picker with a Preview button beside it (`SoundEffectsSettingsView`), rather than a second copy.
+  The muted switch and Repeat Last Message are menu commands too, with shortcuts set in Keyboard Shortcuts settings.
 - **Settings, iPhone:** Settings, then Messages: a list of the categories, each opening a form with the same controls, and the muted switch first.
   The switch is also on the reader's screen, so it can be flipped without leaving the book.
 - **config.json:** one `messages` object: `voiceOverSpeechMuted`, `voice`, `rate`, `volume`, `historyLength`, and `categories`, one object per category with `on`, `verbosity`, `speaker`, `startSound`, `endSound`, and `whilePlaying`.
   The settings model (`MessageSettings`, Codable, with the defaults above) is mirrored into the preferences store as the sound settings are, and its keys join the config fixtures and `SettingsPolicy`.
-- **Translation:** about 45 new lines (10 category names, the settings' labels and choices, the switch's two sentences, Repeat Last Message, Message History), translated into all 24 languages before each phase merges; short forms of messages add more in phase 4, few at a time.
+- **Translation:** about 70 new lines: the 10 category names, the settings' labels and choices, the names of TextMouth's own sounds, the switch's two sentences, Repeat Last Message, and Message History.
+  Each phase's lines are translated into all 24 languages before it merges (`Scripts/l10n/l10n.py`); the short forms of phase 4 add more, a few at a time.
 
 ## 6. Phases
 
@@ -225,18 +236,29 @@ No test speaks aloud: the synthesizer and the sound player have recording stand-
 
 Each has the answer I recommend, which the phases assume until the user answers.
 
-1. No app can tell that VoiceOver's speech is muted. Is a switch you turn on yourself, "VoiceOver's speech is muted", with a command and a shortcut, a good answer? **Recommended: yes.**
-2. While that switch is on, should TextMouth speak with its own voice and still send each message to VoiceOver, so it shows on your braille display? **Recommended: yes.**
+1. No app can tell that VoiceOver's speech is muted.
+   Is a switch you turn on yourself, "VoiceOver's speech is muted", with a command and a shortcut, a good answer?
+   **Recommended: yes.**
+2. While that switch is on, should TextMouth speak with its own voice and still send each message to VoiceOver, so it shows on your braille display?
+   **Recommended: yes.**
 3. Should Where Am I and Speak Info go through VoiceOver when it speaks, like every other message, or keep TextMouth's own voice as Where Am I does today?
    **Recommended: keep TextMouth's voice by default** (the Mac's book then resumes exactly when the words end), with the Speaks with setting to change it.
-4. Which categories should pause a playing book? **Recommended: errors, warnings, and information; background messages wait until the book pauses; the rest speak over the book.**
-5. Should every category have a start sound, and an end sound only when the book paused? **Recommended: yes, with the defaults in section 4, and none for navigation and playback.**
-6. May both apps carry about a dozen short sounds of TextMouth's own (about 150 KB), needed on the iPhone? **Recommended: yes, made by a script from plain tones, so no licence is involved.**
-7. Is a history of the last 50 messages, in memory only, with Repeat Last Message and a Message History window, what you want? **Recommended: yes.**
-8. Are the 10 categories right, and is Refusal worth its own category? **Recommended: yes to both.**
-9. One voice, rate, and volume for all messages at first? **Recommended: yes; a voice for each category later if you want one.**
-10. Should B48's stuck-audio message go to VoiceOver and braille and the history, and be said again once the audio returns? **Recommended: yes**, since TextMouth's voice cannot be heard while its audio is stuck.
-11. Will you run hand tests A to C (section 1)? Test A needs nothing new; B and C need phases 0 and 2.
+4. Which categories should pause a playing book?
+   **Recommended: errors, warnings, and information; background messages wait until the book pauses; the rest speak over the book.**
+5. Should every message have a start and an end sound, as Where Am I does?
+   **Recommended: yes, with a start sound of its own for each category and Submarine to end them all (section 4); navigation and playback start without sounds, since they come in runs of key presses.**
+6. May both apps carry about a dozen short sounds of TextMouth's own (under 250 KB), which the iPhone needs?
+   **Recommended: yes, made by a script from plain tones, so no licence is involved.**
+7. Is a history of the last 50 messages, in memory only, with Repeat Last Message and a Message History window, what you want?
+   **Recommended: yes.**
+8. Are the 10 categories right, and is Refusal worth its own category?
+   **Recommended: yes to both.**
+9. One voice, rate, and volume for all messages at first?
+   **Recommended: yes, the book's voice and rate unless you choose others; a voice for each category later if you want one.**
+10. Should B48's stuck-audio message go to VoiceOver, braille, and the history, and be said again once the audio returns?
+    **Recommended: yes**, since TextMouth's voice can't be heard while its audio is stuck.
+11. Will you run hand tests A to C (section 1)?
+    Test A needs nothing new; B needs phase 0's build, and C phase 2's.
 
 ## Sources
 
