@@ -12,6 +12,7 @@ Labels: (read) is read in the repository or its logs, (measured) is a probe run 
 - The cheapest form is the app's own executable answering to the name `tmouth`: no second copy of the code, no module split, and no bytes added to either size limit.
 - Modules are a separate, larger project, and the code isn't ready for them: 685 of the Mac build's 1,048 files form one dependency cycle (read).
   At the level of declarations the cycle mostly dissolves: a parsers module of 84,087 lines needs 69 declarations moved into it and 61 references cut (read, by a scripted minimum cut).
+  A trial compile of that module confirmed the cut: every outside name the compiler missed was one the cut predicted, besides a few helper extensions (measured).
 - Modules would allow parser tests without the app host, with a much smaller build to run them; per-module settings such as reflection metadata; `package` access; and App Intents shared by an app and its extension.
 - They would not make the app faster: Release already compiles the app as one whole module under full LTO, so a split can only lose inlining that cross-module optimization then has to win back.
 - The iPhone's glue is App Intents (Shortcuts, Siri, Spotlight), which the Mac's `shortcuts run` also reaches from Terminal, plus the app's own interface.
@@ -38,11 +39,12 @@ The hostile-file classes (iWork, KF8, Word 97-2003, ODT) and the corpus classes 
 A process per file, with time and memory limits set from outside, turns a crash into an exit status and a file name.
 Crash probes run only on GitHub, so `tmouth` would be their natural vehicle there.
 Benchmarks would run `tmouth read` per format from a script instead of timing inside hosted tests.
+Agents don't build on this Mac, so they would use the `tmouth` of each train's build on GitHub, and the installed app's `tmouth` here for read-only looks at sample files.
 
 ## How much faster the tests would be
 
 - The host's launch is small.
-  In train 1202-0438 (2,152 Mac tests, 477 s of tests), the host took about 7.6 s from launch to the first test and about 7.2 s to tear down: about 3% of the test phase (read).
+  In train 1202-0438 (2,152 Mac tests, 477 s of tests), the host took about 7.6 s from launch to the first test and about 7.2 s to tear down, once per run: about 3% of the test phase (read).
   The build for testing took about 7.5 minutes (read).
 - The engine areas are a quarter of the suite.
   In train 1128-2357 (9,496 test runs on two shards, 1,330 s of test time), the readers, archive, braille, PDF, Ogg, export, legacy, and web areas took 341 s (25.6%) and 2,052 tests (21.6%) (read, classes mapped to areas by `Scripts/test/areas.conf`).
@@ -112,8 +114,28 @@ The real seams become a protocol in the module, with its implementation in the a
 - `MarkdownCacheService`'s chapter marker and multi-chapter parse;
 - `DiagnosticLog`'s file sink in `TextMouthPaths`.
 
+Helper extensions the parsers call move down with them; the map couldn't see these, and the trial compile below found them:
+- `sortedStably` and `sortStably` (`Models/StableSort.swift`);
+- `String.nonBlank` and `String.forEachCharacter` (`Models/DocumentContent.swift`), and `String.utf16Length` and `utf16Offset(of:)` (`Services/OffsetMap.swift`);
+- `ZstdError`'s `LocalizedError` conformance (`Services/Import/OwnArchive.swift`);
+- `IWorkKind`'s initializer from a `BookFormat` (`Services/Import/IWork/IWorkDocumentReader.swift`), which `BookFormat.isIWork` calls.
+
 Export needs `TextExportWriter.swift` and `BrailleExportWriters.swift` split first: their writer protocol carries SwiftUI option views (`ObservableObject` state, `AnyView`, `optionsView(Binding)`).
 Search needs `BookSearchResult` and `BookSearchEngine` moved out of `BookSearchView.swift`.
+
+## The trial compile
+
+The second measurement compiled the two proposed modules alone (measured):
+- The cut lists' declarations were copied out of the repository into a scratch Swift package, other lines blanked so line numbers match: 326 files, 84,449 non-blank lines.
+- They were compiled as one library with SwiftSoup, ZIPFoundation, and cmark, by Xcode 27.2's Swift 6.4.2 in the Swift 6 mode, then type-checked in one whole-module job.
+- 206 distinct errors in 72 files.
+  The names not found were 34 of the 36 declarations the cuts predicted, and no other; the remaining two, `PhoneImportRefusal` and `PhoneLaunchRequest`, are named only under `#if os(iOS)`, which a Mac compile skips.
+- 68 errors were members of the helper extensions listed above, the map's known blind spot.
+  The other 42 were the same members reached through a type alias, a private extension the copy left behind in its own file (`Duration`'s in `AsyncBridge.swift`), or errors that followed from the missing types (key paths, inference, synthesized `Codable`).
+- Type-checking every body took 6.6 s and at most 0.67 GB of memory, in one job.
+  The app's Debug build for testing takes about 7.5 minutes on GitHub (read), though that also generates code, compiles the tests, and links.
+
+So the boundary is real: Phase 1's work list is the 36 outside declarations of the cut lists and the helper extensions in five files, and once the module exists the compiler holds the line.
 
 ## One tool, its name, and its arguments
 
@@ -215,7 +237,9 @@ Search needs `BookSearchResult` and `BookSearchEngine` moved out of `BookSearchV
 2. **`tmouth`, read-only, on the Mac.**
    The `@main` switch with the re-execution; `read`, `convert`, `info`, `archive`, `feed`, and library `search` and `info`; the install command; help and messages in `InterfaceText`, translated into the 24 languages.
    Tests call the commands in-process, and process-level smoke tests run on GitHub.
-   About 1,500 to 2,500 lines (estimate); the risk is the `@main` change, which touches every launch, so a launch test guards it.
+   It needs Phase 1's log sink, so that `tmouth` logs to standard error rather than appending to the library's logs beside the running app.
+   About 1,500 to 2,500 lines (estimate).
+   The risks: the `@main` change touches every launch, so a launch test guards it; and anything that writes on first use (preferences, caches, logs) must stay off the command path, which a smoke test proves by running `tmouth` over a read-only data folder.
 3. **`TextMouthBase` and `TextMouthParsers` as static libraries on both platforms.**
    Four xcodegen targets (two modules on two platforms, as the SwiftSoup static library is built), or one local Swift package with two products.
    `package` access, with `SWIFT_PACKAGE_NAME` (Xcode's "Package Access Identifier", read) set alike on every target, keeps the surface out of any public interface (SE-0386, web).
@@ -237,7 +261,8 @@ If the user wants something to use soon, do Phases 1 and 2; Phase 2 doesn't need
 ## Limits of this study
 
 - The map is lexical: it resolves names, not types, so members added by extensions in a third file and members that share a name are approximated.
-  The cut lists are close but not exact until a compiler confirms them.
+  The trial compile checked the parsers' cut on the Mac; the other modules' cuts and the iPhone's are the map's alone.
+- Its import pattern missed the seven `private import` lines, all of them the helpers' C modules (the FFmpeg and braille protocols, the FFmpeg session, LAME), so no UI import was missed.
 - Marking about 195 parser types and up to about 792 members `package` or `public` is wide, if mechanical, churn.
 - Moving files splits `git blame` history unless it is read with `--follow`.
 
