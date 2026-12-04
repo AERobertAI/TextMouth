@@ -202,6 +202,47 @@ final class SpeechEngineQueueTests: XCTestCase {
         XCTAssertFalse(speech.hasAudioEngine, "Play made an engine, whose start would wait on the stuck output again")
     }
 
+    /// Speech stopped while its engine's start is stuck stays stopped once
+    /// the limit passes: the engine is let go of all the same, which one line
+    /// records, but nothing pauses and nothing is announced, since nothing
+    /// was playing by then.
+    func testSpeechStoppedWhileItsEngineIsStuckStaysStoppedAndSaysNothing() throws {
+        let speech = SpeechService(userDefaults: makeSandboxedPreferences("engine-stuck-stopped"))
+        defer { speech.stop() }
+        var handedOver: [AVSpeechUtterance] = []
+        speech._directUtteranceRecorderForTesting = { handedOver.append($0) }
+        let hardware = StandInSpeechEngineHardware(start: .stuck)
+        speech._makeAudioEngineForTesting = {
+            AudioEngineService(hardware: hardware, stuckLimit: StandInSpeechEngineHardware.testStuckLimit)
+        }
+        speech.speak(Self.longText)
+        let engine = installSilentRenderedAudio(of: Self.longText, in: speech)
+        defer { letGo(of: hardware, and: engine) }
+        let first = try XCTUnwrap(handedOver.first, "nothing was spoken")
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didStart: first)
+        handleQueuedCallbacks()
+        speech.seek(toCharOffset: 300)
+        XCTAssertFalse(speech.usingDirectMode, "the seek did not move onto rendered audio")
+
+        speech.stop()
+        var lines: [String] = []
+        let announced = recordingAnnouncements {
+            lines = logLines(in: .speechTransitions) {
+                XCTAssertTrue(eventually(within: 5) { !speech.hasAudioEngine }, "speech kept the engine whose start stuck")
+            }
+        }
+
+        XCTAssertFalse(speech.isSpeaking, "speech started again")
+        XCTAssertFalse(speech.isPaused, "speech paused, though it was stopped")
+        XCTAssertEqual(announced.announcements.map(\.message), [], "a stopped book announced the stuck output")
+        XCTAssertEqual(
+            lines.filter { $0.contains("ENGINE_LET_GO: a play did not return; speech was off the engine and is left as it was") }.count,
+            1,
+            "\(lines)"
+        )
+        XCTAssertFalse(lines.contains { $0.contains("SPEECH_PAUSED_AUDIO_OUTPUT_STUCK") }, "\(lines)")
+    }
+
     // MARK: - Helpers
 
     /// A text longer than speech ever renders, so speech stays direct until

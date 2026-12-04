@@ -450,8 +450,8 @@ final class LogContentPolicyTests: XCTestCase {
         // into the audio hardware that did not return within its limit; and the engine stopping itself over a change of
         // hardware format, logged on the Mac too.
         "AUDIO_ENGINE_START_BEGAN", "AUDIO_ENGINE_START_ENDED", "AUDIO_ENGINE_STUCK", "AUDIO_ENGINE_CONFIGURATION_CHANGED",
-        // What speech and the reader do then: speech paused where it was, or direct speech going on, the engine let go
-        // of; the reader making the pause its own; and a resume's switch to rendered audio that did not start.
+        // What speech and the reader do then: speech paused where it was, or speech off the engine left as it was, the
+        // engine let go of; the reader making the pause its own; and a resume's switch to rendered audio that did not start.
         "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK", "ENGINE_LET_GO", "PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK", "RESUME_SWITCH_FAILED",
         // Each media command from the AirPods, the keyboard, or Control Center: received, with what MediaPlayer heard,
         // and performed, with how long it waited and took (B48).

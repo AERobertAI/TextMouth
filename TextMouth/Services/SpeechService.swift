@@ -1708,9 +1708,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// last heard, the cursor kept there, and Play speaks on from there
     /// directly (`pendingDirectSeekOffset`), without the engine. The reader is
     /// told and tells the listener once (`onAudioOutputStuck`); with no
-    /// reader, speech says `audioOutputStuckAnnouncement` itself. Direct
-    /// speech, which an engine stuck building its graph never reached, goes
-    /// on as it was.
+    /// reader, speech says `audioOutputStuckAnnouncement` itself. Speech off
+    /// the engine is left as it was, saying nothing: direct speech, which an
+    /// engine stuck building its graph never reached, goes on, and speech
+    /// stopped while the call was under way stays stopped.
     ///
     /// The next Play does not start a fresh engine at once, though it could:
     /// an output still stuck would hold up that engine's start too, and the
@@ -1724,7 +1725,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         engine.cancelRender()
         madeAudioEngine = nil
         guard wasOnEngine else {
-            transitionLog(.event, "ENGINE_LET_GO: \(call.name) did not return; direct speech goes on")
+            transitionLog(.event, "ENGINE_LET_GO: \(call.name) did not return; speech was off the engine and is left as it was")
             return
         }
         transitionLog(.event, "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK: offset=\(place) after \(call.name) did not return; Play speaks directly from there")
