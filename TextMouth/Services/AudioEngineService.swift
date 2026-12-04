@@ -1046,8 +1046,9 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     }
 
     /// Hands over a stop of the player node and of the engine, if a graph
-    /// was ever asked for. It reads nothing but constants, so that `deinit`
-    /// may call it.
+    /// was ever asked for. The call handed over holds the engine's calls,
+    /// never the service itself, so that `deinit`, through `stop()`, may
+    /// hand it over too: it runs after the service is gone.
     private func handStop() {
         guard graphIsRequested else { return }
         let calls = self.calls
