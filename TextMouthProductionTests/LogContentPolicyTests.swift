@@ -453,6 +453,9 @@ final class LogContentPolicyTests: XCTestCase {
         // What speech and the reader do then: speech paused where it was, or direct speech going on, the engine let go
         // of; the reader making the pause its own; and a resume's switch to rendered audio that did not start.
         "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK", "ENGINE_LET_GO", "PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK", "RESUME_SWITCH_FAILED",
+        // Each media command from the AirPods, the keyboard, or Control Center: received, with what MediaPlayer heard,
+        // and performed, with how long it waited and took (B48).
+        "REMOTE_COMMAND_RECEIVED", "REMOTE_COMMAND_PERFORMED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

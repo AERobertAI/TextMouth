@@ -2032,6 +2032,39 @@ final class MediaCommandPlaybackTests: XCTestCase {
         XCTAssertFalse(hardware.calls.contains("start returned"), "The start returned before the commands were pressed")
     }
 
+    /// Each command is written to speech's transition log as it is
+    /// received, with what MediaPlayer heard, and as it is performed, with
+    /// its result and how long it waited and took (B48): a Play that froze
+    /// the window would show there, received and never performed. A command
+    /// that no reader owns media controls for is received and refused, and
+    /// never performed.
+    func testEachCommandIsLoggedAsItIsReceivedAndPerformed() throws {
+        let system = MediaSystem()
+        let world = try makeIntegrationWorld("Media Commands Logged")
+        let quay = openTextBook(titled: "Quay Ledger", in: world, joining: system)
+        quay.reader.play()
+        let readerless = MediaSystem()
+
+        let lines = logLines(in: .speechTransitions) {
+            XCTAssertEqual(system.press(.pause), .success)
+            XCTAssertEqual(readerless.press(.play), .commandFailed)
+        }
+
+        XCTAssertEqual(lines.filter { $0.hasSuffix("REMOTE_COMMAND_RECEIVED: request=pause answer=success") }.count, 1, "\(lines)")
+        XCTAssertEqual(
+            lines.filter {
+                $0.range(
+                    of: #"REMOTE_COMMAND_PERFORMED: request=pause result=success after \d+ ms, taking \d+ ms$"#,
+                    options: .regularExpression
+                ) != nil
+            }.count,
+            1,
+            "\(lines)"
+        )
+        XCTAssertEqual(lines.filter { $0.hasSuffix("REMOTE_COMMAND_RECEIVED: request=play answer=commandFailed") }.count, 1, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("REMOTE_COMMAND_PERFORMED: request=play") }, "\(lines)")
+    }
+
     // MARK: - After the Book Has Finished
 
     /// Report of 2026-10-07: "after a book 'finished' trying to use the
