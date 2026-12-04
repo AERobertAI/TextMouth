@@ -8,6 +8,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [AUDIO-RECORDING-EDITOR-RESEARCH-2026-10-03.md](AUDIO-RECORDING-EDITOR-RESEARCH-2026-10-03.md): Recording audio and a basic, fully accessible audio editor in TextMouth
 - [BRAILLE-CODES-RESEARCH-2026-10-25.md](BRAILLE-CODES-RESEARCH-2026-10-25.md): Braille character codes outside North America (research, October 25, 2026)
 - [CACHE-UPDATES-2026-09-09.md](CACHE-UPDATES-2026-09-09.md): Faster automatic cache updates
+- [CLI-AND-MODULES-2026-12-03.md](CLI-AND-MODULES-2026-12-03.md): Command-line tools (tmouth) and shared modules: research and design (FR76)
 - [CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md](CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md): Cloud library: manual test matrix with VoiceOver steps
 - [CLOUD-STORAGE-PLAN-2026-10-03.md](CLOUD-STORAGE-PLAN-2026-10-03.md): Cloud library: answers, revised design, and the working-draft plan (FR02)
 - [CLOUD-STORAGE-RESEARCH-2026-10-03.md](CLOUD-STORAGE-RESEARCH-2026-10-03.md): Keeping the TextMouth data directory in iCloud Drive or Google Drive
@@ -35,6 +36,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [RSS-READER-RESEARCH-2026-10-03.md](RSS-READER-RESEARCH-2026-10-03.md): A podcast and article reader fed by RSS and Atom feeds
 - [SETTINGS-SCOPES-PLAN-2026-11-15.md](SETTINGS-SCOPES-PLAN-2026-11-15.md): Speech and playback settings for a feed, folder, or Reading List (FR23)
 - [SHORTCUT-LABELS-RESEARCH-2026-11-15.md](SHORTCUT-LABELS-RESEARCH-2026-11-15.md): Menu and context menu items that show their keyboard shortcuts (FR22)
+- [SPEECH-MESSAGES-2026-12-03.md](SPEECH-MESSAGES-2026-12-03.md): Spoken messages in categories, and what apps can tell about VoiceOver (FR75)
 - [SPEECH-TESTS-PLAN-2026-11-28.md](SPEECH-TESTS-PLAN-2026-11-28.md): Tests of real speech synthesis: a plan, after B31
 - [STRINGS-SYSTEM-DESIGN-2026-11-21.md](STRINGS-SYSTEM-DESIGN-2026-11-21.md): TextMouth's own interface strings: IDs, one compressed pack, overrides, a picker (FR39)
 - [TEXT-ANCHORS-ADDENDUM-2026-10-10.md](TEXT-ANCHORS-ADDENDUM-2026-10-10.md): Addendum to T06: finding places again by diff when a book's text…
