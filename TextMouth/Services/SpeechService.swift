@@ -2092,7 +2092,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// The transition log's line for rendered audio that did not start, so
     /// speech goes on directly from `offset`, tagged `tag`.
     private static func directFallbackLine(_ tag: String, at offset: Int) -> String {
-        "\(tag): rendered audio did not start; speaking directly at offset=\(offset)"
+        "\(tag): rendered audio did not start; speaking directly at offset=\(offset)" // l10n: no (debug and transition log text, which stays English)
     }
 
     /// On the main queue: rendered audio speech was handed to at `offset` did
