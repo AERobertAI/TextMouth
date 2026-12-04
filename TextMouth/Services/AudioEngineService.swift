@@ -1803,7 +1803,9 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// Resume the play under way. The engine shows itself playing at once;
     /// the engine's queue starts the engine first when macOS has stopped it
     /// during sleep or an output-device interruption, then the player node.
-    /// Returns false only when there is no paused playback.
+    /// Returns false only when there is no paused playback, or the engine
+    /// was let go of (`engineCallStuck(_:)`); its result never waits for
+    /// the hardware.
     ///
     /// Playback whose segment played to its end as it paused has nothing
     /// left to play, so it finishes instead, once the resume has gone
