@@ -7,15 +7,16 @@ import XCTest
 /// of its own, never on the main thread (B48). The main thread hands each
 /// call over and returns at once; the calls keep their order there; and a
 /// call that never returns, as a start into macOS's stuck audio output did
-/// on December 3, 2026, is noticed once its limit passes, and the engine is
-/// let go of.
+/// on December 3, 2026, is noticed once its limit passes, the engine is let
+/// go of, and speech pauses where it was, Play then speaking directly.
 ///
 /// The hardware is a stand-in (`StandInSpeechEngineHardware`): AVFAudio's
 /// own engine, but for a start that, where a test says so, waits as one
 /// into a stuck output does, and then fails rather than start. Nothing is
-/// heard: an engine that starts plays silence at volume 0, and every test
-/// lets its stand-in's start return and waits for the engine's queue before
-/// it ends, so no call of one test runs, or logs, during another.
+/// heard: an engine that starts plays silence at volume 0, direct speech
+/// goes to a recorder, and every test lets its stand-in's start return and
+/// waits for the engine's queue before it ends, so no call of one test runs,
+/// or logs, during another.
 @MainActor
 final class SpeechEngineQueueTests: XCTestCase {
 
@@ -138,7 +139,82 @@ final class SpeechEngineQueueTests: XCTestCase {
         XCTAssertFalse(engine.resume(), "the engine let go of took a resume")
     }
 
+    // MARK: - Speech on a Stuck Engine
+
+    /// Speech that moved onto rendered audio whose engine's start never
+    /// returns pauses once the limit passes, near where the seek landed, the
+    /// cursor there, and says so once; it lets go of the engine, and one
+    /// line records the pause by its offset. Play speaks on from that place
+    /// directly, and makes no engine, whose start would wait on the stuck
+    /// output again.
+    func testSpeechOnAStuckEnginePausesWhereItWasAndPlaySpeaksDirectly() throws {
+        let speech = SpeechService(userDefaults: makeSandboxedPreferences("engine-stuck"))
+        defer { speech.stop() }
+        var handedOver: [AVSpeechUtterance] = []
+        speech._directUtteranceRecorderForTesting = { handedOver.append($0) }
+        let hardware = StandInSpeechEngineHardware(start: .stuck)
+        speech._makeAudioEngineForTesting = {
+            AudioEngineService(hardware: hardware, stuckLimit: StandInSpeechEngineHardware.testStuckLimit)
+        }
+        speech.speak(Self.longText)
+        let engine = installSilentRenderedAudio(of: Self.longText, in: speech)
+        defer { letGo(of: hardware, and: engine) }
+        let first = try XCTUnwrap(handedOver.first, "nothing was spoken")
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didStart: first)
+        handleQueuedCallbacks()
+        let target = 300
+
+        speech.seek(toCharOffset: target)
+        XCTAssertFalse(speech.usingDirectMode, "the seek did not move onto rendered audio")
+        var lines: [String] = []
+        let announced = recordingAnnouncements {
+            lines = logLines(in: .speechTransitions) {
+                XCTAssertTrue(eventually(within: 5) { speech.isPaused }, "speech did not pause on the stuck engine")
+            }
+        }
+
+        XCTAssertTrue(speech.isSpeaking, "speech stopped, rather than pausing")
+        XCTAssertTrue(speech.usingDirectMode)
+        XCTAssertFalse(speech.hasAudioEngine, "speech kept the engine it let go of")
+        let cursor = try XCTUnwrap(speech.currentWordRange, "speech forgot its place")
+        let place = cursor.location
+        XCTAssertEqual(cursor.length, 0)
+        XCTAssertLessThan(abs(place - target), Self.wordReach, "speech paused at \(place), not where the seek landed")
+        XCTAssertEqual(announced.announcements.map(\.message), [SpeechService.audioOutputStuckAnnouncement])
+        XCTAssertEqual(lines.filter { $0.contains("AUDIO_ENGINE_STUCK: a play did not return in ") }.count, 1, "\(lines)")
+        XCTAssertEqual(
+            lines.filter {
+                $0.contains("SPEECH_PAUSED_AUDIO_OUTPUT_STUCK: offset=\(place) after a play did not return; Play speaks directly from there")
+            }.count,
+            1,
+            "\(lines)"
+        )
+
+        let handedBeforePlay = handedOver.count
+        XCTAssertTrue(speech.resume(), "Play did not speak")
+        XCTAssertFalse(speech.isPaused)
+        XCTAssertEqual(handedOver.count, handedBeforePlay + 1, "Play spoke nothing directly")
+        XCTAssertEqual(
+            handedOver.last?.speechString,
+            DirectSpeechChunk.starting(at: place, in: Self.longText, maximumLength: SpeechService.directModeFirstChunkSize)
+                .words(of: Self.longText)
+        )
+        XCTAssertFalse(speech.hasAudioEngine, "Play made an engine, whose start would wait on the stuck output again")
+    }
+
     // MARK: - Helpers
+
+    /// A text longer than speech ever renders, so speech stays direct until
+    /// a test gives its engine audio.
+    private static let longText: String = {
+        var prose = BenchmarkProse(seed: 48)
+        return prose.text(utf16Length: SpeechRenderCoordinator.maximumTextLength + 20_000)
+    }()
+
+    /// How far from a seek's offset, in UTF-16 units, the place speech keeps
+    /// may be: the engine's estimate of the place lies within the word the
+    /// seek landed in, and the cursor goes to that word's start.
+    private static let wordReach = 40
 
     /// Whether `line` holds a match of the regular expression `pattern`.
     private static func matches(_ line: String, _ pattern: String) -> Bool {

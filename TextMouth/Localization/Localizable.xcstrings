@@ -717997,6 +717997,162 @@
         }
       }
     },
+    "speechService.audioOutputStuckAnnouncement" : {
+      "comment" : "Announcement when the audio output stopped responding, so speech paused where it was. Play is the name of a button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقف النطق مؤقتًا: مخرج الصوت لا يستجيب. اضغط على “تشغيل” للمحاولة مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্পিচ বিরতিতে: অডিও আউটপুট সাড়া দিচ্ছে না। আবার চেষ্টা করতে “চালান” চাপুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sprachausgabe pausiert: Die Audioausgabe reagiert nicht. Drücke „Wiedergeben“, um es erneut zu versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech paused: the audio output is not responding. Press Play to try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lectura en pausa: la salida de audio no responde. Pulsa Reproducir para intentarlo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گفتار موقتاً متوقف شد: خروجی صدا پاسخ نمی‌دهد. برای تلاش دوباره «پخش» را فشار دهید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voix en pause : la sortie audio ne répond pas. Appuyez sur Lire pour réessayer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הדיבור הושהה: פלט השמע לא מגיב. לחץ על “נגן” כדי לנסות שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्पीच पॉज़ हुई: ऑडियो आउटपुट प्रतिक्रिया नहीं दे रहा है। फिर से प्रयास करने के लिए “चलाएँ” दबाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ucapan dijeda: output audio tidak merespons. Tekan Putar untuk mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lettura in pausa: l’uscita audio non risponde. Premi Riproduci per riprovare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げを一時停止しました：オーディオ出力が応答していません。「再生」を押してもう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "음성이 일시 정지됨: 오디오 출력이 응답하지 않습니다. 재생을 눌러 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spraak gepauzeerd: de audio-uitvoer reageert niet. Druk op Speel af om het opnieuw te proberen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mowa wstrzymana: wyjście audio nie odpowiada. Naciśnij Odtwórz, aby spróbować ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fala pausada: a saída de áudio não está respondendo. Pressione Reproduzir para tentar novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Речь приостановлена: аудиовыход не отвечает. Нажмите «Воспроизвести», чтобы повторить попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uppläsningen pausad: ljudutgången svarar inte. Tryck på Spela upp för att försöka igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การอ่านออกเสียงหยุดชั่วคราว: เอาต์พุตเสียงไม่ตอบสนอง กดเล่นเพื่อลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konuşma duraklatıldı: ses çıkışı yanıt vermiyor. Tekrar denemek için Oynat düğmesini kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Озвучення призупинено: аудіовихід не відповідає. Натисніть «Відтворити», щоб спробувати знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسپیچ موقوف: آڈیو آؤٹ پٹ جواب نہیں دے رہا۔ دوبارہ کوشش کے لیے “چلائیں” دبائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Giọng đọc đã tạm dừng: đầu ra âm thanh không phản hồi. Hãy nhấn Phát để thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "朗读已暂停：音频输出没有响应。按“播放”重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "朗讀已暫停：音訊輸出沒有回應。請按「播放」重試。"
+          }
+        }
+      }
+    },
     "speechService.engineRefusedAnnouncement" : {
       "comment" : "Announcement when the Mac's speech engine refused a text twice and speech ended where it was, in a window with no report sheet to say so.",
       "extractionState" : "manual",

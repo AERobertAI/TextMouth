@@ -679,12 +679,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// tests.
     var audioEngine: AudioEngineService {
         if let madeAudioEngine { return madeAudioEngine }
-        let engine = AudioEngineService()
+        let engine = _makeAudioEngineForTesting?() ?? AudioEngineService()
         // Built here, while direct speech speaks, and not at the first seek
         // or resume onto the engine, where the listener would wait for it.
         engine.prepareGraph()
         engine.onPlaybackFinished = { [weak self] in
             self?.handleEngineFinished()
+        }
+        engine.onOutputStuck = { [weak self, weak engine] call in
+            guard let self, let engine else { return }
+            self.engineOutputStuck(engine, call: call)
         }
         #if os(iOS)
         engine.onConfigurationChange = { [weak self] in
@@ -801,6 +805,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// pause its own and tells the listener; with no reader set, speech says
     /// `voiceDidNotStartAnnouncement` itself. Play speaks on from there.
     var onSpeechStalled: (() -> Void)?
+    /// Called on the main queue when speech paused itself, the cursor where
+    /// it paused, because a call into the speech engine's audio hardware did
+    /// not return (`engineOutputStuck(_:call:)`, B48). The reader makes the
+    /// pause its own and tells the listener; with no reader set, speech says
+    /// `audioOutputStuckAnnouncement` itself. Play speaks on from there,
+    /// directly.
+    var onAudioOutputStuck: (() -> Void)?
 
     /// The full text currently being spoken, kept after a stop for a later
     /// seek or resume until `releaseSpeech()`. Readable outside this class
@@ -1672,6 +1683,65 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             // made.
             MainActor.assumeIsolated {
                 VoiceOverAnnouncer.announce(Self.voiceDidNotStartAnnouncement)
+            }
+        }
+    }
+
+    // MARK: - An Audio Output That Stopped Responding (B48)
+
+    /// What the listener hears when a call into the speech engine's audio
+    /// hardware did not return, as when macOS's audio output stuck as the
+    /// AirPods went away (B48), and speech paused there
+    /// (`engineOutputStuck(_:call:)`). Play speaks on from there.
+    nonisolated static var audioOutputStuckAnnouncement: String {
+        // Translators: Announcement when the audio output stopped responding, so speech paused where it was. Play is the name of a button.
+        InterfaceText.line("speechService.audioOutputStuckAnnouncement", "Speech paused: the audio output is not responding. Press Play to try again.")
+    }
+
+    /// On the main queue: a call into `engine`'s audio hardware did not
+    /// return within its limit (`AUDIO_ENGINE_STUCK`, B48). The engine was
+    /// let go of and plays nothing more, so speech lets go of it too: a
+    /// render under way into it is cancelled, and the next render makes a
+    /// fresh engine on a fresh queue. Nothing waits on the stuck call.
+    ///
+    /// Speech that was on the engine, playing or paused, pauses at the place
+    /// last heard, the cursor kept there, and Play speaks on from there
+    /// directly (`pendingDirectSeekOffset`), without the engine. The reader is
+    /// told and tells the listener once (`onAudioOutputStuck`); with no
+    /// reader, speech says `audioOutputStuckAnnouncement` itself. Direct
+    /// speech, which an engine stuck building its graph never reached, goes
+    /// on as it was.
+    ///
+    /// The next Play does not start a fresh engine at once, though it could:
+    /// an output still stuck would hold up that engine's start too, and the
+    /// listener would wait out the limit again for nothing, while direct
+    /// speech does not wait on the engine at all.
+    private func engineOutputStuck(_ engine: AudioEngineService, call: StuckSpeechEngineCall) {
+        guard engine === madeAudioEngine else { return }
+        let wasOnEngine = isSpeaking && !usingDirectMode
+        let place = max(0, min(currentWordRange?.location ?? engine.currentCharOffset(), currentText.utf16Length))
+        renderGeneration += 1
+        engine.cancelRender()
+        madeAudioEngine = nil
+        guard wasOnEngine else {
+            transitionLog(.event, "ENGINE_LET_GO: \(call.name) did not return; direct speech goes on")
+            return
+        }
+        transitionLog(.event, "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK: offset=\(place) after \(call.name) did not return; Play speaks directly from there")
+        stopPositionTracking()
+        usingDirectMode = true
+        pendingDirectSeekOffset = place
+        isPaused = true
+        let range = NSRange(location: place, length: 0)
+        currentWordRange = range
+        onWordSpoken?(range, "")
+        if let onAudioOutputStuck {
+            onAudioOutputStuck()
+        } else {
+            // The engine reports on the main queue, where announcements are
+            // made.
+            MainActor.assumeIsolated {
+                VoiceOverAnnouncer.announce(Self.audioOutputStuckAnnouncement)
             }
         }
     }
@@ -2951,6 +3021,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// starts the run loop's, or none that ticks while a test hands
     /// utterances to its recorder (`startWatchdogTimer(tick:)`).
     var _watchdogTimerForTesting: ((TimeInterval, @escaping @Sendable () -> Void) -> SpeechWatchdogTimer)?
+
+    /// Makes each engine speech makes (`audioEngine`) in place of a plain
+    /// `AudioEngineService()`, so hosted tests can give it hardware of their
+    /// own, such as one whose start never returns, and a short stuck limit
+    /// (B48). Speech wires the engine up as ever. Nil, as in the app, makes
+    /// the plain engine.
+    var _makeAudioEngineForTesting: (() -> AudioEngineService)?
 
     deinit {
         stop()

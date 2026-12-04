@@ -1130,6 +1130,27 @@ extension ReaderViewModel {
         announceToVoiceOver(SpeechService.voiceDidNotStartAnnouncement)
     }
 
+    /// Speech paused itself, the cursor where it paused, because a call into
+    /// the speech engine's audio hardware did not return, as when macOS's
+    /// audio output stuck as the AirPods went away (B48,
+    /// `SpeechService.onAudioOutputStuck`). The reader makes the pause its
+    /// own, as it does a start stall's (`showPlaybackPausedAfterStartStalls()`):
+    /// Play shows, Now Playing shows the book paused, and a sleep timer's
+    /// countdown waits. It shows why in its alert and says it once, as an
+    /// audiobook's stopped audio does (`handleAudioPlaybackFailure(_:)`). Play
+    /// speaks on from there, directly.
+    func showPlaybackPausedAfterAudioOutputStuck() {
+        guard !hasClosed else { return }
+        DiagnosticLog.event(
+            .playback,
+            "PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK: chapter=\(currentChapterIndex) offset=\(currentCharacterOffset)"
+        )
+        settleStopMadeBySpeech()
+        let message = SpeechService.audioOutputStuckAnnouncement
+        errorMessage = message
+        announceToVoiceOver(message)
+    }
+
     /// Everything a pause does but pausing speech, which has stopped or
     /// paused itself: a minutes sleep timer's countdown waits for Play, the
     /// listening session ends, Now Playing is told the book is paused, so

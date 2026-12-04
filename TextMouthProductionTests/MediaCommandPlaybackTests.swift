@@ -1944,6 +1944,94 @@ final class MediaCommandPlaybackTests: XCTestCase {
         XCTAssertTrue(statistics.hasActiveSession, "Play opened no listening session")
     }
 
+    // MARK: - When the Audio Output Stops Responding (B48)
+
+    /// macOS's audio output stops responding just as speech moves onto
+    /// rendered audio, as it did on December 3 when the AirPods went away:
+    /// the speech engine's start never returns. Once its limit passes,
+    /// speech pauses where it was, and the reader makes the pause its own:
+    /// it shows Paused, so Play shows; the system is told the book is
+    /// paused, so the next press of the AirPods is Play; a 15-minute sleep
+    /// timer's countdown halts; the alert says why; and VoiceOver hears it
+    /// once. Play, pressed on the AirPods, speaks on from the place directly,
+    /// without an engine, whose start would wait on the stuck output again.
+    func testAnAudioOutputThatStopsRespondingPausesTheBookAndPlaySpeaksFromThere() throws {
+        preserveSleepTimers()
+        let system = MediaSystem()
+        let world = try makeIntegrationWorld("Media Commands Audio Output Stuck")
+        let quay = openTextBook(titled: "Quay Ledger", in: world, joining: system)
+        let reader = quay.reader
+        let speech = reader.speechService
+        let hardware = StandInSpeechEngineHardware(start: .stuck)
+        speech._makeAudioEngineForTesting = {
+            AudioEngineService(hardware: hardware, stuckLimit: StandInSpeechEngineHardware.testStuckLimit)
+        }
+        reader.play()
+        reader.startSleepTimer(duration: .minutes(15))
+        let engine = installSilentRenderedAudio(of: quay.text, in: speech)
+        defer { letGo(of: hardware, and: engine) }
+        let target = Self.ledgerText.utf16OffsetOfFirst("Mooring 300 ")
+
+        speech.seek(toCharOffset: target)
+        XCTAssertFalse(speech.usingDirectMode, "The seek did not move onto rendered audio")
+        var announced = AnnouncementRecorder()
+        let atTheStall = logLines(in: .sleepTimer) {
+            announced = recordingAnnouncements {
+                XCTAssertTrue(eventually(within: 5) { speech.isPaused }, "Speech did not pause when the audio output stopped responding")
+                handleQueuedCallbacks()
+            }
+        }
+
+        XCTAssertEqual(announced.announcements.map(\.message), [SpeechService.audioOutputStuckAnnouncement])
+        XCTAssertEqual(reader.errorMessage, SpeechService.audioOutputStuckAnnouncement, "The alert does not say why speech paused")
+        XCTAssertTrue(reader.isCurrentlyPaused, "The reader does not show Paused")
+        XCTAssertFalse(speech.hasAudioEngine, "Speech kept the engine that stopped responding")
+        let place = reader.currentCharacterOffset
+        XCTAssertLessThan(abs(place - target), 40, "The cursor is at \(place), not where speech was")
+        assertToldSystem(system, that: reader, plays: false, "The audio output stopped responding")
+        XCTAssertTrue(reader.sleepTimerService.isActive, "The stall ended the sleep timer")
+        XCTAssertTrue(atTheStall.contains { $0.contains("COUNTDOWN_PAUSED") }, "\(atTheStall)")
+
+        XCTAssertEqual(system.press(.play), .success)
+        handleQueuedCallbacks()
+        assertSpeaks(quay, from: place, "Play after the audio output stopped responding")
+        assertToldSystem(system, that: reader, plays: true, "Play after the audio output stopped responding")
+        XCTAssertFalse(speech.hasAudioEngine, "Play made an engine, whose start would wait on the stuck output again")
+    }
+
+    /// While the speech engine's start waits on an audio output that does
+    /// not answer, before its limit passes, the AirPods' Pause and Play are
+    /// each answered at once, the reader showing each and the system told:
+    /// nothing on the main thread waits for the audio hardware (B48), where
+    /// the window once froze on a Play until TextMouth was force quit.
+    func testPauseAndPlayAnswerAtOnceWhileTheAudioOutputIsStuck() throws {
+        let system = MediaSystem()
+        let world = try makeIntegrationWorld("Media Commands Audio Output Waits")
+        let quay = openTextBook(titled: "Quay Ledger", in: world, joining: system)
+        let reader = quay.reader
+        let speech = reader.speechService
+        let hardware = StandInSpeechEngineHardware(start: .stuck)
+        // A limit this test never reaches: the start stays under way.
+        speech._makeAudioEngineForTesting = { AudioEngineService(hardware: hardware, stuckLimit: 60) }
+        reader.play()
+        let engine = installSilentRenderedAudio(of: quay.text, in: speech)
+        defer { letGo(of: hardware, and: engine) }
+        speech.seek(toCharOffset: Self.ledgerText.utf16OffsetOfFirst("Mooring 300 "))
+        XCTAssertTrue(eventually(within: 5) { hardware.calls.contains("start") }, "The play never reached the hardware's start")
+
+        let pausing = secondsTaken { XCTAssertEqual(system.press(.pause), .success) }
+        handleQueuedCallbacks()
+        XCTAssertTrue(reader.isCurrentlyPaused, "The reader does not show Paused")
+        assertToldSystem(system, that: reader, plays: false, "Pause while the audio output is stuck")
+        let playing = secondsTaken { XCTAssertEqual(system.press(.play), .success) }
+        handleQueuedCallbacks()
+        XCTAssertTrue(reader.isCurrentlyPlaying && !reader.isCurrentlyPaused, "The reader does not show Playing")
+        assertToldSystem(system, that: reader, plays: true, "Play while the audio output is stuck")
+
+        XCTAssertLessThan(max(pausing, playing), 0.5, "A command waited for the audio hardware")
+        XCTAssertFalse(hardware.calls.contains("start returned"), "The start returned before the commands were pressed")
+    }
+
     // MARK: - After the Book Has Finished
 
     /// Report of 2026-10-07: "after a book 'finished' trying to use the

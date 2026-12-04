@@ -450,8 +450,9 @@ final class LogContentPolicyTests: XCTestCase {
         // into the audio hardware that did not return within its limit; and the engine stopping itself over a change of
         // hardware format, logged on the Mac too.
         "AUDIO_ENGINE_START_BEGAN", "AUDIO_ENGINE_START_ENDED", "AUDIO_ENGINE_STUCK", "AUDIO_ENGINE_CONFIGURATION_CHANGED",
-        // A resume's switch to rendered audio that did not start, going on directly.
-        "RESUME_SWITCH_FAILED",
+        // What speech and the reader do then: speech paused where it was, or direct speech going on, the engine let go
+        // of; the reader making the pause its own; and a resume's switch to rendered audio that did not start.
+        "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK", "ENGINE_LET_GO", "PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK", "RESUME_SWITCH_FAILED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was
