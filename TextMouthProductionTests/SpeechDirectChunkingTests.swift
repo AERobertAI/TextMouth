@@ -956,6 +956,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         installSilentRenderedAudio(of: Self.longText, in: speech)
         report(start: try handedOver(0, by: recorder), to: speech)
         speech.seek(toCharOffset: 300)
+        settle(speech.audioEngine)
         XCTAssertFalse(speech.usingDirectMode, "the seek did not switch to rendered audio")
         XCTAssertTrue(speech.audioEngine.isPlaying, "the rendered audio did not start")
         let handedBeforeTheFade = recorder.utterances.count
@@ -992,6 +993,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
         let lines = logLines(in: .speechTransitions) {
             report(cancel: second, to: speech)
+            settle(speech.audioEngine)
         }
 
         XCTAssertFalse(speech.usingDirectMode, "the refused chunk was spoken again directly")
@@ -1044,6 +1046,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let announced = recordingAnnouncements {
             lines = logLines(in: .speechTransitions) {
                 report(cancel: retry, to: speech)
+                settle(speech.audioEngine)
             }
         }
 
@@ -1076,6 +1079,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let handedBeforeTheSeek = recorder.utterances.count
 
         speech.seek(toCharOffset: 50_000)
+        settle(speech.audioEngine)
 
         XCTAssertTrue(speech.usingDirectMode, "speech was left on an engine that did not start")
         XCTAssertFalse(speech.audioEngine.isPlaying)
@@ -1108,6 +1112,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let refusing = try synthesizer(0, by: recorder)
 
         report(cancel: try handedOver(0, by: recorder), to: speech)
+        settle(speech.audioEngine)
 
         XCTAssertTrue(speech.usingDirectMode, "speech was left on an engine that did not start")
         XCTAssertFalse(speech.audioEngine.isPlaying)
@@ -1131,7 +1136,8 @@ final class SpeechDirectChunkingTests: XCTestCase {
     // is silence at volume 0.
 
     /// The exception AVFAudio raises when the output has stopped cycling.
-    private static func outputStoppedException() -> NSException {
+    /// Nonisolated: the player node starts on the engine's own queue.
+    nonisolated private static func outputStoppedException() -> NSException {
         NSException(
             name: NSExceptionName("com.apple.coreaudio.avfaudio"),
             reason: "player did not see an IO cycle",
@@ -1171,6 +1177,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
         let logged = logLines(in: .speechTransitions) {
             speech.usePreRenderedEngine(rendered, text: text, fromCharOffset: 10)
+            settle(speech.audioEngine)
         }
 
         XCTAssertFalse(speech.audioEngine.isPlaying)
@@ -1204,6 +1211,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let handedBeforeTheSeek = recorder.utterances.count
 
         speech.seek(toCharOffset: 50_000)
+        settle(speech.audioEngine)
 
         XCTAssertTrue(speech.usingDirectMode)
         XCTAssertFalse(speech.audioEngine.isPlaying)
@@ -1222,12 +1230,16 @@ final class SpeechDirectChunkingTests: XCTestCase {
         defer { speech.stop() }
         speech.audioEngine.setVolume(0)
         speech.usePreRenderedEngine(preRenderedSilence(of: text, for: speech), text: text)
+        settle(speech.audioEngine)
         XCTAssertTrue(speech.audioEngine.isPlaying, "the silent audio did not start")
         speech.pause()
         XCTAssertTrue(speech.isPaused)
         makePlayerRaise(in: speech)
 
+        // The engine shows itself resumed at once; its node raises on the
+        // engine's queue, and speech goes on directly once that is known.
         let resumed = speech.resume()
+        settle(speech.audioEngine)
 
         XCTAssertTrue(resumed, "speech did not go on")
         XCTAssertTrue(speech.usingDirectMode)
@@ -1264,6 +1276,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         timers.tick(playbackWatchdog, times: 1)
         XCTAssertTrue(speech.usingDirectMode, "one idle tick was taken for a stall")
         timers.tick(playbackWatchdog, times: 1)
+        settle(speech.audioEngine)
 
         XCTAssertFalse(speech.usingDirectMode, "the watchdog never switched")
         XCTAssertTrue(speech.audioEngine.isPlaying, "the rendered audio did not start")
@@ -1291,6 +1304,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let playbackWatchdog = try XCTUnwrap(timers.running.last)
 
         timers.tick(playbackWatchdog, times: 2)
+        settle(speech.audioEngine)
 
         XCTAssertTrue(speech.usingDirectMode, "speech was left on an engine that did not start")
         XCTAssertFalse(speech.audioEngine.isPlaying)
@@ -1413,6 +1427,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let startWatchdog = try XCTUnwrap(timers.running.first)
 
         timers.tick(startWatchdog, times: SpeechService.directStartWatchdogColdRequiredTicks)
+        settle(speech.audioEngine)
 
         XCTAssertFalse(speech.usingDirectMode, "the utterance that never started was not left for rendered audio")
         XCTAssertTrue(speech.audioEngine.isPlaying, "the rendered audio did not start")
@@ -1948,21 +1963,6 @@ final class SpeechDirectChunkingTests: XCTestCase {
             file: file,
             line: line
         )
-    }
-
-    /// Install in `speech`'s engine five seconds of silence as audio
-    /// rendered from `text` in `speech`'s current voice, its frames spread
-    /// evenly over the whole text, so that speech may switch to it. The
-    /// engine plays at volume 0, and silence besides. Call it after
-    /// `speak(_:)`, which lets go of earlier rendered audio.
-    private func installSilentRenderedAudio(of text: String, in speech: SpeechService) {
-        let engine = speech.audioEngine
-        engine.setVolume(0)
-        engine._installRenderedAudioForTesting(
-            signature: SpeechRenderRequest(text: text, voice: speech.currentVoice).signature,
-            lasting: 5
-        )
-        engine._configureFrameMapForTesting([(0, 0), (text.utf16.count, 110_250)], totalFrames: 110_250)
     }
 
     /// Tell `speech`, as the synthesizer would, that `utterance` started, and

@@ -146,6 +146,13 @@ enum DiagnosticLog {
 
     // MARK: - Content
 
+    /// The whole milliseconds since `uptime`, a moment in seconds of system
+    /// uptime (`ProcessInfo.systemUptime`), as a line gives how long
+    /// something took or waited.
+    static func milliseconds(sinceUptime uptime: TimeInterval) -> Int {
+        Int(((ProcessInfo.processInfo.systemUptime - uptime) * 1_000).rounded())
+    }
+
     /// How a log line names the file or folder at `path`: its path inside the
     /// data directory, or only its name when it lies anywhere else. A relative
     /// path is already loggable and is returned as it is.

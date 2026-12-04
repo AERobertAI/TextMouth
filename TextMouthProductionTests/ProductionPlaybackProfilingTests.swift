@@ -146,6 +146,8 @@ final class ProductionPlaybackProfilingTests: XCTestCase {
                 charOffsetBeforeRewind = engine.currentCharOffset()
                 rewindTargetCharOffset = max(1, charOffsetBeforeRewind / 2)
                 engine.seek(toCharOffset: rewindTargetCharOffset)
+                // The seek schedules its slices on the engine's own queue.
+                _ = engine._waitForEngineQueueForTesting()
                 didSeek = true
                 peakRSS = max(peakRSS, residentBytes())
                 rssAfterSeek = residentBytes()

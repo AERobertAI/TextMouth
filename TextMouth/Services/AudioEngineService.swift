@@ -476,7 +476,7 @@ struct ScheduledSpeechSlice: Equatable, Sendable {
 /// A command to the player node other than starting it, which the feeder
 /// carries out with the node's own call, or with a hosted test's stand-in
 /// (`AudioEngineService._playerCommandForTesting(_:)`).
-enum PlayerNodeCommand: String {
+enum PlayerNodeCommand: String, Sendable {
     /// `AVAudioPlayerNode.stop()`.
     case stop
     /// `AVAudioPlayerNode.reset()`.
@@ -498,15 +498,17 @@ enum PlayerNodeCommand: String {
 ///
 /// The node's header asks that calls made on it from its completion
 /// handlers be synchronised to the same queue as every other call on it,
-/// and warns that stopping it from a handler can deadlock. So every call
-/// here on the node runs on `queue`, which main-thread callers enter
-/// synchronously and the node's handlers enter only asynchronously: a
-/// handler never waits on the feeder, and a stop never waits on a handler
-/// that waits on it.
+/// and warns that stopping it from a handler can deadlock. So everything
+/// here runs on the engine's queue (`SpeechEngineQueue`), where the engine
+/// hands its calls, and the node's handlers hand their reports to that
+/// queue without waiting for it: a handler never waits on the feeder, and a
+/// stop never waits on a handler that waits on it.
 ///
 /// `@unchecked Sendable`: its variables, and every call it makes on the
-/// player node, are confined to `queue`, a serial queue that never waits
-/// on the main thread or on the node's completion thread.
+/// player node, are confined to the engine's queue, a serial queue that
+/// never waits on the main thread or on the node's completion thread. The
+/// count of bytes scheduled, which the main thread reads, is kept under a
+/// lock of its own.
 private final class RenderedSpeechFeeder: @unchecked Sendable {
     /// Told of each slice scheduled, by hosted tests only.
     typealias SliceObserver = @Sendable (ScheduledSpeechSlice) -> Void
@@ -527,8 +529,9 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
         let onSegmentPlayedBack: @Sendable () -> Void
     }
 
-    /// Where everything here happens, one thing at a time.
-    private let queue = DispatchQueue(label: "com.textmouth.speech-feeder", qos: .userInteractive)
+    /// The engine's queue, where everything here happens, one thing at a
+    /// time, and where the node's reports are handed.
+    private let engineQueue: SpeechEngineQueue
     private let node: AVAudioPlayerNode
     /// Frames in each slice but a play's last.
     private let sliceFrameCount: Int
@@ -542,28 +545,32 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
     private var playNumber = 0
     /// The first frame of the play not yet scheduled.
     private var nextFrame = 0
-    /// Bytes of audio scheduled for the play and not yet done with.
-    private var bytesScheduled = 0
+    /// Bytes of audio scheduled for the play and not yet done with, under a
+    /// lock of its own, so that the main thread reads it without waiting
+    /// for the engine's queue.
+    private let bytesScheduled = OSAllocatedUnfairLock(initialState: 0)
     /// Told of each slice scheduled; set by hosted tests only.
     private var sliceObserver: SliceObserver?
     /// How the node is started. Always the node's own `play()` in the app;
     /// a hosted test swaps in one that raises, as AVFAudio does when the
     /// Mac's audio output has stopped cycling.
-    private var startPlayer: (AVAudioPlayerNode) -> Void = { $0.play() }
+    private var startPlayer: @Sendable (AVAudioPlayerNode) -> Void = { $0.play() }
     /// How the node's other commands are carried out: nil in the app, which
     /// calls the node's own `stop()`, `reset()`, and `pause()`; a hosted test
     /// swaps in one that raises, as AVFAudio may in the same glitch that
     /// stops the node starting.
-    private var commandRunner: ((PlayerNodeCommand, AVAudioPlayerNode) -> Void)?
+    private var commandRunner: (@Sendable (PlayerNodeCommand, AVAudioPlayerNode) -> Void)?
 
-    init(node: AVAudioPlayerNode, sliceFrameCount: Int, slicesAhead: Int) {
+    init(node: AVAudioPlayerNode, engineQueue: SpeechEngineQueue, sliceFrameCount: Int, slicesAhead: Int) {
         precondition(sliceFrameCount > 0 && slicesAhead > 0, "a play schedules at least one frame at a time")
         self.node = node
+        self.engineQueue = engineQueue
         self.sliceFrameCount = sliceFrameCount
         self.slicesAhead = slicesAhead
     }
 
-    /// Feed `play` to the node from its first frame, and start the node.
+    /// On the engine's queue: feed `play` to the node from its first frame,
+    /// and start the node.
     ///
     /// - Returns: False when not even the first slice could be made; then
     ///   nothing was scheduled, and the node was not started. Also false
@@ -571,83 +578,79 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
     ///   then the play has ended and the node is stopped, so nothing stays
     ///   scheduled.
     func start(_ play: Play) -> Bool {
-        let (slices, observer) = queue.sync { () -> ([ScheduledSpeechSlice], SliceObserver?) in
-            playNumber += 1
-            self.play = play
-            nextFrame = play.frames.lowerBound
-            bytesScheduled = 0
-            var slices: [ScheduledSpeechSlice] = []
-            while slices.count < slicesAhead, let slice = scheduleNextSlice(of: playNumber) {
-                slices.append(slice)
-            }
-            guard !slices.isEmpty else {
-                self.play = nil
-                return ([], nil)
-            }
-            guard playNode() else {
-                // The node cannot play: end the play, and clear the slices
-                // it was given, so none stays scheduled over silence.
-                endPlay()
-                stopNodeCatchingExceptions()
-                return ([], nil)
-            }
-            return (slices, sliceObserver)
+        playNumber += 1
+        self.play = play
+        nextFrame = play.frames.lowerBound
+        bytesScheduled.withLock { $0 = 0 }
+        var slices: [ScheduledSpeechSlice] = []
+        while slices.count < slicesAhead, let slice = scheduleNextSlice(of: playNumber) {
+            slices.append(slice)
         }
-        slices.forEach { observer?($0) }
-        return !slices.isEmpty
-    }
-
-    /// Stop the node, ending the play being fed first, so the reports the
-    /// stop brings from slices still scheduled schedule nothing more, even
-    /// when the node raises as it stops (`callNode(_:)`).
-    func stopNode() {
-        queue.sync {
+        guard !slices.isEmpty else {
+            self.play = nil
+            return false
+        }
+        guard playNode() else {
+            // The node cannot play: end the play, and clear the slices it
+            // was given, so none stays scheduled over silence.
             endPlay()
             stopNodeCatchingExceptions()
+            return false
         }
+        slices.forEach { sliceObserver?($0) }
+        return true
     }
 
-    /// Reset the node, clearing anything scheduled and setting its clock
-    /// back to 0, ending the play being fed first, even when the node
-    /// raises as it resets (`callNode(_:)`).
+    /// On the engine's queue: stop the node, ending the play being fed
+    /// first, so the reports the stop brings from slices still scheduled
+    /// schedule nothing more, even when the node raises as it stops
+    /// (`callNode(_:)`).
+    func stopNode() {
+        endPlay()
+        stopNodeCatchingExceptions()
+    }
+
+    /// On the engine's queue: reset the node, clearing anything scheduled
+    /// and setting its clock back to 0, ending the play being fed first,
+    /// even when the node raises as it resets (`callNode(_:)`).
     func resetNode() {
-        queue.sync {
-            endPlay()
-            _ = callNode(.reset)
-        }
+        endPlay()
+        _ = callNode(.reset)
     }
 
-    /// Pause the node where it stands. A node that raises as it pauses is
-    /// logged (`callNode(_:)`) and changes nothing else.
+    /// On the engine's queue: pause the node where it stands. A node that
+    /// raises as it pauses is logged (`callNode(_:)`) and changes nothing
+    /// else.
     func pauseNode() {
-        queue.sync { _ = callNode(.pause) }
+        _ = callNode(.pause)
     }
 
-    /// Start the node again where it paused.
+    /// On the engine's queue: start the node again where it paused.
     ///
     /// - Returns: False when the node raised an exception as it started
     ///   (`playNode()`), and so is not playing.
     func resumeNode() -> Bool {
-        queue.sync { playNode() }
+        playNode()
     }
 
-    /// Swap how the node is started, or restore the node's own `play()`
-    /// with nil; for hosted tests only.
-    func useNodeStarter(_ starter: ((AVAudioPlayerNode) -> Void)?) {
-        queue.sync { startPlayer = starter ?? { $0.play() } }
+    /// On the engine's queue: swap how the node is started, or restore the
+    /// node's own `play()` with nil; for hosted tests only.
+    func useNodeStarter(_ starter: (@Sendable (AVAudioPlayerNode) -> Void)?) {
+        startPlayer = starter ?? { $0.play() }
     }
 
-    /// Swap how the node's stop, reset, and pause are carried out, or
-    /// restore the node's own calls with nil; for hosted tests only.
-    func useNodeCommands(_ runner: ((PlayerNodeCommand, AVAudioPlayerNode) -> Void)?) {
-        queue.sync { commandRunner = runner }
+    /// On the engine's queue: swap how the node's stop, reset, and pause
+    /// are carried out, or restore the node's own calls with nil; for
+    /// hosted tests only.
+    func useNodeCommands(_ runner: (@Sendable (PlayerNodeCommand, AVAudioPlayerNode) -> Void)?) {
+        commandRunner = runner
     }
 
-    /// On `queue`: run `call`, a call to the player node. AVFAudio raises an
-    /// Objective-C exception when the Mac's audio output has stopped cycling
-    /// ("player did not see an IO cycle"), which Swift cannot catch and
-    /// which would end the app; it is caught here and logged as one
-    /// `SPEECH_PLAYER_EXCEPTION` line, whichever call raised.
+    /// On the engine's queue: run `call`, a call to the player node.
+    /// AVFAudio raises an Objective-C exception when the Mac's audio output
+    /// has stopped cycling ("player did not see an IO cycle"), which Swift
+    /// cannot catch and which would end the app; it is caught here and
+    /// logged as one `SPEECH_PLAYER_EXCEPTION` line, whichever call raised.
     ///
     /// - Returns: Whether `call` returned normally.
     private func callNode(_ call: () -> Void) -> Bool {
@@ -660,8 +663,8 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
         return false
     }
 
-    /// On `queue`: carry out `command` on the node (`callNode(_:)`), by the
-    /// test's stand-in when it set one.
+    /// On the engine's queue: carry out `command` on the node
+    /// (`callNode(_:)`), by the test's stand-in when it set one.
     ///
     /// - Returns: Whether the node took it without raising.
     private func callNode(_ command: PlayerNodeCommand) -> Bool {
@@ -680,7 +683,7 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
         }
     }
 
-    /// On `queue`: start the node (`callNode(_:)`).
+    /// On the engine's queue: start the node (`callNode(_:)`).
     ///
     /// - Returns: Whether the node started.
     private func playNode() -> Bool {
@@ -689,49 +692,49 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
         return callNode { starter(node) }
     }
 
-    /// On `queue`: stop the node, whether to clear a play that failed to
-    /// start or to end one (`callNode(_:)`). A node that raises is already
-    /// unusable, so nothing but the log hears of it.
+    /// On the engine's queue: stop the node, whether to clear a play that
+    /// failed to start or to end one (`callNode(_:)`). A node that raises is
+    /// already unusable, so nothing but the log hears of it.
     private func stopNodeCatchingExceptions() {
         _ = callNode(.stop)
     }
 
-    /// How many frames the node has played since it last started from a
-    /// stop, or nil while it has no valid time, as before it first renders.
+    /// On the engine's queue: how many frames the node has played since it
+    /// last started from a stop, or nil while it has no valid time, as
+    /// before it first renders.
     func playedFrameCount() -> AVAudioFramePosition? {
-        queue.sync {
-            guard let nodeTime = node.lastRenderTime,
-                  nodeTime.isSampleTimeValid,
-                  let playerTime = node.playerTime(forNodeTime: nodeTime) else {
-                return nil
-            }
-            return playerTime.sampleTime
+        guard let nodeTime = node.lastRenderTime,
+              nodeTime.isSampleTimeValid,
+              let playerTime = node.playerTime(forNodeTime: nodeTime) else {
+            return nil
         }
+        return playerTime.sampleTime
     }
 
     /// Bytes of audio scheduled on the node for the play being fed and not
-    /// yet done with.
+    /// yet done with; read from any thread.
     var scheduledByteCount: Int {
-        queue.sync { bytesScheduled }
+        bytesScheduled.withLock { $0 }
     }
 
-    /// Tell `observer` of each slice scheduled from now on, or no one when
-    /// it is nil. It is told on the main thread of a play's first slices
-    /// and on `queue` of the rest, and must not call back into the feeder.
+    /// On the engine's queue: tell `observer` of each slice scheduled from
+    /// now on, or no one when it is nil. It is told on the engine's queue,
+    /// and must not call back into the feeder.
     func observeSlices(_ observer: SliceObserver?) {
-        queue.sync { sliceObserver = observer }
+        sliceObserver = observer
     }
 
-    /// On `queue`: end the play being fed. Nothing more of it is scheduled,
-    /// and no report of a slice already scheduled acts on anything.
+    /// On the engine's queue: end the play being fed. Nothing more of it is
+    /// scheduled, and no report of a slice already scheduled acts on
+    /// anything.
     private func endPlay() {
         playNumber += 1
         play = nil
-        bytesScheduled = 0
+        bytesScheduled.withLock { $0 = 0 }
     }
 
-    /// On `queue`: fill the next slice of play `number` from its render and
-    /// schedule it.
+    /// On the engine's queue: fill the next slice of play `number` from its
+    /// render and schedule it.
     ///
     /// - Returns: What a test observing slices is told of it, its samples
     ///   left out when none is, or nil when the play is not being fed, has
@@ -753,33 +756,41 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
             : buffer.floatChannelData.map { Array(UnsafeBufferPointer(start: $0[0], count: frames.count)) } ?? []
         nextFrame = frames.upperBound
         let bytes = frames.count * Int(format.channelCount) * MemoryLayout<Float>.stride
-        bytesScheduled += bytes
-        // The node reports on a thread of its own; each report hops onto
-        // `queue` without waiting for it.
+        let scheduled = bytesScheduled.withLock { total -> Int in
+            total += bytes
+            return total
+        }
+        // The node reports on a thread of its own; each report is handed to
+        // the engine's queue without waiting for it (`handSliceDone`).
         if frames.upperBound == play.frames.upperBound {
             // The last slice: once it has played back, so has the segment.
             let onSegmentPlayedBack = play.onSegmentPlayedBack
             node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 onSegmentPlayedBack()
-                guard let self else { return }
-                self.queue.async { self.sliceDone(of: number, bytes: bytes) }
+                self?.handSliceDone(of: number, bytes: bytes)
             }
         } else {
             node.scheduleBuffer(buffer, completionCallbackType: .dataConsumed) { [weak self] _ in
-                guard let self else { return }
-                self.queue.async { self.sliceDone(of: number, bytes: bytes) }
+                self?.handSliceDone(of: number, bytes: bytes)
             }
         }
-        return ScheduledSpeechSlice(frames: frames, samples: samples, bytesScheduled: bytesScheduled)
+        return ScheduledSpeechSlice(frames: frames, samples: samples, bytesScheduled: scheduled)
     }
 
-    /// On `queue`: the node is done with a slice of play `number`. It
-    /// consumed it, played it back, or dropped it in a stop. While that play
-    /// is being fed, its bytes leave the count and the next slice takes its
-    /// place.
+    /// On the node's completion thread: hand the node's report that it is
+    /// done with a slice of play `number` to the engine's queue
+    /// (`sliceDone(of:bytes:)`). It reads nothing but the queue, a constant.
+    private func handSliceDone(of number: Int, bytes: Int) {
+        engineQueue.hand("a slice's report") { self.sliceDone(of: number, bytes: bytes) } // l10n: no (debug and transition log text, which stays English)
+    }
+
+    /// On the engine's queue: the node is done with a slice of play
+    /// `number`. It consumed it, played it back, or dropped it in a stop.
+    /// While that play is being fed, its bytes leave the count and the next
+    /// slice takes its place.
     private func sliceDone(of number: Int, bytes: Int) {
         guard number == playNumber else { return }
-        bytesScheduled -= bytes
+        bytesScheduled.withLock { $0 -= bytes }
         if let slice = scheduleNextSlice(of: number) {
             sliceObserver?(slice)
         }
@@ -790,31 +801,53 @@ private final class RenderedSpeechFeeder: @unchecked Sendable {
 /// then plays through AVAudioEngine with AVAudioUnitTimePitch for
 /// real-time speed adjustment and instant seeking.
 ///
-/// Position tracking uses the AVAudioEngine's node time (not wall clock)
+/// Position tracking uses the player node's own time (not wall clock)
 /// for accurate position reporting.
+///
+/// ## The main thread and the engine's queue (B48)
+///
+/// Every call into the audio hardware (the engine, its player node, its
+/// time-pitch unit and mixer) is handed to the engine's own serial queue
+/// (`SpeechEngineQueue`), and the main thread never waits for one: a call
+/// that waits on a stuck output device holds up that queue and nothing
+/// else. Why none of them must run on the main thread is set out at
+/// `SpeechEngineHardware`. What the engine shows (`isPlaying`, `isPaused`,
+/// the play's segment and generation) stays on the main thread. It is set
+/// at once as each call is handed over, and put right from the call's
+/// result when that comes back: a play or a resume that did not start
+/// tells its caller then (`play(fromCharOffset:ifNotStarted:)`,
+/// `resume(ifNotResumed:)`). Where the player node stands is sampled on the
+/// queue and read from the last sample (`currentCharOffset()`). A call that
+/// does not return within `SpeechEngineQueue.defaultStuckLimit` is logged
+/// once (`AUDIO_ENGINE_STUCK`), the engine is let go of, and its owner is
+/// told (`onOutputStuck`).
 ///
 /// `@unchecked Sendable`: everything it holds is read and changed on the
 /// main thread, where its owners, the speech service and the reader's
 /// look-ahead, call it, except `currentRender`, which the render queue
-/// shares under `renderLock`. The render queue otherwise works on a
+/// shares under `renderLock`, and `playhead`, which the engine's queue
+/// writes under its own lock. The render queue otherwise works on a
 /// synthesizer and a builder of its own and hands over the finished,
-/// immutable `RenderedSpeechAudio`. The feeder, which the player node's
-/// completion thread also reaches, keeps its state on its own queue, and
-/// the node's report that a segment played back hops to the main queue,
+/// immutable `RenderedSpeechAudio`. The hardware and the feeder are reached
+/// only on the engine's queue, by the calls handed to it (`EngineCalls`),
+/// and the player node's reports go through that queue to the main queue,
 /// reading only the test hook `_segmentPlayedBackForTesting` first.
 final class AudioEngineService: ObservableObject, @unchecked Sendable {
-    /// The audio engine, built with its node graph at the first thing that
-    /// needs one (`engine`), or nil until then. A look-ahead only renders
-    /// and lends its audio to the speech service's engine, so it never
-    /// builds one (audit C8).
-    private var builtEngine: AVAudioEngine?
-    /// How many engine graphs this service has built: 0 or 1. Lets a test
+    /// The calls the engine hands to its queue, which reach the hardware and
+    /// the feeder there and nowhere else.
+    private let calls: EngineCalls
+    /// The serial queue every call into the hardware is handed to, and its
+    /// watch for a call that never returns.
+    private var engineQueue: SpeechEngineQueue { calls.queue }
+    /// Whether the build of the engine graph has been handed over: by the
+    /// first play, or `prepareGraph()`. A look-ahead only renders and lends
+    /// its audio to the speech service's engine, so it never builds one
+    /// (audit C8), and a service whose graph was never asked for has
+    /// nothing to stop or set.
+    private var graphIsRequested = false
+    /// How many engine graphs this service has asked for: 0 or 1. Lets a test
     /// show that a service which only rendered, or lent its audio, built none.
     private(set) var _engineBuildCountForTesting = 0
-    private let playerNode: AVAudioPlayerNode
-    private var timePitch = AVAudioUnitTimePitch()
-    /// Feeds each play to `playerNode` a few slices at a time.
-    private let feeder: RenderedSpeechFeeder
 
     /// The rendered speech the engine holds, or nil.
     private var renderedAudio: RenderedSpeechAudio?
@@ -834,18 +867,42 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     private var segmentFrameCount: AVAudioFrameCount = 0
 
     /// Where the last pause found playback, in frames of the rendered
-    /// audio, or nil when that is unknown or playback has not paused since
-    /// it last started or resumed. Read by `pausedAtSegmentEnd`.
+    /// audio, or nil when that is unknown, not yet reported by the engine's
+    /// queue, or playback has not paused since it last started or resumed.
+    /// Read by `pausedAtSegmentEnd`.
     private var pausedFrame: AVAudioFramePosition?
 
     /// The play generation whose segment played to its end as the listener
-    /// paused, held until `resume()` finishes it; nil when none is held.
+    /// paused, held until a resume finishes it; nil when none is held.
     private var segmentEndHeldUntilResume: Int?
 
     /// Increments each time we schedule new playback. Completion handlers from
     /// prior schedules check this to avoid falsely signaling "playback finished"
     /// when we stop+reschedule during a seek.
     private var playbackGeneration: Int = 0
+
+    /// Counts the pauses and resumes handed over. A pause's report of where
+    /// it found the player node, and a resume's failure, act only while no
+    /// later pause or resume has come.
+    private var pauseNumber = 0
+    /// The pause whose report of where it found the player node has not yet
+    /// come back from the engine's queue, or nil.
+    private var pendingPauseNumber: Int?
+    /// A report of the segment's end that reached the main queue while a
+    /// pause's report was still to come, held until that comes
+    /// (`receiveSegmentEnd(_:)`).
+    private var deferredSegmentEnd: SegmentEndReport?
+    /// What the caller of the play under way asked for if it does not
+    /// start, with the play's generation.
+    private var playFailureHandler: (generation: Int, handler: () -> Void)?
+    /// What the caller of the resume under way asked for if it does not go
+    /// through, with the resume's pause number.
+    private var resumeFailureHandler: (pauseNumber: Int, handler: () -> Void)?
+    /// Where the player node stood when last sampled on the engine's queue.
+    private let playhead = OSAllocatedUnfairLock(initialState: PlayheadSample())
+    /// Whether a call into the hardware stuck and the engine was let go of:
+    /// nothing more reaches its hardware, and it plays nothing more.
+    private(set) var isLetGo = false
 
     @Published var isPlaying = false
     @Published var isPaused = false
@@ -857,8 +914,18 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// This property is re-applied after every engine.start() so the
     /// volume remains consistent across chapters.
     private var currentVolume: Float = 1.0
+    /// The time-pitch unit's rate, as last set; the hardware is given it on
+    /// the engine's queue.
+    private var currentRate: Float = 1.0
+    /// The time-pitch unit's pitch shift in cents, as last set.
+    private var currentPitch: Float = 0
 
     var onPlaybackFinished: (() -> Void)?
+    /// Called on the main queue, once, when a call into the hardware did not
+    /// return within the limit (`AUDIO_ENGINE_STUCK`, B48) and the engine
+    /// was let go of: it shows itself stopped and plays nothing more, and
+    /// its owner makes a fresh engine when it needs one.
+    var onOutputStuck: ((StuckSpeechEngineCall) -> Void)?
     var renderWPM: Double = 350.0
 
     #if os(iOS)
@@ -867,9 +934,6 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// (`AVAudioEngineConfigurationChangeNotification`): the speech service
     /// plays on from its place, a natural break.
     var onConfigurationChange: (() -> Void)?
-    /// The observation of this engine's configuration changes, removed as the
-    /// service goes.
-    private var configurationObservation: EngineNotificationObservation?
     #endif
 
     /// Silence padding appended to rendered buffers (in seconds).
@@ -915,77 +979,79 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     ///     many of them.
     ///   - slicesAhead: How many slices of a play stand scheduled at a time.
     ///   - renderQueue: Where a render's job runs.
+    ///   - hardware: The audio hardware: an `AVAudioEngine` and its nodes in
+    ///     the app, a stand-in in a test.
+    ///   - stuckLimit: The longest a call into the hardware is waited for
+    ///     before it counts as stuck, in seconds.
     ///   - makeWriter: Makes the synthesizer each write of a render uses.
     init(
         sliceFrameCount: Int = AudioEngineService.defaultSliceFrameCount,
         slicesAhead: Int = AudioEngineService.defaultSlicesAhead,
         renderQueue: DispatchQueue = .global(qos: .userInitiated),
+        hardware: any SpeechEngineHardware = AVSpeechEngineHardware(),
+        stuckLimit: TimeInterval = SpeechEngineQueue.defaultStuckLimit,
         makeWriter: @escaping @Sendable () -> any SpeechBufferWriting = { AVSpeechBufferWriter() }
     ) {
         self.makeWriter = makeWriter
-        let node = AVAudioPlayerNode()
-        playerNode = node
-        feeder = RenderedSpeechFeeder(node: node, sliceFrameCount: sliceFrameCount, slicesAhead: slicesAhead)
+        let queue = SpeechEngineQueue(stuckLimit: stuckLimit)
+        calls = EngineCalls(
+            hardware: hardware,
+            feeder: RenderedSpeechFeeder(
+                node: hardware.playerNode,
+                engineQueue: queue,
+                sliceFrameCount: sliceFrameCount,
+                slicesAhead: slicesAhead
+            ),
+            queue: queue
+        )
         self.renderQueue = renderQueue
-        timePitch.rate = 1.0
+        queue.whenStuck { [weak self] call in
+            self?.engineCallStuck(call)
+        }
     }
 
-    /// The audio engine, with the player node and time-pitch unit attached
-    /// and connected, built on first use. Everything that only needs to know
-    /// whether the engine runs reads `builtEngine` instead, so that stopping
-    /// or asking never builds one.
-    private var engine: AVAudioEngine {
-        if let builtEngine { return builtEngine }
-        let engine = AVAudioEngine()
-        builtEngine = engine
-        _engineBuildCountForTesting += 1
-        setupEngine(engine)
-        #if os(iOS)
-        observeConfigurationChanges(of: engine)
-        #endif
-        // The tracked volume holds from the first play on, set before the
-        // graph existed.
-        engine.mainMixerNode.outputVolume = currentVolume
-        return engine
-    }
-
-    /// Builds the engine graph now, if it is not built. The speech service
-    /// calls this as it makes its own engine, while direct speech already
-    /// speaks, so that the first seek, resume, or chapter handoff onto the
-    /// engine does not wait for the build (PERF08: 142 ms, 2.5 s cold). A
-    /// look-ahead never calls it.
+    /// Hands the build of the engine graph to the engine's queue now, if it
+    /// was not asked for before. The speech service calls this as it makes
+    /// its own engine, while direct speech already speaks, so that the first
+    /// seek, resume, or chapter handoff onto the engine does not wait for the
+    /// build (PERF08: 142 ms, 2.5 s cold). A look-ahead never calls it.
     func prepareGraph() {
-        _ = engine
+        requestGraph()
     }
 
-    /// Whether the engine is built and running; false, without building one,
-    /// when it is not built.
-    private var engineIsRunning: Bool { builtEngine?.isRunning ?? false }
-
-    /// Stops the engine if it is built and running; nothing otherwise.
-    private func stopEngineIfRunning() {
-        if let builtEngine, builtEngine.isRunning { builtEngine.stop() }
+    /// Hands over the build of the engine graph, the first time a play or
+    /// `prepareGraph()` needs it. The volume, speed, and pitch set before it
+    /// hold: the build gives them to the graph.
+    private func requestGraph() {
+        guard !graphIsRequested else { return }
+        graphIsRequested = true
+        _engineBuildCountForTesting += 1
+        let calls = self.calls
+        let settings = EngineCalls.Settings(volume: currentVolume, rate: currentRate, pitch: currentPitch)
+        let onConfigurationChange = configurationChangeHandler()
+        engineQueue.hand("the graph's build") { // l10n: no (debug and transition log text, which stays English)
+            calls.buildGraph(settings, onConfigurationChange: onConfigurationChange)
+        }
     }
 
-    /// Stops the player node and ends the play being fed. A service whose
-    /// engine was never built has nothing playing and its node is attached
-    /// to nothing, so it is left alone.
-    private func stopPlayerNodeIfBuilt() {
-        if builtEngine != nil { feeder.stopNode() }
+    /// Hands `apply`, a setting of the hardware, to the engine's queue. A
+    /// service whose graph was never asked for has nothing to set: its
+    /// graph's build gives it every setting made before.
+    ///
+    /// - Parameter name: What the call does, as the log names it.
+    private func applyToHardware(_ name: String, _ apply: @escaping @Sendable (any SpeechEngineHardware) -> Void) {
+        guard graphIsRequested else { return }
+        let hardware = calls.hardware
+        engineQueue.hand(name) { apply(hardware) }
     }
 
-    private func setupEngine(_ engine: AVAudioEngine) {
-        engine.attach(playerNode)
-        engine.attach(timePitch)
-        let defaultFormat = AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1)!
-        #if os(iOS)
-        // A play connects the nodes again in its own format, so a failure here
-        // costs nothing but its log line.
-        _ = connectNodes(format: defaultFormat, for: "the engine's setup") // l10n: no (debug and transition log text, which stays English)
-        #else
-        engine.connect(playerNode, to: timePitch, format: defaultFormat)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: defaultFormat)
-        #endif
+    /// Hands over a stop of the player node and of the engine, if a graph
+    /// was ever asked for. It reads nothing but constants, so that `deinit`
+    /// may call it.
+    private func handStop() {
+        guard graphIsRequested else { return }
+        let calls = self.calls
+        engineQueue.hand("a stop") { calls.stop() } // l10n: no (debug and transition log text, which stays English)
     }
 
     // MARK: - Rendering (AVSpeechSynthesizer.write)
@@ -1453,115 +1519,150 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Playback
 
-    func play(fromCharOffset charOffset: Int = 0) {
-        guard let audio = renderedAudio else { return }
-
-        // The first play builds the engine graph; the player node must be
-        // attached to it before it is stopped and scheduled.
-        _ = engine
-        feeder.stopNode()
-        #if os(iOS)
-        guard connectNodes(format: audio.format, for: "a play") else { // l10n: no (debug and transition log text, which stays English)
-            // Nothing plays, and the caller, which checks `isPlaying`, goes on
-            // another way.
-            isPlaying = false
-            isPaused = false
+    /// Plays the rendered audio from `charOffset`. The play is handed to the
+    /// engine's queue, which builds the graph if need be, connects the nodes
+    /// in the audio's format, starts the engine unless it runs, and feeds the
+    /// player node; the engine shows itself playing at once.
+    ///
+    /// - Parameter ifNotStarted: Called on the main queue if the play does
+    ///   not start there, as when macOS has no output it can use
+    ///   (`AUDIO_ENGINE_START_FAILED`) or the player node raises as it
+    ///   starts (`SPEECH_PLAYER_EXCEPTION`), once the engine shows itself
+    ///   stopped again; not called when a stop, a seek, or a new play has
+    ///   replaced the play by then. Also called, a turn later, when there is
+    ///   no rendered audio to play, or the engine was let go of.
+    func play(fromCharOffset charOffset: Int = 0, ifNotStarted: (() -> Void)? = nil) {
+        guard let audio = renderedAudio, !isLetGo else {
+            reportNotStarted(ifNotStarted)
             return
         }
-        #else
-        engine.disconnectNodeOutput(playerNode)
-        engine.disconnectNodeOutput(timePitch)
-        engine.connect(playerNode, to: timePitch, format: audio.format)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: audio.format)
-        #endif
-
-        guard startEngineIfStopped(for: "a play") else { return } // l10n: no (debug and transition log text, which stays English)
-
-        // Re-apply the tracked volume after engine start. The
-        // stop→reconnect→start cycle during chapter transitions can
-        // reset mainMixerNode.outputVolume to 1.0, discarding any
-        // volume set by the sleep timer or other callers.
-        engine.mainMixerNode.outputVolume = currentVolume
-
-        scheduleAndPlay(audio, fromCharOffset: charOffset)
-    }
-
-    /// Starts the audio engine unless it is running already, as a play and
-    /// a resume need, and says whether it runs. It cannot start when macOS
-    /// has no output it can use, as when an output device has gone away;
-    /// the failure is logged with `purpose`, "a play" or "a resume"
-    /// (`AUDIO_ENGINE_START_FAILED`), and the caller then plays nothing.
-    private func startEngineIfStopped(for purpose: String) -> Bool {
-        guard !engineIsRunning else { return true }
-        do {
-            if _refusesToStartForTesting {
-                throw CocoaError(.featureUnsupported)
-            }
-            #if os(iOS)
-            try startEngineCatchingExceptions()
-            #else
-            try engine.start()
-            #endif
-            return true
-        } catch {
-            // The system error's words, never book text.
-            DiagnosticLog.event(
-                .playback,
-                "AUDIO_ENGINE_START_FAILED: could not start for \(purpose): \(error.localizedDescription)",
-                in: .speechTransitions
-            )
-            return false
+        // The first play builds the engine graph, handed over first: the
+        // player node must be attached to it before it is stopped and
+        // scheduled.
+        requestGraph()
+        let play = beginPlay(of: audio, fromCharOffset: charOffset, ifNotStarted: ifNotStarted)
+        let generation = playbackGeneration
+        let calls = self.calls
+        let volume = currentVolume
+        let refusesToStart = _refusesToStartForTesting
+        engineQueue.hand("a play") { [weak self] in // l10n: no (debug and transition log text, which stays English)
+            guard !calls.play(play, volume: volume, refusesToStart: refusesToStart) else { return }
+            DispatchQueue.main.async { self?.playDidNotStart(generation: generation) }
         }
     }
 
-    /// Begin a new play of `audio` from the frame `charOffset` maps to. Its
-    /// segment runs from there to the audio's end, padding included, and is
-    /// fed to the player node a few slices at a time; a play that begins
-    /// part-way through fades in. Nothing plays when not even the first
-    /// slice can be made.
-    private func scheduleAndPlay(_ audio: RenderedSpeechAudio, fromCharOffset charOffset: Int) {
-        // Increment generation so completion handlers from prior schedules are ignored.
-        // This prevents seek() from falsely triggering "playback finished".
-        playbackGeneration += 1
-        let myGeneration = playbackGeneration
-        // A new play has not paused yet, and holds no earlier play's end.
-        pausedFrame = nil
-        segmentEndHeldUntilResume = nil
-
-        // reset() clears all scheduled events AND resets playerTime.sampleTime to 0
-        feeder.resetNode()
-
+    /// Begins, on the main thread, a new play of `audio` from the frame
+    /// `charOffset` maps to: its segment runs from there to the audio's end,
+    /// padding included, and a play that begins part-way through fades in.
+    /// Reports from earlier plays end nothing from now on, and the engine
+    /// shows itself playing.
+    ///
+    /// - Returns: The play, for the engine's queue to feed to the node.
+    private func beginPlay(
+        of audio: RenderedSpeechAudio,
+        fromCharOffset charOffset: Int,
+        ifNotStarted: (() -> Void)?
+    ) -> RenderedSpeechFeeder.Play {
+        // A new generation, so completion handlers from prior schedules are
+        // ignored: seek() never falsely triggers "playback finished".
+        endPlayGeneration()
+        let generation = playbackGeneration
+        playFailureHandler = ifNotStarted.map { (generation: generation, handler: $0) }
         // Text offsets map no further than the speech's end, so a play
         // always keeps the padding after it; the bounds only guard the map.
         let startFrame = min(max(0, Int(frameForCharOffset(charOffset))), audio.frameCount - 1)
         segmentStartFrame = AVAudioFramePosition(startFrame)
         segmentFrameCount = AVAudioFrameCount(audio.frameCount - startFrame)
-
-        // The node reports the segment's last slice played back on a thread
-        // of its own (and also when it is stopped); the report is carried to
-        // the main queue, where `handleSegmentEnd(generation:)` decides what
-        // it means.
-        let started = feeder.start(RenderedSpeechFeeder.Play(
+        isPlaying = true
+        isPaused = false
+        return RenderedSpeechFeeder.Play(
             audio: audio,
             frames: startFrame..<audio.frameCount,
             fadesIn: startFrame > 0,
-            onSegmentPlayedBack: { [weak self] in
-                guard let self else { return }
-                self._segmentPlayedBackForTesting?(self)
-                DispatchQueue.main.async { [weak self] in
-                    self?.handleSegmentEnd(generation: myGeneration)
-                }
+            onSegmentPlayedBack: segmentEndReporter(for: generation)
+        )
+    }
+
+    /// Calls `ifNotStarted` a turn from now, for a play that could not even
+    /// be handed over, keeping a failure's word always asynchronous.
+    private func reportNotStarted(_ ifNotStarted: (() -> Void)?) {
+        guard let ifNotStarted else { return }
+        endPlayGeneration()
+        let generation = playbackGeneration
+        playFailureHandler = (generation: generation, handler: ifNotStarted)
+        DispatchQueue.main.async { [weak self] in
+            self?.playDidNotStart(generation: generation)
+        }
+    }
+
+    /// On the main queue: play `generation` did not start on the engine's
+    /// queue. Unless a stop, a seek, or a new play has replaced it, the play
+    /// ends, the engine shows itself stopped, and the caller is told
+    /// (`play(fromCharOffset:ifNotStarted:)`), which decides how to go on.
+    private func playDidNotStart(generation: Int) {
+        guard generation == playbackGeneration else { return }
+        let handler = playFailureHandler?.generation == generation ? playFailureHandler?.handler : nil
+        endPlayGeneration()
+        isPlaying = false
+        isPaused = false
+        handler?()
+    }
+
+    /// Ends the play under way, as a stop, a seek, a new play, and an engine
+    /// let go of do: from now on the player node's reports of it, a pause's
+    /// report of where it found the node, a failure of its start or resume,
+    /// and an end held through its pause all come to nothing.
+    private func endPlayGeneration() {
+        playbackGeneration += 1
+        pausedFrame = nil
+        segmentEndHeldUntilResume = nil
+        pendingPauseNumber = nil
+        deferredSegmentEnd = nil
+        playFailureHandler = nil
+        resumeFailureHandler = nil
+    }
+
+    /// A report from the player node that a segment played back, as it
+    /// reaches the main queue.
+    private struct SegmentEndReport {
+        /// The play generation that scheduled the segment.
+        let generation: Int
+        /// Whether the engine ran when the report passed through its queue.
+        let engineWasRunning: Bool
+    }
+
+    /// What the player node calls, on a thread of its own, when the segment
+    /// of play `generation` has played back, and also when it is stopped.
+    ///
+    /// The report is handed to the engine's queue, where whether the engine
+    /// runs is read, and goes on from there to the main queue
+    /// (`receiveSegmentEnd(_:)`). Going through the queue puts it behind the
+    /// call under way, so the main queue hears that call's result first: a
+    /// play that did not start ends, and its node's report of slices it
+    /// dropped then ends nothing.
+    private func segmentEndReporter(for generation: Int) -> @Sendable () -> Void {
+        let calls = self.calls
+        return { [weak self] in
+            guard let self else { return }
+            self._segmentPlayedBackForTesting?(self)
+            calls.queue.hand("a segment's end") { [weak self] in // l10n: no (debug and transition log text, which stays English)
+                let report = SegmentEndReport(generation: generation, engineWasRunning: calls.hardware.isRunning)
+                DispatchQueue.main.async { self?.receiveSegmentEnd(report) }
             }
-        ))
-        guard started else {
-            // Nothing plays: the listener is not shown playing over silence,
-            // and the caller, which checks `isPlaying`, decides how to go on.
-            isPlaying = false
-            isPaused = false
+        }
+    }
+
+    /// On the main queue: a report that a segment played back. While a
+    /// pause's report of where it found the node is still to come, this one
+    /// waits for it (`deferredSegmentEnd`): only where the pause found the
+    /// node tells an end that came as the listener paused from a report
+    /// short of the end.
+    private func receiveSegmentEnd(_ report: SegmentEndReport) {
+        if pendingPauseNumber != nil, report.generation == playbackGeneration {
+            deferredSegmentEnd = report
             return
         }
-        isPlaying = true
-        isPaused = false
+        handleSegmentEnd(generation: report.generation, engineWasRunning: report.engineWasRunning)
     }
 
     /// Act on a report, now on the main queue, that the segment scheduled
@@ -1569,14 +1670,18 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// decides. A finished play is reported through `onPlaybackFinished`; a
     /// report that ends nothing is ignored with one trace line saying why.
     ///
-    /// - Parameter knownToHaveReachedItsEnd: Whether the segment is already
-    ///   known to have played to its end, as an end held through a pause
-    ///   is. Otherwise where the last pause found playback decides.
+    /// - Parameters:
+    ///   - knownToHaveReachedItsEnd: Whether the segment is already known to
+    ///     have played to its end, as an end held through a pause is.
+    ///     Otherwise where the last pause found playback decides.
+    ///   - engineWasRunning: Whether the engine ran when the report passed
+    ///     through its queue.
     /// - Returns: What the report came to.
     @discardableResult
     private func handleSegmentEnd(
         generation: Int,
-        knownToHaveReachedItsEnd: Bool = false
+        knownToHaveReachedItsEnd: Bool = false,
+        engineWasRunning: Bool = true
     ) -> SpeechSegmentEndOutcome {
         let outcome = SpeechSegmentEndPolicy.outcome(
             scheduledGeneration: generation,
@@ -1591,7 +1696,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         // main queue now is no end of the chapter: the speech service plays on
         // from its place, or the next Play starts cold. Taken for the end, the
         // engine's silence would start the next chapter.
-        if outcome == .finishedPlayback, !knownToHaveReachedItsEnd, !engineIsRunning {
+        if outcome == .finishedPlayback, !knownToHaveReachedItsEnd, !engineWasRunning {
             DiagnosticLog.trace(.playback, "speech audio end ignored: the engine stopped itself before the report arrived")
             _segmentEndHandledForTesting?(.ignoredShortOfTheEnd)
             return .ignoredShortOfTheEnd
@@ -1639,83 +1744,143 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// Pause playback, keeping where it stood: the node's report that its
-    /// segment played back can reach the main queue after this pause, and
-    /// only a pause that found the segment played to its end makes that
-    /// report an end (`pausedAtSegmentEnd`).
+    /// Pause playback, keeping where it stood. The engine shows itself
+    /// paused at once; the engine's queue reports where it found the player
+    /// node as it paused it (`pauseFoundNode(playedFrames:pauseNumber:)`).
+    /// The node's report that its segment played back can reach the main
+    /// queue after this pause, and only a pause that found the segment
+    /// played to its end makes that report an end (`pausedAtSegmentEnd`).
     func pause() {
         guard isPlaying && !isPaused else { return }
-        pausedFrame = currentPlayerFrame()
-        feeder.pauseNode()
         isPaused = true
+        pauseNumber += 1
+        let number = pauseNumber
+        pendingPauseNumber = number
+        pausedFrame = nil
+        let calls = self.calls
+        let playhead = self.playhead
+        let generation = playbackGeneration
+        engineQueue.hand("a pause") { [weak self] in // l10n: no (debug and transition log text, which stays English)
+            let played = calls.pause()
+            Self.record(played, generation: generation, in: playhead)
+            DispatchQueue.main.async { self?.pauseFoundNode(playedFrames: played, pauseNumber: number) }
+        }
+    }
+
+    /// On the main queue: pause `number` found the player node
+    /// `playedFrames` into its segment, or with no valid time. Acted on only
+    /// while no resume, later pause, stop, seek, or new play has come since;
+    /// a report of the segment's end that waited for it is acted on now.
+    private func pauseFoundNode(playedFrames: AVAudioFramePosition?, pauseNumber number: Int) {
+        guard pendingPauseNumber == number else { return }
+        pendingPauseNumber = nil
+        pausedFrame = playedFrames.map {
+            Self.currentFrame(segmentStartFrame: segmentStartFrame, playerSampleTime: $0)
+        }
+        if let report = deferredSegmentEnd {
+            deferredSegmentEnd = nil
+            handleSegmentEnd(generation: report.generation, engineWasRunning: report.engineWasRunning)
+        }
     }
 
     /// Stop engine output at the current playback position while keeping
     /// rendered audio available for a later resume. Used after a sleep
-    /// timer fade has already brought the mixer to silence; stopping the
-    /// engine before volume restoration prevents any buffered downstream
-    /// samples from being heard at full volume.
+    /// timer fade has already brought the mixer to silence: the stop is
+    /// handed to the engine's queue before the volume is restored, which
+    /// keeps that order there, so no buffered downstream samples are heard
+    /// at full volume.
     func stopAfterFadePreservingPosition() -> Int {
         let offset = currentCharOffset()
-        playbackGeneration += 1
-        stopPlayerNodeIfBuilt()
-        stopEngineIfRunning()
+        endPlayGeneration()
+        handStop()
         segmentStartFrame = frameForCharOffset(offset)
         isPlaying = false
         isPaused = false
         return offset
     }
 
-    /// Resume the play under way, restarting the audio engine first when
-    /// macOS has stopped it during sleep or an output-device interruption.
-    /// Returns false only when there is no paused playback, the engine
-    /// cannot be restarted, or the player node raises as it starts again
-    /// (`SPEECH_PLAYER_EXCEPTION`), allowing the caller to retain a
-    /// recoverable state.
+    /// Resume the play under way. The engine shows itself playing at once;
+    /// the engine's queue starts the engine first when macOS has stopped it
+    /// during sleep or an output-device interruption, then the player node.
+    /// Returns false only when there is no paused playback.
     ///
     /// Playback whose segment played to its end as it paused has nothing
-    /// left to play, so it finishes instead, once this call has returned
-    /// (`releaseHeldSegmentEnd()`).
+    /// left to play, so it finishes instead, once the resume has gone
+    /// through (`releaseHeldSegmentEnd()`).
+    ///
+    /// - Parameter ifNotResumed: Called on the main queue if the resume does
+    ///   not go through, because the engine cannot start again
+    ///   (`AUDIO_ENGINE_START_FAILED`) or the player node raises as it starts
+    ///   (`SPEECH_PLAYER_EXCEPTION`), once the engine shows itself paused
+    ///   again, so the caller can go on another way; not called when a
+    ///   pause, a stop, a seek, or a new play has come by then.
     @discardableResult
-    func resume() -> Bool {
-        guard isPaused else { return false }
-
-        // A player node cannot resume while its containing engine is stopped.
-        // This state can arise after the Mac sleeps for several hours even
-        // though our scheduled slices and logical pause state remain intact.
-        guard startEngineIfStopped(for: "a resume") else { return false } // l10n: no (debug and transition log text, which stays English)
-
-        // Engine restarts can reset mixer state, so preserve the user's
-        // current volume just as the normal play path does.
-        engine.mainMixerNode.outputVolume = currentVolume
-        // A node that raises as it starts leaves the play paused and the
-        // caller to go on another way (`SpeechService.resume()`).
-        guard feeder.resumeNode() else { return false }
+    func resume(ifNotResumed: (() -> Void)? = nil) -> Bool {
+        guard isPaused, !isLetGo else { return false }
         isPaused = false
+        pauseNumber += 1
+        let number = pauseNumber
         pausedFrame = nil
-        releaseHeldSegmentEnd()
+        // A resume before the pause's report came back: the pause no longer
+        // matters, but a report of the segment's end that waited for it is
+        // acted on once this resume has returned, as one that came while
+        // playing.
+        pendingPauseNumber = nil
+        if let report = deferredSegmentEnd {
+            deferredSegmentEnd = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.handleSegmentEnd(generation: report.generation, engineWasRunning: report.engineWasRunning)
+            }
+        }
+        resumeFailureHandler = ifNotResumed.map { (pauseNumber: number, handler: $0) }
+        let generation = playbackGeneration
+        let calls = self.calls
+        let volume = currentVolume
+        let refusesToStart = _refusesToStartForTesting
+        engineQueue.hand("a resume") { [weak self] in // l10n: no (debug and transition log text, which stays English)
+            let resumed = calls.resume(volume: volume, refusesToStart: refusesToStart)
+            DispatchQueue.main.async {
+                self?.resumeEnded(resumed: resumed, pauseNumber: number, generation: generation)
+            }
+        }
         return true
     }
 
-    /// Finish, once `resume()` has returned, the play whose segment played
+    /// On the main queue: resume `number`, of play `generation`, ended. A
+    /// resume that went through finishes a play whose end was held through
+    /// its pause. One that did not leaves the play paused, as it was before,
+    /// and tells the caller (`resume(ifNotResumed:)`), unless a pause, a
+    /// stop, a seek, or a new play has come since.
+    private func resumeEnded(resumed: Bool, pauseNumber number: Int, generation: Int) {
+        guard generation == playbackGeneration else { return }
+        let handler = resumeFailureHandler?.pauseNumber == number ? resumeFailureHandler?.handler : nil
+        if resumeFailureHandler?.pauseNumber == number {
+            resumeFailureHandler = nil
+        }
+        guard !resumed else {
+            releaseHeldSegmentEnd()
+            return
+        }
+        guard number == pauseNumber else { return }
+        isPaused = true
+        handler?()
+    }
+
+    /// Finish, once a resume has gone through, the play whose segment played
     /// to its end as the listener paused, so the caller sees playback resume
     /// before it ends, as `AudioPlaybackService.resume()` does. The node has
     /// nothing left to play, so no other report of the end will come. By
-    /// then a stop, a seek, or a new play may have replaced the play, which
-    /// then ends nothing, or the listener may have paused again, which holds
-    /// the end once more.
+    /// then the listener may have paused again, which holds the end once
+    /// more.
     private func releaseHeldSegmentEnd() {
         guard let generation = segmentEndHeldUntilResume else { return }
         segmentEndHeldUntilResume = nil
-        DispatchQueue.main.async { [weak self] in
-            self?.handleSegmentEnd(generation: generation, knownToHaveReachedItsEnd: true)
-        }
+        handleSegmentEnd(generation: generation, knownToHaveReachedItsEnd: true)
     }
 
     func stop() {
-        playbackGeneration += 1  // Invalidate pending completion handlers
-        stopPlayerNodeIfBuilt()
-        stopEngineIfRunning()
+        endPlayGeneration()  // Invalidate pending completion handlers
+        handStop()
         isPlaying = false
         isPaused = false
     }
@@ -1737,7 +1902,9 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     }
 
     func setSpeed(wpm: Double) {
-        timePitch.rate = Float(Self.speedMultiplier(wpm: wpm, renderWPM: renderWPM))
+        currentRate = Float(Self.speedMultiplier(wpm: wpm, renderWPM: renderWPM))
+        let rate = currentRate
+        applyToHardware("the speed") { $0.rate = rate } // l10n: no (debug and transition log text, which stays English)
     }
 
     /// Computes the rate applied to the time-pitch unit, including the limits
@@ -1757,7 +1924,9 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// Set pitch using a multiplier (0.5 = half pitch, 1.0 = normal, 2.0 = double pitch).
     /// Converts to cents for AVAudioUnitTimePitch: cents = 1200 * log2(multiplier)
     func setPitch(multiplier: Double) {
-        timePitch.pitch = Float(Self.pitchCents(for: multiplier))
+        currentPitch = Float(Self.pitchCents(for: multiplier))
+        let pitch = currentPitch
+        applyToHardware("the pitch") { $0.pitch = pitch } // l10n: no (debug and transition log text, which stays English)
     }
 
     /// Convert a user-facing pitch multiplier into AVAudioUnitTimePitch cents.
@@ -1769,65 +1938,143 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     func setVolume(_ volume: Float) {
         currentVolume = max(0.0, min(volume, 1.0))
-        // An engine not yet built takes the volume when it is built.
-        builtEngine?.mainMixerNode.outputVolume = currentVolume
+        let applied = currentVolume
+        applyToHardware("the volume") { $0.outputVolume = applied } // l10n: no (debug and transition log text, which stays English)
     }
 
     func restoreVolume() {
-        currentVolume = 1.0
-        builtEngine?.mainMixerNode.outputVolume = 1.0
+        setVolume(1.0)
     }
 
-    /// Intended and effective mixer volume. Internal visibility supports
-    /// hosted verification of fade persistence without exposing engine nodes.
-    var outputVolume: Float { builtEngine?.mainMixerNode.outputVolume ?? currentVolume }
+    /// The volume the engine's mixer is given: the intended volume, which
+    /// the engine's queue applies in the order it was set. Internal
+    /// visibility supports hosted verification of fade persistence without
+    /// exposing engine nodes.
+    var outputVolume: Float { currentVolume }
     var intendedVolume: Float { currentVolume }
 
-    /// The speed and pitch the time-pitch unit applies to rendered audio as it
-    /// plays. Internal visibility lets hosted tests confirm that audio
+    /// The speed and pitch the time-pitch unit is given for rendered audio as
+    /// it plays. Internal visibility lets hosted tests confirm that audio
     /// rendered ahead plays at the speed and pitch chosen when it starts.
-    var playbackRate: Float { timePitch.rate }
-    var playbackPitchCents: Float { timePitch.pitch }
+    var playbackRate: Float { currentRate }
+    var playbackPitchCents: Float { currentPitch }
 
     /// Seek within the current rendered audio. No re-rendering, no engine
     /// restart, and no copy beyond the few slices the new play schedules.
-    func seek(toCharOffset charOffset: Int) {
+    ///
+    /// - Parameter ifNotStarted: Called on the main queue if a seek while
+    ///   playing does not start the player node again
+    ///   (`play(fromCharOffset:ifNotStarted:)`).
+    func seek(toCharOffset charOffset: Int, ifNotStarted: (() -> Void)? = nil) {
         guard let audio = renderedAudio else { return }
         let wasPlaying = isPlaying && !isPaused
-
-        stopPlayerNodeIfBuilt()
-
-        if wasPlaying {
-            scheduleAndPlay(audio, fromCharOffset: charOffset)
-        } else {
+        guard wasPlaying, !isLetGo else {
+            endPlayGeneration()
+            handStopNode()
             segmentStartFrame = frameForCharOffset(charOffset)
             isPlaying = false
             isPaused = false
+            return
         }
+        let play = beginPlay(of: audio, fromCharOffset: charOffset, ifNotStarted: ifNotStarted)
+        let generation = playbackGeneration
+        let calls = self.calls
+        engineQueue.hand("a seek") { [weak self] in // l10n: no (debug and transition log text, which stays English)
+            calls.feeder.stopNode()
+            guard !calls.feed(play) else { return }
+            DispatchQueue.main.async { self?.playDidNotStart(generation: generation) }
+        }
+    }
+
+    /// Hands over a stop of the player node alone, ending its play, if a
+    /// graph was ever asked for.
+    private func handStopNode() {
+        guard graphIsRequested else { return }
+        let calls = self.calls
+        engineQueue.hand("a stop of the player") { calls.feeder.stopNode() } // l10n: no (debug and transition log text, which stays English)
     }
 
     // MARK: - Position Tracking (using actual audio node time)
 
-    /// Get current character offset using the player node's actual playback position.
-    /// This is accurate regardless of speed changes or timing drift.
+    /// Where the player node stood when last sampled on the engine's queue.
+    private struct PlayheadSample: Sendable {
+        /// The play generation the sample was taken in: a sample from an
+        /// earlier play says nothing of this one.
+        var generation = -1
+        /// Frames the node had played of its segment, or nil while it had
+        /// no valid time.
+        var playedFrames: AVAudioFramePosition?
+        /// Whether a sample is handed over and not yet taken, so that the
+        /// position timer's ticks never queue more than one.
+        var isRequested = false
+    }
+
+    /// The character offset the player node has reached, from the frames it
+    /// had played when last sampled on the engine's queue; while it plays,
+    /// a fresh sample is asked for, which the next call reads, so the
+    /// position timer's ten calls a second follow it a tick behind. With no
+    /// sample of this play yet, or nothing playing, the start of the play's
+    /// segment. This is accurate regardless of speed changes or timing drift.
     func currentCharOffset() -> Int {
-        guard totalFrames > 0, isPlaying || isPaused, let frame = currentPlayerFrame() else {
+        guard totalFrames > 0, isPlaying || isPaused else {
+            return charOffsetForFrame(segmentStartFrame)
+        }
+        if !isPaused {
+            requestPlayheadSample()
+        }
+        guard let frame = currentPlayerFrame() else {
             return charOffsetForFrame(segmentStartFrame)
         }
         return charOffsetForFrame(frame)
     }
 
-    /// Where the player node stands in the rendered audio, in frames, from
-    /// how many frames it has actually played of the current segment; nil
-    /// when the node has no valid time, as before it first renders.
+    /// Where the player node stood in the rendered audio when last sampled,
+    /// in frames, from how many frames it had actually played of the current
+    /// segment; nil when there is no sample of this play, or the node had no
+    /// valid time, as before it first renders.
     private func currentPlayerFrame() -> AVAudioFramePosition? {
         // The node's sample time is already on its own timeline, and runs on
         // unbroken across the segment's slices, which are scheduled back to
         // back. The time-pitch unit changes audible speed, not the player's
         // sample progression through what is scheduled, so do not scale it
         // again.
-        guard let playedFrames = feeder.playedFrameCount() else { return nil }
+        let generation = playbackGeneration
+        let sample = playhead.withLock { $0 }
+        guard sample.generation == generation, let playedFrames = sample.playedFrames else { return nil }
         return Self.currentFrame(segmentStartFrame: segmentStartFrame, playerSampleTime: playedFrames)
+    }
+
+    /// Hands a sample of where the player node stands to the engine's queue,
+    /// unless one is handed over and not yet taken.
+    private func requestPlayheadSample() {
+        let isFirstRequest = playhead.withLock { sample -> Bool in
+            guard !sample.isRequested else { return false }
+            sample.isRequested = true
+            return true
+        }
+        guard isFirstRequest else { return }
+        let calls = self.calls
+        let playhead = self.playhead
+        let generation = playbackGeneration
+        engineQueue.hand("a sample of the player's time") { // l10n: no (debug and transition log text, which stays English)
+            let played = calls.feeder.playedFrameCount()
+            playhead.withLock { $0.isRequested = false }
+            Self.record(played, generation: generation, in: playhead)
+        }
+    }
+
+    /// On the engine's queue: records that the player node had played
+    /// `playedFrames` of play `generation`'s segment. The lock is taken only
+    /// once the node has answered, never across a call to it.
+    private static func record(
+        _ playedFrames: AVAudioFramePosition?,
+        generation: Int,
+        in playhead: OSAllocatedUnfairLock<PlayheadSample>
+    ) {
+        playhead.withLock { sample in
+            sample.generation = generation
+            sample.playedFrames = playedFrames
+        }
     }
 
     /// Whether the last pause found everything audible in the current
@@ -1870,7 +2117,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// itself, whatever the chapter's length or where a seek landed (TODO
     /// PERF04). The profiling harness reports both sizes.
     var scheduledSegmentAudioByteCount: Int {
-        feeder.scheduledByteCount
+        calls.feeder.scheduledByteCount
     }
 
     /// Adopt pre-rendered audio from another AudioEngineService instance.
@@ -1886,131 +2133,274 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         renderWPM = other.renderWPM
     }
 
-    #if os(iOS)
-    // MARK: - The iPhone's Engine
+    // MARK: - A Stuck Call and Configuration Changes
 
-    /// Connects the player to the time-pitch unit and that to the mixer, in
-    /// `format`, catching the exception AVFAudio raises for a format the
-    /// hardware can't take, which Swift cannot catch and which would end the
-    /// app (the engineer's review, F6). A failure is logged as the start's
-    /// failure is (`AUDIO_ENGINE_START_FAILED`), naming `purpose`.
-    ///
-    /// - Returns: Whether the nodes are connected.
-    private func connectNodes(format: AVAudioFormat, for purpose: String) -> Bool {
-        let engine = self.engine
-        let playerNode = self.playerNode
-        let timePitch = self.timePitch
-        guard let exception = ObjCException.catching({
-            engine.disconnectNodeOutput(playerNode)
-            engine.disconnectNodeOutput(timePitch)
-            engine.connect(playerNode, to: timePitch, format: format)
-            engine.connect(timePitch, to: engine.mainMixerNode, format: format)
-        }) else { return true }
+    /// On the main queue, once: a call handed to the engine's queue did not
+    /// return within the limit (`SpeechEngineQueue`), as when macOS's audio
+    /// output stuck in B48. The engine is let go of: logged
+    /// (`AUDIO_ENGINE_STUCK`, the call and how long it had been under way),
+    /// shown stopped, and given nothing more, since everything would wait
+    /// behind the stuck call. Its owner is told (`onOutputStuck`).
+    private func engineCallStuck(_ call: StuckSpeechEngineCall) {
+        isLetGo = true
         DiagnosticLog.event(
             .playback,
-            "AUDIO_ENGINE_START_FAILED: could not connect for \(purpose): "
-                + ObjCException.logLine(tag: "AUDIO_ENGINE_EXCEPTION", for: exception),
+            "AUDIO_ENGINE_STUCK: \(call.name) did not return in \(String(format: "%.1f", call.seconds)) s; "
+                + "the engine was let go of",
             in: .speechTransitions
         )
-        return false
+        endPlayGeneration()
+        isPlaying = false
+        isPaused = false
+        onOutputStuck?(call)
     }
 
-    /// Starts the engine, turning the exception AVFAudio raises for a broken
-    /// precondition (an output that went away, an interrupted session) into a
-    /// thrown error, which `startEngineIfStopped(for:)` logs as it logs any
-    /// failure to start (F6).
-    private func startEngineCatchingExceptions() throws {
-        let engine = self.engine
-        var startError: Error?
-        if let exception = ObjCException.catching({
-            do {
-                try engine.start()
-            } catch {
-                startError = error
-            }
-        }) {
-            throw EngineException(line: ObjCException.logLine(tag: "AUDIO_ENGINE_EXCEPTION", for: exception))
-        }
-        if let startError { throw startError }
-    }
-
-    /// An exception AVFAudio raised, as an error whose description is its log
-    /// line.
-    private struct EngineException: LocalizedError {
-        /// `ObjCException.logLine(tag:for:)`'s line for it.
-        let line: String
-        var errorDescription: String? { line }
-    }
-
-    /// Pauses the engine itself, and not only its player node, so that no
-    /// audio runs while the iPhone's session is let go: deactivating with I/O
-    /// running fails with `IsBusy` (`AVAudioSession.h:247-254`) and other apps'
-    /// audio is never told to resume (the engineer's review, F8). The play and
-    /// its place are kept; `resume()` starts the engine again
-    /// (`startEngineIfStopped(for:)`), though the reader's next Play starts cold.
-    func pauseEngine() {
-        guard let engine = builtEngine, engine.isRunning else { return }
-        if let exception = ObjCException.catching({ engine.pause() }) {
-            DiagnosticLog.event(
-                .playback,
-                ObjCException.logLine(tag: "AUDIO_ENGINE_EXCEPTION", for: exception),
-                in: .speechTransitions
-            )
-        }
-    }
-
-    /// Observes this engine's configuration changes. Each engine is its own
-    /// notification's `object`, and there can be two at once, the speech
-    /// service's and the look-ahead's (the engineer's review, F5).
-    private func observeConfigurationChanges(of engine: AVAudioEngine) {
-        configurationObservation = EngineNotificationObservation(
-            NotificationCenter.default.addObserver(
-                forName: .AVAudioEngineConfigurationChange,
-                object: engine,
-                queue: nil,
-                using: Self.configurationChangeHandler(for: self)
-            )
-        )
-    }
-
-    /// The block the notification center calls for a configuration change,
-    /// made here, outside any instance method, as `NowPlayingService` makes its
-    /// command handlers (`NowPlayingService.swift:798-805`).
+    /// What the hardware calls, on AVFAudio's own queue, when the engine
+    /// stopped itself over a change of hardware format. The change is handed
+    /// to the engine's queue, where whether the engine still runs is read,
+    /// and goes on to the main queue
+    /// (`engineConfigurationChanged(engineIsRunning:)`).
     ///
     /// The header says the callback "happens on an internal dispatch queue",
-    /// where the engine "must not be deallocated" (`AVAudioEngine.h:885-895`).
-    /// So the block does nothing there but hand the change to the main queue,
-    /// asynchronously, holding the service weakly and never reading it on that
-    /// queue. Given the main queue as its queue instead, the notification
-    /// center would make the engine's queue wait for the main thread, which
+    /// where the engine "must not be deallocated" (`AVAudioEngine.h:1058-1060`),
+    /// so nothing here reads the service or the engine there, and the
+    /// hardware, which holds this block, is held weakly. Waiting on the main
+    /// thread there would make AVFAudio's queue wait for a main thread that
     /// stops and starts this very engine in answer: two waits on each other.
-    private static func configurationChangeHandler(
-        for service: AudioEngineService
-    ) -> @Sendable (Notification) -> Void {
-        let handOver: @Sendable () -> Void = { [weak service] in
-            service?.engineConfigurationChanged()
-        }
-        return { _ in
-            DispatchQueue.main.async(execute: handOver)
+    private func configurationChangeHandler() -> @Sendable () -> Void {
+        let queue = engineQueue
+        let hardware = calls.hardware
+        return { [weak self, weak hardware] in
+            queue.hand("a configuration change") { [weak self, weak hardware] in // l10n: no (debug and transition log text, which stays English)
+                let isRunning = hardware?.isRunning ?? false
+                DispatchQueue.main.async { self?.engineConfigurationChanged(engineIsRunning: isRunning) }
+            }
         }
     }
 
-    /// On the main queue: the engine stopped itself over a change of hardware
-    /// format. A play under way ends here: whatever the player node reports of
-    /// it from now on is stale, so its silence is never taken for the chapter's
-    /// end, and the speech service plays on from its place
-    /// (`onConfigurationChange`).
-    private func engineConfigurationChanged() {
+    /// On the main queue: the engine stopped itself over a change of
+    /// hardware format, as a device going away brings (the AirPods in B48),
+    /// logged on both platforms (`AUDIO_ENGINE_CONFIGURATION_CHANGED`).
+    ///
+    /// On the iPhone a play under way ends here: whatever the player node
+    /// reports of it from now on is stale, so its silence is never taken for
+    /// the chapter's end, and the speech service plays on from its place
+    /// (`onConfigurationChange`). The Mac leaves the play to the reader's
+    /// audio route monitor, which pauses when the output device goes away;
+    /// playing on from the place there could start a moment of speech on
+    /// the speakers before that pause.
+    private func engineConfigurationChanged(engineIsRunning: Bool) {
         DiagnosticLog.event(
             .playback,
             "AUDIO_ENGINE_CONFIGURATION_CHANGED: running=\(engineIsRunning) playing=\(isPlaying) paused=\(isPaused)",
             in: .speechTransitions
         )
+        #if os(iOS)
         guard isPlaying else { return }
-        playbackGeneration += 1
+        endPlayGeneration()
         onConfigurationChange?()
+        #endif
+    }
+
+    #if os(iOS)
+    // MARK: - The iPhone's Engine
+
+    /// The longest `pauseEngine()` waits for the engine's queue, in seconds:
+    /// a pause takes milliseconds, and an engine stuck past this leaves the
+    /// session to go with its output running, as the session reports.
+    static let sessionDeactivationWaitLimit: TimeInterval = 1
+
+    /// Pauses the engine itself, and not only its player node, so that no
+    /// audio runs while the iPhone's session is let go: deactivating with I/O
+    /// running fails with `IsBusy` (`AVAudioSession.h:247-254`) and other apps'
+    /// audio is never told to resume (the engineer's review, F8). The play and
+    /// its place are kept; `resume()` starts the engine again, though the
+    /// reader's next Play starts cold.
+    ///
+    /// The pause is handed to the engine's queue like every call, but here
+    /// the main thread waits for it, at most `sessionDeactivationWaitLimit`:
+    /// the session is let go just after this returns, and Apple's header
+    /// requires "the caller ... to first stop or pause all running I/Os"
+    /// (`AVAudioSession.h:247-249`). It is the app's one wait on the engine's
+    /// queue, short, and made only as the session goes with no book playing.
+    func pauseEngine() {
+        guard graphIsRequested else { return }
+        let calls = self.calls
+        engineQueue.hand("the engine's pause") { calls.pauseEngine() } // l10n: no (debug and transition log text, which stays English)
+        _ = engineQueue.waitUntilIdle(limit: Self.sessionDeactivationWaitLimit)
     }
     #endif
+
+    // MARK: - The Engine's Calls
+
+    /// The calls the engine hands to its queue. They run there and nowhere
+    /// else, and reach the hardware and the feeder, never the engine's
+    /// main-thread state: each takes what it needs of that as a value when
+    /// it is handed over, and its result goes back to the main queue.
+    private struct EngineCalls: Sendable {
+        /// The settings the graph is given as it is built.
+        struct Settings: Sendable {
+            /// The mixer's volume.
+            let volume: Float
+            /// The time-pitch unit's rate.
+            let rate: Float
+            /// The time-pitch unit's pitch shift, in cents.
+            let pitch: Float
+        }
+
+        let hardware: any SpeechEngineHardware
+        let feeder: RenderedSpeechFeeder
+        let queue: SpeechEngineQueue
+
+        /// Builds the engine graph, unless it is built, and gives it
+        /// `settings`, which were set before it existed.
+        func buildGraph(_ settings: Settings, onConfigurationChange: @escaping @Sendable () -> Void) {
+            guard !hardware.isBuilt else { return }
+            do {
+                try hardware.buildGraph(onConfigurationChange: onConfigurationChange)
+            } catch {
+                // A play connects the nodes again in its own format, so a
+                // failure here costs nothing but its log line.
+                Self.log("AUDIO_ENGINE_START_FAILED: could not connect for the engine's setup: \(error.localizedDescription)")
+            }
+            hardware.outputVolume = settings.volume
+            hardware.rate = settings.rate
+            hardware.pitch = settings.pitch
+        }
+
+        /// Plays `play`: stops the player node, connects the nodes in the
+        /// audio's format, starts the engine unless it runs, gives the mixer
+        /// `volume`, and feeds the node from a reset.
+        ///
+        /// - Returns: Whether the node plays.
+        func play(_ play: RenderedSpeechFeeder.Play, volume: Float, refusesToStart: Bool) -> Bool {
+            feeder.stopNode()
+            do {
+                try hardware.connect(format: play.audio.format)
+            } catch {
+                Self.log("AUDIO_ENGINE_START_FAILED: could not connect for a play: \(error.localizedDescription)")
+                return false
+            }
+            guard startIfStopped(for: "a play", refusesToStart: refusesToStart) else { return false } // l10n: no (debug and transition log text, which stays English)
+            // Re-apply the tracked volume after engine start. The
+            // stop→reconnect→start cycle during chapter transitions can
+            // reset mainMixerNode.outputVolume to 1.0, discarding any
+            // volume set by the sleep timer or other callers.
+            hardware.outputVolume = volume
+            return feed(play)
+        }
+
+        /// Feeds `play` to the player node from a reset, as a play and a
+        /// seek do: reset() clears all scheduled events and sets the node's
+        /// sample time back to 0.
+        ///
+        /// - Returns: Whether the node plays.
+        func feed(_ play: RenderedSpeechFeeder.Play) -> Bool {
+            feeder.resetNode()
+            return feeder.start(play)
+        }
+
+        /// Pauses the player node, reading first where it stands.
+        ///
+        /// - Returns: The frames it had played of its segment, or nil while
+        ///   it had no valid time.
+        func pause() -> AVAudioFramePosition? {
+            let played = feeder.playedFrameCount()
+            feeder.pauseNode()
+            return played
+        }
+
+        /// Resumes the paused play: starts the engine unless it runs, gives
+        /// the mixer `volume`, and starts the player node again.
+        ///
+        /// - Returns: Whether the node plays.
+        func resume(volume: Float, refusesToStart: Bool) -> Bool {
+            // A player node cannot resume while its containing engine is
+            // stopped. This state can arise after the Mac sleeps for several
+            // hours even though our scheduled slices and logical pause state
+            // remain intact.
+            guard startIfStopped(for: "a resume", refusesToStart: refusesToStart) else { return false } // l10n: no (debug and transition log text, which stays English)
+            // Engine restarts can reset mixer state, so preserve the user's
+            // current volume just as the normal play path does.
+            hardware.outputVolume = volume
+            // A node that raises as it starts leaves the play paused and the
+            // caller to go on another way (`SpeechService.resume()`).
+            return feeder.resumeNode()
+        }
+
+        /// Stops the player node, ending its play, and the engine, keeping
+        /// the graph. An engine never built has nothing playing, and its
+        /// node is attached to nothing, so it is left alone.
+        func stop() {
+            guard hardware.isBuilt else { return }
+            feeder.stopNode()
+            if hardware.isRunning {
+                hardware.stop()
+            }
+        }
+
+        /// Starts the engine unless it runs, as a play and a resume need,
+        /// and says whether it runs. It cannot start when macOS has no output
+        /// it can use, as when an output device has gone away; the failure is
+        /// logged with `purpose`, "a play" or "a resume"
+        /// (`AUDIO_ENGINE_START_FAILED`), and the caller then plays nothing.
+        ///
+        /// Each start's beginning and end are logged, the end with how long it
+        /// took (`AUDIO_ENGINE_START_BEGAN`, `AUDIO_ENGINE_START_ENDED`), so a
+        /// start that waited on a stuck device shows in the log, and the
+        /// stuck limit can be checked against real starts. A start that
+        /// returns after the engine was let go of counts as failed, and an
+        /// engine it started is stopped again, so it plays nothing that no
+        /// one is told of.
+        func startIfStopped(for purpose: String, refusesToStart: Bool) -> Bool {
+            guard !hardware.isRunning else { return true }
+            guard !queue.isLetGo else { return false }
+            Self.log("AUDIO_ENGINE_START_BEGAN: for \(purpose)")
+            let began = ProcessInfo.processInfo.systemUptime
+            var failure: Error?
+            do {
+                if refusesToStart {
+                    throw CocoaError(.featureUnsupported)
+                }
+                try hardware.start()
+            } catch {
+                failure = error
+            }
+            let milliseconds = DiagnosticLog.milliseconds(sinceUptime: began)
+            if queue.isLetGo {
+                Self.log("AUDIO_ENGINE_START_ENDED: for \(purpose) after \(milliseconds) ms, once the engine was let go of")
+                if failure == nil {
+                    hardware.stop()
+                }
+                return false
+            }
+            guard let failure else {
+                Self.log("AUDIO_ENGINE_START_ENDED: for \(purpose) after \(milliseconds) ms")
+                return true
+            }
+            Self.log("AUDIO_ENGINE_START_ENDED: for \(purpose) after \(milliseconds) ms, failed")
+            // The system error's words, never book text.
+            Self.log("AUDIO_ENGINE_START_FAILED: could not start for \(purpose): \(failure.localizedDescription)")
+            return false
+        }
+
+        #if os(iOS)
+        /// Pauses the engine itself, if it runs (`pauseEngine()`).
+        func pauseEngine() {
+            guard hardware.isRunning else { return }
+            do {
+                try hardware.pause()
+            } catch {
+                Self.log(error.localizedDescription)
+            }
+        }
+        #endif
+
+        /// Writes `line` to the speech transition log, as an event.
+        private static func log(_ line: String) {
+            DiagnosticLog.event(.playback, line, in: .speechTransitions)
+        }
+    }
 
     // MARK: - Mapping
 
@@ -2113,38 +2503,51 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// The sample rate of the audio tests install, the synthesizer's own.
     private static let testSampleRate: Double = 22_050
 
+    /// Waits until every call handed to the engine's queue before now has
+    /// run, at most `limit` seconds, and says whether they had; their
+    /// results reach the main queue after. Only tests wait so.
+    func _waitForEngineQueueForTesting(limit: TimeInterval = 5) -> Bool {
+        engineQueue.waitUntilIdle(limit: limit)
+    }
+
     /// Tell `observer` of each slice of rendered speech scheduled on the
     /// player node from now on, or no one when it is nil. It is told on the
-    /// main thread of a play's first slices and on the feeder's own queue of
-    /// the rest, and must not call back into the engine.
+    /// engine's queue, and must not call back into the engine.
     func _observeScheduledSlicesForTesting(_ observer: (@Sendable (ScheduledSpeechSlice) -> Void)?) {
-        feeder.observeSlices(observer)
+        let feeder = calls.feeder
+        engineQueue.hand("a test's slice observer") { feeder.observeSlices(observer) } // l10n: no (debug and transition log text, which stays English)
     }
 
     /// Starts the player node with `starter` in place of the node's own
     /// `play()`, so that a test can make the start raise an Objective-C
     /// exception as AVFAudio does when the audio output stops cycling; nil
-    /// restores `play()`.
-    func _playerStartForTesting(_ starter: ((AVAudioPlayerNode) -> Void)?) {
-        feeder.useNodeStarter(starter)
+    /// restores `play()`. Takes effect for the calls handed over after it.
+    func _playerStartForTesting(_ starter: (@Sendable (AVAudioPlayerNode) -> Void)?) {
+        let feeder = calls.feeder
+        engineQueue.hand("a test's player start") { feeder.useNodeStarter(starter) } // l10n: no (debug and transition log text, which stays English)
     }
 
     /// Carries out the player node's stop, reset, and pause with `runner`
     /// in place of the node's own calls, so that a test can make them raise
     /// an Objective-C exception as AVFAudio may when the audio output stops
     /// cycling; nil restores the node's own calls. The runner is called on
-    /// the feeder's own queue.
-    func _playerCommandForTesting(_ runner: ((PlayerNodeCommand, AVAudioPlayerNode) -> Void)?) {
-        feeder.useNodeCommands(runner)
+    /// the engine's queue, for the calls handed over after this.
+    func _playerCommandForTesting(_ runner: (@Sendable (PlayerNodeCommand, AVAudioPlayerNode) -> Void)?) {
+        let feeder = calls.feeder
+        engineQueue.hand("a test's player commands") { feeder.useNodeCommands(runner) } // l10n: no (debug and transition log text, which stays English)
     }
 
     /// Stops the audio engine and nothing else, as macOS does when the Mac
     /// sleeps or an output device is interrupted: the play stays, paused or
     /// not, as the engine's own state shows it. Lets a test see what a
     /// resume does when the engine must start again
-    /// (`startEngineIfStopped(for:)`).
+    /// (`EngineCalls.startIfStopped(for:refusesToStart:)`).
     func _stopEngineOnlyForTesting() {
-        stopEngineIfRunning()
+        applyToHardware("a test's engine stop") { hardware in // l10n: no (debug and transition log text, which stays English)
+            if hardware.isRunning {
+                hardware.stop()
+            }
+        }
     }
 
     /// Runs the same interpolation used by production seeking.
@@ -2159,8 +2562,10 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     /// Makes the audio engine fail to start, as it does when macOS has no
     /// output it can use, so that a test can see what speech does when its
-    /// rendered audio cannot play (`startEngineIfStopped(for:)`); false,
-    /// as in the app, starts it. An engine already running is not stopped.
+    /// rendered audio cannot play
+    /// (`EngineCalls.startIfStopped(for:refusesToStart:)`); false, as in the
+    /// app, starts it. An engine already running is not stopped. Read as a
+    /// play or a resume is handed over.
     var _refusesToStartForTesting = false
 
     /// What the synthesizer is handed for a render's text at each guard, in
@@ -2179,8 +2584,8 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     /// Called with this engine, on the player node's own thread, each time
     /// the node reports a scheduled segment played back, just before the
-    /// report is sent to the main queue, so a test can put work on the main
-    /// queue ahead of it.
+    /// report is handed to the engine's queue on its way to the main queue,
+    /// so a test can put work on the main queue ahead of it.
     var _segmentPlayedBackForTesting: (@Sendable (AudioEngineService) -> Void)?
 
     /// Called on the main queue with what each report of a segment played
@@ -2198,21 +2603,3 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     deinit { stop() }
 }
-
-#if os(iOS)
-/// Holds a block observer's token and removes the observer as it goes, so
-/// that `AudioEngineService`'s observation ends with the service, its deinit
-/// unchanged.
-private final class EngineNotificationObservation {
-    /// The token `addObserver(forName:object:queue:using:)` returned.
-    private let token: NSObjectProtocol
-
-    init(_ token: NSObjectProtocol) {
-        self.token = token
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(token)
-    }
-}
-#endif

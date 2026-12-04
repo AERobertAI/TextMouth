@@ -446,6 +446,12 @@ final class LogContentPolicyTests: XCTestCase {
         "UNOPENED_DOWNLOAD_KEPT", "UNOPENED_DOWNLOADS_REMOVED",
         // A synced book's removal (FR46) waiting while a data-directory move holds storage work.
         "SYNC_REMOVAL_WAITING",
+        // The speech engine's own queue (B48): each start of the engine, begun and ended with how long it took; a call
+        // into the audio hardware that did not return within its limit; and the engine stopping itself over a change of
+        // hardware format, logged on the Mac too.
+        "AUDIO_ENGINE_START_BEGAN", "AUDIO_ENGINE_START_ENDED", "AUDIO_ENGINE_STUCK", "AUDIO_ENGINE_CONFIGURATION_CHANGED",
+        // A resume's switch to rendered audio that did not start, going on directly.
+        "RESUME_SWITCH_FAILED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was
