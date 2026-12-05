@@ -36,8 +36,10 @@ class TestSummaryTests(unittest.TestCase):
     """check.sh's test_summary, called with bash on a log."""
 
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(self.folder, ignore_errors=True))
+        # The logs' folder, which tempfile removes after each test.
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = Path(scratch.name)
 
     def summary(self, text=None, name="test.log"):
         """What test_summary prints for a log of `text` (no file at all when `text` is None), without its newline."""
@@ -118,9 +120,10 @@ class TestSummaryTests(unittest.TestCase):
                 + "Test Suite 'TextMouthModuleTests.xctest' failed at 2026-12-04 20:15:43.020.\n"
                 + "Test Suite 'Selected tests' failed at 2026-12-04 20:15:43.020.\n"
                 + "\t Executed 5 tests, with 1 failure (0 unexpected) in 0.100 (0.100) seconds\n")
-        hosted = self.summary(bundle_logs.HOSTED_PASSED)
+        # The hosted bundle's numbers plus the host-free bundle's zeros, in the run line's words.
+        hosted_alone = test_bundles.run_line(test_bundles.bundle_totals(bundle_logs.HOSTED_PASSED.splitlines()))
+        self.assertEqual(self.summary(text), hosted_alone)
         self.assertEqual(self.summary(text), self.tools_line(text))
-        self.assertNotIn("Executed 5 ", self.summary(text), hosted)
 
 
 if __name__ == "__main__":
