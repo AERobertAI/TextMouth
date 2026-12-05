@@ -196,26 +196,6 @@ struct BookExportFailure: Equatable, Sendable {
     }
 }
 
-/// A book an export names: its ID, which tells books apart, and its title,
-/// which the words name it by.
-struct BookExportBookName: Equatable, Sendable {
-    let id: UUID
-    let title: String
-
-    /// The name of `book`.
-    init(_ book: Book) {
-        id = book.id
-        title = book.title
-    }
-
-    /// The name `title` of the book whose ID is `id`, for a caller that has
-    /// no `Book` to name, such as a test of the question an export asks.
-    init(id: UUID, title: String) {
-        self.id = id
-        self.title = title
-    }
-}
-
 /// What an export did.
 struct BookExportOutcome: Equatable, Sendable {
     /// The folder the export wrote into.
