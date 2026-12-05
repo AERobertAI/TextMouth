@@ -9,7 +9,9 @@ A Swift file in a layer may name the declarations of its own folder and of the
 layers below it. It breaks the layering when it names a declaration that
 exists only in a layer above it, in a peer layer (one listed on the same line
 of the conf), or in the app. A layer folder that does not exist yet is an
-empty layer, so the check runs on any tree.
+empty layer, so the check runs on any tree. A layer may span several folders,
+joined by `+` on its line (TextMouth/Parsers + TextMouth/Phone/Parsers): a file
+in any of them is the layer's, and sees the others' declarations.
 
 The check is a ratchet. Scripts/layers/baseline.json lists each violation of
 the tree it was made from, by file and name. The check fails only on a
@@ -417,9 +419,20 @@ class SetupError(Exception):
 
 @dataclass(frozen=True)
 class Layer:
-    """One folder of the conf: its path, the conf line it is on (0 is the bottom), and its words."""
-    folder: str
+    """One layer of the conf: its folders (one, or several joined by `+`) and the conf line it is on (0 is the
+    bottom)."""
+    folders: Tuple[str, ...]
     level: int
+
+    @property
+    def folder(self) -> str:
+        """The layer's first folder, which names it (Scripts/ios/typecheck.py names the layer's module after it)."""
+        return self.folders[0]
+
+    @property
+    def label(self) -> str:
+        """The layer as its conf line writes it, for the messages: its folders joined by ` + `."""
+        return " + ".join(self.folders)
 
 
 def read_conf(path: Path) -> List[Layer]:
@@ -432,30 +445,55 @@ def read_conf(path: Path) -> List[Layer]:
 
 
 def parse_conf(text: str, path) -> List[Layer]:
-    """The layers of a layers.conf's `text`: one layer to a line, from the bottom up; a line may hold several folders,
-    separated by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once;
-    `path`, the file's name, is for the messages. Scripts/ios/typecheck.py reads a commit's conf with it too."""
+    """The layers of a layers.conf's `text`: one level to a line, from the bottom up; a line may hold several layers,
+    separated by spaces, which are peers, and a layer may span several folders joined by `+`. `#` starts a comment.
+    Each folder must be under TextMouth/ and listed once; `path`, the file's name, is for the messages.
+    Scripts/ios/typecheck.py reads a commit's conf with it too."""
     layers: List[Layer] = []
+    listed: Set[str] = set()
     level = 0
     for number, raw in enumerate(text.splitlines(), 1):
-        folders = raw.split("#", 1)[0].split()
-        if not folders:
+        groups = joined_folders(raw.split("#", 1)[0], f"{path}:{number}")
+        if not groups:
             continue
-        for folder in folders:
-            folder = folder.rstrip("/")
-            if not folder.startswith(APP_FOLDER + "/") or ".." in folder.split("/"):
-                raise SetupError(f"{path}:{number}: {folder} is not a folder under {APP_FOLDER}/")
-            if any(layer.folder == folder for layer in layers):
-                raise SetupError(f"{path}:{number}: {folder} is listed twice")
-            layers.append(Layer(folder, level))
+        for group in groups:
+            folders = tuple(folder.rstrip("/") for folder in group)
+            for folder in folders:
+                if not folder.startswith(APP_FOLDER + "/") or ".." in folder.split("/"):
+                    raise SetupError(f"{path}:{number}: {folder} is not a folder under {APP_FOLDER}/")
+                if folder in listed:
+                    raise SetupError(f"{path}:{number}: {folder} is listed twice")
+                listed.add(folder)
+            layers.append(Layer(folders, level))
         level += 1
     return layers
 
 
+def joined_folders(line: str, where: str) -> List[List[str]]:
+    """The layers of one conf line, each as its folders: the words of `line`, where a `+` (alone or touching its
+    folders) joins the folders on either side into one layer. `where` (file:line) is for the messages."""
+    groups: List[List[str]] = []
+    joining = False
+    for word in re.findall(r"\+|[^\s+]+", line):
+        if word == "+":
+            if not groups or joining:
+                raise SetupError(f"{where}: a + must stand between two folders")
+            joining = True
+        elif joining:
+            groups[-1].append(word)
+            joining = False
+        else:
+            groups.append([word])
+    if joining:
+        raise SetupError(f"{where}: a + must stand between two folders")
+    return groups
+
+
 def layer_of(relative: str, layers: Sequence[Layer]) -> Optional[Layer]:
-    """The layer a file is in: the longest listed folder that holds it, or None for the app."""
-    holding = [layer for layer in layers if relative.startswith(layer.folder + "/")]
-    return max(holding, key=lambda layer: len(layer.folder)) if holding else None
+    """The layer a file is in: the one with the longest listed folder that holds it, or None for the app."""
+    holding = [(len(folder), layer) for layer in layers for folder in layer.folders
+               if relative.startswith(folder + "/")]
+    return max(holding, key=lambda pair: pair[0])[1] if holding else None
 
 
 def in_build(relative: str, build: str) -> bool:
@@ -506,9 +544,9 @@ class Violation:
         if where is None:
             place = f"the app ({owner})"
         elif mine is not None and where.level == mine.level:
-            place = f"the peer layer {where.folder} ({owner})"
+            place = f"the peer layer {where.label} ({owner})"
         else:
-            place = f"the higher layer {where.folder} ({owner})"
+            place = f"the higher layer {where.label} ({owner})"
         more = f" and {len(self.owners) - 1} more files" if len(self.owners) > 1 else ""
         only = f" ({BUILD_WORDS[next(iter(self.builds))]})" if len(self.builds) == 1 else ""
         return f"{self.path}:{self.line}: {self.name}, declared in {place}{more}{only}"
@@ -611,7 +649,7 @@ def count_line(sources: Sequence[SourceFile], layers: Sequence[Layer], violation
     per_layer = []
     for layer in layers:
         files = sum(1 for source in sources if source.layer == layer)
-        per_layer.append(f"{layer.folder} {files}" if files else f"{layer.folder} 0 (no files yet)")
+        per_layer.append(f"{layer.label} {files}" if files else f"{layer.label} 0 (no files yet)")
     return (f"layers: files checked: {', '.join(per_layer)}; {len(violations)} violations, "
             f"{len(violations) - len(new)} in the baseline, {len(new)} new; {len(gone)} gone from the baseline")
 
@@ -760,6 +798,15 @@ SELFTEST_FILES = {
         "struct AppUser { let p = ParserThing(); let f = FeedThing() }   // the app may name anything\n"),
     "TextMouth/Platform/iOS/PhoneOnly.swift": "struct PhoneOnly {}\nstruct BothStandIn {}\nstruct PhoneOnly2 {}\n",
     "TextMouth/Platform/macOS/MacOnly.swift": "struct MacOnly {}\nstruct BothStandIn {}\nstruct MacOnly2 {}\n",
+    # Folders outside TextMouth/Parsers that SELFTEST_JOINED_CONF joins to its layer (the app's in SELFTEST_CONF).
+    "TextMouth/Parsers/UsesJoined.swift": (
+        "let refusal = PhoneRefusal()   // the app's, or the layer's own when its folder is joined\n"
+        "#if os(iOS)\n"
+        "let standIn = XMLStandIn()     // the iPhone build only\n"
+        "#endif\n"),
+    "TextMouth/Phone/Parsers/PhoneRefusal.swift": (
+        "struct PhoneRefusal { let book: Book? = nil }   // joined: the layer's file naming the app, a violation\n"),
+    "TextMouth/Platform/iOS/Parsers/XMLStandIn.swift": "struct XMLStandIn { let log = BaseLog() }   // iPhone only\n",
 }
 SELFTEST_CONF = (
     "# The fixture's layers, from the bottom up.\n"
@@ -781,6 +828,16 @@ SELFTEST_EXPECTED = {
     ("TextMouth/Parsers/PlatformUser.swift", "PhoneOnly2"): {"ios"},
     ("TextMouth/Parsers/Strings.swift", "MacOnly"): {"mac"},
     ("TextMouth/Parsers/iOS/ParserPhone.swift", "PhoneOnly"): {"ios"},
+    ("TextMouth/Parsers/UsesJoined.swift", "PhoneRefusal"): {"mac", "ios"},
+    ("TextMouth/Parsers/UsesJoined.swift", "XMLStandIn"): {"ios"},
+}
+# The fixture's layers with Parsers spanning three folders (the second written with a + that touches its folders).
+SELFTEST_JOINED_CONF = SELFTEST_CONF.replace(
+    "TextMouth/Parsers\n", "TextMouth/Parsers + TextMouth/Phone/Parsers +TextMouth/Platform/iOS/Parsers\n")
+# What the check must find with SELFTEST_JOINED_CONF: the same, less what the joined folders declare, plus their own.
+SELFTEST_JOINED_EXPECTED = {
+    **{key: builds for key, builds in SELFTEST_EXPECTED.items() if key[0] != "TextMouth/Parsers/UsesJoined.swift"},
+    ("TextMouth/Phone/Parsers/PhoneRefusal.swift", "Book"): {"mac", "ios"},
 }
 
 
@@ -850,6 +907,25 @@ def selftest() -> int:
         check("the count line says a missing folder has no files", any(
             "TextMouth/Archives 0 (no files yet)" in l for l in lines), "\n".join(lines))
 
+        # A layer of several folders: a file in any of them is the layer's, sees the others' declarations, and is held
+        # to the layer's rules; the messages name the layer by all its folders. (Before the ratchet moves a file.)
+        conf.write_text(SELFTEST_JOINED_CONF, encoding="utf-8")
+        layers = read_conf(conf)
+        joined = [layer.folders for layer in layers if len(layer.folders) > 1]
+        check("a + joins folders into one layer of their line",
+              joined == [("TextMouth/Parsers", "TextMouth/Phone/Parsers", "TextMouth/Platform/iOS/Parsers")]
+              and len({layer.level for layer in layers}) == 4, str(layers))
+        found = {(v.path, v.name): v.builds for v in find_violations(load_sources(root, layers))}
+        for key in sorted(set(found) | set(SELFTEST_JOINED_EXPECTED)):
+            check(f"with a joined layer, violation {key[0]} names {key[1]}",
+                  found.get(key) == SELFTEST_JOINED_EXPECTED.get(key),
+                  f"found {found.get(key)}, wanted {SELFTEST_JOINED_EXPECTED.get(key)}")
+        status, lines = run(root, conf, baseline, "list")
+        check("the count line names a joined layer by its folders", any(
+            "TextMouth/Parsers + TextMouth/Phone/Parsers + TextMouth/Platform/iOS/Parsers 10," in l for l in lines),
+            "\n".join(lines))
+        conf.write_text(SELFTEST_CONF, encoding="utf-8")
+
         # The ratchet: a rebuilt baseline passes; a gone violation is reported; a new one fails.
         status, lines = run(root, conf, baseline, "rebuild")
         check("rebuild writes the baseline", status == 0 and baseline.exists(), "\n".join(lines))
@@ -900,11 +976,15 @@ def selftest() -> int:
             l.startswith("TextMouth/Parsers/Moved/ParserThing.swift:3: Book") for l in lines), "\n".join(lines))
 
         # A bad conf is a setup error, with the command's exit status 2.
-        for bad, why in [("Elsewhere/Base\n", "outside TextMouth/"), ("TextMouth/A\nTextMouth/A\n", "listed twice")]:
+        for bad, why in [("Elsewhere/Base\n", "a folder outside TextMouth/"),
+                         ("TextMouth/A\nTextMouth/A\n", "a folder listed twice"),
+                         ("TextMouth/A TextMouth/B + TextMouth/A\n", "a joined folder listed twice"),
+                         ("TextMouth/A +\n", "a + at the end of a line"), ("+ TextMouth/A\n", "a + at a line's start"),
+                         ("TextMouth/A + + TextMouth/B\n", "two + in a row")]:
             conf.write_text(bad, encoding="utf-8")
             with contextlib.redirect_stderr(io.StringIO()):
                 status = main(["--root", str(root), "--conf", str(conf), "--baseline", str(baseline)])
-            check(f"a conf with a folder {why} exits 2", status == 2)
+            check(f"a conf with {why} exits 2", status == 2)
         conf.write_text(SELFTEST_CONF, encoding="utf-8")
         baseline.write_text("{\"violations\": [1]}\n", encoding="utf-8")
         with contextlib.redirect_stderr(io.StringIO()):

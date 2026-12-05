@@ -10,7 +10,7 @@ This page says how the code is divided between the two, and then how the iPhone 
 Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-feeds.md).
 
 ## One source folder, two apps
-<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthProductionTests/UncheckedConcurrencyPolicyTests.swift -->
+<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
 
 - Both apps compile the TextMouth source folder. project.yml defines `TextMouth`, the Mac app, and `TextMouthiOS`, the iOS app (how they build is in [Building TextMouth](../developer/building.md)).
   It also defines the static library targets SwiftSoup and SwiftSoup_iOS, one for each app, which compile the vendored HTML and XML parser in `Vendor/SwiftSoup` (see [Third-party code](../developer/third-party-code.md)).
