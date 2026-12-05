@@ -679,12 +679,14 @@ class SkipTests(RunnerTestCase):
 
     @staticmethod
     def declared_tests():
-        """{class name: {test names}} read from the hosted test sources: a test is a `func test...()` indented one
-        level inside a class or an extension of it (a line scanner, as testkit's)."""
+        """{class name: {test names}} read from the sources of every Mac test bundle (testkit.MAC_TEST_FOLDERS, as the
+        runner names a skip under its class's bundle): a test is a `func test...()` indented one level inside a class
+        or an extension of it (a line scanner, as testkit's)."""
         import re
         root = Path(test_command.AGENTS).parents[1]
         declared = {}
-        for source in (root / "TextMouthProductionTests").glob("*.swift"):
+        sources = [source for folder in runner.testkit.MAC_TEST_FOLDERS for source in (root / folder).glob("*.swift")]
+        for source in sources:
             current = None
             for text in source.read_text(encoding="utf-8", errors="replace").splitlines():
                 if text.startswith("}"):
