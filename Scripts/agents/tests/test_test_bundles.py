@@ -6,6 +6,7 @@ xcodebuild closes each bundle with its own Executed line and prints none for the
 Executed line counts the last bundle alone. The logs are in bundle_logs.py.
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,8 +14,19 @@ import bundle_logs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_bundles  # noqa: E402  (imported by path, after sys.path is set)
+import test_command  # noqa: E402
 
 Totals = test_bundles.Totals
+# A test of the host-free bundle that failed on its first try and passed on its second, in a run that retries.
+RETRIED_MODULE_TEST = ("Test Case '-[TextMouthModuleTests.ModuleTests testOne]' failed (0.002 seconds).\n"
+                       "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' started (Iteration 2 of 3).\n"
+                       "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' passed (0.001 seconds).")
+FAILED_MODULE_TEST = "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' failed (0.002 seconds)."
+
+
+def retrying(text):
+    """`text` as a run that retries prints it: each test starts its first try with an Iteration."""
+    return text.replace("' started.", "' started (Iteration 1 of 3).")
 
 
 def totals_of(text):
@@ -106,6 +118,49 @@ class AnyFailedTests(unittest.TestCase):
     def test_bundles_that_passed_did_not_fail(self):
         self.assertFalse(test_bundles.any_failed(totals_of(bundle_logs.BOTH_PASSED)))
         self.assertFalse(test_bundles.any_failed({}))
+
+
+class LogReaderTestCase(unittest.TestCase):
+    """Writes a log into a temporary folder for a reader that takes a path."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def log(self, text):
+        """The path of a run.log holding `text`."""
+        path = self.folder / "run.log"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+
+class TheTrainsJudgeTests(LogReaderTestCase):
+    """build-train.py's tests_all_passed, which judges a run whose xcodebuild was stopped (on this Mac and on the
+    runner), sees a bundle that failed behind a last bundle that passed."""
+
+    def setUp(self):
+        super().setUp()
+        self.train = test_command.load_build_train()
+
+    def test_two_bundles_that_passed_pass(self):
+        self.assertTrue(self.train.tests_all_passed(self.log(bundle_logs.BOTH_PASSED)))
+
+    def test_a_last_bundle_that_failed_fails(self):
+        self.assertFalse(self.train.tests_all_passed(self.log(bundle_logs.HOSTED_BUNDLE_FAILED)))
+
+    def test_a_first_bundle_that_failed_fails_though_the_last_root_suite_passed(self):
+        # The last root suite passed and xcodebuild printed no verdict: before TL43 this read as passed.
+        self.assertFalse(self.train.tests_all_passed(self.log(bundle_logs.FIRST_FAILED_THEN_STOPPED)))
+
+    def test_a_first_bundle_whose_test_passed_on_a_later_try_passes(self):
+        # Its bundle's suite says failed, as a retry's suite always does; the tests' last results decide.
+        text = retrying(bundle_logs.FIRST_FAILED_THEN_STOPPED).replace(FAILED_MODULE_TEST, RETRIED_MODULE_TEST)
+        self.assertTrue(self.train.tests_all_passed(self.log(text)))
+
+    def test_a_first_bundle_whose_test_failed_every_try_fails(self):
+        text = retrying(bundle_logs.FIRST_FAILED_THEN_STOPPED)
+        self.assertFalse(self.train.tests_all_passed(self.log(text)))
 
 
 if __name__ == "__main__":
