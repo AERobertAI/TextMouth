@@ -1637,6 +1637,7 @@
 		6BBA44A039486258F6C95044 /* pack in Resources */ = {isa = PBXBuildFile; fileRef = 69193665C96140EC59B3F228 /* pack */; };
 		6BBE389A7B51932DBA232F19 /* AudioOriginalSweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1662119EFFC4C9757B8DD7BF /* AudioOriginalSweep.swift */; };
 		6BD18C619CDC62D3146A48C2 /* BrailleHelperProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2580130FEEDAA657E518D59 /* BrailleHelperProtocolTests.swift */; };
+		6BDB1D208935BF664BA03270 /* FeedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012E42A8A16ABAE4D8FC6008 /* FeedText.swift */; };
 		6BE753CC4F340B995350ED40 /* DiskImageDrillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92BC79AEE7C29A2E74EF44F /* DiskImageDrillTests.swift */; };
 		6C0ED4591C6AD90D26D033D3 /* BookMetadataUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C433436ED0C07B7E10290BB /* BookMetadataUpdateTests.swift */; };
 		6C49CFC3465AD6962976EC0B /* PhoneErrorAlertPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FC2A22D3D89C3F84BB1671 /* PhoneErrorAlertPlan.swift */; };
@@ -3091,6 +3092,7 @@
 		CA7B3A0541A17866280013E9 /* MarkdownPageMarker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B39FC7077639EA9EB594D4EF /* MarkdownPageMarker.swift */; };
 		CA7FCA0F400F209A7421120E /* DOCXTextBoxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCB020C10423974A8DB8093B /* DOCXTextBoxTests.swift */; };
 		CA8C2BEBE093E09251693327 /* SpeechExportText.swift in Sources */ = {isa = PBXBuildFile; fileRef = F802CEF390832BDC1132C1DF /* SpeechExportText.swift */; };
+		CA8F35D2726DB6E61E051DFF /* FeedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012E42A8A16ABAE4D8FC6008 /* FeedText.swift */; };
 		CAB2A00130139C81B9F6D1E7 /* SpeechExportTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD60963880BB29555595F356 /* SpeechExportTextTests.swift */; };
 		CAB65E4BCFD6BCAE643B736D /* InterfaceLanguagePickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7371C697DB22988CDF8D6DE0 /* InterfaceLanguagePickerTests.swift */; };
 		CABA6B7CE60A1FA586767A78 /* libTextMouthBrailleLibrary_iOS.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 356DEEB2F497AA82F2FB7CF3 /* libTextMouthBrailleLibrary_iOS.a */; };
@@ -4377,6 +4379,7 @@
 		00A550C4C75A229A5492582B /* LibraryCloudRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCloudRefreshTests.swift; sourceTree = "<group>"; };
 		00C9AAE2AE9FFBF96E2E5A0B /* WordDocumentReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordDocumentReaderTests.swift; sourceTree = "<group>"; };
 		011E2CA51D358EECAC5EAF76 /* DocumentContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentContent.swift; sourceTree = "<group>"; };
+		012E42A8A16ABAE4D8FC6008 /* FeedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedText.swift; sourceTree = "<group>"; };
 		018919A0D8ADCBC2A89AF4BD /* LibraryListCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryListCacheTests.swift; sourceTree = "<group>"; };
 		01A48EC9CC2C920C066B67D9 /* IWorkTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IWorkTableTests.swift; sourceTree = "<group>"; };
 		01EECC339FBAEB593DE055F5 /* FeedTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedTransfer.swift; sourceTree = "<group>"; };
@@ -8368,6 +8371,7 @@
 				F5620A39EBD5A96B3BFD8DE8 /* FeedHost.swift */,
 				F2E88CFDA772D959C7E7603D /* FeedHTMLWalk.swift */,
 				4BB48F3CEA78BFBDD0654F86 /* FeedJSON.swift */,
+				012E42A8A16ABAE4D8FC6008 /* FeedText.swift */,
 				F81BB87B5DFD3475B7AE2A68 /* FeedTextConverter.swift */,
 				2B2A60C3E590C2E526E86EFE /* FFmpegContainer.swift */,
 				7C497DD8D2BD17E313B1F251 /* FileChapterReaders.swift */,
@@ -12758,6 +12762,7 @@
 				27551BB2F61F54B5681F6183 /* FeedSettings.swift in Sources */,
 				1DFF338B412F98105243BE9B /* FeedSettingsView.swift in Sources */,
 				31EB09A6FCB3521FEEB21F67 /* FeedStore.swift in Sources */,
+				6BDB1D208935BF664BA03270 /* FeedText.swift in Sources */,
 				57D4E2727B08BDC3CA7A13ED /* FeedTextConverter.swift in Sources */,
 				F613A046392A24D12B88A2C5 /* FeedThresholdControl.swift in Sources */,
 				C0581F4CE205102E4349AB00 /* FeedTransfer.swift in Sources */,
@@ -14015,6 +14020,7 @@
 				81876536F3EEFC2D6EC6E12B /* FeedSettings.swift in Sources */,
 				CEDD314678BDCC247B08C65A /* FeedSettingsView.swift in Sources */,
 				A1C6E2C6E0E631E5C89A94C1 /* FeedStore.swift in Sources */,
+				CA8F35D2726DB6E61E051DFF /* FeedText.swift in Sources */,
 				E9E8EC616E6434D56222E0FB /* FeedTextConverter.swift in Sources */,
 				46F80EDAC654EE03FFAFA5F2 /* FeedThresholdControl.swift in Sources */,
 				DB4264299FA863CA3D286650 /* FeedTransfer.swift in Sources */,
