@@ -35,7 +35,7 @@ Autoplay requests: Continue to Next Book.
   A Library window that refuses an open while the library moves or the data directory is unavailable drops both kinds of request for the book (ReaderOpenRefusal.dropRequests(for:), from ContentView's two refusals).
 
 ## Library search requests
-<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Services/TextSearch/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
+<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
 
 Library search requests (libsearch): the move to a match that Search Library opened.
 

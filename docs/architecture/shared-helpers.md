@@ -309,9 +309,9 @@ DiagnosticLog (Services/DiagnosticLog.swift): what a log line may say, and which
 LogWriter and TextMouthPaths.logDestination (Services/LogWriter.swift, Services/TextMouthPaths.swift): the one writer of log files, and the one place that decides each line's folder.
 
 ## BookTextSearch
-<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Services/TextSearch/BookTextSearch.swift, TextMouth/App/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/TextSearch/LibrarySearchText.swift -->
+<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Search/BookTextSearch.swift, TextMouth/App/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/LibrarySearchText.swift -->
 
-BookTextSearch (Services/TextSearch/BookTextSearch.swift): the one matcher of Search in Book and Search Library (BookTextSearch.Matcher), the one context function (contextSnippet, 30 characters each side), and TextSearchOptions (matchCase, isRegularExpression).
+BookTextSearch (Search/BookTextSearch.swift): the one matcher of Search in Book and Search Library (BookTextSearch.Matcher), the one context function (contextSnippet, 30 characters each side), and TextSearchOptions (matchCase, isRegularExpression).
 The matcher is NSString's range(of:options:range:) with .caseInsensitive, or none for Match Case, never .literal, so canonically equivalent spellings match; or an NSRegularExpression, case-insensitive unless case must match.
 Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .withTransparentBounds, .withoutAnchoringBounds]), which the reader uses to check where a library search's match is.
 BuildIdentity.cacheProducer (App/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
