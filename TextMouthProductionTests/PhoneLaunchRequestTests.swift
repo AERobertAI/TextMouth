@@ -111,7 +111,7 @@ final class PhoneLaunchRequestTests: XCTestCase {
     /// types its search into the field, as a person does (it used to fill the
     /// field from a launch variable, `TEXTMOUTH_SEARCH_IN_BOOK`, which is gone).
     func testTheRequestIsReadOnlyInTheIPhonesDebugBuild() throws {
-        let runtime = try Self.source("App/TextMouthRuntime.swift")
+        let runtime = try Self.source("Base/TextMouthRuntime.swift")
         let detect = try Self.text(from: "static func detect(", upTo: "guard environment[testConfigurationVariable]", in: runtime)
         XCTAssertTrue(detect.contains("#if os(iOS)\n        #if DEBUG\n"), "The sandbox switch is not iOS's and debug's alone")
         XCTAssertTrue(detect.contains("PhoneLaunchRequest.runsInSandbox(environment)"))
@@ -131,7 +131,7 @@ final class PhoneLaunchRequestTests: XCTestCase {
     /// `#if DEBUG` before the enum and closes it after the enum's last brace,
     /// so a release build holds neither the type nor its variable names.
     func testTheTypeIsCompiledIntoDebugBuildsOnly() throws {
-        let type = try Self.source("Phone/PhoneLaunchRequest.swift")
+        let type = try Self.source("Base/PhoneLaunchRequest.swift")
         let guardStart = try XCTUnwrap(type.range(of: "\n#if DEBUG\n"), "PhoneLaunchRequest.swift has no #if DEBUG line")
         let enumStart = try XCTUnwrap(type.range(of: "enum PhoneLaunchRequest {"), "The enum moved")
         XCTAssertLessThan(guardStart.lowerBound, enumStart.lowerBound, "#if DEBUG comes after the enum")

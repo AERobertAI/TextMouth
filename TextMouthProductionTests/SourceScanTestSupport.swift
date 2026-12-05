@@ -11,7 +11,7 @@ struct AppSourceFile {
     /// The file's name, such as "DiagnosticLog.swift".
     let name: String
     /// Its path inside the app's source folder, such as
-    /// "Services/DiagnosticLog.swift".
+    /// "Base/DiagnosticLog.swift".
     let path: String
     /// What it holds.
     let text: String
@@ -55,7 +55,7 @@ struct AppSourceFile {
         return sources.sorted { $0.path < $1.path }
     }
 
-    /// `url`'s path below `root`, such as "Services/DiagnosticLog.swift",
+    /// `url`'s path below `root`, such as "Base/DiagnosticLog.swift",
     /// both resolved through symbolic links first so that one reached by a
     /// link and one reached by its target compare alike; the file's name
     /// alone for a file that is not below `root`.
