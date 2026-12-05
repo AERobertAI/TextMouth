@@ -14,12 +14,7 @@ struct DocumentContent {
     var chapters: [Chapter]
 }
 
-enum Book {
-    static let unknownAuthor = "Unknown"
-    static func isUnknownAuthor(_ author: String) -> Bool { author.isEmpty || author == unknownAuthor }
-}
-
-enum FileImportService {
+enum ContentChecksum {
     static func md5Hash(of url: URL) throws -> String { "" }
 }
 

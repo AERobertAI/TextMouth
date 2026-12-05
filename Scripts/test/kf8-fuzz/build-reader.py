@@ -29,7 +29,7 @@ PARSERS = """MOBIBook MOBIError MOBIHeaders MOBIHuffman MOBIIndex MOBIMarkup MOB
 KFXSignature MarkupGuard MarkupScanner MarkupNesting HTMLToMarkdownConverter HTMLReadingText MarkdownParser MarkdownTree MarkdownEmphasis MarkdownHeadingAnnotation MarkdownLiteral
 MarkdownMarker MarkdownMarkerWriter MarkdownPageMarker PublicationSemantics ParserUtilities DocumentByteLimit Archives/ArchiveEntryReader
 XMLInputGuard EPUBParser EPUBParser+Navigation ExtractionReport PackageSAXParser PDFExtractionDiagnostics
-BookPages EPUBMetadata""".split()
+BookPages EPUBMetadata AuthorPlaceholder""".split()
 
 
 def main():

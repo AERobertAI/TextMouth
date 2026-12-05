@@ -272,7 +272,7 @@ extension TextCacheFingerprint {
 
 /// Computes the digests that fingerprints record. Production uses MD5, the
 /// digest duplicate detection already records for every source
-/// (`FileImportService.md5Hash(of:)`), which this M3 computes at about 700 MB
+/// (`ContentChecksum.md5Hash(of:)`), which this M3 computes at about 700 MB
 /// a second: a few milliseconds for a typical EPUB. Tests substitute a hasher
 /// that counts its calls, to prove which checks read files.
 struct FingerprintHasher: Sendable {
@@ -291,19 +291,19 @@ struct FingerprintHasher: Sendable {
         self.digestOfData = digestOfData
     }
 
-    /// Lowercase hexadecimal MD5 digests, as `FileImportService.md5Hash(of:)`
+    /// Lowercase hexadecimal MD5 digests, as `ContentChecksum.md5Hash(of:)`
     /// spells them.
     static let md5 = FingerprintHasher(
         digestOfFile: { url in
             // An RTFD is a folder whose digest is its checksum, the one its
             // import recorded, from the same walk of its files.
-            if FileImportService.isRTFDFolder(url) {
-                return try FileImportService.contentChecksum(of: url, format: .rtfd)
+            if FolderContents.isRTFDFolder(url) {
+                return try ContentChecksum.contentChecksum(of: url, format: .rtfd)
             }
             // FileHandle raises an Objective-C exception, which Swift cannot
             // catch, when it reads a folder: refuse anything but a file first.
             guard FileStamp(of: url) != nil else { throw ContentFingerprintError.notARegularFile }
-            return try FileImportService.md5Hash(of: url)
+            return try ContentChecksum.md5Hash(of: url)
         },
         digestOfData: { data in
             Insecure.MD5.hash(data: data).map { String(format: "%02hhx", $0) }.joined()

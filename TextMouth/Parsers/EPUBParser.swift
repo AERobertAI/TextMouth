@@ -324,7 +324,7 @@ enum EPUBParser {
 
         // Hash the prepared archive while a failure still leaves the original
         // untouched; the replacement below installs these exact bytes.
-        let newHash = try FileImportService.md5Hash(of: tempURL)
+        let newHash = try ContentChecksum.md5Hash(of: tempURL)
 
         // Replace in one filesystem operation. Both files are in the same
         // directory, allowing FileManager to perform an atomic swap instead of

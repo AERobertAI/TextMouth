@@ -1436,16 +1436,30 @@ enum FileImportService {
             ?? contentChecksum(of: source, format: BookFormat.detect(from: source))
     }
 
-    /// The checksum of a book's own file, `url`, a book of `format`: the MD5
-    /// of its bytes, except for an RTFD, which is a folder, not a file,
-    /// whose checksum is that of the regular files anywhere inside it
-    /// (`folderHash(of:in:)`). A plain file named .rtfd is hashed as a file.
-    /// Internal so a book's fingerprint digests its RTFD with the very same
-    /// walk the import used (`FingerprintHasher.md5`), and a package holding
-    /// an RTFD is checked by it (`inspectContent`, `reconstructedBook`).
+    // A book's checksums are `ContentChecksum`'s, below the app in
+    // TextMouthParsers (FR76); these are their names for the app's callers
+    // and tests, each forwarding unchanged.
+
+    /// `ContentChecksum.contentChecksum(of:format:)`: the MD5 of a book's
+    /// file, or of an RTFD's files.
     static func contentChecksum(of url: URL, format: BookFormat?) throws -> String {
-        guard format == .rtfd, isFolder(url) else { return try md5Hash(of: url) }
-        return try folderHash(of: regularFilePaths(in: url), in: url)
+        try ContentChecksum.contentChecksum(of: url, format: format)
+    }
+
+    /// `ContentChecksum.folderHash(of:in:)`: the checksum of a folder of tracks.
+    static func folderHash(of paths: [String], in folder: URL) throws -> String {
+        try ContentChecksum.folderHash(of: paths, in: folder)
+    }
+
+    /// `ContentChecksum.md5Hash(of:)`: the MD5 of a file's bytes, streamed.
+    static func md5Hash(of url: URL) throws -> String {
+        try ContentChecksum.md5Hash(of: url)
+    }
+
+    /// `ContentChecksum.md5Hash(of:readingChunksWith:)`, for a test that
+    /// makes a read fail.
+    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
+        try ContentChecksum.md5Hash(of: url, readingChunksWith: readChunk)
     }
 
     /// Whether the item at `url` is an RTFD: a folder named .rtfd, the one
@@ -1933,19 +1947,6 @@ enum FileImportService {
             }
         }
         return (tracks, skipped)
-    }
-
-    /// The checksum a folder of tracks is known by: the MD5 of each file's
-    /// path in the folder, `paths`, sorted, with the MD5 of its bytes, so a
-    /// folder holding the same files under the same names has the same one.
-    /// Internal so a cue sheet's import knows its book the same way
-    /// (`importCueSheetWithReport`).
-    static func folderHash(of paths: [String], in folder: URL) throws -> String {
-        var listing = ""
-        for path in paths.sortedStably() {
-            listing += "\(path)\n\(try md5Hash(of: folder.appendingPathComponent(path)))\n"
-        }
-        return FingerprintHasher.md5.digestOfData(Data(listing.utf8))
     }
 
     /// Imports text the reader typed or pasted as a plain-text book, staged
@@ -2988,34 +2989,6 @@ enum FileImportService {
             return
         }
         try removeItemRespectingTrashSetting(at: url)
-    }
-
-    /// Compute MD5 hash of a file (streaming for large files), reading it a
-    /// mebibyte at a time with `FileHandle.read(upToCount:)`, which throws
-    /// a Swift error when a read fails (see
-    /// `md5Hash(of:readingChunksWith:)`).
-    static func md5Hash(of url: URL) throws -> String {
-        try md5Hash(of: url, readingChunksWith: { handle in try handle.read(upToCount: 1024 * 1024) })
-    }
-
-    /// The MD5 digest of the file at `url`, as 32 lowercase hexadecimal
-    /// digits, from the chunks `readChunk` reads from the open file in turn
-    /// until it gives nil or an empty chunk (the end of the file).
-    /// `md5Hash(of:)` reads with `FileHandle.read(upToCount:)`; a test
-    /// stands in for it to make a read fail.
-    ///
-    /// Every import, ZIP batch, folder, and text-cache fingerprint hashes
-    /// through here, so a read must fail as a Swift error: FileHandle's
-    /// legacy `readData(ofLength:)` raises an Objective-C exception, which
-    /// Swift cannot catch and which ends TextMouth, when a disk is
-    /// unplugged, a network share drops, or a cloud download fails
-    /// mid-read. A thrown error reaches the import's own report instead.
-    /// - Throws: `ContentFingerprintError.notARegularFile` for a folder (an
-    ///   RTFD is one), which is never opened; the error opening the file;
-    ///   or the first error `readChunk` throws.
-    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
-        // The streaming loop is shared with the sync folder's SHA-256 (`FileDigest`).
-        try FileDigest.hex(of: url, using: Insecure.MD5.self, readingChunksWith: readChunk)
     }
 
     /// Import a DAISY audio ZIP as a multi-chapter audio book.

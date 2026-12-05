@@ -345,7 +345,7 @@ struct DAISYPackageInventory {
     /// it as it was: reading every audio file of a long book would take
     /// minutes.
     func contentHash() throws -> String {
-        let entryDigest = try FileImportService.md5Hash(of: files.first { $0.path == entryPath }?.source ?? entryURL)
+        let entryDigest = try ContentChecksum.md5Hash(of: files.first { $0.path == entryPath }?.source ?? entryURL)
         return Self.contentHash(entryDigest: entryDigest, files: files.map { (path: $0.path, size: Int64($0.size)) })
     }
 

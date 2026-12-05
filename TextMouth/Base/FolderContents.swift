@@ -3,7 +3,7 @@ import Foundation
 /// What the file system says of an item without reading its content: whether it
 /// is a folder, whether it is an RTFD, and which regular files a folder holds.
 /// A file's stamp (`FileStamp`) and an import's checksum
-/// (`FileImportService.contentChecksum(of:format:)`) ask the same questions, so
+/// (`ContentChecksum.contentChecksum(of:format:)`) ask the same questions, so
 /// they ask them here, below both (FR76); `FileImportService` passes its own
 /// calls on to these.
 enum FolderContents {
