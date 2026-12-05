@@ -752,17 +752,82 @@ step_failed() {
   fail "step $step_number of $STEP_COUNT ($step_title)"
 }
 
-# test_summary <log>: prints XCTest's last "Executed N tests" line, which is
-# the total for every test, or nothing when the log has none.
+# test_summary <log>: prints the run's "Executed N tests" line, or nothing when
+# the log has none. A run of one test bundle prints its totals last, so XCTest's
+# last such line is the total for every test. A run of several bundles (the
+# TextMouth scheme runs the hosted bundle, then the host-free one, TL43) prints
+# each bundle's totals and none for the run, so the Executed line under each
+# bundle's own suite line is added up instead, as Scripts/agents/test_bundles.py
+# adds them (run_executed_line): a bundle's last suite line counts, one with no
+# Executed line before the next suite line counts zeros, and a log joined from
+# shards keeps its last line, which already counts every shard.
 test_summary() {
-  grep -E '^[[:space:]]*Executed [0-9]+ tests?, with ' "$1" 2>/dev/null |
-    tail -n 1 |
-    sed -E 's/^[[:space:]]+//'
+  awk '
+    # The number at the start of the first match of `pattern` in `line` (its
+    # leading non-digits dropped), or 0 when nothing matches.
+    function leading(line, pattern,    found) {
+      if (!match(line, pattern)) return 0
+      found = substr(line, RSTART, RLENGTH)
+      sub(/^[^0-9]+/, "", found)
+      return found + 0
+    }
+    # Keeps the numbers of the bundle named `bundle`, in the order the bundles
+    # first ended (the order the test tools add them up in).
+    function record(bundle, count, skip, fail, surprise, time, clock) {
+      if (!(bundle in tests)) order[++bundles] = bundle
+      tests[bundle] = count; skipped[bundle] = skip; failures[bundle] = fail
+      unexpected[bundle] = surprise; seconds[bundle] = time; wall[bundle] = clock
+    }
+    # The bundle still waiting for its Executed line, if any, counts zeros.
+    function settle() {
+      if (pending != "") record(pending, 0, 0, 0, 0, 0, 0)
+      pending = ""
+    }
+    # Every line: the last Executed line, and the last 20 lines.
+    /^[[:space:]]*Executed [0-9]+ tests?, with / {
+      last = $0
+      sub(/^[[:space:]]+/, "", last)
+    }
+    { tail[NR % 20] = $0 }
+    # The suite line of a bundle (X.xctest, passed or failed) waits for the
+    # Executed line under it.
+    /Test Suite .[A-Za-z0-9_]+\.xctest. (passed|failed) at / {
+      settle()
+      pending = $0
+      sub(/^.*Test Suite ./, "", pending)
+      sub(/\.xctest.*$/, "", pending)
+      next
+    }
+    pending != "" && /Executed [0-9]+ tests?, with / {
+      record(pending, leading($0, "Executed [0-9]+"), leading($0, "[0-9]+ tests? skipped"),
+             leading($0, "[0-9]+ failures?"), leading($0, "[(][0-9]+ unexpected[)]"),
+             leading($0, " in [0-9.]+ [(]"), leading($0, "[(][0-9.]+[)] seconds"))
+      pending = ""
+      next
+    }
+    pending != "" && /Test Suite / { settle() }
+    END {
+      settle()
+      for (i in tail) if (index(tail[i], "(merged from ")) merged = 1
+      if (bundles > 1 && !merged) {
+        for (i = 1; i <= bundles; i++) {
+          b = order[i]
+          all_tests += tests[b]; all_skipped += skipped[b]; all_failures += failures[b]
+          all_unexpected += unexpected[b]; all_seconds += seconds[b]; all_wall += wall[b]
+        }
+        printf "Executed %d tests, with %d tests skipped and %d failures (%d unexpected) in %.3f (%.3f) seconds\n",
+          all_tests, all_skipped, all_failures, all_unexpected, all_seconds, all_wall
+      } else if (last != "") {
+        print last
+      }
+    }
+  ' "$1" 2>/dev/null
 }
 
-# report_tests: prints the hosted suite's totals after the test step passed,
-# and fails the gate when the log has no totals or they count no executed
-# tests, so a scheme that silently lost its test target cannot pass.
+# report_tests: prints the suite's totals (test_summary: every bundle's, added
+# up) after the test step passed, and fails the gate when the log has no totals
+# or they count no executed tests, so a scheme that silently lost its test
+# target cannot pass.
 report_tests() {
   local log="$LOG_DIR/test.log" summary count_pattern='^Executed ([0-9]+) tests?, with '
   if (( dry_run )); then
