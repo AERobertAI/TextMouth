@@ -38,6 +38,25 @@ DEFAULT_LINES = {"disk": resource_guard.MIN_FREE_DISK_GB, "memory": resource_gua
 STOP_LINES = {"disk": resource_guard.STOP_FREE_DISK_GB, "memory": resource_guard.STOP_MEMORY_LEVEL}
 
 
+class MeasuredLinesTests(unittest.TestCase):
+    """The start lines come from TL47's measurements, and the developer docs state the lines the code has."""
+
+    def test_each_start_line_clears_its_stop_line_by_the_measured_need_and_a_margin(self):
+        # A job that needs the most measured, begun right at a start line, must end above the stop line, with room to
+        # spare: the disk line leaves the need twice over, the memory line the drop and at least one point.
+        disk_room = resource_guard.MIN_FREE_DISK_GB - resource_guard.STOP_FREE_DISK_GB
+        self.assertGreaterEqual(disk_room, 2 * resource_guard.MEASURED_DISK_GB)
+        level_room = resource_guard.MIN_MEMORY_LEVEL - resource_guard.STOP_MEMORY_LEVEL
+        self.assertGreater(level_room, resource_guard.MEASURED_LEVEL_DROP)
+
+    def test_the_developer_docs_state_the_lines_the_code_has(self):
+        # docs/developer/building-ios.md tells people when a heavy job waits; it must not drift from the code.
+        docs = (AGENTS.parent.parent / "docs" / "developer" / "building-ios.md").read_text(encoding="utf-8")
+        self.assertIn(f"under {resource_guard.MIN_FREE_DISK_GB:g} GB of free disk", docs)
+        self.assertIn(f"under {resource_guard.MIN_MEMORY_LEVEL:g}.", docs)
+        self.assertIn(f"falls under {resource_guard.STOP_MEMORY_LEVEL:g} or free disk under {resource_guard.STOP_FREE_DISK_GB:g} GB", docs)
+
+
 class ParsingTests(unittest.TestCase):
     """The readings' parsing: a failed read is None, never a number."""
 

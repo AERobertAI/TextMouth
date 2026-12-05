@@ -6,6 +6,14 @@ full, memory ran out, and the watchdog reset the Mac. Free disk at the start
 would have caught it; a running check would have caught it mid-build
 (`kern.memorystatus_level`, percent of memory available, fell 36, 23, 12, 6).
 
+The start line for free disk was first set at 20 GB without a measurement. On
+December 5, 2026 every kind of local job was measured on this Mac (TL47): no
+type-check took more than 1.8 GB of memory or 0.35 GB of disk, the November 29
+commit's included, and a Debug build of the app and its tests from an empty
+DerivedData took 2.9 GB of memory and 2.5 GB of disk. So that freeze came from
+the Mac's state just after it woke (3 GB of swap already used), not from the
+build's size, and the line below is set from those measurements.
+
 This module only reads and judges; it takes no lock and kills nothing.
 - `readings()`: free bytes on the repository's volume, the memory level (0-100),
   and swap used in bytes; a reading that cannot be had is None, never a number.
@@ -28,13 +36,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Start lines: a heavy job waits (and then refuses) while free disk is below
-# MIN_FREE_DISK_GB or the memory level is below MIN_MEMORY_LEVEL.
-MIN_FREE_DISK_GB = 20
-MIN_MEMORY_LEVEL = 25
+# The most any local job was measured to need on this 8 GB Mac on December 5,
+# 2026 (TL47): a Debug build of the app and its tests from an empty DerivedData
+# wrote 2.2 GB of DerivedData and grew swap by 0.3 GB, and lowered the memory
+# level from 50 to 31. No type-check took more than 0.35 GB of disk or lowered
+# the level by more than 12 points.
+MEASURED_DISK_GB = 2.5
+MEASURED_LEVEL_DROP = 19
 # Stop lines, for a job that runs: below these the child's group is stopped.
 STOP_FREE_DISK_GB = 5
 STOP_MEMORY_LEVEL = 10
+# Start lines: a heavy job waits (and then refuses) while free disk is below
+# MIN_FREE_DISK_GB or the memory level is below MIN_MEMORY_LEVEL. Each is its
+# stop line plus the measured need plus a margin (the disk need once more; one
+# point of level), so a normal job never meets a stop line: 10 GB and 30. The
+# lines were 20 GB and 25 before, both set without a measurement, and a build
+# begun right at 25 could fall through the memory stop line.
+MIN_FREE_DISK_GB = STOP_FREE_DISK_GB + 2 * MEASURED_DISK_GB
+MIN_MEMORY_LEVEL = STOP_MEMORY_LEVEL + MEASURED_LEVEL_DROP + 1
 # The environment variable that overrides each line, by the name above.
 ENVIRONMENT = {"MIN_FREE_DISK_GB": "TEXTMOUTH_GUARD_MIN_FREE_DISK_GB",
                "MIN_MEMORY_LEVEL": "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL",
