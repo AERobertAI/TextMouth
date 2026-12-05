@@ -171,7 +171,7 @@ content.md.edited- followed by a date and time: a copy of text in content.md tha
 TextMouth never reads these copies, and Delete Transcript leaves them; delete them when you no longer need them.
 
 ## transcript.json, an audiobook's transcript
-<!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Models/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->
+<!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->
 
 transcript.json: an audiobook's transcript, present once the book has been transcribed:
 

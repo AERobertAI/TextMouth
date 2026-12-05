@@ -41,7 +41,7 @@ A run that ends logs counts only, under `PICTURES_DESCRIBED`.
 A description edited while a run goes on is kept, not written over.
 
 ## The picture marker and Chapter.pictures
-<!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, content.md, check, edited; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Models/DocumentContent.swift -->
+<!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, content.md, check, edited; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift -->
 
 `HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source (`PictureMarkdown`, `EPUBPictures`).
 A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited <digest16> <check8> -->`.

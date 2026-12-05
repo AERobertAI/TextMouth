@@ -40,9 +40,9 @@ ReaderSnapshot and SheetOverOneReader (Views/Reader/ReaderSnapshot.swift): what 
 A view over a playing reader observes a snapshot, never the whole reader.
 
 ## TextCacheFingerprint
-<!-- id: textcachefingerprint; keys: cache validity, stale cache, file size, modification date, Codable; src: TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: textcachefingerprint; keys: cache validity, stale cache, file size, modification date, Codable; src: TextMouth/Parsers/TextCacheFingerprint.swift -->
 
-TextCacheFingerprint (Models/TextCacheFingerprint.swift): what a text cache was written from, checked by size and date before any file is read.
+TextCacheFingerprint (Parsers/TextCacheFingerprint.swift): what a text cache was written from, checked by size and date before any file is read.
 
 ## Chapter marker in content.md
 <!-- id: chapter-marker-content-md; keys: chapter heading, heading line, cache writer, transcript text; src: TextMouth/Services/MarkdownCacheService.swift -->
@@ -86,15 +86,15 @@ A publisher puts soft hyphens inside words to say where a line may break.
   The EPUB samples hold none.
 
 ## TranscriptText
-<!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Models/TranscriptTextIndex.swift -->
+<!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Parsers/TranscriptTextIndex.swift -->
 
-TranscriptText (Models/TranscriptTextIndex.swift): a transcribed audiobook's text with its timing, sentence by sentence: the sentence heard at a time, the place in the text for a time and the time for a place, and so the reader's audio cursor converted both ways.
+TranscriptText (Parsers/TranscriptTextIndex.swift): a transcribed audiobook's text with its timing, sentence by sentence: the sentence heard at a time, the place in the text for a time and the time for a place, and so the reader's audio cursor converted both ways.
 Search in Book, Where Am I?, and anything else that follows the narration in the text should use it rather than converting time again.
 
 ## TranscriptSentence.rewrite
-<!-- id: transcriptsentence-rewrite; keys: edit transcript, word timings, clean up, retime; src: TextMouth/Models/Transcript.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptCleanup.swift -->
+<!-- id: transcriptsentence-rewrite; keys: edit transcript, word timings, clean up, retime; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptCleanup.swift -->
 
-TranscriptSentence.rewrite(as:) (Models/Transcript.swift): a transcript's sentence given new text, keeping its time in the audio and dropping its words' timings, which no longer fit.
+TranscriptSentence.rewrite(as:) (Parsers/Transcript.swift): a transcript's sentence given new text, keeping its time in the audio and dropping its words' timings, which no longer fit.
 An edit in the user's editor (TranscriptEditing.apply) and a cleanup (TranscriptCleanup) both rewrite sentences through it.
 
 ## TranscriptAccuracy

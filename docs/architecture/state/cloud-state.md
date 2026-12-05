@@ -122,7 +122,7 @@ Books kept on this Mac (Keep on This Mac).
   Nothing is removed by a book's leaving the list.
 - With library sync on, the checkbox shows in a library that is not in a cloud folder too, and the downloads run after each sync, on Wi-Fi or Ethernet only ([Library sync: books and rules](library-sync-store.md)).
 ## Maintenance in a cloud library
-<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/TextCacheFingerprint.swift -->
 
 Maintenance in a cloud library.
 

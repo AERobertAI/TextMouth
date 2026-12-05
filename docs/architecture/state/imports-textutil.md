@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Documents textutil reads, web archives, SSML, DTBooks
-<!-- id: documents-textutil-reads-web-archives; keys: .doc, .rtf, .odt, .webarchive, .ssml, DTBook, Word 97-2003, Document import; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: documents-textutil-reads-web-archives; keys: .doc, .rtf, .odt, .webarchive, .ssml, DTBook, Word 97-2003, Document import; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/TextCacheFingerprint.swift -->
 
 Documents that textutil reads, web archives, SSML files, and DTBooks (FMT13, FMT01, FMT03, FMT07, FMT04): text books that become Markdown, are indexed, and are fingerprinted as a Word document is.
 Since 0.4.1 textutil reads only a compound-file Word document older than Word 6, and only on the Mac.
@@ -121,7 +121,7 @@ TextutilConverter holds the source and the HTML to it, and DocumentByteLimit.con
 - DocumentTooLargeError names the limit.
 
 ### An RTFD is a folder
-<!-- id: rtfd-folder; keys: .rtfd, RTFD bundle, content checksum, attachment, original kept, keep original, DAISY ZIP with audio, duplicate check; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Models/TextCacheFingerprint.swift, TextMouth/Models/ImportDecision.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: rtfd-folder; keys: .rtfd, RTFD bundle, content checksum, attachment, original kept, keep original, DAISY ZIP with audio, duplicate check; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Models/ImportDecision.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 An RTFD is the one text book whose file is a folder.
 The test isRTFDFolder(_:) names it.

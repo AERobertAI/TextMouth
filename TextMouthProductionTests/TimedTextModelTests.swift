@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 
 /// The timed-text model every transcript reader shares (FMT23, FMT25;
-/// `TextMouth/Models/TimedText.swift`): the formats' raw values, which files
+/// `TextMouth/Parsers/TimedText.swift`): the formats' raw values, which files
 /// keep, their extensions and names, how a file is known by its extension,
 /// a cue's plain text, the sentences a file read makes, every reason a file
 /// is refused, word for word, and the bounds a file is read within.
