@@ -80,7 +80,7 @@ enum IWorkDocumentReader {
         let title = url.deletingPathExtension().lastPathComponent
         let markdown = try extract(from: url, format: format).markdown
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
-        return DocumentContent(title: title, author: Book.unknownAuthor, chapters: content.chapters)
+        return DocumentContent(title: title, author: AuthorPlaceholder.unknownAuthor, chapters: content.chapters)
     }
 
     /// The blocks of the document at `url`, or the PDF it carries.
@@ -89,7 +89,7 @@ enum IWorkDocumentReader {
         do {
             // A package kept as a folder is not read: an import copies and
             // checks one file. It is told as any unreadable document is.
-            guard !FileImportService.isFolder(url) else { throw IWorkDamage.malformed }
+            guard !FolderContents.isFolder(url) else { throw IWorkDamage.malformed }
             switch try IWorkPackage.contents(of: url) {
             case .objects(let store):
                 var reader = IWorkContentReader(store: store, labels: IWorkWording.labels) {
