@@ -316,6 +316,9 @@ final class LogContentPolicyTests: XCTestCase {
         "READER_DOWNLOAD_STARTED", "READER_READ_REFUSED",
         "WORKING_COPIES_SWEPT", "WORKING_COPY_LEFT", "WORKING_COPY_MADE", "WORKING_COPY_REMOVED",
         "WORKING_COPY_SKIPPED", "MAINTENANCE_SKIPPED_IN_CLOUD",
+        // Search Library run before the app installed its file access (FR76's seam, R109): every
+        // book counted as in the cloud.
+        "LIBRARY_SEARCH_FILE_ACCESS",
         // Podcast and article feeds (FR03): their records and this Mac's fetch details; subscribing,
         // refreshing, and moved or repaired feeds; downloads; and played items and the deletion of
         // their downloads.
