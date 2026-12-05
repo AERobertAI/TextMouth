@@ -179,7 +179,7 @@ class LogReaderTestCase(unittest.TestCase):
 
 class TheTrainsJudgeTests(LogReaderTestCase):
     """build-train.py's tests_all_passed, which judges a run whose xcodebuild was stopped (on this Mac and on the
-    runner), sees a bundle that failed behind a last bundle that passed."""
+    runner), sees a bundle that failed behind a last bundle that passed, and a bundle the run was stopped inside."""
 
     def setUp(self):
         super().setUp()
@@ -203,6 +203,39 @@ class TheTrainsJudgeTests(LogReaderTestCase):
     def test_a_first_bundle_whose_test_failed_every_try_fails(self):
         text = retrying(bundle_logs.FIRST_FAILED_THEN_STOPPED)
         self.assertFalse(self.train.tests_all_passed(self.log(text)))
+
+    def test_a_run_stopped_inside_its_last_bundle_fails_though_the_first_passed(self):
+        # The last root suite verdict is the hosted bundle's pass: before, this read as passed.
+        self.assertFalse(self.train.tests_all_passed(self.log(bundle_logs.HOSTED_PASSED_THEN_MODULE_STOPPED)))
+
+    def test_xcodebuilds_success_means_every_bundle_ended(self):
+        # A bundle's end line split by the app's own output leaves its suite open to the count, and xcodebuild's
+        # TEST SUCCEEDED still stands, as it did before there were two bundles.
+        split = bundle_logs.BOTH_PASSED.replace("Test Suite 'TextMouthModuleTests.xctest' passed",
+                                                "Test Suite 'TextMouthModuleTests.xc2026-12-04 05\ntest' passed")
+        self.assertEqual(test_bundles.unfinished(split.splitlines()), ["TextMouthModuleTests"])
+        self.assertTrue(self.train.tests_all_passed(self.log(split)))
+
+
+class TheWatchdogsReadingTests(LogReaderTestCase):
+    """build-train.py's tests_have_ended, by which a watchdog (the train's, the runner's, run_suite's) stops an
+    xcodebuild that outlives its tests, waits for the last bundle's summary, not the first's."""
+
+    def setUp(self):
+        super().setUp()
+        self.train = test_command.load_build_train()
+
+    def test_a_log_that_ends_with_a_root_suites_summary_has_ended(self):
+        for text in (bundle_logs.HOSTED_PASSED, bundle_logs.BOTH_PASSED, bundle_logs.HOSTED_BUNDLE_FAILED):
+            self.assertTrue(self.train.tests_have_ended(self.log(text)))
+
+    def test_a_bundle_started_after_a_root_suites_summary_has_not_ended(self):
+        # Before, the hosted bundle's summary in the tail read as the end of the run's tests, so a quiet test of the
+        # host-free bundle could see xcodebuild stopped three minutes into it.
+        self.assertFalse(self.train.tests_have_ended(self.log(bundle_logs.HOSTED_PASSED_THEN_MODULE_STOPPED)))
+
+    def test_a_log_without_a_root_suites_summary_has_not_ended(self):
+        self.assertFalse(self.train.tests_have_ended(self.log(bundle_logs.MODULE_STOPPED)))
 
 
 class TheSuitesJudgeTests(LogReaderTestCase):
@@ -228,6 +261,10 @@ class TheSuitesJudgeTests(LogReaderTestCase):
 
     def test_a_stopped_run_whose_first_bundle_failed_fails(self):
         status, _printed = self.judged(bundle_logs.FIRST_FAILED_THEN_STOPPED)
+        self.assertEqual(status, 1)
+
+    def test_a_run_stopped_inside_its_last_bundle_fails(self):
+        status, _printed = self.judged(bundle_logs.HOSTED_PASSED_THEN_MODULE_STOPPED)
         self.assertEqual(status, 1)
 
     def test_one_bundle_prints_its_last_executed_line_as_before(self):
