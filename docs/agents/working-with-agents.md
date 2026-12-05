@@ -115,7 +115,7 @@ The app ships to an iPhone with a size limit (30 MB, 40 strict), and every new r
 - **Size in the report:** a checker lists what it found (duplication across files, slow algorithms, code a shared helper already provides), with a rough estimate of what each would save, and fixes what is cheap and safe.
 
 ### Ask once, for everything
-<!-- id: ask-once-everything; keys: classes, areas, full suite, policy tests, golden classes, TestBuild lane; src: Scripts/agents/build-train.py, TextMouthProductionTests/UncheckedConcurrencyPolicyTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/KeyboardReachabilityTests.swift, TextMouthProductionTests/ContentAnalysisMergeTests.swift, TextMouthProductionTests/BookBoxTests.swift -->
+<!-- id: ask-once-everything; keys: classes, areas, full suite, policy tests, golden classes, TestBuild lane; src: Scripts/agents/build-train.py, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/KeyboardReachabilityTests.swift, TextMouthProductionTests/ContentAnalysisMergeTests.swift, TextMouthProductionTests/BookBoxTests.swift -->
 
 **Asks once, for everything.**
 It sends one request for a batch of work, not one per commit, naming every class and area the change could break, not only those it edited: a class left out costs a second train.

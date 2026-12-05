@@ -61,6 +61,14 @@ package class PortableXMLNode {
     /// The reading options this tree understands, with Foundation's names.
     package struct Options: OptionSet {
         package let rawValue: Int
+
+        /// The options of these bits. Written out because the initializer
+        /// Swift writes is internal, and OptionSet's `init(rawValue:)` has
+        /// to be as visible as the type.
+        package init(rawValue: Int) {
+            self.rawValue = rawValue
+        }
+
         /// Accepted and always in force: the portable tree never loads an
         /// external entity, whatever the options say.
         package static let nodeLoadExternalEntitiesNever = Options(rawValue: 1 << 0)
