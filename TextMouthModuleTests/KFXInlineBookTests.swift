@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Amazon's own conversion of a small book of the things that sit inside a

@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Tests for `BrailleCells` (FMT20, FMT22), the conversion between North

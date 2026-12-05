@@ -1,6 +1,5 @@
 import CryptoKit
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Real Kindle (MOBI) books that came from outside (FMT42), kept in

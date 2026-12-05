@@ -25,7 +25,7 @@ So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ot
 The list still names the folders other than pdf, though TextMouth's own readers now read nearly all of their samples.
 
 ## Format samples with goldens
-<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthProductionTests/DOCXRealFileTests.swift, TextMouthProductionTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->
+<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, TextMouthProductionTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->
 
 The format samples in `TestData/format-samples` that TextMouth reads as text have goldens too.
 They are 46 of the 91 samples of the rich text, RTFD, Word, Word 97-2003, Word template, OpenDocument, Word 2003 XML, web archive, SSML, and DTBook folders (and the EPUB and PDF page samples), each named by its path inside that folder with every `/` written `__`, as in `rtf__headings.rtf.golden`.
@@ -47,7 +47,7 @@ The other real .doc and .dot files from LibreOffice are not held back: they have
 Only the Word 95 file `doc/libreoffice-tdf150197_anlv2ListFormat.doc` adds a textutil run; every other format sample is read by TextMouth's own readers and starts no textutil (the odt, ott, and wordml samples among them since 0.4.0).
 
 ## Comparison tests for rich text and Word
-<!-- id: comparison-tests-rich-text-word; keys: RTFDocumentReader, reference reader, diff table, OwnDocumentReaders switch, textutil replacement; src: TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthProductionTests/WordDocumentLegacyComparisonTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: comparison-tests-rich-text-word; keys: RTFDocumentReader, reference reader, diff table, OwnDocumentReaders switch, textutil replacement; src: TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Export/RTFExportWriter.swift -->
 
 `RTFTextutilComparisonTests` and `WordDocumentComparisonTests` (Mac only) are the check that let the Mac read rich text and Word 97-2003 with TextMouth's own readers in place of textutil.
 Each reads a sample both ways, textutil with `OwnDocumentReaders.$forcesTextutil` bound to true and the own reader directly, turns both into reading text with the converter an import uses, and compares them.
@@ -79,7 +79,7 @@ Every difference is named in a table in the test, with the reason a listener wou
   - `listNumbersOnlyReaderReads`: the numbers the reader would write with `WordDocumentReader.speaksListNumbers` on, which is off (the comparison of the words form takes each off the front of its paragraph, and the samples read as textutil's words by default).
 
 ## Word 6 and Word 95 tests
-<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthProductionTests/WordDocumentLegacyFeatureTests.swift, TextMouthProductionTests/WordDocumentLegacyHostileTests.swift, TextMouthProductionTests/WordDocumentLegacyComparisonTests.swift, TextMouthProductionTests/WordDocumentSymbolTests.swift, TextMouthProductionTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
+<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthProductionTests/WordDocumentLegacyFeatureTests.swift, TextMouthProductionTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthProductionTests/WordDocumentSymbolTests.swift, TextMouthProductionTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
 
 Word 6 and Word 95 (0.4.1):
 
@@ -120,7 +120,7 @@ Each downloaded file was fetched into a folder of its own and read by a script r
 The audio samples made on this Mac for the FFmpeg import (`mka/mp3-form-changes.mka` and the folder `ffmpeg-edge`) are in the same list, with the three `Scripts/make-*sample*` scripts that make them, described in [Formats only ffmpeg reads](testing-formats.md#formats-only-ffmpeg-reads).
 
 ## DOCX tests built in code
-<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXNotesTests.swift, TextMouthModuleTests/DOCXTextBoxTests.swift, TextMouthModuleTests/DOCXEmphasisTests.swift, TextMouthProductionTests/DOCXRealFileTests.swift -->
+<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXNotesTests.swift, TextMouthModuleTests/DOCXTextBoxTests.swift, TextMouthModuleTests/DOCXEmphasisTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift -->
 
 The DOCX tests build packages in code (`DOCXTestPackages`) for the cases the samples lack.
 
@@ -178,7 +178,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 `OwnReaderCancellationTests` pins the shared cancellation check, `ImportCancellation.throwIfCancelled()`, in the rich text, DOCX, OpenDocument, Word 2003 XML, and MOBI readers: it ends a read when an import is cancelled and does nothing outside an import.
 
 ## OpenDocument and Word 2003 XML readers
-<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
+<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/ODTTextutilComparisonTests.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
 
 The OpenDocument and Word 2003 XML readers have `ODTReaderTests`, `WordMLReaderTests`, `ODTHostileReaderTests`, and `OfficeXMLGuardTests`.
 `OfficeXMLGuardTests` tests the shared XML base: escaping and name scopes are linear in their input, a document type is found in every encoding, a tag of more than 1,024 attributes is refused and one with a very long attribute is not.

@@ -1329,7 +1329,7 @@ targets:
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
-      - TextMouthProductionTests/BrailleCellsTests.swift
+      - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift
       - TextMouthProductionTests/BrailleEbaeFixesTests.swift
       - TextMouthProductionTests/BrailleEmphasisReadingTests.swift
@@ -1603,7 +1603,7 @@ targets:
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
-      - TextMouthProductionTests/WordDocumentLegacyComparisonTests.swift
+      - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift

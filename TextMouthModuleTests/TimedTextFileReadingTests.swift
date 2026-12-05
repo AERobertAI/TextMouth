@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Reading a timed-text file through `TimedTextReader` (FMT23, FMT25): each
