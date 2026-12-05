@@ -400,10 +400,10 @@ class ModuleTests(TypecheckTestsCase):
         self.add_modules()
         Module = typecheck.Module
         self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [
-            Module("TextMouthBase", "TextMouth/Base", 0), Module("TextMouthParsers", "TextMouth/Parsers", 2),
-            Module("TextMouthFeeds", "TextMouth/Feeds", 3), Module("TextMouthSearch", "TextMouth/Search", 3)])
+            Module("TextMouthBase", ("TextMouth/Base",), 0), Module("TextMouthParsers", ("TextMouth/Parsers",), 2),
+            Module("TextMouthFeeds", ("TextMouth/Feeds",), 3), Module("TextMouthSearch", ("TextMouth/Search",), 3)])
         # The iPhone's twin carries the suffix and the same module name; a template is no target.
-        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "ios"), [Module("TextMouthBase", "TextMouth/Base", 0)])
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "ios"), [Module("TextMouthBase", ("TextMouth/Base",), 0)])
 
     def test_the_working_tree_is_read_as_a_commit_is(self):
         self.add_modules()
@@ -450,6 +450,38 @@ class ModuleTests(TypecheckTestsCase):
         # The app leaves out the outer folder alone, which holds the inner one.
         self.assertRegex(self.block(text, "TextMouth"), r'exclude: \[[^\]]*"Base", "Parsers"\]')
 
+    def test_a_module_of_several_folders_takes_those_the_platform_compiles_under_their_parent(self):
+        """modcore's Parsers (#7680): its folder, Phone/Parsers on both builds, and Platform/iOS/Parsers on the iPhone;
+        a joined folder the tree lacks yet is left out, and a module of one folder keeps its folder as its path."""
+        conf = ("TextMouth/Base\nTextMouth/Parsers + TextMouth/Phone/Parsers + TextMouth/Platform/iOS/Parsers"
+                " + TextMouth/Later/Parsers\n")
+        self.add_modules(conf=conf, targets="  TextMouthBase:\n  TextMouthBase_iOS:\n  TextMouthParsers:\n"
+                                            "  TextMouthParsers_iOS:\n")
+        for name in ("TextMouth/Phone/Parsers/R.swift", "TextMouth/Phone/Parsers/iOS/RI.swift",
+                     "TextMouth/Platform/iOS/Parsers/X.swift"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text("// joined to Parsers\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a module of several folders")
+        self.commit = self.git("rev-parse", "HEAD")
+        mac = self.package("macos", tests=False)
+        parsers = self.block(mac, "TextMouthParsers")
+        self.assertIn('path: "TextMouth",', parsers)
+        self.assertIn('exclude: ["Parsers/iOS", "Phone/Parsers/iOS"],', parsers)
+        self.assertIn('sources: ["Parsers", "Phone/Parsers"],', parsers)
+        self.assertIn("the module of TextMouth/Parsers + TextMouth/Phone/Parsers (FR76)", mac)
+        self.assertRegex(self.block(mac, "TextMouth"), r'exclude: \[[^\]]*"Platform/iOS", "Base", "Parsers", "Phone/Parsers"\]')
+        self.assertNotIn("Platform/iOS/Parsers", mac)
+        self.assertNotIn("Later", mac)
+        self.assertNotIn("sources:", self.block(mac, "TextMouthBase"))
+        ios = self.package("ios", tests=False)
+        parsers = self.block(ios, "TextMouthParsers")
+        self.assertIn('path: "TextMouth",', parsers)
+        self.assertIn("exclude: [],", parsers)
+        self.assertIn('sources: ["Parsers", "Phone/Parsers", "Platform/iOS/Parsers"],', parsers)
+        self.assertRegex(self.block(ios, "TextMouth"),
+                         r'exclude: \[[^\]]*"Base", "Parsers", "Phone/Parsers", "Platform/iOS/Parsers"\]')
+
     def test_the_host_free_tests_are_a_target_on_the_modules_and_never_on_the_app(self):
         self.add_modules()
         text = self.package("macos", tests=True)
@@ -480,7 +512,7 @@ class ModuleTests(TypecheckTestsCase):
         (self.src / typecheck.TEST_TARGET).mkdir(parents=True)
         (self.src / typecheck.TEST_TARGET / "ATests.swift").write_text(
             "import XCTest\n@testable import TextMouthParsers\n@testable import TextMouth\n")
-        modules = [typecheck.Module("TextMouthParsers", "TextMouth/Parsers", 2)]
+        modules = [typecheck.Module("TextMouthParsers", ("TextMouth/Parsers",), 2)]
         with mock.patch.object(typecheck.subprocess, "run", side_effect=AssertionError("the SDK was asked")):
             self.assertEqual(typecheck.unavailable_imports(self.src, "/sdk", "26.0", lambda text: None, modules), {})
 
