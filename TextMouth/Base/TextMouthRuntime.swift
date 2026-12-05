@@ -90,6 +90,21 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// The environment variable XCTest sets in a process that hosts tests.
     static let testConfigurationVariable = "XCTestConfigurationFilePath"
 
+    #if DEBUG
+    /// Set to "1" in the environment of the iPhone app a UI test launches: that
+    /// launch runs in a sandbox of its own, as a hosted test does (`detect`).
+    /// Debug builds alone hold it, with the iPhone's other launch requests
+    /// (`PhoneLaunchRequest`, whose `sandboxVariable` it is): the runtime reads
+    /// it at launch, and names nothing of the app above it to do so.
+    static let uiTestSandboxVariable = "TEXTMOUTH_UI_TEST"
+
+    /// Whether `environment` asks for that sandbox: only the exact value "1",
+    /// so an empty or mistyped value leaves the app as it is.
+    static func asksForUITestSandbox(_ environment: [String: String]) -> Bool {
+        environment[uiTestSandboxVariable] == "1"
+    }
+    #endif
+
     /// This process's runtime, decided at first use from its environment.
     ///
     /// A process hosting tests starts with an empty sandbox and an empty
@@ -134,11 +149,11 @@ struct TextMouthRuntime: @unchecked Sendable {
         #if os(iOS)
         #if DEBUG
         // The iPhone app a UI test launches runs as a hosted test does, in a
-        // sandbox of its own, when it asks to (PhoneLaunchRequest): XCTest
+        // sandbox of its own, when it asks to (`uiTestSandboxVariable`): XCTest
         // names its configuration only in a process hosting a test bundle.
         var environment = environment
-        if PhoneLaunchRequest.runsInSandbox(environment) {
-            environment[testConfigurationVariable] = PhoneLaunchRequest.sandboxVariable
+        if asksForUITestSandbox(environment) {
+            environment[testConfigurationVariable] = uiTestSandboxVariable
         }
         #endif
         #endif

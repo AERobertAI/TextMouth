@@ -51,7 +51,7 @@ A feed sentence that names the device says "this iPhone" on the iPhone and "this
 Downloads use the engine's foreground session and stop when iOS suspends the app.
 
 ## The debug-only stand-in server
-<!-- id: phone-feeds-stand-in-server; keys: PhoneUITestFeedStub, TEXTMOUTH_UI_FEED_EPISODE, feeds.textmouth.test, atlas.xml, stub protocol, FeedNetworkRefusal; src: TextMouth/Platform/iOS/Services/PhoneUITestFeedStub.swift, TextMouth/Base/PhoneLaunchRequest.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouthiOSUITests/FeedUITests.swift -->
+<!-- id: phone-feeds-stand-in-server; keys: PhoneUITestFeedStub, TEXTMOUTH_UI_FEED_EPISODE, feeds.textmouth.test, atlas.xml, stub protocol, FeedNetworkRefusal; src: TextMouth/Platform/iOS/Services/PhoneUITestFeedStub.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouthiOSUITests/FeedUITests.swift -->
 
 A UI test drives the app from another process, so the Mac's stub protocol (in the test target) cannot reach its sessions.
 `PhoneUITestFeedStub` is a `URLProtocol` the app carries itself, compiled and installed (`FeedNetwork`) only in a debug build and only in a launch that asked for a sandbox (`PhoneLaunchRequest.sandboxVariable`); any other launch refuses every request (`FeedNetworkRefusal`).
