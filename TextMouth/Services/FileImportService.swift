@@ -442,40 +442,6 @@ struct ZipImportFailure: Equatable {
     var missing: Missing = .chapters
 }
 
-/// The files a ZIP batch passed over because they are in no format
-/// TextMouth imports, counted by extension, so the end of a batch that
-/// found no book can say what the archive held instead. Until October 13,
-/// 2026 such a batch said only that it found no books, and only to
-/// VoiceOver: an archive of 176 Ogg radio dramas, before TextMouth played
-/// Ogg, was extracted, searched, and removed without a word on screen.
-struct NonBookFiles: Equatable, Sendable {
-    /// How many files have each extension, lowercased, with "" for files
-    /// without one.
-    var countsByExtension: [String: Int] = [:]
-
-    /// How many files there are in all.
-    var total: Int { countsByExtension.values.reduce(0, +) }
-
-    /// Each extension with its count, most files first, and in alphabetical
-    /// order among extensions with as many, so a message names the same
-    /// kinds in the same order every time.
-    var kinds: [(fileExtension: String, count: Int)] {
-        countsByExtension
-            .map { (fileExtension: $0.key, count: $0.value) }
-            .sortedStably { $0.count != $1.count ? $0.count > $1.count : $0.fileExtension < $1.fileExtension }
-    }
-
-    /// Counts the file at `url` by its extension.
-    mutating func add(_ url: URL) {
-        countsByExtension[url.pathExtension.lowercased(), default: 0] += 1
-    }
-
-    /// Adds `other`'s counts to `files`'.
-    static func += (files: inout NonBookFiles, other: NonBookFiles) {
-        files.countsByExtension.merge(other.countsByExtension, uniquingKeysWith: +)
-    }
-}
-
 /// Why a folder chosen to import holds no book to import as one (FR17):
 /// neither a DAISY book nor audio tracks. It says what the folder holds,
 /// as a ZIP without a book does (`ImportProgressWording.noBookInFolder`).
