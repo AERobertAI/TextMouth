@@ -1,26 +1,29 @@
-"""Tests of Scripts/swift_package.py: what a script that compiles the project's own files with swiftc passes for the
-project's modules, read from project.yml (R108).
+"""Tests of Scripts/swift_package.py, and of the test scripts that compile the project's own files with swiftc
+through it: Scripts/test/markup-stack-proof.py. Scripts/l10n/verify_packs.py is tested beside it
+(test_verify_packs.ProbeCommandTests).
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
 Since R108's M3 the modules declare `package` types and members, which a compile of their files sees only with
--package-name: `make l10n-check` stopped there (modfeeds' finding of December 5, 2026). A file that imports one of
-the modules also links its library. Nothing here compiles.
+-package-name: `make l10n-check` stopped there (modfeeds' finding of December 5, 2026), and the test scripts had the
+same gap. A file that imports one of the modules also links its library. Nothing here compiles: the tests read the
+commands the scripts would run.
 """
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from heavy_lock_case import AGENTS  # noqa: F401  (sets sys.path as the other script tests do)
 
-# swift_package.py is in Scripts, beside Scripts/agents.
+# swift_package.py is in Scripts, beside Scripts/agents; the test scripts are in Scripts/test.
 SCRIPTS = AGENTS.parent
 PROJECT = SCRIPTS.parent / "project.yml"
 
 
 def load(name, path):
-    """The module at `path`, loaded under `name`."""
+    """The module at `path`, loaded under `name` (the test scripts have hyphens in their names)."""
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -28,6 +31,15 @@ def load(name, path):
 
 
 swift_package = load("swift_package", SCRIPTS / "swift_package.py")
+markup_stack_proof = load("markup_stack_proof", SCRIPTS / "test" / "markup-stack-proof.py")
+
+# An import of one of the project's modules, read apart from swift_package's own pattern.
+MODULE_IMPORT = re.compile(r"^(?:@testable )?import (TextMouth\w+)$", re.MULTILINE)
+
+
+def imported(paths):
+    """The project's modules that the Swift files `paths` import, by this test's own reading."""
+    return {name for path in paths for name in MODULE_IMPORT.findall(Path(path).read_text(encoding="utf-8"))}
 
 
 class SwiftPackageTests(unittest.TestCase):
@@ -78,6 +90,28 @@ class SwiftPackageTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as stop:
                 swift_package.package_name(project)
             self.assertIn("SWIFT_PACKAGE_NAME", str(stop.exception))
+
+
+class SwiftcScriptTests(unittest.TestCase):
+    """The test scripts' compiles: in the project's package, linking each module their files import, from files that
+    are there."""
+
+    def assert_in_the_package(self, command):
+        """`command` puts its compile in the project's package."""
+        at = command.index("-package-name")
+        self.assertEqual(command[at + 1], swift_package.package_name())
+
+    def test_the_markup_proof_compiles_in_the_package_and_links_what_the_guard_imports(self):
+        self.assertEqual([str(path) for path in markup_stack_proof.GUARD_SOURCES if not path.exists()], [])
+        modules = imported(markup_stack_proof.GUARD_SOURCES)
+        # MarkupGuard words its refusal with TextMouthBase's InterfaceText.
+        self.assertIn("TextMouthBase", modules)
+        for release in (False, True):
+            command = markup_stack_proof.compile_command("proof", release)
+            self.assert_in_the_package(command)
+            products = markup_stack_proof.PRODUCTS / ("Release" if release else "Debug")
+            for module in modules:
+                self.assertIn(str(products / f"lib{module}.a"), command)
 
 
 if __name__ == "__main__":
