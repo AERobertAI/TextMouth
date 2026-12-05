@@ -155,19 +155,11 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertNil(StoreFetch.bytesToFetch(world.placeholder), "the manifest knows the size, the pointer does not")
 
         let fetch = world.fetch
-        let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }) { package in
-            AsyncThrowingStream { continuation in
-                let task = Task {
-                    do {
-                        try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
-                            continuation.yield(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
-                        }
-                        continuation.finish()
-                    } catch { continuation.finish(throwing: error) }
-                }
-                continuation.onTermination = { _ in task.cancel() }
+        let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, fetcher: { package, progress in
+            try await fetch.fetch(package: package.url) { files, bytes, totalFiles, totalBytes in
+                progress(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
             }
-        }
+        })
         let package = BookPackage(bookID: bookID, url: world.placeholder, isPackage: true, isAudio: false)
         XCTAssertEqual(storage.state(of: package), .inCloud)
         var last: BookDownloadProgress?
