@@ -296,7 +296,7 @@ That step runs under `--without-tests` too, since the release gate runs `make ch
 `TEXTMOUTH_CHECK_SIMULATE_FAILURE=ios-size` fails that step on purpose.
 
 ## What the GitHub suite is not
-<!-- id: what-github-suite-not; keys: runner-skips.conf, TestMachine.timeScale, strict_performance, PerformanceBaselineSupport, hostile file tests; src: Scripts/agents/runner-skips.conf, Scripts/agents/run-on-runner.py, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthProductionTests/MOBIHostileFileTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/PerformanceBaselineSupport.swift -->
+<!-- id: what-github-suite-not; keys: runner-skips.conf, TestMachine.timeScale, strict_performance, PerformanceBaselineSupport, hostile file tests; src: Scripts/agents/runner-skips.conf, Scripts/agents/run-on-runner.py, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/PerformanceBaselineSupport.swift -->
 
 **What the suite on GitHub is not, compared with step 4 of `make check` on this Mac.**
 It is weaker in four ways, and only `make check` here is the full gate:

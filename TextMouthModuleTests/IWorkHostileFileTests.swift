@@ -1,6 +1,5 @@
 import XCTest
 import ZIPFoundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The reader of Keynote, Numbers, and Pages documents on files built to

@@ -1623,7 +1623,7 @@ targets:
       - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
-      - TextMouthProductionTests/TimedTextModelTests.swift
+      - TextMouthModuleTests/TimedTextModelTests.swift
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift

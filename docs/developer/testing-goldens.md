@@ -79,7 +79,7 @@ Every difference is named in a table in the test, with the reason a listener wou
   - `listNumbersOnlyReaderReads`: the numbers the reader would write with `WordDocumentReader.speaksListNumbers` on, which is off (the comparison of the words form takes each off the front of its paragraph, and the samples read as textutil's words by default).
 
 ## Word 6 and Word 95 tests
-<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthModuleTests/WordDocumentLegacyFeatureTests.swift, TextMouthProductionTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthModuleTests/WordDocumentSymbolTests.swift, TextMouthModuleTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
+<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthModuleTests/WordDocumentLegacyFeatureTests.swift, TextMouthModuleTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthModuleTests/WordDocumentSymbolTests.swift, TextMouthModuleTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
 
 Word 6 and Word 95 (0.4.1):
 

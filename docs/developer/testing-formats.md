@@ -199,7 +199,7 @@ Of more than 40 real books checked when these were chosen, none decoded to less 
 `samples.tsv` gives each one's source.
 
 ## MOBI tests built in code
-<!-- id: mobi-tests-built-code; keys: MOBIFixture, PalmDOC, HUFF/CDIC, NCX, damaged copies, fixture; src: TextMouthProductionTests/MOBIFixture.swift, TextMouthProductionTests/MOBIHostileFileTests.swift -->
+<!-- id: mobi-tests-built-code; keys: MOBIFixture, PalmDOC, HUFF/CDIC, NCX, damaged copies, fixture; src: TextMouthProductionTests/MOBIFixture.swift, TextMouthModuleTests/MOBIHostileFileTests.swift -->
 
 Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDOC or HUFF/CDIC compression, an NCX index, and damaged copies of each.
 
