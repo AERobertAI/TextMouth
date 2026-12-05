@@ -40,22 +40,6 @@ struct FeedNetwork: Sendable {
     /// How long a download's whole transfer may take.
     static let downloadResourceTimeout: TimeInterval = 24 * 3_600
 
-    /// The app's network: the system's reachability, and, in a process
-    /// hosting tests, sessions that refuse every request.
-    static let app: FeedNetwork = {
-        var refusing: [AnyClass] = TextMouthRuntime.current.isHostedTest ? [FeedNetworkRefusal.self] : []
-        #if os(iOS)
-        #if DEBUG
-        // An interface test of the iPhone app (FR53) subscribes to one stand-in feed, which answers its own host and no other,
-        // ahead of the refusal of every request.
-        if PhoneUITestFeedStub.isOn() {
-            refusing.insert(PhoneUITestFeedStub.self, at: 0)
-        }
-        #endif
-        #endif
-        return FeedNetwork(protocolClasses: refusing, reachability: .system)
-    }()
-
     /// A network whose requests `protocolClasses` answer, as a test's stub
     /// server does.
     static func stubbed(protocolClasses: [AnyClass], reachability: NetworkReachability = .online) -> FeedNetwork {
@@ -63,8 +47,11 @@ struct FeedNetwork: Sendable {
     }
 
     /// Sessions configured as the type describes, with `protocolClasses`
-    /// tried before the system's own.
-    private init(protocolClasses: [AnyClass], reachability: NetworkReachability) {
+    /// tried before the system's own. The app's own network (`app`, which
+    /// the app declares, since the iPhone's debug build adds a type of its
+    /// own) and a test's stub server (`stubbed(protocolClasses:reachability:)`)
+    /// are both made here.
+    init(protocolClasses: [AnyClass], reachability: NetworkReachability) {
         feedSession = URLSession(configuration: Self.configuration(
             resourceTimeout: Self.feedResourceTimeout,
             protocolClasses: protocolClasses
