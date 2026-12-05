@@ -59,12 +59,24 @@ packages:
 # the test bundles, and the modules above it, and by nothing outside (SE-0386;
 # FR76, research/CLI-AND-MODULES-2026-12-03.md). Set here, so a target added
 # later is in the package too.
+#
+# TEXTMOUTH_MODULES_LOAD is what each app's OTHER_LDFLAGS adds: every object of
+# TextMouth's own modules, loaded whole (-force_load), so each app holds the
+# code it held when the modules' files were its own. From a static library the
+# linker takes only the objects that define a symbol the app names, and code
+# can need an object it never names: a hosted test, which links against the
+# app (BUNDLE_LOADER), may call a module's code the app never calls, and a
+# dynamic cast (`as? LogDescribing`, an error's LocalizedError, a value's
+# CustomStringConvertible) finds a conformance only in an object that was
+# loaded. Dead stripping still drops what nothing reaches, and keeps the
+# conformance records, as it did before.
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
     SWIFT_PACKAGE_NAME: TextMouth
+    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
 # set-version, bump-patch, and bump-minor) changes exactly one
@@ -540,17 +552,13 @@ targets:
         # includes too, and the FFmpeg helper's stream
         # (TextMouthFFmpeg/include/module.modulemap), which its C includes too.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        # Every object of TextMouth's own modules, loaded whole
+        # (TEXTMOUTH_MODULES_LOAD, in the project's settings above).
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
       # The Release app, which `make build` packages and `make install`
       # copies, is built to be small. Debug, where the hosted tests run, is
       # left as it is.
       configs:
-        # The Debug app, which the hosted tests load into (BUNDLE_LOADER),
-        # holds every object of TextMouth's own modules: from a static
-        # library the linker takes only the objects the app calls, and a test
-        # may call a module's code the app never does. Release links only
-        # what the app reaches.
-        Debug:
-          OTHER_LDFLAGS: $(inherited) -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
         Release:
           # Strip the executable's symbol table: the names of its functions
           # and the debug map, about 8 MB that the app never reads. Xcode
@@ -975,12 +983,9 @@ targets:
         # TextMouthBraille/include/TextMouthBrailleLibrary, where Clang looks
         # for a module of that name on this path.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
-      configs:
-        # Every object of TextMouth's own modules in the Debug app the unit
-        # tests load into, as in the Mac target: a test may call a module's
-        # code the app never does.
-        Debug:
-          OTHER_LDFLAGS: $(inherited) -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
+        # Every object of TextMouth's own modules, loaded whole, as in the
+        # Mac target (TEXTMOUTH_MODULES_LOAD).
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS
