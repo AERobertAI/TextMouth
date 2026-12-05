@@ -46,7 +46,7 @@ final class PhoneImportBranchTests: XCTestCase {
     /// a format whose bytes are of none unreadable, as the Mac does; every
     /// other file that gets there is still told "not available on iPhone yet".
     func testTheOwnReadersFormatsAreNotRefusedOnThePhone() throws {
-        let refusal = try Self.source("Phone/PhoneImportRefusal.swift")
+        let refusal = try Self.source("Phone/PhoneImportRefusal+App.swift")
         XCTAssertTrue(refusal.contains("!FFmpegAudioConverter.converts($0) && !isReadByOwnReader($0)"))
         XCTAssertFalse(refusal.contains("OwnAudioFormat.allCases"), "the refusal still names the own readers' formats")
         let converter = try Self.source("Services/ImportAudioConverter.swift")
@@ -120,7 +120,7 @@ final class PhoneImportBranchTests: XCTestCase {
             statements, ["try PhoneImportRefusal.refuseMacBrailleTable(table)"],
             "the braille reader refuses more than a Mac's own table on the phone"
         )
-        let refusals = try Self.source("Phone/PhoneImportRefusal.swift")
+        let refusals = try Self.source("Phone/Parsers/PhoneImportRefusal.swift")
         XCTAssertFalse(refusals.contains("case braille"), "a refusal is still braille's")
         let translator = try Self.source("Services/BrailleTranslator.swift")
         let inProcess = try XCTUnwrap(
