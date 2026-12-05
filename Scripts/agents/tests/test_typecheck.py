@@ -254,8 +254,8 @@ class PackageTests(TypecheckTestsCase):
     def test_the_string_catalog_is_not_an_unhandled_resource_of_either_platforms_app(self):
         # The catalog is the pack's source, in no app's resources; SwiftPM warns about every file of a target it does not handle, and a
         # warning about it is a failure of the type-check, so both platforms' app targets leave the catalog file out. Only
-        # the file, not its folder: Localization/InterfaceText/ holds the interface-text engine's Swift sources (FR39),
-        # which the type-check must compile.
+        # the file, not its folder: TextMouth/Localization/ holds Swift sources too (FR39), which the type-check must
+        # compile.
         for platform in ("macos", "ios"):
             typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests=False)
             with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):

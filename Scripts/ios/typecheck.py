@@ -364,7 +364,7 @@ def prepare_sources(repo, commit, src, census, tests=False):
 
 # The String Catalog (FR34) in TextMouth/: the pack's source, no resource of either app since FR39 phase 8, which a Swift
 # package would report as an unhandled file ("found 1 file(s) which are unhandled"). Only the file is left out, not its
-# folder, since TextMouth/Localization/InterfaceText/ holds Swift sources (FR39).
+# folder, TextMouth/Localization/, which holds Swift sources too (FR39).
 LOCALIZATION_FOLDER = "Localization/Localizable.xcstrings"
 
 
