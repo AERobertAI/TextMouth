@@ -1437,7 +1437,7 @@ targets:
       - TextMouthProductionTests/InterfaceTextTests.swift
       - TextMouthProductionTests/KF8Fixture.swift
       - TextMouthModuleTests/KF8LayoutTests.swift
-      - TextMouthProductionTests/KF8ReviewFixTests.swift
+      - TextMouthModuleTests/KF8ReviewFixTests.swift
       - TextMouthProductionTests/KFXFixture.swift
       - TextMouthModuleTests/KFXIonTests.swift
       - TextMouthModuleTests/KFXPrivateBooksTests.swift
@@ -1481,7 +1481,7 @@ targets:
       - TextMouthProductionTests/LegacyExcelSheetsTests.swift
       - TextMouthProductionTests/LegacyExcelTestSupport.swift
       - TextMouthProductionTests/LegacyExcelWorkbookTests.swift
-      - TextMouthProductionTests/LegacyPowerPointDeckTests.swift
+      - TextMouthModuleTests/LegacyPowerPointDeckTests.swift
       - TextMouthProductionTests/LegacyPowerPointSlidesTests.swift
       - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
@@ -1612,9 +1612,9 @@ targets:
       - TextMouthProductionTests/TextAnchorTests.swift
       - TextMouthProductionTests/TextCacheFingerprintTests.swift
       - TextMouthProductionTests/TextEncodingCatalogTests.swift
-      - TextMouthProductionTests/TextEncodingChoiceDecoderTests.swift
+      - TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift
       - TextMouthProductionTests/TextEncodingFixtures.swift
-      - TextMouthProductionTests/TextPlausibilityTests.swift
+      - TextMouthModuleTests/TextPlausibilityTests.swift
       - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
@@ -1622,7 +1622,7 @@ targets:
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
-      - TextMouthProductionTests/WordDocumentComparisonTests.swift
+      - TextMouthModuleTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift

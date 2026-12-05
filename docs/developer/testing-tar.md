@@ -27,7 +27,7 @@ The readers are described in [Imports: tar archives and compressed files](../arc
   The folder's README names every sample's source and licence.
 
 ## The zstd area
-<!-- id: zstd-area-tests; keys: zstd area, ZstdSampleTests, ZstdFrameTests, ZstdImportTests, golden files, streams.tsv; src: Scripts/test/areas.conf, TextMouthProductionTests/ZstdSampleTests.swift, TextMouthProductionTests/ZstdFrameTests.swift, TextMouthProductionTests/ZstdEntropyTests.swift, TextMouthProductionTests/ZstdTestSupport.swift, TextMouthProductionTests/ZstdImportTests.swift, Scripts/make-zstd-samples.py, Scripts/make-tar-samples.py, TestData/format-samples/zstd/streams.tsv -->
+<!-- id: zstd-area-tests; keys: zstd area, ZstdSampleTests, ZstdFrameTests, ZstdImportTests, golden files, streams.tsv; src: Scripts/test/areas.conf, TextMouthModuleTests/ZstdSampleTests.swift, TextMouthModuleTests/ZstdFrameTests.swift, TextMouthModuleTests/ZstdEntropyTests.swift, TextMouthProductionTests/ZstdTestSupport.swift, TextMouthProductionTests/ZstdImportTests.swift, Scripts/make-zstd-samples.py, Scripts/make-tar-samples.py, TestData/format-samples/zstd/streams.tsv -->
 
 - The classes are in the `zstd` area: the decoder, and `ZstdImportTests`, which reads Zstandard files through tar's paths and in 7z (see [The tar area](#the-tar-area)).
 - `ZstdEntropyTests` holds the backward bitstream, the FSE and Huffman tables, and XXH64's published values.
@@ -44,7 +44,7 @@ The readers are described in [Imports: tar archives and compressed files](../arc
   The folder's README names each sample's source.
 
 ## Hostile bytes
-<!-- id: tar-zstd-hostile-bytes; keys: skipUnlessGitHubRunner, TarHostileBytesTests, ZstdHostileBytesTests, SevenZipHostileBytesTests, trap, fuzz; src: TextMouthProductionTests/TarHostileBytesTests.swift, TextMouthProductionTests/ZstdHostileBytesTests.swift, TextMouthModuleTests/SevenZipHostileBytesTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift -->
+<!-- id: tar-zstd-hostile-bytes; keys: skipUnlessGitHubRunner, TarHostileBytesTests, ZstdHostileBytesTests, SevenZipHostileBytesTests, trap, fuzz; src: TextMouthProductionTests/TarHostileBytesTests.swift, TextMouthModuleTests/ZstdHostileBytesTests.swift, TextMouthModuleTests/SevenZipHostileBytesTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift -->
 
 - `TarHostileBytesTests`, `ZstdHostileBytesTests`, and `SevenZipHostileBytesTests` cut the samples at every length, change their bytes, and feed random bytes through every decoder and header reader, from a seeded generator, so each run is the same.
   The tar tests take Zstandard's starts (a frame with a checksum and a 2 MB window, and a skippable frame first), and the 7z tests chain the Zstandard coder alone and after BCJ.

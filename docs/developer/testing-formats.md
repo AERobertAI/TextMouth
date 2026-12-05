@@ -51,7 +51,7 @@ Its documents are made so that a failure is a failed assertion and not a trapped
   The runs over millions of units are made the same way (in the last round, 5,085,936 units at 40 repeats, and 2,154,267 read with 2,931,669 refused at 2,000, in Release, with 0 faults).
 
 ## KFX tests
-<!-- id: kfx-tests; keys: Kindle Previewer, Amazon Ion, KFX, kfx-features, alice.kfx, Kindle, KFXFixture, KFXTestBook; src: TextMouthProductionTests/KFXRecognitionTests.swift, TextMouthModuleTests/KFXContainerTests.swift, TextMouthModuleTests/KFXIonTests.swift, TextMouthProductionTests/KFXWalkTests.swift, TextMouthProductionTests/KFXNavigationTests.swift, TextMouthProductionTests/KFXSetTests.swift, TextMouthModuleTests/KFXInlineBookTests.swift, TextMouthProductionTests/KFXFixRoundTests.swift, TextMouthProductionTests/KFXHostileFileTests.swift, TextMouthProductionTests/KFXVerifyRoundTests.swift, TextMouthProductionTests/KFXEPUBComparisonTests.swift, TextMouthModuleTests/KFXPrivateBooksTests.swift, TextMouthProductionTests/KFXFixture.swift, TextMouthProductionTests/KFXTestBook.swift, Scripts/make-kfx-sample.py, TestData/format-samples/kfx/, TestData/format-samples/samples.tsv -->
+<!-- id: kfx-tests; keys: Kindle Previewer, Amazon Ion, KFX, kfx-features, alice.kfx, Kindle, KFXFixture, KFXTestBook; src: TextMouthProductionTests/KFXRecognitionTests.swift, TextMouthModuleTests/KFXContainerTests.swift, TextMouthModuleTests/KFXIonTests.swift, TextMouthProductionTests/KFXWalkTests.swift, TextMouthModuleTests/KFXNavigationTests.swift, TextMouthProductionTests/KFXSetTests.swift, TextMouthModuleTests/KFXInlineBookTests.swift, TextMouthProductionTests/KFXFixRoundTests.swift, TextMouthModuleTests/KFXHostileFileTests.swift, TextMouthModuleTests/KFXVerifyRoundTests.swift, TextMouthProductionTests/KFXEPUBComparisonTests.swift, TextMouthModuleTests/KFXPrivateBooksTests.swift, TextMouthProductionTests/KFXFixture.swift, TextMouthProductionTests/KFXTestBook.swift, Scripts/make-kfx-sample.py, TestData/format-samples/kfx/, TestData/format-samples/samples.tsv -->
 
 The KFX tests are `KFXRecognitionTests`, `KFXContainerTests`, `KFXIonTests`, `KFXWalkTests`, `KFXNavigationTests`, `KFXSetTests`, `KFXInlineBookTests`, `KFXFixRoundTests`, `KFXVerifyRoundTests`, and `KFXHostileFileTests`, on books that `KFXFixture` and `KFXTestBook` build in code.
 `KFXVerifyRoundTests` holds the limits no other test touches: positions near `Int.max` on every path a position can take, a work bound that follows the file's size, and the caps on archives, sidecars, units, and pages.
@@ -76,12 +76,12 @@ It checks that a copy of the MOBI 6 book marked as encrypted, which is not reall
 `KF8RealBookTests`, below, reads Gutenberg's KF8 book.
 
 ## KF8 tests
-<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
+<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthModuleTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
 
 The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, `KF8BookTests`, `KF8HostileFileTests`, `KF8ReviewFixTests`, and `KF8RealBookTests`, on books that `KF8Fixture` builds in code and on the samples below.
 
 ### What the KF8 classes pin
-<!-- id: what-kf8-classes-pin; keys: KF8 layout, KF8 sections, generated contents page, fragments, label cap, hybrid fallback; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift -->
+<!-- id: what-kf8-classes-pin; keys: KF8 layout, KF8 sections, generated contents page, fragments, label cap, hybrid fallback; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthModuleTests/KF8ReviewFixTests.swift -->
 
 - `KF8LayoutTests` pin the tables, the end-to-end layout check, and the join.
   `KF8BookTests` pin the sections, titles, headings, pages, and metadata.
@@ -96,7 +96,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
   - a damaged contents or guide.
 
 ### The chapter rules
-<!-- id: chapter-rules; keys: openingContainer, calibre pieces, header rule, footer exemption, Modest Proposal, Pride and Prejudice, licence; src: TextMouthProductionTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift, TextMouth/Parsers/KF8Book.swift, TestData/format-samples/mobi/pg1080-modest-proposal-kf8.mobi, TestData/format-samples/azw3/pg1080-modest-proposal.epub -->
+<!-- id: chapter-rules; keys: openingContainer, calibre pieces, header rule, footer exemption, Modest Proposal, Pride and Prejudice, licence; src: TextMouthModuleTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift, TextMouth/Parsers/KF8Book.swift, TestData/format-samples/mobi/pg1080-modest-proposal-kf8.mobi, TestData/format-samples/azw3/pg1080-modest-proposal.epub -->
 
 - The chapter rules of 0.4.3 (see the continuation rule in [Imports](../architecture/state/imports-kindle.md)) are pinned in three places:
   - `KF8RealBookTests.testAModestProposalReadsAsItsEPUBsThreeChaptersWithTheLicensesOpeningInTheLicense` reads the real pair: 3 chapters of 169, 3,386, and 2,906 words, with the titles, word counts, words, and headings of the EPUB.
@@ -114,7 +114,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
     The `<a>` skip in `openingContainer` has no test.
 
 ### Soft hyphens and the portable XML differences
-<!-- id: soft-hyphens-portable-xml-differences; keys: soft hyphen, SHY, removingSoftHyphens, toc.xhtml, toc.ncx, page reader version, knownDifferences; src: TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/MOBIBookStructureTests.swift, TextMouthProductionTests/MOBIReaderTests.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthProductionTests/PortableXMLDifferentialTests.swift -->
+<!-- id: soft-hyphens-portable-xml-differences; keys: soft hyphen, SHY, removingSoftHyphens, toc.xhtml, toc.ncx, page reader version, knownDifferences; src: TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthModuleTests/KF8ReviewFixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/MOBIBookStructureTests.swift, TextMouthProductionTests/MOBIReaderTests.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift -->
 
 - The soft hyphens (0.4.3) are pinned
   - by `SoftHyphenEffectTests` (the measured effects on search and braille, see Shared helpers in [Architecture](../../ARCHITECTURE.md)),
@@ -204,7 +204,7 @@ Of more than 40 real books checked when these were chosen, none decoded to less 
 Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDOC or HUFF/CDIC compression, an NCX index, and damaged copies of each.
 
 ## Pictures, playlists, lexicons, and refusal advice
-<!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthProductionTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->
+<!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->
 
 - The PageImage tests make their pictures and archives in the test (PageImageTestFixtures) and replace Vision with a scripted recognizer (PageImageScriptedRecognizer, through PageImageReader.defaultRecognizer), so they depend on no recognition model
   There are no golden files for picture samples.
@@ -274,7 +274,7 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 - No test may let a real liblouis call be abandoned (see [A test that may crash the host](testing.md#a-test-that-may-crash-the-host)).
 
 ## TextMouth's own TTA, WavPack, and Monkey's Audio readers
-<!-- id: tests-own-audio-readers; keys: OwnAudioTrueAudioTests, OwnAudioWavPackTests, OwnAudioMonkeysAudioTests, OwnAudioTagTests, OwnAudioImportTests, make-own-audio-samples, pcm.tsv, fuzz; src: TextMouthProductionTests/OwnAudioTrueAudioTests.swift, TextMouthProductionTests/OwnAudioWavPackTests.swift, TextMouthProductionTests/OwnAudioMonkeysAudioTests.swift, TextMouthProductionTests/OwnAudioTagTests.swift, TextMouthProductionTests/OwnAudioImportTests.swift, TextMouthProductionTests/OwnAudioSampleSupport.swift, Scripts/make-own-audio-samples.py -->
+<!-- id: tests-own-audio-readers; keys: OwnAudioTrueAudioTests, OwnAudioWavPackTests, OwnAudioMonkeysAudioTests, OwnAudioTagTests, OwnAudioImportTests, make-own-audio-samples, pcm.tsv, fuzz; src: TextMouthModuleTests/OwnAudioTrueAudioTests.swift, TextMouthModuleTests/OwnAudioWavPackTests.swift, TextMouthModuleTests/OwnAudioMonkeysAudioTests.swift, TextMouthModuleTests/OwnAudioTagTests.swift, TextMouthProductionTests/OwnAudioImportTests.swift, TextMouthProductionTests/OwnAudioSampleSupport.swift, Scripts/make-own-audio-samples.py -->
 
 - The samples are made by Scripts/make-own-audio-samples.py from tones made in the script, so every file is CC0, and encoded by the format's own BSD encoder built from its pinned source, or by ffmpeg run as a program.
   Each folder of TestData/format-samples (tta, wv, ape) holds a pcm.tsv with the shape of every file's audio and the SHA-256 of the samples its source held.

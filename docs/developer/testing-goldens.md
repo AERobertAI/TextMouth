@@ -25,7 +25,7 @@ So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ot
 The list still names the folders other than pdf, though TextMouth's own readers now read nearly all of their samples.
 
 ## Format samples with goldens
-<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, TextMouthProductionTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->
+<!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthModuleTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->
 
 The format samples in `TestData/format-samples` that TextMouth reads as text have goldens too.
 They are 46 of the 91 samples of the rich text, RTFD, Word, Word 97-2003, Word template, OpenDocument, Word 2003 XML, web archive, SSML, and DTBook folders (and the EPUB and PDF page samples), each named by its path inside that folder with every `/` written `__`, as in `rtf__headings.rtf.golden`.
@@ -47,7 +47,7 @@ The other real .doc and .dot files from LibreOffice are not held back: they have
 Only the Word 95 file `doc/libreoffice-tdf150197_anlv2ListFormat.doc` adds a textutil run; every other format sample is read by TextMouth's own readers and starts no textutil (the odt, ott, and wordml samples among them since 0.4.0).
 
 ## Comparison tests for rich text and Word
-<!-- id: comparison-tests-rich-text-word; keys: RTFDocumentReader, reference reader, diff table, OwnDocumentReaders switch, textutil replacement; src: TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: comparison-tests-rich-text-word; keys: RTFDocumentReader, reference reader, diff table, OwnDocumentReaders switch, textutil replacement; src: TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/WordDocumentComparisonTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Export/RTFExportWriter.swift -->
 
 `RTFTextutilComparisonTests` and `WordDocumentComparisonTests` (Mac only) are the check that let the Mac read rich text and Word 97-2003 with TextMouth's own readers in place of textutil.
 Each reads a sample both ways, textutil with `OwnDocumentReaders.$forcesTextutil` bound to true and the own reader directly, turns both into reading text with the converter an import uses, and compares them.
@@ -79,7 +79,7 @@ Every difference is named in a table in the test, with the reason a listener wou
   - `listNumbersOnlyReaderReads`: the numbers the reader would write with `WordDocumentReader.speaksListNumbers` on, which is off (the comparison of the words form takes each off the front of its paragraph, and the samples read as textutil's words by default).
 
 ## Word 6 and Word 95 tests
-<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthProductionTests/WordDocumentLegacyFeatureTests.swift, TextMouthProductionTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthProductionTests/WordDocumentSymbolTests.swift, TextMouthProductionTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
+<!-- id: word-6-word-95-tests; keys: legacy Word, Word for DOS, fuzz, OLE; src: TextMouthProductionTests/WordDocumentLegacyTests.swift, TextMouthModuleTests/WordDocumentLegacyFeatureTests.swift, TextMouthProductionTests/WordDocumentLegacyHostileTests.swift, TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift, TextMouthModuleTests/WordDocumentSymbolTests.swift, TextMouthModuleTests/WordDocumentSymbolFontTests.swift, TextMouthProductionTests/WordLegacyTestSupport.swift -->
 
 Word 6 and Word 95 (0.4.1):
 
@@ -95,7 +95,7 @@ Word 6 and Word 95 (0.4.1):
 The figures of a real-file comparison against textutil, of 312 old-layout and 340 Word 97 government documents the repository does not hold, are in [Imports: rich text and Word documents](../architecture/state/imports-rtf-and-word.md).
 
 ## Reader tests for rich text and Word
-<!-- id: reader-tests-rich-text-word; keys: OLE, CFB, fuzz, performance, numbering; src: TextMouthProductionTests/RTFReaderTests.swift, TextMouthProductionTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentListTests.swift, TextMouthProductionTests/WordDocumentTestSupport.swift, TextMouthProductionTests/CompoundFileTestSupport.swift, TextMouthProductionTests/CompoundFileTests.swift, TextMouthProductionTests/RTFHostileReaderTests.swift, TextMouthProductionTests/WordDocumentHostileTests.swift -->
+<!-- id: reader-tests-rich-text-word; keys: OLE, CFB, fuzz, performance, numbering; src: TextMouthProductionTests/RTFReaderTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthModuleTests/WordDocumentListTests.swift, TextMouthProductionTests/WordDocumentTestSupport.swift, TextMouthProductionTests/CompoundFileTestSupport.swift, TextMouthModuleTests/CompoundFileTests.swift, TextMouthProductionTests/RTFHostileReaderTests.swift, TextMouthProductionTests/WordDocumentHostileTests.swift -->
 
 `RTFReaderTests` (55 tests) and `WordDocumentReaderTests` (129) test the readers on the samples and on documents built in code, for the structures the samples lack.
 `WordDocumentTestSupport` writes a Word 97-2003 document from a description of its paragraphs, styles, and sections, on `CompoundFileBuilder`'s compound file.
