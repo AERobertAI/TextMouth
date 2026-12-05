@@ -9,7 +9,7 @@ import TextMouthParsers
 /// screen reader can follow, beside the audio. The Transcript checkbox's
 /// Convert transcript to picker offers them after JSON and Markdown, the
 /// transcript as TextMouth keeps it.
-enum TranscriptExportFormat: String, CaseIterable, Sendable {
+package enum TranscriptExportFormat: String, CaseIterable, Sendable {
     /// WebVTT (W3C), which web browsers and most players read.
     case webVTT
     /// SubRip (.srt), which nearly every player reads.
@@ -18,17 +18,17 @@ enum TranscriptExportFormat: String, CaseIterable, Sendable {
     /// The picker's tag for its first choice, its default: JSON and
     /// Markdown, the transcript as TextMouth keeps it, exported as it always
     /// was, with no conversion. No format's `choiceID` is this.
-    static let jsonAndMarkdownChoiceID = "transcript-json"
+    package static let jsonAndMarkdownChoiceID = "transcript-json"
 
     /// The format whose picker tag is `choiceID`; nil for JSON and Markdown,
     /// and for a tag the picker does not list.
-    init?(choiceID: String) {
+    package init?(choiceID: String) {
         guard let format = Self.allCases.first(where: { $0.choiceID == choiceID }) else { return nil }
         self = format
     }
 
     /// The format's tag in the picker.
-    var choiceID: String {
+    package var choiceID: String {
         switch self {
         case .webVTT: return "transcript-webvtt"
         case .subRip: return "transcript-srt"
@@ -37,7 +37,7 @@ enum TranscriptExportFormat: String, CaseIterable, Sendable {
 
     /// The timed-text format of the file written, which gives the format its
     /// name and the file its extension.
-    var timedTextFormat: TimedTextFormat {
+    package var timedTextFormat: TimedTextFormat {
         switch self {
         case .webVTT: return .webVTT
         case .subRip: return .subRip
@@ -46,12 +46,12 @@ enum TranscriptExportFormat: String, CaseIterable, Sendable {
 
     /// The format's name, as the picker lists it and VoiceOver speaks it:
     /// "WebVTT", "SubRip".
-    var name: String {
+    package var name: String {
         timedTextFormat.name
     }
 
     /// The extension of the file written, without its dot: "vtt", "srt".
-    var fileExtension: String {
+    package var fileExtension: String {
         timedTextFormat.fileExtension
     }
 
@@ -59,7 +59,7 @@ enum TranscriptExportFormat: String, CaseIterable, Sendable {
     /// SubRip's begins with the UTF-8 byte-order mark, since a SubRip file
     /// names no encoding and Windows players rely on the mark to read UTF-8;
     /// WebVTT's has none, WebVTT being UTF-8 by definition.
-    func fileBytes(of cues: [TimedTextCue]) -> Data {
+    package func fileBytes(of cues: [TimedTextCue]) -> Data {
         switch self {
         case .webVTT:
             return Data(WebVTTWriter.text(of: cues).utf8)
@@ -79,7 +79,7 @@ enum TranscriptExportFormat: String, CaseIterable, Sendable {
 /// timing line, `HH:MM:SS.mmm --> HH:MM:SS.mmm`, over its text on one line.
 /// It writes no identifiers, no settings, and no voice tags: a transcript's
 /// sentence already says its speaker, as "Ana: ".
-enum WebVTTWriter {
+package enum WebVTTWriter {
     /// The text of a WebVTT file of `cues`, in their order: "WEBVTT\n"
     /// alone for none.
     ///
@@ -90,7 +90,7 @@ enum WebVTTWriter {
     /// left out. A cue left with no text is passed over. WebVTT requires a
     /// cue to end after it begins, so one that would end where it begins is
     /// written ending a millisecond later.
-    static func text(of cues: [TimedTextCue]) -> String {
+    package static func text(of cues: [TimedTextCue]) -> String {
         var text = "WEBVTT\n"
         for cue in cues {
             // Escaped first, so that a control character left out leaves no
@@ -112,14 +112,14 @@ enum WebVTTWriter {
 /// ended by CR LF. SubRip has no standard escapes, but the few strings that
 /// players and readers take for structure or styling are written as
 /// character references (`cueText(_:)`), which the readers decode.
-enum SubRipWriter {
+package enum SubRipWriter {
     /// The text of a SubRip file of `cues`, in their order: "" for none.
     ///
     /// A cue's text is written on one line (`cueText(_:)`). A cue left with
     /// no text is passed over, and the numbers, from 1, count only the cues
     /// written. A cue that would end before it begins is written ending
     /// where it begins.
-    static func text(of cues: [TimedTextCue]) -> String {
+    package static func text(of cues: [TimedTextCue]) -> String {
         var blocks: [String] = []
         for cue in cues {
             let words = cueText(cue.text)
@@ -145,7 +145,7 @@ enum SubRipWriter {
     /// - an `&` that begins what a reader would decode (`&amp;`, `&#65;`),
     ///   as `&amp;`, so the words are not changed by being read.
     /// Any other character is written as it is.
-    static func cueText(_ raw: String) -> String {
+    package static func cueText(_ raw: String) -> String {
         // White space controls (a form feed) stay, for the spacing to turn
         // into one space; every other control goes.
         let shown = String(String.UnicodeScalarView(raw.unicodeScalars.filter {
@@ -250,7 +250,7 @@ extension Transcript {
     /// (`TimedTextLimits.pastTheEndMarginMilliseconds`). A time too large
     /// for an `Int`, which only a damaged transcript.json could make, stays
     /// at the largest one rather than trapping.
-    var bookTimelineCues: [TimedTextCue] {
+    package var bookTimelineCues: [TimedTextCue] {
         var cues: [TimedTextCue] = []
         // Where the file being read begins on the book's timeline.
         var fileStart = 0
@@ -278,13 +278,13 @@ extension Transcript {
 /// words the export's summary names with the file, the same on screen, in
 /// VoiceOver, and in braille. A reason never quotes the transcript, which is
 /// the book's text.
-enum TranscriptExportError: LocalizedError, Equatable {
+package enum TranscriptExportError: LocalizedError, Equatable {
     /// The book's transcript.json holds no transcript TextMouth can read, or
     /// one that fails validation, as a write cut short on another Mac or a
     /// hand edit can leave it.
     case unusable
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .unusable:
             // Translators: Error in an export's summary: the audiobook's transcript could not be read, so no captions file was written.

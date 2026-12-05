@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// A podcast episode's own transcript and chapters, fetched with its download

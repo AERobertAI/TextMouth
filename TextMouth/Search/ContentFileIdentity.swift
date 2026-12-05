@@ -11,18 +11,18 @@ import TextMouthBase
 /// A content.md whose identity is unchanged is the very file a cached
 /// reading text was read from, even after an edit that kept its size and
 /// date, which the text cache's own fingerprints take on trust (TODO T07).
-struct ContentFileIdentity: Codable, Hashable, Sendable {
+package struct ContentFileIdentity: Codable, Hashable, Sendable {
     /// The file's size in bytes.
-    var byteCount: Int64
+    package var byteCount: Int64
     /// When its content last changed, in nanoseconds since 1970.
-    var modificationTimeNanoseconds: Int64
+    package var modificationTimeNanoseconds: Int64
     /// When its content or metadata last changed, in nanoseconds since 1970.
-    var statusChangeTimeNanoseconds: Int64
+    package var statusChangeTimeNanoseconds: Int64
     /// Its inode number, which a file put in its place by a rename, a copy,
     /// or a download does not share.
-    var inode: UInt64
+    package var inode: UInt64
 
-    init(byteCount: Int64, modificationTimeNanoseconds: Int64, statusChangeTimeNanoseconds: Int64, inode: UInt64) {
+    package init(byteCount: Int64, modificationTimeNanoseconds: Int64, statusChangeTimeNanoseconds: Int64, inode: UInt64) {
         self.byteCount = byteCount
         self.modificationTimeNanoseconds = modificationTimeNanoseconds
         self.statusChangeTimeNanoseconds = statusChangeTimeNanoseconds
@@ -32,7 +32,7 @@ struct ContentFileIdentity: Codable, Hashable, Sendable {
     /// The identity of the regular file at `url`, following symbolic links
     /// as reading it does. Nil when nothing is there, when it is not a
     /// regular file, or when it cannot be examined.
-    init?(of url: URL) {
+    package init?(of url: URL) {
         var status = stat()
         let examined = url.withUnsafeFileSystemRepresentation { path -> Bool in
             guard let path else { return false }

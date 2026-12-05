@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// How an export puts each file into the folder chosen (FR31, `BookExportDelivery`):
 /// the iPhone's coordinated copy never replaces anything, copies a folder

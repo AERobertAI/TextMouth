@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// The layer beneath the speech export's renderer that drives the Mac's
 /// synthesizer (FMT43): `SpeechBufferDelivery`, which hands each buffer on

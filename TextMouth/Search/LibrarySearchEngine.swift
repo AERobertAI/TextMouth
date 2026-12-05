@@ -1,31 +1,32 @@
 import Foundation
 import os
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - What a Search Reads
 
 /// One book Search Library reads, as the library's row describes it: what
 /// the search needs to find its text without asking the main actor again.
-struct LibrarySearchBook: Sendable, Identifiable, Equatable {
+package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// The book's ID.
-    let id: UUID
+    package let id: UUID
     /// Its title, which its results speak, and which a book of one chapter
     /// without headings gives its chapter.
-    let title: String
+    package let title: String
     /// Its author, as the library shows it.
-    let author: String
+    package let author: String
     /// Its content.md: its reading text as Markdown, or a transcribed
     /// audiobook's transcript.
-    let contentURL: URL
+    package let contentURL: URL
     /// Its package folder, which a cloud library can hold only in the
     /// cloud; nil for an old book without a package of its own.
-    let packageURL: URL?
+    package let packageURL: URL?
     /// Whether it is an audiobook, whose text is its transcript.
-    let isAudiobook: Bool
+    package let isAudiobook: Bool
 
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).
-    init(id: UUID, title: String, author: String, contentURL: URL, packageURL: URL?, isAudiobook: Bool) {
+    package init(id: UUID, title: String, author: String, contentURL: URL, packageURL: URL?, isAudiobook: Bool) {
         self.id = id
         self.title = title
         self.author = author
@@ -40,22 +41,22 @@ struct LibrarySearchBook: Sendable, Identifiable, Equatable {
 /// How much a search keeps of each book's matches: the first matches with
 /// their context, and a count that stops past a limit, so a common word
 /// costs no more than a rare one once each book has shown enough.
-struct LibrarySearchLimits: Sendable, Equatable {
+package struct LibrarySearchLimits: Sendable, Equatable {
     /// How many of a book's matches are kept with their context, in reading
     /// order.
-    var keptPerBook: Int
+    package var keptPerBook: Int
     /// How many of a book's matches are counted: a book with more says so
     /// (`LibrarySearchBookResult.countReachedLimit`) and is read no further.
-    var countedPerBook: Int
+    package var countedPerBook: Int
 
     /// The limits of a search of the whole library: a hundred matches kept,
     /// of which the window lists the first ones (`LibrarySearchModel`), and
     /// a thousand counted.
-    static let library = LibrarySearchLimits(keptPerBook: 100, countedPerBook: 1_000)
+    package static let library = LibrarySearchLimits(keptPerBook: 100, countedPerBook: 1_000)
 
     /// The limits of Show All Matches in a book: as many as Search in Book
     /// lists (`BookSearchEngine.resultLimit`), each kept.
-    static let wholeBook = LibrarySearchLimits(
+    package static let wholeBook = LibrarySearchLimits(
         keptPerBook: BookSearchEngine.resultLimit,
         countedPerBook: BookSearchEngine.resultLimit
     )
@@ -65,58 +66,82 @@ struct LibrarySearchLimits: Sendable, Equatable {
 
 /// What a search found in one book: its count and its first matches, each
 /// with where it is, exactly as Search in Book finds them in that book.
-struct LibrarySearchBookResult: Sendable, Identifiable, Equatable {
+package struct LibrarySearchBookResult: Sendable, Identifiable, Equatable {
     /// The book's ID.
-    var id: UUID { book.id }
+    package var id: UUID { book.id }
     /// The book.
-    let book: LibrarySearchBook
+    package let book: LibrarySearchBook
     /// The book's place in the list the search was given, which orders the
     /// results however the books finish.
-    let order: Int
+    package let order: Int
     /// How many matches the book holds, up to the limit counted
     /// (`LibrarySearchLimits.countedPerBook`).
-    let matchCount: Int
+    package let matchCount: Int
     /// Whether the book holds more matches than `matchCount`, the limit.
-    let countReachedLimit: Bool
+    package let countReachedLimit: Bool
     /// The first matches, in reading order, at most the limit kept, each
     /// with its context and the heading or chapter it is in.
-    let matches: [BookSearchResult]
+    package let matches: [BookSearchResult]
 }
 
 /// What a search has done so far, book by book: how many books it searched,
 /// how many it found matches in, and why it searched those it did not.
-struct LibrarySearchTally: Sendable, Equatable {
+package struct LibrarySearchTally: Sendable, Equatable {
     /// The books the search was given.
-    var booksGiven = 0
+    package var booksGiven = 0
     /// The books searched, those prepared on the way included.
-    var booksSearched = 0
+    package var booksSearched = 0
     /// The books searched whose text the search first had to prepare, by
     /// parsing their content.md (`LibrarySearchTextStore`).
-    var booksPrepared = 0
+    package var booksPrepared = 0
     /// The books that hold at least one match.
-    var booksWithMatches = 0
+    package var booksWithMatches = 0
     /// The matches counted, each book's up to its limit.
-    var matches = 0
+    package var matches = 0
     /// The books whose count reached its limit, so that `matches` is a
     /// lower bound.
-    var booksPastTheLimit = 0
+    package var booksPastTheLimit = 0
     /// The books not searched because their text is only in the cloud:
     /// reading it would download it.
-    var booksInCloud = 0
+    package var booksInCloud = 0
     /// The books without a text to search: an audiobook not transcribed, or
     /// a book whose text was never extracted.
-    var booksWithoutText = 0
+    package var booksWithoutText = 0
     /// The books whose text could not be read.
-    var booksUnreadable = 0
+    package var booksUnreadable = 0
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        booksGiven: Int = 0,
+        booksSearched: Int = 0,
+        booksPrepared: Int = 0,
+        booksWithMatches: Int = 0,
+        matches: Int = 0,
+        booksPastTheLimit: Int = 0,
+        booksInCloud: Int = 0,
+        booksWithoutText: Int = 0,
+        booksUnreadable: Int = 0
+    ) {
+        self.booksGiven = booksGiven
+        self.booksSearched = booksSearched
+        self.booksPrepared = booksPrepared
+        self.booksWithMatches = booksWithMatches
+        self.matches = matches
+        self.booksPastTheLimit = booksPastTheLimit
+        self.booksInCloud = booksInCloud
+        self.booksWithoutText = booksWithoutText
+        self.booksUnreadable = booksUnreadable
+    }
 
     /// The books the search has finished with, searched or not.
-    var booksDone: Int {
+    package var booksDone: Int {
         booksSearched + booksInCloud + booksWithoutText + booksUnreadable
     }
 }
 
 /// How a search ended.
-enum LibrarySearchOutcome: Equatable, Sendable {
+package enum LibrarySearchOutcome: Equatable, Sendable {
     /// Every book was searched or passed over, as the tally says.
     case finished(LibrarySearchTally)
     /// The search was cancelled before it finished; nothing it found counts.
@@ -155,16 +180,16 @@ enum LibrarySearchOutcome: Equatable, Sendable {
 /// - **Stops at once.** `isCancelled` is asked before each book and each
 ///   chapter, inside each lookup, while a book waits its turn to be
 ///   prepared, and before its content.md is parsed.
-enum LibrarySearchEngine {
+package enum LibrarySearchEngine {
     /// The most content.md bytes being parsed at once while books are
     /// prepared: 32 MB, one larger book alone. Parsing takes 5 to 22 times
     /// its text while it runs (`ReadingTextCache`), so this bounds the
     /// preparing's peak to some hundreds of megabytes.
-    static let preparingBudget = 32 * 1_048_576
+    package static let preparingBudget = 32 * 1_048_576
 
     /// The most workers a search that reads whole chapters runs: each holds
     /// a chapter, which can be tens of megabytes.
-    static let wholeChapterWorkers = 4
+    package static let wholeChapterWorkers = 4
 
     /// Search `books` for `query` with `options`, calling `report` from the
     /// search's threads after each book with what it found there, if
@@ -181,7 +206,7 @@ enum LibrarySearchEngine {
     ///   - isCancelled: Whether the search should stop; asked often.
     /// - Returns: How the search ended. Blocks until then: run it off the
     ///   main thread.
-    static func search(
+    package static func search(
         query: String,
         options: TextSearchOptions,
         in books: [LibrarySearchBook],
@@ -368,7 +393,7 @@ fileprivate struct BookReader: Sendable {
 /// Where a book's search text stands, found before any of the book's text
 /// is read: what a search and the background preparation
 /// (`LibrarySearchPreparer`) each ask first of every book.
-enum LibrarySearchTextLookup {
+package enum LibrarySearchTextLookup {
     /// The book's package or content.md is only in the cloud, so nothing of
     /// it is read: not even its search text, whose key could not be checked
     /// against a content.md that is not here.
@@ -385,7 +410,7 @@ enum LibrarySearchTextLookup {
 }
 
 /// What preparing a book's search text gave.
-enum LibrarySearchPreparing {
+package enum LibrarySearchPreparing {
     /// The book's search text, parsed from its content.md.
     case prepared(LibrarySearchTextBook)
     /// Its content.md turned out to be in the cloud.
@@ -402,7 +427,7 @@ extension LibrarySearchTextStore {
     /// what it costs is a look at the book's package and content.md, a stat
     /// of content.md for its identity, and the header of the book's file,
     /// when there is one.
-    func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
+    package func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
         if let package = book.packageURL, fileAccess.isInCloud(package) {
             return .inCloud
         }
@@ -427,7 +452,7 @@ extension LibrarySearchTextStore {
     /// while the book is read parses nothing (the review of November 13,
     /// finding 3): only a parse already under way, which cannot be stopped,
     /// runs to its end and is kept.
-    func prepare(
+    package func prepare(
         _ book: LibrarySearchBook,
         key: LibrarySearchTextKey,
         fileAccess: any LibrarySearchFileAccess,
@@ -445,8 +470,8 @@ extension LibrarySearchTextStore {
             return DatalessFiles.isDownloadRefusal(error) ? .inCloud : .unreadable
         }
         guard !isCancelled() else { return .cancelled }
-        guard let markdown = try? MarkdownCacheService.cacheText(from: bytes, at: book.contentURL) else { return .unreadable }
-        let chapters = MarkdownCacheService.parseMultiChapterMarkdown(
+        guard let markdown = try? ContentMarkdown.cacheText(from: bytes, at: book.contentURL) else { return .unreadable }
+        let chapters = ContentMarkdown.parseMultiChapterMarkdown(
             markdown, bookTitle: book.title, bookAuthor: book.author
         ).chapters
         let text = LibrarySearchTextBook(parsed: chapters)
@@ -569,7 +594,7 @@ fileprivate struct BookScan {
 /// Lets books be prepared only while the content.md being parsed adds up to
 /// at most a budget, so preparing many books at once never takes more
 /// memory than a few. A book larger than the budget is let in alone.
-final class LibrarySearchPreparingGate: Sendable {
+package final class LibrarySearchPreparingGate: Sendable {
     /// The bytes being parsed now, under the lock with its condition.
     private let state = OSAllocatedUnfairLock(initialState: 0)
     /// Signalled whenever a book leaves.
@@ -580,10 +605,10 @@ final class LibrarySearchPreparingGate: Sendable {
     /// How often a wait at the gate asks whether its search was cancelled,
     /// in seconds: often enough that a cancel is heard at once, and rarely
     /// enough to cost nothing.
-    static let cancelPollInterval: TimeInterval = 0.02
+    package static let cancelPollInterval: TimeInterval = 0.02
 
     /// A gate letting in `budget` bytes at once.
-    init(budget: Int) {
+    package init(budget: Int) {
         self.budget = budget
     }
 
@@ -593,7 +618,7 @@ final class LibrarySearchPreparingGate: Sendable {
     /// before each look and every `cancelPollInterval` while it waits, so a
     /// cancelled search never waits for another's parse to end (the review
     /// of November 13, finding 3).
-    func enter(_ size: Int, isCancelled: () -> Bool) -> Bool {
+    package func enter(_ size: Int, isCancelled: () -> Bool) -> Bool {
         condition.lock()
         defer { condition.unlock() }
         while true {
@@ -609,7 +634,7 @@ final class LibrarySearchPreparingGate: Sendable {
     }
 
     /// Counts `size` bytes out, and wakes those waiting.
-    func leave(_ size: Int) {
+    package func leave(_ size: Int) {
         condition.lock()
         state.withLock { $0 -= size }
         condition.broadcast()

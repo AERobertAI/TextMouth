@@ -76,7 +76,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
     SWIFT_PACKAGE_NAME: TextMouth
-    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthArchives.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
+    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthArchives.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthFeeds.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthSearch.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthExport.a
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
 # set-version, bump-patch, and bump-minor) changes exactly one
@@ -405,6 +405,9 @@ targets:
           - "Archives/**"
           - "Parsers/**"
           - "Phone/Parsers/**"
+          - "Feeds/**"
+          - "Search/**"
+          - "Export/**"
       # liblouis's braille tables are no resource: the "Pack braille tables" phase
       # (PackBrailleTables) packs the four English tables and what they include
       # into Contents/Resources/BrailleTables.pack, and the app unpacks the ones
@@ -629,6 +632,9 @@ targets:
       - target: TextMouthBase
       - target: TextMouthArchives
       - target: TextMouthParsers
+      - target: TextMouthFeeds
+      - target: TextMouthSearch
+      - target: TextMouthExport
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
         product: cmark-gfm
@@ -841,6 +847,141 @@ targets:
       base:
         PRODUCT_NAME: TextMouthParsers
         PRODUCT_MODULE_NAME: TextMouthParsers
+  # The services above the parsers (FR76, R109), each a module of its own
+  # (TextMouthModuleLibrary) that names Base and Parsers and none of the other
+  # two; Feeds and Search name Archives as well (the audio extensions a feed's
+  # media kind asks about, and the archive limits a search's text store
+  # keeps), so they depend on it: TextMouthFeeds (TextMouth/Feeds: the feed,
+  # OPML, and JSON Feed readers, discovery, transfers, and the feed engine's
+  # network),
+  # TextMouthSearch (TextMouth/Search: Search in Book's and Search Library's
+  # engines, which reach a book's files through the access the apps install
+  # at launch, LibrarySearchFiles), and TextMouthExport (TextMouth/Export: the
+  # export model, its walker, and the writers that need no AppKit, SwiftUI, or
+  # braille translator). Each depends on what Parsers' interface imports too
+  # (SwiftSoup, ZIPFoundation, and cmark-gfm, whose C modules' maps a client
+  # of Parsers must see); as for Parsers, the apps link those packages, once.
+  TextMouthFeeds:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Feeds
+    dependencies:
+      - target: TextMouthBase
+      - target: TextMouthArchives
+      - target: TextMouthParsers
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthFeeds
+        PRODUCT_MODULE_NAME: TextMouthFeeds
+  TextMouthFeeds_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Feeds
+    dependencies:
+      - target: TextMouthBase_iOS
+      - target: TextMouthArchives_iOS
+      - target: TextMouthParsers_iOS
+      - target: SwiftSoup_iOS
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthFeeds
+        PRODUCT_MODULE_NAME: TextMouthFeeds
+  TextMouthSearch:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Search
+    dependencies:
+      - target: TextMouthBase
+      - target: TextMouthArchives
+      - target: TextMouthParsers
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthSearch
+        PRODUCT_MODULE_NAME: TextMouthSearch
+  TextMouthSearch_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Search
+    dependencies:
+      - target: TextMouthBase_iOS
+      - target: TextMouthArchives_iOS
+      - target: TextMouthParsers_iOS
+      - target: SwiftSoup_iOS
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthSearch
+        PRODUCT_MODULE_NAME: TextMouthSearch
+  TextMouthExport:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Export
+    dependencies:
+      - target: TextMouthBase
+      - target: TextMouthParsers
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthExport
+        PRODUCT_MODULE_NAME: TextMouthExport
+  TextMouthExport_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Export
+    dependencies:
+      - target: TextMouthBase_iOS
+      - target: TextMouthParsers_iOS
+      - target: SwiftSoup_iOS
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthExport
+        PRODUCT_MODULE_NAME: TextMouthExport
   # The iOS app (phase 0 of the port, IOS-PORT-RESEARCH-2026-11-03.md): the
   # same sources as the Mac app, less TextMouth/Platform/macOS/ and the Mac's
   # resources, with TextMouth/Platform/iOS/ for what only iOS compiles. Its
@@ -870,6 +1011,9 @@ targets:
           - "Parsers/**"
           - "Phone/Parsers/**"
           - "Platform/iOS/Parsers/**"
+          - "Feeds/**"
+          - "Search/**"
+          - "Export/**"
       # liblouis's braille tables are no resource here either: the "Pack braille tables"
       # phase (PackBrailleTables) packs every table TextMouth ships into the app's
       # BrailleTables.pack, and the braille translation reads the ones it needs from the
@@ -1054,6 +1198,9 @@ targets:
       - target: TextMouthBase_iOS
       - target: TextMouthArchives_iOS
       - target: TextMouthParsers_iOS
+      - target: TextMouthFeeds_iOS
+      - target: TextMouthSearch_iOS
+      - target: TextMouthExport_iOS
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
         product: cmark-gfm
@@ -1357,6 +1504,9 @@ targets:
       - target: TextMouthBase
       - target: TextMouthArchives
       - target: TextMouthParsers
+      - target: TextMouthFeeds
+      - target: TextMouthSearch
+      - target: TextMouthExport
       - target: SwiftSoup
       - package: ZIPFoundation
       - package: swift-cmark

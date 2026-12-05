@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// The folder's shared file work (FR43): a coordinated call that cannot finish is cancelled at its limit, and the
 /// Debug-only folder seam of the iPhone's interface test.

@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 
 // MARK: - The App's Own Network (FR03)
 

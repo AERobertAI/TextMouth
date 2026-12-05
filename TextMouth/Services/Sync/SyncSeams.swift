@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthFeeds
 
 // SyncSeams.swift: the engine's seams, the library's side, and the app's one
 // sync (FR43): the last two parts of section 9 of

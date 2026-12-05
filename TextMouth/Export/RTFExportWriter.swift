@@ -20,18 +20,22 @@ import TextMouthBase
 /// escape (`escaped(_:)`), so the file does not depend on a code page.
 ///
 /// It reads the `ExportDocument` and never parses Markdown.
-struct RTFExportWriter: TextExportFileWriter {
-    let id = "rtf"
-    let name = "RTF"
-    let fileExtension = "rtf"
-    var hint: String {
+package struct RTFExportWriter: TextExportFileWriter {
+    package let id = "rtf"
+    package let name = "RTF"
+    package let fileExtension = "rtf"
+
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
+    package var hint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while RTF is chosen. Word, Pages, and TextEdit are apps' names.
         InterfaceText.line("rtfExportWriter.hint", "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit.")
     }
 
     /// Writes the RTF of `document` as a new file at `url`; a file already
     /// there is an error, and is left as it was.
-    func write(
+    package func write(
         _ document: ExportDocument,
         options: NoTextExportOptions,
         to url: URL,
@@ -83,7 +87,7 @@ struct RTFExportWriter: TextExportFileWriter {
     /// The RTF of `document`, every line ended by a line feed (RTF ignores
     /// them; they keep the file readable). Calls `cancellation`'s
     /// `checkCancelled()` before each top-level block.
-    static func rtf(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
+    package static func rtf(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
         var lines: [String] = []
 
         // The frame: the character set, the two fonts, and the style sheet.
@@ -135,7 +139,7 @@ struct RTFExportWriter: TextExportFileWriter {
     ///   character an old reader shows instead (the document's `\uc1`).
     ///
     /// Every text the writer puts in the file passes through here.
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         var result = ""
         for scalar in text.unicodeScalars {
             switch scalar.value {

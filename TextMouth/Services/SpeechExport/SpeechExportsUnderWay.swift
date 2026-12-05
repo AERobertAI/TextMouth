@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 
 /// The speech exports under way (FMT43), which a quit stops cleanly before
 /// TextMouth quits, as it lets feed downloads and a book's re-read reach a

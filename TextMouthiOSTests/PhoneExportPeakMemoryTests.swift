@@ -2,6 +2,7 @@ import Darwin
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthBase
 @testable import TextMouthParsers
 

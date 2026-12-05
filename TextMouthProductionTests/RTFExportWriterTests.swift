@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The RTF writer (FMT19): its exact text, its escaping, its outline levels

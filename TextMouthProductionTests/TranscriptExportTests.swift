@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Export of a transcript as captions (FMT23): the WebVTT and SubRip

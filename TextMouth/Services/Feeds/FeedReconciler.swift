@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - Merging a Refresh (FR03)

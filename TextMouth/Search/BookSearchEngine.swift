@@ -5,7 +5,7 @@ import TextMouthParsers
 
 /// Searches a whole book. Synchronous and free of shared state, so it can
 /// run off the main actor, and cancellable through `isCancelled`.
-enum BookSearchEngine {
+package enum BookSearchEngine {
     /// The most matches one search lists. A broader query yields more rows
     /// than anyone would review one at a time; stopping here also bounds the
     /// work, memory, and rows that a query such as "e" would otherwise cost.
@@ -13,13 +13,13 @@ enum BookSearchEngine {
     /// which costs about half a millisecond and a tenth of a megabyte a row
     /// to draw, so 500 rows draw in about a quarter of a second; 2,000, the
     /// limit until then, took over a second and some 200 megabytes.
-    static let resultLimit = 500
+    package static let resultLimit = 500
 
     /// Search every chapter of `corpus` for `query`, in reading order,
     /// ignoring case.
     /// - Throws: `CancellationError` once `isCancelled` returns true. A
     ///   cancelled search reports nothing, never a partial result.
-    static func search(
+    package static func search(
         query: String,
         useRegex: Bool,
         in corpus: BookSearchCorpus,
@@ -40,7 +40,7 @@ enum BookSearchEngine {
     /// Library's results agree with (`LibrarySearchEngine`).
     /// - Throws: `CancellationError` once `isCancelled` returns true. A
     ///   cancelled search reports nothing, never a partial result.
-    static func search(
+    package static func search(
         query: String,
         options: TextSearchOptions,
         in corpus: BookSearchCorpus,
@@ -89,7 +89,7 @@ enum BookSearchEngine {
     /// reading order, as a search produces them, so one sweep serves them all.
     /// Search in Book's sheet, Search Library, and the reader's bookmarks all
     /// name places so, off the main actor or on it.
-    static func locationTitles(
+    package static func locationTitles(
         of matches: [(chapterIndex: Int, characterOffset: Int)],
         headings: [Heading],
         chapterTitles: [String],
@@ -111,7 +111,7 @@ enum BookSearchEngine {
     /// Kept apart from `search` so tests can count the chapters visited.
     /// - Throws: `CancellationError` once `isCancelled` returns true, checked
     ///   before each chapter and after the last one.
-    static func collectResults(
+    package static func collectResults(
         in chapterTexts: [String],
         limit: Int,
         isCancelled: () -> Bool,

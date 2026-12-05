@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - One Episode or Article (FR03)

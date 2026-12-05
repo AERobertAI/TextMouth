@@ -15,18 +15,22 @@ import TextMouthBase
 /// `<nav>`, and the blocks, one block (or one line of a list) to a line, so
 /// a braille display or a text editor reads it line by line. It holds no
 /// image: the model already holds an image as its alternative text.
-struct HTMLExportWriter: TextExportFileWriter {
-    let id = "html"
-    let name = "HTML"
-    let fileExtension = "html"
-    var hint: String {
+package struct HTMLExportWriter: TextExportFileWriter {
+    package let id = "html"
+    package let name = "HTML"
+    package let fileExtension = "html"
+
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
+    package var hint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while HTML is chosen.
         InterfaceText.line("htmlExportWriter.hint", "A web page of the book's text, with a contents list linking each heading.")
     }
 
     /// Writes the page of `document` as UTF-8 to a new file at `url`; a file
     /// already there is an error, and is left as it was.
-    func write(
+    package func write(
         _ document: ExportDocument,
         options: NoTextExportOptions,
         to url: URL,
@@ -43,7 +47,7 @@ struct HTMLExportWriter: TextExportFileWriter {
 
     /// The page of `document`, every line ended by a line feed. Calls
     /// `cancellation`'s `checkCancelled()` before each top-level block.
-    static func page(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
+    package static func page(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
         var lines: [String] = []
 
         // The frame: the language goes in both attributes that XHTML and HTML read.

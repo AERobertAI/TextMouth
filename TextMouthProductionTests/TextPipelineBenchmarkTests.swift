@@ -2,6 +2,7 @@ import Darwin
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthSearch
 @testable import TextMouthBase
 @testable import TextMouthParsers
 

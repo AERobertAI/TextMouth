@@ -29,40 +29,40 @@ import ZIPFoundation
 /// What it leaves out: pictures (the book's text holds their alternative
 /// text), styles, and the book's cover. Every string it writes is escaped for
 /// XML, and a character XML 1.0 forbids is dropped (`XMLEscaping`).
-struct EPUBExportWriter: TextExportFileWriter {
+package struct EPUBExportWriter: TextExportFileWriter {
     /// The writer's name in code, never shown.
-    let id = "epub"
+    package let id = "epub"
     /// The name the Convert to picker lists and VoiceOver speaks.
-    let name = "EPUB"
+    package let name = "EPUB"
     /// The extension of the files it makes.
-    let fileExtension = "epub"
+    package let fileExtension = "epub"
     /// What the picker's hint says while this writer is chosen.
-    var hint: String {
+    package var hint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while EPUB is chosen. Apple Books is an app's name.
         InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. It holds no pictures.")
     }
 
     /// The book's chapters and pages are kept as well as its words.
-    var walkOptions: ExportWalkOptions { .bookStructure }
+    package var walkOptions: ExportWalkOptions { .bookStructure }
 
     /// The date the export says it was made on: the clock's, or a fixed one
     /// in a test, so that the bytes written are the same every time.
-    let modified: @Sendable () -> Date
+    package let modified: @Sendable () -> Date
     /// How many bytes of markup a chapter's file holds before the chapter
     /// goes on in another: a file is not ended inside a block, so it may pass
     /// this by the last block's size.
-    let maximumFileBytes: Int
+    package let maximumFileBytes: Int
     /// Called with the path of each file of the package once it is in the
     /// ZIP, and free to throw: a test's way to stop, or fail, the export
     /// exactly after a given file. The export itself sets none.
-    let afterEachFile: (@Sendable (String) throws -> Void)?
+    package let afterEachFile: (@Sendable (String) throws -> Void)?
 
     /// The file size EPUB reading systems handle comfortably: they load a
     /// whole file to lay it out.
-    static let defaultMaximumFileBytes = 256_000
+    package static let defaultMaximumFileBytes = 256_000
 
     /// A writer that dates the export by the clock.
-    init(
+    package init(
         modified: @escaping @Sendable () -> Date = { Date() },
         maximumFileBytes: Int = defaultMaximumFileBytes,
         afterEachFile: (@Sendable (String) throws -> Void)? = nil
@@ -82,7 +82,7 @@ struct EPUBExportWriter: TextExportFileWriter {
     /// written) are thrown as they are, so the export names the system's
     /// words as every other writer's failure does; one of the ZIP library's,
     /// which says nothing a listener can use, is a sentence of its own.
-    func write(
+    package func write(
         _ document: ExportDocument,
         options: NoTextExportOptions,
         to url: URL,
@@ -112,7 +112,7 @@ struct EPUBExportWriter: TextExportFileWriter {
     /// system's own words ("Read-only file system"). Any other, or none, is
     /// taken for a full disk, which is what the ZIP library's write failures
     /// nearly always are.
-    static func writeFailureSentence(errno code: Int32) -> String {
+    package static func writeFailureSentence(errno code: Int32) -> String {
         switch code {
         case EIO, EROFS, EACCES, EPERM, ESTALE, ENXIO, ENODEV, ETIMEDOUT:
             // Translators: Why an EPUB export failed: the system gave a reason. %@ is the system's own words, such as "Read-only file system".
@@ -124,7 +124,7 @@ struct EPUBExportWriter: TextExportFileWriter {
     }
 
     /// Why an EPUB export failed when its file did not read back whole.
-    static var couldNotBeWritten: String {
+    package static var couldNotBeWritten: String {
         // Translators: Why an EPUB export failed: the file was not written whole.
         InterfaceText.line("epubExportWriter.couldNotBeWritten", "The EPUB file could not be written.")
     }
@@ -162,7 +162,7 @@ struct EPUBExportWriter: TextExportFileWriter {
     /// it read and leaves the comparison to its caller). The ZIP library does
     /// not report a failure of its last flush, so a file cut short without its
     /// central directory reads as nothing here.
-    static func verify(_ url: URL, holds paths: [String]) throws {
+    package static func verify(_ url: URL, holds paths: [String]) throws {
         let archive = try Archive(url: url, accessMode: .read)
         let entries = Array(archive)
         guard entries.map(\.path) == paths else {
@@ -182,13 +182,13 @@ struct EPUBExportWriter: TextExportFileWriter {
     /// book's identity in the library, in lower case, so exporting the same
     /// book twice gives the same one. A book made without an identity (only a
     /// test's details are) gets a new one for each export.
-    static func identifier(of book: ExportBookDetails) -> String {
+    package static func identifier(of book: ExportBookDetails) -> String {
         "urn:uuid:" + (book.identifier ?? UUID()).uuidString.lowercased()
     }
 
     /// `date` as the package's modified date: UTC, to the second, "Z" at the
     /// end, as EPUB requires ("2026-11-06T17:30:00Z").
-    static func timestamp(_ date: Date) -> String {
+    package static func timestamp(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.string(from: date)

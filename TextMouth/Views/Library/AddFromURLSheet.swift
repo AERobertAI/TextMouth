@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 import UniformTypeIdentifiers
 

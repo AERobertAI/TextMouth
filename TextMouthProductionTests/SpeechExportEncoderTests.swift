@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// A speech export's chapter files joined into one audio file (FMT43): three

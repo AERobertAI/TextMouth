@@ -20,9 +20,9 @@ import Foundation
 /// two-digit year "02" as the year 2 and needs a pattern for every variant
 /// (measured in the research). A date in any other form, such as one with
 /// German month names, is nil, and its item sorts by when it was first seen.
-enum FeedDates {
+package enum FeedDates {
     /// The date `text` names, or nil when it names none in a form read here.
-    static func date(from text: String) -> Date? {
+    package static func date(from text: String) -> Date? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         // RFC 3339 begins with a four-digit year and a hyphen; RFC 822 with a
@@ -38,7 +38,7 @@ enum FeedDates {
 
     /// The RFC 822 date `text` names: an optional day name, then day,
     /// month, year, and optionally the time and zone.
-    static func rfc822Date(from text: String) -> Date? {
+    package static func rfc822Date(from text: String) -> Date? {
         var tokens = text
             .replacingOccurrences(of: ",", with: " ")
             .split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" })
@@ -140,7 +140,7 @@ enum FeedDates {
     /// The RFC 3339 date `text` names, read leniently: "YYYY-MM-DD", then
     /// optionally "T" (or "t", or a space) and "HH:MM", optionally ":SS" with
     /// a fraction after "." or ",", then optionally "Z" or an offset.
-    static func rfc3339Date(from text: String) -> Date? {
+    package static func rfc3339Date(from text: String) -> Date? {
         var reader = DigitReader(text)
         guard let year = reader.number(digits: 4), reader.skip("-"),
               let month = reader.number(digits: 2), reader.skip("-"),
@@ -199,7 +199,7 @@ enum FeedDates {
     /// "HH:MM:SS", "H:MM:SS", "MM:SS", or seconds alone ("1780", "1780.5"),
     /// whitespace around it ignored. Nil for anything else, or for a length
     /// of 0.
-    static func duration(from text: String) -> TimeInterval? {
+    package static func duration(from text: String) -> TimeInterval? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
         guard (1...3).contains(parts.count) else { return nil }

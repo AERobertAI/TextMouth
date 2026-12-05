@@ -1,5 +1,6 @@
 import AVFoundation
 import TextMouthBase
+import TextMouthExport
 
 // MARK: - Failures
 

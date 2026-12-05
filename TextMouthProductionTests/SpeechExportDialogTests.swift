@@ -4,6 +4,7 @@ import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// "Text as spoken audio" in the Export dialog (FMT43), from the dialog's model

@@ -13,7 +13,7 @@ import Foundation
 /// address still is not a URL (no host, a port that is no number, a host that
 /// is not made of letters, digits, dots, and hyphens), the writer leaves the
 /// link's words without the link, as it does for a `javascript:` address.
-enum EPUBLinkAddress {
+package enum EPUBLinkAddress {
     /// The characters RFC 3986 lets stand anywhere in a path, query, or
     /// fragment: unreserved characters and sub-delimiters, ":", "@", "/", and "?".
     private static let allowedInTail = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/?") // l10n: no (the characters RFC 3986 allows)
@@ -24,7 +24,7 @@ enum EPUBLinkAddress {
 
     /// `address` as a URL with a web or mail scheme, or nil when it cannot be
     /// made one. White space at either end is ignored.
-    static func url(from address: String) -> String? {
+    package static func url(from address: String) -> String? {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let colon = trimmed.firstIndex(of: ":") else { return nil }
         let scheme = trimmed[..<colon].lowercased()

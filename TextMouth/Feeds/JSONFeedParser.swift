@@ -25,16 +25,16 @@ import TextMouthParsers
 /// reads as absent. A document that is no JSON object, or names no JSON
 /// Feed version, is no feed. Only http and https addresses are kept, and
 /// relative ones are resolved from the feed's own address.
-enum JSONFeedParser {
+package enum JSONFeedParser {
     /// How every version's address begins: "https://jsonfeed.org/version/1.1".
-    static let versionPrefixes = ["https://jsonfeed.org/version/", "http://jsonfeed.org/version/"]
+    package static let versionPrefixes = ["https://jsonfeed.org/version/", "http://jsonfeed.org/version/"]
 
     /// The UTF-8 byte order mark, which a document may begin with.
     private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
 
     /// Whether `data` is JSON rather than XML: its first byte past a byte
     /// order mark and white space opens an object.
-    static func looksLikeJSON(_ data: Data) -> Bool {
+    package static func looksLikeJSON(_ data: Data) -> Bool {
         let bytes = data.starts(with: byteOrderMark) ? data.dropFirst(byteOrderMark.count) : data[...]
         let first = bytes.first { !(($0 == 0x20) || ($0 == 0x09) || ($0 == 0x0A) || ($0 == 0x0D)) }
         return first == UInt8(ascii: "{")
@@ -44,7 +44,7 @@ enum JSONFeedParser {
     /// `baseURL`, the address it was fetched from, keeping at most
     /// `maximumItems` items.
     /// - Throws: `FeedParseError.notAFeed` for JSON that is no JSON Feed.
-    static func parse(_ data: Data, baseURL: URL?, maximumItems: Int) throws -> ParsedFeed {
+    package static func parse(_ data: Data, baseURL: URL?, maximumItems: Int) throws -> ParsedFeed {
         let body = data.starts(with: byteOrderMark) ? data.dropFirst(byteOrderMark.count) : data
         guard let document = FeedJSON.object(in: Data(body)),
               let version = FeedJSON.string(document["version"])?.lowercased(),

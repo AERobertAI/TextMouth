@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// The nested contents list that the HTML page and the EPUB's navigation
 /// document share (`ExportContentsList`): every item holds at most one list

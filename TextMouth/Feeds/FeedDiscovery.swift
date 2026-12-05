@@ -5,14 +5,14 @@ import TextMouthParsers
 // MARK: - Feeds a Web Page Names (FR03)
 
 /// A feed a web page names, which a listener can subscribe to.
-struct FeedLink: Equatable, Sendable {
+package struct FeedLink: Equatable, Sendable {
     /// The feed's address.
-    var url: URL
+    package var url: URL
     /// The page's title for the feed, when it gives one, such as "Comments
     /// Feed".
-    var title: String?
+    package var title: String?
     /// The feed's MIME type, as the page gives it.
-    var mimeType: String
+    package var mimeType: String
 }
 
 /// Finds the feeds a web page names (FR03): its `link` elements whose
@@ -23,11 +23,11 @@ struct FeedLink: Equatable, Sendable {
 /// The page's elements are walked directly, as `HTMLToMarkdownConverter`
 /// walks a document, rather than through a SwiftSoup selector, whose cached
 /// results hold on to the document. Nothing the page links to is fetched.
-enum FeedDiscovery {
+package enum FeedDiscovery {
     /// The MIME types of the feeds TextMouth reads. A JSON Feed's is
     /// application/feed+json; plain application/json is left out, since
     /// pages use it for other alternates, such as WordPress's REST API.
-    static let feedTypes: Set<String> = [
+    package static let feedTypes: Set<String> = [
         "application/rss+xml", "application/atom+xml", "application/rdf+xml", "application/feed+json",
     ]
 
@@ -41,11 +41,11 @@ enum FeedDiscovery {
     /// can go twice as deep as the count, and two more: at 512 the deepest is
     /// 1,026 levels, about a third of Release's least and half of debug's.
     /// Real pages nest 10 to 36 levels.
-    static let deepestNesting = 512
+    package static let deepestNesting = 512
 
     /// The feeds the page `html`, fetched from `pageURL`, names, each once,
     /// with relative addresses resolved from the page's base address.
-    static func feedLinks(inPage html: String, pageURL: URL) -> [FeedLink] {
+    package static func feedLinks(inPage html: String, pageURL: URL) -> [FeedLink] {
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL.absoluteString, deepestNesting: deepestNesting) else { return [] }
         var links: [FeedLink] = []
         var seen = Set<String>()
@@ -78,13 +78,13 @@ enum FeedDiscovery {
 // MARK: - Addresses Listeners Type
 
 /// Reads an address a listener types or pastes for a feed (FR03).
-enum FeedAddress {
+package enum FeedAddress {
     /// The http or https address `text` names, or nil when it names none.
     ///
     /// Subscribe links on some sites use the feed, pcast, or itpc schemes,
     /// which mean http; "feed:https://…" wraps a whole address. An address
     /// without a scheme ("example.com/feed") is taken as https.
-    static func normalized(_ text: String) -> URL? {
+    package static func normalized(_ text: String) -> URL? {
         var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty, !address.contains(where: { $0.isWhitespace }) else { return nil }
         let lower = address.lowercased()
@@ -107,7 +107,7 @@ enum FeedAddress {
 extension FeedAddress {
     /// What two addresses of one feed share whatever their scheme, letter
     /// case of host, or trailing slash: its host, path, and query.
-    static func comparisonKey(_ url: URL) -> String {
+    package static func comparisonKey(_ url: URL) -> String {
         let host = url.host?.lowercased() ?? ""
         var path = url.path
         while path.hasSuffix("/") {

@@ -6,7 +6,7 @@ import Foundation
 /// `BookSearchEngine` asks of a corpus's timing (`BookSearchCorpus.timing`).
 /// The app's `BookSearchTiming` answers from the book's transcript, which
 /// the search engine never names.
-protocol BookSearchTimes: Sendable {
+package protocol BookSearchTimes: Sendable {
     /// Seconds from the start of the book at which the match at
     /// `characterOffset` of chapter `chapterIndex` is heard.
     func time(chapterIndex: Int, characterOffset: Int) -> TimeInterval

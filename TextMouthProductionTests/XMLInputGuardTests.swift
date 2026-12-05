@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthBase
 @testable import TextMouthParsers
 

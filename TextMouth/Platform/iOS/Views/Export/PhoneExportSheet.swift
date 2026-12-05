@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthExport
 import UniformTypeIdentifiers
 
 /// The iPhone's Export sheet (FR31): the Mac's Export dialog rebuilt for the

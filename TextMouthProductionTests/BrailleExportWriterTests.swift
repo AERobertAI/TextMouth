@@ -4,6 +4,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The BRF and PEF writers of the Export dialog (FMT22, Phase B) with the

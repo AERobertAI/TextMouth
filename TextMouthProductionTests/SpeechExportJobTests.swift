@@ -3,6 +3,7 @@ import IOKit.pwr_mgt
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthArchives
 @testable import TextMouthParsers
 

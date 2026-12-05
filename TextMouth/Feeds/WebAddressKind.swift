@@ -6,7 +6,7 @@ import Foundation
 /// one puts up the iPhone's Local Network permission prompt, so the sheet
 /// says so first, and a redirect to one from beyond it is never followed
 /// (`FeedNetwork`).
-enum WebAddressKind {
+package enum WebAddressKind {
     /// The web address `text` names, when a listener pastes or drops it onto
     /// the Library (FR69): one line without white space that is an http or
     /// https address written with its scheme, or a host with a dot in it,
@@ -15,7 +15,7 @@ enum WebAddressKind {
     /// word, or a file's path among them, so a paste of ordinary text opens
     /// nothing; a host on the listener's own network without a dot ("nas")
     /// is taken only with its scheme ("http://nas/book.epub").
-    static func address(inPastedText text: String) -> URL? {
+    package static func address(inPastedText text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
         // A word alone reads as a host without a dot, so only a scheme written out makes such a host an address.
@@ -31,7 +31,7 @@ enum WebAddressKind {
     /// under it, a name ending in ".local", a name without a dot, or an
     /// address in a range that never leaves it, written in any form the
     /// system reads (`ipv4Address(_:)`), IPv4 or IPv6.
-    static func isLocal(_ url: URL) -> Bool {
+    package static func isLocal(_ url: URL) -> Bool {
         guard var host = url.host?.lowercased(), !host.isEmpty else { return false }
         if host.hasPrefix("["), host.hasSuffix("]") {
             host = String(host.dropFirst().dropLast())

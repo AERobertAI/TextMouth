@@ -19,15 +19,19 @@ import TextMouthParsers
 /// picker lists first by `TextExportWriters.markdownID` and not through
 /// `TextExportWriters.all`. It writes no `titleHeading`: the export is the
 /// book's text as content.md holds it.
-struct MarkdownExportWriter: TextExportFileWriter {
-    let id = "md"
-    var name: String { BookExportWording.markdownChoiceName }
-    let fileExtension = "md"
-    var hint: String { BookExportWording.markdownChoiceHint }
+package struct MarkdownExportWriter: TextExportFileWriter {
+    package let id = "md"
+    package var name: String { BookExportWording.markdownChoiceName }
+    package let fileExtension = "md"
+
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
+    package var hint: String { BookExportWording.markdownChoiceHint }
 
     /// Writes the Markdown of `document` as UTF-8 to a new file at `url`; a
     /// file already there is an error, and is left as it was.
-    func write(
+    package func write(
         _ document: ExportDocument,
         options: NoTextExportOptions,
         to url: URL,
@@ -45,7 +49,7 @@ struct MarkdownExportWriter: TextExportFileWriter {
     /// The Markdown of `document`: its blocks apart by one blank line, the
     /// text ending in one line feed (an empty document is empty). Calls
     /// `cancellation`'s `checkCancelled()` before each top-level block.
-    static func markdown(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
+    package static func markdown(of document: ExportDocument, cancellation: BookExportCancellation? = nil) throws -> String {
         var written: [[String]] = []
         for block in document.blocks {
             try cancellation?.checkCancelled()

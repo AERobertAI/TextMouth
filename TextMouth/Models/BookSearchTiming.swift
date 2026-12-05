@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - When a Transcript's Match Is Heard
 

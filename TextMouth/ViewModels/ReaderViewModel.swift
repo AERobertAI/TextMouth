@@ -9,6 +9,7 @@ import AVFoundation
 import os.log
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// The window of a long chapter's text that the reader shows: where it is
 /// cut (`bounds(in:around:maximumLength:)`) and when it moves

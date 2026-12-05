@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// The words of Export (FR05): what each kind of item is called, why a book
