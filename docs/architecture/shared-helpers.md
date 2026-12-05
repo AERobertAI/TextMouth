@@ -258,11 +258,11 @@ It uses an earlier copy of the same bytes again.
 SavedFile.preserveUnusable reaches it with dataless files left in the cloud.
 
 ## SavedFile
-<!-- id: savedfile; keys: atomic write, unchanged bytes, skip write, cloud sync; src: TextMouth/Services/SavedFile.swift -->
+<!-- id: savedfile; keys: atomic write, unchanged bytes, skip write, cloud sync; src: TextMouth/Services/SavedFile.swift, TextMouth/Base/SavedFile.swift -->
 
 SavedFile (Services/SavedFile.swift): reads a small file that TextMouth reads whole and replaces whole, one another Mac writes too or one of this Mac's own, with dataless files left in the cloud.
 It tells a missing file, one only in the cloud, and one that can't be read apart, and preserves one that can't be used before anything replaces it.
-SavedFile.renameReplacing(_:_:) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
+SavedFile.renameReplacing(_:_:) (Base/SavedFile.swift) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
 SavedFile.OnDiskMemory is the one memory of what this process last read or wrote of some files in one data directory (holds(_:for:at:), remember(_:for:), write(_:for:using:), forget(_:), startOver(unlessIn:)), so a save writes a file only when its freshly encoded bytes differ.
 The file library.json and each feed's index use it (see [The library index](state/library-index.md)).
 A write goes through write(_:for:using:), which runs it and remembers the bytes only when it succeeds.
