@@ -8,8 +8,9 @@ import Foundation
 /// file's pages, a BRF's or BRL's in the braille file characters the book
 /// records (`BrailleFileCode`, braillecodes; North American Braille ASCII
 /// for a book that records none), `BraillePageAnalyzer` finds the headings
-/// and paragraphs, and `BrailleTranslator` turns each block's cells into
-/// print through liblouis (in the Mac's braille helper, and in the iPhone
+/// and paragraphs, and the app's translator, through its seam
+/// (`BrailleTranslation`), turns each block's cells into print through
+/// liblouis (in the Mac's braille helper, and in the iPhone
 /// app itself, DR34), with the table the book was imported with, and with
 /// the emphasis liblouis reads from the braille's indicators. Both reading
 /// paths, the direct parse and the Markdown cache, call
@@ -73,7 +74,7 @@ enum BrailleBookReader {
 
     // MARK: - Reading
 
-    /// Throws `BrailleTranslator.Failure.changedTable` when the book was read
+    /// Throws `BrailleTranslation.Failure.changedTable` when the book was read
     /// with one of this Mac's tables under liblouis `recorded`, and the Mac's
     /// tables now have another version, or name none (review R2, decision
     /// 8): Apple installs liblouis's tables whole, recording their release,
@@ -88,7 +89,7 @@ enum BrailleBookReader {
         guard let recorded else { return }
         let read = BrailleTableCatalog.liblouisVersionRead(forTable: table)
         if read.guarded, read.version != recorded {
-            throw BrailleTranslator.Failure.changedTable(table, then: recorded, now: read.version)
+            throw BrailleTranslation.Failure.changedTable(table, then: recorded, now: read.version)
         }
     }
 
@@ -167,7 +168,7 @@ enum BrailleBookReader {
     ///   `BrailleFileError.unknownFileCode` for a BRF or BRL whose `fileCode`
     ///   this TextMouth does not know, before the file is read;
     ///   `FileImportError.noTextToRead` when the book has no blocks or no
-    ///   print text, `BrailleTranslator.Failure` for a table that is unknown,
+    ///   print text, `BrailleTranslation.Failure` for a table that is unknown,
     ///   has changed (`requireUnchangedTable(_:recordedVersion:)`), or a
     ///   translation that fails, and what the file's reading throws; on the
     ///   iPhone, `PhoneImportRefusal.macBrailleTable` first for one of a
@@ -211,7 +212,7 @@ enum BrailleBookReader {
         // package during an import and a temporary one otherwise, or the
         // iPhone's library in its own process, which writes nothing there.
         let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in
-            try BrailleTranslator.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
+            try BrailleTranslation.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
         }
 
         // Each block's print, trimmed at both ends, as Markdown, the blocks

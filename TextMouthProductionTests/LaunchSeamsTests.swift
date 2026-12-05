@@ -5,10 +5,11 @@ import XCTest
 
 /// The seams of the modules below the app (FR76, R108): the diagnostic log's
 /// policy lives in TextMouthBase and writes through the sink each app installs
-/// at launch, holding every line that passes before then so none is lost; and
-/// the interface language tells the app's `ObservableObject` through a hook the
-/// app sets. The gates here are a test's own, with no sink until the test
-/// installs one, so the app's own log is never touched.
+/// at launch, holding every line that passes before then so none is lost; the
+/// interface language tells the app's `ObservableObject` through a hook the
+/// app sets; and the braille readers in TextMouthParsers translate through
+/// the translator the app installs. The gates here are a test's own, with no
+/// sink until the test installs one, so the app's own log is never touched.
 final class LaunchSeamsTests: XCTestCase {
 
     /// The data directory the recording sink writes against: a made-up one.
@@ -91,7 +92,48 @@ final class LaunchSeamsTests: XCTestCase {
         XCTAssertEqual(DiagnosticLog.policed("ROOT_TAG: \(path)", dataDirectory: DiagnosticLog.noDataDirectory), "ROOT_TAG: \(path)")
     }
 
+    // MARK: - The Braille Translation
+
+    /// With no translator, as before the app installs one or in a process
+    /// without the app, a braille translation fails as a missing helper does,
+    /// so a braille book is refused with the import's own sentence, and
+    /// nothing traps.
+    func testABrailleTranslationWithNoTranslatorFailsAsAMissingHelperDoes() {
+        XCTAssertThrowsError(
+            try BrailleTranslation.translate(
+                [EmphasizedText("⠓⠊")], table: "en-ueb-g2.ctb", direction: .brailleToPrint,
+                workingIn: FileManager.default.temporaryDirectory, by: nil
+            )
+        ) { error in
+            XCTAssertEqual(error as? BrailleTranslation.Failure, .failed)
+        }
+    }
+
+    /// A translation goes to the translator it is given, with its texts in
+    /// order, its table, and its direction, and comes back as that
+    /// translator returns it; the words-alone form drops nothing but the
+    /// emphasis.
+    func testABrailleTranslationGoesThroughItsTranslator() throws {
+        let folder = FileManager.default.temporaryDirectory
+        let translated = try BrailleTranslation.translate(
+            [EmphasizedText("⠓⠊"), EmphasizedText("⠃⠽⠑")], table: "en-ueb-g1.ctb", direction: .brailleToPrint,
+            workingIn: folder, by: LabellingTranslator()
+        )
+        XCTAssertEqual(translated.map(\.text), ["back en-ueb-g1.ctb: ⠓⠊", "back en-ueb-g1.ctb: ⠃⠽⠑"])
+    }
+
     // MARK: - The App's Launch
+
+    /// The app installed the braille readers' translator at launch, so the
+    /// parsers' translations run in the app's own (the Mac's helper, the
+    /// iPhone's library).
+    func testTheAppInstalledItsBrailleTranslatorAtLaunch() {
+        let translator = BrailleTranslation.installedTranslator
+        XCTAssertTrue(
+            translator is BrailleTranslator.ForParsers,
+            "LaunchSeams.install() sets the braille translator; found \(String(describing: translator))"
+        )
+    }
 
     /// The app installed its file sink first thing at launch, so the shared
     /// gate writes to the app's logs against the data directory in use.
@@ -141,5 +183,20 @@ private final class RecordingSink: DiagnosticLogSink {
 
     func append(_ line: String, to file: DiagnosticLog.File) {
         kept.withLock { $0.append(SinkLine(line, file)) }
+    }
+}
+
+// MARK: - A Translator of the Test's Own
+
+/// A braille translator that labels each text with the direction and table
+/// it was asked for, so a test sees what reached it.
+private struct LabellingTranslator: BrailleTranslating {
+    func translate(
+        _ texts: [EmphasizedText],
+        table: String,
+        direction: BrailleTranslation.Direction,
+        workingIn folder: URL
+    ) throws -> [EmphasizedText] {
+        texts.map { EmphasizedText("\(direction.rawValue) \(table): \($0.text)") }
     }
 }

@@ -5,8 +5,9 @@ import Foundation
 /// installs the app's implementation of each, once, first thing at launch, in
 /// both apps (the Mac's `TextMouthApp.init()`, the iPhone's
 /// `application(_:didFinishLaunchingWithOptions:)`). Until then each module is
-/// safe on its own: the diagnostic log holds its lines, and a switch of
-/// language only posts its notification.
+/// safe on its own: the diagnostic log holds its lines, a switch of language
+/// only posts its notification, and a braille translation fails as a missing
+/// helper does.
 enum LaunchSeams {
     /// Installs the app's implementation of every seam.
     @MainActor static func install() {
@@ -15,5 +16,8 @@ enum LaunchSeams {
         DiagnosticLog.install(sink: DiagnosticLogFileSink())
         // The menu bar's observer of the interface language.
         InterfaceLanguage.installObserver()
+        // The braille readers' translator: liblouis in the Mac's helper, or
+        // in the iPhone app's own process.
+        BrailleTranslation.install(BrailleTranslator.ForParsers())
     }
 }
