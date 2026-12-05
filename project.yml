@@ -1080,6 +1080,26 @@ targets:
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
     dependencies:
       - target: TextMouth
+  # The Mac's host-free test bundle (TL43): the tests that need nothing of the
+  # app, those of the modules under TextMouth/ (FR76), run in XCTest's own
+  # process. It has no test host (no TEST_HOST, no BUNDLE_LOADER), so it starts
+  # in a moment and no test can lean on the app's state; HostFreeBundleTests
+  # fails if TextMouth.app is ever loaded into it. The TextMouth scheme
+  # (schemes:, at the end) runs it after the hosted bundle. A class is in one
+  # bundle only, and Scripts/test/testkit.py finds its bundle from its folder.
+  TextMouthModuleTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - TextMouthModuleTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
+        GENERATE_INFOPLIST_FILE: true
+        # No test host, said outright: XcodeGen's preset for a test bundle
+        # sets BUNDLE_LOADER to $(TEST_HOST), and both stay empty here.
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
   # The iPhone app's own tests, run in the iOS simulator by
   # `xcodebuild test -scheme TextMouthiOS`: what only iOS compiles, the UIKit
   # code under TextMouth/Platform/iOS/ that the Mac's test host never sees.
