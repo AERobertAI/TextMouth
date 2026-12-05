@@ -418,12 +418,17 @@ def errors_in_branch(errors, base, commit):
 
 def tests_have_ended(log):
     """Whether a run's log ends with its last test suite's summary, so that all
-    its results are already written and only xcodebuild's own wrapping up is left."""
+    its results are already written and only xcodebuild's own wrapping up is left.
+
+    A run of several test bundles (TL43) starts the next bundle's root suite after
+    one bundle's summary, and the bundle after it may be quiet in a long test: the
+    summary must be the tail's last suite line, with no suite started after it."""
     with open(log, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 4096))
         tail = handle.read().decode("utf-8", "replace")
-    return re.search(r"Test Suite '(Selected tests|All tests)' (passed|failed) at", tail) is not None
+    summaries = list(re.finditer(r"Test Suite '(Selected tests|All tests)' (passed|failed) at", tail))
+    return bool(summaries) and re.search(r"Test Suite '[^']*' started at", tail[summaries[-1].end():]) is None
 
 
 def tests_all_passed(log):
@@ -440,11 +445,16 @@ def tests_all_passed(log):
 
     A run of several test bundles (TL43) closes each bundle under a root suite of its own, so the last root suite
     speaks for the last bundle alone: a bundle whose own suite failed (test_bundles.py) is not passed, unless the run
-    retries and every test's last result passed."""
+    retries and every test's last result passed. And a run stopped inside a bundle, whose suite started and never
+    ended, is not passed, whatever the bundles before it said; xcodebuild prints TEST SUCCEEDED only when every
+    bundle ended, so a log with it is judged by its suites alone, as before."""
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     if "Restarting after unexpected exit, crash, or test timeout" in text:
         return False
-    bundle_failed = test_bundles.any_failed(test_bundles.bundle_totals(text.splitlines()))
+    lines = text.splitlines()
+    if "** TEST SUCCEEDED **" not in text[-4096:] and test_bundles.unfinished(lines):
+        return False
+    bundle_failed = test_bundles.any_failed(test_bundles.bundle_totals(lines))
     if not bundle_failed and re.search(r"Test Suite '(Selected tests|All tests)' passed at", text[-4096:]) is not None:
         return True
     if not test_tries.has_retries(text) or (test_tries.last_suite_verdict(text) != "failed" and not bundle_failed):

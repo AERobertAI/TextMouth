@@ -34,6 +34,8 @@ sys.dont_write_bytecode = True
 
 # A bundle's own suite line ("Test Suite 'TextMouthModuleTests.xctest' passed at ..."): the bundle and its verdict.
 BUNDLE_SUITE = re.compile(r"Test Suite '(\w+)\.xctest' (passed|failed) at ")
+# A bundle's own suite starting ("Test Suite 'TextMouthModuleTests.xctest' started at ..."): the bundle.
+BUNDLE_STARTED = re.compile(r"Test Suite '(\w+)\.xctest' started at ")
 # Any suite line: the end of the search for the Executed line that belongs to a bundle's suite line.
 ANY_SUITE = re.compile(r"Test Suite '")
 # An Executed line's numbers, in xcodebuild's words (a single test or failure is singular, and "skipped" only when some were).
@@ -74,6 +76,24 @@ def bundle_totals(lines):
     if pending:
         found[pending[0]] = Totals(pending[1], 0, 0, 0, 0, 0.0, 0.0)
     return found
+
+
+def unfinished(lines):
+    """The bundles, sorted, whose suite started in a log's `lines` more often than it ended: the log ends inside them,
+    as the log of a run stopped while their tests ran does. A log joined from shards holds each shard's suites one after
+    another, so a count, not the last suite line, finds a shard stopped inside a bundle that a later shard ended. A test
+    host that restarted leaves its first launch's suite unended too (tests_all_passed fails such a log before it asks)."""
+    left = {}
+    for line in lines:
+        started = BUNDLE_STARTED.search(line)
+        if started:
+            left[started.group(1)] = left.get(started.group(1), 0) + 1
+            continue
+        ended = BUNDLE_SUITE.search(line)
+        if ended:
+            # Never below zero, so that a start line lost in the app's own output cannot hide a later bundle's.
+            left[ended.group(1)] = max(0, left.get(ended.group(1), 0) - 1)
+    return sorted(bundle for bundle, count in left.items() if count)
 
 
 def run_line(totals):
