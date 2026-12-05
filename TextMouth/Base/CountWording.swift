@@ -133,6 +133,16 @@ enum CountWording {
         self.part(part, of: whole, singular: noun.singular, plural: noun.plural)
     }
 
+    /// `done` of a total that names what it counts, `total`: "3 of 10 books
+    /// processed". The total is a whole phrase with its own plural forms,
+    /// so each language agrees the noun with it. An import's lines count so
+    /// (`ImportProgressWording`), and so does a book of pictures its pages
+    /// (`PageImageWording.pages(done:of:)`); the line keeps the import's ID.
+    static func part(_ done: Int, of total: String) -> String {
+        // Translators: A count done, then "of", then a phrase that names the total and what is counted, such as "3 of 10 books processed" or "12 of 176 tracks". %lld is the number done and %@ the total's phrase, which has its own plural forms.
+        InterfaceText.line("importProgress.part", "\(number: done) of \(total)")
+    }
+
     /// The library's books and the feeds beside them, as the library counts
     /// them wherever it counts its books (FR11): "743 books, 2 feeds", "1
     /// book, 1 feed". A feed's episodes and articles are never counted as

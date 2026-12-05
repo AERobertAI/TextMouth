@@ -179,7 +179,7 @@ enum PageImageWording {
                 : InterfaceText.line("pageImage.pagesNotRead.recognitionAny", "Text recognition could not read any of the \(number: total) pages: \(pages).")
         }
         // Translators: Warning after a book of pictures was imported: text recognition could not read some pages. %1$@ is how many of how many, such as "1 of 12 pages", and %2$@ names the pages and why, such as "page 3 (its picture could not be decoded)".
-        return InterfaceText.line("pageImage.pagesNotRead.recognition", "Text recognition could not read \(ImportProgressWording.pages(done: failed, of: total)): \(pages).")
+        return InterfaceText.line("pageImage.pagesNotRead.recognition", "Text recognition could not read \(Self.pages(done: failed, of: total)): \(pages).")
     }
 
     // MARK: - Why One Page Could Not Be Read
@@ -264,6 +264,13 @@ enum PageImageWording {
     }
 
     // MARK: - Parts
+
+    /// The pages read of a book's total: "3 of 12 pages", as an import's line
+    /// says it.
+    static func pages(done: Int, of total: Int) -> String {
+        // Translators: The total of a count of pages of a book of pictures read by text recognition at import. %lld is the number of pages. Follows "3 of".
+        CountWording.part(done, of: InterfaceText.line("importProgress.pages", "\(number: total) pages"))
+    }
 
     /// A picture's size in words: "1,224 by 1,584 pixels".
     private static func dimensions(width: Int, height: Int) -> String {
