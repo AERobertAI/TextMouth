@@ -90,13 +90,16 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
         /// A `StoreBookStorage` fetcher whose fetches never finish by themselves, as a fetch from iCloud Drive takes
         /// its time, each recorded here as it begins and as its stream ends. The first fetch fulfils the first of
-        /// `started`, the second fetch the second, and any later fetch the last.
+        /// `started`, the second fetch the second. A fetch past the last fulfils nothing: an expectation fulfilled
+        /// twice aborts the test host, so a fetch too many shows in `askedBooks` instead.
         func fetcher(
             fulfilling started: [XCTestExpectation]
         ) -> @Sendable (BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
             { package in
                 let number = self.began(package.bookID)
-                started.prefix(number).last?.fulfill()
+                if number <= started.count {
+                    started[number - 1].fulfill() // lint-ok: the k-th fetch alone fulfils the k-th expectation, once
+                }
                 return AsyncThrowingStream { continuation in
                     continuation.onTermination = { _ in self.endedOne() }
                 }
@@ -141,7 +144,6 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         let book = try makePlaceholder("Opened Away")
         let fetches = Fetches()
         let started = expectation(description: "the fetch of the placeholder starts")
-        started.assertForOverFulfill = true
         let reader = openPlaceholder(book, fetches: fetches, started: [started])
         wait(for: [started], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id], "one open asks for one fetch of the one book")
