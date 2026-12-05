@@ -1452,3 +1452,24 @@ targets:
         TEST_TARGET_NAME: TextMouthiOS
     dependencies:
       - target: TextMouthiOS
+
+# The Mac app's scheme, TextMouth, which every Mac build and test names
+# (TL43). Without it xcodebuild makes one of its own, which tests only the
+# bundles the app hosts, so the host-free bundle, TextMouthModuleTests, would
+# never run. This one runs both bundles, the hosted bundle first, each in its
+# own process; xcodebuild prints each bundle's own suites and totals, and the
+# test tools add them up (Scripts/agents/test_bundles.py). It sets what
+# xcodebuild's own scheme set: Debug tests, no coverage, and testables that
+# are not run in parallel (the tools pass -parallel-testing-enabled NO as
+# well). The hosted bundle's environment, sandbox, and options come from the
+# bundle and the command line, so they are as they were.
+schemes:
+  TextMouth:
+    build:
+      targets:
+        TextMouth: all
+    test:
+      gatherCoverageData: false
+      targets:
+        - TextMouthProductionTests
+        - TextMouthModuleTests
