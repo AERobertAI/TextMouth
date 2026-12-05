@@ -249,7 +249,7 @@ final class TranscriptSearchTests: XCTestCase {
         XCTAssertTrue(reader.hasSavedPosition)
         // The chapter's title names the place unless it only repeats the
         // book's title or is empty.
-        let expectedLocations = BookSearchView.locationTitles(
+        let expectedLocations = BookSearchEngine.locationTitles(
             of: [(chapterIndex: 1, characterOffset: ferry.characterOffset)],
             headings: [],
             chapterTitles: try XCTUnwrap(reader.content?.chapters.map(\.title)),

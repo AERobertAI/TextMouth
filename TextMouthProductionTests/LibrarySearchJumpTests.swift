@@ -826,7 +826,7 @@ final class LibrarySearchJumpTests: XCTestCase {
         XCTAssertNil(reader.pendingJumpAnnouncement, "the words were left for a sheet that will not close")
         // The place is named as a Search in Book pick of a transcript names
         // it: by its chapter's title, unless that says nothing.
-        let location = BookSearchView.locationTitles(
+        let location = BookSearchEngine.locationTitles(
             of: [(chapterIndex: 1, characterOffset: target.characterOffset)],
             headings: [],
             chapterTitles: reader.content?.chapters.map(\.title) ?? [],

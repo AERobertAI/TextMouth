@@ -148,7 +148,7 @@ enum LibrarySearchOutcome: Equatable, Sendable {
 ///   Search in Book uses (`BookTextSearch.Matcher`), over the whole chapter
 ///   with the same calls, its context by the same function
 ///   (`BookTextSearch.contextSnippet`), and where it is by the same rule
-///   (`BookSearchView.locationTitles`). For a literal query, a chapter's
+///   (`BookSearchEngine.locationTitles`). For a literal query, a chapter's
 ///   bytes are first looked over (`LibrarySearchPrefilter`), which passes
 ///   over a chapter that can hold no match and changes nothing found.
 /// - **Spread over the Mac's cores.** Books are searched in parallel on
@@ -560,7 +560,7 @@ fileprivate struct BookScan {
     /// titles alone, as Search in Book names a transcript's.
     func result(for book: LibrarySearchBook, order: Int, chapters: [LibrarySearchTextChapter]) -> LibrarySearchBookResult? {
         guard count > 0 else { return nil }
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: kept.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
             headings: book.isAudiobook ? [] : chapters.flatMap(\.headings),
             chapterTitles: chapters.map(\.title),
