@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## An import in progress
-<!-- id: import-in-progress; keys: UTType, file types, staging folder, import queue, archive limits, zip bomb, manifest check, video audiobook; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/Book.swift, TextMouth/Models/FeedItem.swift, TextMouth/Resources/Info.plist -->
+<!-- id: import-in-progress; keys: UTType, file types, staging folder, import queue, archive limits, zip bomb, manifest check, video audiobook; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/Book.swift, TextMouth/Models/FeedItem.swift, TextMouth/Resources/Info.plist -->
 
 An import in progress.
 
@@ -162,7 +162,7 @@ A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no
 A folder with neither a DAISY book nor tracks throws FolderWithoutBookError.
 
 ## Copying tracks, and room for them
-<!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
+<!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
 
 A folder of tracks and a playlist copy their tracks through FileImportService.copyTracks(_:into:), which first asks requireRoom(forCopying:onVolumeOf:).
 The check is the rule of the archives (ArchiveLimits.current, so its freeSpace and freeSpaceReserve, which tests replace), applied to the sum of the tracks' sizes (the reserve is 1 GB) before the first byte is copied.

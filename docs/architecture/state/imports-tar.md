@@ -1,5 +1,5 @@
 # Imports: tar archives and compressed files
-<!-- id: imports-tar; keys: FMT61, FMT62, tar, .tgz, .txz, .tzst, .cbt, Zstandard; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Services/Import/OwnArchive.swift -->
+<!-- id: imports-tar; keys: FMT61, FMT62, tar, .tgz, .txz, .tzst, .cbt, Zstandard; src: TextMouth/Parsers/Archives/Tar/TarArchive.swift, TextMouth/Parsers/Archives/OwnArchive.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth reads tar archives, tar archives compressed with gzip, bzip2, xz, or Zstandard, single files compressed with one of them, and .cbt comics, on the Mac and on the iPhone, in Swift of its own (FMT61, FMT62).
@@ -8,7 +8,7 @@ Zstandard's decoder is described in [Imports: Zstandard](imports-zstd.md).
 Its tests are in [Tests of the tar and Zstandard readers](../../developer/testing-tar.md).
 
 ## The reader
-<!-- id: tar-reader; keys: TarHeader, TarMember, ustar, pax, GNU, v7, base-256, sparse; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Parsers/Tar/TarHeader.swift, TextMouth/Parsers/Tar/TarError.swift -->
+<!-- id: tar-reader; keys: TarHeader, TarMember, ustar, pax, GNU, v7, base-256, sparse; src: TextMouth/Parsers/Archives/Tar/TarArchive.swift, TextMouth/Parsers/Archives/Tar/TarHeader.swift, TextMouth/Parsers/Archives/Tar/TarError.swift -->
 
 - `TarArchive` opens an archive by listing its headers, and unpacks a member on request.
   It reads ustar, pax, GNU, and v7 headers: each header's checksum is checked, and sizes may be octal or base-256 (GNU tar's form for sizes past 8 GB).
@@ -24,7 +24,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - A file compressed alone (`book.epub.gz`, not `books.tar.gz` or `.tgz`) is a `TarArchive` of layout `.singleFile` with one member, named by the file's own name less its compression's extension, and never by the name the stream stores.
 
 ## One seam for the compressions
-<!-- id: tar-compressed-stream; keys: CompressedStream, StreamCompression, ConcatenatedStream, XZStream, zlib, libbz2, multi-stream, magic; src: TextMouth/Parsers/Tar/CompressedStream.swift, TextMouth/Parsers/Tar/XZStream.swift, TextMouth/Parsers/SevenZip/LZMADecoder.swift, TextMouth/Parsers/SevenZip/SevenZipFilters.swift -->
+<!-- id: tar-compressed-stream; keys: CompressedStream, StreamCompression, ConcatenatedStream, XZStream, zlib, libbz2, multi-stream, magic; src: TextMouth/Parsers/Archives/Tar/CompressedStream.swift, TextMouth/Parsers/Archives/Tar/XZStream.swift, TextMouth/Parsers/Archives/SevenZip/LZMADecoder.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipFilters.swift -->
 
 - `CompressedStream` gives decoded bytes in pieces of at most 64 KB, and none only at the stream's end, once every check the format keeps has passed.
   `StreamCompression(start:)` tells the compression by a file's first bytes, whatever the file is named; `decoder(of:limits:)` makes the stream.
@@ -41,7 +41,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
   Its refusals become `TarError`s in `TarError.init(zstandard:)`, and `.tar.zst`, `.tzst`, and `.zst` are named by `TarArchive.compressionExtensions` and `ArchiveBudget.archiveExtensions`.
 
 ## Limits and choices
-<!-- id: tar-limits-choices; keys: largestStream, largestNames, ArchiveReaderLimits, 9 GB, zero block, same name, trailing bytes, dictionary; src: TextMouth/Parsers/Tar/TarArchive.swift, TextMouth/Parsers/Tar/XZStream.swift, TextMouth/Parsers/RAR/RARArchive.swift, TextMouth/Services/ArchiveBudget.swift -->
+<!-- id: tar-limits-choices; keys: largestStream, largestNames, ArchiveReaderLimits, 9 GB, zero block, same name, trailing bytes, dictionary; src: TextMouth/Parsers/Archives/Tar/TarArchive.swift, TextMouth/Parsers/Archives/Tar/XZStream.swift, TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift -->
 
 - The archive memory caps are `ArchiveReaderLimits.standard`: an xz dictionary or a Zstandard window of at most 1 GB on the Mac and 256 MB on the iPhone, and 100,000 members.
   A dictionary or window over the cap is `tooLarge(.dictionary)`, refused before anything is allocated; a block that declares its own size needs no more than it.
@@ -60,7 +60,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - A compressed archive is listed by decoding all of it, so a Zstandard archive whose last frame's checksum fails is refused while it is listed and adds nothing to the library.
 
 ## In the app
-<!-- id: tar-in-the-app; keys: OwnArchive, stand-in, large-archive path, .cbt, importCompressedFile, TarWording, ArchiveBudget, document types; src: TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Models/RefusedFormatAdvice.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/Tar/TarError.swift -->
+<!-- id: tar-in-the-app; keys: OwnArchive, stand-in, large-archive path, .cbt, importCompressedFile, TarWording, ArchiveBudget, document types; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Models/RefusedFormatAdvice.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/Archives/Tar/TarError.swift -->
 
 - `TarArchive` conforms to `OwnArchive` beside RAR and 7z, so a tar archive of books or tracks takes their paths.
   Those are the stand-in ZIP, the one question of a collection, and the large-archive path (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).

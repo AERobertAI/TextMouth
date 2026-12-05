@@ -166,9 +166,9 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
 
-ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Services/ArchiveBudget.swift, Parsers/ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
+ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Parsers/Archives/ArchiveBudget.swift and ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
 
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
