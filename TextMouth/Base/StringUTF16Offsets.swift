@@ -5,9 +5,9 @@ import Foundation
 /// AVSpeechSynthesizer callbacks. Central helpers prevent accidental mixing
 /// with Swift's grapheme-cluster `String.count` and `offsetBy:` APIs.
 extension String {
-    var utf16Length: Int { utf16.count }
+    package var utf16Length: Int { utf16.count }
 
-    func index(atUTF16Offset offset: Int) -> String.Index {
+    package func index(atUTF16Offset offset: Int) -> String.Index {
         let clamped = max(0, min(offset, utf16.count))
         var utf16Index = utf16.index(utf16.startIndex, offsetBy: clamped)
         while let index = String.Index(utf16Index, within: self) {
@@ -19,7 +19,7 @@ extension String {
         return String.Index(utf16Index, within: self) ?? startIndex
     }
 
-    func utf16Offset(of index: String.Index) -> Int {
+    package func utf16Offset(of index: String.Index) -> Int {
         index.utf16Offset(in: self)
     }
 
@@ -27,7 +27,7 @@ extension String {
     /// Out-of-range offsets are clamped so navigation never creates an invalid index.
     /// The reader's snap (`ReaderViewModel.snappedWordStart(in:at:)`) and a
     /// page's first word (`PageBreak`) both ask it, so it lives below both (FR76).
-    func snappedWordStart(at offset: Int) -> Int {
+    package func snappedWordStart(at offset: Int) -> Int {
         guard !isEmpty else { return 0 }
         let clampedOffset = min(max(0, offset), utf16Length)
         guard clampedOffset > 0, clampedOffset < utf16Length else { return clampedOffset }

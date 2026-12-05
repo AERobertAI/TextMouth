@@ -26,7 +26,7 @@ import os
 /// This is the core of the system: Foundation and `os` only, no type of the app. A problem reaches the app's debug log
 /// through `report`, which the app sets; the engine never imports the logger. A problem is reported once, however
 /// often it recurs.
-final class InterfaceTextEngine: Sendable {
+package final class InterfaceTextEngine: Sendable {
     /// One language's decoded entries, kept for the life of the engine, with the specifier check's verdict on each.
     fileprivate final class LanguageTable: Sendable {
         /// One entry for each ID, in the ID list's order.
@@ -114,13 +114,13 @@ final class InterfaceTextEngine: Sendable {
     private let storage = OSAllocatedUnfairLock(initialState: Storage())
 
     /// An engine that opens its tables with `open` at the first lookup, and passes each problem to `report`, once.
-    init(open: @escaping @Sendable () throws -> (any InterfaceTextTables)?, report: @escaping @Sendable (String) -> Void) {
+    package init(open: @escaping @Sendable () throws -> (any InterfaceTextTables)?, report: @escaping @Sendable (String) -> Void) {
         self.open = open
         self.report = report
     }
 
     /// An engine over `tables` already in hand (a test's, in memory, or a pack read from a file).
-    convenience init(tables: some InterfaceTextTables, report: @escaping @Sendable (String) -> Void) {
+    package convenience init(tables: some InterfaceTextTables, report: @escaping @Sendable (String) -> Void) {
         self.init(open: { tables }, report: report)
     }
 
@@ -128,7 +128,7 @@ final class InterfaceTextEngine: Sendable {
 
     /// Replaces the person's own lines (language, then ID), which win over the pack's. Empty until the file of
     /// overrides is read (a later phase); the slot is here so a lookup is made once.
-    func setOverrides(_ overrides: [String: [String: InterfaceTextEntry]]) {
+    package func setOverrides(_ overrides: [String: [String: InterfaceTextEntry]]) {
         locked { $0.overrides = overrides }
     }
 
@@ -136,14 +136,14 @@ final class InterfaceTextEngine: Sendable {
 
     /// The text of the line `id` in `language`, whose English the code holds as `english`, formatted with `locale`.
     /// Safe from any thread; never traps.
-    func text(id: StaticString, english: InterfaceText.Format, language: String, locale: Locale) -> String {
+    package func text(id: StaticString, english: InterfaceText.Format, language: String, locale: Locale) -> String {
         id.withUTF8Buffer { text(idBytes: $0, english: english, language: language, locale: locale) }
     }
 
     /// The same lookup for an ID that is not a literal: a runtime `String`. Only tools and tests use it (the pack
     /// probe of `make l10n-check` and the hosted test of the shipped pack walk every ID of the pack); the app's own
     /// calls pass a `StaticString`, so a sync tool can read every ID from the source.
-    func text(runtimeID id: String, english: InterfaceText.Format, language: String, locale: Locale) -> String {
+    package func text(runtimeID id: String, english: InterfaceText.Format, language: String, locale: Locale) -> String {
         Array(id.utf8).withUnsafeBufferPointer { text(idBytes: $0, english: english, language: language, locale: locale) }
     }
 
@@ -267,7 +267,7 @@ final class InterfaceTextEngine: Sendable {
 
 extension InterfaceTextEngine {
     /// How many IDs there are, or nil before the pack is opened or when it is not: for tests and the report.
-    var idCount: Int? {
+    package var idCount: Int? {
         locked { storage -> Int? in
             if case .open(_, let ids) = storage.source { return ids.count }
             return nil
@@ -279,7 +279,7 @@ extension InterfaceTextEngine {
     /// What the person's file of own lines is read and written against: the IDs, the English, the notes, and `language`'s
     /// entries, all as the pack holds them (the person's own lines are not in them). Nil when there is no usable pack or no
     /// English in it. Decodes the tables it needs (kept as for a lookup) and, when asked, the notes (not kept); safe from any thread.
-    func reference(language: String, withNotes: Bool = true) -> InterfaceTextReference? {
+    package func reference(language: String, withNotes: Bool = true) -> InterfaceTextReference? {
         let (snapshot, tables) = locked { storage -> (Snapshot, (any InterfaceTextTables)?) in
             let snapshot = storage.snapshot(language: language, needsEnglish: true, open: open)
             if case .open(let tables, _) = storage.source { return (snapshot, tables) }
@@ -298,7 +298,7 @@ extension InterfaceTextEngine {
     }
 
     /// The person's own lines now in force (language, then ID), for the Export.
-    var ownLines: [String: [String: InterfaceTextEntry]] {
+    package var ownLines: [String: [String: InterfaceTextEntry]] {
         locked { $0.overrides }
     }
 }

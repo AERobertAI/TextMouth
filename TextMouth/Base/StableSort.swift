@@ -23,7 +23,7 @@ extension Sequence {
     /// from cloning this body, and so the sort inside it, for each caller.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
-    func sortedStably(
+    package func sortedStably(
         by areInIncreasingOrder: (Element, Element) throws -> Bool
     ) rethrows -> [Element] {
         try sorted(by: areInIncreasingOrder)
@@ -34,7 +34,7 @@ extension Sequence where Element: Comparable {
     /// The elements in ascending order, as `sorted()` orders them.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
-    func sortedStably() -> [Element] {
+    package func sortedStably() -> [Element] {
         sorted()
     }
 }
@@ -44,7 +44,7 @@ extension MutableCollection where Self: RandomAccessCollection {
     /// `sort(by:)` does: equal elements keep their order.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
-    mutating func sortStably(
+    package mutating func sortStably(
         by areInIncreasingOrder: (Element, Element) throws -> Bool
     ) rethrows {
         try sort(by: areInIncreasingOrder)
@@ -55,7 +55,7 @@ extension MutableCollection where Self: RandomAccessCollection, Element: Compara
     /// Sorts the collection in place in ascending order, as `sort()` does.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
-    mutating func sortStably() {
+    package mutating func sortStably() {
         sort()
     }
 }

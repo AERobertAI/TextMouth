@@ -14,19 +14,19 @@ import Foundation
 /// each file's format number, and a cache by its producer's whole line. A
 /// comparison of versions, should one come, compares the marketing version
 /// alone, never this text.
-enum AppVersion {
+package enum AppVersion {
     /// The Info.plist key that carries a hotfix's letter.
-    static let suffixKey = "TextMouthVersionSuffix"
+    package static let suffixKey = "TextMouthVersionSuffix"
 
     /// Whether `suffix` is a hotfix's letter: one capital letter, A to Z, the
     /// only suffix `Scripts/set-version.sh --hotfix` writes.
-    static func isHotfixLetter(_ suffix: String) -> Bool {
+    package static func isHotfixLetter(_ suffix: String) -> Bool {
         suffix.unicodeScalars.count == 1 && suffix.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) }
     }
 
     /// `marketing` and `suffix` joined: "0.6.0" and "A" make "0.6.0A", and an
     /// empty suffix leaves "0.6.0".
-    static func displayed(marketing: String, suffix: String) -> String {
+    package static func displayed(marketing: String, suffix: String) -> String {
         marketing + suffix
     }
 
@@ -37,7 +37,7 @@ enum AppVersion {
     /// version is one word in a log line, a sync device's record, and the
     /// feeds' User-Agent header, where a space or a line break set by hand in
     /// the build setting would break the line or the request.
-    static func displayed(info: [String: Any]) -> String? {
+    package static func displayed(info: [String: Any]) -> String? {
         guard let marketing = BuildIdentity.normalized(info["CFBundleShortVersionString"]) else { return nil }
         let suffix = BuildIdentity.normalized(info[suffixKey]).flatMap { isHotfixLetter($0) ? $0 : nil } ?? ""
         return displayed(marketing: marketing, suffix: suffix)
@@ -46,17 +46,17 @@ enum AppVersion {
 
 /// Immutable provenance embedded in each app bundle. Startup diagnostics use
 /// this instead of file modification dates, which can change during copying.
-struct BuildIdentity: Equatable {
-    let version: String
-    let buildNumber: String
-    let gitCommit: String
-    let buildDate: String
-    let configuration: String
-    let executablePath: String
+package struct BuildIdentity: Equatable {
+    package let version: String
+    package let buildNumber: String
+    package let gitCommit: String
+    package let buildDate: String
+    package let configuration: String
+    package let executablePath: String
 
     /// Reads build metadata from an arbitrary dictionary for deterministic
     /// tests and from Bundle.main in production.
-    init(info: [String: Any], executablePath: String?) {
+    package init(info: [String: Any], executablePath: String?) {
         version = AppVersion.displayed(info: info) ?? "unknown"
         buildNumber = Self.normalized(info["CFBundleVersion"]) ?? "unknown"
         gitCommit = Self.normalized(info["TextMouthGitCommit"]) ?? "unknown"
@@ -65,7 +65,7 @@ struct BuildIdentity: Equatable {
         self.executablePath = executablePath ?? "unknown"
     }
 
-    static var current: BuildIdentity {
+    package static var current: BuildIdentity {
         BuildIdentity(
             info: Bundle.main.infoDictionary ?? [:],
             executablePath: Bundle.main.executableURL?.path
@@ -78,13 +78,13 @@ struct BuildIdentity: Equatable {
     /// wrote is never read. A development build carries no commit or date
     /// ("unknown"), so those caches also key on what the build's parser
     /// reads, where they need it.
-    var cacheProducer: String {
+    package var cacheProducer: String {
         "app \(version) build \(buildNumber) commit \(gitCommit) built \(buildDate)" // l10n: no (cache key written to disk, never shown)
     }
 
     /// A single searchable line keeps support log collection screen-reader
     /// friendly and avoids requiring bundle inspection.
-    var diagnosticLine: String {
+    package var diagnosticLine: String {
         "BUILD_IDENTITY "
             + "version=\(version) build=\(buildNumber) configuration=\(configuration) "
             + "commit=\(gitCommit) builtAt=\(buildDate) executable=\(executablePath)"

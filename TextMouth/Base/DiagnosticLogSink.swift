@@ -6,7 +6,7 @@ import Foundation
 /// first thing at launch (`DiagnosticLog.install(sink:)`, from
 /// `LaunchSeams.install()`); a line logged before then is held in memory and
 /// written when the sink is installed, so none is lost.
-protocol DiagnosticLogSink: Sendable {
+package protocol DiagnosticLogSink: Sendable {
     /// The data directory in use now, whose location every line leaves out of
     /// the paths in it.
     var dataDirectory: URL { get }

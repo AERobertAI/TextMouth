@@ -13,18 +13,18 @@ import os
 /// `Locale.current` already is the language with the system's region, and the state uses it (`launchState`). After a
 /// live switch, `Locale.current` still holds the launch's language, so the state builds the locale Foundation would
 /// from the next launch on (`locale(for:region:)`); from the next launch Foundation's own is used again.
-enum InterfaceLanguage {
+package enum InterfaceLanguage {
     /// The language and locale the interface uses at one moment.
-    struct State: Sendable, Equatable {
+    package struct State: Sendable, Equatable {
         /// One of the languages the app carries (`PluralRules.categories`' keys), `en` when the person's are none.
-        let language: String
+        package let language: String
         /// The locale numbers and dates are formatted with. Under System at launch it is `Locale.autoupdatingCurrent`,
         /// which a per-app language setting leaves as the language with the system's region.
-        let locale: Locale
+        package let locale: Locale
 
         /// Whether the language is written from right to left (Arabic, Hebrew, Persian, Urdu), so that a window's
         /// layout direction and the iPhone's bars follow it.
-        var isRightToLeft: Bool {
+        package var isRightToLeft: Bool {
             Locale.Language(identifier: language).characterDirection == .rightToLeft
         }
     }
@@ -33,7 +33,7 @@ enum InterfaceLanguage {
     /// text in another language, as `BraillePreferences.tableForImports` is
     /// (`InterfaceLanguage.$scopedLanguage.withValue("es") { ... }`), so concurrent scopes never see each other's
     /// language and nothing global changes.
-    @TaskLocal static var scopedLanguage: String? = nil
+    @TaskLocal package static var scopedLanguage: String? = nil
 
     /// The state every lookup reads: the scope's language when one is bound, else the app's. Swapped whole by `select`.
     private static let shared = OSAllocatedUnfairLock<State?>(initialState: nil)
@@ -45,19 +45,19 @@ enum InterfaceLanguage {
     /// observe the front window's kind, and which posts `didChange` as well). The observer, an `ObservableObject`, stays
     /// in the app (FR76), so each app sets this at launch (`LaunchSeams.install()`). Until it is set, as in a test without
     /// the app, a switch posts `didChange` alone, since nothing else can be observing.
-    @MainActor static var publishHook: (@MainActor () -> Void)?
+    @MainActor package static var publishHook: (@MainActor () -> Void)?
 
     /// Posted (on the main thread) after the language in use changed. AppKit code that sets a title once observes it
     /// and sets the title again, so every open window is worded again; only an alert or a file panel already open
     /// keeps its words until it closes.
-    static let didChange = Notification.Name("TextMouthInterfaceLanguageDidChange")
+    package static let didChange = Notification.Name("TextMouthInterfaceLanguageDidChange")
 
     /// The language and locale in use now.
     ///
     /// The read registers a dependency through an `ObservationRegistrar` access, so a SwiftUI body that looked up a
     /// line runs again when the language changes, and nothing else does: focus, selection, and scroll position stay.
     /// A scope's language (tests, title sets) registers nothing, since it never changes.
-    static var current: State {
+    package static var current: State {
         if let language = scopedLanguage { return state(forScope: language) }
         observation.access()
         return shared.withLock { state in
@@ -71,7 +71,7 @@ enum InterfaceLanguage {
     /// Switches the language in use to `state` in one swap, and tells everything that shows a line: SwiftUI bodies that
     /// looked one up, the menu bar's `Commands`, and AppKit code listening to `didChange`. The picker calls it through
     /// `choose`; scopes that bind `scopedLanguage` do not. Call it on the main thread.
-    static func select(_ state: State) {
+    package static func select(_ state: State) {
         // The swap happens between the observation's "will change" and "did change", so a body that re-runs on the
         // first already finds the new state.
         observation.swap { shared.withLock { $0 = state } }
@@ -81,7 +81,7 @@ enum InterfaceLanguage {
     /// Tells everything that shows a line to read its text again, with the language unchanged: the person's own lines
     /// changed (FR39). SwiftUI bodies that looked a line up run again, the `Commands` and the windows titled from code
     /// follow, exactly as for a switch of language. Call it on the main thread.
-    static func refresh() {
+    package static func refresh() {
         observation.swap {}
         publishChange()
     }
@@ -120,7 +120,7 @@ enum InterfaceLanguage {
     ///     when nil.
     /// - Returns: The state now in use.
     @discardableResult
-    static func choose(
+    package static func choose(
         _ choice: InterfaceLanguageChoice,
         store: InterfaceLanguageStore = InterfaceLanguageStore(),
         region: String? = nil,
@@ -135,7 +135,7 @@ enum InterfaceLanguage {
 
     /// The state a live switch to `choice` gives: the language, and the locale Foundation would build from the next
     /// launch (`locale(for:region:)`). Under hosted tests System is English with `en_US`, as `systemState` has it.
-    static func liveState(
+    package static func liveState(
         for choice: InterfaceLanguageChoice,
         hostsTestBundle: Bool = TextMouthRuntime.current.hostsTestBundle,
         region: String? = nil,
@@ -156,7 +156,7 @@ enum InterfaceLanguage {
     /// The person's languages as the system keeps them, for System to resolve: the global `AppleLanguages` (this app's own
     /// entry, which the picker writes, is in another domain and never part of it), else `Locale.preferredLanguages`,
     /// where the platform keeps no global list in the app's reach.
-    static func globalLanguages() -> [String] {
+    package static func globalLanguages() -> [String] {
         let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[InterfaceLanguageStore.key]
         if let list = global as? [String], !list.isEmpty { return list }
         return Locale.preferredLanguages
@@ -166,14 +166,14 @@ enum InterfaceLanguage {
     /// (`localizations`, the bundle's own when nil), the same matching `Bundle.main.preferredLocalizations` makes at launch,
     /// from an explicit list because the bundle keeps its answer from launch. English when none matches: English leads the
     /// list when the bundle's languages are not given, so it is what no match falls back to.
-    static func systemLanguage(preferredLanguages: [String], localizations: [String]? = nil) -> String {
+    package static func systemLanguage(preferredLanguages: [String], localizations: [String]? = nil) -> String {
         let bundled = (localizations ?? Bundle.main.localizations).filter { $0 != "Base" } // l10n: no (the bundle's name for its language-neutral resources)
         let carried = bundled.isEmpty ? ["en"] + PluralRules.categories.keys.filter { $0 != "en" }.sorted() : bundled
         return resolve(Bundle.preferredLocalizations(from: carried, forPreferences: preferredLanguages).first)
     }
 
     /// The system's region code (`US`), the United States when the system has none.
-    static func systemRegion(locale: Locale = .autoupdatingCurrent) -> String {
+    package static func systemRegion(locale: Locale = .autoupdatingCurrent) -> String {
         locale.region?.identifier ?? "US"
     }
 
@@ -182,7 +182,7 @@ enum InterfaceLanguage {
     /// The state at the first lookup: the stored choice's language, else System's. A chosen language is the system's
     /// per-app language from this launch, so Foundation's own locale (`currentLocale`) already is that language with the
     /// system's region; under hosted tests, where nothing follows the Mac, a scope's locale stands in for it.
-    static func launchState(
+    package static func launchState(
         choice: InterfaceLanguageChoice = InterfaceLanguageStore().choice(),
         hostsTestBundle: Bool = TextMouthRuntime.current.hostsTestBundle,
         preferredLocalizations: [String] = Bundle.main.preferredLocalizations,
@@ -204,7 +204,7 @@ enum InterfaceLanguage {
     /// `Bundle.main.preferredLocalizations` that the app carries, formatted with `Locale.autoupdatingCurrent`: it follows
     /// a change of region while the app runs, as Apple's `String(localized:)` does by reading `Locale.current` at every
     /// call, so a number is written the same way by both.
-    static func systemState(
+    package static func systemState(
         hostsTestBundle: Bool = TextMouthRuntime.current.hostsTestBundle,
         preferredLocalizations: [String] = Bundle.main.preferredLocalizations,
         currentLocale: Locale = .autoupdatingCurrent
@@ -216,14 +216,14 @@ enum InterfaceLanguage {
     /// The language the app carries that `identifier` names, `en` when it names none of them. The bundle already
     /// answers with one of its own localizations, so an exact match is the usual case; the rest tolerate the forms
     /// the system sometimes gives (`pt`, `zh`, `iw`, `zh_Hant`).
-    static func resolve(_ identifier: String?) -> String {
+    package static func resolve(_ identifier: String?) -> String {
         guard let identifier else { return "en" }
         return carriedLanguage(identifier) ?? "en"
     }
 
     /// The language the app carries that `identifier` names, nil when it names none of them: the rules of `resolve`
     /// without its English default, so a stored value the app does not carry can read as System.
-    static func carriedLanguage(_ identifier: String) -> String? {
+    package static func carriedLanguage(_ identifier: String) -> String? {
         let dashed = identifier.replacingOccurrences(of: "_", with: "-")
         let carried = PluralRules.categories.keys
         if let exact = carried.first(where: { $0.lowercased() == dashed.lowercased() }) { return exact }
@@ -245,13 +245,13 @@ enum InterfaceLanguage {
     /// The state a scope's language gives: that language, formatted in the language with the United States as its
     /// region, as the hosted tests' own comparisons do (`Locale(identifier: "es_US")`). Under the language the system
     /// already speaks, the same.
-    static func state(forScope language: String) -> State {
+    package static func state(forScope language: String) -> State {
         State(language: language, locale: locale(forScope: language))
     }
 
     /// The locale a scope formats `language` with: the rule of a live switch, with the United States as the region, as
     /// the hosted tests' own comparisons do (`Locale(identifier: "es_US")`).
-    static func locale(forScope language: String) -> Locale {
+    package static func locale(forScope language: String) -> Locale {
         locale(for: language, region: "US")
     }
 
@@ -262,7 +262,7 @@ enum InterfaceLanguage {
     /// Two cases differ from Foundation's own until the next launch: Persian in Saudi Arabia keeps the region's
     /// digits there, and Urdu in Iran keeps Persian digits there. This rule writes Latin digits for the first, and
     /// leaves the second to ICU's default for `ur_IR`.
-    static func locale(for language: String, region: String) -> Locale {
+    package static func locale(for language: String, region: String) -> Locale {
         let base = language == "pt-BR" ? "pt" : language
         let persianRegions: Set<String> = ["IR", "AF"]
         let latinDigits = language == "fa" && !persianRegions.contains(region.uppercased())
@@ -274,20 +274,20 @@ enum InterfaceLanguage {
 
 /// What a lookup registers a dependency on: one value that changes when the language does. Hand-written rather than
 /// `@Observable`, since nothing is stored: the registrar alone carries the reads and the change.
-final class InterfaceLanguageObservation: Observable, Sendable {
+package final class InterfaceLanguageObservation: Observable, Sendable {
     private let registrar = ObservationRegistrar()
 
     /// The key path the reads and the change name. It holds nothing; only the registration matters.
-    var revision: Int { 0 }
+    package var revision: Int { 0 }
 
     /// Registers the running SwiftUI body's (or any observation's) dependency on the language. Cheap when nothing is
     /// observing.
-    func access() {
+    package func access() {
         registrar.access(self, keyPath: \.revision)
     }
 
     /// Runs `change` between the "will change" and "did change" of every dependency.
-    func swap(_ change: () -> Void) {
+    package func swap(_ change: () -> Void) {
         registrar.withMutation(of: self, keyPath: \.revision, change)
     }
 }

@@ -2,18 +2,18 @@ import Foundation
 
 /// Asked between the steps of a long import whether the reader cancelled
 /// it; the import stops at its next step once it returns true.
-typealias ImportCancellationCheck = @Sendable () -> Bool
+package typealias ImportCancellationCheck = @Sendable () -> Bool
 
 /// Thrown inside an import when its cancellation check says to stop. A ZIP
 /// batch catches it and reports where it stopped, so it never reaches the
 /// reader as a failure.
-struct ImportCancelled: Error, Equatable {}
+package struct ImportCancelled: Error, Equatable {}
 
 /// The cancellation the library's queued imports share (TODO I05):
 /// cancelling it stops each of them at its next check. The library cancels
 /// on the main thread while imports check on the import queue, so the flag
 /// is locked.
-final class ImportCancellation: @unchecked Sendable {
+package final class ImportCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     /// What running work asked to be told when this is cancelled, so that
@@ -28,10 +28,10 @@ final class ImportCancellation: @unchecked Sendable {
     /// work to another thread, as `DocumentByteLimit.current` is read. A
     /// conversion outside an import (the reader, startup maintenance) finds
     /// nil and is never stopped by an import's Cancel.
-    @TaskLocal static var current: ImportCancellation? = nil
+    @TaskLocal package static var current: ImportCancellation? = nil
 
     /// Whether the imports sharing this cancellation are to stop.
-    var isCancelled: Bool {
+    package var isCancelled: Bool {
         lock.lock()
         defer { lock.unlock() }
         return cancelled
@@ -39,7 +39,7 @@ final class ImportCancellation: @unchecked Sendable {
 
     /// Stops the imports sharing this cancellation at their next check, and
     /// tells the work running under `whileRunning(_:then:)` to stop now.
-    func cancel() {
+    package func cancel() {
         lock.lock()
         cancelled = true
         let running = Array(handlers.values)
@@ -53,7 +53,7 @@ final class ImportCancellation: @unchecked Sendable {
     /// cancelled before `body` ends: at once when it already is. `stop` is
     /// called on the cancelling thread and must not block; it is withdrawn
     /// when `body` ends, however it ends.
-    func whileRunning<Value>(_ stop: @escaping @Sendable () -> Void, then body: () throws -> Value) rethrows -> Value {
+    package func whileRunning<Value>(_ stop: @escaping @Sendable () -> Void, then body: () throws -> Value) rethrows -> Value {
         let key = UUID()
         lock.lock()
         let alreadyCancelled = cancelled
@@ -69,7 +69,7 @@ final class ImportCancellation: @unchecked Sendable {
     }
 
     /// This cancellation as the check an import asks.
-    var check: ImportCancellationCheck {
+    package var check: ImportCancellationCheck {
         { [self] in isCancelled }
     }
 
@@ -81,7 +81,7 @@ final class ImportCancellation: @unchecked Sendable {
     /// there is no `current`. Cheap enough to call every few thousand steps
     /// of a loop: it reads a task-local and takes one short lock.
     /// - Throws: `ImportCancelled`.
-    static func throwIfCancelled() throws {
+    package static func throwIfCancelled() throws {
         if current?.isCancelled == true { throw ImportCancelled() }
     }
 
@@ -89,7 +89,7 @@ final class ImportCancellation: @unchecked Sendable {
     /// `fileName` was cancelled, and where it stopped:
     /// `IMPORT_CANCELLED: <file>: <where>`, an event on one line
     /// (`DiagnosticLog`).
-    static func log(_ fileName: String, stopped place: String) {
+    package static func log(_ fileName: String, stopped place: String) {
         DiagnosticLog.event(.import, "IMPORT_CANCELLED: \(fileName): \(place)")
     }
 }

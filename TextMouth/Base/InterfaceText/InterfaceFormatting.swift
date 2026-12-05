@@ -6,7 +6,7 @@ import Foundation
 
 extension BinaryInteger {
     /// This integer as the interface language writes it: "1,234" in English, "1.234" in German.
-    func interfaceFormatted() -> String {
+    package func interfaceFormatted() -> String {
         formatted(IntegerFormatStyle<Self>().locale(InterfaceLanguage.current.locale))
     }
 }
@@ -14,7 +14,7 @@ extension BinaryInteger {
 extension Date {
     /// This date, and time of day when `time` asks for one, as the interface language writes them, in the system's time
     /// zone and calendar: what `formatted(date:time:)` gives, in the interface language's locale.
-    func interfaceFormatted(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
+    package func interfaceFormatted(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
         formatted(Date.FormatStyle(date: date, time: time).locale(InterfaceLanguage.current.locale))
     }
 }

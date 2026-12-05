@@ -8,17 +8,17 @@ import Foundation
 /// The five specifiers: `%%`, `%@`, `%lld`, and the numbered `%n$@` and `%n$lld`.
 ///
 /// Foundation only, no stored state.
-enum FormatSpecifiers {
+package enum FormatSpecifiers {
     /// What a specifier reads: a string or an integer.
-    enum Kind: Sendable, Equatable {
+    package enum Kind: Sendable, Equatable {
         case text
         case number
     }
 
     /// One specifier of a text: its argument number (1-based) when it has one, and the kind of argument it reads.
-    struct Slot: Sendable, Equatable {
-        let position: Int?
-        let kind: Kind
+    package struct Slot: Sendable, Equatable {
+        package let position: Int?
+        package let kind: Kind
     }
 
     /// The largest argument number a numbered specifier may name: far above any call's, so the digits cannot overflow.
@@ -26,13 +26,13 @@ enum FormatSpecifiers {
 
     /// The specifiers of `text` in order, `%%` skipped; nil when the text holds anything else after a `%`: a lone `%`,
     /// another conversion (`%s`, `%d`, `%n`, `%f`), flags, a width, a precision, or a malformed number.
-    static func slots(in text: String) -> [Slot]? {
+    package static func slots(in text: String) -> [Slot]? {
         parse(text)?.slots
     }
 
     /// The specifiers of `text` in order, and how many `%%` (a literal percent sign) it holds; nil under the same
     /// conditions as `slots(in:)`. The person's own lines are compared with the English by both (FR39).
-    static func parse(_ text: String) -> (slots: [Slot], percentSigns: Int)? {
+    package static func parse(_ text: String) -> (slots: [Slot], percentSigns: Int)? {
         // The scan works on UTF-8 bytes: every character it looks for is ASCII, and an ASCII byte never occurs
         // inside another character's bytes.
         let bytes = Array(text.utf8)
@@ -80,7 +80,7 @@ enum FormatSpecifiers {
     /// - each specifier's kind is its argument's kind.
     ///
     /// A text may leave an argument unused (a plural's `one` form often drops its number: "un libro").
-    static func accepts(_ text: String, arguments: [Kind]) -> Bool {
+    package static func accepts(_ text: String, arguments: [Kind]) -> Bool {
         guard let slots = slots(in: text), !mixesNumbering(slots) else { return false }
         for (order, slot) in slots.enumerated() {
             let argument = argument(of: slot, order: order) - 1
@@ -90,19 +90,19 @@ enum FormatSpecifiers {
     }
 
     /// Whether `slots` mix numbered (`%1$@`) and unnumbered (`%@`) specifiers, which no text may.
-    static func mixesNumbering(_ slots: [Slot]) -> Bool {
+    package static func mixesNumbering(_ slots: [Slot]) -> Bool {
         let numbered = slots.filter { $0.position != nil }.count
         return numbered != 0 && numbered != slots.count
     }
 
     /// The argument number (1-based) `slot` reads, `order` being its place among the specifiers (0-based): its own number, or
     /// the next one in order for an unnumbered specifier.
-    static func argument(of slot: Slot, order: Int) -> Int {
+    package static func argument(of slot: Slot, order: Int) -> Int {
         slot.position ?? (order + 1)
     }
 
     /// The kind of each argument `slots` read, by argument number; nil when one argument is read as two kinds.
-    static func argumentKinds(of slots: [Slot]) -> [Int: Kind]? {
+    package static func argumentKinds(of slots: [Slot]) -> [Int: Kind]? {
         var kinds: [Int: Kind] = [:]
         for (order, slot) in slots.enumerated() {
             let argument = argument(of: slot, order: order)
@@ -113,7 +113,7 @@ enum FormatSpecifiers {
     }
 
     /// The kinds of a call's arguments, in order.
-    static func kinds(of arguments: [InterfaceText.Format.Argument]) -> [Kind] {
+    package static func kinds(of arguments: [InterfaceText.Format.Argument]) -> [Kind] {
         arguments.map { argument in
             switch argument {
             case .text: return .text

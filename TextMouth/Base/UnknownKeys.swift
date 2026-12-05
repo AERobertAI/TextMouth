@@ -43,23 +43,23 @@ import Foundation
 /// An object without unknown members, which is every object a TextMouth of
 /// this version or an earlier one wrote, holds an empty dictionary (one
 /// word, nothing allocated) and is written exactly as before.
-struct UnknownKeys: Sendable {
+package struct UnknownKeys: Sendable {
     /// The unknown members, by name. Never holds a name its object knows,
     /// when read from a file.
-    private(set) var members: [String: JSONValue]
+    package private(set) var members: [String: JSONValue]
 
     /// No unknown members: what every object made here starts with.
-    init() {
+    package init() {
         members = [:]
     }
 
     /// The unknown members `members`, as a test or a merge states them.
-    init(_ members: [String: JSONValue]) {
+    package init(_ members: [String: JSONValue]) {
         self.members = members
     }
 
     /// Whether there are none, as for every object this version wrote.
-    var isEmpty: Bool {
+    package var isEmpty: Bool {
         members.isEmpty
     }
 
@@ -73,7 +73,7 @@ struct UnknownKeys: Sendable {
     /// members, and a member that cannot be kept (one nested deeper than
     /// `JSONValue.maximumDepth`) is left out, as every unknown member was
     /// before they were kept.
-    init(from decoder: Decoder, besides knownNames: Set<String>) {
+    package init(from decoder: Decoder, besides knownNames: Set<String>) {
         self.init(from: decoder) { knownNames.contains($0) }
     }
 
@@ -86,7 +86,7 @@ struct UnknownKeys: Sendable {
     /// nothing is looked for: opening a second container and listing its
     /// keys is the whole cost of keeping unknown keys, paid for every
     /// object of a library index unless the scan spares it.
-    init(from decoder: Decoder, isKnown: (String) -> Bool) {
+    package init(from decoder: Decoder, isKnown: (String) -> Bool) {
         members = [:]
         guard !StoredKeyScan.foundNoUnknownKeys(for: decoder),
               let container = try? decoder.container(keyedBy: AnyCodingKey.self) else { return }
@@ -105,7 +105,7 @@ struct UnknownKeys: Sendable {
     /// encoded, so a field written under the same name replaces the member
     /// (a known key always wins). With no members it does nothing at all,
     /// not even opening a container.
-    func write(to encoder: Encoder) throws {
+    package func write(to encoder: Encoder) throws {
         guard !members.isEmpty else { return }
         var container = encoder.container(keyedBy: AnyCodingKey.self)
         for (name, value) in members {
@@ -127,7 +127,7 @@ extension UnknownKeys: Hashable {
     /// older one held here. The library's views compare rows too, and are
     /// only asked to draw a row again that did change. Two empty sets
     /// compare in a few instructions.
-    static func == (lhs: UnknownKeys, rhs: UnknownKeys) -> Bool {
+    package static func == (lhs: UnknownKeys, rhs: UnknownKeys) -> Bool {
         lhs.members == rhs.members
     }
 
@@ -135,30 +135,30 @@ extension UnknownKeys: Hashable {
     /// still hash alike) and keeps hashing a row exactly as cheap as it was:
     /// a row is found by its fields, and two rows alike in every field but
     /// an unknown member are too rare to slow a table down.
-    func hash(into hasher: inout Hasher) {}
+    package func hash(into hasher: inout Hasher) {}
 }
 
 // MARK: - A Key of Any Name
 
 /// A coding key that can name any member of a JSON object, for reading and
 /// writing members whose names are not known in advance.
-struct AnyCodingKey: CodingKey {
-    let stringValue: String
+package struct AnyCodingKey: CodingKey {
+    package let stringValue: String
 
     /// Members are named by text, never by position.
-    var intValue: Int? { nil }
+    package var intValue: Int? { nil }
 
     /// The key named `name`.
-    init(_ name: String) {
+    package init(_ name: String) {
         stringValue = name
     }
 
-    init(stringValue: String) {
+    package init(stringValue: String) {
         self.stringValue = stringValue
     }
 
     /// Members are named by text, never by position.
-    init?(intValue: Int) {
+    package init?(intValue: Int) {
         nil
     }
 }
@@ -167,7 +167,7 @@ extension CodingKey where Self: CaseIterable {
     /// The names of every key of this type: what a type that codes itself by
     /// hand passes to `UnknownKeys.init(from:besides:)`. Keep the result in
     /// a `static let`, so the set is built once.
-    static var names: Set<String> {
+    package static var names: Set<String> {
         Set(allCases.map(\.stringValue))
     }
 }
@@ -175,7 +175,7 @@ extension CodingKey where Self: CaseIterable {
 // MARK: - Types That Keep Them
 
 /// A stored object that keeps the members it does not know.
-protocol KeepsUnknownKeys {
+package protocol KeepsUnknownKeys {
     /// The members of the stored object that this TextMouth does not know.
     var unknownKeys: UnknownKeys { get set }
 }
@@ -184,7 +184,7 @@ protocol KeepsUnknownKeys {
 /// `Codable` coding Swift synthesizes, in whole or in part. Its synthesized
 /// coding passes `unknownKeys` over, so the object is read and written
 /// through `WithUnknownKeys` wherever its unknown members matter.
-protocol KeepsUnknownKeysBesideSynthesizedCoding: KeepsUnknownKeys, Codable {
+package protocol KeepsUnknownKeysBesideSynthesizedCoding: KeepsUnknownKeys, Codable {
     /// Whether `name` is one of the type's coding keys. Implement it inside
     /// the type as `CodingKeys(stringValue: name) != nil`: the synthesized
     /// keys are private to the type.
@@ -201,7 +201,7 @@ extension KeepsUnknownKeysBesideSynthesizedCoding {
     /// one of its coding keys, other than the name of the property that
     /// holds the unknown ones. What `WithUnknownKeys` keeps apart from the
     /// unknown members, and what the type's `StoredKeySchema` knows.
-    static func isStoredKey(_ name: String) -> Bool {
+    package static func isStoredKey(_ name: String) -> Bool {
         name != unknownKeysPropertyName && isCodingKey(name)
     }
 }
@@ -210,25 +210,25 @@ extension KeepsUnknownKeysBesideSynthesizedCoding {
 /// own coding, and beside it, in the same JSON object, the members it does
 /// not know. For a `KeepsUnknownKeysBesideSynthesizedCoding` type; a type
 /// that codes itself by hand needs no wrapper.
-struct WithUnknownKeys<Value: KeepsUnknownKeysBesideSynthesizedCoding>: Codable {
+package struct WithUnknownKeys<Value: KeepsUnknownKeysBesideSynthesizedCoding>: Codable {
     /// The value, holding its unknown members.
-    var value: Value
+    package var value: Value
 
     /// Wraps `value` for writing.
-    init(_ value: Value) {
+    package init(_ value: Value) {
         self.value = value
     }
 
     /// Reads the value as its own coding reads it, then the members of the
     /// same object that are none of its coding keys.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         value = try Value(from: decoder)
         value.unknownKeys = UnknownKeys(from: decoder, isKnown: Value.isStoredKey)
     }
 
     /// Writes the unknown members, then the value over them, so a field
     /// always wins.
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         try value.unknownKeys.write(to: encoder)
         try value.encode(to: encoder)
     }
@@ -248,7 +248,7 @@ struct WithUnknownKeys<Value: KeepsUnknownKeysBesideSynthesizedCoding>: Codable 
 extension KeyedDecodingContainer {
     /// An `UnknownKeys` property of a type with synthesized decoding: none
     /// here; `WithUnknownKeys` reads them from the whole object.
-    func decode(_ type: UnknownKeys.Type, forKey key: Key) throws -> UnknownKeys {
+    package func decode(_ type: UnknownKeys.Type, forKey key: Key) throws -> UnknownKeys {
         UnknownKeys()
     }
 }
@@ -257,20 +257,20 @@ extension KeyedEncodingContainer {
     /// An `UnknownKeys` property of a type with synthesized encoding:
     /// nothing is written under its key; `WithUnknownKeys` writes the
     /// members beside the fields.
-    mutating func encode(_ value: UnknownKeys, forKey key: Key) throws {}
+    package mutating func encode(_ value: UnknownKeys, forKey key: Key) throws {}
 }
 
 extension UnknownKeys: Codable {
     /// Required for a property of a synthesized `Codable` type, and reached
     /// only if something decodes an `UnknownKeys` on its own: every member
     /// of the object the decoder is at.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         self.init(from: decoder, besides: [])
     }
 
     /// Required for a property of a synthesized `Codable` type: the members,
     /// into the object the encoder is at (`write(to:)`).
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         try write(to: encoder)
     }
 }

@@ -4,11 +4,11 @@ import Foundation
 /// Safe handling of dataless files: cloud files whose content is only in the
 /// cloud, which any read downloads first, waiting on the network (Apple
 /// TN3150, "Getting ready for dataless files").
-enum DatalessFiles {
+package enum DatalessFiles {
     /// Whether the item at `url` is dataless: one lstat(2), which reads no
     /// content. It can still wait while a dataless parent folder is listed,
     /// so call it off the main thread. False when nothing is there.
-    static func isDataless(_ url: URL) -> Bool {
+    package static func isDataless(_ url: URL) -> Bool {
         var status = stat()
         let examined = url.withUnsafeFileSystemRepresentation { path -> Bool in
             guard let path else { return false }
@@ -22,7 +22,7 @@ enum DatalessFiles {
     /// instead of downloading it. Restores the thread's previous policy
     /// afterwards. For scans and checks that must never download; never wrap
     /// the read of a book the user is opening, which downloads it first.
-    static func withoutDownloading<T>(_ body: () throws -> T) rethrows -> T {
+    package static func withoutDownloading<T>(_ body: () throws -> T) rethrows -> T {
         let previous = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
         let changed = setiopolicy_np(
             IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES,
@@ -43,7 +43,7 @@ enum DatalessFiles {
 
     /// Whether `error`, or an error it wraps, is the refusal to read a
     /// dataless file inside `withoutDownloading(_:)` (`EDEADLK`).
-    static func isDownloadRefusal(_ error: Error) -> Bool {
+    package static func isDownloadRefusal(_ error: Error) -> Bool {
         let nsError = error as NSError
         if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(EDEADLK) {
             return true

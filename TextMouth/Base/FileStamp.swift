@@ -7,15 +7,15 @@ import Foundation
 /// fails for another reason, leads to reading the file for its digest.
 /// Stamps keep the time to the nanosecond, but compare it to the
 /// microsecond (`hasSameModificationTime(as:)`).
-struct FileStamp: Hashable, Sendable {
+package struct FileStamp: Hashable, Sendable {
     /// The file's size in bytes.
-    var byteCount: Int64
+    package var byteCount: Int64
     /// When the file's content last changed, in nanoseconds since 1970. An
     /// integer keeps every digit through JSON, where bookInfo.json's ISO 8601
     /// dates would drop the fraction of a second and so never match again.
-    var modificationTimeNanoseconds: Int64
+    package var modificationTimeNanoseconds: Int64
 
-    init(byteCount: Int64, modificationTimeNanoseconds: Int64) {
+    package init(byteCount: Int64, modificationTimeNanoseconds: Int64) {
         self.byteCount = byteCount
         self.modificationTimeNanoseconds = modificationTimeNanoseconds
     }
@@ -30,7 +30,7 @@ struct FileStamp: Hashable, Sendable {
     /// looked rewritten and was read for its digest. A move that crosses a
     /// microsecond still reads as a new time, which costs one digest read
     /// and changes nothing else.
-    func hasSameModificationTime(as other: FileStamp) -> Bool {
+    package func hasSameModificationTime(as other: FileStamp) -> Bool {
         Self.wholeMicroseconds(modificationTimeNanoseconds) == Self.wholeMicroseconds(other.modificationTimeNanoseconds)
     }
 
@@ -54,7 +54,7 @@ struct FileStamp: Hashable, Sendable {
     /// file of it does (a removed file changes the total size; an added or
     /// rewritten one the time or the size). An RTFD with no regular file in
     /// it has no stamp. A regular file is measured exactly as ever.
-    init?(of url: URL) {
+    package init?(of url: URL) {
         guard let stamp = FolderContents.isRTFDFolder(url)
                 ? Self.stamp(ofFolder: url)
                 : Self.stamp(ofRegularFile: url) else { return nil }
@@ -100,7 +100,7 @@ struct FileStamp: Hashable, Sendable {
     /// count (before 1678 or after 2262), which no real file has, is held at
     /// the nearest limit instead of trapping on overflow. Every file time a
     /// stamp or an identity keeps (`ContentFileIdentity`) is converted here.
-    static func nanoseconds(since1970 time: timespec) -> Int64 {
+    package static func nanoseconds(since1970 time: timespec) -> Int64 {
         let seconds = Int64(time.tv_sec)
         let (scaled, overflowed) = seconds.multipliedReportingOverflow(by: 1_000_000_000)
         guard !overflowed else { return seconds < 0 ? .min : .max }

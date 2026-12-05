@@ -14,7 +14,7 @@ import Foundation
 /// needs the main actor, which would deadlock, and never wait from inside
 /// Swift concurrency, where a blocked thread is one fewer for the work being
 /// waited for.
-enum AsyncBridge {
+package enum AsyncBridge {
     /// Runs `operation` in a detached task, blocks the calling thread until
     /// it finishes, and returns its value or throws its error unchanged.
     ///
@@ -27,7 +27,7 @@ enum AsyncBridge {
     /// main thread once waited on work at the default priority, a priority
     /// inversion the Thread Performance Checker reported for every silent
     /// audiobook a hosted test made (board #1581).
-    static func waitForResult<Value>(
+    package static func waitForResult<Value>(
         of operation: @escaping @Sendable () async throws -> Value
     ) throws -> Value {
         try waitForResult(timeLimit: nil, cancelledBy: nil, of: operation)
@@ -41,7 +41,7 @@ enum AsyncBridge {
     /// `waitForResult(of:)`.
     /// - Throws: what the operation throws, which for work that follows its
     ///   task's cancellation is `CancellationError`.
-    static func waitForResult<Value>(
+    package static func waitForResult<Value>(
         cancelledBy cancellation: ImportCancellation?,
         of operation: @escaping @Sendable () async throws -> Value
     ) throws -> Value {
@@ -61,7 +61,7 @@ enum AsyncBridge {
     /// which never starts a read of a file whose read was abandoned before.
     /// - Throws: `TimeLimitExceeded` after the limit, otherwise what the
     ///   operation throws.
-    static func waitForResult<Value>(
+    package static func waitForResult<Value>(
         timeLimit: Duration?,
         cancelledBy cancellation: ImportCancellation? = nil,
         of operation: @escaping @Sendable () async throws -> Value
@@ -114,7 +114,7 @@ enum AsyncBridge {
     /// opens the file and reads its metadata, which takes a moment even for a
     /// file in the cloud or on a slow disk; one that has not returned in half
     /// a minute is stuck. The callers' `try?` fall back to empty tags.
-    static let audioTagsTimeLimit: Duration = .seconds(30)
+    package static let audioTagsTimeLimit: Duration = .seconds(30)
 
     /// How long analyzing or parsing an audiobook's audio may take: 5
     /// minutes. It reads every track's duration and chapters, which takes
@@ -124,20 +124,20 @@ enum AsyncBridge {
     /// The bridge's other users (audio-edit renders, conversions, textutil)
     /// keep no limit: a render or conversion can honestly run for an hour,
     /// and each has its own cancel or watchdog.
-    static let audioAnalysisTimeLimit: Duration = .seconds(300)
+    package static let audioAnalysisTimeLimit: Duration = .seconds(300)
 
     /// The wait passed its time limit and was abandoned.
-    struct TimeLimitExceeded: LocalizedError, Equatable {
+    package struct TimeLimitExceeded: LocalizedError, Equatable {
         /// The limit that passed.
-        let limit: Duration
+        package let limit: Duration
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             Self.sentence(for: limit)
         }
 
         /// `limit` in English words for the debug log, which stays English:
         /// "5 minutes", "1 minute", "30 seconds".
-        static func logSpelling(of limit: Duration) -> String {
+        package static func logSpelling(of limit: Duration) -> String {
             let seconds = limit.seconds
             if seconds >= 60, seconds.truncatingRemainder(dividingBy: 60) == 0 {
                 return CountWording.phrase(Int(seconds / 60), singular: "minute", plural: "minutes") // l10n: no (debug log text)
@@ -153,7 +153,7 @@ enum AsyncBridge {
         /// whole seconds ("30 seconds"), otherwise seconds with a fraction.
         /// Each case is one whole sentence with its own plural forms, so
         /// every language counts by its own rules.
-        static func sentence(for limit: Duration) -> String {
+        package static func sentence(for limit: Duration) -> String {
             let seconds = limit.seconds
             if seconds >= 60, seconds.truncatingRemainder(dividingBy: 60) == 0 {
                 let minutes = Int(seconds / 60)
@@ -191,7 +191,7 @@ enum AsyncBridge {
     /// that fails with its own error is tried again next time.
     /// - Throws: `AbandonedEarlier` at once for a remembered file; otherwise
     ///   `TimeLimitExceeded` after the limit, or what the operation throws.
-    static func waitForResult<Value>(
+    package static func waitForResult<Value>(
         reading file: URL,
         timeLimit: Duration,
         abandoned: AbandonedReads = .session,
@@ -221,31 +221,31 @@ enum AsyncBridge {
     /// (`waitForResult(reading:timeLimit:abandoned:of:)`). Its sentence
     /// reaches the reader's or the import's failure message as the limit's
     /// own does.
-    struct AbandonedEarlier: LocalizedError, Equatable {
-        var errorDescription: String? {
+    package struct AbandonedEarlier: LocalizedError, Equatable {
+        package var errorDescription: String? {
             AsyncBridgeWording.abandonedEarlier
         }
     }
 
     /// The files whose read passed its limit, kept until TextMouth quits.
     /// Reads wait on any background queue, so a lock guards the set.
-    final class AbandonedReads: @unchecked Sendable {
+    package final class AbandonedReads: @unchecked Sendable {
         /// The app's: every reading wait remembers into it unless given
         /// another, as tests are.
-        static let session = AbandonedReads()
+        package static let session = AbandonedReads()
 
         /// A file as a read found it: its path, size, and modification date,
         /// so the same file changed since, such as one written again, is
         /// read again. A folder of tracks has no size and date of its own
         /// here (`FileStamp`), so it is known by its path alone.
-        struct Read: Hashable, Sendable {
+        package struct Read: Hashable, Sendable {
             /// The file's path, standardized.
-            let path: String
+            package let path: String
             /// Its size and modification time, or nil for a folder, or for
             /// a file that cannot be examined.
-            let stamp: FileStamp?
+            package let stamp: FileStamp?
 
-            init(of file: URL) {
+            package init(of file: URL) {
                 path = file.standardizedFileURL.path
                 stamp = FileStamp(of: file)
             }
@@ -255,7 +255,7 @@ enum AsyncBridge {
         private var reads: Set<Read> = []
 
         /// Whether a read of the file as `read` found it passed its limit.
-        func contains(_ read: Read) -> Bool {
+        package func contains(_ read: Read) -> Bool {
             lock.lock()
             defer { lock.unlock() }
             return reads.contains(read)
@@ -263,7 +263,7 @@ enum AsyncBridge {
 
         /// Remembers that a read of the file as `read` found it passed its
         /// limit.
-        func remember(_ read: Read) {
+        package func remember(_ read: Read) {
             lock.lock()
             reads.insert(read)
             lock.unlock()
@@ -275,7 +275,7 @@ enum AsyncBridge {
     /// work, but never below `.medium`, the default the work ran at before,
     /// so that work waited for from a background queue runs no slower than
     /// it did.
-    static func waitPriority(for waiting: TaskPriority) -> TaskPriority {
+    package static func waitPriority(for waiting: TaskPriority) -> TaskPriority {
         max(waiting, .medium)
     }
 
@@ -303,14 +303,14 @@ enum AsyncBridge {
 }
 
 /// The sentences of `AsyncBridge` a listener may read.
-enum AsyncBridgeWording {
+package enum AsyncBridgeWording {
     /// What an audio read refused at once says: "TextMouth stopped reading
     /// this audio earlier because it took too long, and won't try again
     /// until TextMouth is closed and opened again." The remedy is the one
     /// `InProcessEngineWording` gives, so it is written once, and it is true
     /// on both platforms: an iPhone app only switched back to keeps its
     /// process, and with it the abandoned read (B17).
-    static let abandonedEarlier = InProcessEngineWording.refused("reading this audio") // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
+    package static let abandonedEarlier = InProcessEngineWording.refused("reading this audio") // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
 }
 
 private extension Duration {

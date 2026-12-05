@@ -5,7 +5,7 @@ import Foundation
 /// The choice lives in the app domain's own `AppleLanguages`, the key the system's per-app language setting writes
 /// (System Settings on the Mac, Settings on the iPhone), so the two always agree: a language writes `[code]`, and System
 /// removes the key. A value the app does not carry reads as System.
-enum InterfaceLanguageChoice: Hashable, Sendable {
+package enum InterfaceLanguageChoice: Hashable, Sendable {
     /// Follow the system: the language Foundation picks from the person's languages among the ones the app carries.
     case system
     /// One of the languages the app carries (`PluralRules.categories`' keys), by its code.
@@ -15,7 +15,7 @@ enum InterfaceLanguageChoice: Hashable, Sendable {
     /// otherwise System. Only the first entry counts, because the list is in priority order and System's own pick (the
     /// first language the app carries, which Foundation chooses) is what the interface would show for a list whose first
     /// entry the app does not carry.
-    init(storedLanguages: [String]?) {
+    package init(storedLanguages: [String]?) {
         if let first = storedLanguages?.first, let carried = InterfaceLanguage.carriedLanguage(first) {
             self = .language(carried)
         } else {
@@ -24,7 +24,7 @@ enum InterfaceLanguageChoice: Hashable, Sendable {
     }
 
     /// What to store for this choice: `[code]` for a language, nil (remove the key) for System.
-    var storedLanguages: [String]? {
+    package var storedLanguages: [String]? {
         switch self {
         case .system: return nil
         case .language(let code): return [code]
@@ -40,18 +40,18 @@ enum InterfaceLanguageChoice: Hashable, Sendable {
 ///
 /// Reads go through `persistentDomain(forName:)` of that one domain, never `object(forKey:)`, which would also answer
 /// with the global language list or a launch argument.
-struct InterfaceLanguageStore {
+package struct InterfaceLanguageStore {
     /// The key the system's per-app language setting writes.
-    static let key = "AppleLanguages"
+    package static let key = "AppleLanguages"
 
     /// The preferences the domain is in.
-    let defaults: UserDefaults
+    package let defaults: UserDefaults
     /// The name of the domain: the bundle's identifier for the app, a file path for a sandboxed store.
-    let domain: String
+    package let domain: String
 
     /// The store `runtime` calls for: the app's own domain in the standard preferences, or, under hosted tests, the
     /// sandbox's own store. `bundleIdentifier` is the app's, and is only read for the standard preferences.
-    init(runtime: TextMouthRuntime = .current, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
+    package init(runtime: TextMouthRuntime = .current, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
         defaults = runtime.preferences
         if let file = runtime.preferencesFile {
             // `TextMouthRuntime.sandboxedPreferences` names its suite by the file's path without the extension.
@@ -62,23 +62,23 @@ struct InterfaceLanguageStore {
     }
 
     /// A store over `defaults`' domain `domain`, for tests.
-    init(defaults: UserDefaults, domain: String) {
+    package init(defaults: UserDefaults, domain: String) {
         self.defaults = defaults
         self.domain = domain
     }
 
     /// The stored language list of this domain, nil when it holds none.
-    func storedLanguages() -> [String]? {
+    package func storedLanguages() -> [String]? {
         defaults.persistentDomain(forName: domain)?[Self.key] as? [String]
     }
 
     /// The choice stored now.
-    func choice() -> InterfaceLanguageChoice {
+    package func choice() -> InterfaceLanguageChoice {
         InterfaceLanguageChoice(storedLanguages: storedLanguages())
     }
 
     /// Stores `choice`: a language writes `[code]`, System removes the key.
-    func save(_ choice: InterfaceLanguageChoice) {
+    package func save(_ choice: InterfaceLanguageChoice) {
         if let languages = choice.storedLanguages {
             defaults.set(languages, forKey: Self.key)
         } else {

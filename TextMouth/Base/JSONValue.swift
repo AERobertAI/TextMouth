@@ -16,7 +16,7 @@ import Foundation
 /// writes in the shortest form that reads back as the same `Double`. A
 /// number is also written in `JSONEncoder`'s form (`1.50` comes back as
 /// `1.5`, and `1.0` as `1`), which is the form TextMouth wrote it in.
-enum JSONValue: Codable, Equatable, Sendable {
+package enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case integer(Int64)
@@ -32,7 +32,7 @@ enum JSONValue: Codable, Equatable, Sendable {
     /// How deeply a value may nest. The file a value is read from is
     /// untrusted, so a value nested deeper is refused instead of recursing
     /// until the stack runs out.
-    static let maximumDepth = 64
+    package static let maximumDepth = 64
 
     // MARK: - Reading
 
@@ -44,7 +44,7 @@ enum JSONValue: Codable, Equatable, Sendable {
     /// Throws `DecodingError.dataCorrupted` when the value nests deeper than
     /// `maximumDepth`, measured by the decoder's coding path, or when it is
     /// none of the kinds above.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         // The check comes first, so no branch below can recurse past it.
         guard decoder.codingPath.count <= Self.maximumDepth else {
             throw DecodingError.dataCorrupted(
@@ -100,7 +100,7 @@ enum JSONValue: Codable, Equatable, Sendable {
     // MARK: - Writing
 
     /// Writes the value as the JSON it was: each case in its own form.
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
         case .null: try container.encodeNil()
@@ -118,13 +118,13 @@ enum JSONValue: Codable, Equatable, Sendable {
 
     /// The member named `key` when this value is an object that has one;
     /// nil for any other value or a missing member.
-    subscript(key: String) -> JSONValue? {
+    package subscript(key: String) -> JSONValue? {
         guard case .object(let members) = self else { return nil }
         return members[key]
     }
 
     /// The text of a string value; nil for any other kind of value.
-    var stringValue: String? {
+    package var stringValue: String? {
         guard case .string(let text) = self else { return nil }
         return text
     }

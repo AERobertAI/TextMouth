@@ -2,10 +2,10 @@ import Foundation
 
 /// A problem in a pack or a table of interface text, in English, for the debug log and for tests. It never reaches a
 /// person: the lookup falls back to English.
-struct InterfaceTextFailure: Error, CustomStringConvertible, Equatable {
-    let description: String
+package struct InterfaceTextFailure: Error, CustomStringConvertible, Equatable {
+    package let description: String
 
-    init(_ description: String) {
+    package init(_ description: String) {
         self.description = description
     }
 }
@@ -15,7 +15,7 @@ struct InterfaceTextFailure: Error, CustomStringConvertible, Equatable {
 ///
 /// Decoding is separate from keeping: a source decodes what it is asked for and keeps nothing, and the engine
 /// keeps the language in use, so a source's methods are plain and a lookup after the first decodes nothing.
-protocol InterfaceTextTables: Sendable {
+package protocol InterfaceTextTables: Sendable {
     /// The IDs of every line, in code-point order.
     func idList() throws -> InterfaceTextIDList
 
@@ -30,12 +30,12 @@ protocol InterfaceTextTables: Sendable {
 
 extension InterfaceTextTables {
     /// A source with no notes (a test's, in memory) has none.
-    func notes() throws -> [String] { [] }
+    package func notes() throws -> [String] { [] }
 }
 
 /// One entry of a language's table, as the pack writes it: nothing (English is used), a text, or the forms of a plural
 /// line in the language's category order (`PluralRules.categories`).
-enum InterfaceTextEntry: Sendable, Equatable {
+package enum InterfaceTextEntry: Sendable, Equatable {
     /// No text in this language: the line shows its English.
     case absent
     /// A text for every count.
@@ -50,7 +50,7 @@ enum InterfaceTextEntry: Sendable, Equatable {
     /// a plain text. Nil when the raw text is not well formed: a control character the format keeps for itself
     /// (U+0001 inside a plain text, a NUL anywhere), or a plural whose form count is not `formCount` (nil when the
     /// language has no rule, which no plural can match).
-    init?(raw: String, formCount: Int?) {
+    package init?(raw: String, formCount: Int?) {
         let scalars = raw.unicodeScalars
         guard !scalars.contains("\u{0}") else { return nil }
         guard let first = scalars.first else {
@@ -72,7 +72,7 @@ enum InterfaceTextEntry: Sendable, Equatable {
     /// Every entry of a decoded table blob: `bytes` hold the entries, each ended by a NUL (the last included). Throws
     /// when the entry count is not `count`, when bytes follow the last NUL, when an entry is not valid UTF-8, or when
     /// an entry is not well formed (`init?(raw:formCount:)`), so a damaged blob is refused whole.
-    static func decodeAll(_ bytes: [UInt8], count: Int, formCount: Int?) throws -> [InterfaceTextEntry] {
+    package static func decodeAll(_ bytes: [UInt8], count: Int, formCount: Int?) throws -> [InterfaceTextEntry] {
         guard bytes.last == 0 || bytes.isEmpty else { throw InterfaceTextFailure("the last entry has no terminator") }  // l10n: no (English text for the debug log, never shown)
         var entries: [InterfaceTextEntry] = []
         entries.reserveCapacity(count)
@@ -92,7 +92,7 @@ enum InterfaceTextEntry: Sendable, Equatable {
 
     /// The text of `bytes`, which must be valid UTF-8: decoding repairs a bad sequence with U+FFFD, so a text that
     /// does not encode back to the same bytes was not valid.
-    static func validText(_ bytes: ArraySlice<UInt8>) throws -> String {
+    package static func validText(_ bytes: ArraySlice<UInt8>) throws -> String {
         let text = String(decoding: bytes, as: UTF8.self)
         guard text.utf8.elementsEqual(bytes) else { throw InterfaceTextFailure("a text is not valid UTF-8") }  // l10n: no (English text for the debug log, never shown)
         return text
@@ -101,25 +101,25 @@ enum InterfaceTextEntry: Sendable, Equatable {
 
 /// The IDs of the lines, in code-point order, kept as one run of bytes so that a lookup finds an ID by binary search
 /// over a `StaticString`'s own bytes, with no allocation.
-struct InterfaceTextIDList: Sendable {
+package struct InterfaceTextIDList: Sendable {
     /// Every ID's bytes, one after another, with no separators.
     private let bytes: [UInt8]
     /// Where each ID starts, and one more: the end of the last. `starts.count == count + 1`.
     private let starts: [Int]
 
     /// How many IDs there are.
-    var count: Int { starts.count - 1 }
+    package var count: Int { starts.count - 1 }
 
     /// The list of `ids`, which must be valid (an ID holds ASCII letters, digits, and dots, and is not empty) and in
     /// strictly ascending byte order, which is code-point order for ASCII: a binary search needs it, and an ID given
     /// twice would be ambiguous. Nil when they are not.
-    init?(ids: [String]) {
+    package init?(ids: [String]) {
         self.init(idBytes: ids.map { Array($0.utf8) })
     }
 
     /// The list of a decoded `ids` blob: IDs ended by a NUL or a line feed (the last one's terminator may be missing),
     /// exactly `count` of them, valid and ascending as `init?(ids:)` requires. Nil when they are not.
-    init?(blob: [UInt8], count: Int) {
+    package init?(blob: [UInt8], count: Int) {
         var ids: [[UInt8]] = []
         var start = 0
         for (index, byte) in blob.enumerated() where byte == 0 || byte == UInt8(ascii: "\n") {
@@ -155,13 +155,13 @@ struct InterfaceTextIDList: Sendable {
     }
 
     /// The position of `id` among the IDs, or nil when it is not one: a binary search that compares the bytes in place.
-    func index(of id: StaticString) -> Int? {
+    package func index(of id: StaticString) -> Int? {
         id.withUTF8Buffer { index(ofUTF8: $0) }
     }
 
     /// The position of the ID whose UTF-8 bytes are `target`, or nil: the search `index(of:)` makes, for a caller that
     /// holds the bytes already (a runtime ID: `InterfaceTextEngine.text(runtimeID:...)`).
-    func index(ofUTF8 target: UnsafeBufferPointer<UInt8>) -> Int? {
+    package func index(ofUTF8 target: UnsafeBufferPointer<UInt8>) -> Int? {
         var low = 0
         var high = count - 1
         while low <= high {
@@ -189,7 +189,7 @@ struct InterfaceTextIDList: Sendable {
     }
 
     /// The ID at `position` as a string (for a report, never for a lookup).
-    func id(at position: Int) -> String {
+    package func id(at position: Int) -> String {
         String(decoding: bytes[starts[position]..<starts[position + 1]], as: UTF8.self)
     }
 }

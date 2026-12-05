@@ -12,17 +12,17 @@ import Foundation
 /// size, its entry count, and UTF-8 before a byte of it is used.
 ///
 /// Foundation and the container only; no stored state beyond the container.
-struct InterfaceTextPack: InterfaceTextTables {
+package struct InterfaceTextPack: InterfaceTextTables {
     /// The container: the mapped bytes and the directory.
     private let container: PackContainer
     /// How many IDs the header says there are; every blob holds that many entries.
-    let idCount: Int
+    package let idCount: Int
 
     // MARK: - Limits
 
     /// The file's name inside an app's resources.
-    static let resourceName = "Strings"  // l10n: no (English text for the debug log, never shown)
-    static let resourceExtension = "pack"
+    package static let resourceName = "Strings"  // l10n: no (English text for the debug log, never shown)
+    package static let resourceExtension = "pack"
 
     /// What a `Strings.pack` is, for the container: the magic and the version, and the limits that stop a header that
     /// claims millions of records. The 25 languages, English, the IDs, and the notes come to 28 blobs, so 256 leaves room;
@@ -40,19 +40,19 @@ struct InterfaceTextPack: InterfaceTextTables {
 
     /// The pack in the main bundle, or nil when the bundle has none (`Strings.pack` is added to the apps by a later
     /// phase). Throws when it is there and cannot be read.
-    static func inMainBundle() throws -> InterfaceTextPack? {
+    package static func inMainBundle() throws -> InterfaceTextPack? {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: resourceExtension) else { return nil }
         return try InterfaceTextPack(contentsOf: url)
     }
 
     /// The pack in the file at `url`, mapped rather than read, so the 1.3 MB costs address space, not memory, until a
     /// blob is decoded.
-    init(contentsOf url: URL) throws {
+    package init(contentsOf url: URL) throws {
         try self.init(opening: { try PackContainer(contentsOf: url, format: Self.format) })
     }
 
     /// The pack in `data`, whose header and directory are checked here; a blob is checked when it is decoded.
-    init(data: Data) throws {
+    package init(data: Data) throws {
         try self.init(opening: { try PackContainer(data: data, format: Self.format) })
     }
 
@@ -73,11 +73,11 @@ struct InterfaceTextPack: InterfaceTextTables {
     // MARK: - Reading
 
     /// Whether the pack has a blob for `language`.
-    func hasLanguage(_ language: String) -> Bool {
+    package func hasLanguage(_ language: String) -> Bool {
         language != "ids" && language != "notes" && container.blobs[language] != nil
     }
 
-    func idList() throws -> InterfaceTextIDList {
+    package func idList() throws -> InterfaceTextIDList {
         let bytes = try decodedBlob(named: "ids")
         guard let list = InterfaceTextIDList(blob: bytes, count: idCount) else {
             throw InterfaceTextFailure("the ids blob is not \(idCount) valid IDs in order")  // l10n: no (English text for the debug log, never shown)
@@ -85,7 +85,7 @@ struct InterfaceTextPack: InterfaceTextTables {
         return list
     }
 
-    func entries(language: String) throws -> [InterfaceTextEntry] {
+    package func entries(language: String) throws -> [InterfaceTextEntry] {
         guard hasLanguage(language) else { throw InterfaceTextFailure("the pack has no \(language) blob") }  // l10n: no (English text for the debug log, never shown)
         let bytes = try decodedBlob(named: language)
         do {
@@ -97,7 +97,7 @@ struct InterfaceTextPack: InterfaceTextTables {
 
     /// The translators' note of each ID, in the order of the IDs ("" for none); empty when the pack has no notes blob.
     /// A note is plain text, so each entry is read as one (a note never starts a plural).
-    func notes() throws -> [String] {
+    package func notes() throws -> [String] {
         guard container.blobs["notes"] != nil else { return [] }
         let entries = try InterfaceTextEntry.decodeAll(try decodedBlob(named: "notes"), count: idCount, formCount: nil)
         return entries.map { entry in

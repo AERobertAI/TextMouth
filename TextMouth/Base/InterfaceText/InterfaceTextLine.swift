@@ -13,13 +13,13 @@ extension InterfaceText {
     ///     `"\(number: count) books"`.
     /// - Returns: The language's text, formatted with the interface locale; the call's own English when there is no
     ///   pack, no entry, or a text that fails its check. Safe on any thread, and never traps.
-    nonisolated static func line(_ id: StaticString, _ english: Format) -> String {
+    package nonisolated static func line(_ id: StaticString, _ english: Format) -> String {
         line(id, english, state: InterfaceLanguage.current)
     }
 
     /// The text of the line `id` in `language`, for tests and for title sets (a menu's title in another language).
     /// Under the language already in use it formats with the system's locale, else with `locale(forScope:)`.
-    nonisolated static func line(_ id: StaticString, _ english: Format, language: String) -> String {
+    package nonisolated static func line(_ id: StaticString, _ english: Format, language: String) -> String {
         let current = InterfaceLanguage.current
         return line(id, english, state: current.language == language ? current : InterfaceLanguage.state(forScope: language))
     }
@@ -37,7 +37,7 @@ extension InterfaceText {
 
     /// Sets where the engine reports a problem (a missing or damaged pack, an unknown ID, a text that fails its check),
     /// once each, in English.
-    static func reportProblems(to hook: (@Sendable (String) -> Void)?) {
+    package static func reportProblems(to hook: (@Sendable (String) -> Void)?) {
         problemHook.withLockUnchecked { $0 = hook }
     }
 
@@ -45,7 +45,7 @@ extension InterfaceText {
     /// (`LogContentPolicyTests` lists the tag with the others). Both apps call it once at launch, before the first
     /// lookup. The sentences are English and hold no user content: an ID, a language code, and the system's reason a
     /// file could not be read.
-    static func reportProblemsToDiagnosticLog() {
+    package static func reportProblemsToDiagnosticLog() {
         reportProblems { problem in
             DiagnosticLog.event(.app, "INTERFACE_TEXT_PROBLEM: \(problem)")
         }
@@ -60,5 +60,5 @@ extension InterfaceText {
 
 extension InterfaceTextEngine {
     /// The engine the apps use: the pack in the main bundle, reporting to the hook the app set.
-    static let shared = InterfaceTextEngine(open: { try InterfaceTextPack.inMainBundle() }, report: { InterfaceText.reportProblem($0) })
+    package static let shared = InterfaceTextEngine(open: { try InterfaceTextPack.inMainBundle() }, report: { InterfaceText.reportProblem($0) })
 }

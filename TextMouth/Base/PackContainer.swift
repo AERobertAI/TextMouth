@@ -4,10 +4,10 @@ import Foundation
 
 /// A sentence for the debug log saying why a pack, or a blob of one, cannot be used. Each pack reader turns it into its
 /// own failure type, so a reader's callers never see this one.
-struct PackContainerFailure: Error, CustomStringConvertible, Equatable {
-    let description: String
+package struct PackContainerFailure: Error, CustomStringConvertible, Equatable {
+    package let description: String
 
-    init(_ description: String) {
+    package init(_ description: String) {
         self.description = description
     }
 }
@@ -34,26 +34,26 @@ struct PackContainerFailure: Error, CustomStringConvertible, Equatable {
 ///
 /// Foundation, the Compression framework, and the system's libbz2 (the CBZip2 module) only; no stored state beyond the
 /// mapped bytes and the directory.
-struct PackContainer: Sendable {
+package struct PackContainer: Sendable {
     /// What one pack format says of itself: how this reader recognises it, and the limits that stop a hostile header.
-    struct Format: Sendable {
+    package struct Format: Sendable {
         /// The four bytes that begin the file.
-        let magic: [UInt8]
+        package let magic: [UInt8]
         /// The only version this reader accepts.
-        let version: UInt16
+        package let version: UInt16
         /// The most the header's count may claim.
-        let largestCount: Int
+        package let largestCount: Int
         /// The most blobs a directory may name.
-        let largestBlobCount: Int
+        package let largestBlobCount: Int
         /// The largest raw size of any blob, which keeps a hostile size from asking for gigabytes.
-        let largestRawSize: Int
+        package let largestRawSize: Int
         /// What a pack adds to the checks of one directory record, in the order of the file: given the blob's name, the blob, and
         /// the header's count, the sentence that says what is wrong with it, or nil. It runs after the record's bounds and raw
         /// size are checked and before the next record is read, so a pack with two faults is refused for the first of them in
         /// file order, with the sentence it always got.
-        let recordCheck: (@Sendable (_ name: String, _ blob: Blob, _ count: Int) -> String?)?
+        package let recordCheck: (@Sendable (_ name: String, _ blob: Blob, _ count: Int) -> String?)?
 
-        init(
+        package init(
             magic: [UInt8], version: UInt16, largestCount: Int, largestBlobCount: Int, largestRawSize: Int,
             recordCheck: (@Sendable (_ name: String, _ blob: Blob, _ count: Int) -> String?)? = nil
         ) {
@@ -67,17 +67,17 @@ struct PackContainer: Sendable {
     }
 
     /// A blob's place and sizes, from the directory.
-    struct Blob: Sendable {
-        let offset: Int
-        let compressedSize: Int
-        let rawSize: Int
+    package struct Blob: Sendable {
+        package let offset: Int
+        package let compressedSize: Int
+        package let rawSize: Int
         /// The entries the directory says the blob holds; the pack's reader checks it against what it expects.
-        let count: Int
-        let method: Method
+        package let count: Int
+        package let method: Method
     }
 
     /// How a blob is compressed: the values of the directory record's method field.
-    enum Method: UInt32, Sendable {
+    package enum Method: UInt32, Sendable {
         /// An xz stream (LZMA2), decoded by Apple's Compression framework.
         case lzma = 0
         /// A bzip2 stream, decoded by the system's libbz2.
@@ -87,11 +87,11 @@ struct PackContainer: Sendable {
     /// The bytes of the whole file, memory-mapped when read from a URL.
     private let data: Data
     /// The directory by blob name.
-    let blobs: [String: Blob]
+    package let blobs: [String: Blob]
     /// The header's count: how many IDs or files the pack says it holds.
-    let count: Int
+    package let count: Int
     /// The SHA-256 the header records of what the pack was built from.
-    let digest: [UInt8]
+    package let digest: [UInt8]
 
     // MARK: - Limits of the directory
 
@@ -103,7 +103,7 @@ struct PackContainer: Sendable {
 
     /// The pack in the file at `url`, mapped rather than read, so its size costs address space, not memory, until a blob
     /// is decoded.
-    init(contentsOf url: URL, format: Format) throws {
+    package init(contentsOf url: URL, format: Format) throws {
         let mapped: Data
         do {
             mapped = try Data(contentsOf: url, options: .alwaysMapped)
@@ -114,7 +114,7 @@ struct PackContainer: Sendable {
     }
 
     /// The pack in `data`, whose header and directory are checked here; a blob is checked when it is decoded.
-    init(data: Data, format: Format) throws {
+    package init(data: Data, format: Format) throws {
         let parsed = try data.withUnsafeBytes { bytes in try Self.parseDirectory(bytes, format: format) }
         self.data = data
         self.blobs = parsed.blobs
@@ -186,7 +186,7 @@ struct PackContainer: Sendable {
     /// The decoded bytes of the blob `name`: one decode into a buffer of the directory's raw size plus one byte. The
     /// extra byte tells a stream that is longer than its raw size (an LZMA decoder would stop at the buffer's end and
     /// look exact) from a right one; the size written must be the raw size, to the byte.
-    func decodedBlob(named name: String) throws -> [UInt8] {
+    package func decodedBlob(named name: String) throws -> [UInt8] {
         guard let blob = blobs[name] else { throw PackContainerFailure("the pack has no \(name) blob") }  // l10n: no (English text for the debug log, never shown)
         return try data.withUnsafeBytes { bytes -> [UInt8] in
             // Re-checked here, against the bytes actually in hand, though the directory was checked on opening.

@@ -10,9 +10,9 @@ import Foundation
 /// does its own reading and writing through it. The settings model mirrors
 /// those preferences in config.json through the same definitions, so each
 /// key and stored form exists once, with its owner.
-struct StoredPreference<Value: Equatable & Sendable>: Sendable {
+package struct StoredPreference<Value: Equatable & Sendable>: Sendable {
     /// The key in the preferences store.
-    let key: String
+    package let key: String
     /// Reads the value under the key, or the owner's default when the store
     /// holds nothing the owner can read there.
     private let readValue: @Sendable (_ store: UserDefaults, _ key: String) -> Value
@@ -21,7 +21,7 @@ struct StoredPreference<Value: Equatable & Sendable>: Sendable {
 
     /// A preference saved under `key`. Each closure is given the key, so an
     /// owner names it only once.
-    init(
+    package init(
         key: String,
         read: @escaping @Sendable (_ store: UserDefaults, _ key: String) -> Value,
         write: @escaping @Sendable (_ value: Value, _ store: UserDefaults, _ key: String) -> Void
@@ -32,12 +32,12 @@ struct StoredPreference<Value: Equatable & Sendable>: Sendable {
     }
 
     /// The value `store` holds, as the owner reads it.
-    func read(from store: UserDefaults) -> Value {
+    package func read(from store: UserDefaults) -> Value {
         readValue(store, key)
     }
 
     /// Saves `value` to `store`, as the owner saves it.
-    func write(_ value: Value, to store: UserDefaults) {
+    package func write(_ value: Value, to store: UserDefaults) {
         writeValue(value, store, key)
     }
 }
@@ -45,7 +45,7 @@ struct StoredPreference<Value: Equatable & Sendable>: Sendable {
 extension StoredPreference where Value == Bool {
     /// A switch saved as a Bool under `key`, reading as `defaultValue` until
     /// one is saved.
-    static func flag(_ key: String, default defaultValue: Bool) -> StoredPreference<Bool> {
+    package static func flag(_ key: String, default defaultValue: Bool) -> StoredPreference<Bool> {
         StoredPreference(
             key: key,
             read: { store, key in store.object(forKey: key) as? Bool ?? defaultValue },
@@ -59,13 +59,13 @@ extension StoredPreference where Value == Bool {
 extension Dictionary where Key: RawRepresentable, Key.RawValue == String {
     /// The entries keyed by their keys' raw values: the form the preferences
     /// store and config.json hold a value for each event or action in.
-    var keyedByRawValue: [String: Value] {
+    package var keyedByRawValue: [String: Value] {
         Dictionary<String, Value>(uniqueKeysWithValues: map { ($0.key.rawValue, $0.value) })
     }
 
     /// The entries of `rawKeyed` whose keys name a case; an entry naming
     /// none, such as one a later version saved, is left out.
-    init(keyedByRawValue rawKeyed: [String: Value]) {
+    package init(keyedByRawValue rawKeyed: [String: Value]) {
         self.init(uniqueKeysWithValues: rawKeyed.compactMap { rawKey, value in
             Key(rawValue: rawKey).map { ($0, value) }
         })
@@ -90,7 +90,7 @@ extension Dictionary where Key: RawRepresentable, Key.RawValue == String {
 /// `@unchecked Sendable`: its stored properties never change after `init`,
 /// `UserDefaults` is documented thread-safe, and the handler is only ever
 /// called on the main actor.
-final class PreferenceObserver: NSObject, @unchecked Sendable {
+package final class PreferenceObserver: NSObject, @unchecked Sendable {
     /// The store being observed.
     private let store: UserDefaults
     /// The keys being observed.
@@ -103,7 +103,7 @@ final class PreferenceObserver: NSObject, @unchecked Sendable {
     ///
     /// Key-value observing reads a dot in a key as a key path, so a key such
     /// as "sleepTimer.lastUsedDuration" cannot be observed this way.
-    init(keys: [String], in store: UserDefaults, handler: @escaping @MainActor (_ key: String) -> Void) {
+    package init(keys: [String], in store: UserDefaults, handler: @escaping @MainActor (_ key: String) -> Void) {
         assert(keys.allSatisfy { !$0.contains(".") }, "Key-value observing would read a dotted key as a key path")
         self.store = store
         self.keys = keys
@@ -128,7 +128,7 @@ final class PreferenceObserver: NSObject, @unchecked Sendable {
 
     /// Hands a reported change to the handler on the main actor: at once
     /// when it was reported there, otherwise on the main queue's next turn.
-    override func observeValue(
+    package override func observeValue(
         forKeyPath keyPath: String?,
         of object: Any?,
         change: [NSKeyValueChangeKey: Any]?,

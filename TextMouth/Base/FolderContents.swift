@@ -6,10 +6,10 @@ import Foundation
 /// (`ContentChecksum.contentChecksum(of:format:)`) ask the same questions, so
 /// they ask them here, below both (FR76); `FileImportService` passes its own
 /// calls on to these.
-enum FolderContents {
+package enum FolderContents {
     /// Whether the item at `url` is a folder (a package such as an .rtfd
     /// included).
-    static func isFolder(_ url: URL) -> Bool {
+    package static func isFolder(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
@@ -17,7 +17,7 @@ enum FolderContents {
     /// kind of folder, besides a folder of audio tracks, that a book's
     /// content can be. A plain file with that name is not (it is read and
     /// measured as a file), and no other folder is.
-    static func isRTFDFolder(_ url: URL) -> Bool {
+    package static func isRTFDFolder(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == "rtfd" && isFolder(url)
     }
 
@@ -27,7 +27,7 @@ enum FolderContents {
     /// hidden file or folder (a Finder's .DS_Store) is passed over, so
     /// browsing a folder in Finder never changes its checksum. An RTFD's
     /// stamp (`FileStamp`) measures exactly the files its checksum reads.
-    static func regularFilePaths(in folder: URL) -> [String] {
+    package static func regularFilePaths(in folder: URL) -> [String] {
         guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         var paths: [String] = []
         while let path = walk.nextObject() as? String {

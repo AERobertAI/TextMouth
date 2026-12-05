@@ -16,7 +16,7 @@ import Foundation
 /// is (`InterfaceTextReference.isPlural`), whatever the pack stores for the language.
 ///
 /// Nothing else writes the file: no launch, sync, or move of the data folder does. Foundation only.
-enum InterfaceTextOverridesWriter {
+package enum InterfaceTextOverridesWriter {
     // MARK: - Edit Interface Text…
 
     /// The bytes of `interface_text.json` with the interface language added, or nil when the file is to be left as it is.
@@ -30,7 +30,7 @@ enum InterfaceTextOverridesWriter {
     /// - Parameters:
     ///   - existing: The file's bytes now, nil when there is no file.
     ///   - reference: The pack's lines for the interface language (`reference.language`).
-    static func filled(existing: Data?, reference: InterfaceTextReference) -> Data? {
+    package static func filled(existing: Data?, reference: InterfaceTextReference) -> Data? {
         let added = Node.object([("lines", lines(of: reference, own: [:], forExport: false))])
         guard let existing, !InterfaceTextOverridesFile.isBlank(existing) else {
             return root(languages: [(reference.language, added)]).rendered
@@ -52,7 +52,7 @@ enum InterfaceTextOverridesWriter {
     }
 
     /// Whether the file's `version` is one this TextMouth does not read: Edit leaves such a file as it is, and says so.
-    static func hasUnknownVersion(_ existing: Data) -> Bool {
+    package static func hasUnknownVersion(_ existing: Data) -> Bool {
         guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any] else { return false }
         return hasUnknownVersion(parsed)
     }
@@ -66,7 +66,7 @@ enum InterfaceTextOverridesWriter {
 
     /// The bytes an Export writes: every line of the interface language as it reads now, each with its English and its
     /// note, the person's own lines (`own`, by ID) in place of the pack's and marked `"changed": true`, and no `base`.
-    static func export(reference: InterfaceTextReference, own: [String: InterfaceTextEntry]) -> Data {
+    package static func export(reference: InterfaceTextReference, own: [String: InterfaceTextEntry]) -> Data {
         let language = Node.object([("lines", lines(of: reference, own: own, forExport: true))])
         return root(languages: [(reference.language, language)]).rendered
     }

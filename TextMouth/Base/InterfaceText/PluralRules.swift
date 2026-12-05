@@ -9,11 +9,11 @@ import Foundation
 /// the table against the catalog tool's `PLURAL_CATEGORIES`.
 ///
 /// Foundation only, no stored state: the file compiles into a command-line probe as well as the apps.
-enum PluralRules {
+package enum PluralRules {
     /// The plural categories each language uses, in CLDR's order: the table `Scripts/l10n/catalog.py` keeps in
     /// `PLURAL_CATEGORIES`. One language to a line: `Scripts/l10n/tests/test_plural_rules_swift.py` reads these lines
     /// and fails when they differ from that table. Every language ends with `other`.
-    static let categories: [String: [String]] = [
+    package static let categories: [String: [String]] = [
         "ar": ["zero", "one", "two", "few", "many", "other"],
         "bn": ["one", "other"],
         "de": ["one", "other"],
@@ -62,7 +62,7 @@ enum PluralRules {
     /// - Hebrew: `one` for 1, `two` for 2, else `other`.
     /// - Chinese, Japanese, Korean, Indonesian, Thai, Vietnamese: always `other`. (CLDR 49 gives Vietnamese a `one`
     ///   for 0 and 1, but Apple's Foundation still uses `other` alone, and Foundation is what picks the form.)
-    static func category(of signedCount: Int, language: String) -> String? {
+    package static func category(of signedCount: Int, language: String) -> String? {
         let count = signedCount.magnitude
         switch language {
         case "en", "de", "nl", "sv", "tr", "ur":
@@ -106,7 +106,7 @@ enum PluralRules {
 
     /// The position of the form for `count` in a plural entry of `language`, whose forms follow `categories[language]`;
     /// nil for a language with no rule here. The last form (`other`) answers a category the entry somehow lacks.
-    static func formIndex(of count: Int, language: String) -> Int? {
+    package static func formIndex(of count: Int, language: String) -> Int? {
         guard let names = categories[language], let category = category(of: count, language: language) else { return nil }
         return names.firstIndex(of: category) ?? names.count - 1
     }

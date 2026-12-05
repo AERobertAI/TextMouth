@@ -12,11 +12,11 @@ import Foundation
 /// it: an iPhone app left in the background keeps its process, abandoned
 /// thread and all, so a listener who only switched back to TextMouth would
 /// hear the same refusal (the review of November 16, finding 1).
-enum InProcessEngineWording {
+package enum InProcessEngineWording {
     /// A call refused because an earlier one was abandoned: "TextMouth
     /// stopped the braille translation earlier because it took too long,
     /// and won't try again until TextMouth is closed and opened again."
-    static func refused(_ work: String) -> String {
+    package static func refused(_ work: String) -> String {
         // Translators: Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as "the braille translation" (English until its area converts). Read after an import's own words.
         InterfaceText.line("inProcessEngine.refused", "TextMouth stopped \(work) earlier because it took too long, and won't try again until TextMouth is closed and opened again.")
     }

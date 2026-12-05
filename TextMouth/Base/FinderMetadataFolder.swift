@@ -4,7 +4,7 @@ import Foundation
 
 extension FileManager.DirectoryEnumerator {
     /// Finder's metadata folder, which it adds to the archives it makes.
-    static let finderMetadataFolderName = "__MACOSX"
+    package static let finderMetadataFolderName = "__MACOSX"
 
     /// Skips the contents of `item`, the item this enumerator returned last,
     /// when it is Finder's metadata folder, and says whether it did.
@@ -21,7 +21,7 @@ extension FileManager.DirectoryEnumerator {
     ///   - isDirectory: Whether it is a folder, as its resource values say;
     ///     nil (not known) counts as not a folder.
     @discardableResult
-    func skipFinderMetadataFolder(_ item: URL, isDirectory: Bool?) -> Bool {
+    package func skipFinderMetadataFolder(_ item: URL, isDirectory: Bool?) -> Bool {
         guard isDirectory == true, item.lastPathComponent == Self.finderMetadataFolderName else { return false }
         skipDescendants()
         return true

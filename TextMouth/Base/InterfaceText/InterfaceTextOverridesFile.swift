@@ -2,7 +2,7 @@ import Foundation
 
 /// Why one line of the person's file is ignored (FR39). Each is a rule of the check; the interface says it in the
 /// person's language (`InterfaceTextOverridesWording`), and the debug log in English (`logSentence`).
-enum InterfaceTextIgnoredReason: Equatable, Sendable, CaseIterable {
+package enum InterfaceTextIgnoredReason: Equatable, Sendable, CaseIterable {
     /// The line's language is not one the app carries.
     case unknownLanguage
     /// The line's ID is not one the app has.
@@ -38,7 +38,7 @@ enum InterfaceTextIgnoredReason: Equatable, Sendable, CaseIterable {
 
     /// The reason in English, for the debug log (never shown to a person, who reads
     /// `InterfaceTextOverridesWording.reason`).
-    var logSentence: String {
+    package var logSentence: String {
         switch self {
         case .unknownLanguage: return "the language is not one TextMouth carries" // l10n: no (debug log text)
         case .unknownID: return "TextMouth has no line with that ID" // l10n: no (debug log text)
@@ -61,7 +61,7 @@ enum InterfaceTextIgnoredReason: Equatable, Sendable, CaseIterable {
 }
 
 /// Why a whole file is ignored (FR39): it is not the shape the file has.
-enum InterfaceTextFileProblem: Equatable, Sendable, CaseIterable {
+package enum InterfaceTextFileProblem: Equatable, Sendable, CaseIterable {
     /// The file is not JSON.
     case notJSON
     /// The file is JSON, but not an object of `languages`, each holding `lines`, each an object.
@@ -76,7 +76,7 @@ enum InterfaceTextFileProblem: Equatable, Sendable, CaseIterable {
     case notARegularFile
 
     /// The problem in English, for the debug log.
-    var logSentence: String {
+    package var logSentence: String {
         switch self {
         case .notJSON: return "the file is not JSON" // l10n: no (debug log text)
         case .notThisShape: return "the file is not an object of languages, each holding lines" // l10n: no (debug log text)
@@ -90,48 +90,48 @@ enum InterfaceTextFileProblem: Equatable, Sendable, CaseIterable {
 
 /// What reading the person's file came to: the lines that apply, the lines ignored and why, and the lines in use whose
 /// English the code has changed since (FR39).
-struct InterfaceTextOverridesOutcome: Equatable, Sendable {
+package struct InterfaceTextOverridesOutcome: Equatable, Sendable {
     /// One line of one language.
-    struct Key: Hashable, Comparable, Sendable {
-        let language: String
-        let id: String
+    package struct Key: Hashable, Comparable, Sendable {
+        package let language: String
+        package let id: String
 
-        static func < (lhs: Key, rhs: Key) -> Bool {
+        package static func < (lhs: Key, rhs: Key) -> Bool {
             (lhs.language, lhs.id) < (rhs.language, rhs.id)
         }
     }
 
     /// A line that is ignored, with the reason.
-    struct Ignored: Equatable, Sendable {
+    package struct Ignored: Equatable, Sendable {
         /// The line as the file names it (its language as written, so a report names what the person wrote).
-        let key: Key
-        let reason: InterfaceTextIgnoredReason
+        package let key: Key
+        package let reason: InterfaceTextIgnoredReason
         /// Whether the ID is one the app has, and the language the app carries that the written one names (nil when none):
         /// only those go to the debug log, and the carried language by its own code, never the key as written (`es-my note`
         /// names Spanish, and is the person's own text); any other key is logged as its length.
-        var idIsKnown = true
-        var carriedLanguage: String?
+        package var idIsKnown = true
+        package var carriedLanguage: String?
     }
 
     /// The person's own lines that apply: language, then ID, as the engine takes them.
-    var lines: [String: [String: InterfaceTextEntry]] = [:]
+    package var lines: [String: [String: InterfaceTextEntry]] = [:]
     /// The lines that apply, in order.
-    var inUse: [Key] = []
+    package var inUse: [Key] = []
     /// The lines that are ignored, in order of language and ID.
-    var ignored: [Ignored] = []
+    package var ignored: [Ignored] = []
     /// The lines in use whose `english` differs from the line's English now: the English changed after the line was
     /// written, so the line may say something else than the line it replaces.
-    var outdatedEnglish: [Key] = []
+    package var outdatedEnglish: [Key] = []
     /// How many lines were left alone because the person did not change them (their text is their `base`).
-    var unchanged = 0
+    package var unchanged = 0
     /// Set when the whole file is ignored.
-    var fileProblem: InterfaceTextFileProblem?
+    package var fileProblem: InterfaceTextFileProblem?
 
     /// Nothing read: no file, or an empty one.
-    static let empty = InterfaceTextOverridesOutcome()
+    package static let empty = InterfaceTextOverridesOutcome()
 
     /// A file ignored whole, for `problem`.
-    static func ignoredWhole(_ problem: InterfaceTextFileProblem) -> InterfaceTextOverridesOutcome {
+    package static func ignoredWhole(_ problem: InterfaceTextFileProblem) -> InterfaceTextOverridesOutcome {
         var outcome = InterfaceTextOverridesOutcome()
         outcome.fileProblem = problem
         return outcome
@@ -162,19 +162,19 @@ struct InterfaceTextOverridesOutcome: Equatable, Sendable {
 ///
 /// The check never reaches Foundation's formatter: a text is only parsed by `FormatSpecifiers`, the engine's own check.
 /// Foundation only.
-enum InterfaceTextOverridesFile {
+package enum InterfaceTextOverridesFile {
     /// The version of the shape this reads and writes.
-    static let version = 1
+    package static let version = 1
 
     /// The largest file read. A fill of one language is 1.8 to 2.2 MB and a full Export 1.5 to 1.7 MB (measured on the
     /// shipped pack), so a file filled for all 25 languages is about 50 MB; this is above that, and below what a person's
     /// editor or the parser could not hold.
-    static let largestSize = 64 * 1024 * 1024
+    package static let largestSize = 64 * 1024 * 1024
 
     // MARK: - Reading
 
     /// The outcome of reading `data`, the bytes of the file, against `reference`.
-    static func read(_ data: Data, reference: InterfaceTextReference) -> InterfaceTextOverridesOutcome {
+    package static func read(_ data: Data, reference: InterfaceTextReference) -> InterfaceTextOverridesOutcome {
         guard data.count <= largestSize else { return .ignoredWhole(.tooLarge) }
         if isBlank(data) { return .empty }
         guard let parsed = try? JSONSerialization.jsonObject(with: data) else { return .ignoredWhole(.notJSON) }
@@ -227,7 +227,7 @@ enum InterfaceTextOverridesFile {
     }
 
     /// Whether `data` holds only whitespace: a file the person has not filled yet, or made empty.
-    static func isBlank(_ data: Data) -> Bool {
+    package static func isBlank(_ data: Data) -> Bool {
         data.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) }
     }
 
@@ -280,7 +280,7 @@ enum InterfaceTextOverridesFile {
     // MARK: - The rules of a line
 
     /// The first rule `wording` breaks against `english` (the line's English) in `language`, nil when it breaks none.
-    static func problem(with wording: InterfaceTextWording, english: InterfaceTextWording, language: String) -> InterfaceTextIgnoredReason? {
+    package static func problem(with wording: InterfaceTextWording, english: InterfaceTextWording, language: String) -> InterfaceTextIgnoredReason? {
         switch (wording, english) {
         case (.text(let text), .text(let reference)):
             return problem(inForm: text, against: reference, mayDropNumbers: false)

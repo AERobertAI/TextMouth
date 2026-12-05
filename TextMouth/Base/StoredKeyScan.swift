@@ -14,9 +14,9 @@ import Foundation
 /// unknown key is inside it would be read as holding none
 /// (`UnknownKeysTests` adds a key to each object of a row and of a record,
 /// one at a time, and fails for any the scan misses).
-struct StoredKeySchema: Sendable {
+package struct StoredKeySchema: Sendable {
     /// What a known member's value is to the scan.
-    enum Member: Sendable {
+    package enum Member: Sendable {
         /// A value whose inside is not checked: a scalar, or an object or
         /// array that keeps no unknown keys (a map, a list of names).
         case unchecked
@@ -31,13 +31,13 @@ struct StoredKeySchema: Sendable {
 
     /// What `name` is in an object of this schema, or nil for a name the
     /// type does not know.
-    let member: @Sendable (String) -> Member?
+    package let member: @Sendable (String) -> Member?
 
     /// The schema of a type that lists its key names (`CodingKey.names`).
     /// Of them, `objects` are the members checked in turn, and
     /// `undescribed` the ones that may keep unknown keys no schema
     /// describes.
-    init(names: Set<String>, objects: [String: StoredKeySchema] = [:], undescribed: Set<String> = []) {
+    package init(names: Set<String>, objects: [String: StoredKeySchema] = [:], undescribed: Set<String> = []) {
         var members: [String: Member] = [:]
         for name in names {
             members[name] = Self.kind(of: name, objects: objects, undescribed: undescribed)
@@ -49,7 +49,7 @@ struct StoredKeySchema: Sendable {
 
     /// The schema of a type whose coding keys Swift synthesizes, which can
     /// say whether a name is one of them (`isKnown`) but cannot list them.
-    init(isKnown: @escaping @Sendable (String) -> Bool, objects: [String: StoredKeySchema] = [:]) {
+    package init(isKnown: @escaping @Sendable (String) -> Bool, objects: [String: StoredKeySchema] = [:]) {
         member = { isKnown($0) ? Self.kind(of: $0, objects: objects, undescribed: []) : nil }
     }
 
@@ -82,11 +82,11 @@ struct StoredKeySchema: Sendable {
 /// name written with an escape, an object no schema describes) it answers
 /// that the file may hold unknown keys, and the decode looks, as it would
 /// have without the scan.
-enum StoredKeyScan {
+package enum StoredKeyScan {
     /// What a `JSONDecoder` is told, in its `userInfo`, when a scan found
     /// that the bytes it decodes hold no unknown key: `UnknownKeys` then
     /// reads none, without looking.
-    static let noUnknownKeysInfoKey: CodingUserInfoKey = {
+    package static let noUnknownKeysInfoKey: CodingUserInfoKey = {
         // The name is not empty, so the key is always made.
         guard let key = CodingUserInfoKey(rawValue: "TextMouth.StoredKeyScan.noUnknownKeys") else {
             preconditionFailure("a CodingUserInfoKey of a fixed name")
@@ -97,13 +97,13 @@ enum StoredKeyScan {
     /// The `userInfo` a decoder of `data` takes, for a file whose top-level
     /// object `schema` describes: the word that the file holds no unknown
     /// key when the scan found none, and nothing otherwise.
-    static func userInfo(forDecoding data: Data, schema: StoredKeySchema) -> [CodingUserInfoKey: any Sendable] {
+    package static func userInfo(forDecoding data: Data, schema: StoredKeySchema) -> [CodingUserInfoKey: any Sendable] {
         mayHoldUnknownKeys(data, schema: schema) ? [:] : [noUnknownKeysInfoKey: true]
     }
 
     /// Whether `decoder` was told that the bytes it decodes hold no unknown
     /// key.
-    static func foundNoUnknownKeys(for decoder: Decoder) -> Bool {
+    package static func foundNoUnknownKeys(for decoder: Decoder) -> Bool {
         decoder.userInfo[noUnknownKeysInfoKey] as? Bool == true
     }
 
@@ -112,7 +112,7 @@ enum StoredKeyScan {
     /// depth the schema describes. False only when the whole text was
     /// understood and every member name of every described object is
     /// known.
-    static func mayHoldUnknownKeys(_ data: Data, schema: StoredKeySchema) -> Bool {
+    package static func mayHoldUnknownKeys(_ data: Data, schema: StoredKeySchema) -> Bool {
         data.withUnsafeBytes { raw -> Bool in
             var scanner = Scanner(bytes: raw.bindMemory(to: UInt8.self))
             // A value that was not understood, or text after it, is not

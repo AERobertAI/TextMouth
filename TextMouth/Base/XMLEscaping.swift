@@ -8,14 +8,14 @@ import Foundation
 /// and one forbidden character, or one `&` left bare, makes a whole page
 /// unreadable to an XML parser, so a writer puts nothing into its markup
 /// that has not passed through here.
-enum XMLEscaping {
+package enum XMLEscaping {
     /// `text` made safe for the content of an element: `&` as `&amp;`, `<`
     /// as `&lt;`, and `>` as `&gt;`, and every character XML 1.0 forbids
     /// left out, but for vertical tab and form feed, which are white space
     /// and are each written as a space, so the words they kept apart stay
     /// apart ("page", a form feed, "Start" is "page Start"). Line feeds,
     /// tabs, and carriage returns are kept as they are.
-    static func text(_ text: String) -> String {
+    package static func text(_ text: String) -> String {
         escape(text, replacing: textReplacements)
     }
 
@@ -23,7 +23,7 @@ enum XMLEscaping {
     /// quotes: what `text(_:)` does, `"` as `&quot;`, and tab, line feed,
     /// and carriage return as `&#9;`, `&#10;`, and `&#13;` (a parser would
     /// otherwise read each of them as a space).
-    static func attribute(_ text: String) -> String {
+    package static func attribute(_ text: String) -> String {
         escape(text, replacing: attributeReplacements)
     }
 
@@ -32,14 +32,14 @@ enum XMLEscaping {
     /// line break may stay as it is: what `text(_:)` does, and `"` as
     /// `&quot;`. Not for an attribute whose line breaks must read back
     /// (`attribute(_:)`, which writes them as character references).
-    static func markup(_ text: String) -> String {
+    package static func markup(_ text: String) -> String {
         escape(text, replacing: markupReplacements)
     }
 
     /// `text` with only what XML 1.0 forbids dealt with, as `text(_:)` deals
     /// with it, and nothing escaped: for a writer that tidies a name before it
     /// escapes it.
-    static func cleaned(_ text: String) -> String {
+    package static func cleaned(_ text: String) -> String {
         escape(text, replacing: [:])
     }
 
@@ -48,7 +48,7 @@ enum XMLEscaping {
     /// non-joiner, or byte order mark, which take no room), once the
     /// characters XML forbids are gone. A heading or a name with none is
     /// nothing to a screen reader, and is written as if empty.
-    static func hasVisibleText(_ text: String) -> Bool {
+    package static func hasVisibleText(_ text: String) -> Bool {
         cleaned(text).unicodeScalars.contains { scalar in
             !scalar.properties.isWhitespace && scalar.properties.generalCategory != .format
         }

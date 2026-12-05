@@ -37,39 +37,39 @@ import Foundation
 ///
 /// `@unchecked Sendable`: every stored property is a constant, and the one
 /// type that is not `Sendable`, `UserDefaults`, is documented thread-safe.
-struct TextMouthRuntime: @unchecked Sendable {
+package struct TextMouthRuntime: @unchecked Sendable {
     /// Whether this process runs in a sandbox of its own, as a process hosting the XCTest bundle does: the isolation
     /// switch. It is also true of the iPhone app a UI test launched (`PhoneLaunchRequest`), which is a real app launch
     /// in a sandbox; `hostsTestBundle` tells the two apart.
-    let isHostedTest: Bool
+    package let isHostedTest: Bool
 
     /// Whether XCTest itself is in this process: it set `XCTestConfigurationFilePath`, and the test bundle runs here.
     /// False for the iPhone app a UI test launched, which is sandboxed (`isHostedTest`) but is an app launch whose
     /// launch language and locale are its own, so what reads the language (`InterfaceLanguage.systemState`) follows
     /// them there and speaks English only where a bundle's tests run.
-    let hostsTestBundle: Bool
+    package let hostsTestBundle: Bool
 
     /// The directory standing for the user's home. The default data
     /// directory and the legacy data locations are inside it.
-    let homeDirectory: URL
+    package let homeDirectory: URL
 
     /// The store holding every TextMouth preference.
-    let preferences: UserDefaults
+    package let preferences: UserDefaults
 
     /// The property list `preferences` is kept in when it is not the standard
     /// store: a file inside `homeDirectory` under hosted tests. Nil in the
     /// app, whose preferences the system keeps.
-    let preferencesFile: URL?
+    package let preferencesFile: URL?
 
     /// Whether `homeDirectory`, the sandbox of a process hosting tests, stays
     /// after the process finishes with it: only when `keepSandboxVariable`
     /// asks. Always false in the app, whose home is the user's.
-    let keepsSandbox: Bool
+    package let keepsSandbox: Bool
 
     /// A runtime made of exactly these parts. Tests build one to ask how a
     /// decision goes in the app, or under hosted tests, without touching
     /// `current`. `hostsTestBundle` is `isHostedTest` unless a test says otherwise.
-    init(
+    package init(
         isHostedTest: Bool,
         hostsTestBundle: Bool? = nil,
         homeDirectory: URL,
@@ -88,7 +88,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     // MARK: - This Process
 
     /// The environment variable XCTest sets in a process that hosts tests.
-    static let testConfigurationVariable = "XCTestConfigurationFilePath"
+    package static let testConfigurationVariable = "XCTestConfigurationFilePath"
 
     #if DEBUG
     /// Set to "1" in the environment of the iPhone app a UI test launches: that
@@ -96,11 +96,11 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// Debug builds alone hold it, with the iPhone's other launch requests
     /// (`PhoneLaunchRequest`, whose `sandboxVariable` it is): the runtime reads
     /// it at launch, and names nothing of the app above it to do so.
-    static let uiTestSandboxVariable = "TEXTMOUTH_UI_TEST"
+    package static let uiTestSandboxVariable = "TEXTMOUTH_UI_TEST"
 
     /// Whether `environment` asks for that sandbox: only the exact value "1",
     /// so an empty or mistyped value leaves the app as it is.
-    static func asksForUITestSandbox(_ environment: [String: String]) -> Bool {
+    package static func asksForUITestSandbox(_ environment: [String: String]) -> Bool {
         environment[uiTestSandboxVariable] == "1"
     }
     #endif
@@ -113,7 +113,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// sandbox, could otherwise carry its library and its values into this
     /// one. Everything this process writes derives its place from `current`,
     /// so nothing has used the sandbox yet when it is cleared here.
-    static let current: TextMouthRuntime = {
+    package static let current: TextMouthRuntime = {
         let process = ProcessInfo.processInfo
         let runtime = detect(
             environment: process.environment,
@@ -139,7 +139,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     ///   app; for a process hosting tests, a sandbox folder in
     ///   `temporaryDirectory` and a preferences store inside it, kept after
     ///   the process when `keepSandboxVariable` is 1.
-    static func detect(
+    package static func detect(
         environment: [String: String],
         processIdentifier: Int32,
         temporaryDirectory: URL
@@ -180,7 +180,7 @@ struct TextMouthRuntime: @unchecked Sendable {
 
     /// The user's real home directory, read from the user database so that
     /// neither an app sandbox nor a changed `HOME` variable can redirect it.
-    static var realHomeDirectory: URL {
+    package static var realHomeDirectory: URL {
         #if os(iOS)
         // On iOS the sandbox redirecting the home is exactly what is wanted:
         // an app may write only inside its own container, which
@@ -205,7 +205,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// home: the preferences system reads a path inside any folder of that
     /// name as the plain name of an ordinary preferences domain, and keeps
     /// the store in the user's real ~/Library/Preferences instead.
-    static let sandboxedPreferencesFolder = "SandboxedPreferences"
+    package static let sandboxedPreferencesFolder = "SandboxedPreferences"
 
     /// A preferences store kept in the property list `name`.plist in `home`'s
     /// `sandboxedPreferencesFolder`.
@@ -217,7 +217,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// so a store made here never leaves anything outside `home`.
     ///
     /// - Returns: The store and the property list file it is kept in.
-    static func sandboxedPreferences(named name: String, in home: URL) -> (defaults: UserDefaults, file: URL) {
+    package static func sandboxedPreferences(named name: String, in home: URL) -> (defaults: UserDefaults, file: URL) {
         let location = home
             .appendingPathComponent(sandboxedPreferencesFolder, isDirectory: true)
             .appendingPathComponent(name, isDirectory: false)
@@ -240,22 +240,22 @@ struct TextMouthRuntime: @unchecked Sendable {
 
     /// Every hosted-test sandbox is a folder in the temporary directory named
     /// this prefix followed by the identifier of the process it belongs to.
-    static let sandboxNamePrefix = "TextMouthTests-"
+    package static let sandboxNamePrefix = "TextMouthTests-"
 
     /// The environment variable that keeps a process's sandbox after the
     /// hosted tests finish, for a developer to look inside, when it is 1:
     /// TEXTMOUTH_KEEP_SANDBOX=1, or TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1 for
     /// xcodebuild, which passes it on to the process hosting the tests.
-    static let keepSandboxVariable = "TEXTMOUTH_KEEP_SANDBOX"
+    package static let keepSandboxVariable = "TEXTMOUTH_KEEP_SANDBOX"
 
     /// The file in a kept sandbox that keeps later sweeps away from it. A
     /// kept sandbox stays until a developer deletes it.
-    static let keptSandboxMarker = "KEPT-SANDBOX.txt"
+    package static let keptSandboxMarker = "KEPT-SANDBOX.txt"
 
     /// The identifier of the process the sandbox folder named `name` belongs
     /// to, or nil when the name is not a sandbox's: exactly
     /// `sandboxNamePrefix` followed by a positive decimal number.
-    static func sandboxProcess(named name: String) -> Int32? {
+    package static func sandboxProcess(named name: String) -> Int32? {
         guard name.hasPrefix(sandboxNamePrefix) else { return nil }
         let digits = name.dropFirst(sandboxNamePrefix.count)
         guard !digits.isEmpty,
@@ -267,13 +267,13 @@ struct TextMouthRuntime: @unchecked Sendable {
 
     /// Whether the process `process` is running: it exists, though it may
     /// belong to another user, who alone may signal it.
-    static func isProcessRunning(_ process: Int32) -> Bool {
+    package static func isProcessRunning(_ process: Int32) -> Bool {
         kill(process, 0) == 0 || errno == EPERM
     }
 
     /// When the process `process` started, or nil when no process has that
     /// identifier.
-    static func startDate(ofProcess process: Int32) -> Date? {
+    package static func startDate(ofProcess process: Int32) -> Date? {
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, process]
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.size
@@ -289,7 +289,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// starts, an archive extraction directory during an import), so only a
     /// change of the clock between the two can put its start later; an hour
     /// allows for any such change.
-    static let folderMakerStartAllowance: TimeInterval = 60 * 60
+    package static let folderMakerStartAllowance: TimeInterval = 60 * 60
 
     /// Whether the process that made a folder named for `process`, made at
     /// `made`, is still running: the one rule of both sweeps of folders that
@@ -302,14 +302,14 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// ended. When either date is unknown, a running process with the
     /// identifier counts as the maker, so a sweep never deletes a folder a
     /// process may still be using.
-    static func isFolderMakerRunning(_ process: Int32, folderMade made: Date?) -> Bool {
+    package static func isFolderMakerRunning(_ process: Int32, folderMade made: Date?) -> Bool {
         guard isProcessRunning(process) else { return false }
         guard let made, let started = startDate(ofProcess: process) else { return true }
         return started <= made.addingTimeInterval(folderMakerStartAllowance)
     }
 
     /// Whether `sandbox` was kept by its process (see `keepsSandbox`).
-    static func isKept(_ sandbox: URL) -> Bool {
+    package static func isKept(_ sandbox: URL) -> Bool {
         FileManager.default.fileExists(atPath: sandbox.appendingPathComponent(keptSandboxMarker).path)
     }
 
@@ -319,7 +319,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// process's identifier and when the folder was made, has ended. Kept
     /// sandboxes stay, and so does anything that is not a plain folder, such
     /// as a symbolic link, which could lead anywhere. In name order.
-    static func abandonedSandboxes(
+    package static func abandonedSandboxes(
         in temporaryDirectory: URL,
         currentProcess: Int32,
         isMakerRunning: (_ process: Int32, _ sandboxMade: Date?) -> Bool = isFolderMakerRunning
@@ -349,7 +349,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// run's sweep is deleting at the same moment, waits for the next sweep.
     /// - Returns: The sandboxes deleted.
     @discardableResult
-    static func removeAbandonedSandboxes(
+    package static func removeAbandonedSandboxes(
         in temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         currentProcess: Int32 = ProcessInfo.processInfo.processIdentifier,
         isMakerRunning: (_ process: Int32, _ sandboxMade: Date?) -> Bool = isFolderMakerRunning
@@ -362,7 +362,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// deletes it, or, when `keepsSandbox`, marks it kept so that later
     /// sweeps leave it alone. Does nothing in the app, whose home is the
     /// user's own, nor to a home that is not named as a sandbox is.
-    func finishWithSandbox() {
+    package func finishWithSandbox() {
         guard isHostedTest, Self.sandboxProcess(named: homeDirectory.lastPathComponent) != nil else { return }
         if keepsSandbox {
             // A note for the developer, not interface text: a file in a test sandbox.
@@ -379,7 +379,7 @@ struct TextMouthRuntime: @unchecked Sendable {
     /// uses it. A kept one is moved aside, beside it under its name followed
     /// by "-kept-" and a unique suffix, which no sweep takes for a sandbox;
     /// any other is deleted, as is a kept one that could not be moved.
-    static func clearEarlierSandbox(at sandbox: URL) {
+    package static func clearEarlierSandbox(at sandbox: URL) {
         let manager = FileManager.default
         guard manager.fileExists(atPath: sandbox.path) else { return }
         if isKept(sandbox) {

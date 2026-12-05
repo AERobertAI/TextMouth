@@ -46,12 +46,12 @@ import Foundation
 ///   category; the lines over that limit are dropped and counted, and one
 ///   `TRACE_SUPPRESSED:` line in the debug log reports them, at most once a
 ///   minute for each category.
-enum DiagnosticLog {
+package enum DiagnosticLog {
 
     // MARK: - Levels, Categories, and Files
 
     /// Whether a line is always written, or only while tracing.
-    enum Level: Sendable {
+    package enum Level: Sendable {
         /// A one-off line: always written.
         case event
         /// Routine chatter: written only while tracing is on, within the
@@ -61,7 +61,7 @@ enum DiagnosticLog {
 
     /// The part of the app a line is about. Trace lines are rate-limited
     /// separately in each category and marked with its name.
-    enum Category: String, CaseIterable, Sendable {
+    package enum Category: String, CaseIterable, Sendable {
         /// Speech, audiobook playback, chapters, the sleep timer, and media
         /// controls.
         case playback
@@ -89,7 +89,7 @@ enum DiagnosticLog {
     /// keeps at most two generations: itself and one `.previous`. Where a
     /// file is now (`url`) is the app's to say, beside its sink
     /// (`DiagnosticLogFileSink`).
-    enum File: String, CaseIterable, Sendable {
+    package enum File: String, CaseIterable, Sendable {
         /// The main log: every line that has no log of its own below.
         case debug = "textmouth_debug.log"
         /// The sleep timer's log: each timer from start to expiry, with the
@@ -106,33 +106,33 @@ enum DiagnosticLog {
     /// most, and in one burst. A VoiceOver focus request writes about two
     /// dozen lines over its first second, so one passes whole; a flood, such
     /// as a held skip key, is cut to this rate.
-    static let traceLinesPerSecond = 20
+    package static let traceLinesPerSecond = 20
 
     /// The shortest time between two reports of dropped trace lines in one
     /// category.
-    static let suppressionReportInterval: TimeInterval = 60
+    package static let suppressionReportInterval: TimeInterval = 60
 
     /// The tag of the line that reports dropped trace lines.
-    static let suppressionTag = "TRACE_SUPPRESSED"
+    package static let suppressionTag = "TRACE_SUPPRESSED"
 
     /// The most lines held in memory before a sink is installed
     /// (`install(sink:)`). Both apps install theirs before they log anything,
     /// so none is held there; the limit only keeps a process that never
     /// installs one, such as a test bundle without the app, from holding
     /// lines without end. A line over it is not kept.
-    static let heldLineLimit = 10_000
+    package static let heldLineLimit = 10_000
 
     /// The root folder, standing for no data directory: it has no prefix to
     /// remove (`dataDirectoryPrefixes(of:)`), so every absolute path is named
     /// by its name alone, as one outside the data directory is.
-    static let noDataDirectory = URL(fileURLWithPath: "/", isDirectory: true)
+    package static let noDataDirectory = URL(fileURLWithPath: "/", isDirectory: true)
 
     // MARK: - The Sink
 
     /// Sets where the app's lines go (FR76): each app's file sink, once,
     /// first thing at launch (`LaunchSeams.install()`). A line logged before
     /// then was held, and is written now, in the order it came.
-    static func install(sink: any DiagnosticLogSink) {
+    package static func install(sink: any DiagnosticLogSink) {
         Gate.shared.install(sink)
     }
 
@@ -144,7 +144,7 @@ enum DiagnosticLog {
     ///   - message: The line, normally beginning with its tag.
     ///   - file: The log to write it to: the debug log unless the line
     ///     belongs to the sleep timer's or speech's own log.
-    static func event(_ category: Category, _ message: String, in file: File = .debug) {
+    package static func event(_ category: Category, _ message: String, in file: File = .debug) {
         Gate.shared.record(.event, category, message, in: file)
     }
 
@@ -154,13 +154,13 @@ enum DiagnosticLog {
     ///   - category: The part of the app the line is about.
     ///   - message: The line. It must hold no book title (see the policy).
     ///   - file: The log to write it to.
-    static func trace(_ category: Category, _ message: @autoclosure () -> String, in file: File = .debug) {
+    package static func trace(_ category: Category, _ message: @autoclosure () -> String, in file: File = .debug) {
         Gate.shared.record(.trace, category, message(), in: file)
     }
 
     /// Writes `message` at `level`, for the helpers that log lines of both
     /// levels to one file.
-    static func log(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File = .debug) {
+    package static func log(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File = .debug) {
         Gate.shared.record(level, category, message(), in: file)
     }
 
@@ -171,19 +171,19 @@ enum DiagnosticLog {
     /// path is already loggable and is returned as it is. Before the app
     /// installs its sink no data directory is known, so an absolute path is
     /// named by its name alone.
-    static func loggablePath(_ path: String) -> String {
+    package static func loggablePath(_ path: String) -> String {
         loggablePath(path, dataDirectory: Gate.shared.dataDirectory ?? noDataDirectory)
     }
 
     /// How a log line names the file or folder at `url` (see
     /// `loggablePath(_:)` for a path).
-    static func loggablePath(_ url: URL) -> String {
+    package static func loggablePath(_ url: URL) -> String {
         loggablePath(url.path)
     }
 
     /// `loggablePath(_:)` with the data directory given, so tests can supply
     /// their own.
-    static func loggablePath(_ path: String, dataDirectory: URL) -> String {
+    package static func loggablePath(_ path: String, dataDirectory: URL) -> String {
         for prefix in dataDirectoryPrefixes(of: dataDirectory) where path.hasPrefix(prefix) {
             return String(path.dropFirst(prefix.count))
         }
@@ -194,7 +194,7 @@ enum DiagnosticLog {
     /// `message` as a log line may hold it: on one line, every line break
     /// made a space so each entry stays one line, and with the data
     /// directory's location removed from every path in it.
-    static func policed(_ message: String, dataDirectory: URL) -> String {
+    package static func policed(_ message: String, dataDirectory: URL) -> String {
         let oneLine = message.components(separatedBy: .newlines).joined(separator: " ")
         return dataDirectoryPrefixes(of: dataDirectory).reduce(oneLine) { line, prefix in
             line.replacingOccurrences(of: prefix, with: "")
@@ -208,7 +208,7 @@ enum DiagnosticLog {
     /// there may be spelled either way: the app's own `/var/folders/…` and a
     /// resolved `/private/var/folders/…`. The root directory itself has no
     /// prefix to remove: stripping "/" would remove every slash.
-    static func dataDirectoryPrefixes(of dataDirectory: URL) -> [String] {
+    package static func dataDirectoryPrefixes(of dataDirectory: URL) -> [String] {
         var path = dataDirectory.path
         while path.count > 1, path.hasSuffix("/") {
             path.removeLast()
@@ -226,7 +226,7 @@ enum DiagnosticLog {
     /// The line reporting that `dropped` trace lines of `category` were
     /// dropped, at most `limit` a second being kept, the first of them at
     /// `firstDropped`.
-    static func suppressionNote(
+    package static func suppressionNote(
         _ dropped: TraceRateLimiter.DroppedLines,
         category: Category,
         limit: Int,
@@ -252,14 +252,14 @@ extension DiagnosticLog {
     ///   It is read from the runtime's preferences store for every trace
     ///   line, so a change applies at once, and hosted tests use their own
     ///   sandboxed store.
-    enum TraceSwitch {
+    package enum TraceSwitch {
         /// The environment variable that turns tracing on for one launch.
-        static let environmentVariable = "TEXTMOUTH_TRACE_LOG"
+        package static let environmentVariable = "TEXTMOUTH_TRACE_LOG"
 
         /// The hidden preference that turns tracing on until turned off.
         /// Read leniently, so `-bool YES`, `-int 1`, and `-string true` all
         /// count.
-        static let preference = StoredPreference<Bool>(
+        package static let preference = StoredPreference<Bool>(
             key: "diagnosticTraceLogging",
             read: { store, key in store.bool(forKey: key) },
             write: { value, store, key in store.set(value, forKey: key) }
@@ -269,20 +269,20 @@ extension DiagnosticLog {
         private static let offValues: Set<String> = ["", "0", "false", "no", "off"]
 
         /// Whether a process with `environment` traces from launch.
-        static func environmentTurnsTracingOn(_ environment: [String: String]) -> Bool {
+        package static func environmentTurnsTracingOn(_ environment: [String: String]) -> Bool {
             guard let value = environment[environmentVariable] else { return false }
             return !offValues.contains(value.trimmingCharacters(in: .whitespaces).lowercased())
         }
 
         /// Whether tracing is on, given what the environment says and the
         /// preferences store that may hold the hidden preference.
-        static func isOn(environmentTurnsTracingOn: Bool, preferences: UserDefaults) -> Bool {
+        package static func isOn(environmentTurnsTracingOn: Bool, preferences: UserDefaults) -> Bool {
             environmentTurnsTracingOn || preference.read(from: preferences)
         }
 
         /// Whether this process traces now. The environment cannot change
         /// while the app runs, so it is read once.
-        static var isOnInThisProcess: Bool {
+        package static var isOnInThisProcess: Bool {
             isOn(
                 environmentTurnsTracingOn: processEnvironmentTurnsTracingOn,
                 preferences: TextMouthRuntime.current.preferences
@@ -306,28 +306,28 @@ extension DiagnosticLog {
     ///
     /// A pure value with no clock of its own: every call says when it is, in
     /// seconds of a monotonic clock, so tests can step through time.
-    struct TraceRateLimiter: Sendable {
+    package struct TraceRateLimiter: Sendable {
         /// What becomes of one trace line.
-        struct Admission: Equatable, Sendable {
+        package struct Admission: Equatable, Sendable {
             /// Whether the line is written.
-            let writesLine: Bool
+            package let writesLine: Bool
             /// Lines dropped since the last report, to report before this
             /// line; nil when there is nothing to report yet.
-            let droppedLines: DroppedLines?
+            package let droppedLines: DroppedLines?
         }
 
         /// Trace lines dropped since the last report.
-        struct DroppedLines: Equatable, Sendable {
+        package struct DroppedLines: Equatable, Sendable {
             /// How many were dropped.
-            let count: Int
+            package let count: Int
             /// How long ago, in seconds, the first of them was dropped.
-            let secondsSinceFirst: TimeInterval
+            package let secondsSinceFirst: TimeInterval
         }
 
         /// Lines written per second at most, and in one burst.
-        let linesPerSecond: Int
+        package let linesPerSecond: Int
         /// The shortest time between two reports of dropped lines.
-        let reportInterval: TimeInterval
+        package let reportInterval: TimeInterval
 
         /// Lines that may be written now, fractions included.
         private var tokens: Double
@@ -341,7 +341,7 @@ extension DiagnosticLog {
         private var lastReport: TimeInterval?
 
         /// A limiter with a full bucket.
-        init(
+        package init(
             linesPerSecond: Int = DiagnosticLog.traceLinesPerSecond,
             reportInterval: TimeInterval = DiagnosticLog.suppressionReportInterval
         ) {
@@ -356,7 +356,7 @@ extension DiagnosticLog {
         /// least `reportInterval` old, so a burst is reported as soon as the
         /// limit lets a line through again, and a lasting flood once a
         /// `reportInterval`.
-        mutating func admit(at now: TimeInterval) -> Admission {
+        package mutating func admit(at now: TimeInterval) -> Admission {
             refill(at: now)
             // A token's worth less a rounding error still pays for a line.
             guard tokens >= 1 - 1e-9 else {
@@ -416,9 +416,9 @@ extension DiagnosticLog {
     /// `@unchecked Sendable`: the closures are `@Sendable` constants, and
     /// the mutable properties (the limiters, the sink, and the held lines)
     /// are only read or changed while holding `lock`.
-    final class Gate: @unchecked Sendable {
+    package final class Gate: @unchecked Sendable {
         /// The gate the app's log lines pass.
-        static let shared = Gate()
+        package static let shared = Gate()
 
         /// Whether trace lines are written now.
         private let isTracing: @Sendable () -> Bool
@@ -427,9 +427,9 @@ extension DiagnosticLog {
         /// Shows one event line in the console.
         private let echo: @Sendable (_ line: String) -> Void
         /// How many trace lines of a category are written a second.
-        let traceLinesPerSecond: Int
+        package let traceLinesPerSecond: Int
         /// The shortest time between two reports of dropped lines.
-        let reportInterval: TimeInterval
+        package let reportInterval: TimeInterval
 
         /// Guards `limiters`, `sink`, and `held`: lines arrive from every
         /// thread. Never held while a sink is called, which may log itself.
@@ -445,7 +445,7 @@ extension DiagnosticLog {
         /// uptime, no sink until the app installs its own (`install(_:)`), and
         /// standard output. A test gives a writer, and the data directory to
         /// write against (none when nil), and its gate writes at once.
-        init(
+        package init(
             isTracing: @escaping @Sendable () -> Bool = { TraceSwitch.isOnInThisProcess },
             now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
             dataDirectory: (@Sendable () -> URL)? = nil,
@@ -467,7 +467,7 @@ extension DiagnosticLog {
         /// Write `message` at `level` to `file`, if the policy lets it
         /// through. A trace line's message is built only when it will be
         /// written.
-        func record(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File) {
+        package func record(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File) {
             switch level {
             case .event:
                 deliver(PendingLine(mark: "", text: message(), file: file, echoes: true))
@@ -494,12 +494,12 @@ extension DiagnosticLog {
 
         /// The data directory of the installed sink, or nil before one is
         /// installed.
-        var dataDirectory: URL? {
+        package var dataDirectory: URL? {
             installedSink?.dataDirectory
         }
 
         /// The sink lines go to now, or nil before one is installed.
-        var installedSink: (any DiagnosticLogSink)? {
+        package var installedSink: (any DiagnosticLogSink)? {
             lock.lock()
             defer { lock.unlock() }
             return sink
@@ -509,7 +509,7 @@ extension DiagnosticLog {
         /// in the order they came, every line held so far. A line that passes
         /// meanwhile is held too and written in its turn; the sink takes the
         /// lines directly once none is left waiting, so the order holds.
-        func install(_ sink: any DiagnosticLogSink) {
+        package func install(_ sink: any DiagnosticLogSink) {
             while true {
                 lock.lock()
                 let waiting = held
@@ -526,15 +526,15 @@ extension DiagnosticLog {
         }
 
         /// A line that passed the policy, on its way to the sink.
-        struct PendingLine: Sendable {
+        package struct PendingLine: Sendable {
             /// Written before the text, untouched: a trace line's mark.
-            let mark: String
+            package let mark: String
             /// The line itself, to which the content rules apply.
-            let text: String
+            package let text: String
             /// The log it goes to.
-            let file: File
+            package let file: File
             /// Whether it is shown in the console too: events are.
-            let echoes: Bool
+            package let echoes: Bool
         }
 
         /// A sink made of a test's closures.
