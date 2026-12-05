@@ -1,5 +1,4 @@
 import Foundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Building Compound Files in Code

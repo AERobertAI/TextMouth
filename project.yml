@@ -1297,14 +1297,68 @@ targets:
       # Mac files); each needs nothing of the app.
       - TextMouthProductionTests/SourceScanTestSupport.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
+      - TextMouthProductionTests/HostedSandboxCleanup.swift
+      - TextMouthProductionTests/HostedTestIsolationSupport.swift
+      - TextMouthProductionTests/DOCXTestPackages.swift
+      - TextMouthProductionTests/SheetTestPackages.swift
+      - TextMouthProductionTests/KFXFixture.swift
+      - TextMouthProductionTests/IWorkTestSupport.swift
+      - TextMouthProductionTests/SevenZipTestSupport.swift
+      - TextMouthProductionTests/ZIPTestSupport.swift
+      - TextMouthProductionTests/TestDataFiles.swift
+      - TextMouthProductionTests/FormatSampleFiles.swift
+      - TextMouthProductionTests/RunLoopWaiting.swift
+      - TextMouthProductionTests/AudioTestFixtures.swift
+      - TextMouthProductionTests/CompoundFileTestSupport.swift
+      - TextMouthProductionTests/DeepMarkdown.swift
+      - TextMouthProductionTests/MOBIFixture.swift
+      - TextMouthProductionTests/KF8Fixture.swift
+      - TextMouthProductionTests/KFXTestBook.swift
+      - TextMouthProductionTests/LegacyExcelTestSupport.swift
+      - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
+      - TextMouthProductionTests/OwnAudioSampleSupport.swift
+      - TextMouthProductionTests/PDFTestFixtures.swift
+      - TextMouthProductionTests/PageImageTestFixtures.swift
+      - TextMouthProductionTests/PortableXMLCorpus.swift
+      - TextMouthProductionTests/RARTestSupport.swift
+      - TextMouthProductionTests/RARLegacyTestSupport.swift
+      - TextMouthProductionTests/StackProbe.swift
+      - TextMouthProductionTests/TextEncodingFixtures.swift
+      - TextMouthProductionTests/WordDocumentTestSupport.swift
+      - TextMouthProductionTests/WordLegacyTestSupport.swift
+      - TextMouthProductionTests/ZstdTestSupport.swift
+      - TextMouthProductionTests/DamagedFileTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
         GENERATE_INFOPLIST_FILE: true
+        # The class XCTest makes as it loads the bundle, which registers the
+        # cleanup of the process's sandbox (TextMouthModuleTests/ModuleTestBundle.swift).
+        INFOPLIST_KEY_NSPrincipalClass: $(PRODUCT_MODULE_NAME).ModuleTestBundle
         # No test host, said outright: XcodeGen's preset for a test bundle
         # sets BUNDLE_LOADER to $(TEST_HOST), and both stay empty here.
         TEST_HOST: ""
         BUNDLE_LOADER: ""
+        # The bzip2 and braille-protocol modules, which `@testable import
+        # TextMouthParsers` may load, as the hosted bundle has them;
+        # cmark-gfm's come with its products, below.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
+        # Every object of TextMouth's own modules, loaded whole, as in the
+        # apps (TEXTMOUTH_MODULES_LOAD, in the project's settings): with no
+        # app to link against, the bundle links the modules itself.
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
+    # TextMouth's own modules and what they import, which the apps link and a
+    # bundle with no app must link itself; a module added to
+    # TEXTMOUTH_MODULES_LOAD is added here too, so it is built before the link.
+    dependencies:
+      - target: TextMouthBase
+      - target: TextMouthParsers
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
   # The iPhone app's own tests, run in the iOS simulator by
   # `xcodebuild test -scheme TextMouthiOS`: what only iOS compiles, the UIKit
   # code under TextMouth/Platform/iOS/ that the Mac's test host never sees.
@@ -1336,7 +1390,7 @@ targets:
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
-      - TextMouthProductionTests/BrailleCellsTests.swift
+      - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift
       - TextMouthProductionTests/BrailleEbaeFixesTests.swift
       - TextMouthProductionTests/BrailleEmphasisReadingTests.swift
@@ -1344,7 +1398,7 @@ targets:
       - TextMouthProductionTests/BrailleExportWriterTests.swift
       - TextMouthProductionTests/BrailleFileCodeRecordTests.swift
       - TextMouthProductionTests/BrailleFileCodeTests.swift
-      - TextMouthProductionTests/BrailleFileReaderTests.swift
+      - TextMouthModuleTests/BrailleFileReaderTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
@@ -1356,22 +1410,22 @@ targets:
       - TextMouthProductionTests/CollectionTestSupport.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
-      - TextMouthProductionTests/DelimitedTextReaderTests.swift
-      - TextMouthProductionTests/DOCXEmphasisTests.swift
-      - TextMouthProductionTests/DOCXHiddenTextTests.swift
+      - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthModuleTests/DOCXEmphasisTests.swift
+      - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
-      - TextMouthProductionTests/DOCXNotesTests.swift
-      - TextMouthProductionTests/DOCXPictureAttributeTests.swift
-      - TextMouthProductionTests/DOCXStructureTests.swift
+      - TextMouthModuleTests/DOCXNotesTests.swift
+      - TextMouthModuleTests/DOCXPictureAttributeTests.swift
+      - TextMouthModuleTests/DOCXStructureTests.swift
       - TextMouthProductionTests/DOCXTestPackages.swift
-      - TextMouthProductionTests/DOCXTextBoxTests.swift
+      - TextMouthModuleTests/DOCXTextBoxTests.swift
       - TextMouthProductionTests/DamagedFileTestSupport.swift
       - TextMouthProductionTests/DataDirectoryAvailabilityTests.swift
       - TextMouthProductionTests/DataDirectoryCopyTests.swift
       - TextMouthProductionTests/DataDirectoryCreationTests.swift
       - TextMouthProductionTests/DataDirectoryServicesTests.swift
       - TextMouthProductionTests/DeepMarkdown.swift
-      - TextMouthProductionTests/DocumentByteLimitTests.swift
+      - TextMouthModuleTests/DocumentByteLimitTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
@@ -1399,15 +1453,16 @@ targets:
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
+      - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/FormatSampleFixtures.swift
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
-      - TextMouthProductionTests/IWorkBytesTests.swift
+      - TextMouthModuleTests/IWorkBytesTests.swift
       - TextMouthProductionTests/IWorkSampleTests.swift
-      - TextMouthProductionTests/IWorkTableTests.swift
+      - TextMouthModuleTests/IWorkTableTests.swift
       - TextMouthProductionTests/IWorkTestSupport.swift
-      - TextMouthProductionTests/IWorkTextTests.swift
+      - TextMouthModuleTests/IWorkTextTests.swift
       - TextMouthProductionTests/ImportConcurrencyTests.swift
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
@@ -1422,11 +1477,11 @@ targets:
       - TextMouthProductionTests/InterfaceTextShippedPackTests.swift
       - TextMouthProductionTests/InterfaceTextTests.swift
       - TextMouthProductionTests/KF8Fixture.swift
-      - TextMouthProductionTests/KF8LayoutTests.swift
-      - TextMouthProductionTests/KF8ReviewFixTests.swift
+      - TextMouthModuleTests/KF8LayoutTests.swift
+      - TextMouthModuleTests/KF8ReviewFixTests.swift
       - TextMouthProductionTests/KFXFixture.swift
-      - TextMouthProductionTests/KFXIonTests.swift
-      - TextMouthProductionTests/KFXPrivateBooksTests.swift
+      - TextMouthModuleTests/KFXIonTests.swift
+      - TextMouthModuleTests/KFXPrivateBooksTests.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
@@ -1457,28 +1512,28 @@ targets:
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
-      - TextMouthProductionTests/MarkdownEmphasisTests.swift
+      - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
-      - TextMouthProductionTests/MarkdownNestingTests.swift
+      - TextMouthModuleTests/MarkdownNestingTests.swift
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
       - TextMouthProductionTests/MarkupFuzzGenerator.swift
       - TextMouthProductionTests/MarkupGuardTests.swift
       - TextMouthProductionTests/LegacyExcelSheetsTests.swift
       - TextMouthProductionTests/LegacyExcelTestSupport.swift
       - TextMouthProductionTests/LegacyExcelWorkbookTests.swift
-      - TextMouthProductionTests/LegacyPowerPointDeckTests.swift
+      - TextMouthModuleTests/LegacyPowerPointDeckTests.swift
       - TextMouthProductionTests/LegacyPowerPointSlidesTests.swift
       - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
-      - TextMouthProductionTests/ODSReaderTests.swift
+      - TextMouthModuleTests/ODSReaderTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
       - TextMouthProductionTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
       - TextMouthProductionTests/PPTXDeckReaderTests.swift
-      - TextMouthProductionTests/PDFExtractionDiagnosticsTests.swift
+      - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
@@ -1545,8 +1600,8 @@ targets:
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
-      - TextMouthProductionTests/SheetBookWriterTests.swift
-      - TextMouthProductionTests/SheetCellFormatterTests.swift
+      - TextMouthModuleTests/SheetBookWriterTests.swift
+      - TextMouthModuleTests/SheetCellFormatterTests.swift
       - TextMouthProductionTests/SheetHostileReaderTests.swift
       - TextMouthProductionTests/SheetTestPackages.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
@@ -1598,10 +1653,10 @@ targets:
       - TextMouthProductionTests/TextAnchorTests.swift
       - TextMouthProductionTests/TextCacheFingerprintTests.swift
       - TextMouthProductionTests/TextEncodingCatalogTests.swift
-      - TextMouthProductionTests/TextEncodingChoiceDecoderTests.swift
+      - TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift
       - TextMouthProductionTests/TextEncodingFixtures.swift
-      - TextMouthProductionTests/TextPlausibilityTests.swift
-      - TextMouthProductionTests/TextutilHTMLStructureTests.swift
+      - TextMouthModuleTests/TextPlausibilityTests.swift
+      - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
       - TextMouthProductionTests/TimedTextModelTests.swift
@@ -1609,7 +1664,7 @@ targets:
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
-      - TextMouthProductionTests/WordDocumentLegacyComparisonTests.swift
+      - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift
