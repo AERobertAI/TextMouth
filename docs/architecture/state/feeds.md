@@ -80,7 +80,7 @@ This Mac's fetch details.
 - How others observe it: the refresher's conditional requests, and FeedCenter.fetchState(of:).
 
 ## A refresh
-<!-- id: refresh; keys: FeedRefresher, RSS, Atom, JSON Feed, Refresh All Feeds, App Transport Security, digest; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/FeedDates.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedJSON.swift, TextMouth/Resources/Info.plist, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
+<!-- id: refresh; keys: FeedRefresher, RSS, Atom, JSON Feed, Refresh All Feeds, App Transport Security, digest; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/FeedDates.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Parsers/FeedJSON.swift, TextMouth/Resources/Info.plist, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
 A refresh.
 
@@ -110,7 +110,7 @@ A refresh.
   And one cancelled between the check and the delegate is caught by URLSessionTask.resumeUnlessCancelled(otherwise:), so a cancel in the turn a download starts never leaves FeedDownloadManager.run waiting for good.
 
 ## Downloads
-<!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
+<!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
 
 Downloads.
 

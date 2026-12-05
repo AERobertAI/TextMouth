@@ -207,7 +207,7 @@ The feed reader's interface in a Library window (FR03).
   LibraryView's typed rows for letter navigation take the section's feeds in that order (LibraryTitleTyping, in [Letter navigation in the Library list](windows.md)).
 
 ## Searching the podcast directory
-<!-- id: searching-podcast-directory; keys: iTunes Search, Apple podcast directory, FeedDirectory, Add Feed sheet, AddFeedModel, search results; src: TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedJSON.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/FeedNetwork.swift -->
+<!-- id: searching-podcast-directory; keys: iTunes Search, Apple podcast directory, FeedDirectory, Add Feed sheet, AddFeedModel, search results; src: TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Parsers/FeedJSON.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/FeedNetwork.swift -->
 
 Searching the podcast directory (FR03): the Add Feed sheet's search.
 
