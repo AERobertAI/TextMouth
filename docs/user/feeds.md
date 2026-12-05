@@ -19,7 +19,7 @@ A feed's commands, and an episode's, are in their rows' context menus and among 
 <!-- id: feeds-subscribing; keys: subscribe, add podcast, RSS, Atom; src: TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
 ### Adding a feed
-<!-- id: feeds-add-feed; keys: Add Feed sheet, Shift-Command-F, feed URL, web page address, feed discovery, New Folder; src: TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Services/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-add-feed; keys: Add Feed sheet, Shift-Command-F, feed URL, web page address, feed discovery, New Folder; src: TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
 Library menu, Add Feed… (Shift-Command-F), or the Add Feed… button of the toolbar's Add to Library sheet (see [Adding books](adding-books.md)), opens the Add Feed sheet.
 Type or paste the feed's address, or the address of a web page that names its feed, and choose where the feed's folder goes with the Move dialog's folder picker, whose New Folder makes one; it offers every folder but a feed's own, starting at the folder the window shows.
@@ -36,7 +36,7 @@ Up to 50 podcasts are listed, each with its publisher and number of episodes, wh
 VoiceOver hears how many were found, as in "3 podcasts found for “braille”."; a search that finds nothing, or fails, as when the directory refuses more than about 20 searches a minute, says so in the sheet and to VoiceOver.
 
 ### After you choose Subscribe
-<!-- id: feeds-after-subscribe; keys: damaged feed, UTF-7, too many attributes, entities, plain http, subscription failed; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-after-subscribe; keys: damaged feed, UTF-7, too many attributes, entities, plain http, subscription failed; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
 TextMouth reads the feed first, then makes a folder named after it, numbered when the name is taken, so a failure leaves the library as it was: the failure stays in the sheet with its reason, which VoiceOver hears.
 A page naming several feeds lists them, to choose one.
@@ -49,7 +49,7 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 (see Feeds in the library, below), or, for a feed that uses plain http, an alert warns once, saying the subscription was made.
 
 ### Importing and exporting OPML
-<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
 Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says which were subscribed already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.

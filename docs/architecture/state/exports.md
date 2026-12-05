@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## An export and its dialog
-<!-- id: export-dialog; keys: Export command, Export button, overwrite, atomic rename, scratch folder, Stop button, unique names, export log; src: TextMouth/Services/BookExportDelivery.swift, TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/App/MenuCommands.swift, TextMouth/App/TextMouthRuntime.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift -->
+<!-- id: export-dialog; keys: Export command, Export button, overwrite, atomic rename, scratch folder, Stop button, unique names, export log; src: TextMouth/Services/BookExportDelivery.swift, TextMouth/Services/BookExportService.swift, TextMouth/Export/BookExportCancellation.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/App/MenuCommands.swift, TextMouth/App/TextMouthRuntime.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift -->
 
 An export (FR05): what the Export dialog offers, what is checked, where it goes, and how far it has got.
 
@@ -57,7 +57,7 @@ A share runs the same export into a new `TextMouthExportShare/<UUID>` folder in 
 - AppKit's picker delegate has no actor, so its callbacks hop to the main actor.
 
 ## Text export and its writers
-<!-- id: text-export-writers; keys: Convert to picker, text writers, conversion, writer options, export formats, iOS Word writer; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: text-export-writers; keys: Convert to picker, text writers, conversion, writer options, export formats, iOS Word writer; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 Text export (FMT18, FMT19, FMT22): what the Convert to picker, beside Text as Markdown, makes of a text book's content.md in place of its Markdown (T3: Markdown is written too, and no export copies content.md).
 What each format keeps and leaves out is in [Exporting books](../../user/exporting-books.md).
@@ -66,10 +66,10 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   BookExportKind.convertsText is true for .markdown alone.
   BookExportModel keeps each writer's options too (optionsStates, one TextExportOptionsState for each writer chosen, kept for the dialog's life).
   BookExportSheet draws the picker beside the checked checkbox, with the chosen writer's options view under it.
-  TextMouth/Services/Export/ holds the writers and what they read:
+  TextMouth/Export/ holds the writers and what they read:
 
 ### The document, the walker, and the first writers
-<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Services/Export/ExportDocument.swift, TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Services/Export/HTMLExportWriter.swift, TextMouth/Services/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Services/Export/XHTMLMarkup.swift, TextMouth/Services/Export/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift -->
+<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Services/Export/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift -->
 
 - ExportDocument, the model every writer reads.
   For a writer that asks (EPUB, since 0.4.1) it also says where each chapter begins (chapterStarts, ExportChapterStart).
@@ -91,12 +91,12 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   A walk with one asks it what to do with the chapter (see [Exports: a chapter nested too deeply](exports-deep-chapter.md)).
 - TextExportWriter, the writer protocol, with the TextExportWriters.all registry, the TextExportConversion erasure, and the dialog's options state (TextExportOptionsState).
 - HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter, which is Apple's .docFormat from TextMouth's RTF.
-  HTMLExportWriter and EPUBExportWriter write their blocks through XHTMLMarkup (Services/Export/XHTMLMarkup.swift), so a heading, a list, or a table is written once.
+  HTMLExportWriter and EPUBExportWriter write their blocks through XHTMLMarkup (Export/XHTMLMarkup.swift), so a heading, a list, or a table is written once.
   They write their contents lists through ExportContentsList (the same file): one list for each item, a heading that rises out of a skipped level joining its sibling's list and an entry above the outermost level lowering it.
   ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB.
 
 ### The EPUB package
-<!-- id: epub-package; keys: EPUB export, OPF, nav document, EPUB 3, ZIP, right to left, accessibility metadata, file splitting; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift, TextMouth/Services/Export/XHTMLMarkup.swift, TextMouth/Services/Export/TextExportWriter.swift -->
+<!-- id: epub-package; keys: EPUB export, OPF, nav document, EPUB 3, ZIP, right to left, accessibility metadata, file splitting; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
 - EPUBExportWriter (FMT28, 0.4.1), registered after WordDocExportWriter and before BRFExportWriter in TextExportWriters.all.
   An existing test pins the first choices.
@@ -118,7 +118,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
     - page-progression-direction="rtl" with dir="rtl" for a right-to-left language or script (EPUBPackageBuilder.isWrittenRightToLeft: the script subtag when there is one, else the language, ku, sd, ks, and ug being assumed neither way).
 
 ### EPUB links and targets
-<!-- id: epub-links-targets; keys: EPUBCheck, RSC-020, URL escaping, navigation target, Untitled, contents entry, anchor; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBLinkAddress.swift -->
+<!-- id: epub-links-targets; keys: EPUBCheck, RSC-020, URL escaping, navigation target, Untitled, contents entry, anchor; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBLinkAddress.swift -->
 
 - EPUBExportWriter, links and targets:
   - EPUBLinkAddress.url(from:) percent-encodes a link's address for EPUBCheck's RSC-020: ASCII hexadecimal digits only, a port up to 65535, a host of letters, digits, dots, and hyphens.
@@ -129,7 +129,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   - A heading of only forbidden or zero-width characters is a target, named "Untitled".
 
 ### EPUB writing and checking
-<!-- id: epub-writing-checking; keys: ZIPFoundation, checksum, verify, write failure, disk full, read-only volume, EPUBCheck; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouthProductionTests/EPUBCheckRunner.swift -->
+<!-- id: epub-writing-checking; keys: ZIPFoundation, checksum, verify, write failure, disk full, read-only volume, EPUBCheck; src: TextMouth/Export/EPUBExportWriter.swift, TextMouthProductionTests/EPUBCheckRunner.swift -->
 
 - EPUBExportWriter, writing and checking:
   - write(_:options:to:cancellation:) refuses a file already there, writes the package, and opens it again in verify(_:holds:).
@@ -141,7 +141,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
     EPUBCheck 5.2.1 reports nothing on the exports of the test books.
 
 ### The Markdown writer, and adding a writer
-<!-- id: markdown-writer-adding-writer; keys: Markdown export, md, escaping, backslash, content.md, new writer, picker order; src: TextMouth/Services/Export/MarkdownExportWriter.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/MarkdownEmphasis.swift -->
+<!-- id: markdown-writer-adding-writer; keys: Markdown export, md, escaping, backslash, content.md, new writer, picker order; src: TextMouth/Export/MarkdownExportWriter.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/MarkdownEmphasis.swift -->
 
 - MarkdownExportWriter is the Markdown choice, listed first by TextExportWriters.markdownID and not in TextExportWriters.all (its id is "md").
   It writes headings, paragraphs, lists, quotes, code, breaks, and tables, with emphasis (MarkdownEmphasis.markdown(_:styles:literal:), given MarkdownLiteral.minimallyEscaped as its literal writer) and web and mail links, and no title heading.
@@ -153,7 +153,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   Scripts/agents/briefs/2026-10-19/export/interface-for-braille.md describes the interface.
 
 ### Braille writers
-<!-- id: braille-writers; keys: BRF, PEF, braille export, BANA, six-dot cells, liblouis, embosser, braille pages; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Services/Export/TextExportWriter.swift -->
+<!-- id: braille-writers; keys: BRF, PEF, braille export, BANA, six-dot cells, liblouis, embosser, braille pages; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/BrailleExportBlocks.swift, TextMouth/Export/BraillePrintBlock.swift -->
 
 - Braille (FMT22): BRFExportWriter and PEFExportWriter (Services/Export/BrailleExportWriters.swift), last in TextExportWriters.all, write a book as braille.
   What the files hold and the layout's rules are in [Exporting books](../../user/exporting-braille.md); the translator and its helper are under Braille files in [Imports](imports-braille-tables.md).
@@ -209,7 +209,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   BookExportSheet gives the Export button BookExportWording.exportWaitsHint meanwhile.
 
 ### How the dialog and the job use the writers
-<!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->
+<!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->
 
 - Who may write it: BookExportService, as above, off the main thread and one book at a time.
   BookExportService.plan(_:kinds:conversions:in:fileExists:) plans a converted kind's files as .converted sources (BookExportFile.Source), each named with the writer's extension in place of the Markdown's and made unique like any other name.
@@ -238,13 +238,13 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   - MarkdownExportWriterTests writes each kind of block and run, and walks the file back to the blocks it was written from.
 
 ## Transcripts as captions
-<!-- id: transcripts-as-captions; keys: WebVTT, SubRip, SRT, captions, subtitles, timed text, transcript.json; src: TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
+<!-- id: transcripts-as-captions; keys: WebVTT, SubRip, SRT, captions, subtitles, timed text, transcript.json; src: TextMouth/Export/TimedTextWriters.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
 
 Transcripts as captions (FMT23; 0.4.2).
 
 - Owner: BookExportModel offers the Convert transcript to picker beside the Transcript checkbox (transcriptConversionChoices): JSON and Markdown (TranscriptExportFormat.jsonAndMarkdownChoiceID, the default), each text writer, then each TranscriptExportFormat (webVTT, subRip).
   EPUB stays among the text writers, since it writes the transcript's text as every other text writer does.
-- Who may write it: TimedTextWriters (Services/Export/TimedTextWriters.swift).
+- Who may write it: TimedTextWriters (Export/TimedTextWriters.swift).
   WebVTTWriter escapes a cue's text as XML does and writes a cue ending where it begins as ending a millisecond later.
   SubRipWriter ends lines with CR LF, starts the file with the UTF-8 byte-order mark (TranscriptExportFormat.fileBytes).
   It writes as character references what a reader would take for structure: the ">" of "-->", a "<" with a ">" after it, "{" before a backslash, and an "&" that begins a reference TimedTextMarkup decodes.
@@ -253,7 +253,7 @@ Transcripts as captions (FMT23; 0.4.2).
   A transcript only in the cloud is noted, with the book named, as any cloud kind is.
 
 ## Headings and bookmarks as chapter lists
-<!-- id: headings-bookmarks-chapter-lists; keys: CUE sheet, Audacity labels, ChapterListFormat, CueSheetWriter, chapterListItems, FMT24, FMT06, Convert headings to; src: TextMouth/Services/Export/ChapterListWriters.swift, TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording.swift -->
+<!-- id: headings-bookmarks-chapter-lists; keys: CUE sheet, Audacity labels, ChapterListFormat, CueSheetWriter, chapterListItems, FMT24, FMT06, Convert headings to; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 Headings and bookmarks as chapter lists (FMT24, FMT06).
 

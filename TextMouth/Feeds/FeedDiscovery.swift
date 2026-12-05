@@ -103,34 +103,15 @@ enum FeedAddress {
     }
 }
 
-// MARK: - Walking a Page
-
-/// Walks a page's elements directly, in document order, as
-/// `HTMLToMarkdownConverter` walks a document, rather than through a
-/// SwiftSoup selector, whose cached results hold on to the document.
-enum FeedHTMLWalk {
-    /// Visits `root` and every element inside it, depth first in document
-    /// order, until `visitor` returns false.
-    static func visit(_ root: Element, _ visitor: (Element) -> Bool) {
-        var elements: [Element] = [root]
-        while let element = elements.popLast() {
-            guard visitor(element) else { return }
-            // Children are visited before later siblings, first child first.
-            elements.append(contentsOf: element.children().array().reversed())
+extension FeedAddress {
+    /// What two addresses of one feed share whatever their scheme, letter
+    /// case of host, or trailing slash: its host, path, and query.
+    static func comparisonKey(_ url: URL) -> String {
+        let host = url.host?.lowercased() ?? ""
+        var path = url.path
+        while path.hasSuffix("/") {
+            path.removeLast()
         }
-    }
-
-    /// The first element inside `root`, or `root` itself, whose tag is
-    /// `tag`, in document order.
-    static func first(_ tag: String, in root: Element) -> Element? {
-        var found: Element?
-        visit(root) { element in
-            if element.tagName().lowercased() == tag {
-                found = element
-                return false
-            }
-            return true
-        }
-        return found
+        return host + path + (url.query.map { "?" + $0 } ?? "")
     }
 }

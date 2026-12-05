@@ -268,19 +268,6 @@ extension Transcript {
             .sortedStably { ($0.element.startMilliseconds, $0.offset) < ($1.element.startMilliseconds, $1.offset) }
             .map(\.element)
     }
-
-    /// The transcript `bytes` hold, read from a book's transcript.json for
-    /// Export to write as captions (FMT23): decoded as `TranscriptStore`
-    /// decodes it, and used only when it passes validation
-    /// (`validationFailure()`), as the store uses only one that does.
-    /// - Throws: `TranscriptExportError.unusable` for bytes that hold no
-    ///   transcript, or one that fails validation.
-    static func exportable(from bytes: Data) throws -> Transcript {
-        guard let transcript = try? TranscriptStore.decoded(bytes), transcript.validationFailure() == nil else {
-            throw TranscriptExportError.unusable
-        }
-        return transcript
-    }
 }
 
 // MARK: - Why a Transcript Is Not Exported

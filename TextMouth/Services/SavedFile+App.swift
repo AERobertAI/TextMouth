@@ -14,7 +14,11 @@ import Foundation
 /// cut short, as a write interrupted on another Mac leaves it; a file that
 /// can't be used is preserved beside itself (`LibraryIndexQuarantine`)
 /// before anything replaces it, so nothing it held is lost.
-enum SavedFile {
+///
+/// The enum itself is declared in Base (`TextMouth/Base/SavedFile.swift`),
+/// with the one step that replaces a file (`renameReplacing(_:_:)`), which
+/// the search texts use too.
+extension SavedFile {
     /// What one read of a saved file found.
     enum Read: Equatable {
         /// No file: a first launch, or the file was removed.
@@ -131,24 +135,6 @@ enum SavedFile {
     static func mayStillArrive(_ url: URL) -> Bool {
         let folder = url.deletingLastPathComponent()
         return DatalessFiles.withoutDownloading { CloudServices.itemStatus.location(of: folder).isCloud }
-    }
-
-    // MARK: Replacing in one step
-
-    /// Renames `from` to `to` with rename(2), which replaces whatever is at
-    /// `to` in the same step, as `FileManager.moveItem` never does. Both must
-    /// be on one volume, as a partial file beside its destination is.
-    /// - Throws: The POSIX error the rename failed with.
-    static func renameReplacing(_ from: URL, _ to: URL) throws {
-        let failure = from.withUnsafeFileSystemRepresentation { fromPath in
-            to.withUnsafeFileSystemRepresentation { toPath -> Int32 in
-                guard let fromPath, let toPath else { return EINVAL }
-                return Darwin.rename(fromPath, toPath) == 0 ? 0 : errno
-            }
-        }
-        guard failure == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
-        }
     }
 
     // MARK: Writing only what changed

@@ -28,7 +28,7 @@ import ZIPFoundation
 /// What it leaves out: pictures (the book's text holds their alternative
 /// text), styles, and the book's cover. Every string it writes is escaped for
 /// XML, and a character XML 1.0 forbids is dropped (`XMLEscaping`).
-struct EPUBExportWriter: TextExportWriter {
+struct EPUBExportWriter: TextExportFileWriter {
     /// The writer's name in code, never shown.
     let id = "epub"
     /// The name the Convert to picker lists and VoiceOver speaks.

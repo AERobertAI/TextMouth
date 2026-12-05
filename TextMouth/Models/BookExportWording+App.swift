@@ -6,7 +6,11 @@ import Foundation
 ///
 /// Every text is localized (FR34); the English is the key, and a count in a
 /// sentence is the sentence's own plural string.
-enum BookExportWording {
+///
+/// The enum itself is declared with the export's writers
+/// (`TextMouth/Export/BookExportWording.swift`), with the words they write
+/// into a file or give as the reason a file was not written.
+extension BookExportWording {
     // MARK: Kinds
 
     /// What `kind` is called: the start of its checkbox's label in the
@@ -105,20 +109,6 @@ enum BookExportWording {
         }
     }
 
-    /// What the picker calls its first choice, the picker's default: the
-    /// book's text as Markdown (`MarkdownExportWriter`).
-    static var markdownChoiceName: String {
-        // Translators: The name of the Markdown format, the first choice of the Convert to picker in the Export dialog.
-        InterfaceText.line("common.markdown", "Markdown")
-    }
-
-    /// What the picker's hint says while Markdown is chosen, and what the
-    /// checkbox of "Text as Markdown" says it exports.
-    static var markdownChoiceHint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while Markdown is chosen, and of the Text as Markdown checkbox.
-        InterfaceText.line("bookExport.markdownChoiceHint", "The book's text as Markdown, with its headings, lists, and emphasis.")
-    }
-
     /// What `kind` is called while its text is converted to `conversionName`:
     /// "Text as HTML". A kind whose text is not converted, or no conversion
     /// (nil), keeps `name(of:)`.
@@ -172,20 +162,6 @@ enum BookExportWording {
         // The number names the bookmark, so it is written without grouping.
         // Translators: The name of a bookmark that has no name of its own, written into an exported list of labels. %@ is the bookmark's number, an identifier written without digit grouping.
         InterfaceText.line("common.bookmarkValue", "Bookmark \(String(number))")
-    }
-
-    /// Why a book's headings were not written: it keeps no record of them
-    /// yet, after the file's name in the export's failure sentence.
-    static var noHeadingsReason: String {
-        // Translators: Why a book's headings could not be exported, after the file's name in a failure sentence such as "Couldn't export Headings: ...".
-        InterfaceText.line("bookExport.noHeadingsReason", "TextMouth hasn't read this book's headings yet. Open the book once, then export again.")
-    }
-
-    /// Why labels were not written for a book whose audio is in
-    /// `fileCount` files: labels mark one file.
-    static func labelsNeedOneFileReason(fileCount: Int) -> String {
-        // Translators: Why Audacity labels could not be exported, after the file's name in a failure sentence. %lld is the number of audio files the book has, always more than one.
-        InterfaceText.line("bookExport.labelsNeedOneFileReason", "Audacity labels mark one audio file, and this book's audio is in \(number: fileCount) files.")
     }
 
     // MARK: A Transcript's Convert To (FMT23)
@@ -568,29 +544,6 @@ enum BookExportWording {
     // the interface language at the time of the export (FR34, question 10).
     // A file format's own syntax is not (the writers mark it).
 
-    /// The heading of the contents list an exported EPUB's navigation
-    /// document holds, and the label of the contents list in an exported
-    /// web page.
-    static var contentsHeading: String {
-        // Translators: The heading of the contents list written into an exported EPUB's navigation document, and the label of the contents list in an exported web page.
-        InterfaceText.line("bookExport.contentsHeading", "Contents")
-    }
-
-    /// The heading of the page list an exported EPUB's navigation document
-    /// holds.
-    static var pagesHeading: String {
-        // Translators: The heading of the page list written into an exported EPUB's navigation document.
-        InterfaceText.line("common.pages", "Pages")
-    }
-
-    /// What an exported file or folder is named after a book whose title has
-    /// nothing in it, and what a heading, chapter, or page without words is
-    /// called in an exported EPUB.
-    static var untitled: String {
-        // Translators: The name given to an exported file or folder, or to an entry of an exported EPUB, when the book's title or the heading has no words.
-        InterfaceText.line("bookExport.untitled", "Untitled")
-    }
-
     /// The name of the file holding a book's original recording, as it is
     /// exported: "Moby-Dick - Original Recording.m4a".
     static func originalRecordingFileName(stem: String, fileExtension: String) -> String {
@@ -685,28 +638,6 @@ enum BookExportWording {
             // Translators: A sentence of what an export says once it ends: several files could not be written. %1$@ is a count of items, such as 5 items, and %2$@ the first file's name and reason.
             return InterfaceText.line("bookExport.failureSentence.other", "Couldn't export \(items(failures.count)). The first was \(described(first)).")
         }
-    }
-
-    /// Why a book's text was not exported when a chapter of it nests quotes,
-    /// lists, or emphasis past `limit` levels (`ExportWalkError`), and what
-    /// to do, as the end of the sentence that names the file: "Chapter 2
-    /// of this book nests quotes, lists, or emphasis more than 128 levels
-    /// deep, which TextMouth can't export safely. Choose Edit Text, flatten
-    /// the nesting, and save; then export again." The chapter is named by its
-    /// number, since its title is the book's text, which the log of a failure
-    /// may not hold. A text with no chapter markers (`chapter` nil) says "The
-    /// text of this book" instead.
-    static func nestedTooDeeply(chapter: Int?, limit: Int) -> String {
-        // The clause that says how deep is `MarkdownNestingWording`'s, one
-        // phrase shared with Edit Text's refusal.
-        let nests = MarkdownNestingWording.nestsTooDeeply(limit: limit)
-        guard let chapter else {
-            // Translators: Why a book's text was not exported: it nests quotes, lists, or emphasis too deeply, and has no chapter markers. %@ is the clause that says how deep, such as "nests quotes, lists, or emphasis more than 128 levels deep". "Edit Text" is a command.
-            return InterfaceText.line("bookExport.nestedTooDeeply.flatten", "The text of this book \(nests), which TextMouth can't export safely. Choose Edit Text, flatten the nesting, and save; then export again.")
-        }
-        // The chapter's number names it, so it is written without grouping.
-        // Translators: Why a book's text was not exported: a chapter of it nests quotes, lists, or emphasis too deeply. %1$@ is the chapter's number, an identifier written without digit grouping, and %2$@ the clause that says how deep, such as "nests quotes, lists, or emphasis more than 128 levels deep". "Edit Text" is a command.
-        return InterfaceText.line("bookExport.nestedTooDeeply.chapter", "Chapter \(String(chapter)) of this book \(nests), which TextMouth can't export safely. Choose Edit Text, flatten the nesting, and save; then export again.")
     }
 
     /// `count` items: "1 item", "3 items".

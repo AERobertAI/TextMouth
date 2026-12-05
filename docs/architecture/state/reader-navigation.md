@@ -35,7 +35,7 @@ Autoplay requests: Continue to Next Book.
   A Library window that refuses an open while the library moves or the data directory is unavailable drops both kinds of request for the book (ReaderOpenRefusal.dropRequests(for:), from ContentView's two refusals).
 
 ## Library search requests
-<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Services/TextSearch/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
+<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
 
 Library search requests (libsearch): the move to a match that Search Library opened.
 
@@ -208,7 +208,7 @@ It then listens again for the end of the play under way, as the play of its trac
 A reader still loading keeps the edit until its load ends.
 
 ## Search in Book on transcribed audiobooks
-<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Models/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Models/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
+<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchResult.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Models/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Models/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
 
 Search in Book on a transcribed audiobook, and Go Back (FR05): what the search reads, how a result is timed and chosen, and the jump's way back.
 
