@@ -107,7 +107,7 @@ class UncountedBucketTests(ScanCase):
         self.assertClass('let who = "reader@example.com"', "code", "path-or-url")
 
     def test_code_punctuation_that_no_sentence_has(self) -> None:
-        # Services/Export/RTFExportWriter.swift:86.
+        # Export/RTFExportWriter.swift:89.
         self.assertClass('lines.append(#"{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1"#)', "code", "code-punctuation")
 
     def test_code_a_date_format(self) -> None:
