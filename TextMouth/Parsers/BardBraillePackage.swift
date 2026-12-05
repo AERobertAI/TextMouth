@@ -179,10 +179,10 @@ struct BardBraillePackage {
 
     /// The author the package names, as a DAISY book's and an EPUB's are
     /// read: the first creator, trimmed, and none for the placeholder
-    /// "Unknown" (`Book.isUnknownAuthor(_:)`).
+    /// "Unknown" (`AuthorPlaceholder.isUnknownAuthor(_:)`).
     var author: String {
         let name = package.author.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Book.isUnknownAuthor(name) ? "" : name
+        return AuthorPlaceholder.isUnknownAuthor(name) ? "" : name
     }
 
     /// The package's metadata for the library: the title and author, and the

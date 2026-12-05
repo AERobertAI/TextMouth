@@ -260,7 +260,7 @@ enum AudioBookParser {
         // Try to extract metadata
         let metadata = await AudioPlaybackService.extractMetadata(from: url)
         let title = bookTitle(metadataTitle: metadata.title, of: url)
-        let author = metadata.artist ?? Book.unknownAuthor
+        let author = metadata.artist ?? AuthorPlaceholder.unknownAuthor
 
         // Try to extract chapter markers, or take a podcast's chapters
         let (chapters, source) = await markers(of: url, lasting: totalSeconds, fallback: fallbackChapters)
@@ -356,7 +356,7 @@ enum AudioBookParser {
         let nameOfTrack = { (path: String) in found?.location.name(ofTrackAt: path) ?? path }
 
         let overallTitle = manifest?.bookTitle ?? url.lastPathComponent
-        let overallAuthor = manifest?.bookAuthor ?? Book.unknownAuthor
+        let overallAuthor = manifest?.bookAuthor ?? AuthorPlaceholder.unknownAuthor
 
         // If manifest has segments (DAISY-style sub-file chapters), use those
         // instead of the one-file-per-chapter model. Their clips name files

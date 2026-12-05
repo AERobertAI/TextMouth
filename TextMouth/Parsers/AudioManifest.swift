@@ -52,7 +52,7 @@ struct AudioManifest: Codable {
 
     /// The book's author as the manifest gives it, or nil when it gives
     /// none or only blank text, so a blank author reads as
-    /// `Book.unknownAuthor` as a missing one does. The stored `author`
+    /// `AuthorPlaceholder.unknownAuthor` as a missing one does. The stored `author`
     /// keeps every byte.
     var bookAuthor: String? {
         author?.nonBlank

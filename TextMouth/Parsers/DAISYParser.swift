@@ -404,7 +404,7 @@ enum DAISYParser {
         // leaves one it does not name) falls back like a missing book.
         let title = metadata.flatMap { $0.title.isEmpty ? nil : $0.title }
             ?? url.deletingPathExtension().lastPathComponent
-        let author = metadata.flatMap { $0.author.isEmpty ? nil : $0.author } ?? Book.unknownAuthor
+        let author = metadata.flatMap { $0.author.isEmpty ? nil : $0.author } ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(title: title, author: author, chapters: content.chapters)

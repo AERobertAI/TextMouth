@@ -93,7 +93,7 @@ enum DOCXParser {
         // the file's name and the unknown author stand, as for a document
         // with no core properties at all.
         let docTitle = metadata?.namedTitle ?? title
-        let docAuthor = metadata?.namedAuthor ?? Book.unknownAuthor
+        let docAuthor = metadata?.namedAuthor ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: docTitle)
         return DocumentContent(

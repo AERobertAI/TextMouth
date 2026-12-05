@@ -68,7 +68,7 @@ enum PlainTextParser {
 
         return DocumentContent(
             title: title,
-            author: Book.unknownAuthor,
+            author: AuthorPlaceholder.unknownAuthor,
             chapters: [chapter]
         )
     }

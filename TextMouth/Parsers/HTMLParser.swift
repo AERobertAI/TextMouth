@@ -22,7 +22,7 @@ enum HTMLParser {
 
         return DocumentContent(
             title: docTitle,
-            author: extractMetaAuthor(doc) ?? Book.unknownAuthor,
+            author: extractMetaAuthor(doc) ?? AuthorPlaceholder.unknownAuthor,
             chapters: [chapter]
         )
     }

@@ -34,7 +34,7 @@ extension PageImageReader {
         return ContentMarkdown.parseMultiChapterMarkdown(
             markdown,
             bookTitle: names?.title ?? url.deletingPathExtension().lastPathComponent,
-            bookAuthor: names?.author ?? Book.unknownAuthor
+            bookAuthor: names?.author ?? AuthorPlaceholder.unknownAuthor
         )
     }
 }

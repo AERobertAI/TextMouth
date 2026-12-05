@@ -350,7 +350,7 @@ enum EPUBParser {
             // names no one and is not worth an element.
             if let creator = creatorElement(in: doc) ?? elements(in: doc, matching: creatorPath).first {
                 creator.stringValue = metadata.author
-            } else if !Book.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
+            } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
                 let creator = XMLElement(name: "dc:creator")
                 creator.stringValue = metadata.author
                 metadataNode.addChild(creator)
@@ -443,10 +443,10 @@ enum EPUBParser {
 
     /// The name `element` holds: its text without the spaces and line
     /// breaks around it, or nil when it holds none, or only the placeholder
-    /// `Book.unknownAuthor`.
+    /// `AuthorPlaceholder.unknownAuthor`.
     private static func name(of element: XMLElement) -> String? {
         let text = (element.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return Book.isUnknownAuthor(text) ? nil : text
+        return AuthorPlaceholder.isUnknownAuthor(text) ? nil : text
     }
 
     /// Whether `element` has the author role: `aut`, the MARC relator for
@@ -600,7 +600,7 @@ enum EPUBParser {
             // Metadata
             let title = index.elements(named: "title").first?.stringValue ?? "Untitled" // l10n: no (stored id: the placeholder title a book is saved with, question 9)
 
-            let author = authorName(in: doc, index: index) ?? Book.unknownAuthor
+            let author = authorName(in: doc, index: index) ?? AuthorPlaceholder.unknownAuthor
 
             // Manifest
             var manifest: [String: ManifestItem] = [:]

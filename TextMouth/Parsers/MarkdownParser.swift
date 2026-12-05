@@ -6,7 +6,7 @@ enum MarkdownDocParser {
         let chapter = try parseChapter(markdown: markdown, title: title)
         return DocumentContent(
             title: chapter.title,
-            author: Book.unknownAuthor,
+            author: AuthorPlaceholder.unknownAuthor,
             chapters: [chapter]
         )
     }

@@ -76,7 +76,7 @@ enum PDFTextParser {
         let markdown = try extractMarkdown(from: url)
         let metadata = readMetadata(from: url)
         let title = metadata?.title ?? url.deletingPathExtension().lastPathComponent
-        let author = metadata?.author ?? Book.unknownAuthor
+        let author = metadata?.author ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(title: title, author: author, chapters: content.chapters)

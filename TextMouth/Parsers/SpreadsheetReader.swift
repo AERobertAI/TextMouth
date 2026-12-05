@@ -67,7 +67,7 @@ enum SpreadsheetReader {
         let named = readMetadata(from: url)
         let title = named.title ?? url.deletingPathExtension().lastPathComponent
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
-        return DocumentContent(title: title, author: named.author ?? Book.unknownAuthor, chapters: content.chapters)
+        return DocumentContent(title: title, author: named.author ?? AuthorPlaceholder.unknownAuthor, chapters: content.chapters)
     }
 
     /// The title and author the spreadsheet at `url` names in its

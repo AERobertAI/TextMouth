@@ -896,16 +896,14 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     var isFeedItem: Bool {
         feedLink != nil
     }
-    /// The author a book is listed under when nothing names one: what every
-    /// import, parser, and recording writes for it, which a reader leaves
-    /// out of its window title and a metadata refresh may replace
-    /// (`isUnknownAuthor(_:)`).
-    static let unknownAuthor = "Unknown" // l10n: no (stored id: the library keeps this placeholder as written; the interface shows `displayAuthor`)
+    /// The author a book is listed under when nothing names one
+    /// (`AuthorPlaceholder.unknownAuthor`, with the parsers in TextMouthParsers).
+    static let unknownAuthor = AuthorPlaceholder.unknownAuthor
 
-    /// Whether `author` is the placeholder for an author nothing named:
-    /// empty, or `unknownAuthor`.
+    /// Whether `author` is the placeholder for an author nothing named
+    /// (`AuthorPlaceholder.isUnknownAuthor(_:)`).
     static func isUnknownAuthor(_ author: String) -> Bool {
-        author.isEmpty || author == unknownAuthor
+        AuthorPlaceholder.isUnknownAuthor(author)
     }
 
     /// The author as the interface shows it: the placeholder `unknownAuthor`

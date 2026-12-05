@@ -162,7 +162,7 @@ enum SlideBookReader {
         let markdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(
-            title: title, author: named.author.isEmpty ? Book.unknownAuthor : named.author, chapters: content.chapters
+            title: title, author: named.author.isEmpty ? AuthorPlaceholder.unknownAuthor : named.author, chapters: content.chapters
         )
     }
 

@@ -124,7 +124,7 @@ enum TextutilDocumentReader {
         // The metadata is read before `markdown(from:source:fileName:includesPages:)`, which restores
         // the structure in the document and so changes it.
         let title = named.title.isEmpty ? fileName : named.title
-        let author = named.author.isEmpty ? Book.unknownAuthor : named.author
+        let author = named.author.isEmpty ? AuthorPlaceholder.unknownAuthor : named.author
 
         let text = try markdown(from: document, source: source, fileName: url.lastPathComponent, includesPages: true)
         let content = try MarkdownDocParser.parse(markdown: text, title: title)

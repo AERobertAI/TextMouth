@@ -119,7 +119,7 @@ enum MOBIParser {
         guard !chapters.isEmpty else { throw FileImportError.noTextToRead }
         return PreparedBook(
             title: bookTitle,
-            author: metadata.author.isEmpty ? Book.unknownAuthor : metadata.author,
+            author: metadata.author.isEmpty ? AuthorPlaceholder.unknownAuthor : metadata.author,
             language: metadata.language,
             chapters: chapters
         )
