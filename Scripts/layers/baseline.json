@@ -31,7 +31,8 @@
     ],
     "TextMouth/Parsers/AudioManifest.swift": [
       "AudioSegment",
-      "BookContentIndex"
+      "BookContentIndex",
+      "ChapterPauses"
     ],
     "TextMouth/Parsers/AudioManifestCheck.swift": [
       "CountWording"
@@ -457,7 +458,8 @@
       "ImportCancelled",
       "ImportStaging",
       "PhoneImportRefusal",
-      "TextutilConverter"
+      "TextutilConverter",
+      "TextutilInputFormat"
     ],
     "TextMouth/Parsers/TextutilSourceCheck.swift": [
       "InterfaceText",
@@ -498,7 +500,8 @@
       "BookFormat"
     ],
     "TextMouth/Parsers/XMLElementIndex.swift": [
-      "XMLDocument"
+      "XMLDocument",
+      "XMLElement"
     ],
     "TextMouth/Parsers/XMLInputGuard.swift": [
       "ImportCancellation",

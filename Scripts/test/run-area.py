@@ -896,9 +896,15 @@ def selftest() -> int:
         check("the inventory reads both bundles, each class knowing its bundle",
               {n: c.bundle for n, c in both.items() if c.runnable}
               == {"HostedTests": "TextMouthProductionTests", "ModuleTests": "TextMouthModuleTests"}, both)
+        # A tree of the hosted bundle alone, beside the other in the same temporary folder.
+        alone = Path(folder) / "alone"
+        (alone / testkit.TESTS_FOLDER).mkdir(parents=True)
+        (alone / "TextMouthProductionTests/HostedTests.swift").write_text(
+            (tree / "TextMouthProductionTests/HostedTests.swift").read_text())
         check("one bundle's inventory is hosted_test_classes, as before",
-              testkit.mac_test_classes(root) == testkit.hosted_test_classes(root)
-              or (root / testkit.MODULE_TESTS_FOLDER).is_dir())
+              testkit.mac_test_classes(alone) == testkit.hosted_test_classes(alone), testkit.mac_test_classes(alone))
+        check("every hosted class of this checkout is in its inventory",
+              set(testkit.hosted_test_classes(root)) <= set(testkit.mac_test_classes(root)))
         check("a helper class in both bundles is no clash", testkit.bundle_clashes(tree) == [], testkit.bundle_clashes(tree))
         command = testkit.build_command(tree, ["HostedTests", "ModuleTests", "ModuleTests/testTwo", "Unknown"], "/tmp/D",
                                         use_slot=False, inventory=both)
