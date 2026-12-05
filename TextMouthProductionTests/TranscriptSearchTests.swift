@@ -123,7 +123,7 @@ final class TranscriptSearchTests: XCTestCase {
         XCTAssertEqual(corpus.chapterTitles, reader.content?.chapters.map(\.title))
         XCTAssertTrue(corpus.headings.isEmpty)
         XCTAssertEqual(corpus.bookTitle, reader.book.title)
-        let starts = try XCTUnwrap(corpus.timing?.chapterStarts)
+        let starts = try XCTUnwrap((corpus.timing as? BookSearchTiming)?.chapterStarts)
         XCTAssertEqual(starts.count, 2)
         // Read through `[safe:]` and unwrapped, so a break in the timing
         // fails here rather than trapping the test host on the subscript.
