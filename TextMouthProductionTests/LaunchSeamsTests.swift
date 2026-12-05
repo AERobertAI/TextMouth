@@ -1,6 +1,7 @@
 import Foundation
 import os
 import XCTest
+@testable import TextMouth
 
 /// The seams of the modules below the app (FR76, R108): the diagnostic log's
 /// policy lives in TextMouthBase and writes through the sink each app installs
