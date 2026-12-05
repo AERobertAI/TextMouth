@@ -348,7 +348,9 @@ targetTemplates:
   # reach these targets on xcodebuild's command line as they reach the apps'.
   TextMouthModuleLibrary:
     type: library.static
-    # Swift alone: no Objective-C class or category for the linker to keep.
+    # No -ObjC in the apps' link for these libraries: the apps load every object
+    # of them whole (TEXTMOUTH_MODULES_LOAD), their NSObject subclasses (the XML
+    # readers' delegates, the preference observer) included.
     requiresObjCLinking: false
     settings:
       base:
