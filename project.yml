@@ -1266,6 +1266,7 @@ targets:
       - TextMouthProductionTests/SevenZipTestSupport.swift
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
+      - TextMouthProductionTests/FormatSampleFiles.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1391,6 +1392,7 @@ targets:
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
+      - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/FormatSampleFixtures.swift
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
