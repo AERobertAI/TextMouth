@@ -355,8 +355,13 @@ targetTemplates:
     settings:
       base:
         SKIP_INSTALL: YES
-        # The bzip2 headers' module map (CBZip2), found as the apps find it.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include
+        # The Clang modules the modules' files import, found as the apps find
+        # them: the system bzip2's (Vendor/CBZip2/include/module.modulemap),
+        # which Base's pack reader and Parsers' bzip2 archives use, and the
+        # braille helper's line protocol
+        # (TextMouthBraille/include/module.modulemap), which Parsers'
+        # BrailleEmphasis.swift reads its values from.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
       configs:
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
