@@ -470,12 +470,12 @@ enum DAISYParser {
     /// archive with a book at its top level is that book (TODO I02). An
     /// archive holding a TextMouth package is a batch too, in which the
     /// package imports with its record, even when it holds a DAISY book
-    /// (`FileImportService.liesInTMBPackage(_:)`).
+    /// (`PackageFileNames.liesInTMBPackage(_:)`).
     static func isDAISYZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
         // Cached, since detection and the count of books both list the archive.
         let provider = CachingFileProvider(wrapping: ArchiveFileProvider(archive: archive))
-        guard !provider.listFiles().contains(where: FileImportService.liesInTMBPackage) else { return false }
+        guard !provider.listFiles().contains(where: PackageFileNames.liesInTMBPackage) else { return false }
         // A DAISY book, or an NLS BARD braille book, whose package has the
         // same form and imports as one book too (FMT56).
         guard detectVersion(in: provider) != nil

@@ -22,14 +22,16 @@ import AVFoundation
 /// only when it stays inside it (`url(of:in:)`), however edits.json was
 /// edited.
 enum AudioEditPackage {
-    /// The folder at the package root holding the audio edit history.
-    static let folderName = "audioEdits"
+    /// The folder at the package root holding the audio edit history
+    /// (`PackageFileNames.audioEditsFolderName`).
+    static let folderName = PackageFileNames.audioEditsFolderName
     /// The history's file name inside that folder.
     static let historyFileName = "edits.json"
     /// The folder, inside `folderName`, of imported files' originals.
     static let originalsFolderName = "originals"
-    /// The folder, inside `folderName`, of punch-in takes.
-    static let takesFolderName = "takes"
+    /// The folder, inside `folderName`, of punch-in takes
+    /// (`PackageFileNames.audioEditTakesFolderName`).
+    static let takesFolderName = PackageFileNames.audioEditTakesFolderName
 
     /// The history's folder in the package at `package`.
     static func folder(in package: URL) -> URL {

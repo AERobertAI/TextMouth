@@ -443,7 +443,7 @@ struct DAISYPackageInventory {
     /// packages (its record, text cache, audio cache, and removal marker).
     static func isBookPath(_ path: String) -> Bool {
         let components = path.split(separator: "/")
-        guard let top = components.first, FileImportService.isPackageContentName(String(top)) else { return false }
+        guard let top = components.first, PackageFileNames.isPackageContentName(String(top)) else { return false }
         return !components.contains { $0.hasPrefix(".") }
     }
 

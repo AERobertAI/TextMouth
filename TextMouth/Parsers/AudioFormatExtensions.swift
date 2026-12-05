@@ -50,7 +50,7 @@ enum AudioFormatExtensions {
 
     /// The extensions, in lowercase, of files TextMouth writes itself from
     /// its own samples with Apple's encoder and reads back in the app: a
-    /// recording's take (`BookOrigin.originalTakeFileName`) and the audio
+    /// recording's take (`PackageFileNames.originalTakeFileName`) and the audio
     /// editor's takes and passes (`AudioEditPackage`,
     /// `AudioFilterProcessor`) are CAF. An imported CAF is converted at
     /// import like every other format in `converted`, so no CAF

@@ -2577,19 +2577,9 @@ enum FileImportService {
         url.pathExtension.lowercased() == "tmb" && isFolder(url)
     }
 
-    /// Whether the entry at `path` in an archive lies inside a TextMouth
-    /// package: whether a folder on its path is named .tmb, in any capitals.
-    /// An archive holding a package is a batch (`importZip`), in which the
-    /// package imports with its record, so it is neither an audiobook's
-    /// tracks (`LibraryViewModel.isAudioZip(url:)`) nor one DAISY book
-    /// (`DAISYParser.isDAISYZip(url:)`), whatever the package holds. A file
-    /// named like a package is not a folder on any path.
+    /// `PackageFileNames.liesInTMBPackage(_:)`.
     static func liesInTMBPackage(_ path: String) -> Bool {
-        // Every part but the last names a folder; a folder entry's path
-        // ends in "/", so its own name is a part before the last, "".
-        path.split(separator: "/", omittingEmptySubsequences: false)
-            .dropLast()
-            .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
+        PackageFileNames.liesInTMBPackage(path)
     }
 
     /// The bytes a ZIP batch's book is timed by, which the estimate of the

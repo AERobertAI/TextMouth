@@ -65,10 +65,10 @@ struct BookOrigin: Codable, Equatable, Sendable {
     /// policy deleted it, or never kept it.
     var originalTake: OriginalTake?
 
-    /// The record's file name at the package root.
-    static let fileName = "origin.json"
-    /// The original take's file name at the package root.
-    static let originalTakeFileName = "original-take.caf"
+    /// The record's file name at the package root (`PackageFileNames.originFileName`).
+    static let fileName = PackageFileNames.originFileName
+    /// The original take's file name at the package root (`PackageFileNames.originalTakeFileName`).
+    static let originalTakeFileName = PackageFileNames.originalTakeFileName
 
     // MARK: Reading and Writing
 

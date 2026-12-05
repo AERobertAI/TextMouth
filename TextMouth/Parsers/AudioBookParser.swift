@@ -73,7 +73,7 @@ enum AudioBookParser {
     /// TextMouth writes CAF files in several places, and two of them can
     /// lie inside a folder a scan reads:
     ///
-    /// - A recording's original take, `BookOrigin.originalTakeFileName`, at
+    /// - A recording's original take, `PackageFileNames.originalTakeFileName`, at
     ///   the package's root (the scan's top level when it reads the
     ///   package).
     /// - A punch-in's take, `<ID>.caf` in `AudioEditPackage.takesFolder`
@@ -90,11 +90,11 @@ enum AudioBookParser {
     /// A CAF of the same name elsewhere (inside a subfolder, say) is a stray.
     static func isOwnCAF(atPath relativePath: String) -> Bool {
         let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        if parts == [BookOrigin.originalTakeFileName] { return true }
+        if parts == [PackageFileNames.originalTakeFileName] { return true }
         guard parts.count == 3,
-              parts[0] == AudioEditPackage.folderName,
-              parts[1] == AudioEditPackage.takesFolderName else { return false }
-        return (parts[2] as NSString).pathExtension.lowercased() == RecordingTakeFiles.fileExtension
+              parts[0] == PackageFileNames.audioEditsFolderName,
+              parts[1] == PackageFileNames.audioEditTakesFolderName else { return false }
+        return (parts[2] as NSString).pathExtension.lowercased() == PackageFileNames.recordingTakeExtension
     }
 
     /// Find the same playable candidates during import and reader loading.
@@ -120,7 +120,7 @@ enum AudioBookParser {
                 // A format played as it is; or a CAF of TextMouth's own,
                 // known by its place, so its path is worked out for a CAF only.
                 return packageExtensions.contains(fileExtension)
-                    || (fileExtension == RecordingTakeFiles.fileExtension
+                    || (fileExtension == PackageFileNames.recordingTakeExtension
                         && isOwnCAF(atPath: relativeName(of: file, in: directory)))
             }
         }

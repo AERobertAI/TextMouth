@@ -78,8 +78,8 @@ struct RecoveredTake: Identifiable, Equatable, Sendable {
 /// Naming, measuring, finding, and removing the files takes are recorded
 /// into.
 enum RecordingTakeFiles {
-    /// The extension of every take's file.
-    static let fileExtension = "caf"
+    /// The extension of every take's file (`PackageFileNames.recordingTakeExtension`).
+    static let fileExtension = PackageFileNames.recordingTakeExtension
 
     /// What every take's name starts with, before when it started.
     private static let namePrefix = "Take " // l10n: no (a take's file name, which is matched when takes are found again)

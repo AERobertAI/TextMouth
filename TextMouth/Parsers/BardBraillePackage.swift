@@ -59,7 +59,7 @@ struct BardBraillePackage {
     static func isPackageZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
         let paths = ArchiveFileProvider(archive: archive).listFiles()
-        return !paths.contains(where: FileImportService.liesInTMBPackage) && holdsPackage(inArchivePaths: paths)
+        return !paths.contains(where: PackageFileNames.liesInTMBPackage) && holdsPackage(inArchivePaths: paths)
     }
 
     /// Whether the files of an archive, `paths`, are one BARD braille book:
