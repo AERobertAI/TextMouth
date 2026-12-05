@@ -100,7 +100,7 @@ struct ArchiveLimits: Sendable {
     /// in full.
     static func volumeClonesCopy(from source: URL, to destination: URL) -> Bool {
         guard !DatalessFiles.isDataless(source),
-              ImportScratchSpace.areOnSameVolume(source, destination) else { return false }
+              VolumeIdentity.areOnSameVolume(source, destination) else { return false }
         let values = try? destination.resourceValues(forKeys: [.volumeSupportsFileCloningKey])
         return values?.volumeSupportsFileCloning == true
     }
