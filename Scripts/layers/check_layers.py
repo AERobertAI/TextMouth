@@ -31,6 +31,7 @@ How a name is found (lexically, as the FR76 research's dependency map finds it):
     typealias, func, let, or var that is not private or fileprivate;
   * a file names every identifier of its code that does not follow a dot
     (Outer.Inner and .member name members, not top-level declarations);
+  * `extension X` names X, since a module cannot extend a type it cannot see;
   * a name the file declares itself, at any depth, is its own.
 Its blind spots:
   * members added by extensions in other files are not seen: a layer's file
