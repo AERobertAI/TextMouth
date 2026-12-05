@@ -22,8 +22,11 @@ extension PhoneImportRefusal: LocalizedError {
     }
 
     /// The sentence without the file's name, for an alert that has no
-    /// `ImportFailure` around the refusal to name the file.
-    var errorDescription: String? {
+    /// `ImportFailure` around the refusal to name the file. `package`, as
+    /// `LocalizedError` is public and the refusal is the parsers' `package`
+    /// type: Swift asks a conformance written outside the type's module for a
+    /// witness as visible as the type (FR76).
+    package var errorDescription: String? {
         sentence(naming: nil)
     }
 
