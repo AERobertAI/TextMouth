@@ -1,6 +1,7 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
 
 // MARK: - Fixtures
 
