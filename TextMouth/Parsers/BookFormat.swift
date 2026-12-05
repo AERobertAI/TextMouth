@@ -355,7 +355,7 @@ enum BookFormat: String, Codable, CaseIterable {
         // A private key and a licence are named .key too: such a file,
         // which plainly is no archive, is no Keynote presentation, and is
         // passed over as any file TextMouth does not read.
-        if BookFormat.iworkKeynote.fileExtensions.contains(ext), IWorkPackage.isPlainlyNoArchive(fileAt: url) {
+        if BookFormat.iworkKeynote.fileExtensions.contains(ext), isPlainlyNoArchive(fileAt: url) {
             return nil
         }
         for format in BookFormat.allCases {
@@ -384,5 +384,18 @@ enum BookFormat: String, Codable, CaseIterable {
             return .daisy
         }
         return nil
+    }
+
+    /// Whether the item at `url` is a file that is there, can be read, and
+    /// does not begin as a ZIP archive does: what tells a private key named
+    /// `.key` from a presentation. A folder, a file that is missing or
+    /// cannot be opened, and an empty file's name are left to decide.
+    /// (Moved from `IWorkPackage`, FR76: `detect(from:)` is its one caller.)
+    private static func isPlainlyNoArchive(fileAt url: URL) -> Bool {
+        guard !FolderContents.isFolder(url), let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 4), !head.isEmpty else { return false }
+        // Every ZIP archive that holds a file begins with a local file header.
+        return head != Data([0x50, 0x4B, 0x03, 0x04])
     }
 }
