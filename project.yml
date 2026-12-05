@@ -355,13 +355,28 @@ targetTemplates:
     settings:
       base:
         SKIP_INSTALL: YES
-        # The Clang modules the modules' files import, found as the apps find
-        # them: the system bzip2's (Vendor/CBZip2/include/module.modulemap),
-        # which Base's pack reader and Parsers' bzip2 archives use, and the
-        # braille helper's line protocol
-        # (TextMouthBraille/include/module.modulemap), which Parsers'
-        # BrailleEmphasis.swift reads its values from.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
+        # Where Xcode checks out swift-cmark: SourcePackages, beside the Build
+        # folder of the derived data, the layout every build here has (Xcode's
+        # own, -derivedDataPath, and Scripts/ios/app-size.py's SYMROOT with
+        # -clonedSourcePackagesDirPath); Scripts/ios/typecheck.py reads the
+        # checkouts there too.
+        TEXTMOUTH_CMARK_CHECKOUT: $(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark
+        # The Clang modules the modules' files import:
+        # - the system bzip2's (Vendor/CBZip2/include/module.modulemap), which
+        #   Base's pack reader and Parsers' bzip2 archives use;
+        # - the braille helper's line protocol
+        #   (TextMouthBraille/include/module.modulemap), which Parsers'
+        #   BrailleEmphasis.swift reads its values from;
+        # - cmark-gfm's two, by swift-cmark's own module maps in its checkout
+        #   (src/include, and extensions/include, whose header includes
+        #   src/include's), which Parsers' MarkdownTree.swift parses with.
+        #   An Xcode target gets a package's C modules from the package only by
+        #   linking its product (with the products as dependencies alone, train
+        #   1204-2344 could not resolve cmark_gfm), and a static library that
+        #   links one takes its objects in, which the apps' -force_load would
+        #   then load beside the apps' own link of cmark-gfm: so the libraries
+        #   find cmark's modules here, and only the apps link it.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include
       configs:
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
@@ -747,7 +762,7 @@ targets:
   # static library's packages are built first and imported, not linked into
   # it (xcodegen leaves `link` off for a static library; an explicit `link:
   # false` wrote temporary object IDs into the project): the apps link them,
-  # once.
+  # once. cmark-gfm's C modules are found by the template's include paths.
   TextMouthParsers:
     templates:
       - TextMouthModuleLibrary

@@ -15609,8 +15609,9 @@
 				PRODUCT_NAME = TextMouthBase;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Debug;
 		};
@@ -15647,8 +15648,9 @@
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Release;
 		};
@@ -15791,9 +15793,10 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Release;
 		};
@@ -16002,7 +16005,8 @@
 				PRODUCT_NAME = TextMouthParsers;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Debug;
 		};
@@ -16197,8 +16201,9 @@
 				PRODUCT_NAME = TextMouthParsers;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Debug;
 		};
@@ -16467,7 +16472,8 @@
 				PRODUCT_NAME = TextMouthBase;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Debug;
 		};
@@ -16535,9 +16541,10 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Release;
 		};
@@ -16572,8 +16579,9 @@
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include";
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				TEXTMOUTH_CMARK_CHECKOUT = "$(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark";
 			};
 			name = Release;
 		};
