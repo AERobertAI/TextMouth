@@ -150,22 +150,24 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
     /// Were the reader asked to load again while its fetch runs (a retry, a
     /// library change), the first fetch is ended before the second begins:
-    /// two fetches of one book never run at once.
+    /// two fetches of one book never run at once. The reader cancels its
+    /// download and asks for a new one at once, and the storage begins the
+    /// new fetch only once the cancelled one's stream has ended (B51), so the
+    /// end is counted by the time the second fetch begins.
     func testASecondRequestEndsTheFirstFetchOfTheBook() throws {
         let book = try makePlaceholder("Asked Twice")
         let fetches = Fetches()
-        let started = expectation(description: "both fetches start")
-        started.expectedFulfillmentCount = 2
-        let reader = openPlaceholder(book, fetches: fetches, started: [started])
-        // The opening's own fetch is under way once the reader shows it.
-        let showing = expectation(description: "the reader shows the first download")
-        let watch = reader.$cloudPhase.sink { if $0 != nil { showing.fulfill() } }
-        wait(for: [showing], timeout: 20)
-        watch.cancel()
+        let first = expectation(description: "the opening's own fetch begins")
+        let second = expectation(description: "the second fetch begins")
+        let reader = openPlaceholder(book, fetches: fetches, started: [first, second])
+        // The opening's own fetch runs: the reader showing its download is not
+        // enough, since the reader shows it before its task asks for the fetch.
+        wait(for: [first], timeout: 20)
         reader.loadContent()
-        wait(for: [started], timeout: 20)
+        wait(for: [second], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id, book.id])
         XCTAssertGreaterThanOrEqual(fetches.endedCount, 1, "the first fetch was ended when the second was asked for")
+        XCTAssertEqual(fetches.mostAtOnce, 1, "the second fetch began while the first one ran")
     }
 
     /// A second download of a book, asked for while the first one's fetch
