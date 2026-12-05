@@ -39,7 +39,7 @@ class CountedBucketTests(ScanCase):
         self.assertClass(code, "wording", "wording-type", "unlocalized")
 
     def test_error_the_body_of_error_description(self) -> None:
-        # Services/SavedFile.swift:105.
+        # Services/SavedFile+App.swift:109.
         code = ('struct InCloudError: LocalizedError {\n    var errorDescription: String? {\n'
                 '        "\\(fileName) is only in the cloud and isn\'t on this Mac yet."\n    }\n}')
         self.assertClass(code, "error", "error-decl", "unlocalized")

@@ -5,7 +5,7 @@ import Foundation
 /// A small file that TextMouth reads whole and replaces whole: here, the one
 /// step that replaces it, which needs nothing of the app. The reading, and
 /// the keeping of a file that can't be used, are the app's (`extension
-/// SavedFile`, in Services/SavedFile.swift).
+/// SavedFile`, in Services/SavedFile+App.swift).
 enum SavedFile {
     // MARK: Replacing in one step
 

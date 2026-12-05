@@ -351,7 +351,7 @@ A new library saves its empty index with its identity at its first launch, so th
 A statistics or settings file that hasn't arrived is never written over: this session's listening and the settings on this Mac are kept until it comes.
 
 ### A file that can't be read
-<!-- id: file-that-cant-be-read; keys: unreadable copy, truncated write, .unreadable-; src: TextMouth/Services/SavedFile.swift, TextMouth/Services/LibraryIndexQuarantine.swift -->
+<!-- id: file-that-cant-be-read; keys: unreadable copy, truncated write, .unreadable-; src: TextMouth/Services/SavedFile+App.swift, TextMouth/Services/LibraryIndexQuarantine.swift -->
 
 Either file, when it can't be read, as a write cut short on another Mac can leave it, is kept beside itself before anything replaces it, its name followed by .unreadable- and the date and time, as an unreadable library.json is; the statistics then start afresh, and the standard rules stand in.
 
