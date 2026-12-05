@@ -1,0 +1,112 @@
+"""Tests of test_bundles.py: each test bundle's own result in a log of one xcodebuild run of several bundles (TL43).
+
+Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
+
+xcodebuild closes each bundle with its own Executed line and prints none for the run, so a reader that takes the last
+Executed line counts the last bundle alone. The logs are in bundle_logs.py.
+"""
+import sys
+import unittest
+from pathlib import Path
+
+import bundle_logs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import test_bundles  # noqa: E402  (imported by path, after sys.path is set)
+
+Totals = test_bundles.Totals
+
+
+def totals_of(text):
+    """test_bundles.bundle_totals of a log's text."""
+    return test_bundles.bundle_totals(text.splitlines())
+
+
+class BundleTotalsTests(unittest.TestCase):
+    """Each bundle's last suite line and the Executed line under it are its result."""
+
+    def test_each_bundle_has_its_own_verdict_and_counts_in_the_order_they_ended(self):
+        found = totals_of(bundle_logs.HOSTED_BUNDLE_FAILED)
+        self.assertEqual(list(found), ["TextMouthModuleTests", "TextMouthProductionTests"])
+        self.assertEqual(found["TextMouthModuleTests"], Totals("passed", 2, 0, 0, 0, 0.003, 0.003))
+        self.assertEqual(found["TextMouthProductionTests"], Totals("failed", 3, 1, 1, 0, 0.477, 0.478))
+
+    def test_singular_words_are_read(self):
+        # "Executed 1 test, with 0 failures" and "with 1 test skipped and 1 failure".
+        self.assertEqual(totals_of(bundle_logs.HOSTED_PASSED)["TextMouthProductionTests"].tests, 1)
+        self.assertEqual(totals_of(bundle_logs.MODULE_FAILED)["TextMouthModuleTests"].failures, 1)
+
+    def test_a_bundle_printed_again_counts_by_its_last_suite(self):
+        # A test host that restarts prints its bundle's suite again; the last one stands, as the last Executed line does.
+        again = bundle_logs.HOSTED_FAILED + bundle_logs.HOSTED_PASSED
+        self.assertEqual(totals_of(again), {"TextMouthProductionTests": Totals("passed", 1, 0, 0, 0, 0.010, 0.011)})
+
+    def test_a_suite_line_without_its_executed_line_counts_zeros(self):
+        cut = "Test Suite 'TextMouthModuleTests.xctest' failed at 2026-12-04 20:15:41.621.\n"
+        self.assertEqual(totals_of(cut), {"TextMouthModuleTests": Totals("failed", 0, 0, 0, 0, 0.0, 0.0)})
+        # Another suite line before the Executed line ends the search: the bundle's numbers are not a later suite's.
+        cut += "Test Suite 'Selected tests' failed at 2026-12-04 20:15:41.621.\n\t Executed 9 tests, with 0 failures\n"
+        self.assertEqual(totals_of(cut)["TextMouthModuleTests"].tests, 0)
+
+    def test_a_log_without_a_bundle_suite_has_no_bundles(self):
+        self.assertEqual(totals_of("/r/TextMouth/A.swift:1:1: error: x\n** TEST FAILED **\n"), {})
+        self.assertEqual(totals_of(""), {})
+
+    def test_any_iterable_of_lines_is_read(self):
+        self.assertEqual(test_bundles.bundle_totals(iter(bundle_logs.BOTH_PASSED.splitlines())),
+                         totals_of(bundle_logs.BOTH_PASSED))
+
+
+class RunLineTests(unittest.TestCase):
+    """The run's Executed line adds up the bundles' counts and times."""
+
+    def test_the_bundles_are_added_up_in_the_runs_words(self):
+        self.assertEqual(test_bundles.run_line(totals_of(bundle_logs.HOSTED_BUNDLE_FAILED)),
+                         "Executed 5 tests, with 1 tests skipped and 1 failures (0 unexpected) in 0.480 (0.481) seconds")
+
+    def test_the_line_reads_back_as_an_executed_line(self):
+        line = test_bundles.run_line(totals_of(bundle_logs.BOTH_PASSED))
+        self.assertEqual(test_bundles.EXECUTED.search(line).groups(), ("3", "0", "0", "0", "0.013", "0.014"))
+
+    def test_no_bundles_is_a_run_of_nothing(self):
+        self.assertEqual(test_bundles.run_line({}),
+                         "Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds")
+
+
+class WhenToAddUpTests(unittest.TestCase):
+    """Only a log of several bundles of one run is added up; any other keeps its own last Executed line."""
+
+    def test_several_bundles_are_added_up(self):
+        lines = bundle_logs.HOSTED_BUNDLE_FAILED.splitlines()
+        self.assertTrue(test_bundles.adds_up(test_bundles.bundle_totals(lines), "\n".join(lines[-20:])))
+        self.assertEqual(test_bundles.run_executed_line(lines, "the last line"),
+                         "Executed 5 tests, with 1 tests skipped and 1 failures (0 unexpected) in 0.480 (0.481) seconds")
+
+    def test_one_bundle_keeps_its_last_line_as_its_reader_found_it(self):
+        lines = (bundle_logs.HOSTED_FAILED + bundle_logs.CLOSING).splitlines()
+        self.assertFalse(test_bundles.several(test_bundles.bundle_totals(lines)))
+        self.assertEqual(test_bundles.run_executed_line(lines, "the last line"), "the last line")
+        self.assertIsNone(test_bundles.run_executed_line([], None))
+
+    def test_a_log_joined_from_shards_keeps_its_closing_line(self):
+        # merge_shards.py ends a joined log with the run's own line, counted from every shard's Test Case lines.
+        joined = (bundle_logs.BOTH_PASSED + "Test Suite 'All tests' passed at (merged from 2 shards).\n"
+                  "\t Executed 3 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.000 (1.000) seconds\n"
+                  "** TEST SUCCEEDED **\n").splitlines()
+        self.assertFalse(test_bundles.adds_up(test_bundles.bundle_totals(joined), "\n".join(joined[-20:])))
+        self.assertEqual(test_bundles.run_executed_line(joined, "the closing line"), "the closing line")
+
+
+class AnyFailedTests(unittest.TestCase):
+    """A bundle whose own last suite failed fails the run, whatever the last root suite says."""
+
+    def test_a_first_bundle_that_failed_is_seen_behind_a_passing_last_one(self):
+        self.assertTrue(test_bundles.any_failed(totals_of(bundle_logs.FIRST_FAILED_THEN_STOPPED)))
+
+    def test_bundles_that_passed_did_not_fail(self):
+        self.assertFalse(test_bundles.any_failed(totals_of(bundle_logs.BOTH_PASSED)))
+        self.assertFalse(test_bundles.any_failed({}))
+
+
+if __name__ == "__main__":
+    unittest.main()
