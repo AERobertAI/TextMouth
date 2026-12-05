@@ -182,12 +182,12 @@ Index-write suspension: what protects an index that cannot be read.
   Package records are still written, so reading positions are not lost.
 
 ## Rows this TextMouth cannot read
-<!-- id: rows-this-textmouth-cannot-read; keys: downgrade, forward compatibility, newer TextMouth, unknown book format, preserved rows, V03; src: TextMouth/Models/Library.swift, TextMouth/Models/JSONValue.swift, TextMouth/Models/LibraryFeedShelf.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
+<!-- id: rows-this-textmouth-cannot-read; keys: downgrade, forward compatibility, newer TextMouth, unknown book format, preserved rows, V03; src: TextMouth/Models/Library.swift, TextMouth/Base/JSONValue.swift, TextMouth/Models/LibraryFeedShelf.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
 Rows this TextMouth cannot read: the books a later TextMouth wrote, kept as they are (V03).
 
 - Owner: Library.unreadableRows, an array of UnreadableLibraryRow (Models/Library.swift).
-  The JSON object of a row of library.json that does not decode as a Book, kept as a JSONValue (Models/JSONValue.swift, any JSON value, bounded in depth by JSONValue.maximumDepth), with its id, tmbDirectoryName, and folderPath when they read.
+  The JSON object of a row of library.json that does not decode as a Book, kept as a JSONValue (Base/JSONValue.swift, any JSON value, bounded in depth by JSONValue.maximumDepth), with its id, tmbDirectoryName, and folderPath when they read.
   Library decodes its books one at a time (UnreadableLibraryRow.decodeRows(from:)): an element that decodes is a book and any other is kept, each in the file's order; an element that cannot be read even as a JSONValue still makes the library unreadable.
   FeedShelf.unreadableRows keeps the same for each feed's index, by feed ID, since FeedIndex reads its rows the same way (a feed with kept rows keeps its index: indexedFeedIDs), and Library.unreadableRowCount counts both.
   A FolderSortSetting whose sort field this version does not know keeps the name (unknownSortField), reads as the default field, and writes the name back until a field is chosen.

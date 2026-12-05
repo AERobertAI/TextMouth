@@ -181,7 +181,7 @@ A move made before the note existed carries none, and none is added.
 
 
 ## Keys a later TextMouth adds
-<!-- id: unknown-keys-kept; keys: V04, UnknownKeys, StoredKeyScan, JSONValue, forward compatibility, downgrade, unknown member; src: TextMouth/Models/UnknownKeys.swift, TextMouth/Models/StoredKeyScan.swift, TextMouth/Models/JSONValue.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/ConfigService.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthProductionTests/UnknownKeysTests.swift -->
+<!-- id: unknown-keys-kept; keys: V04, UnknownKeys, StoredKeyScan, JSONValue, forward compatibility, downgrade, unknown member; src: TextMouth/Base/UnknownKeys.swift, TextMouth/Base/StoredKeyScan.swift, TextMouth/Base/JSONValue.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/ConfigService.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthProductionTests/UnknownKeysTests.swift -->
 
 A key a later TextMouth adds is read with its object, held beside its fields as UnknownKeys, and written back as it was, so saving in an older TextMouth loses nothing (V04).
 - It keeps them for a library row (Book and every record in it), a package record (BookInfo's top level, metadata, state, and the transcript note), config.json's top level, library.json's sections, folders and reading list, reading_stats.json's top level, and a feed index's rows.
