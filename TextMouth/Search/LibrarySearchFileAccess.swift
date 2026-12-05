@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - Reaching a Book's Files
 
@@ -32,19 +33,41 @@ enum LibrarySearchFiles {
     /// their own threads; nil until the app installs one.
     private static let installed = OSAllocatedUnfairLock<(any LibrarySearchFileAccess)?>(initialState: nil)
 
-    /// The app's access. Reading it before the app installed one is a
-    /// mistake in the app's launch, which stops the process rather than
-    /// guess how a cloud library's files may be read.
+    /// The app's access. Before the app installs one (a mistake in the
+    /// app's launch, or a test bundle without the app), the access reaches
+    /// no file (`NoFileAccess`): every book counts as in the cloud, as the
+    /// search then says, and the debug log says why. Nothing stops the
+    /// process, and nothing reads a cloud library's files in a way that
+    /// could download them.
     static var live: any LibrarySearchFileAccess {
-        guard let access = installed.withLock({ $0 }) else {
-            preconditionFailure("Search Library's file access is installed at launch, before anything searches")
+        if let access = installed.withLock({ $0 }) {
+            return access
         }
-        return access
+        DiagnosticLog.event(.storage, "LIBRARY_SEARCH_FILE_ACCESS: none installed, so every book counts as in the cloud")
+        return NoFileAccess()
     }
 
     /// Installs `access`, the app's `MaintenanceFileAccess.live`, as the
     /// access every search and preparation uses unless given another.
     static func install(_ access: any LibrarySearchFileAccess) {
         installed.withLock { $0 = access }
+    }
+}
+
+// MARK: - Before the App Installs Its Access
+
+/// The access before the app installs its own: it reaches no file. Every
+/// item counts as in the cloud, and every read is refused before `body`
+/// runs, with the error a read of a dataless file fails with (`EDEADLK`,
+/// with the item's path, as `MaintenanceFileAccess.refusal(of:)` makes
+/// it), which `DatalessFiles.isDownloadRefusal` recognizes. Internal, not
+/// private, so that a test can search with it.
+struct NoFileAccess: LibrarySearchFileAccess {
+    func isInCloud(_ url: URL) -> Bool {
+        true
+    }
+
+    func read<Value>(_ url: URL, _ body: () throws -> Value) throws -> Value {
+        throw POSIXError(.EDEADLK, userInfo: [NSFilePathErrorKey: url.path])
     }
 }

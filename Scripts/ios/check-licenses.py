@@ -54,8 +54,10 @@ LIBRARY_LICENCES = {
 }
 
 # Targets that are TextMouth's own code, which need no third-party notice: the
-# exception catcher, and the braille translation around liblouis (DR34).
-OWN_CODE = {"ObjCExceptionCatcher_iOS", "TextMouthBrailleLibrary_iOS"}
+# exception catcher, the braille translation around liblouis (DR34), and
+# TextMouth's own modules, the static libraries the app's Base and Parsers
+# folders build into (FR76).
+OWN_CODE = {"ObjCExceptionCatcher_iOS", "TextMouthBrailleLibrary_iOS", "TextMouthBase_iOS", "TextMouthParsers_iOS"}
 
 # Code the iPhone app does not link but its shared readers follow, whose
 # licence asks that its notice travel with the app (the MOBI reader follows
