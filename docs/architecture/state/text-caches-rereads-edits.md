@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Kept reading text
-<!-- id: kept-reading-text; keys: parse cache, large book, opening speed, machine-local, Caches folder, reading text file, performance; src: TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: kept-reading-text; keys: parse cache, large book, opening speed, machine-local, Caches folder, reading text file, performance; src: TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/ContentFileIdentity.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BookTextEditing.swift -->
 
 Kept reading text (ReadingTextCache, PERF22): this Mac's copy of a large text book's reading text (each chapter's title, text, and headings as parsed), at `MachineLocalPaths.readingTextCache/<book ID>.readingtext`, for a content.md of at least 1 MiB.
 The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey, the chapter entries, each with its title, UTF-8 length, headings, pages, and pictures), then the UTF-8 chapter texts.

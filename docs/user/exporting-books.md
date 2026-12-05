@@ -29,7 +29,7 @@ Kinds that none of the books hold aren't listed.
 VoiceOver starts on the first checkbox, and the first kind that can be exported is checked.
 
 ## Headings and bookmarks as CUE sheets and labels
-<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Services/BookExportService.swift -->
 
 - The Headings checkbox is labelled with the format chosen, as in "Headings as CUE sheet", and says no size, since the file is written at export.
   Its hint, for each choice:
@@ -90,7 +90,7 @@ Download it first: select it in the library, then choose Download Now."
 <!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 ### The Convert to pop-up
-<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR22 -->
+<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR22 -->
 
 While Text as Markdown is checked, a pop-up named "Convert to" sits beside it, and VoiceOver reaches it right after the checkbox.
 Its label is "Convert to", its value is the choice made, and its hint is that choice's hint.

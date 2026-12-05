@@ -35,7 +35,7 @@ A reader's state: its content, cursor (chapter and character offset), headings, 
   And audioSpeedLabel, for the audiobook sheet's one speed control, a slider.
 
 ### Sheets, clocks, and what the library sees
-<!-- id: reader-state-sheets-clocks; keys: ReaderSnapshot, Headings sheet, Go to Percent, Go to Time, PlaceClock, Search in Book, Find Duplicate Books, checkpoint; src: TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/ReaderViewModel+Jump.swift -->
+<!-- id: reader-state-sheets-clocks; keys: ReaderSnapshot, Headings sheet, Go to Percent, Go to Time, PlaceClock, Search in Book, Find Duplicate Books, checkpoint; src: TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/ReaderViewModel+Jump.swift -->
 
 The Headings, Voice, and Bookmarks sheets observe a ReaderSnapshot of what they show instead, which reads the reader on the main queue's turn after each change and republishes only a value that differs.
 As SheetOverOneReader views they compare equal while they show the same reader, so a playing reader's publishes redraw none of them.
