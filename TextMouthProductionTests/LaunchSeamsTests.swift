@@ -7,9 +7,10 @@ import XCTest
 /// policy lives in TextMouthBase and writes through the sink each app installs
 /// at launch, holding every line that passes before then so none is lost; the
 /// interface language tells the app's `ObservableObject` through a hook the
-/// app sets; and the parsers' braille readers and audiobook parser ask the
-/// braille translator and the audio metadata reader the app installs, and
-/// are safe without them. The gates here are a test's own, with no
+/// app sets; and the parsers' braille readers, audiobook parser, and
+/// document reader ask the braille translator, the audio metadata reader,
+/// and the textutil converter the app installs, and are safe without them.
+/// The gates here are a test's own, with no
 /// sink until the test installs one, so the app's own log is never touched.
 final class LaunchSeamsTests: XCTestCase {
 
@@ -151,7 +152,51 @@ final class LaunchSeamsTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.duration), [60])
     }
 
+    // MARK: - The Textutil Conversion
+
+    /// With no converter, as before the app installs one, a textutil
+    /// conversion fails as one of a file textutil cannot read does, so the
+    /// document is refused with the import's own sentence, and nothing
+    /// traps.
+    func testATextutilConversionWithNoConverterFailsAsAnUnreadableDocument() {
+        let file = URL(fileURLWithPath: "/Users/reader/Documents/Letters.rtf")
+        XCTAssertThrowsError(
+            try TextutilConversion.convert(
+                file, as: .rtf, to: .html, workingIn: FileManager.default.temporaryDirectory, by: nil
+            )
+        ) { error in
+            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtf))
+        }
+    }
+
+    /// A conversion goes to the converter it is given, with its file, its
+    /// format, and what it asks textutil to write, and comes back as that
+    /// converter returns it.
+    func testATextutilConversionGoesThroughItsConverter() throws {
+        let file = URL(fileURLWithPath: "/Users/reader/Documents/Letters.odt")
+        let folder = FileManager.default.temporaryDirectory
+        let converter = LabellingConverter()
+        XCTAssertEqual(
+            try TextutilConversion.convert(file, as: .odt, to: .html, workingIn: folder, by: converter),
+            "odt to html: Letters.odt"
+        )
+        XCTAssertEqual(
+            try TextutilConversion.convert(file, as: .odt, to: .plainText, workingIn: folder, by: converter),
+            "odt to txt: Letters.odt"
+        )
+    }
+
     // MARK: - The App's Launch
+
+    /// The app installed the document reader's textutil converter at launch,
+    /// so the reader's conversions run in the app's watched child.
+    func testTheAppInstalledItsTextutilConverterAtLaunch() {
+        let converter = TextutilConversion.installedConverter
+        XCTAssertTrue(
+            converter is TextutilConverter.ForParsers,
+            "LaunchSeams.install() sets the textutil converter; found \(String(describing: converter))"
+        )
+    }
 
     /// The app installed the audiobook parser's reader at launch, so the
     /// parser reads titles, artists, and chapters as the player opens files.
@@ -250,5 +295,18 @@ private struct NamingReader: AudioFileMetadataReading {
 
     func chapters(of url: URL) async -> [AudioFileMetadata.Chapter] {
         [(title: url.lastPathComponent, startTime: 0, duration: 60)]
+    }
+}
+
+/// A textutil converter that answers with the format, what it was asked to
+/// write, and the file's name, so a test sees what reached it.
+private struct LabellingConverter: TextutilConverting {
+    func convert(
+        _ source: URL,
+        as format: TextutilInputFormat,
+        to kind: TextutilConverter.Output,
+        workingIn folder: URL
+    ) throws -> String {
+        "\(format.rawValue) to \(kind.conversionName): \(source.lastPathComponent)"
     }
 }

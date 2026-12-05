@@ -99,7 +99,7 @@ final class PhoneImportBranchTests: XCTestCase {
         let source = try Self.source("Parsers/TextutilDocumentReader.swift")
         let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordSixOrNinetyFive }"))
         let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
-        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConverter.html(of: url, as: format, workingIn: folder)"))
+        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
         XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
         XCTAssertLessThan(refusal.lowerBound, textutil.lowerBound)
         XCTAssertTrue(Self.isInsideIOSBranch(refusal, of: source))

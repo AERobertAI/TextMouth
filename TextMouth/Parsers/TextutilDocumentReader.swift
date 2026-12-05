@@ -241,7 +241,7 @@ enum TextutilDocumentReader {
         #endif
 
         return try withWorkingFolder(for: url) { folder in
-            let html = try TextutilConverter.html(of: url, as: format, workingIn: folder)
+            let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)
             guard includesPages else { return Source(html: html) }
             let plainText = try pageText(of: url, as: format, workingIn: folder)
             // A failed run is noted, so the book's pages are not recorded as
@@ -256,7 +256,7 @@ enum TextutilDocumentReader {
     /// import's cancellation still ends the import.
     private static func pageText(of url: URL, as format: TextutilInputFormat, workingIn folder: URL) throws -> String? {
         do {
-            return try TextutilConverter.plainText(of: url, as: format, workingIn: folder)
+            return try TextutilConversion.convert(url, as: format, to: .plainText, workingIn: folder)
         } catch let cancelled as ImportCancelled {
             // Not a failure of the run: the reader cancelled the import.
             throw cancelled
