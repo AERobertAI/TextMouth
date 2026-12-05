@@ -113,9 +113,9 @@ enum TextEncodingError: LocalizedError, Equatable {
                 InterfaceText.line("textEncodingError.invalidMarkedEncoding.import", "Get a fresh copy of the file, then import it again."),
             ])
         case let .invalidForChosenEncoding(file, encoding):
-            return TextEncodingWording.notValid(in: encoding, subject: Self.fileSubject(file))
+            return TextDecoderWording.notValid(in: encoding, subject: Self.fileSubject(file))
         case let .unknownChosenEncoding(file, identifier):
-            return TextEncodingWording.unknownChoice(identifier, subject: Self.fileSubject(file))
+            return TextDecoderWording.unknownChoice(identifier, subject: Self.fileSubject(file))
         }
     }
 
@@ -512,7 +512,7 @@ enum TextFileDecoder {
     /// (Japanese)"), or the identifier itself for one it does not know, so
     /// that nothing recorded is ever left unnamed.
     static func chosenEncodingName(forIdentifier identifier: String) -> String {
-        chosenEncoding(forIdentifier: identifier).map(TextEncodingWording.name(of:)) ?? identifier
+        chosenEncoding(forIdentifier: identifier).map(TextDecoderWording.name(of:)) ?? identifier
     }
 
     /// `data` read in the encoding the listener chose for the book,
