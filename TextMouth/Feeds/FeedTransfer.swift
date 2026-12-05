@@ -6,24 +6,24 @@ import TextMouthParsers
 // MARK: - Downloading a File (FR03)
 
 /// A file a download finished, moved where it waits for its import.
-struct FeedDownloadedFile: Sendable {
+package struct FeedDownloadedFile: Sendable {
     /// Where the file is now.
-    var file: URL
+    package var file: URL
     /// The MIME type the server gave it.
-    var mimeType: String?
+    package var mimeType: String?
     /// The address it came from, after any redirects.
-    var finalURL: URL
+    package var finalURL: URL
 }
 
 /// Why a download did not finish, with the resume data a later download can
 /// go on from, when the server allows that: the request was a GET of a file
 /// that has not changed, whose server sends an ETag or Last-Modified date
 /// and serves byte ranges, and the system still keeps the part downloaded.
-struct FeedTransferFailure: Error, Sendable {
+package struct FeedTransferFailure: Error, Sendable {
     /// Why the download stopped.
-    var error: FeedFetchError
+    package var error: FeedFetchError
     /// Where a later download can go on from, if anywhere.
-    var resumeData: Data?
+    package var resumeData: Data?
 }
 
 /// One download's transfer, which quitting can stop while keeping what it
@@ -34,21 +34,21 @@ struct FeedTransferFailure: Error, Sendable {
 /// Every stored property is a constant: the download task, once the
 /// transfer has started, is kept behind an unfair lock, since the transfer
 /// starts in the download's own task.
-final class FeedTransferHandle: Sendable {
+package final class FeedTransferHandle: Sendable {
     /// The transfer's download task, once it has started.
     private let task = OSAllocatedUnfairLock<URLSessionDownloadTask?>(initialState: nil)
 
     /// A handle on a transfer that has not started.
-    init() {}
+    package init() {}
 
     /// Names `downloadTask` as the transfer's task.
-    func attach(_ downloadTask: URLSessionDownloadTask) {
+    package func attach(_ downloadTask: URLSessionDownloadTask) {
         task.withLock { $0 = downloadTask }
     }
 
     /// Forgets the transfer's task once the transfer has ended, so stopping
     /// finds nothing left to stop.
-    func detach() {
+    package func detach() {
         task.withLock { $0 = nil }
     }
 
@@ -56,7 +56,7 @@ final class FeedTransferHandle: Sendable {
     /// server allows, or nil when it allows none, or the transfer never
     /// started or has ended. The download awaiting the transfer then fails
     /// as cancelled.
-    func stopKeepingResumeData() async -> Data? {
+    package func stopKeepingResumeData() async -> Data? {
         guard let running = task.withLock({ $0 }) else { return nil }
         return await running.cancelByProducingResumeData()
     }
@@ -72,7 +72,7 @@ extension FeedNetwork {
     /// before it begins; `handle`, when given, can stop it keeping its
     /// resume data instead.
     /// - Throws: `FeedTransferFailure`.
-    func download(
+    package func download(
         _ url: URL,
         resumingFrom resumeData: Data?,
         to destination: URL,

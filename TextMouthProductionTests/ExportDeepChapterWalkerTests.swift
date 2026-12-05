@@ -1,6 +1,7 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// A chapter nested too deeply, exported as it is written (FR24): the walk of

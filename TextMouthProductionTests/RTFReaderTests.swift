@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 // MARK: - Helpers Shared by the RTF Reader's Tests

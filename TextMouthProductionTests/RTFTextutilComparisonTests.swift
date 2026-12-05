@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// TextMouth's own RTF reader against textutil's reading of the same files

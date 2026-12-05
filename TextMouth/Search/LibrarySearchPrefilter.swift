@@ -32,15 +32,15 @@ import Foundation
 /// a query holding a line feed or carriage return, whose matching the sweep
 /// of every scalar (printable ASCII queries) never took in: their chapters
 /// are searched whole.
-struct LibrarySearchPrefilter: Sendable {
+package struct LibrarySearchPrefilter: Sendable {
     /// The bytes to find: the query's longest usable run of ASCII
     /// characters, its letters in lower case when case is ignored.
-    let anchor: [UInt8]
+    package let anchor: [UInt8]
     /// Whether letters match in either case.
-    let ignoresCase: Bool
+    package let ignoresCase: Bool
     /// Which byte of the anchor the scan looks for: its rarest in English
     /// prose, so the fewest positions need the whole anchor checked.
-    let keyIndex: Int
+    package let keyIndex: Int
     /// For each byte value: `keyFlag` for the key byte (in both cases when
     /// case is ignored), `specialFlag` for the first byte of a special
     /// character's UTF-8, and zero for every other byte.
@@ -62,7 +62,7 @@ struct LibrarySearchPrefilter: Sendable {
     /// The prefilter for `query` searched with `options`, or nil when it has
     /// none: a regular expression, a query that holds a line feed or a
     /// carriage return, and one with no ASCII character to anchor on.
-    init?(query: String, options: TextSearchOptions) {
+    package init?(query: String, options: TextSearchOptions) {
         guard !options.isRegularExpression,
               let anchor = Self.anchor(of: query, ignoringCase: !options.matchCase) else { return nil }
         self.anchor = anchor
@@ -107,7 +107,7 @@ struct LibrarySearchPrefilter: Sendable {
     /// when case is ignored; the first of the longest when several are as
     /// long. Nil when the query holds a line feed or carriage return, or no
     /// ASCII character to anchor on.
-    static func anchor(of query: String, ignoringCase: Bool) -> [UInt8]? {
+    package static func anchor(of query: String, ignoringCase: Bool) -> [UInt8]? {
         let scalars = Array(query.unicodeScalars)
         guard !scalars.contains(where: { $0 == "\n" || $0 == "\r" }) else { return nil }
         var best: [UInt8] = []
@@ -168,7 +168,7 @@ struct LibrarySearchPrefilter: Sendable {
     /// holds the anchor's bytes (letters in either case when case is
     /// ignored) or a special character that can stand for one of the
     /// anchor's characters. A chapter that holds neither holds no match.
-    func mayHoldAMatch(in bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+    package func mayHoldAMatch(in bytes: UnsafeBufferPointer<UInt8>) -> Bool {
         nextHit(in: bytes, from: 0) != nil
     }
 
@@ -215,7 +215,7 @@ struct LibrarySearchPrefilter: Sendable {
 
     /// The scalar whose UTF-8 sequence begins at `index` of `bytes`, or nil
     /// for a byte that begins none or a sequence cut short.
-    static func scalar(in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> UInt32? {
+    package static func scalar(in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> UInt32? {
         let lead = bytes[index]
         let length: Int
         var value: UInt32

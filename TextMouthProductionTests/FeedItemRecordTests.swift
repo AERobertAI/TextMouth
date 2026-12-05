@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// FR11's branch A2: a feed item's row is found by its item's identity, a

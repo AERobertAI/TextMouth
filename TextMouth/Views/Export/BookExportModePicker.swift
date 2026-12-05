@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthExport
 
 /// The choice at the top of the Mac's Export dialog (FR72): Share, which opens the sharing picker once the files are
 /// made, or Save to a Folder. A pop-up menu, so that VoiceOver reads it as one control, "Share or save", with its value

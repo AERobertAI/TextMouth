@@ -19,33 +19,33 @@ import Foundation
 /// that place navigation headings) and any other raw HTML, none of which the
 /// reader reads aloud either. What it keeps is the book's text as the reader
 /// reads it, the user's hand edits included.
-struct ExportDocument: Equatable, Sendable {
+package struct ExportDocument: Equatable, Sendable {
     /// What the document says of its book besides its text.
-    var book: ExportBookDetails
+    package var book: ExportBookDetails
     /// The book's title as a level-1 heading, for a book whose text has no
     /// level-1 heading of its own; nil when it has one, or has no title.
     /// Writers that open with a title (HTML, RTF, and Word) write it first.
     /// Its id is unique among the ids of the headings in `blocks`.
-    var titleHeading: ExportHeading?
+    package var titleHeading: ExportHeading?
     /// The book's text, block by block, in reading order.
-    var blocks: [ExportBlock]
+    package var blocks: [ExportBlock]
     /// Where the book's chapters begin in `blocks`, in order: kept only when
     /// the writer asks for the book's structure
     /// (`ExportWalkOptions.keepsChapters`), and empty otherwise, as it is
     /// for a book with no chapter marker, which is one chapter. A writer
     /// that makes a file of each chapter (EPUB) reads it; every other
     /// writer ignores it.
-    var chapterStarts: [ExportChapterStart]
+    package var chapterStarts: [ExportChapterStart]
 
     /// The deepest nesting of lists and block quotes the model holds: a list
     /// or quote met deeper in content.md, which is untrusted, is not opened,
     /// and its blocks join the container that holds it. Every writer can
     /// therefore recurse through the blocks without bound checks of its own.
-    static let maximumNesting = 8
+    package static let maximumNesting = 8
 
     /// A document of `blocks` for the book `book`, with `titleHeading`, and
     /// the chapters `chapterStarts` begin.
-    init(
+    package init(
         book: ExportBookDetails,
         titleHeading: ExportHeading? = nil,
         blocks: [ExportBlock],
@@ -59,7 +59,7 @@ struct ExportDocument: Equatable, Sendable {
 
     /// Every heading in `blocks`, at any depth, in reading order: the
     /// headings a contents list links. `titleHeading` is not among them.
-    var headings: [ExportHeading] {
+    package var headings: [ExportHeading] {
         ExportBlock.headings(in: blocks)
     }
 }
@@ -67,24 +67,24 @@ struct ExportDocument: Equatable, Sendable {
 // MARK: - Chapters and Pages
 
 /// Where a chapter of an exported document begins (EPUB makes a file of each).
-struct ExportChapterStart: Equatable, Sendable {
+package struct ExportChapterStart: Equatable, Sendable {
     /// The index in the document's `blocks` of the chapter's first block.
-    var blockIndex: Int
+    package var blockIndex: Int
     /// The chapter's title, as its marker in content.md gives it; empty for
     /// a chapter with none.
-    var title: String
+    package var title: String
 }
 
 /// The start of a page of the book (PG01), kept when the writer asks for the
 /// book's structure (`ExportWalkOptions.keepsPageMarkers`): a writer that has
 /// a place for pages (EPUB) makes a target of each one.
-struct ExportPageBreak: Equatable, Sendable {
+package struct ExportPageBreak: Equatable, Sendable {
     /// The page's label as content.md gives it: "12", "xii", "A-3".
-    var label: String
+    package var label: String
     /// The page's id: "page_" and the page's number among the book's pages,
     /// unique in the document. Heading ids (`ExportHeadingIDs`) hold no
     /// underscore, so no page's id is a heading's.
-    var id: String
+    package var id: String
 }
 
 /// A place the book's contents point at that is no heading (B3): a heading
@@ -92,50 +92,50 @@ struct ExportPageBreak: Equatable, Sendable {
 /// entry that names a styled paragraph, an anchor, or a deeper entry of a
 /// Kindle book. Kept with the pages (`ExportWalkOptions.keepsPageMarkers`):
 /// the writer makes an empty target of it and a contents entry at its level.
-struct ExportNavigationTarget: Equatable, Sendable {
+package struct ExportNavigationTarget: Equatable, Sendable {
     /// The entry's level, 1 to 6.
-    var level: Int
+    package var level: Int
     /// The entry's words.
-    var text: String
+    package var text: String
     /// The target's id, unique among the document's heading ids and targets'
     /// (`ExportHeadingIDs`).
-    var id: String
+    package var id: String
 }
 
 /// One entry of a book's contents as the model finds it: a heading, or a
 /// target that is none (`ExportNavigationTarget`).
-struct ExportContentsItem: Equatable, Sendable {
+package struct ExportContentsItem: Equatable, Sendable {
     /// The entry's level, 1 to 6.
-    var level: Int
+    package var level: Int
     /// The entry's words, as plain text.
-    var text: String
+    package var text: String
     /// The id of the heading or the target.
-    var id: String
+    package var id: String
     /// Whether it is a heading of the text, rather than a target.
-    var isHeading: Bool
+    package var isHeading: Bool
 }
 
 // MARK: - The Book
 
 /// What an exported document says of its book besides its text: the title,
 /// author, and language that writers put in their metadata.
-struct ExportBookDetails: Equatable, Sendable {
+package struct ExportBookDetails: Equatable, Sendable {
     /// The book's title, as the library lists it.
-    var title: String
+    package var title: String
     /// The book's author, or nil when the library does not know it.
-    var author: String?
+    package var author: String?
     /// The book's language as a language tag, such as "en" or "fr-CA", or
     /// nil when the book names none or names one that is not a tag
     /// (`languageTag(_:)`).
-    var language: String?
+    package var language: String?
     /// The book's identity in the library, which a writer that gives its
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.
-    var identifier: UUID?
+    package var identifier: UUID?
 
     /// The details given, as they are: a test's, or a caller's that has
     /// already checked them.
-    init(title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil) {
+    package init(title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil) {
         self.title = title
         self.author = author
         self.language = language
@@ -143,7 +143,7 @@ struct ExportBookDetails: Equatable, Sendable {
     }
 
     /// The longest language tag accepted, in characters.
-    static let maximumLanguageTagLength = 35
+    package static let maximumLanguageTagLength = 35
 
     /// `text` as a language tag, or nil when it is not one: trimmed, with an
     /// underscore read as a hyphen ("en_US" is "en-US"), at most
@@ -157,7 +157,7 @@ struct ExportBookDetails: Equatable, Sendable {
     /// which is untrusted, goes into attributes and metadata, and is checked
     /// by EPUB's validator, so a tag that is not well-formed is left out
     /// rather than escaped: HTML, EPUB, and PEF all say none.
-    static func languageTag(_ text: String) -> String? {
+    package static func languageTag(_ text: String) -> String? {
         let tag = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "_", with: "-")
         guard !tag.isEmpty, tag.count <= maximumLanguageTagLength else { return nil }
         let subtags = tag.split(separator: "-", omittingEmptySubsequences: false)
@@ -212,7 +212,7 @@ struct ExportBookDetails: Equatable, Sendable {
 // MARK: - Blocks
 
 /// One block of an exported document, in the order the book reads it.
-enum ExportBlock: Equatable, Sendable {
+package enum ExportBlock: Equatable, Sendable {
     /// A heading.
     case heading(ExportHeading)
     /// A paragraph: its runs, in order, never none.
@@ -252,7 +252,7 @@ enum ExportBlock: Equatable, Sendable {
     /// No text is ever moved out of the order the book reads it in. A
     /// writer that sets a list inside an item apart, indenting it as braille
     /// and RTF do, walks the item's `blocks` instead.
-    var plainText: String {
+    package var plainText: String {
         switch self {
         case .heading(let heading):
             return heading.plainText
@@ -275,7 +275,7 @@ enum ExportBlock: Equatable, Sendable {
 
     /// Every heading in `blocks`, at any depth (inside quotes and list items
     /// too), in reading order.
-    static func headings(in blocks: [ExportBlock]) -> [ExportHeading] {
+    package static func headings(in blocks: [ExportBlock]) -> [ExportHeading] {
         blocks.flatMap { block -> [ExportHeading] in
             switch block {
             case .heading(let heading):
@@ -292,7 +292,7 @@ enum ExportBlock: Equatable, Sendable {
 
     /// Every start of a page in `blocks`, at any depth (as a block, inside a
     /// paragraph or heading as a run, or in a table's cell), in reading order.
-    static func pageBreaks(in blocks: [ExportBlock]) -> [ExportPageBreak] {
+    package static func pageBreaks(in blocks: [ExportBlock]) -> [ExportPageBreak] {
         blocks.flatMap { block -> [ExportPageBreak] in
             switch block {
             case .pageBreak(let page):
@@ -316,7 +316,7 @@ enum ExportBlock: Equatable, Sendable {
     /// Every entry of the contents in `blocks`, at any depth: headings, and
     /// the targets that are none (as blocks or inside a paragraph as runs),
     /// in reading order.
-    static func contentsItems(in blocks: [ExportBlock]) -> [ExportContentsItem] {
+    package static func contentsItems(in blocks: [ExportBlock]) -> [ExportContentsItem] {
         /// The entry of the contents that `target` makes.
         func item(_ target: ExportNavigationTarget) -> ExportContentsItem {
             ExportContentsItem(level: target.level, text: target.text, id: target.id, isHeading: false)
@@ -341,42 +341,42 @@ enum ExportBlock: Equatable, Sendable {
 }
 
 /// A heading of an exported document.
-struct ExportHeading: Equatable, Sendable {
+package struct ExportHeading: Equatable, Sendable {
     /// Its level, 1 to 6, as content.md gives it.
-    var level: Int
+    package var level: Int
     /// Its runs, in order.
-    var runs: [ExportRun]
+    package var runs: [ExportRun]
     /// Its id: made from its text, unique among the ids of its document's
     /// headings, and a name XML accepts, of ASCII letters, digits, and
     /// hyphens, beginning with a letter (`ExportHeadingIDs`). Contents lists
     /// and links within the document point to it.
-    var id: String
+    package var id: String
 
     /// The heading's plain text: its runs, joined.
-    var plainText: String {
+    package var plainText: String {
         runs.plainText
     }
 }
 
 /// An ordered or unordered list of an exported document.
-struct ExportList: Equatable, Sendable {
+package struct ExportList: Equatable, Sendable {
     /// Whether the items are numbered.
-    var isOrdered: Bool
+    package var isOrdered: Bool
     /// The number of the first item of an ordered list, as content.md gives
     /// it; 1 for an unordered list.
-    var start: Int
+    package var start: Int
     /// How many lists hold this one: 0 for a list in no other list's item, 1
     /// for a list inside an item of such a list, and so on. Quotes do not
     /// count, and it is never more than `ExportDocument.maximumNesting`.
-    var depth: Int
+    package var depth: Int
     /// The items, in order.
-    var items: [ExportListItem]
+    package var items: [ExportListItem]
 }
 
 /// One item of a list.
-struct ExportListItem: Equatable, Sendable {
+package struct ExportListItem: Equatable, Sendable {
     /// The item's blocks, in order: its paragraphs, and any list inside it.
-    var blocks: [ExportBlock]
+    package var blocks: [ExportBlock]
 
     /// The item's text in reading order: the plain text of each of its
     /// blocks, the lists inside it included where they stand, apart by a
@@ -384,24 +384,24 @@ struct ExportListItem: Equatable, Sendable {
     /// inside it of "Xray" and "Yankee", and then "Bravo" reads "Alpha",
     /// "Xray", "Yankee", "Bravo", one a line. A writer that indents the list
     /// inside an item walks `blocks`, recursing into each `.list`.
-    var plainText: String {
+    package var plainText: String {
         blocks.map(\.plainText).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
 /// A table of an exported document, its cells as plain text.
-struct ExportTable: Equatable, Sendable {
+package struct ExportTable: Equatable, Sendable {
     /// The rows, in order, each its cells' plain text: the header row first
     /// when there is one.
-    var rows: [[String]]
+    package var rows: [[String]]
     /// Whether the first row is the table's header row.
-    var hasHeaderRow: Bool
+    package var hasHeaderRow: Bool
     /// The pages that start inside a cell's words, in reading order (S3):
     /// only in a document walked with `ExportWalkOptions.keepsPageMarkers`.
-    var cellPages: [ExportCellPage]
+    package var cellPages: [ExportCellPage]
 
     /// A table of `rows`, with the pages that start in its cells.
-    init(rows: [[String]], hasHeaderRow: Bool, cellPages: [ExportCellPage] = []) {
+    package init(rows: [[String]], hasHeaderRow: Bool, cellPages: [ExportCellPage] = []) {
         self.rows = rows
         self.hasHeaderRow = hasHeaderRow
         self.cellPages = cellPages
@@ -409,55 +409,55 @@ struct ExportTable: Equatable, Sendable {
 }
 
 /// The start of a page inside a table cell's words.
-struct ExportCellPage: Equatable, Sendable {
+package struct ExportCellPage: Equatable, Sendable {
     /// The cell's row, an index into `ExportTable.rows`.
-    var row: Int
+    package var row: Int
     /// The cell's column.
-    var column: Int
+    package var column: Int
     /// How many Characters of the cell's text come before the page starts.
-    var offset: Int
+    package var offset: Int
     /// The page.
-    var page: ExportPageBreak
+    package var page: ExportPageBreak
 }
 
 // MARK: - Runs
 
 /// A stretch of a block's text in one style: plain, emphasis, strong, code,
 /// part of a link, or a mix of them.
-struct ExportRun: Equatable, Sendable {
+package struct ExportRun: Equatable, Sendable {
     /// The run's text. A line feed in it is a hard line break of
     /// content.md, which writers turn into their own line break; a soft
     /// break is already a space.
-    var text: String
+    package var text: String
     /// Whether the run is emphasis (Markdown's `*text*`).
-    var isEmphasis: Bool
+    package var isEmphasis: Bool
     /// Whether the run is strong (Markdown's `**text**`).
-    var isStrong: Bool
+    package var isStrong: Bool
     /// Whether the run is code (Markdown's `` `text` ``).
-    var isCode: Bool
+    package var isCode: Bool
     /// The address the run links to, when it is part of a link whose
     /// address may be a link (`isAllowedLinkAddress(_:)`); nil otherwise. The
     /// text of any other link is plain text.
-    var link: String?
+    package var link: String?
     /// The start of a page at this place in the block's text, for a run that
     /// is only that: its text is empty. Only in a document walked with
     /// `ExportWalkOptions.keepsPageMarkers`. A run that starts a page is never
     /// joined with its neighbours.
-    var pageBreak: ExportPageBreak?
+    package var pageBreak: ExportPageBreak?
     /// A place the contents point at, at this place in the block's text, for
     /// a run that is only that: its text is empty (`ExportNavigationTarget`).
-    var navigationTarget: ExportNavigationTarget?
+    package var navigationTarget: ExportNavigationTarget?
 
     /// Whether the run only marks a place in the text (a page start or a
     /// contents target) and holds no words.
-    var isPlace: Bool {
+    package var isPlace: Bool {
         pageBreak != nil || navigationTarget != nil
     }
 
     /// A run of `text` in the style given; plain by default. `pageBreak`
     /// makes the run the start of a page, and `navigationTarget` a place the
     /// contents point at; `text` is then empty.
-    init(
+    package init(
         _ text: String,
         isEmphasis: Bool = false,
         isStrong: Bool = false,
@@ -478,7 +478,7 @@ struct ExportRun: Equatable, Sendable {
     /// Whether `other` has this run's style and link, so the two, side by
     /// side, are one run. A run that marks a place has no such neighbour:
     /// two pages that follow each other are two pages.
-    func hasSameStyle(as other: ExportRun) -> Bool {
+    package func hasSameStyle(as other: ExportRun) -> Bool {
         !isPlace && !other.isPlace
             && isEmphasis == other.isEmphasis && isStrong == other.isStrong && isCode == other.isCode
             && link == other.link
@@ -486,12 +486,12 @@ struct ExportRun: Equatable, Sendable {
 
     /// The schemes of the only addresses that become links: the web's and
     /// mail's. A `javascript:`, `file:`, or relative address never does.
-    static let allowedLinkSchemes: Set<String> = ["http", "https", "mailto"]
+    package static let allowedLinkSchemes: Set<String> = ["http", "https", "mailto"]
 
     /// Whether `address` may be a link: it has a scheme, the letters before
     /// its first colon, that is one of `allowedLinkSchemes`, compared without
     /// case, white space at either end ignored.
-    static func isAllowedLinkAddress(_ address: String) -> Bool {
+    package static func isAllowedLinkAddress(_ address: String) -> Bool {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let colon = trimmed.firstIndex(of: ":") else { return false }
         return allowedLinkSchemes.contains(trimmed[..<colon].lowercased())
@@ -500,17 +500,17 @@ struct ExportRun: Equatable, Sendable {
 
 /// Neighbouring runs that a writer writes together: the runs of one link,
 /// or one run outside any link.
-struct ExportRunGroup: Equatable, Sendable {
+package struct ExportRunGroup: Equatable, Sendable {
     /// The address the runs link to, one that may be a link
     /// (`ExportRun.isAllowedLinkAddress(_:)`); nil for a run outside any.
-    var link: String?
+    package var link: String?
     /// The runs, in order.
-    var runs: [ExportRun]
+    package var runs: [ExportRun]
 }
 
 extension Array where Element == ExportRun {
     /// The runs' text, joined: a heading's or a paragraph's plain text.
-    var plainText: String {
+    package var plainText: String {
         map(\.text).joined()
     }
 
@@ -520,7 +520,7 @@ extension Array where Element == ExportRun {
     /// every other run is a group of its own with no link, even one whose
     /// address may not be a link, which the writers trust no caller to have
     /// left out.
-    var linkGroups: [ExportRunGroup] {
+    package var linkGroups: [ExportRunGroup] {
         var groups: [ExportRunGroup] = []
         for run in self {
             let link = run.link.flatMap { ExportRun.isAllowedLinkAddress($0) ? $0 : nil }

@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Reads a transcribed audiobook's transcript text as the book opens (FR05),
 /// and writes it again from its transcript when it is missing or out of date.

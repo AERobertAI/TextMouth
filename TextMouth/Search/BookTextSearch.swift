@@ -6,17 +6,17 @@ import Foundation
 /// Library share: whether letters must match in case, and whether the query
 /// is a regular expression. Both are off by default, as Search in Book always
 /// searched: a search ignores case and looks for the text as typed.
-struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
+package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
     /// Whether a match must have the query's letters in the query's case.
-    var matchCase = false
+    package var matchCase = false
     /// Whether the query is an ICU regular expression (`NSRegularExpression`).
-    var isRegularExpression = false
+    package var isRegularExpression = false
 
     /// The options with nothing switched on.
-    init() {}
+    package init() {}
 
     /// The options `matchCase` and `isRegularExpression` name.
-    init(matchCase: Bool, isRegularExpression: Bool) {
+    package init(matchCase: Bool, isRegularExpression: Bool) {
         self.matchCase = matchCase
         self.isRegularExpression = isRegularExpression
     }
@@ -37,14 +37,14 @@ struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 ///   match each other, as they always did in Search in Book.
 /// - A regular expression is an `NSRegularExpression`, with
 ///   `.caseInsensitive` unless case must match.
-enum BookTextSearch {
+package enum BookTextSearch {
     /// How many Characters of context a result shows on each side of its
     /// match.
-    static let contextLength = 30
+    package static let contextLength = 30
 
     /// Every match of `query` in `text`, in reading order. An empty query
     /// matches nothing; an invalid regular expression throws.
-    static func ranges(in text: String, query: String, useRegex: Bool, matchCase: Bool = false) throws -> [NSRange] {
+    package static func ranges(in text: String, query: String, useRegex: Bool, matchCase: Bool = false) throws -> [NSRange] {
         let options = TextSearchOptions(matchCase: matchCase, isRegularExpression: useRegex)
         guard let matcher = try Matcher(query: query, options: options) else { return [] }
         var ranges: [NSRange] = []
@@ -59,7 +59,7 @@ enum BookTextSearch {
     /// books, parses its regular expression a single time, and whose
     /// matching can stop early: at a result limit, or when the search is
     /// cancelled. Immutable, so one matcher serves every thread of a search.
-    struct Matcher: Sendable {
+    package struct Matcher: Sendable {
         /// The compiled form of a non-empty query.
         private enum Pattern: Sendable {
             /// Text to find with NSString's search, and the compare options
@@ -70,22 +70,22 @@ enum BookTextSearch {
         }
 
         /// The query as it was typed.
-        let query: String
+        package let query: String
         /// The options it was compiled with.
-        let options: TextSearchOptions
+        package let options: TextSearchOptions
         private let pattern: Pattern
 
         /// Compile `query` ignoring case, or matching it when `matchCase` is
         /// set; nil for an empty query, which matches nothing. Throws when
         /// `useRegex` is set and `query` is not a valid regular expression.
-        init?(query: String, useRegex: Bool, matchCase: Bool = false) throws {
+        package init?(query: String, useRegex: Bool, matchCase: Bool = false) throws {
             try self.init(query: query, options: TextSearchOptions(matchCase: matchCase, isRegularExpression: useRegex))
         }
 
         /// Compile `query` with `options`; nil for an empty query, which
         /// matches nothing. Throws when the options make it a regular
         /// expression and it is not a valid one.
-        init?(query: String, options: TextSearchOptions) throws {
+        package init?(query: String, options: TextSearchOptions) throws {
             guard !query.isEmpty else { return nil }
             self.query = query
             self.options = options
@@ -100,12 +100,12 @@ enum BookTextSearch {
         /// NSString's compare options for a literal search: `.caseInsensitive`
         /// unless case must match. Never `.literal`, so canonically equivalent
         /// spellings match.
-        static func compareOptions(matchCase: Bool) -> NSString.CompareOptions {
+        package static func compareOptions(matchCase: Bool) -> NSString.CompareOptions {
             matchCase ? [] : [.caseInsensitive]
         }
 
         /// Whether the query is literal text rather than a regular expression.
-        var isLiteral: Bool {
+        package var isLiteral: Bool {
             if case .literal = pattern { return true }
             return false
         }
@@ -129,7 +129,7 @@ enum BookTextSearch {
         /// stays responsive regardless: searches run off the main actor, and
         /// a search superseded by a newer query is cancelled and its results
         /// are discarded.
-        func enumerateRanges(
+        package func enumerateRanges(
             in text: String,
             shouldStop: () -> Bool = { false },
             visit: (NSRange) -> Bool
@@ -162,7 +162,7 @@ enum BookTextSearch {
         /// attempt is the very one a search from the text's start makes when
         /// it tries that place. It costs that one attempt, not a run of the
         /// expression over everything before the place.
-        func regexMatch(at location: Int, in text: String) -> NSRange? {
+        package func regexMatch(at location: Int, in text: String) -> NSRange? {
             guard case .regex(let regex) = pattern else { return nil }
             let length = text.utf16Length
             guard location >= 0, location <= length else { return nil }
@@ -188,7 +188,7 @@ enum BookTextSearch {
         /// digit's compatibility forms for the digit; over a whole chapter it
         /// does not), so a search of part of a text is no stand-in for a
         /// search of the whole: Search Library searches whole chapters.
-        func enumerateLiteralRanges(
+        package func enumerateLiteralRanges(
             in text: NSString,
             within range: NSRange,
             shouldStop: () -> Bool = { false },
@@ -213,7 +213,7 @@ enum BookTextSearch {
     /// The match at `matchRange` of `text` with up to `contextLength`
     /// Characters of context on each side, marking with "..." any text cut
     /// off before or after: what a result's row shows and speaks.
-    static func contextSnippet(in text: String, around matchRange: Range<String.Index>) -> String {
+    package static func contextSnippet(in text: String, around matchRange: Range<String.Index>) -> String {
         let beforeStart = text.index(matchRange.lowerBound, offsetBy: -contextLength, limitedBy: text.startIndex) ?? text.startIndex
         let afterEnd = text.index(matchRange.upperBound, offsetBy: contextLength, limitedBy: text.endIndex) ?? text.endIndex
         let prefix = beforeStart > text.startIndex ? "..." : ""

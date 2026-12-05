@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The EPUB 3 writer (FMT28): the structure of the file it writes, the

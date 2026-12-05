@@ -6,28 +6,36 @@ import TextMouthParsers
 /// One chapter of an audiobook as a chapter list names it (FMT24): its
 /// title, the audio file it begins in, as Export names that file, and where
 /// it begins there.
-struct ChapterListEntry: Equatable, Sendable {
+package struct ChapterListEntry: Equatable, Sendable {
     /// The chapter's title, which its heading shows.
-    let title: String
+    package let title: String
     /// The audio file it begins in, as Export writes the book's audio:
     /// "Moby-Dick.m4b", or "Moby-Dick/01 - Loomings.mp3" for a book of
     /// tracks, whose files go in a folder named after the book.
-    let file: String
+    package let file: String
     /// Where it begins in that file, in seconds.
-    let start: TimeInterval
+    package let start: TimeInterval
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(title: String, file: String, start: TimeInterval) {
+        self.title = title
+        self.file = file
+        self.start = start
+    }
 }
 
 /// Why Export could not write an audiobook's headings or bookmarks as a
 /// chapter list (FMT24, FMT06), in words the export's summary names with
 /// the file.
-enum ChapterListExportError: LocalizedError, Equatable {
+package enum ChapterListExportError: LocalizedError, Equatable {
     /// The book's package keeps no content index to take its headings from.
     case noHeadings
     /// Audacity labels mark one audio file, and the book's audio is in
     /// `fileCount` files.
     case severalFiles(fileCount: Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .noHeadings:
             return BookExportWording.noHeadingsReason
@@ -39,7 +47,7 @@ enum ChapterListExportError: LocalizedError, Equatable {
 
 /// What a chapter list is made of: an audiobook's headings (FMT24, FMT06),
 /// or its bookmarks (FMT06).
-enum ChapterListSource: Equatable, Sendable {
+package enum ChapterListSource: Equatable, Sendable {
     case headings
     case bookmarks
 }
@@ -48,7 +56,7 @@ enum ChapterListSource: Equatable, Sendable {
 
 /// The formats an audiobook's headings export in, as the Convert headings to
 /// picker lists them (FMT24, FMT06), and the one its bookmarks export in.
-enum ChapterListFormat: String, CaseIterable, Sendable {
+package enum ChapterListFormat: String, CaseIterable, Sendable {
     /// A CUE sheet, which CD players' software, audio editors, and
     /// TextMouth itself read (`CueSheet`).
     case cueSheet
@@ -59,24 +67,24 @@ enum ChapterListFormat: String, CaseIterable, Sendable {
 
     /// The headings picker's first choice, its default, which the offer
     /// names the file by until another is chosen.
-    static let standard = ChapterListFormat.cueSheet
+    package static let standard = ChapterListFormat.cueSheet
 
     /// The formats a list of `source` is written in, in the picker's order:
     /// every format for headings; Audacity labels alone for bookmarks, which
     /// mark places, not chapters a CUE sheet's tracks are.
-    static func formats(for source: ChapterListSource) -> [ChapterListFormat] {
+    package static func formats(for source: ChapterListSource) -> [ChapterListFormat] {
         source == .headings ? allCases : [.audacityLabels]
     }
 
     /// The format whose picker tag is `choiceID`; nil for a tag the picker
     /// does not list.
-    init?(choiceID: String) {
+    package init?(choiceID: String) {
         guard let format = Self.allCases.first(where: { $0.choiceID == choiceID }) else { return nil }
         self = format
     }
 
     /// The format's tag in the picker.
-    var choiceID: String {
+    package var choiceID: String {
         switch self {
         case .cueSheet: return "chapter-list-cue"
         case .audacityLabels: return "chapter-list-labels"
@@ -84,7 +92,7 @@ enum ChapterListFormat: String, CaseIterable, Sendable {
     }
 
     /// The format's name, as the picker lists it and VoiceOver speaks it.
-    var name: String {
+    package var name: String {
         switch self {
         case .cueSheet: return "CUE sheet" // l10n: no (a file format's name, like WebVTT)
         case .audacityLabels: return "Audacity labels" // l10n: no (a file format's name, like WebVTT)
@@ -92,7 +100,7 @@ enum ChapterListFormat: String, CaseIterable, Sendable {
     }
 
     /// The extension, without its dot, of the file it writes.
-    var fileExtension: String {
+    package var fileExtension: String {
         switch self {
         case .cueSheet: return CueSheet.fileExtension
         case .audacityLabels: return AudacityLabels.fileExtension
@@ -103,7 +111,7 @@ enum ChapterListFormat: String, CaseIterable, Sendable {
     /// `book`. Audacity labels are points at each entry's start, in UTF-8.
     /// - Throws: `ChapterListExportError.severalFiles` for labels of entries
     ///   in more than one audio file.
-    func fileBytes(of entries: [ChapterListEntry], book: ExportBookDetails) throws -> Data {
+    package func fileBytes(of entries: [ChapterListEntry], book: ExportBookDetails) throws -> Data {
         switch self {
         case .cueSheet:
             return CueSheetWriter.fileBytes(of: entries, title: book.title, performer: book.author)
@@ -133,10 +141,10 @@ enum ChapterListFormat: String, CaseIterable, Sendable {
 /// Tracks are numbered from 01; past 99, which a CD holds at most, they are
 /// numbered on in three digits, which TextMouth reads and some programs may
 /// not.
-enum CueSheetWriter {
+package enum CueSheetWriter {
     /// The sheet's text for `entries`, under the book's `title` and its
     /// `performer` (nil writes none).
-    static func text(of entries: [ChapterListEntry], title: String, performer: String?) -> String {
+    package static func text(of entries: [ChapterListEntry], title: String, performer: String?) -> String {
         var lines = ["TITLE \(quoted(title))"]
         if let performer = performer?.nonBlank {
             lines.append("PERFORMER \(quoted(performer))")
@@ -155,7 +163,7 @@ enum CueSheetWriter {
     }
 
     /// The sheet's bytes: its text in UTF-8 after a byte-order mark.
-    static func fileBytes(of entries: [ChapterListEntry], title: String, performer: String?) -> Data {
+    package static func fileBytes(of entries: [ChapterListEntry], title: String, performer: String?) -> Data {
         Data([0xEF, 0xBB, 0xBF]) + Data(text(of: entries, title: title, performer: performer).utf8)
     }
 
@@ -163,7 +171,7 @@ enum CueSheetWriter {
     /// in at least two digits (more for a book past 99 minutes), seconds and
     /// frames in two. A time that is no finite number of seconds above zero
     /// is the start.
-    static func time(_ seconds: TimeInterval) -> String {
+    package static func time(_ seconds: TimeInterval) -> String {
         let total = seconds.isFinite && seconds > 0
             ? Int(min(seconds * Double(CueSheet.framesPerSecond), Double(Int32.max)).rounded())
             : 0

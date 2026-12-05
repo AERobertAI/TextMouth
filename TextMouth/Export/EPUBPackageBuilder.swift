@@ -7,55 +7,55 @@ import ZIPFoundation
 
 /// One file of an EPUB's package that is a document of the book: where it is
 /// in the ZIP and in the package document.
-struct EPUBChapterFile {
+package struct EPUBChapterFile {
     /// The file's name, inside the package's folder.
-    var name: String
+    package var name: String
 }
 
 /// Makes one EPUB: adds its files to the archive one at a time, and keeps what
 /// the navigation document and the package document need to know of them.
 /// `EPUBExportWriter` is the one that makes it and checks what it made.
-struct EPUBPackageBuilder {
+package struct EPUBPackageBuilder {
     /// The folder of the package inside the ZIP.
-    static let packageFolder = "OEBPS"
+    package static let packageFolder = "OEBPS"
     /// The name of the package document, inside that folder.
-    static let packageDocumentName = "content.opf"
+    package static let packageDocumentName = "content.opf"
     /// The name of the navigation document, inside that folder.
-    static let navigationDocumentName = "nav.xhtml"
+    package static let navigationDocumentName = "nav.xhtml"
     /// What an untitled heading, chapter, or page list entry is called where
     /// a name must have words.
     /// It is written in the interface language at the time of the export
     /// (FR34, question 10), like every word this file writes itself.
-    static var untitled: String { BookExportWording.untitled }
+    package static var untitled: String { BookExportWording.untitled }
     /// The language of the words this file writes itself (the contents'
     /// headings, the accessibility summary), whatever the book's: the
     /// interface language those words are written in at the time of the
     /// export, the one `String(localized:)` resolves to, as a language code.
     /// English when the app has no better match.
-    static var ownLanguage: String {
+    package static var ownLanguage: String {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
     /// The languages written from right to left when their tag names no
     /// script. Kurdish, Sindhi, Kashmiri, and Uyghur are not among them: each
     /// is written in more than one script, so only a script (or "ckb", Central
     /// Kurdish, which is Arabic) says.
-    static let rightToLeftLanguages: Set<String> = [
+    package static let rightToLeftLanguages: Set<String> = [
         "ar", "arc", "ckb", "dv", "fa", "he", "iw", "nqo", "ps", "syr", "ur", "yi",
     ]
     /// The scripts written from right to left, in the lower case of their
     /// four-letter subtags: a tag with one of them is right to left whatever
     /// its language, and a tag with any other script is not.
-    static let rightToLeftScripts: Set<String> = [
+    package static let rightToLeftScripts: Set<String> = [
         "adlm", "arab", "hebr", "mand", "mend", "nkoo", "rohg", "samr", "syrc", "thaa",
     ]
     /// The attribute that lets each block take its direction from its words:
     /// written on a book whose language is unknown.
-    static let automaticDirection = " dir=\"auto\""
+    package static let automaticDirection = " dir=\"auto\""
 
     /// Whether the language tag `tag` is written from right to left: by its
     /// script when it has one (`ar-Latn` is not, `pa-Arab` is), else by its
     /// language (`ar` is, `ku` is not).
-    static func isWrittenRightToLeft(_ tag: String) -> Bool {
+    package static func isWrittenRightToLeft(_ tag: String) -> Bool {
         let subtags = tag.lowercased().split(separator: "-").map(String.init)
         guard let primary = subtags.first else { return false }
         // The script is the first four-letter subtag, before any extension
@@ -68,29 +68,29 @@ struct EPUBPackageBuilder {
     }
 
     /// The archive the package is added to.
-    let archive: Archive
+    package let archive: Archive
     /// The book being written.
-    let document: ExportDocument
+    package let document: ExportDocument
     /// The export's date, and the date of every file in the ZIP.
-    let date: Date
+    package let date: Date
     /// How many bytes of markup a chapter's file holds before it goes on in another.
-    let maximumFileBytes: Int
+    package let maximumFileBytes: Int
     /// Whether the export is to stop, checked between files and blocks.
-    let cancellation: BookExportCancellation
+    package let cancellation: BookExportCancellation
     /// The writer's `afterEachFile`.
-    let afterEachFile: (@Sendable (String) throws -> Void)?
+    package let afterEachFile: (@Sendable (String) throws -> Void)?
     /// The book's language when it is a well-formed tag, else nil: a tag that
     /// is not one is no language (`ExportBookDetails.languageTag`).
-    let language: String?
+    package let language: String?
     /// Whether the book's language is written from right to left.
-    let isRightToLeft: Bool
+    package let isRightToLeft: Bool
 
     /// The markup of the book's blocks: with the text direction guessed from
     /// the words (`dir="auto"`) when the book names no language, and a link
     /// only where its address is a URL.
     private let markup: XHTMLMarkup
     /// The path of each entry added to the ZIP so far, in order.
-    private(set) var writtenPaths: [String] = []
+    package private(set) var writtenPaths: [String] = []
     /// The chapter files written so far, in reading order.
     private var files: [EPUBChapterFile] = []
     /// The contents: every heading, chapter, and target, in reading order,
@@ -102,7 +102,7 @@ struct EPUBPackageBuilder {
     private var hasHeadings = false
 
     /// A builder that adds `document`'s package to `archive`, dated `date`.
-    init(
+    package init(
         archive: Archive,
         document: ExportDocument,
         date: Date,
@@ -132,7 +132,7 @@ struct EPUBPackageBuilder {
 
     /// Writes every file of the package: the fixed ones first, then the
     /// chapters, then the two documents that list them.
-    mutating func writePackage() throws {
+    package mutating func writePackage() throws {
         // `mimetype` first and stored; no file before it, no extra field.
         try add("mimetype", "application/epub+zip", compressed: false)
         try add("META-INF/container.xml", Self.containerDocument(), compressed: true)
@@ -504,7 +504,7 @@ struct EPUBPackageBuilder {
     /// and does not, for a person choosing whether it suits them. What it says
     /// of the contents follows the entries really written: `entryCount` of
     /// them, and whether any is a heading of the book's own.
-    static func accessibilitySummary(hasHeadings: Bool, entryCount: Int, hasPages: Bool) -> String {
+    package static func accessibilitySummary(hasHeadings: Bool, entryCount: Int, hasPages: Bool) -> String {
         // Written into the file for the people who read it, so it follows
         // the interface language of the export (question 10).
         // Translators: The first sentence of the accessibility summary written into an exported EPUB.

@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthSearch
 
 /// The phone's Search in Book sheet: the title, Back to Book, the search
 /// field, what the search found so far, the regular-expression switch, then a

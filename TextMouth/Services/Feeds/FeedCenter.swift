@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import TextMouthArchives
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - What the Feed Engine Works With (FR03)

@@ -21,30 +21,30 @@ import TextMouthParsers
 /// (`FeedNetworkRefusal`): only a test's stubbed network
 /// (`stubbed(protocolClasses:reachability:)`) answers, so no test reaches
 /// the network.
-struct FeedNetwork: Sendable {
+package struct FeedNetwork: Sendable {
     /// Fetches feeds and web pages into memory.
-    let feedSession: URLSession
+    package let feedSession: URLSession
     /// Downloads episodes and articles' pages, and fetches Add from URL's
     /// and Reload's files (FR67, `session(for:)`).
-    let downloadSession: URLSession
+    package let downloadSession: URLSession
     /// Whether this Mac can reach the network now.
-    let reachability: NetworkReachability
+    package let reachability: NetworkReachability
     /// The User-Agent every request names.
-    let userAgent: String
+    package let userAgent: String
     /// The servers that asked to be left alone for a while (429 with a
     /// Retry-After, FU19), which every request of this network honours.
-    let hostWaits = FeedHostWaits()
+    package let hostWaits = FeedHostWaits()
 
     /// How long a request may go without an answer.
-    static let requestTimeout: TimeInterval = 30
+    package static let requestTimeout: TimeInterval = 30
     /// How long a feed's whole fetch may take.
-    static let feedResourceTimeout: TimeInterval = 120
+    package static let feedResourceTimeout: TimeInterval = 120
     /// How long a download's whole transfer may take.
-    static let downloadResourceTimeout: TimeInterval = 24 * 3_600
+    package static let downloadResourceTimeout: TimeInterval = 24 * 3_600
 
     /// A network whose requests `protocolClasses` answer, as a test's stub
     /// server does.
-    static func stubbed(protocolClasses: [AnyClass], reachability: NetworkReachability = .online) -> FeedNetwork {
+    package static func stubbed(protocolClasses: [AnyClass], reachability: NetworkReachability = .online) -> FeedNetwork {
         FeedNetwork(protocolClasses: protocolClasses, reachability: reachability)
     }
 
@@ -53,7 +53,7 @@ struct FeedNetwork: Sendable {
     /// the app declares, since the iPhone's debug build adds a type of its
     /// own) and a test's stub server (`stubbed(protocolClasses:reachability:)`)
     /// are both made here.
-    init(protocolClasses: [AnyClass], reachability: NetworkReachability) {
+    package init(protocolClasses: [AnyClass], reachability: NetworkReachability) {
         feedSession = URLSession(configuration: Self.configuration(
             resourceTimeout: Self.feedResourceTimeout,
             protocolClasses: protocolClasses
@@ -88,7 +88,7 @@ struct FeedNetwork: Sendable {
     /// the servers it asks: "iPhone" when `isPhone`, else "Macintosh"
     /// (FU19: the iPhone app said Macintosh). An honest name, never a
     /// browser's.
-    static func makeUserAgent(isPhone: Bool = ThisDevice.isPhone) -> String {
+    package static func makeUserAgent(isPhone: Bool = ThisDevice.isPhone) -> String {
         let device = isPhone ? "iPhone" : "Macintosh" // l10n: no (the HTTP user agent, which servers read)
         return "TextMouth/\(BuildIdentity.current.version) (\(device); podcast and article reader)" // l10n: no (the HTTP user agent, which servers read)
     }
@@ -97,7 +97,7 @@ struct FeedNetwork: Sendable {
     /// User-Agent, and, for work the listener did not ask for, no expensive
     /// or constrained network (Low Data Mode, a phone's hotspot), as Apple
     /// advises for discretionary work.
-    func request(for url: URL, discretionary: Bool) -> URLRequest {
+    package func request(for url: URL, discretionary: Bool) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.allowsExpensiveNetworkAccess = !discretionary
@@ -111,31 +111,31 @@ struct FeedNetwork: Sendable {
 /// Refuses every request the app's own sessions make in a process hosting
 /// tests, as if this Mac were offline, so a test that reaches the app's
 /// network by mistake fails rather than reaching the network.
-final class FeedNetworkRefusal: URLProtocol {
+package final class FeedNetworkRefusal: URLProtocol {
     /// Answers every request.
-    override class func canInit(with request: URLRequest) -> Bool {
+    package override class func canInit(with request: URLRequest) -> Bool {
         true
     }
 
     /// The request as it is.
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+    package override class func canonicalRequest(for request: URLRequest) -> URLRequest {
         request
     }
 
     /// Fails at once.
-    override func startLoading() {
+    package override func startLoading() {
         client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
     }
 
     /// Nothing to stop.
-    override func stopLoading() {}
+    package override func stopLoading() {}
 }
 
 // MARK: - Why a Fetch Failed
 
 /// What a fetch was for, which words its failure (`FeedFetchError.message(for:isPhone:)`,
 /// FU19): the sentences that name what could not be fetched name it by this.
-enum FeedFetchSubject: Equatable, Sendable {
+package enum FeedFetchSubject: Equatable, Sendable {
     /// A feed, named by its title or its host.
     case feed(name: String)
     /// A feed item's file, named by the item's title.
@@ -148,7 +148,7 @@ enum FeedFetchSubject: Equatable, Sendable {
 /// Why a feed or page could not be fetched (FR03), in sentences a listener
 /// reads, naming the server by its host and never by the whole address,
 /// which can carry a private feed's token.
-enum FeedFetchError: Error, Equatable, Sendable {
+package enum FeedFetchError: Error, Equatable, Sendable {
     /// This Mac is offline.
     case offline
     /// No server answers at the host.
@@ -186,13 +186,13 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// The sentence the library shows and VoiceOver speaks about a feed
     /// named `name` (its title, or its host): `message(for:isPhone:)` for
     /// a feed.
-    func message(about name: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+    package func message(about name: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         message(for: .feed(name: name), isPhone: isPhone)
     }
 
     /// The sentence about a download of the item titled `title` that failed
     /// this way: `message(for:isPhone:)` for a file.
-    func downloadMessage(about title: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+    package func downloadMessage(about title: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         message(for: .file(title: title), isPhone: isPhone)
     }
 
@@ -204,7 +204,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// subject (a timeout, a refusal, a failed connection) is the same for
     /// all three; an address the listener gave is worded as a file is,
     /// except where the address itself is what is wrong.
-    func message(for subject: FeedFetchSubject, isPhone: Bool = ThisDevice.isPhone) -> String {
+    package func message(for subject: FeedFetchSubject, isPhone: Bool = ThisDevice.isPhone) -> String {
         switch self {
         case .offline:
             return Self.offlineMessage(for: subject, isPhone: isPhone)
@@ -335,7 +335,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// The error in English, for the debug log, which stays English whatever
     /// the interface language is: a short tag, with the host and no feed
     /// title.
-    var logName: String {
+    package var logName: String {
         switch self {
         case .offline: return "offline" // l10n: no (debug log text)
         case .hostNotFound(let host): return "server \(host) not found" // l10n: no (debug log text)
@@ -357,7 +357,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     }
 
     /// The error for a failure `URLSession` reported while reaching `host`.
-    static func from(_ error: Error, host: String) -> FeedFetchError {
+    package static func from(_ error: Error, host: String) -> FeedFetchError {
         if let fetchError = error as? FeedFetchError {
             return fetchError
         }
@@ -390,7 +390,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// redirected it to an address on that network, which TextMouth never
     /// follows (FR67): the reason of a `connectionFailed`, after
     /// "<server> couldn't be reached:".
-    static var redirectedToLocalNetworkReason: String {
+    package static var redirectedToLocalNetworkReason: String {
         // Translators: The reason a connection to a server failed: the server on the internet redirected TextMouth to an address on the listener's own home or office network, such as 192.168.1.1, which TextMouth refuses to follow. Follows "<server> couldn't be reached:". Lower case, without a full stop.
         InterfaceText.line("feedNetwork.redirectedToLocalNetwork", "it redirected to an address on your own network, which TextMouth doesn't follow")
     }
@@ -402,7 +402,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// A server on the internet has no business sending TextMouth to the
     /// devices of a home or office; an address on that network may redirect
     /// anywhere. Every fetch and download asks it (FR67).
-    static func refusingRedirect(from start: URL?, by response: HTTPURLResponse, to target: URL) -> FeedFetchError? {
+    package static func refusingRedirect(from start: URL?, by response: HTTPURLResponse, to target: URL) -> FeedFetchError? {
         guard let start, !WebAddressKind.isLocal(start), WebAddressKind.isLocal(target) else { return nil }
         return .connectionFailed(host: FeedHost.of(response.url ?? start), reason: redirectedToLocalNetworkReason)
     }
@@ -410,7 +410,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
     /// The error a final HTTP status means, or nil for a success.
     /// `retryAfter` is when a 429's Retry-After says to ask again, if it
     /// said (`FeedHostWaits.date(ofRetryAfter:now:)`).
-    static func from(status: Int, host: String, retryAfter: Date? = nil) -> FeedFetchError? {
+    package static func from(status: Int, host: String, retryAfter: Date? = nil) -> FeedFetchError? {
         switch status {
         case 200...299: return nil
         case 401: return .needsPassword
@@ -426,7 +426,7 @@ enum FeedFetchError: Error, Equatable, Sendable {
 // MARK: - Fetching
 
 /// What fetching an address found.
-enum FeedFetchResult: Sendable {
+package enum FeedFetchResult: Sendable {
     /// The server says the document has not changed since the validators
     /// sent (304 Not Modified), at the address every redirect led to when
     /// all were permanent.
@@ -436,32 +436,32 @@ enum FeedFetchResult: Sendable {
 }
 
 /// A document fetched, with what the server said about it.
-struct FeedFetchedBody: Sendable {
+package struct FeedFetchedBody: Sendable {
     /// The document's bytes.
-    var data: Data
+    package var data: Data
     /// The address it came from, after any redirects.
-    var finalURL: URL
+    package var finalURL: URL
     /// The address to keep from now on, when every redirect on the way was
     /// permanent (301 or 308), which lets a client replace the address it
     /// had; nil when there was none, or any was temporary.
-    var permanentURL: URL?
+    package var permanentURL: URL?
     /// The ETag the server sent.
-    var etag: String?
+    package var etag: String?
     /// The Last-Modified date the server sent, as it wrote it.
-    var lastModified: String?
+    package var lastModified: String?
     /// The MIME type the server gave the document.
-    var mimeType: String?
+    package var mimeType: String?
     /// The text encoding the server named for it.
-    var textEncodingName: String?
+    package var textEncodingName: String?
 
     /// The SHA-256 digest of the document, in hexadecimal.
-    var digest: String {
+    package var digest: String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// The document as text, in the encoding the server named, or UTF-8,
     /// with any byte that is not text replaced: for reading a web page.
-    var text: String {
+    package var text: String {
         if let name = textEncodingName {
             let named = CFStringConvertIANACharSetNameToEncoding(name as CFString)
             if named != kCFStringEncodingInvalidId,
@@ -474,31 +474,31 @@ struct FeedFetchedBody: Sendable {
 }
 
 /// A file fetched to disk, with what the server said about it (FR67).
-struct FeedFetchedFile: Sendable {
+package struct FeedFetchedFile: Sendable {
     /// Where the body was written.
-    var file: URL
+    package var file: URL
     /// How many bytes it holds.
-    var byteCount: Int64
+    package var byteCount: Int64
     /// The address it came from, after any redirects.
-    var finalURL: URL
+    package var finalURL: URL
     /// The address to keep from now on, when every redirect on the way was
     /// permanent (301 or 308); nil when there was none, or any was temporary.
-    var permanentURL: URL?
+    package var permanentURL: URL?
     /// The ETag the server sent.
-    var etag: String?
+    package var etag: String?
     /// The Last-Modified date the server sent, as it wrote it.
-    var lastModified: String?
+    package var lastModified: String?
     /// The MIME type the server gave the file.
-    var mimeType: String?
+    package var mimeType: String?
     /// The file name the server suggested for it (Content-Disposition, or
     /// else the last part of its address), as the URL loading system reads it.
-    var suggestedFilename: String?
+    package var suggestedFilename: String?
     /// The Content-Disposition header as the server wrote it.
-    var contentDisposition: String?
+    package var contentDisposition: String?
 }
 
 /// What fetching an address to a file found.
-enum FeedFileFetchResult: Sendable {
+package enum FeedFileFetchResult: Sendable {
     /// The server says the file has not changed since the validators sent
     /// (304 Not Modified), at the address every redirect led to when all
     /// were permanent.
@@ -508,7 +508,7 @@ enum FeedFileFetchResult: Sendable {
 }
 
 /// Where a fetch's body goes as it arrives.
-enum FeedBodySink: Sendable {
+package enum FeedBodySink: Sendable {
     /// Kept in memory, up to `limit` bytes: a feed, or a page of feeds.
     case memory(limit: Int)
     /// Written to the file at this address once `admit` has admitted the
@@ -522,7 +522,7 @@ enum FeedBodySink: Sendable {
 
 /// What a file sink's `admit` makes of a successful answer by its headers,
 /// before any of its body comes (FR67).
-enum FeedFileAdmission: Sendable {
+package enum FeedFileAdmission: Sendable {
     /// The body may come, up to `limit` bytes. Past it the fetch fails with
     /// `overLimit`, or as too large (`FeedFetchError.tooLarge`) when that is
     /// nil, whether the answer declared the size or the body grew past it.
@@ -549,19 +549,19 @@ private struct FeedFetchRefused: Error {
 /// forgets them. A wait is never longer than `longestWait`, whatever the
 /// server asks, so a mistaken or hostile header cannot shut a site out for
 /// a day.
-final class FeedHostWaits: Sendable {
+package final class FeedHostWaits: Sendable {
     /// The longest a server can make TextMouth wait.
-    static let longestWait: TimeInterval = 3_600
+    package static let longestWait: TimeInterval = 3_600
 
     /// Until when each host asked to be left alone, by host in lower case.
     private let waits = OSAllocatedUnfairLock<[String: Date]>(initialState: [:])
 
     /// No server has asked yet.
-    init() {}
+    package init() {}
 
     /// Until when the server of `url` asked to be left alone, when that is
     /// still ahead of `now`; nil when it asked for nothing, or the wait is over.
-    func wait(for url: URL, now: Date = Date()) -> Date? {
+    package func wait(for url: URL, now: Date = Date()) -> Date? {
         guard let host = url.host?.lowercased() else { return nil }
         return waits.withLock { waits in
             guard let until = waits[host] else { return nil }
@@ -577,7 +577,7 @@ final class FeedHostWaits: Sendable {
     /// that time, which is returned and kept for its host; nil for any
     /// other answer, and for a 429 that says nothing TextMouth can read.
     @discardableResult
-    func note(_ response: HTTPURLResponse, now: Date = Date()) -> Date? {
+    package func note(_ response: HTTPURLResponse, now: Date = Date()) -> Date? {
         guard response.statusCode == 429,
               let until = Self.date(ofRetryAfter: response.value(forHTTPHeaderField: "Retry-After"), now: now),
               let host = response.url?.host?.lowercased() else { return nil }
@@ -589,7 +589,7 @@ final class FeedHostWaits: Sendable {
     /// seconds after `now`, or the HTTP date it names (RFC 9110, 10.2.3),
     /// never later than `longestWait` from `now`. Nil for no header, one
     /// that is neither, and a time that is not after `now`.
-    static func date(ofRetryAfter value: String?, now: Date) -> Date? {
+    package static func date(ofRetryAfter value: String?, now: Date) -> Date? {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
         let latest = now.addingTimeInterval(longestWait)
         let asked: Date?
@@ -610,7 +610,7 @@ extension FeedNetwork {
     /// followed to http and https addresses only. Cancelling the task that
     /// awaits this stops the fetch, even before it begins.
     /// - Throws: `FeedFetchError`.
-    func fetch(
+    package func fetch(
         _ url: URL,
         etag: String? = nil,
         lastModified: String? = nil,
@@ -652,7 +652,7 @@ extension FeedNetwork {
     /// (`session(for:)`), so only a server that sends nothing for
     /// `requestTimeout` seconds times it out.
     /// - Throws: `FeedFetchError`, or what `admit` gave.
-    func fetchFile(
+    package func fetchFile(
         _ url: URL,
         etag: String? = nil,
         lastModified: String? = nil,
@@ -689,7 +689,7 @@ extension FeedNetwork {
     /// (`WebFetcher.maximumFileBytes`), so it has as long as an episode's
     /// download, and only a server that sends nothing for `requestTimeout`
     /// seconds ends it, as the design has it.
-    func session(for sink: FeedBodySink) -> URLSession {
+    package func session(for sink: FeedBodySink) -> URLSession {
         switch sink {
         case .memory: feedSession
         case .file: downloadSession
@@ -794,16 +794,16 @@ extension FeedNetwork {
 }
 
 /// What one data task produced.
-struct FeedDataTaskOutcome: Sendable {
+package struct FeedDataTaskOutcome: Sendable {
     /// The final response.
-    var response: HTTPURLResponse?
+    package var response: HTTPURLResponse?
     /// The body, up to the limit, for a fetch into memory; empty for one
     /// into a file.
-    var data: Data
+    package var data: Data
     /// How many bytes a fetch into a file wrote there.
-    var bytesWritten: Int64 = 0
+    package var bytesWritten: Int64 = 0
     /// The status of each redirect followed, in order.
-    var redirects: [Int]
+    package var redirects: [Int]
 }
 
 /// One data task's delegate: it collects the body up to a limit, in memory
@@ -1020,7 +1020,7 @@ private final class FeedDataTaskDelegate: NSObject, URLSessionDataDelegate {
 /// that delegate (`URLSessionTask.resumeUnlessCancelled(otherwise:)`). A
 /// `CheckedContinuation` resumed twice traps, so every later resume is
 /// dropped.
-final class FeedOnceContinuation<Value: Sendable>: Sendable {
+package final class FeedOnceContinuation<Value: Sendable>: Sendable {
     /// The wait.
     private let continuation: CheckedContinuation<Value, Error>
     /// Whether the wait was resumed, guarded by its lock, since a task's
@@ -1028,17 +1028,17 @@ final class FeedOnceContinuation<Value: Sendable>: Sendable {
     private let isResumed = OSAllocatedUnfairLock(initialState: false)
 
     /// The wait `continuation`, resumed once at most.
-    init(_ continuation: CheckedContinuation<Value, Error>) {
+    package init(_ continuation: CheckedContinuation<Value, Error>) {
         self.continuation = continuation
     }
 
     /// Resumes the wait returning `value`, unless it was resumed already.
-    func resume(returning value: Value) {
+    package func resume(returning value: Value) {
         resume(with: .success(value))
     }
 
     /// Resumes the wait throwing `error`, unless it was resumed already.
-    func resume(throwing error: Error) {
+    package func resume(throwing error: Error) {
         resume(with: .failure(error))
     }
 
@@ -1063,7 +1063,7 @@ extension URLSessionTask {
     /// `endCancelled` ends the wait as cancelled in its delegate's place;
     /// should its end reach its delegate too, the wait is resumed once
     /// (`FeedOnceContinuation`).
-    func resumeUnlessCancelled(otherwise endCancelled: () -> Void) {
+    package func resumeUnlessCancelled(otherwise endCancelled: () -> Void) {
         if Task.isCancelled {
             cancel()
             endCancelled()

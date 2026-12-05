@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Subscriptions in OPML (FR03): reading the lists other feed readers
 /// export, nested categories, letter case, duplicates, and damaged markup

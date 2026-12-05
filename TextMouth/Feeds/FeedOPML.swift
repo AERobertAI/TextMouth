@@ -6,21 +6,21 @@ import TextMouthParsers
 
 /// One subscription an OPML file lists (FR03): the feed's address, its
 /// title as the file gives it, and its web site.
-struct OPMLSubscription: Equatable, Sendable {
+package struct OPMLSubscription: Equatable, Sendable {
     /// The feed's title, as the outline's title or text gives it, or the
     /// address's host when it gives neither.
-    var title: String
+    package var title: String
     /// The feed's address.
-    var feedURL: URL
+    package var feedURL: URL
     /// The feed's web site, when the outline names one.
-    var siteURL: URL?
+    package var siteURL: URL?
 }
 
 /// A subscription as TextMouth writes it into an OPML file (FR03): what
 /// `FeedOPML.document(listing:title:date:)` reads of each feed. The app's
 /// subscriptions (`Feed`) conform, so the feed engine names no record of
 /// the app's.
-protocol OPMLListedFeed {
+package protocol OPMLListedFeed {
     /// The feed's title, written as the outline's text and title.
     var title: String { get }
     /// The feed's address, written as the outline's xmlUrl.
@@ -31,7 +31,7 @@ protocol OPMLListedFeed {
 }
 
 /// Why an OPML file could not be read (FR03), in sentences a listener reads.
-enum OPMLReadError: Error, Equatable, Sendable {
+package enum OPMLReadError: Error, Equatable, Sendable {
     /// The file is empty.
     case empty
     /// The file is not an OPML document.
@@ -42,7 +42,7 @@ enum OPMLReadError: Error, Equatable, Sendable {
     case noFeeds
 
     /// The sentence the Library window shows and VoiceOver speaks.
-    var message: String {
+    package var message: String {
         switch self {
         case .empty:
             // Translators: Why an OPML file of subscriptions could not be imported: it is empty.
@@ -72,16 +72,16 @@ enum OPMLReadError: Error, Equatable, Sendable {
 /// often are, is read again after XMLDocument's tidying, as a damaged feed
 /// is. Writing gives each feed an outline with its type, text, title,
 /// address, and web site.
-enum FeedOPML {
+package enum FeedOPML {
     /// The most bytes of an OPML file read: a list of thousands of feeds
     /// is a few hundred kilobytes.
-    static let maximumBytes = 10 * 1_024 * 1_024
+    package static let maximumBytes = 10 * 1_024 * 1_024
 
     // MARK: Reading
 
     /// The subscriptions the OPML document `data` lists.
     /// - Throws: `OPMLReadError`.
-    static func subscriptions(in data: Data) throws(OPMLReadError) -> [OPMLSubscription] {
+    package static func subscriptions(in data: Data) throws(OPMLReadError) -> [OPMLSubscription] {
         guard data.contains(where: { !isXMLWhitespace($0) }) else { throw .empty }
         guard data.count <= maximumBytes else { throw .damaged(problem: "the file is larger than TextMouth reads", line: 1) }
         // As for a feed, the attributes and the encoding are asked, and not the
@@ -121,7 +121,7 @@ enum FeedOPML {
     /// The subscription an outline's attributes name, or nil when they name
     /// no feed TextMouth fetches: attribute names in any letter case, the
     /// address as a listener would type it (`FeedAddress.normalized`).
-    static func subscription(from attributes: [String: String]) -> OPMLSubscription? {
+    package static func subscription(from attributes: [String: String]) -> OPMLSubscription? {
         let lowered = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
         guard let address = lowered["xmlurl"], let feedURL = FeedAddress.normalized(address) else { return nil }
         let named = [lowered["title"], lowered["text"]]
@@ -172,7 +172,7 @@ enum FeedOPML {
     /// at `date`: each feed an outline of type "rss" with its title as text
     /// and title, its address, and its web site when it names one. The app
     /// passes its subscriptions (`Feed`, an `OPMLListedFeed`).
-    static func document<Listed: OPMLListedFeed>(listing feeds: [Listed], title: String, date: Date) -> Data {
+    package static func document<Listed: OPMLListedFeed>(listing feeds: [Listed], title: String, date: Date) -> Data {
         let outlines = feeds.map { feed -> String in
             var attributes = [
                 ("type", "rss"),
@@ -204,7 +204,7 @@ enum FeedOPML {
 
     /// `date` as RFC 822 writes it, as OPML's dateCreated asks: "Sun, 04 Oct
     /// 2026 15:30:00 GMT".
-    static func rfc822(_ date: Date) -> String {
+    package static func rfc822(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)

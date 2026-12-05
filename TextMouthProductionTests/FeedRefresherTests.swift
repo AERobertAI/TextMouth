@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthBase
 
 /// Subscribing and refreshing (FR03), against a stub server, so no test

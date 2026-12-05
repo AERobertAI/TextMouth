@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
 /// Search Library's prefilter (`LibrarySearchPrefilter`): which run of a
 /// query it looks for, which lines of a chapter's bytes it hands on, and the

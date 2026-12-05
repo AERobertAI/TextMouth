@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - A Podcast Episode's Own Transcript and Chapters (FMT25)

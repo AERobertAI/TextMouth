@@ -7,11 +7,11 @@ import Foundation
 /// next refresh (FR03): by its guid (an Atom entry's id), else by its
 /// enclosure's address, as for LibriVox's feeds, which give no guid, else by
 /// its link and title together, else by a digest of its summary.
-enum FeedItemIdentity {
+package enum FeedItemIdentity {
     /// The identity of an item with these fields. Each kind of key has a
     /// prefix of its own, so a guid that happens to look like an address
     /// never matches an enclosure.
-    static func key(guid: String?, enclosureURL: URL?, link: URL?, title: String, summaryHTML: String?) -> String {
+    package static func key(guid: String?, enclosureURL: URL?, link: URL?, title: String, summaryHTML: String?) -> String {
         if let guid = guid?.trimmingCharacters(in: .whitespacesAndNewlines), !guid.isEmpty {
             return "guid:" + guid
         }

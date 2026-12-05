@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 // The pieces of the Markdown walk corpus (`MarkdownWalkCorpusTests`): the

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthBase
 
 /// The feed engine's network as Add from URL… and Reload use it (FR67), and
