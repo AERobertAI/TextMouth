@@ -1,0 +1,16 @@
+{
+  "areas": [],
+  "classes": [
+    "SyncOpenAndRemoveTests"
+  ],
+  "full": false,
+  "shards": 1,
+  "train": "1205-1655",
+  "requests": [
+    {
+      "agent": "modcheck",
+      "branch": "scratch/b51-stream-seam",
+      "head": "614fcd250a99675217081717038e659d91301209"
+    }
+  ]
+}
