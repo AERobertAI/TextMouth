@@ -1092,6 +1092,10 @@ targets:
     platform: macOS
     sources:
       - TextMouthModuleTests
+      # Support files of the hosted bundle that its moved classes need, listed
+      # by path so that both bundles compile them (as TextMouthiOSTests shares
+      # Mac files); each needs nothing of the app.
+      - TextMouthProductionTests/SourceScanTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
