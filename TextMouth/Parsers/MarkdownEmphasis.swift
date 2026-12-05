@@ -39,6 +39,13 @@ package enum MarkdownEmphasis {
     package struct Style: OptionSet, Hashable, Sendable {
         package let rawValue: UInt8
 
+        /// The style of these bits. Written out because the initializer
+        /// Swift writes is internal, and OptionSet's `init(rawValue:)` has
+        /// to be as visible as the type.
+        package init(rawValue: UInt8) {
+            self.rawValue = rawValue
+        }
+
         /// Emphasis, `*…*`: italic.
         package static let emphasis = Style(rawValue: 1)
         /// Strong emphasis, `**…**`: bold.
