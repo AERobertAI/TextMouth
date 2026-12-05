@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The test bundle's principal class, named by NSPrincipalClass in its
 /// Info.plist. XCTest makes one instance when it loads the bundle, before

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - TextMouth's Own Reader of OpenDocument Text

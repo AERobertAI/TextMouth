@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // `PhoneLaunchRequest` exists in debug builds only, and so do these tests of it.
 #if DEBUG

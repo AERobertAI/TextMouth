@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own RTF reader (FMT47) on files built to hurt it: a book's
 /// file is untrusted input, and the reader must end every one of them with

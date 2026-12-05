@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What EPUB's own validator says of the EPUB writer's files, on the shapes
 /// that real books make and the reviews found failing: skipped and rising

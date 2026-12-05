@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 /// A KF8 book's text cut into the sections the shared reading path turns
 /// into chapters: one for each XHTML document the book was made from, as

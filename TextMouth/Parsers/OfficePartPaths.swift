@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Paths Between the Parts of an Office Open XML Package
 

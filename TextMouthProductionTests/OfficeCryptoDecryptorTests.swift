@@ -3,6 +3,7 @@ import CryptoKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A Word document saved with a password is decrypted in memory (FR41,
 /// phase 2). No program here writes such a file, so a test-only encryptor

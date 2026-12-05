@@ -4,6 +4,7 @@
 // RFC 8878 for Zstandard, FMT62) into what a listener can be told.
 
 import Foundation
+import TextMouthBase
 
 /// Why a tar archive, a compressed file, or one member of either could not
 /// be read (FMT61). Every such file is treated as hostile: each reader

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The apps' log sink (FR76): `DiagnosticLog`'s policy lives in TextMouthBase,
 /// and its files here, in the folder `TextMouthPaths.logDestination` resolves

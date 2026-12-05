@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 
 /// The checksums a book's own file is known by: the MD5 of a file's bytes,
 /// streamed, and of a folder's files (an RTFD, a folder of tracks). Every

@@ -7,6 +7,7 @@
 
 import CommonCrypto
 import Foundation
+import TextMouthBase
 
 /// A 7z archive: its members, listed from its header when it is opened, and
 /// their bytes, unpacked on request.

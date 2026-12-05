@@ -2,6 +2,8 @@ import Darwin
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// How much memory each writer holds at its peak, for each byte of the book's
 /// text (FR31): the evidence the iPhone's memory check stands on

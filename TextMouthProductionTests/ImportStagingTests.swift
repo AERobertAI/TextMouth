@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pieces every import is built from (TODO S02): the failure that names
 /// the file and the step, the run that attributes an error to the step

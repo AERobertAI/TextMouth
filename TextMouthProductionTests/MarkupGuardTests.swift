@@ -1,6 +1,7 @@
 import SwiftSoup
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 extension MarkupGuard.Limits {
     /// The standard limits but for nesting, for the tests that hold the app's

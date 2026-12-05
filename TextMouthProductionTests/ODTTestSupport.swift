@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Making OpenDocument Packages for the Tests of the Reader
 

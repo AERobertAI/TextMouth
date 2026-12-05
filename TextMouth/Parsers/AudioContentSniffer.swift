@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import TextMouthBase
 
 /// What an audio file holds, told from its first bytes alone (review item 3
 /// of the audiofmt team): the content decides whether the import converts a

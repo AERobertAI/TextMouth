@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words of pictures of pages and comic book archives (FMT34): the
 /// sentences an import says when it cannot read one, the reasons a page of a

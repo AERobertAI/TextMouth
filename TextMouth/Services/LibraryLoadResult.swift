@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// What reading the library index produced. An index that exists but cannot
 /// be used is reported as such, never replaced by an empty library.

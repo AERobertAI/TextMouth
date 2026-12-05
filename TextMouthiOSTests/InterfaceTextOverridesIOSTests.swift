@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The person's own interface lines on the iPhone's own code (FR39 phase 10): the service that reads
 /// `interface_text.json` and applies it, the outcome of the system's file exporter, and the document Export Interface Text…

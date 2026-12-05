@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Parses audio files into DocumentContent for the reader.
 /// For single audio files: extracts chapter markers if available (M4B), otherwise single chapter.

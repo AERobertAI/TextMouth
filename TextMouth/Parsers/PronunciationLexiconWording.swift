@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What a pronunciation lexicon import or export says (FMT08): the
 /// buttons' labels and hints, the alerts' titles, and their sentences. One

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An Ogg FLAC file (.oga or .ogg) is accepted at import and written as
 /// Apple Lossless (FMT14, step 1): the header reader names it, the converter

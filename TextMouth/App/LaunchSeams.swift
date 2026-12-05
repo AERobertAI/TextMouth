@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The app's side of the seams of the modules below it (FR76): each lower
 /// module declares a protocol or a hook for what only the app can do, and this

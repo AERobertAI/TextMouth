@@ -13,6 +13,7 @@
 // The input waits in one array until a whole block is there. The block's
 // bytes reach the block decoder as a buffer pointer over a range that is
 // checked against the array first.
+import TextMouthBase
 
 /// Decodes a Zstandard stream (RFC 8878): one or more frames, and skippable
 /// frames, which are passed over.

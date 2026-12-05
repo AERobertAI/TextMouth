@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneReaderWording`: the reader's new words, each as the spec gives it,
 /// and the sentence a paused move says.

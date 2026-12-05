@@ -3,6 +3,8 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Go to View 1 to Go to View 9 (the design of October 30, 2026,
 /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md, section 6): nine shortcut actions,

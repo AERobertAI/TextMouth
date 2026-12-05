@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The reader of comma-separated and tab-separated values (FMT15): finding
 /// the delimiter, quoted fields, line endings, and the row limit.

@@ -6,6 +6,7 @@ import AppKit
 import UIKit
 #endif
 import os
+import TextMouthBase
 
 // MARK: - Error Types
 

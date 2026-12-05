@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How to get a book out of a format TextMouth refuses (FMT02). One table
 /// of extensions and sentences serves both the alert of a single file that

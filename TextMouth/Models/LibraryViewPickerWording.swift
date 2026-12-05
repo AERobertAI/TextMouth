@@ -1,4 +1,5 @@
 import CoreGraphics
+import TextMouthBase
 
 /// What a Library window says of its views (the design of October 30, 2026,
 /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md, section 9, "The Library window"):

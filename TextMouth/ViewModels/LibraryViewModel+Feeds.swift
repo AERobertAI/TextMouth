@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The library's side of the podcast and article reader (FR03): the feed
 /// engine starts with the library, finds a feed's folder by its ID, and adds

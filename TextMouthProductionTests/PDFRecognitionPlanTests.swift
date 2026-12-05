@@ -1,6 +1,7 @@
 import CoreGraphics
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Which parts of a page that has embedded text OCR should read: the
 /// pictures that may hold more text, shown on the page, legible, not

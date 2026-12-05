@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// An ffmpeg executable installed on this Mac (FR04), which the audio editor
 /// runs, when the user's setting allows ("Use ffmpeg for filters"), for every

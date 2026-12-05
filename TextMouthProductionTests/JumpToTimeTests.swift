@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Go to Time's one field and Go to Percent's labelled field (P08, REV13): a
 /// time read as people write it, its limit the end of the book's clock, an

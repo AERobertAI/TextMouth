@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Combine
+import TextMouthBase
 
 /// What the Record window shows and does (FR04): the microphones and the
 /// one chosen, the title and folder a recording is saved under, Record,

@@ -1,5 +1,6 @@
 import AudioToolbox
 import Foundation
+import TextMouthBase
 
 /// How the samples of linear PCM audio are stored, and whether TextMouth can
 /// decode that form (B15).

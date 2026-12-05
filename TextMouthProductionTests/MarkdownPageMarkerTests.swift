@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The page marker written into content.md and the shared placement of
 /// markers in converted Markdown (PG01): what a label becomes, how it is

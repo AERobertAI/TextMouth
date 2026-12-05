@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The compound file reader (`CompoundFile`, FMT47): the real Word samples,
 /// files built in code at the edges of the format (the 4096-byte cutoff

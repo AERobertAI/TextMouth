@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words the text decoder says of an encoding (FMT16, encodingchoice):
 /// the name a listener hears for one, and why a file chosen to be read in

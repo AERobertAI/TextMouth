@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 #if os(macOS)
 import AppKit
 #else

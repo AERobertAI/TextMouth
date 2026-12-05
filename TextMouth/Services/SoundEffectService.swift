@@ -5,6 +5,7 @@ import UIKit
 #endif
 import AVFoundation
 import os
+import TextMouthBase
 
 /// Events that can have associated sound effects
 enum SoundEvent: String, CaseIterable, Codable, Identifiable {

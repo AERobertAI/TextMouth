@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Settings tab for miscellaneous options like Bluetooth monitoring
 /// and the experimental restart-sleep-timer media gesture.

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // RAR 2.9 compression (RAR 3 and 4, unpack version 29). Ported from
 // rardecode (github.com/nwaples/rardecode v2.4.6, BSD 2-clause, Nicholas

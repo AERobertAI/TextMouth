@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The package of a book another device has and this one has not fetched yet
 /// (FR43, section 6 of the build plan): its bookInfo.json, made from the

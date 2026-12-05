@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Loads content and produces the versioned per-package index. Callers invoke
 /// this service from import/analysis queues; it performs no main-actor work.

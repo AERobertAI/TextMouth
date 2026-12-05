@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Random and changed bytes through every byte-level reader of the RAR
 /// reader (FMT58). Every RAR file is treated as hostile: whatever the bytes,

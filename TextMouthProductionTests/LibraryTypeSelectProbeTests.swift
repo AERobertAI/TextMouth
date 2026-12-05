@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// What letter navigation does in the Library list and in SwiftUI lists on
 /// this macOS, found by typing into hosted lists, for the leading-articles

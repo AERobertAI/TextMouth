@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The pieces of the Markdown walk corpus (`MarkdownWalkCorpusTests`): the
 // Markdown it generates, the damage it does to real books' Markdown, and the

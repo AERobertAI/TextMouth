@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// TextMouth's content.md, the reading text a book keeps in its package: the
 /// line that begins each chapter, splitting the file at those lines, decoding

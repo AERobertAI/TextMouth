@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 import SwiftSoup
+import TextMouthBase
 
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive

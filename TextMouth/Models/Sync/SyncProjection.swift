@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // SyncProjection.swift: the library as sync keys and values, and what changed
 // between two such projections (FR43). Pure: no file, no clock, no randomness.

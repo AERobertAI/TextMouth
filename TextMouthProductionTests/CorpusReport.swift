@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The corpus report: what the importers made of every file in a folder, in
 // plain Markdown a person reads through VoiceOver or a braille display.

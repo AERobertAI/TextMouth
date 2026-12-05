@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 private func parseHTML(html: String, title: String) throws -> DocumentContent {
     try HTMLParser.parse(html: html, title: title)

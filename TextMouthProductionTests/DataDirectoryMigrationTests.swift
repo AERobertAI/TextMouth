@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Regression coverage for recoverable data-directory migration.
 final class DataDirectoryMigrationTests: XCTestCase {

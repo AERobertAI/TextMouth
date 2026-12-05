@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 #if os(iOS)
 // The braille translation, which the iPhone app links and calls in its own
 // process (DR34); the Mac app links none of it.

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 /// Publishes a switch of language to what observes an `ObservableObject`: the menu bar's `Commands`, as they observe the
 /// front window's kind. It also posts `InterfaceLanguage.didChange`. An `ObservableObject` is the interface's, so it

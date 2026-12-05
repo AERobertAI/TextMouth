@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Walks the sections of a KFX book and writes each as HTML for the shared
 /// converter (`HTMLToMarkdownConverter`): paragraphs, headings, emphasis,

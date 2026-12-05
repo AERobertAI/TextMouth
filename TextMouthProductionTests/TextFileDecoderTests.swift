@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The decoder behind every plain-text, Markdown, and HTML book: which
 /// encoding each kind of file is read in and what it reports, how the text

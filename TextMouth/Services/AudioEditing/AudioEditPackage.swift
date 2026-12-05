@@ -1,4 +1,6 @@
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Where a book's package keeps its audio edit history (FR04), and the files
 /// that history needs besides the book's own audio:

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Markup of an Exported Document's Blocks (FMT18, FMT28)
 

@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// What the audiobook parser asks of an audio file that only the app can
 /// read: its title and artist, and its chapter markers. The app reads them

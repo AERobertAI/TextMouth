@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// EPUB books that cannot be read in full. A damaged file is named rather
 /// than read as garbled text; every chapter left out is reported by number,

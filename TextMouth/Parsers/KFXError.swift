@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Why a Kindle KFX book cannot be read, beyond what the MOBI reader already
 /// says of any Kindle book. A KFX book that is copy-protected, damaged, or

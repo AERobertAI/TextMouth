@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Why the audio player could not play a file, or stopped playing it.
 ///

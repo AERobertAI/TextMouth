@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The menu commands' and the Record window's keys as shortcut actions of
 /// their own (FR12's branch D): Open Book…, New from Text…, New Recording…,

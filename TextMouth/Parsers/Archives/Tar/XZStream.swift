@@ -8,6 +8,7 @@
 
 import CommonCrypto
 import Foundation
+import TextMouthBase
 
 /// An .xz file, decoded: one stream or several, each a header, its blocks,
 /// an index, and a footer, with zero padding between streams (xz file

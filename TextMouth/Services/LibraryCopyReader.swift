@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - Reading a Copy of the Library, Read-Only (Phase 0 of the local-first design)
 

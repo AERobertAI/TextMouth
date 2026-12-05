@@ -3,6 +3,7 @@ import PDFKit
 import Vision
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Text recognition in one region of a PDF page: drawing the region upright
 /// at a resolution suited to OCR, mapping what Vision finds back onto the

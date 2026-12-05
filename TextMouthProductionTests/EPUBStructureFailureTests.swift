@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// EPUBs broken before any chapter can be found (audit U17): no container,
 /// a container naming no package document, a package document that is

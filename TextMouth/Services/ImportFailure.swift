@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The step an import was taking when it failed. A failure names it, so the
 /// reader learns what TextMouth was doing with the file when it stopped:

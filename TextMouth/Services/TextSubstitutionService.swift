@@ -5,6 +5,8 @@ import UIKit
 #endif
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// One step up or down in the ordered rule list. Rules apply from the top
 /// down, so moving a rule up makes it apply earlier.

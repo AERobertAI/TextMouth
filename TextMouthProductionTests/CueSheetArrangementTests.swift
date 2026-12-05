@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The sections cue sheets make of a book's audio (FMT24,
 /// `CueSheetArrangement`): where each track's section begins and ends, across

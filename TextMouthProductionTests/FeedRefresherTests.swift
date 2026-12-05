@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Subscribing and refreshing (FR03), against a stub server, so no test
 /// reaches the network: conditional requests and the body's digest, merging

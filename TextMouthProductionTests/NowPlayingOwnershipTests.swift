@@ -2,6 +2,7 @@ import MediaPlayer
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 @MainActor
 final class NowPlayingOwnershipTests: XCTestCase {

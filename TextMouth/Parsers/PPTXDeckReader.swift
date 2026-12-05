@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Own Reader of PowerPoint Presentations
 

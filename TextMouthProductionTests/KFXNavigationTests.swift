@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A navigation unit (annotated `$393`): its label, the node and offset it
 /// points at, an optional type, and nested units.

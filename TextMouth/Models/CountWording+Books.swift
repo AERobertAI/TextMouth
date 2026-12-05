@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The counts of the library's own rows (`Book`): books, episodes, and articles, told apart as a Library view tells
 /// them apart. They stay in the app, above TextMouthBase, which holds the rest of `CountWording` (FR76).

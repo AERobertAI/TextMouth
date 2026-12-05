@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Huffman tables of the RAR decoders (FMT58), on tables and bit streams
 /// made by hand: the canonical code order, both table widths, the last bits

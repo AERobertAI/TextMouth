@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The encoding a text book was guessed to be in (FMT16), kept in the book's
 /// row, its package record, and its removal marker, so that every later

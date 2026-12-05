@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Describes a book's pictures: for each one, the facts found in it
 /// (`PictureEvidenceReader`), the language model's sentence where the

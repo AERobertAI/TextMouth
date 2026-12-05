@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Regression coverage for partial ZIP import reporting.
 final class ZIPImportTests: XCTestCase {

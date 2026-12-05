@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's Zstandard decoder on the samples of
 /// `TestData/format-samples/zstd` (phase 1 of Zstandard support): frames

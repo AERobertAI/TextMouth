@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Where imports keep the folders they throw away (FR02): the directories
 /// they extract archives into (`ArchiveExtractionDirectory`) and the

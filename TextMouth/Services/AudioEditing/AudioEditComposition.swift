@@ -1,4 +1,6 @@
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Audio the Edits Start From
 

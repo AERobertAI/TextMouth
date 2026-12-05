@@ -2,6 +2,7 @@ import SwiftSoup
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// SwiftSoup builds the same trees, whichever copy of it the app links.
 ///

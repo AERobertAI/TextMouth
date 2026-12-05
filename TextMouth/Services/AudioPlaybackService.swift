@@ -1,6 +1,8 @@
 import AVFoundation
 import Combine
 import os
+import TextMouthBase
+import TextMouthParsers
 
 /// Latest-wins gate for asynchronous AVPlayer seeks. AVPlayer may complete
 /// overlapping seeks out of order; a plain Boolean lets an older completion

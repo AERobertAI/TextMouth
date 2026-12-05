@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// A .tmb package offered for import, identified before anything is copied:
 /// by its bookInfo.json, validated against its content, or, when Remove from

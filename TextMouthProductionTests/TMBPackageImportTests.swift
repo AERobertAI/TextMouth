@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Regression coverage for validated adoption of external .tmb packages.
 final class TMBPackageImportTests: XCTestCase {

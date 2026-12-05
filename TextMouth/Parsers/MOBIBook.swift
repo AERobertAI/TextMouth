@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 /// A Kindle (MOBI) book opened for reading: what it says about itself, and
 /// its text cut into sections of HTML. This is everything the book holds

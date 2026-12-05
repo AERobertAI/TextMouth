@@ -1,4 +1,5 @@
 import AVFoundation
+import TextMouthParsers
 
 /// Writes chapters into an MPEG-4 audio file the import has just converted
 /// (FMT17): an Ogg file's CHAPTERnnn comments, or another format's markers,

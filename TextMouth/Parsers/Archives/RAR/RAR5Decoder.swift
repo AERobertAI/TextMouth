@@ -2,6 +2,7 @@
 // BSD 2-clause; see Licenses/rardecode/LICENSE): decode50.go.
 
 import Foundation
+import TextMouthBase
 
 /// The decompressor of RAR 5 and RAR 7 members (rardecode's `decoder50`).
 ///

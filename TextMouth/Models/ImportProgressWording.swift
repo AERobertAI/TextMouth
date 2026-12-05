@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the imports under way (FR10), kept in one place so the
 /// Library window's import overlay, VoiceOver, and the tests say the same

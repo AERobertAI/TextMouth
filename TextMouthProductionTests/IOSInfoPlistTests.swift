@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The iOS app's Info.plist (TextMouth/Platform/iOS/Info.plist), read from the
 /// source tree. It is written from the Mac's (TextMouth/Resources/Info.plist)

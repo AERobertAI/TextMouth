@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The text extraction batch's progress (TODO PERF12): whether a batch
 /// runs, how many of its books are done, and the line its overlay shows.

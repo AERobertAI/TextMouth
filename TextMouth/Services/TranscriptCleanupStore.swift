@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Why a transcript cleanup, or its undo, was not made (FR05), in words a
 /// listener understands, the same on screen, in VoiceOver, and in braille.

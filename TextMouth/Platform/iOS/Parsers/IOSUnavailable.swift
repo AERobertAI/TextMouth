@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What an iOS stand-in throws for work the iPhone app cannot do yet (phase 0
 /// of the iOS port): starting a helper program, opening a file in another

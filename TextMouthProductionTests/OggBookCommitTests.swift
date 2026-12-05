@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A folder book's Ogg conversion judges the book's saved index before it
 /// converts anything, and a commit that throws leaves no hidden converted

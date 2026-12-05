@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Book Information sheet as VoiceOver meets it: one way to close
 /// without saving, the Cancel button that Escape presses, beside Save. A

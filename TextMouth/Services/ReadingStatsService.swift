@@ -1,5 +1,7 @@
 import Foundation
 import Combine
+import TextMouthBase
+import TextMouthParsers
 #if os(macOS)
 import AppKit
 #endif

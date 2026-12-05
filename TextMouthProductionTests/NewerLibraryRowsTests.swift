@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// library.json keeps what a newer TextMouth wrote (V03): a row it cannot
 /// read stays in the file, exactly as it was, and a sort field it does not

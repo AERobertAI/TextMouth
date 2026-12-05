@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - Error Types

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What diagnostic log lines may say (TODO Q07, `DiagnosticLog`): never the
 /// book's text, labels, or rules, only offsets, lengths, names, and

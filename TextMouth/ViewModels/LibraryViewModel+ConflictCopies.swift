@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 #if os(macOS)
 import AppKit
 #endif

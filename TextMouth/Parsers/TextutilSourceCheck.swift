@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 /// What a document's own first bytes say, checked before `textutil` reads

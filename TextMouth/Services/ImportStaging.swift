@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// A package an import builds under a hidden name, `.import-<UUID>.tmb`,
 /// before publishing it in a folder of the library (TODO S02).

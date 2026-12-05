@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A text file imported with an encoding its bytes did not name (FMT16): the
 /// import guesses it and records it with the book, every later reading of

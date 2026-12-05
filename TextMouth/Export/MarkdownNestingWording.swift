@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words that say a text of Markdown nests too deeply, for every sentence
 /// that says it (the export's refusal, `BookExportWording.nestedTooDeeply`, and

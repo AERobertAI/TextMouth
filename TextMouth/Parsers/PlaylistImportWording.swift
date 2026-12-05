@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Why a playlist is refused, in words a listener hears (FMT10). An alert
 /// reads it after the file's name and the step that failed ("Could not

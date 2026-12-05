@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Handles saving and loading the library index from disk.
 /// The library index now lives at ~/.TextMouth/library.json.

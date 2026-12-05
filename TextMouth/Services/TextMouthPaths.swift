@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Central path manager for the ~/.TextMouth directory structure.
 /// The location is configurable — stored in the preferences as the bootstrap

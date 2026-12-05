@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words of the questions an archive of books or tracks asks as it is
 /// imported (FR65, FR66): the line of a protected archive's password panel,

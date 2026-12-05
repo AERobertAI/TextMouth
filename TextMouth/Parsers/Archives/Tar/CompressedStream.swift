@@ -9,6 +9,7 @@
 
 import CBZip2
 import Foundation
+import TextMouthBase
 import zlib
 
 // MARK: - The Seam

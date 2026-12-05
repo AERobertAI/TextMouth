@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Makes a window's whole view tree follow the interface language (FR39): its formatters, its `Text(date, style:)`, and,
 /// for a right-to-left language, its layout.

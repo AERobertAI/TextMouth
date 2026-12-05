@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What a reader says as its book ends (`ReaderViewModel.handleEndOfBook()`),
 /// in one place, so every way a book can end words what they share alike:

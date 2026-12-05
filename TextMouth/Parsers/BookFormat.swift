@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The formats TextMouth reads. Each case's raw value is written into the
 /// library index and each package's record, and is never changed. A case

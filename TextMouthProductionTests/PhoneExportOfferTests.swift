@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneExportOffer`: which kinds the iPhone's Export sheet offers, what
 /// fills its list, which buttons its bar holds at each stage in which order,

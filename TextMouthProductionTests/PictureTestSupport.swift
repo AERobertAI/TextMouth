@@ -6,6 +6,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Drawn Pictures
 

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What another Mac sharing a library in the cloud can leave in the shared
 /// files, fed to the code that reads each one (FR02 polish: several Macs).

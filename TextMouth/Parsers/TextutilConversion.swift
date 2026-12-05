@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// The textutil conversions the document reader asks for (FMT13, PG11): a
 /// document's HTML, or its plain text with its page breaks, written by

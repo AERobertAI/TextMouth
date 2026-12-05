@@ -1,5 +1,7 @@
 import AVFoundation
 import Darwin
+import TextMouthBase
+import TextMouthParsers
 
 /// Converts the audio the import converts to an .m4a file beside it, so
 /// TextMouth never hands such a source to a player or decoder. Ogg (Vorbis

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The braille helper's reading passes (October 24, 2026,
 /// `TextMouthBraille/TextMouthBrailleLibrary.c`): emphasis signs read before liblouis reads the

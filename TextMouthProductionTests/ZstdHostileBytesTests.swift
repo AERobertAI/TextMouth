@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Random and changed bytes through TextMouth's Zstandard decoder (phase 1
 /// of Zstandard support). Every stream is treated as hostile: whatever the

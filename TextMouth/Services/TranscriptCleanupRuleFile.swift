@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Where the experimental transcript cleanup's rules come from (FR05):
 /// TextMouth's own, transcript-cleanup.json in its bundle, unless the user

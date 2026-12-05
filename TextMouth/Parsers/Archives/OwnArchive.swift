@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - An Archive TextMouth Unpacks Itself
 

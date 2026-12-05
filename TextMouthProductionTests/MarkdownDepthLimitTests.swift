@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The one limit on the depth of a Markdown text, which every walk of
 /// Markdown shares (#5512): `MarkdownTree.read(_:within:_:)` refuses a text

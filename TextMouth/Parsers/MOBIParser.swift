@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Reads a Kindle (MOBI) book into the reading text: TextMouth's own reader
 /// (FMT42), the same on the Mac and on iOS, with no helper program.

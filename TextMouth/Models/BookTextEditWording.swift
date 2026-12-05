@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of Edit Text in Default Editor and Edit Text With… (FR05):
 /// the commands, the explanation given the first time, the app chooser,

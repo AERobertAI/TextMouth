@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 /// Why a reader awaits a feed's episode that is being downloaded, which
 /// decides what it speaks of the episode.

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Keyboard- and VoiceOver-operable bookmarks (TODO A04): the reader
 /// operations the bookmarks panel builds on, where the panel sends focus

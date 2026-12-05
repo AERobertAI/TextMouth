@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // Moving books recorded in the layout that predates `.tmb` packages into
 // packages, and the fingerprint that proves a copy matches its original

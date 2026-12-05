@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - From Book Format to textutil's Format
 

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // PhoneSyncSettingsModel.swift: the decisions of the iPhone's Sync section
 // (FR43, sync-iphone), in plain types the Mac's test host can run, as

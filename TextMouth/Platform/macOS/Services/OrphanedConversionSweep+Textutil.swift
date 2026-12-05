@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The launch sweep for what an earlier TextMouth left behind when it was
 /// force-quit or crashed while `/usr/bin/textutil` was converting a document

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // PhoneSyncFolderAccess.swift: how the iPhone reaches the TextMouth Sync folder
 // (FR43, sync-iphone). The folder is one a person picked in Files, kept as a

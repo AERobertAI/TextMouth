@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - DOCX to Markdown Converter
 

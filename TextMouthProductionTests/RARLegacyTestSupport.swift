@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // What the tests of the RAR 1.5 to 4 decoders share (FMT58): a walk of an
 // archive's file headers that hands each member's packed bytes to a

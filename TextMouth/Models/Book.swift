@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Shared proportional remaining-time calculation for library rows and reader
 /// windows. Both surfaces must provide the same total duration and cursor.

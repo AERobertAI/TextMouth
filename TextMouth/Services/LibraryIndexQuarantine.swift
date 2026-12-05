@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// Preserves a library index that TextMouth could not use, as a sibling file
 /// named like `library.json.unreadable-20260929T142233Z`, before anything else

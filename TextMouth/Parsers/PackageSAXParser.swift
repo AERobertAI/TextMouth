@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Shared SAX Parsing
 

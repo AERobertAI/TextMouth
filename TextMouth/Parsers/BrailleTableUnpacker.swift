@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import os
+import TextMouthBase
 
 /// The unpacking of liblouis's tables from `BrailleTables.pack` into a folder at first use (FR40).
 ///

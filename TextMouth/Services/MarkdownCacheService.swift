@@ -1,5 +1,7 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
+import TextMouthParsers
 
 /// Manages cached Markdown content files (content.md) inside .tmb packages.
 /// All non-audio book formats are converted to Markdown at import time and stored

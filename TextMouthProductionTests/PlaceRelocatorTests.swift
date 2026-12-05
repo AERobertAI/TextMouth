@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Moving saved places from a book's old text to its new one by a diff
 /// (T06, `PlaceRelocator`): each of the measured synthetic cases in

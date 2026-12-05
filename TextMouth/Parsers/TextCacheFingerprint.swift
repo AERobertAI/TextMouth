@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 
 // What a book's text cache was written from and what was written, recorded
 // so a load can tell when either has changed since (TODO T07). Unlike

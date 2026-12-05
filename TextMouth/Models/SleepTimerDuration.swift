@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What a sleep timer waits for before it pauses playback: a number of
 /// minutes of listening, or a place the book reaches: the end of the

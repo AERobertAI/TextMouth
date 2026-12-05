@@ -5,6 +5,7 @@
 // (`CompressedStream`).
 
 import Foundation
+import TextMouthBase
 
 /// One member a tar archive lists, or the one file a compressed file holds.
 package struct TarMember: Equatable {

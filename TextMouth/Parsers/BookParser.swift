@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Unified interface for parsing all supported book formats
 package enum BookParser {

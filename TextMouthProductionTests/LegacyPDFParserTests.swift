@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Production-backed ports of the complete legacy PDF parser and edge-case suites.
 final class LegacyPDFParserTests: XCTestCase {

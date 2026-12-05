@@ -4,6 +4,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Each reader window has a sleep timer of its own (November 13, 2026). The
 /// user: "I noticed that the sleep timer still appeared when going from book

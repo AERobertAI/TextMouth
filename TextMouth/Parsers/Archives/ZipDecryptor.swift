@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - Opening a ZIP With a Password

@@ -1,6 +1,8 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The braille helper's line protocol, version 2 (October 21, 2026): each
 /// paragraph travels with the emphasis of each of its characters, defined

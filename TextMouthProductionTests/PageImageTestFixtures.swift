@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Pictures, multi-page TIFFs, and comic book archives made in memory for the
 /// tests of pictures of pages (FMT34), and a recognizer that answers from a

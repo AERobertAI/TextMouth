@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Regression coverage for mappings across sequential pronunciation rules.
 @MainActor

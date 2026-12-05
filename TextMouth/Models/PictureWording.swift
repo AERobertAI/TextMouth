@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of picture descriptions: the marks a described picture is read
 /// with, the sentences TextMouth's own template says of what was found in a

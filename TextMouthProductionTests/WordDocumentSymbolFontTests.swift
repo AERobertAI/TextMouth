@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What a code of a symbol font means, by the font, in both layouts of the Word reader
 /// (`WordSymbolFontEncodings`), and Word 97 text typed in a symbol font (stored as U+F020 to U+F0FF).

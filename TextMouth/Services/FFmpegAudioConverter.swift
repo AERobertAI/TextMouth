@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 private import TextMouthFFmpegProtocol
 
 /// Converts, at import, the audio of the formats macOS cannot read and FFmpeg

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The timed-text model every transcript reader shares (FMT23, FMT25;
 /// `TextMouth/Parsers/TimedText.swift`): the formats' raw values, which files

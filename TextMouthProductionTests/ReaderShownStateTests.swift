@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The reader announces a change to its window only when what the window
 /// shows has changed (audit C3, November 13, 2026). The place moves with

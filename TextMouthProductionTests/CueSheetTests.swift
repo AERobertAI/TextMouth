@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A cue sheet's text read as TextMouth reads it (FMT24, `CueSheet`): the
 /// sheet's title and performer, its files, and each audio track's title,

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What can go wrong reading a playlist file, in words a listener hears.
 package enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {

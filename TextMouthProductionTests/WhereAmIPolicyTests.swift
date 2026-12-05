@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 final class WhereAmIPolicyTests: XCTestCase {
     /// A position inside the fifth of twenty headings, as the headings panel

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The audio formats TextMouth reads with readers of its own, because
 /// neither macOS nor iOS decodes them: each is decoded in the app and

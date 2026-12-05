@@ -1,3 +1,4 @@
+import TextMouthBase
 import UIKit
 
 /// TextMouth's iPhone app begins here, on UIKit's life cycle rather than

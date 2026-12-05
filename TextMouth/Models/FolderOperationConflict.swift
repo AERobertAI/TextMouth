@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Why the library refused a folder edit. Every case carries the paths
 /// involved, so the message can tell a VoiceOver user exactly which folders

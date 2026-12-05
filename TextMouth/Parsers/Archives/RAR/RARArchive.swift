@@ -4,6 +4,7 @@
 // `packedFileReader` (`nextFile`, `nextBlock`, `newArchiveFileFrom`).
 
 import Foundation
+import TextMouthBase
 
 /// What a RAR reader refuses to hold or to list. Every figure is checked
 /// before anything of that size is allocated.

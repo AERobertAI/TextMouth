@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The iPhone's Export sheet, hosted as the app draws it (FR31): the real
 /// `PhoneExportSheet` over a text book whose package is in the test's own data

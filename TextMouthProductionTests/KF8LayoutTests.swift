@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The join of a KF8 document from its skeleton and fragments
 /// (`KF8Layout.markup(of:in:anchors:)`), proved on parts made directly from

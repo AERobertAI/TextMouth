@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
 // with every bound checked, the errors a reader ends in, what a reader says

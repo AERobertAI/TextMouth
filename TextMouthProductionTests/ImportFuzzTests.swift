@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The import fuzz sweep: a damaged copy of every TestData document, in a
 /// dozen seeded ways (`ImportFuzzMutator`), imported as the library imports.

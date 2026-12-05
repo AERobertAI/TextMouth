@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own Monkey's Audio reader (`MonkeysAudioDecoder` and the
 /// Monkey's Audio files beside it): every sample, from Monkey's Audio's own

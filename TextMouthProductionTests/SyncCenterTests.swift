@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// A library host that holds an empty library and applies nothing.
 @MainActor private final class StubHost: SyncLibraryHost {

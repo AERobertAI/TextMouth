@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A stored whole number checked by one of the app's rules (`ThresholdSettingRule`), which stays in the app, above
 /// TextMouthBase, where `StoredPreference` is (FR76).

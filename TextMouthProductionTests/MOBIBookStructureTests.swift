@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Kindle (MOBI 6) books built in code (`MOBIFixture`), to prove each part of
 /// the reader against the format's specification and not only against the

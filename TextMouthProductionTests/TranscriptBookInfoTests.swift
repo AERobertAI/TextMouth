@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information says where an audiobook's transcript came from (FMT23,
 /// FMT25): one read-only "Transcript" detail, in the library's and reader's

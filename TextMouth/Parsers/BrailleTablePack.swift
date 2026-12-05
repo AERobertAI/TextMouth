@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A sentence for the debug log saying why a braille table pack, or a table in it, cannot be used.
 package struct BrailleTablePackFailure: Error, CustomStringConvertible, Equatable {

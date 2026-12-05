@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// The braille translation the parsers ask for (FMT21): print to braille and
 /// back through liblouis, which only the app runs, in a helper on the Mac and

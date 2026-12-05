@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 final class SharedPackageMigrationTests: XCTestCase {
     func testLegacySharedPackageIsSeparatedWithoutChangingItsOwner() throws {

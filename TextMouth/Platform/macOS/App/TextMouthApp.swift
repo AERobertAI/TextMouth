@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 @main
 struct TextMouthApp: App {

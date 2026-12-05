@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Represents a parsed document ready for reading
 package struct DocumentContent {
