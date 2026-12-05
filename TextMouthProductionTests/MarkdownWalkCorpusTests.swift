@@ -280,6 +280,26 @@ final class MarkdownWalkCorpusTests: XCTestCase {
         XCTAssertEqual(MarkdownWalkCorpusKit.quoted("a\"b\\c\n\u{2028}\u{0}"), "\"a\\\"b\\\\c\\n\\u{2028}\\u{0}\"")
     }
 
+    /// A record names each type as the app's own, whichever of the app's
+    /// modules declares it (R108): the records were made when the app was
+    /// one module, so moving a type into a module changes no record. A
+    /// document's words, quoted, stay as they are, and a name that only
+    /// begins like a module's is not one.
+    func testARecordNamesEveryTypeAsTheApps() {
+        XCTAssertEqual(
+            MarkdownWalkCorpusKit.appModuleNames(
+                #"[TextMouthExport.Block(kind: TextMouthParsers.Kind.heading(text: "TextMouthBase. \" stays"), size: Swift.Optional<TextMouthArchives.Size>.none)]"#
+            ),
+            #"[TextMouth.Block(kind: TextMouth.Kind.heading(text: "TextMouthBase. \" stays"), size: Swift.Optional<TextMouth.Size>.none)]"#
+        )
+        XCTAssertEqual(MarkdownWalkCorpusKit.appModuleNames("TextMouth.Kept MyTextMouthKit.Kept"), "TextMouth.Kept MyTextMouthKit.Kept")
+        // A real block as Swift describes it: the braille blocks' record
+        // holds one, and every module it names comes out as the app's.
+        let named = MarkdownWalkCorpusKit.appModuleNames(String(reflecting: BraillePrintBlock(.paragraph(text: "words"))))
+        XCTAssertTrue(named.hasPrefix("TextMouth.BraillePrintBlock("), named)
+        XCTAssertFalse(named.contains(#/TextMouth\w+\./#), named)
+    }
+
     // MARK: - Recording
 
     /// Records the corpus when asked (`TEXTMOUTH_RECORD_MARKDOWN_CORPUS=1`),
