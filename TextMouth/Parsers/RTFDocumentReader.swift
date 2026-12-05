@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Own Reader of Rich Text
 
@@ -27,13 +28,13 @@ import Foundation
 /// from it; the open-source readers named in the brief (rtf-parser,
 /// rtf.js, striprtf) were maps of the problem only, and none of their code
 /// is used.
-enum RTFDocumentReader {
+package enum RTFDocumentReader {
 
     /// Whether this platform reads rich text with this reader: iOS, which has
     /// no textutil, always, and the Mac since the reader was checked against
     /// textutil's reading of every sample (`RTFTextutilComparisonTests`: the
     /// same words, and at least textutil's headings).
-    static var isOn: Bool { true }
+    package static var isOn: Bool { true }
 
     // MARK: Entry points
 
@@ -49,7 +50,7 @@ enum RTFDocumentReader {
     ///   be read, and `TextutilConverter.Failure.unreadable` for a file that
     ///   is not rich text by its first bytes (as textutil would fail on it)
     ///   or a package with no `TXT.rtf`.
-    static func html(of url: URL, as format: TextutilInputFormat, includesPages: Bool) throws -> String {
+    package static func html(of url: URL, as format: TextutilInputFormat, includesPages: Bool) throws -> String {
         let file = try documentFile(at: url, as: format)
         // The bytes are read first: an empty file is "no text to read", as
         // it is when textutil reads it, and one past the limit is too large.
@@ -65,7 +66,7 @@ enum RTFDocumentReader {
     /// - Throws: `TextutilConverter.Failure.unreadable` for groups nested
     ///   too deeply, `DocumentTooLargeError` for text past the limit, and
     ///   `ImportCancelled` when the import running the read was cancelled.
-    static func html(from data: Data, includesPages: Bool) throws -> String {
+    package static func html(from data: Data, includesPages: Bool) throws -> String {
         var interpreter = RTFInterpreter(
             bytes: Array(data),
             includesPages: includesPages,

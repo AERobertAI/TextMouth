@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import TextMouthBase
 
 /// One running process, as the sweep sees it: only the facts its rules need.
 struct ProcessSnapshot: Equatable {

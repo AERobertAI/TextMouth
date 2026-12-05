@@ -78,7 +78,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - Importing a page parses it once more only to read its title (R106).
 
 ## The network's rules
-<!-- id: web-network-rules; keys: FeedFetchError, FeedHostWaits, Retry-After, 403, 429, WebAddressKind, local network, FU19; src: TextMouth/Feeds/FeedNetwork.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Feeds/WebAddressKind.swift, TextMouth/App/BuildIdentity.swift -->
+<!-- id: web-network-rules; keys: FeedFetchError, FeedHostWaits, Retry-After, 403, 429, WebAddressKind, local network, FU19; src: TextMouth/Feeds/FeedNetwork.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Feeds/WebAddressKind.swift, TextMouth/Base/BuildIdentity.swift -->
 
 - One wording of a fetch's failure serves a feed, a feed item's file, and an address the listener gave: `FeedFetchError.message(for:isPhone:)` with a `FeedFetchSubject`, so the sentences are written once and name the server by its host alone.
 - A 403 reads "refused the request (error 403)", then "Some sites block apps like TextMouth", since for a web page it usually is a block.

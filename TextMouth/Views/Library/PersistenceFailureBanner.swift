@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// The Library window's notice of writes and cleanups that failed (TODO
 /// S09): one row for each subsystem with a failure, naming the subsystem and

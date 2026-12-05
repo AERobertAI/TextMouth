@@ -11,6 +11,8 @@
 // phase 1 clean-up could move them to a file both platforms share.
 
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The iOS stand-in for the Mac's watched child processes: it starts nothing.
 enum WatchedProcess {

@@ -25,7 +25,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Any other XML is refused by name.
 
 ## Braille files
-<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FR33 -->
+<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FR33 -->
 
 - TextMouth reads BRF files (.brf), BRL files (.brl), and PEF files (.pef), and BARD braille books of several BRF volumes (see BARD braille books, below).
 - It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
@@ -51,7 +51,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Every later translation then says "TextMouth stopped the braille translation earlier because it took too long, and won't try again until TextMouth is closed and opened again."
 
 ### Guessing the braille code when a book is added
-<!-- id: guessing-braille-code-when-book; keys: EBAE, UEB, auto-detect, guessed table, guess switch, Braille tab; src: TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Models/BrailleTableOrigin.swift, TextMouth/Views/Settings/BrailleSettingsView.swift -->
+<!-- id: guessing-braille-code-when-book; keys: EBAE, UEB, auto-detect, guessed table, guess switch, Braille tab; src: TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Views/Settings/BrailleSettingsView.swift -->
 
 - Many BRF files are old transcriptions in English Braille, American Edition, the code before Unified English Braille.
   Read as Unified English Braille, such a book reads wrongly with no error, as "to the sea" reading "!the sea".

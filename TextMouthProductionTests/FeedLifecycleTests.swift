@@ -1,6 +1,8 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What happens to a feed item after it downloads (FR03): it is played when
 /// its book plays to the end, through the completion that counts Books

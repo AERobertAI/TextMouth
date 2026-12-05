@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The RAR 1.5, 2.0, and 2.9 decoders (FMT58) on streams laid out by hand,
 /// for what no sample archive shows: a member whose last match reaches the

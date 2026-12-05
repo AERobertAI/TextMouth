@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Reader Mode (FR67)
 
@@ -18,11 +19,11 @@ import SwiftSoup
 /// Every page is parsed through `MarkupGuard`, as all markup is, so a page
 /// nested too deeply is refused before the extractor, which walks the tree
 /// recursively, ever sees it.
-enum HTMLReaderMode {
+package enum HTMLReaderMode {
     /// The fewest characters of text an article holds: under it, what the
     /// extractor found is a caption or a cookie notice, not an article, and
     /// the page is read whole (Readability's own least paragraph length).
-    static let minimumArticleCharacters = 140
+    package static let minimumArticleCharacters = 140
 
     /// The most text a page may hold for the extractor to be run on it, in
     /// characters of its body's text: about 330,000 words, a long novel. A
@@ -36,7 +37,7 @@ enum HTMLReaderMode {
     /// now grow as the page does. A news page of 2.0 million characters and
     /// 18,000 elements took 0.8 seconds and 64 MB; before, 400,000
     /// characters of the same page took 3.7 seconds and 256 MB.
-    static let longestPageCharacters = 2_000_000
+    package static let longestPageCharacters = 2_000_000
 
     /// The most text a page may hold for the extractor to be run on it when
     /// the listener asked for it (`HTMLArticleRequest.searchesLongPages`: a
@@ -48,7 +49,7 @@ enum HTMLReaderMode {
     /// elements) 8.6 seconds and 357 MB, the most of the pages measured.
     /// Every iPhone iOS 26 runs on has 3 GB or more, which leaves an app
     /// several times that; the wait is the listener's own choice.
-    static let longestChosenPageCharacters = 5_000_000
+    package static let longestChosenPageCharacters = 5_000_000
 
     /// The most steps SwiftSoup may be set by the taking of nodes out of
     /// one parent (`ExtractorWork.siblingSteps`): about 0.6 seconds. Taking
@@ -58,7 +59,7 @@ enum HTMLReaderMode {
     /// break between them in one div (330 million steps by this count) took
     /// 0.15 seconds there, and as many pairs of `<br>` in one div (980
     /// million) 0.57.
-    static let mostSiblingSteps = 1_000_000_000
+    package static let mostSiblingSteps = 1_000_000_000
 
     /// The most text the extractor may be set to read again
     /// (`ExtractorWork.nestedTextBytes`), in bytes: about 1.3 seconds. It
@@ -68,7 +69,7 @@ enum HTMLReaderMode {
     /// paragraphs nested a hundred divs deep, in English and in Japanese. A
     /// page of 2 million bytes of text fits when its text lies 15 elements
     /// deep on average, as articles do.
-    static let mostNestedTextBytes = 30_000_000
+    package static let mostNestedTextBytes = 30_000_000
 
     /// The most elements a page's body may hold for the extractor to be run
     /// on it (`ExtractorWork.elements`): about 2.7 seconds and 200 MB. Past
@@ -76,7 +77,7 @@ enum HTMLReaderMode {
     /// by about 27 microseconds and 2 KB a piece (118,000 small elements
     /// took 3.2 seconds and 239 MB). A page of a million characters of
     /// running text holds some 10,000.
-    static let mostElements = 100_000
+    package static let mostElements = 100_000
 
     /// What the vendored extractor would cost on a page, counted before it
     /// runs, so that a page it would take long over, which can be well
@@ -86,19 +87,19 @@ enum HTMLReaderMode {
     /// - nodes taken out of a parent one by one, each moving the children
     ///   after it along (`siblingSteps`);
     /// - text read again for every element around it (`nestedTextBytes`).
-    struct ExtractorWork: Equatable {
+    package struct ExtractorWork: Equatable {
         /// For each element of the body, the body included: its element
         /// children times its child nodes, which the steps of taking nodes
         /// out of it one by one grow with.
-        var siblingSteps: Int
+        package var siblingSteps: Int
         /// For each element of the body, the body included: the bytes of
         /// text under it.
-        var nestedTextBytes: Int
+        package var nestedTextBytes: Int
         /// The elements of the body, the body included.
-        var elements: Int
+        package var elements: Int
 
         /// Work counted already, as a test names it.
-        init(siblingSteps: Int, nestedTextBytes: Int, elements: Int = 0) {
+        package init(siblingSteps: Int, nestedTextBytes: Int, elements: Int = 0) {
             self.siblingSteps = siblingSteps
             self.nestedTextBytes = nestedTextBytes
             self.elements = elements
@@ -109,7 +110,7 @@ enum HTMLReaderMode {
         /// can overflow: each is at most the page's nodes times its nodes or
         /// its bytes, which the markup's limits hold far under `Int.max`
         /// (`MarkupGuard.Limits.standard`).
-        init(of document: Document) {
+        package init(of document: Document) {
             self.init(siblingSteps: 0, nestedTextBytes: 0)
             guard let body = document.body() else { return }
             // Every element of the body in document order, each before its
@@ -145,14 +146,14 @@ enum HTMLReaderMode {
         /// Whether the extractor may run on the page: each measure within
         /// its limit (`mostSiblingSteps`, `mostNestedTextBytes`,
         /// `mostElements`).
-        var fitsTheExtractor: Bool {
+        package var fitsTheExtractor: Bool {
             fits(pagesUpTo: HTMLReaderMode.longestPageCharacters)
         }
 
         /// Whether the extractor may run on the page in a search of pages of
         /// up to `longest` characters: each limit grows with `longest` as a
         /// page's measures do. The products stay far under `Int.max`.
-        func fits(pagesUpTo longest: Int) -> Bool {
+        package func fits(pagesUpTo longest: Int) -> Bool {
             let scaled = { (limit: Int) in limit * longest / HTMLReaderMode.longestPageCharacters }
             return siblingSteps <= scaled(HTMLReaderMode.mostSiblingSteps) && nestedTextBytes <= scaled(HTMLReaderMode.mostNestedTextBytes)
                 && elements <= scaled(HTMLReaderMode.mostElements)
@@ -160,13 +161,13 @@ enum HTMLReaderMode {
     }
 
     /// The article found in a page.
-    struct Article: Equatable, Sendable {
+    package struct Article: Equatable, Sendable {
         /// Its title, when the page names one.
-        var title: String?
+        package var title: String?
         /// Who wrote it, when the page says.
-        var byline: String?
+        package var byline: String?
         /// Its content, as HTML.
-        var contentHTML: String
+        package var contentHTML: String
     }
 
     /// The article the page `html` holds, or nil when it holds none worth
@@ -180,7 +181,7 @@ enum HTMLReaderMode {
     /// `pageURL`, the address the page came from, resolves its relative links.
     /// `searchingLongPages` raises the limits to those of a search the
     /// listener asked for (`longestChosenPageCharacters`).
-    static func article(inPage html: String, pageURL: URL? = nil, searchingLongPages: Bool = false) -> Article? {
+    package static func article(inPage html: String, pageURL: URL? = nil, searchingLongPages: Bool = false) -> Article? {
         let longest = searchingLongPages ? longestChosenPageCharacters : longestPageCharacters
         // The body's text is counted and let go at once, not held through the search.
         guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
@@ -195,7 +196,7 @@ enum HTMLReaderMode {
     /// a page of the article alone (`articlePage(_:sourceURL:)`), or the
     /// page as it is when no article is found; for no request, the whole
     /// page, untouched.
-    static func reading(of html: String, as request: HTMLArticleRequest?) -> String {
+    package static func reading(of html: String, as request: HTMLArticleRequest?) -> String {
         guard let request,
               let article = article(inPage: html, pageURL: request.sourceURL, searchingLongPages: request.searchesLongPages) else { return html }
         return articlePage(article, sourceURL: request.sourceURL)
@@ -205,14 +206,20 @@ enum HTMLReaderMode {
     /// "From example.com" line when it came from the web, its content, and a
     /// link to its page, as a feed's article is written
     /// (`SavedArticleHTML.page`).
-    static func articlePage(_ article: Article, sourceURL: URL?) -> String {
+    package static func articlePage(_ article: Article, sourceURL: URL?) -> String {
         SavedArticleHTML.page(
             title: article.title,
             author: article.byline,
-            byline: sourceURL.map { HTMLReadingWording.fromHost(FeedHost.of($0)) },
+            byline: sourceURL.map { Self.fromHost(FeedHost.of($0)) },
             body: article.contentHTML,
             link: sourceURL
         )
+    }
+
+    /// The line under an article's title in reader mode: where it came from.
+    package static func fromHost(_ host: String) -> String {
+        // Translators: Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.
+        InterfaceText.line("htmlReading.fromHost", "From \(host)")
     }
 
     /// `text` without the white space around it, or nil when nothing is left.
@@ -228,13 +235,13 @@ enum HTMLReaderMode {
 /// article's book (`FeedEpisodeImporter.articleHTML`), and reader mode's
 /// reading of a web page (`HTMLReaderMode.articlePage`), in one place so
 /// both read alike.
-enum SavedArticleHTML {
+package enum SavedArticleHTML {
     /// A page titled `title`, with `title` as its first heading, the line
     /// `byline` under it, `body` (HTML, written as it is), and a "Read on
     /// the web:" link to `link`. `author` goes in the page's author
     /// metadata, where the HTML reader finds a book's author. Each of
     /// `title`, `author`, `byline`, and `link` is left out when nil.
-    static func page(title: String?, author: String?, byline: String?, body: String, link: URL?) -> String {
+    package static func page(title: String?, author: String?, byline: String?, body: String, link: URL?) -> String {
         let escaped = FeedTextConverter.escaped
         var parts = [
             "<!DOCTYPE html>", // l10n: no (HTML markup of the saved article, not interface text)

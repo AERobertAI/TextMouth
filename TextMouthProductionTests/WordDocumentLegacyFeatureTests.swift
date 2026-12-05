@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What `WordDocumentLegacyTests` and the hostile tests leave to be proven, one feature at a time, each by a
 /// document that reads differently without it: cancellation partway through a long read, damaged tables that lose

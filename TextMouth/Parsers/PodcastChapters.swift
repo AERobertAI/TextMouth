@@ -3,15 +3,15 @@ import Foundation
 // MARK: - A Podcast's Chapters (FMT25)
 
 /// One chapter of a podcast's chapters file, as TextMouth keeps it.
-struct PodcastChapter: Equatable, Sendable {
+package struct PodcastChapter: Equatable, Sendable {
     /// When the chapter begins, in milliseconds from the start of the
     /// episode's audio.
-    var startMilliseconds: Int
+    package var startMilliseconds: Int
     /// The chapter's title on one line, its white space finished as a cue's
     /// text is (`TimedTextCue.plainText`). Empty when the file gave none; a
     /// book then names the chapter by its place
     /// (`PodcastChapters.bookChapters(fileDuration:)`).
-    var title: String
+    package var title: String
 }
 
 /// A podcast episode's chapters (Podcasting 2.0, version 1.2.0), as listed in its table of contents.
@@ -31,19 +31,19 @@ struct PodcastChapter: Equatable, Sendable {
 /// is not in the table of contents, and is not kept. The chapters are kept
 /// beside the episode's audio in a normalized file (`normalizedJSON()`) and
 /// become the book's chapters (`bookChapters(fileDuration:)`).
-struct PodcastChapters: Equatable, Sendable {
+package struct PodcastChapters: Equatable, Sendable {
     /// The most chapters a file may hold. A file listing more is refused
     /// before any is read: an episode's table of contents lists dozens of
     /// chapters, and a list of thousands is none a listener could move
     /// through.
-    static let maximumChapters = 5_000
+    package static let maximumChapters = 5_000
 
     /// The version of the chapters file `normalizedJSON()` writes.
     private static let normalizedVersion = "1.2.0"
 
     /// The chapters, in the order they begin; chapters that begin together
     /// keep the order the file gives them.
-    var chapters: [PodcastChapter]
+    package var chapters: [PodcastChapter]
 
     /// The chapters `data`, a Podcasting 2.0 chapters file, lists in its
     /// table of contents, in the order they begin.
@@ -57,7 +57,7 @@ struct PodcastChapters: Equatable, Sendable {
     ///   `.unsupportedVersion` for a major version other than 1;
     ///   `.tooManyChapters` for a list longer than `maximumChapters`; and
     ///   `.noChapters` when no chapter is left.
-    static func read(_ data: Data) throws -> PodcastChapters {
+    package static func read(_ data: Data) throws -> PodcastChapters {
         guard let file = FeedJSON.object(in: data) else {
             throw PodcastChaptersError.notChapters
         }
@@ -129,7 +129,7 @@ struct PodcastChapters: Equatable, Sendable {
     /// in seconds, and its title, the keys sorted so the same chapters
     /// always give the same bytes. Reading it back (`read(_:)`) gives these
     /// chapters again.
-    func normalizedJSON() throws -> Data {
+    package func normalizedJSON() throws -> Data {
         let file = NormalizedFile(
             version: Self.normalizedVersion,
             chapters: chapters.map { chapter in
@@ -160,7 +160,7 @@ struct PodcastChapters: Equatable, Sendable {
     /// A title is made fit for a heading a listener hears and a braille
     /// display shows first (`headingTitle(_:)`): the file is third-party
     /// data, and one title may hold as much as the whole file may.
-    func bookChapters(fileDuration: TimeInterval) -> [(title: String, startTime: TimeInterval, duration: TimeInterval)] {
+    package func bookChapters(fileDuration: TimeInterval) -> [(title: String, startTime: TimeInterval, duration: TimeInterval)] {
         // Compared as fractional milliseconds, which never overflow; a length
         // that is no number compares as false, and Nero's rules refuse it.
         let margin = Double(TimedTextLimits.pastTheEndMarginMilliseconds)
@@ -182,7 +182,7 @@ struct PodcastChapters: Equatable, Sendable {
     /// and a file of up to `TimedTextLimits.podcastChaptersBytes` may hold a
     /// single title that long, which the heading list, the index saved in the
     /// package, and the transcript's headings would all carry.
-    static let maximumTitleCharacters = 200
+    package static let maximumTitleCharacters = 200
 
     /// `title` as a heading shows it: its control characters (a NUL, say)
     /// removed, cut to `maximumTitleCharacters` at the end of a character the
@@ -192,7 +192,7 @@ struct PodcastChapters: Equatable, Sendable {
     /// names such a chapter by its place ("Chapter N") as it does an untitled
     /// one. A title finished as `PodcastChapter.title` is (one line, its
     /// white space single spaces) stays as it is.
-    static func headingTitle(_ title: String) -> String {
+    package static func headingTitle(_ title: String) -> String {
         // Control characters are never part of a name; format characters
         // (a joiner in an emoji, a mark that turns text right to left) are.
         var scalars = String.UnicodeScalarView()
@@ -233,7 +233,7 @@ struct PodcastChapters: Equatable, Sendable {
 // MARK: - Why a Chapters File Is Not Used
 
 /// Why a chapters file is not used; logged, never shown.
-enum PodcastChaptersError: Error, Equatable, CustomStringConvertible {
+package enum PodcastChaptersError: Error, Equatable, CustomStringConvertible {
     /// Not JSON, not an object, or no "chapters" array.
     case notChapters
     /// A major version other than 1, as the file gives it, cut to its first
@@ -247,7 +247,7 @@ enum PodcastChaptersError: Error, Equatable, CustomStringConvertible {
 
     /// The reason, worded for the log. It never quotes a title, which is the
     /// episode's text; a version it names is cut short.
-    var description: String {
+    package var description: String {
         switch self {
         case .notChapters:
             return "not a chapters file" // l10n: no (a parser's damage reason)

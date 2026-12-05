@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The person's own interface lines in force (FR39): the lines of `interface_text.json` in the data directory that apply,
 /// handed to the engine (`InterfaceTextEngine.setOverrides`), and what came of reading the file, for the Interface

@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A ZIP archive with a password is refused in words that say so, never
 /// imported empty or short (B27). ZIPFoundation 0.9.20 returns no entry for an

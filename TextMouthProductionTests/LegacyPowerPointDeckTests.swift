@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The legacy PowerPoint reader's record parsing (`LegacyPowerPointDeck.read`):
 /// presentations built in code with every record the reader acts on (the

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Transcribe Audio… and its sheet (FR05), as the user meets them: the
 /// command offered for audiobooks, one book at a time; the sheet naming the

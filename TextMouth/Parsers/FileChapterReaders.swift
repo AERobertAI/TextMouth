@@ -5,10 +5,10 @@ import Foundation
 /// the one place that picks the reader by the file's kind, so every list read
 /// by hand takes the same shape (`NeroChapterReader.Chapter`) and is made into
 /// a book's chapters the same way.
-enum FileChapterReaders {
+package enum FileChapterReaders {
     /// A book's chapters, as `AudioPlaybackService.extractChapters` returns
     /// them: each one's title, start, and length, in seconds.
-    typealias BookChapters = [(title: String, startTime: TimeInterval, duration: TimeInterval)]
+    package typealias BookChapters = [(title: String, startTime: TimeInterval, duration: TimeInterval)]
 
     /// The chapters the file at `url`, lasting `duration` seconds, lists in
     /// the place its kind keeps them when AVFoundation reads none, as a
@@ -25,7 +25,7 @@ enum FileChapterReaders {
     ///
     /// Empty when such a file keeps no list, or its list makes one chapter;
     /// nil for a file of another kind, which keeps no list.
-    static func bookChapters(
+    package static func bookChapters(
         of url: URL,
         lasting duration: TimeInterval,
         leadingTitle: () async -> String
@@ -57,7 +57,7 @@ enum FileChapterReaders {
     /// start. None when that makes a single chapter, which tells no more
     /// than the book's title: a book of one heading keeps its title, as it
     /// did before these lists were read, not "Track 1" or "Chapter 1".
-    static func placedChapters(
+    package static func placedChapters(
         _ places: [NeroChapterReader.Chapter],
         lasting duration: TimeInterval,
         leadingTitle: String

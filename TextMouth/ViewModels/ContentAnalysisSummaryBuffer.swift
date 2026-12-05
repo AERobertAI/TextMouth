@@ -5,6 +5,7 @@ import UIKit
 #endif
 import Combine
 import Foundation
+import TextMouthParsers
 
 /// The analysis fields a batch committed to one book's package record,
 /// and the places a rebuild moved (T06's branch D) that the record took,

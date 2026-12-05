@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader prepares each chapter's speech once while everything it is
 /// prepared from stays the same, carries the look-ahead's speech to the

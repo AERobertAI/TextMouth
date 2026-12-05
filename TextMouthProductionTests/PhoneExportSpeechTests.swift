@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The iPhone's spoken audio export (FR31, phase 2), as plain values the Mac's test host reads: the rows the sheet shows
 /// under Text as spoken audio, the bar with Close in Stop's place while the file is made and the Stop row, the card at the

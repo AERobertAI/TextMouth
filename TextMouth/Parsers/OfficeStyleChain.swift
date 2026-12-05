@@ -7,16 +7,16 @@ import Foundation
 /// it is based on, and on, with a guard against a chain that loops (a
 /// hostile file can name a style as its own ancestor) and a limit on its
 /// length.
-enum OfficeStyleChain {
+package enum OfficeStyleChain {
     /// What a walk found.
-    struct Walk<Style> {
+    package struct Walk<Style> {
         /// The styles found, the one asked for first.
-        var styles: [Style] = []
+        package var styles: [Style] = []
         /// The names of those styles.
-        var names: Set<String> = []
+        package var names: Set<String> = []
         /// The name of the style the walk stopped at, if it did not end: one
         /// the document does not define, or one already met (a loop).
-        var next: String?
+        package var next: String?
     }
 
     /// The styles from `name` on, through each one's parent.
@@ -24,7 +24,7 @@ enum OfficeStyleChain {
     ///   - lookup: finds a style by name, or nil for one the document does not define.
     ///   - parent: the name of the style a style is based on.
     ///   - limit: the most styles followed.
-    static func walk<Style>(
+    package static func walk<Style>(
         from name: String?,
         limit: Int,
         lookup: (String) -> Style?,

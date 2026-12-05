@@ -30,46 +30,46 @@ import Foundation
 /// book can make no part, and no sum of parts, larger than its own text, and
 /// a count or place that is wrong is a damaged book (its sentence says what
 /// to do, with no talk of skeletons).
-struct KF8Layout {
+package struct KF8Layout {
 
     /// One fragment: a run of the text that goes back into its document.
-    struct Fragment {
+    package struct Fragment {
         /// Where the fragment goes in its document, counted in the document
         /// with the fragments before this one already in.
-        let insertOffset: Int
+        package let insertOffset: Int
         /// The fragment's sequence number, which the book's contents and
         /// links name it by.
-        let identifier: Int
+        package let identifier: Int
         /// The fragment's bytes, a range of the decompressed text.
-        let range: Range<Int>
+        package let range: Range<Int>
     }
 
     /// One document of the book.
-    struct Part {
+    package struct Part {
         /// The skeleton's bytes, a range of the decompressed text.
-        let skeleton: Range<Int>
+        package let skeleton: Range<Int>
         /// The fragments that go into the skeleton, in the order they go in.
-        let fragments: [Fragment]
+        package let fragments: [Fragment]
     }
 
     /// The book's documents, in reading order.
-    let parts: [Part]
+    package let parts: [Part]
     /// The flows of the text, from the flow table (FDST): the first is the
     /// markup, and the others are style sheets, SVG pictures, and the like.
     /// Empty for a layout made from parts alone; one flow (the whole text)
     /// where the book has no readable flow table.
-    let flows: [Range<Int>]
+    package let flows: [Range<Int>]
     /// Where each fragment is, by its sequence number: its part's index and
     /// its place among that part's fragments. The first fragment to have a
     /// number is its.
-    let locations: [Int: (part: Int, fragment: Int)]
+    package let locations: [Int: (part: Int, fragment: Int)]
 
     /// Most pieces the joining of one part may weigh up in all (each time a
     /// fragment goes somewhere other than the end of what is built so far,
     /// the pieces before its place are looked through). A real book's
     /// fragments go in order and cost one step each; a hostile book that
     /// sends each to the front would cost the square of their number.
-    static let maximumJoiningSteps = 2_000_000
+    package static let maximumJoiningSteps = 2_000_000
 
     // MARK: Reading the Tables
 
@@ -79,7 +79,7 @@ struct KF8Layout {
     /// - Throws: `MOBIError.damaged` when a table is missing or does not
     ///   read, or names a place or length outside the text, a fragment
     ///   outside its part, or parts that together hold more than the text.
-    init(database: MOBIPalmDatabase, headers: MOBIHeaders, textLength: Int) throws {
+    package init(database: MOBIPalmDatabase, headers: MOBIHeaders, textLength: Int) throws {
         guard let skeletonRecord = headers.skeletonIndexRecord, let fragmentRecord = headers.fragmentIndexRecord else {
             throw MOBIError.damaged("")
         }
@@ -140,7 +140,7 @@ struct KF8Layout {
     }
 
     /// The layout of `parts` that are already read, and have been checked.
-    init(parts: [Part], flows: [Range<Int>] = []) {
+    package init(parts: [Part], flows: [Range<Int>] = []) {
         var locations: [Int: (part: Int, fragment: Int)] = [:]
         for (partIndex, part) in parts.enumerated() {
             for (position, fragment) in part.fragments.enumerated() where locations[fragment.identifier] == nil {
@@ -154,14 +154,14 @@ struct KF8Layout {
 
     /// The most flows a book may name. A real book has a few dozen (a style
     /// sheet or two, and an SVG picture for each cover or drawing).
-    static let maximumFlows = 65_536
+    package static let maximumFlows = 65_536
 
     /// Where the flow table (FDST) says the text ends: the end of its last
     /// flow, or 0 when the book has no flow table that reads. The markup is
     /// the first flow, so this is never less than where it ends. A table with
     /// a flow that ends before the one before it, or an entry cut short, is
     /// not believed (0).
-    static func flowTableEnd(database: MOBIPalmDatabase, headers: MOBIHeaders) -> Int {
+    package static func flowTableEnd(database: MOBIPalmDatabase, headers: MOBIHeaders) -> Int {
         guard let record = headers.flowTableRecord,
               let table = try? database.record(record, "The flow table"),
               table.hasTag("FDST", at: 0),
@@ -231,9 +231,9 @@ struct KF8Layout {
 
     /// A place in a part's text where an anchor is written: the byte offset
     /// in the text it goes before, and the anchor's id.
-    struct Anchor {
-        var position: Int
-        var id: String
+    package struct Anchor {
+        package var position: Int
+        package var id: String
     }
 
     /// The part `part` as markup: its skeleton with each of its fragments put
@@ -249,7 +249,7 @@ struct KF8Layout {
     /// - Throws: `MOBIError.damaged` for a fragment that goes outside the
     ///   part built so far, or a join that costs more than
     ///   `maximumJoiningSteps`.
-    func markup(of part: Part, in text: [UInt8], anchors: [Anchor]) throws -> [UInt8] {
+    package func markup(of part: Part, in text: [UInt8], anchors: [Anchor]) throws -> [UInt8] {
         // The pieces in order, and the length they make together.
         var pieces: [Range<Int>] = [part.skeleton]
         var length = part.skeleton.count

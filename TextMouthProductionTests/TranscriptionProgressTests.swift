@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A transcription's progress and end (FR05): the sheet's file count,
 /// seconds done of the total, and progress bar value, shown at most four

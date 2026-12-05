@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `SSMLReader` (FMT07): an SSML file read as text, its markup removed and
 /// its paragraphs and sentences kept, as simple HTML.

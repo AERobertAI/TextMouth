@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The sliding window of the RAR decoders (FMT58): literals, copies that
 /// overlap their own output, the wrap at the window's end, the filter queue,

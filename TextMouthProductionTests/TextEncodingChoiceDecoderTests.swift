@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book read in the encoding the listener chose in Book Information
 /// (encodingchoice): every byte in that encoding, whatever the bytes say of

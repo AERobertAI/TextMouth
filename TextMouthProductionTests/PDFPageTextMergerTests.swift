@@ -1,6 +1,7 @@
 import CoreGraphics
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Merging what OCR read in a page's pictures with the page's embedded
 /// text: nothing embedded is repeated, and what OCR adds goes where it

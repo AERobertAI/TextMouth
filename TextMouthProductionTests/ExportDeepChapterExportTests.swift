@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A chapter nested too deeply, exported as it is written or not at all
 /// (FR24), end to end through the export service as the Export dialog calls

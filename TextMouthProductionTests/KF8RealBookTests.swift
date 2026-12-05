@@ -1,6 +1,7 @@
 import CryptoKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Real Kindle KF8 books (FMT48), kept in `TestData/format-samples`, read as
 /// an import reads them and compared with the same book as an EPUB through

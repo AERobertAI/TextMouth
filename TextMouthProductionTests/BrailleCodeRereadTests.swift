@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A braille book read again with another braille code, the table its cells
 /// are translated to print by (`Book.brailleTable`, FMT21), as Book

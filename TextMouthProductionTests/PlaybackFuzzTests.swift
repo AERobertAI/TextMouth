@@ -2,6 +2,7 @@ import AVFoundation
 import CoreAudio
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A seeded state-machine fuzzer of a reader's playback (TODO P09: "repeated
 /// pause/resume/seek/voice changes and disconnect/reconnect preserve the

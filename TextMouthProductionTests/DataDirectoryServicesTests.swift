@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The services that read a file of the data directory once (FR02): made
 /// while the library model has found the data directory unavailable, they

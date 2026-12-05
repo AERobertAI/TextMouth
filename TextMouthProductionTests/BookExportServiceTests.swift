@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What a book can export, and the export itself (FR05): every kind a
 /// book's package holds, each with its suggested name and size, copied into

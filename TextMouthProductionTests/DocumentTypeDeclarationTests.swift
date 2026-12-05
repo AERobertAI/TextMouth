@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Finder offers TextMouth for a file only when the app's Info.plist
 /// declares the file's type among its document types. These tests pin that

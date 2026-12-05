@@ -17,7 +17,7 @@ The scene builds a BookReaderWindowView, which looks the book up in LibraryViewM
 When the view appears it marks the book opened, and its window accessor gives the reader its window and registers the window with the router.
 
 ## Loading the book
-<!-- id: loading-book; keys: reader init, book load, parsing, spinner, download from cloud, text extraction; src: TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/AsyncBridge.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
+<!-- id: loading-book; keys: reader init, book load, parsing, spinner, download from cloud, text extraction; src: TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
 
 The new reader loads at once, on a background queue.
 It first asks the book storage where the library lives.
@@ -128,7 +128,7 @@ Closing the window unregisters it from the router and closes the reader, which:
 The book's library row and its bookInfo.json then hold the last checkpoint, and LibraryPersistenceService writes both within half a second, library.json too, since unregistering the book brought its write forward from the checkpoint's deadline, or at the latest when the app quits.
 
 ## Pauses between an audiobook's chapters
-<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Models/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 When a multi-file audiobook's chapter ends and a pause follows it (chapterPauses), audioDidFinish, after the sleep timer's check:
 - moves the cursor to the next chapter's start;

@@ -9,7 +9,7 @@ import SwiftSoup
 /// SwiftSoup's block elements (`Element.isBlock()`, which include table
 /// cells, list items, definition terms and descriptions, and captions) and
 /// `br`.
-enum HTMLReadingBoundary: Equatable {
+package enum HTMLReadingBoundary: Equatable {
     /// Phrasing content: its words run on into the words beside it, spaced
     /// exactly as the source spaces them.
     case none
@@ -26,7 +26,7 @@ enum HTMLReadingBoundary: Equatable {
     private static let wordTags: Set<String> = ["br", "td", "th", "ins", "del", "s"]
 
     /// The boundary `element` makes; `tag` is its lowercase tag name.
-    static func of(_ element: Element, tag: String) -> HTMLReadingBoundary {
+    package static func of(_ element: Element, tag: String) -> HTMLReadingBoundary {
         if wordTags.contains(tag) {
             return .word
         }
@@ -55,9 +55,9 @@ enum HTMLReadingBoundary: Equatable {
 /// - At every boundary (`HTMLReadingBoundary`), before the element and again
 ///   after it, a space keeps the words on either side apart unless
 ///   whitespace already does.
-struct HTMLReadingText {
+package struct HTMLReadingText {
     /// How text and boundaries are laid out.
-    enum Layout {
+    package enum Layout {
         /// Running text: whitespace collapses and every boundary is a space.
         case flowing
         /// The text of a preformatted block: every character exactly, with a
@@ -66,9 +66,9 @@ struct HTMLReadingText {
     }
 
     /// The text read so far.
-    private(set) var text = ""
+    package private(set) var text = ""
     /// The headings read so far, when this reading records them.
-    private(set) var headings: [Heading] = []
+    package private(set) var headings: [Heading] = []
     /// The length of `text` in UTF-16 code units, the coordinates of heading
     /// offsets. It is counted as text grows so reading stays linear.
     private var utf16Length = 0
@@ -91,7 +91,7 @@ struct HTMLReadingText {
     /// headings it passes, placing each where its label begins. A reading
     /// that is given `leavingOut` skips those elements (and what they
     /// hold), wherever they stand below the node it reads.
-    init(layout: Layout = .flowing, recordsHeadings: Bool = false, leavingOut: [Element] = []) {
+    package init(layout: Layout = .flowing, recordsHeadings: Bool = false, leavingOut: [Element] = []) {
         self.layout = layout
         self.recordsHeadings = recordsHeadings
         leftOut = Set(leavingOut.map(ObjectIdentifier.init))
@@ -108,7 +108,7 @@ struct HTMLReadingText {
     /// UTF-8, where no byte of a longer character can be mistaken for one.
     /// It runs several times faster, and it runs for every text node of every
     /// book a cache rebuild converts.
-    static func collapsingWhitespace(_ text: String) -> String {
+    package static func collapsingWhitespace(_ text: String) -> String {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(text.utf8.count)
         var inWhitespace = false
@@ -138,7 +138,7 @@ struct HTMLReadingText {
     /// text is only their page's number: a heading "Part <page 9>Two" is the
     /// label "Part Two", the number being the page's, not the heading's, and
     /// the page itself written before the heading.
-    static func label(of element: Element, leavingOut: [Element] = []) -> String {
+    package static func label(of element: Element, leavingOut: [Element] = []) -> String {
         let scalars = inlineText(of: element, leavingOut: leavingOut).unicodeScalars
         guard let first = scalars.firstIndex(where: { !$0.properties.isWhitespace }),
               let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
@@ -150,21 +150,21 @@ struct HTMLReadingText {
     /// ends the element, so a caller can keep it apart from its neighbors.
     /// The elements in `leavingOut`, wherever they stand below `element`,
     /// add no words.
-    static func inlineText(of element: Element, leavingOut: [Element] = []) -> String {
+    package static func inlineText(of element: Element, leavingOut: [Element] = []) -> String {
         var reading = HTMLReadingText(leavingOut: leavingOut)
         reading.appendChildren(of: element)
         return collapsingWhitespace(reading.text)
     }
 
     /// The text of a preformatted element exactly as it is laid out.
-    static func preformattedText(of element: Element) -> String {
+    package static func preformattedText(of element: Element) -> String {
         var reading = HTMLReadingText(layout: .preformatted)
         reading.appendChildren(of: element)
         return reading.text
     }
 
     /// The level of a heading tag (`h1` through `h6`), or nil for any other tag.
-    static func headingLevel(of tag: String) -> Int? {
+    package static func headingLevel(of tag: String) -> Int? {
         guard tag.count == 2, tag.hasPrefix("h"),
               let level = tag.last?.wholeNumberValue, (1...6).contains(level) else { return nil }
         return level
@@ -173,14 +173,14 @@ struct HTMLReadingText {
     // MARK: - Reading Nodes
 
     /// Read every child of `node` in document order.
-    mutating func appendChildren(of node: Node) {
+    package mutating func appendChildren(of node: Node) {
         for child in node.getChildNodes() {
             append(child)
         }
     }
 
     /// Read one node and everything inside it.
-    mutating func append(_ node: Node) {
+    package mutating func append(_ node: Node) {
         if let textNode = node as? TextNode {
             appendText(textNode.getWholeText())
             return

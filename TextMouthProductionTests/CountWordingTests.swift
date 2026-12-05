@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The one rule for counted words in what TextMouth shows and speaks
 /// (TODO Q08): exactly one takes the singular, and every other count the

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Damaged copies of every sample of the formats only FFmpeg reads, read by
 /// the FFmpeg helper the app carries (FMT50): cut short, with bytes flipped,

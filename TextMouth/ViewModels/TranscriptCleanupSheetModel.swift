@@ -4,6 +4,8 @@ import AppKit
 import UIKit
 #endif
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 import UniformTypeIdentifiers
 
 // MARK: - What the Sheet Reaches

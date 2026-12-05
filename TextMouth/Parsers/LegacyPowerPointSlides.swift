@@ -17,7 +17,7 @@ import Foundation
 /// - the notes are plain paragraphs.
 ///
 /// The deck's title and author are `LegacyOfficeNames`'.
-enum LegacyPowerPointSlides {
+package enum LegacyPowerPointSlides {
 
     // MARK: The File
 
@@ -25,17 +25,17 @@ enum LegacyPowerPointSlides {
     /// PowerPoint 97-2003 file may hold. Its pictures are in the same
     /// compound file as its words and the file is read whole, so a lecture's
     /// deck passes 64 MB long before its words do.
-    static let byteLimitMultiple: Int64 = 4
+    package static let byteLimitMultiple: Int64 = 4
 
     /// The most bytes of a PowerPoint 97-2003 file that are read: 256 MB
     /// under the standard limit.
-    static var byteLimit: Int64 { DocumentByteLimit.scaled(by: byteLimitMultiple) }
+    package static var byteLimit: Int64 { DocumentByteLimit.scaled(by: byteLimitMultiple) }
 
     /// The bytes of the PowerPoint 97-2003 file at `url`, held to `byteLimit`.
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for one past the limit, and the file
     ///   system's error for one that cannot be read.
-    static func contents(of url: URL) throws -> Data {
+    package static func contents(of url: URL) throws -> Data {
         try DocumentByteLimit.$current.withValue(byteLimit) { try DocumentByteLimit.contents(of: url) }
     }
 
@@ -47,7 +47,7 @@ enum LegacyPowerPointSlides {
     ///   readable PowerPoint 97-2003 presentation, `SlideDeckError.tooManySlides`,
     ///   `DocumentTooLargeError` when the text passes the budget, and
     ///   `ImportCancelled` when the import is cancelled.
-    static func deck(in data: Data, budget: SlideReadingBudget) throws -> SlideDeck {
+    package static func deck(in data: Data, budget: SlideReadingBudget) throws -> SlideDeck {
         let read: LegacyPowerPointDeck
         do {
             read = try LegacyPowerPointDeck.read(data)

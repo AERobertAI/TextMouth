@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import TextMouthBase
 
 /// A reader window's content: the book, its toolbar, and its panels, each a
 /// sheet over the reader that a toolbar button or a menu command opens.

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How a PDF's pages were read, in lists the Library can show and in
 /// sentences a reader hears: where each page's text came from, where OCR

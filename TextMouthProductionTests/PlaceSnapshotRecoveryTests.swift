@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A stop between a rebuild's write of a book's new text and its commit of
 /// the moved places leaves the copy of the old text aside (T06's branch D,

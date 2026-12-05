@@ -11,9 +11,9 @@ import Foundation
 /// whatever part failed. The pictures Word keeps in `o:gfxdata` attributes,
 /// which no reader uses, are taken out before the parser sees the part
 /// (`DOCXPictureAttribute`).
-class DOCXSAXParser: PackageSAXParser {
+package class DOCXSAXParser: PackageSAXParser {
     /// Prepare to parse `data`, reporting problems under the part path `file`.
-    init(data: Data, file: String) {
+    package init(data: Data, file: String) {
         super.init(
             data: DOCXPictureAttribute.removingValues(from: data),
             file: file,
@@ -38,7 +38,7 @@ class DOCXSAXParser: PackageSAXParser {
 /// declarations, end tags, and the text between tags are skipped, so the words
 /// of a document that quote the attribute are kept, and a start tag is read to
 /// its `>` outside quotes.
-enum DOCXPictureAttribute {
+package enum DOCXPictureAttribute {
     /// The attribute's name as it is written in a start tag.
     private static let name = Array("o:gfxdata".utf8)
 
@@ -50,7 +50,7 @@ enum DOCXPictureAttribute {
     /// `fo:gfxdata` are left alone. Each byte is read once (the look back at
     /// a name stops at the first byte that is not white space or the name), so
     /// the pass is linear.
-    static func removingValues(from data: Data) -> Data {
+    package static func removingValues(from data: Data) -> Data {
         // Almost no part has one: look for the name before anything else.
         guard data.count > name.count, data.range(of: Data(name)) != nil else { return data }
         let cuts = data.withUnsafeBytes { raw -> [Range<Int>] in

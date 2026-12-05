@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The lists of Word 97-2003 documents (`PlfLst`, `PlfLfo`): how the reader
 /// counts the numbered paragraphs, and the two forms it writes them in.

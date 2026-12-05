@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Add from URL… and Reload from end to end (FR67): a page is added in
 /// reader mode with its address; an address already added, and a failure,

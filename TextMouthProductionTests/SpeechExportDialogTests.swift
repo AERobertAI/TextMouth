@@ -4,6 +4,7 @@ import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// "Text as spoken audio" in the Export dialog (FMT43), from the dialog's model
 /// and its sheet down to the file: the kind is listed for one text book,

@@ -24,27 +24,27 @@ import SwiftSoup
 ///
 /// Everything here is pure apart from the `Document` it changes, so tests
 /// drive it with strings.
-enum TextutilPageBreaks {
+package enum TextutilPageBreaks {
 
     // MARK: Constants
 
     /// The form feed that textutil's plain text writes at each page break.
-    static let formFeed: Unicode.Scalar = "\u{000C}"
+    package static let formFeed: Unicode.Scalar = "\u{000C}"
 
     /// How many letters and digits on each side of a break the two texts must
     /// agree on (fewer at a document's ends).
-    static let contextLength = 16
+    package static let contextLength = 16
 
     /// The most page breaks one document may hold: the limit every page
     /// reader shares (`MarkdownPageMarker.maximumPagesPerBook`). A document
     /// with more is taken as hostile (a plain text that is almost all form
     /// feeds would otherwise cost one insertion each), and is read without
     /// pages.
-    static let maximumPages = MarkdownPageMarker.maximumPagesPerBook
+    package static let maximumPages = MarkdownPageMarker.maximumPagesPerBook
 
     /// The value of the `role` attribute of the element that stands for a page
     /// break; the converter's page-break test (`PublicationSemantics.isPageBreak`).
-    static let pageBreakRole = "doc-pagebreak"
+    package static let pageBreakRole = "doc-pagebreak"
 
     // MARK: Letters and Digits
 
@@ -53,7 +53,7 @@ enum TextutilPageBreaks {
     /// applied to scalars, so a combining mark (which `Character` would fold
     /// into its letter) never counts, and a page can never begin between a
     /// letter and its mark.
-    static func isCounted(_ scalar: Unicode.Scalar) -> Bool {
+    package static func isCounted(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
             return true
@@ -65,43 +65,43 @@ enum TextutilPageBreaks {
     // MARK: Context
 
     /// The letters and digits on each side of one place in a text.
-    struct Context: Equatable {
+    package struct Context: Equatable {
         /// The (at most `contextLength`) counted scalars before the place,
         /// the nearest last.
-        var before: [Unicode.Scalar] = []
+        package var before: [Unicode.Scalar] = []
         /// The (at most `contextLength`) counted scalars from the place on.
-        var after: [Unicode.Scalar] = []
+        package var after: [Unicode.Scalar] = []
     }
 
     /// Reads a text's counted scalars in order and keeps the context of the
     /// places marked on the way, in memory proportional to the places, never
     /// to the text. The plain text marks each form feed; the HTML marks each
     /// place the plain text wants.
-    struct ContextCollector {
+    package struct ContextCollector {
         /// How many counted scalars have been fed.
-        private(set) var count = 0
+        package private(set) var count = 0
         /// The most recent `contextLength` counted scalars.
         private var recent: [Unicode.Scalar] = []
         /// The context of each place marked, in the order marked.
-        private(set) var contexts: [Context] = []
+        package private(set) var contexts: [Context] = []
         /// The first context still short of its `after` scalars. Contexts
         /// are marked in order and each wants the same number, so the ones
         /// still collecting are always the contexts from here on.
         private var firstIncomplete = 0
 
         /// Whether every marked context has all its `after` scalars.
-        var isComplete: Bool { firstIncomplete == contexts.count }
+        package var isComplete: Bool { firstIncomplete == contexts.count }
 
         /// Marks the place just before the next counted scalar, and returns
         /// the index of its context.
         @discardableResult
-        mutating func mark() -> Int {
+        package mutating func mark() -> Int {
             contexts.append(Context(before: recent, after: []))
             return contexts.count - 1
         }
 
         /// Feeds the next counted scalar.
-        mutating func feed(_ scalar: Unicode.Scalar) {
+        package mutating func feed(_ scalar: Unicode.Scalar) {
             // The scalar follows every place still collecting.
             for index in firstIncomplete..<contexts.count {
                 contexts[index].after.append(scalar)
@@ -118,20 +118,20 @@ enum TextutilPageBreaks {
     // MARK: The Plain Text
 
     /// One form feed of the plain text.
-    struct PlainBreak: Equatable {
+    package struct PlainBreak: Equatable {
         /// The number of the page the form feed begins: 2 for the first
         /// form feed (page 1 begins at the document's start).
-        var page: Int
+        package var page: Int
         /// How many letters and digits come before the form feed.
-        var lettersBefore: Int
+        package var lettersBefore: Int
         /// The letters and digits on each side of it.
-        var context: Context
+        package var context: Context
     }
 
     /// The form feeds of `text`, in order, each with its context; nil when
     /// there are more than `maximumPages` of them. Also the count of letters
     /// and digits in all, so a caller can tell a document with no text.
-    static func formFeeds(in text: String) -> (breaks: [PlainBreak], letters: Int)? {
+    package static func formFeeds(in text: String) -> (breaks: [PlainBreak], letters: Int)? {
         var collector = ContextCollector()
         // The collector's context index of each form feed and its count.
         var marks: [(context: Int, lettersBefore: Int)] = []
@@ -219,13 +219,13 @@ enum TextutilPageBreaks {
     // MARK: Putting the Pages In
 
     /// What `insertPageBreaks(fromPlainText:into:)` did.
-    struct Outcome: Equatable {
+    package struct Outcome: Equatable {
         /// The pages written into the document, by page number, in order.
         /// Page 1 is always among them when there are any.
-        var placed: [Int] = []
+        package var placed: [Int] = []
         /// The pages whose break was dropped because the two texts did not
         /// agree around it (`TextutilPageBreaks`), in order.
-        var unaligned: [Int] = []
+        package var unaligned: [Int] = []
     }
 
     /// Writes the page breaks of the plain text `plainText` into `document`
@@ -239,7 +239,7 @@ enum TextutilPageBreaks {
     /// Writes nothing when the plain text holds no letter or digit, or has
     /// more than `maximumPages` breaks.
     @discardableResult
-    static func insertPageBreaks(fromPlainText plainText: String, into document: Document) throws -> Outcome {
+    package static func insertPageBreaks(fromPlainText plainText: String, into document: Document) throws -> Outcome {
         guard let plain = formFeeds(in: plainText), plain.letters > 0 else { return Outcome() }
 
         // A break with no letter or digit after it ends a page that holds no
@@ -324,13 +324,13 @@ enum TextutilPageBreaks {
 
     /// The line logged for a document whose plain-text run failed or was
     /// stopped (`why` in words); the document is read without pages.
-    static func failedLogLine(fileName: String, why: String) -> String {
+    package static func failedLogLine(fileName: String, why: String) -> String {
         "TEXTUTIL_PAGES_FAILED: \(fileName): \(why)"
     }
 
     /// The line logged for a page break dropped because the plain text and
     /// the HTML did not agree around it.
-    static func unalignedLogLine(fileName: String, page: Int) -> String {
+    package static func unalignedLogLine(fileName: String, page: Int) -> String {
         "TEXTUTIL_PAGE_UNALIGNED: \(fileName): page \(page)"
     }
 }

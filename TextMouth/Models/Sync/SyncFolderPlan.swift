@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The folders of a library once the merged state is applied (FR43, section 5
 /// of the plan): which folders live, where each sits, and what becomes of

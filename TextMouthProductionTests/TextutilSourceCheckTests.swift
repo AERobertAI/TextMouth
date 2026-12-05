@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What a document's own bytes say before `textutil` reads it (FMT13): RTF
 /// under another name, and a password in a Word 97-2003 or OpenDocument

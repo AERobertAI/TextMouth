@@ -9,7 +9,7 @@ import Foundation
 /// section break, which starts a page only if the next section begins on a
 /// new page (`sprmSBkc` of its properties); any other form feed is a page
 /// break.
-struct WordSections {
+package struct WordSections {
 
     /// The index of the section that ends right before each character
     /// position (the position after its break mark).
@@ -18,7 +18,7 @@ struct WordSections {
     private let beginsOnNewPage: [Bool]
 
     /// A document with no sections: every form feed is a page break.
-    static let none = WordSections(sectionEndingBefore: [:], beginsOnNewPage: [])
+    package static let none = WordSections(sectionEndingBefore: [:], beginsOnNewPage: [])
 
     private init(sectionEndingBefore: [Int: Int], beginsOnNewPage: [Bool]) {
         self.sectionEndingBefore = sectionEndingBefore
@@ -28,7 +28,7 @@ struct WordSections {
     /// Reads the PlcfSed at `range` in `table`; the properties of each
     /// section are in the `WordDocument` stream.
     /// - Throws: `OLEDamage` when the table or a section's properties do not fit.
-    init(range: Range<Int>, table: OLEBytes, document: OLEBytes, dialect: WordSprm.Dialect = .modern) throws {
+    package init(range: Range<Int>, table: OLEBytes, document: OLEBytes, dialect: WordSprm.Dialect = .modern) throws {
         // A PLC of n+1 character positions and n descriptors of 12 bytes.
         let length = range.count
         guard length >= 4, (length - 4) % 16 == 0 else { throw OLEDamage(reason: "the section table is \(length) bytes long") }
@@ -65,14 +65,14 @@ struct WordSections {
     /// Whether the form feed at character position `position` ends a section
     /// (a section break, which also ends a paragraph) and is not a page break
     /// inside a paragraph.
-    func endsSection(at position: Int) -> Bool {
+    package func endsSection(at position: Int) -> Bool {
         sectionEndingBefore[position + 1] != nil
     }
 
     /// Whether the form feed at character position `position` starts a new
     /// page: an explicit page break does; a section break does when the next
     /// section begins on a new page.
-    func formFeedStartsPage(at position: Int) -> Bool {
+    package func formFeedStartsPage(at position: Int) -> Bool {
         guard let section = sectionEndingBefore[position + 1] else { return true }
         // The last section's break has no section after it.
         guard section + 1 < beginsOnNewPage.count else { return true }

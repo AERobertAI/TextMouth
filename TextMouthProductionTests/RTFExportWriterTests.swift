@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The RTF writer (FMT19): its exact text, its escaping, its outline levels
 /// read back by Apple's reader and by TextMouth's own, and the file it writes.

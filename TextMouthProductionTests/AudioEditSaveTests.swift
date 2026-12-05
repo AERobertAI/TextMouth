@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Saving edited audio into a book (FR04), through an edit session and the
 /// library: the book's file is replaced by the edited audio, to the sample;

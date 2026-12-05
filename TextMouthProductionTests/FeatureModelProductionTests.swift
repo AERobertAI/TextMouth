@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 @MainActor
 final class FeatureModelProductionTests: XCTestCase {

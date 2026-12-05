@@ -120,7 +120,7 @@ A config.json with no "default…" entry and no object is in the old form, and i
 While the data directory is unavailable, ConfigService reads, writes, and watches nothing, and it reconciles the file once the library is back.
 
 ## Memory guard and converter sweep
-<!-- id: memory-guard-converter-sweep; keys: afconvert, textutil, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: memory-guard-converter-sweep; keys: afconvert, textutil, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 applicationDidFinishLaunching:
 - tells of a quit to protect the Mac (PlaybackMemoryGuard.tellOfAQuitToProtectTheMac);

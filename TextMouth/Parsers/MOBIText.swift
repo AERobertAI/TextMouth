@@ -11,7 +11,7 @@ import Foundation
 /// `trailingEntrySize(endingAt:in:)`, and `decompressPalmDOC` here. No code
 /// is copied; the functions are written again in Swift, with every read
 /// checked.
-enum MOBIText {
+package enum MOBIText {
 
     // MARK: Decoding
 
@@ -19,7 +19,7 @@ enum MOBIText {
     /// Windows-1252 for 1252 and for anything else, which no book names. A
     /// byte that is not valid becomes U+FFFD (UTF-8) or its Windows-1252
     /// character, so a bad byte costs one character, never the book.
-    static func decode(_ bytes: [UInt8], encoding: Int) -> String {
+    package static func decode(_ bytes: [UInt8], encoding: Int) -> String {
         if encoding == 65001 {
             return String(decoding: bytes, as: UTF8.self)
         }
@@ -44,7 +44,7 @@ enum MOBIText {
     ///   the same records. The text is then read through `extent` (so far as
     ///   the records hold it), never less than the declared length. 0, as for
     ///   every other book, reads the declared length and no more.
-    static func bytes(of database: MOBIPalmDatabase, headers: MOBIHeaders, through extent: Int = 0) throws -> [UInt8] {
+    package static func bytes(of database: MOBIPalmDatabase, headers: MOBIHeaders, through extent: Int = 0) throws -> [UInt8] {
         let declared = headers.textLength
         guard declared > 0, headers.textRecordCount > 0 else { throw FileImportError.noTextToRead }
         // What is read: the declared length, or the extent when that is more.
@@ -87,7 +87,7 @@ enum MOBIText {
     /// A function that decompresses one record's bytes (`bytes[range]`),
     /// appending to the text so far, which it brings to no more than the
     /// limit it is given, the book's declared length.
-    typealias Decompressor = (Data, Range<Int>, inout [UInt8], Int) throws -> Void
+    package typealias Decompressor = (Data, Range<Int>, inout [UInt8], Int) throws -> Void
 
     /// The decompressor for the book's compression type.
     /// - Throws: `MOBIError.unsupportedCompression` for a type this reader
@@ -127,7 +127,7 @@ enum MOBIText {
     /// number, then, when bit 0 is set, the overlap of a multibyte character
     /// that continues into the next record, `(last byte & 3) + 1` bytes.
     /// - Throws: `MOBIError.damaged` for an entry larger than the record.
-    static func usableLength(of record: MOBIView, flags: Int) throws -> Int {
+    package static func usableLength(of record: MOBIView, flags: Int) throws -> Int {
         var length = record.count
         // Each set bit above bit 0 is one entry. They are all taken off the
         // end, so which bit is which does not matter, only how many.
@@ -188,7 +188,7 @@ enum MOBIText {
     /// before this record's first byte of output, is refused, as is a record
     /// that ends in the middle of a run or a reference.
     /// - Throws: `MOBIError.damaged` for such a record.
-    static func decompressPalmDOC<Bytes: RandomAccessCollection>(
+    package static func decompressPalmDOC<Bytes: RandomAccessCollection>(
         _ bytes: Bytes, _ range: Range<Int>, into output: inout [UInt8], limit: Int
     ) throws where Bytes.Element == UInt8, Bytes.Index == Int {
         // A reference counts back from the record's own output, never the

@@ -1,12 +1,12 @@
 # Pages in a reader
-<!-- id: reader-pages-page; keys: page numbers, page labels, printed page, page break, PageBreak; src: TextMouth/Models/BookPages.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift -->
+<!-- id: reader-pages-page; keys: page numbers, page labels, printed page, page break, PageBreak; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
 The reader window itself, its menus, and search are in [Reader windows](reader-windows.md).
 
 ## Pages
-<!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Models/BookPages.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 Pages: a book can have pages, numbered as its source numbers them, such as 12, xii, or A-3 ([What TextMouth reads](reads-pages-and-limits.md) says which books have them).
 A page is a place in the book's text and adds no words: nothing is read aloud for a page, and moving by page moves no saved place.
@@ -34,7 +34,7 @@ The exception is Page when it is the unit in force: it stays in the list so that
 The four skip unit pickers in the Playback tab of Settings (see [Settings](settings.md)) list Page for every book.
 
 ## Skip by page
-<!-- id: reader-skip-page; keys: nextPage, previousPage, Return button, previous reading position; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Models/BookPages.swift, TextMouth/Models/ReaderPageWording.swift -->
+<!-- id: reader-skip-page; keys: nextPage, previousPage, Return button, previous reading position; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Models/ReaderPageWording.swift -->
 
 With Page chosen, Skip Forward moves to the start of the next page and says its label, as in "Page 13", and Skip Backward moves to the start of the page being read, or to the start of the one before it when the reading position is within 10 characters of that start, and says its label.
 On the last page Skip Forward does nothing, and at the start of the first page, or before it, Skip Backward does nothing.
@@ -94,7 +94,7 @@ In a book of only one page the menu dims it too, its key says "This book has onl
 While a book is still loading, Go to Page… and Skip Forward or Skip Backward with Page chosen do nothing and say nothing, since the book may have pages.
 
 ## The page button in the status row
-<!-- id: reader-page-button-status-row; keys: page button, Page 12 of 300, pageButtonHint, status row, showsPageInReader; src: TextMouth/Models/ReaderPageWording.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/BookPages.swift -->
+<!-- id: reader-page-button-status-row; keys: page button, Page 12 of 300, pageButtonHint, status row, showsPageInReader; src: TextMouth/Models/ReaderPageWording.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Parsers/BookPages.swift -->
 
 The status row has a button beside the percent that shows the page being read, as in "Page 12 of 300", or "Before page i" before the first page; VoiceOver reads the same words as its label.
 The N of "of N" is the largest page label that is a whole number, so a book numbered i to xiv and then 1 to 300 says "of 300", and a book with no such label counts its pages.
@@ -103,7 +103,7 @@ The button is drawn in a book of more than one page while "Show the page on the 
 A page the book names "Page 12" is page 12, so the button never says "Page Page 12".
 
 ## Where Am I? and the page
-<!-- id: reader-where-am-i-page; keys: Where Am I, Full Summary, Before page, summary, saysPageInWhereAmI; src: TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/Models/BookPages.swift -->
+<!-- id: reader-where-am-i-page; keys: Where Am I, Full Summary, Before page, summary, saysPageInWhereAmI; src: TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Models/ReaderPageWording.swift, TextMouth/Parsers/BookPages.swift -->
 
 Where Am I? says the page right after the heading number, as in "Dune.
 The Battle.

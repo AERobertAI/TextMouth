@@ -30,7 +30,7 @@ import Foundation
 /// thematic break (`* * *`), which opens nothing, and its markers are not counted.
 /// Lines inside code fences are counted like any other: counting them can only
 /// refuse more, never less.
-enum MarkdownNesting {
+package enum MarkdownNesting {
 
     /// How deep the containers of `markdown` can nest, by the count above; the
     /// pass stops, and returns what it has found, as soon as that is more than
@@ -38,14 +38,14 @@ enum MarkdownNesting {
     /// - Parameters:
     ///   - markdown: The text to count.
     ///   - limit: The depth the caller refuses past; the count is exact up to it.
-    static func deepest(in markdown: String, stopAbove limit: Int) -> Int {
+    package static func deepest(in markdown: String, stopAbove limit: Int) -> Int {
         var text = markdown
         // `withUTF8` makes the bytes contiguous, if they are not, once.
         return text.withUTF8 { deepest(in: $0, stopAbove: limit) }
     }
 
     /// Whether `markdown` nests its containers more than `limit` levels deep.
-    static func isDeeper(_ markdown: String, than limit: Int) -> Bool {
+    package static func isDeeper(_ markdown: String, than limit: Int) -> Bool {
         deepest(in: markdown, stopAbove: limit) > limit
     }
 
@@ -64,7 +64,7 @@ enum MarkdownNesting {
     /// levels of tree, and a few more for the paragraph, its emphasis, and its
     /// text: 272 by default. A test that sets `Limits.deepestTree` lifts the
     /// count and sees the second layer refuse.
-    static func deepestTree(under limits: MarkupGuard.Limits) -> Int {
+    package static func deepestTree(under limits: MarkupGuard.Limits) -> Int {
         limits.deepestTree ?? (2 * min(limits.deepestNesting, Int.max / 4) + levelsBeyondContainers)
     }
 

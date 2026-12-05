@@ -20,16 +20,16 @@ import Foundation
 /// Anything else (an empty field, a fourth field, a letter, 60 seconds) is
 /// no timestamp. The bounded digit counts keep every time under 1,000
 /// hours, far from overflow.
-enum TimedTextTimestamp {
+package enum TimedTextTimestamp {
     /// The milliseconds `text` names, or nil when it is not a timestamp.
-    static func milliseconds(_ text: Substring) -> Int? {
+    package static func milliseconds(_ text: Substring) -> Int? {
         milliseconds(utf8: text.utf8)
     }
 
     /// The milliseconds the UTF-8 bytes `bytes` name, or nil when they are
     /// not a timestamp: `milliseconds(_:)` for the readers, which hold a
     /// file's lines as bytes.
-    static func milliseconds(utf8 bytes: some Collection<UInt8>) -> Int? {
+    package static func milliseconds(utf8 bytes: some Collection<UInt8>) -> Int? {
         // At most four pieces are made, however many colons the text holds:
         // a fourth refuses it anyway.
         let fields = bytes.split(separator: TimedTextMarkup.Byte.colon, maxSplits: 3, omittingEmptySubsequences: false)
@@ -92,41 +92,41 @@ enum TimedTextTimestamp {
 /// Every step is bounded by the text it reads: no character is examined more
 /// than a few times, however the file is made, so a hostile file costs no
 /// more than a long one.
-enum TimedTextMarkup {
+package enum TimedTextMarkup {
     /// One line of a file, as UTF-8 bytes, without its line feed.
-    typealias Line = ArraySlice<UInt8>
+    package typealias Line = ArraySlice<UInt8>
 
     /// The ASCII characters the readers look for, as UTF-8 bytes.
-    enum Byte {
-        static let tab = UInt8(ascii: "\t")
-        static let lineFeed = UInt8(ascii: "\n")
-        static let space = UInt8(ascii: " ")
-        static let numberSign = UInt8(ascii: "#")
-        static let hyphen = UInt8(ascii: "-")
-        static let ampersand = UInt8(ascii: "&")
-        static let comma = UInt8(ascii: ",")
-        static let period = UInt8(ascii: ".")
-        static let zero = UInt8(ascii: "0")
-        static let nine = UInt8(ascii: "9")
-        static let colon = UInt8(ascii: ":")
-        static let semicolon = UInt8(ascii: ";")
-        static let lessThan = UInt8(ascii: "<")
-        static let greaterThan = UInt8(ascii: ">")
-        static let backslash = UInt8(ascii: "\\")
-        static let lowercaseV = UInt8(ascii: "v")
-        static let lowercaseX = UInt8(ascii: "x")
-        static let uppercaseX = UInt8(ascii: "X")
-        static let leftBrace = UInt8(ascii: "{")
-        static let rightBrace = UInt8(ascii: "}")
+    package enum Byte {
+        package static let tab = UInt8(ascii: "\t")
+        package static let lineFeed = UInt8(ascii: "\n")
+        package static let space = UInt8(ascii: " ")
+        package static let numberSign = UInt8(ascii: "#")
+        package static let hyphen = UInt8(ascii: "-")
+        package static let ampersand = UInt8(ascii: "&")
+        package static let comma = UInt8(ascii: ",")
+        package static let period = UInt8(ascii: ".")
+        package static let zero = UInt8(ascii: "0")
+        package static let nine = UInt8(ascii: "9")
+        package static let colon = UInt8(ascii: ":")
+        package static let semicolon = UInt8(ascii: ";")
+        package static let lessThan = UInt8(ascii: "<")
+        package static let greaterThan = UInt8(ascii: ">")
+        package static let backslash = UInt8(ascii: "\\")
+        package static let lowercaseV = UInt8(ascii: "v")
+        package static let lowercaseX = UInt8(ascii: "x")
+        package static let uppercaseX = UInt8(ascii: "X")
+        package static let leftBrace = UInt8(ascii: "{")
+        package static let rightBrace = UInt8(ascii: "}")
 
         /// Whether `byte` is a space or a tab: the white space of a line
         /// that both formats allow around their parts.
-        static func isSpaceOrTab(_ byte: UInt8) -> Bool {
+        package static func isSpaceOrTab(_ byte: UInt8) -> Bool {
             byte == space || byte == tab
         }
 
         /// Whether `byte` is an ASCII digit, "0" through "9".
-        static func isDigit(_ byte: UInt8) -> Bool {
+        package static func isDigit(_ byte: UInt8) -> Bool {
             (zero...nine).contains(byte)
         }
     }
@@ -143,7 +143,7 @@ enum TimedTextMarkup {
     /// `split(separator: lineFeed, omittingEmptySubsequences: false)` does:
     /// a text holding n line feeds has n + 1 lines, the first and last
     /// possibly empty.
-    struct Lines: RandomAccessCollection {
+    package struct Lines: RandomAccessCollection {
         /// The whole text, as UTF-8 bytes.
         private let bytes: [UInt8]
         /// Where each line begins in `bytes`: the first at 0, each other
@@ -152,7 +152,7 @@ enum TimedTextMarkup {
 
         /// The lines of `bytes`; nil when they number more than a
         /// four-byte offset reaches (4 GB), far beyond a file TextMouth reads.
-        init?(bytes: [UInt8]) {
+        package init?(bytes: [UInt8]) {
             guard bytes.count < Int(UInt32.max) else { return nil }
             var starts: [UInt32] = [0]
             for (offset, byte) in bytes.enumerated() where byte == Byte.lineFeed {
@@ -162,11 +162,11 @@ enum TimedTextMarkup {
             self.starts = starts
         }
 
-        var startIndex: Int { 0 }
-        var endIndex: Int { starts.count }
+        package var startIndex: Int { 0 }
+        package var endIndex: Int { starts.count }
 
         /// The line at `index`, without its line feed.
-        subscript(index: Int) -> Line {
+        package subscript(index: Int) -> Line {
             let start = Int(starts[index])
             // A line ends just before the next one begins, less the line
             // feed between them; the last ends with the text.
@@ -183,7 +183,7 @@ enum TimedTextMarkup {
     /// - Throws: `TimedTextError.notTimedText(format)` when the bytes cannot
     ///   be read as text: a UTF-16 or UTF-32 byte-order mark before bytes
     ///   that are not in its encoding.
-    static func lines(of data: Data, format: TimedTextFormat) throws -> Lines {
+    package static func lines(of data: Data, format: TimedTextFormat) throws -> Lines {
         let decoded: DecodedText
         do {
             decoded = try TextFileDecoder.decode(
@@ -201,12 +201,12 @@ enum TimedTextMarkup {
     }
 
     /// Whether `line` is blank: empty, or nothing but spaces and tabs.
-    static func isBlank(_ line: Line) -> Bool {
+    package static func isBlank(_ line: Line) -> Bool {
         line.allSatisfy(Byte.isSpaceOrTab)
     }
 
     /// `text` without the spaces and tabs at either end.
-    static func trimmingSpacesAndTabs(_ text: Line) -> Line {
+    package static func trimmingSpacesAndTabs(_ text: Line) -> Line {
         let leading = text.drop(while: Byte.isSpaceOrTab)
         guard let last = leading.lastIndex(where: { !Byte.isSpaceOrTab($0) }) else {
             return leading[leading.endIndex...]
@@ -221,19 +221,19 @@ enum TimedTextMarkup {
 
     /// The two times of a timing line, each as `TimedTextTimestamp` reads
     /// it: nil for a time that does not read.
-    struct Timing {
+    package struct Timing {
         /// When the cue begins, in milliseconds.
-        var start: Int?
+        package var start: Int?
         /// When the cue ends, in milliseconds.
-        var end: Int?
+        package var end: Int?
 
         /// Whether both times read.
-        var reads: Bool { start != nil && end != nil }
+        package var reads: Bool { start != nil && end != nil }
     }
 
     /// Whether `line` holds "-->", which makes it a timing line, readable or
     /// not.
-    static func holdsArrow(_ line: Line) -> Bool {
+    package static func holdsArrow(_ line: Line) -> Bool {
         arrowStart(in: line) != nil
     }
 
@@ -252,7 +252,7 @@ enum TimedTextMarkup {
     /// the end is the first run of characters after it that are neither.
     /// Whatever follows the end is ignored: WebVTT's cue settings
     /// (`align:start position:10%`) and SubRip's coordinates (`X1:40`).
-    static func timing(of line: Line) -> Timing? {
+    package static func timing(of line: Line) -> Timing? {
         guard let arrowStart = arrowStart(in: line) else { return nil }
         let start = trimmingSpacesAndTabs(line[..<arrowStart])
         let end = line[(arrowStart + arrow.count)...]
@@ -275,7 +275,7 @@ enum TimedTextMarkup {
     /// the whole book, whose files it is cut into afterwards
     /// (`OutsideTranscript.split(_:across:)`).
     /// `removingOverrides` removes SubRip's `{\...}` overrides as well.
-    static func cue(
+    package static func cue(
         timingLine: Line, textLines: some Collection<Line>, removingOverrides: Bool
     ) -> TimedTextCue? {
         // The times come first: a cue they refuse needs no text read.
@@ -516,18 +516,18 @@ private struct CueTextBuilder {
 
 /// The cues a reader keeps as it reads a file, and how many it passes over,
 /// finished into the file's `TimedTextDocument`.
-struct TimedTextCueList {
+package struct TimedTextCueList {
     /// The format of the file read.
-    let format: TimedTextFormat
+    package let format: TimedTextFormat
     /// The most cues the file may hold.
-    let maximumCues: Int
+    package let maximumCues: Int
     /// The cues kept, in the file's order.
     private var cues: [TimedTextCue] = []
     /// How many cues were passed over as unusable.
     private var skippedCueCount = 0
 
     /// An empty list for a file of `format` that may hold `maximumCues`.
-    init(format: TimedTextFormat, maximumCues: Int) {
+    package init(format: TimedTextFormat, maximumCues: Int) {
         self.format = format
         self.maximumCues = maximumCues
     }
@@ -539,7 +539,7 @@ struct TimedTextCueList {
     /// - Throws: `TimedTextError.tooManyCues` as soon as more than
     ///   `maximumCues` are kept, so a file holding millions is not read to
     ///   its end.
-    mutating func read(timingLine: TimedTextMarkup.Line, textLines: some Collection<TimedTextMarkup.Line>) throws {
+    package mutating func read(timingLine: TimedTextMarkup.Line, textLines: some Collection<TimedTextMarkup.Line>) throws {
         guard let cue = TimedTextMarkup.cue(
             timingLine: timingLine, textLines: textLines, removingOverrides: format == .subRip
         ) else {
@@ -555,7 +555,7 @@ struct TimedTextCueList {
     /// The file read: its cues sorted by start, those that begin together
     /// in the file's order, and the count of those passed over.
     /// - Throws: `TimedTextError.noCues(format)` when no cue was kept.
-    func document() throws -> TimedTextDocument {
+    package func document() throws -> TimedTextDocument {
         guard !cues.isEmpty else { throw TimedTextError.noCues(format) }
         // Each cue's place in the file settles a tie, which keeps the sort
         // stable whatever the sorting algorithm.

@@ -2,6 +2,7 @@ import CryptoKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A DAISY book kept as loose files is recognized by the file that stands
 /// for it at the top of its folder: its package file (`.opf`) or its

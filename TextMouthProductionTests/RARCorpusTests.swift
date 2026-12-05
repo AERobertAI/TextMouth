@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The RAR reader on real archives (FMT58): the samples of
 /// `TestData/format-samples/rar`, none of them made here. Unpacking a member

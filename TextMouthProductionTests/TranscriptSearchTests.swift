@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Search in Book over a transcribed audiobook (T2): the search reads the
 /// transcript's text, each result says when it is heard, and choosing one

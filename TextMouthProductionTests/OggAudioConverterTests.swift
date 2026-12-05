@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Ogg fixtures every B06 test copies into its own folder: two-second
 /// 440 Hz tones made with ffmpeg (`AudioDirectoryImportTests` gives the

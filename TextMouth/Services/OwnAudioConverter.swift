@@ -1,4 +1,6 @@
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Converts a file that one of TextMouth's own audio readers reads (True
 /// Audio, and the other formats of `OwnAudioFormat`) to an .m4a file, for

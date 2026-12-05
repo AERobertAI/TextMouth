@@ -4,22 +4,40 @@ import Foundation
 /// APEv2 tag says (the tag True Audio, WavPack, and Monkey's Audio share),
 /// then what an ID3v2 tag at its start or an ID3v1 tag at its end adds.
 /// The converted .m4a carries them (`OwnAudioConverter`).
-struct OwnAudioTags: Equatable, Sendable {
-    var title = ""
-    var artist = ""
-    var album = ""
-    var genre = ""
+package struct OwnAudioTags: Equatable, Sendable {
+    package var title = ""
+    package var artist = ""
+    package var album = ""
+    package var genre = ""
     /// The year or date, as the tag writes it.
-    var date = ""
+    package var date = ""
     /// A cue sheet kept inside the APEv2 tag (its `Cuesheet` item), the
     /// usual home of a whole-CD rip's track list; empty when there is none.
-    var cueSheet = ""
+    package var cueSheet = ""
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+        genre: String = "",
+        date: String = "",
+        cueSheet: String = ""
+    ) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.genre = genre
+        self.date = date
+        self.cueSheet = cueSheet
+    }
 
     /// Whether no tag gave anything.
-    var isEmpty: Bool { self == OwnAudioTags() }
+    package var isEmpty: Bool { self == OwnAudioTags() }
 
     /// The tags with every field still empty filled from `other`.
-    func filling(from other: OwnAudioTags) -> OwnAudioTags {
+    package func filling(from other: OwnAudioTags) -> OwnAudioTags {
         var merged = self
         if merged.title.isEmpty { merged.title = other.title }
         if merged.artist.isEmpty { merged.artist = other.artist }
@@ -35,22 +53,22 @@ struct OwnAudioTags: Equatable, Sendable {
 /// every bound checked: an APEv2 tag at the end, an ID3v2 tag at the start,
 /// and an ID3v1 tag at the end. A tag that is damaged, or larger than
 /// `maximumTagBytes`, reads as no tag.
-enum OwnAudioTagReader {
+package enum OwnAudioTagReader {
     /// The most bytes of one tag that are read. Text items come to a few
     /// kilobytes; a tag past this holds pictures, which TextMouth does not
     /// carry over, and is passed by.
-    static let maximumTagBytes = 4 * 1_048_576
+    package static let maximumTagBytes = 4 * 1_048_576
     /// The longest value kept of one text field, in bytes; a cue sheet may
     /// run to `maximumCueSheetBytes`.
-    static let maximumFieldBytes = 4_096
-    static let maximumCueSheetBytes = 1_048_576
+    package static let maximumFieldBytes = 4_096
+    package static let maximumCueSheetBytes = 1_048_576
     /// The length of an ID3v1 tag, and of an APEv2 tag's footer or header.
-    static let id3v1Length = 128
-    static let apeFooterLength = 32
+    package static let id3v1Length = 128
+    package static let apeFooterLength = 32
 
     /// The tags of `bytes`: the APEv2 tag's, then the ID3v2 tag's, then
     /// the ID3v1 tag's, each filling only what the ones before left empty.
-    static func read(_ bytes: OwnAudioBytes) -> OwnAudioTags {
+    package static func read(_ bytes: OwnAudioBytes) -> OwnAudioTags {
         apeTags(of: bytes).filling(from: id3v2Tags(of: bytes)).filling(from: id3v1Tags(of: bytes))
     }
 
@@ -60,7 +78,7 @@ enum OwnAudioTagReader {
     /// is one. Its footer names the tag's size and item count; each item is
     /// its value's length, its flags, its key (ASCII, ended by a zero byte),
     /// and its value. Only UTF-8 text items are kept.
-    static func apeTags(of bytes: OwnAudioBytes) -> OwnAudioTags {
+    package static func apeTags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         var end = bytes.count
         if OwnAudioLittleEndian.holds(bytes.readUpTo(at: end - id3v1Length, count: 3), "TAG", at: 0) {
@@ -128,7 +146,7 @@ enum OwnAudioTagReader {
 
     /// The ID3v1 tag in the last 128 bytes of `bytes`: fixed fields of
     /// Latin-1 text, padded with zero bytes or spaces.
-    static func id3v1Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
+    package static func id3v1Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         let tag = bytes.readUpTo(at: bytes.count - id3v1Length, count: id3v1Length)
         guard tag.count == id3v1Length, OwnAudioLittleEndian.holds(tag, "TAG", at: 0) else { return tags }
@@ -165,7 +183,7 @@ enum OwnAudioTagReader {
     /// the title, artist, album, genre, and year frames. A tag that is
     /// compressed or encrypted as a whole, or written with
     /// unsynchronisation, reads as no tag: its text could not be trusted.
-    static func id3v2Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
+    package static func id3v2Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         let head = bytes.readUpTo(at: 0, count: 10)
         let total = OwnAudioLeadingTag.id3v2Length(in: head)

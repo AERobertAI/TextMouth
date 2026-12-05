@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Writing MP3 with the LAME encoder built into TextMouth (FR04): LAME is
 /// there and is 3.100; the settings for speech, and the ones no MP3 can

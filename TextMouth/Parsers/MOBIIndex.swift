@@ -2,15 +2,15 @@ import Foundation
 
 /// One entry of a Kindle (MOBI) book's table of contents (its NCX index):
 /// a label, the place in the text it names, and how deep it lies.
-struct MOBIIndexEntry: Equatable {
+package struct MOBIIndexEntry: Equatable {
     /// The entry's label, as the book spells it; empty when its label could
     /// not be found.
-    var label: String
+    package var label: String
     /// The byte offset into the decompressed text where the entry's section
     /// begins: the same coordinates `filepos` attributes use.
-    var offset: Int
+    package var offset: Int
     /// 0 for a chapter, 1 for a section of a chapter, and so on.
-    var depth: Int
+    package var depth: Int
 }
 
 /// Reads a Kindle (MOBI) book's NCX index: the table of contents the book
@@ -23,7 +23,7 @@ struct MOBIIndexEntry: Equatable {
 /// The code is not copied; it is written again in Swift with every offset,
 /// length, and count checked, and a cap on everything the file can make
 /// large.
-enum MOBIIndex {
+package enum MOBIIndex {
 
     /// Most entries a book may hold, and most label strings (CNCX records)
     /// and tags it may name. A real book has dozens of entries; a KF8 book's
@@ -39,7 +39,7 @@ enum MOBIIndex {
     /// Most bytes of a label that are read. A real label is a title, under a
     /// hundred bytes; the cap is generous (about 1 KB) and a longer label is
     /// cut there, which at worst ends it in a replacement character.
-    static let maximumLabelBytes = 1_024
+    package static let maximumLabelBytes = 1_024
 
     /// One tag of the tag table: which value it is, how many numbers make
     /// one value, the mask that picks its bits from the entry's control
@@ -56,27 +56,27 @@ enum MOBIIndex {
     /// holds an offset, a label, and a depth; a KF8 skeleton row holds its
     /// fragment count and its place in the text; a fragment row is named for
     /// the place in its skeleton where it goes.
-    struct Row {
+    package struct Row {
         /// The row's name, as its bytes (often ASCII digits).
-        var name: [UInt8]
+        package var name: [UInt8]
         /// The numbers of each tag the row has, in the order they were written.
-        var values: [Int: [Int]]
+        package var values: [Int: [Int]]
     }
 
     /// A whole index: its rows in order, and the label strings (CNCX) its
     /// rows name by place.
-    struct Table {
-        var rows: [Row]
+    package struct Table {
+        package var rows: [Row]
         /// A label by the place the rows name it: its offset in its record,
         /// plus 0x10000 for each record before it.
-        var labels: [Int: String]
+        package var labels: [Int: String]
     }
 
     /// The entries of the table of contents that begins at record `indexRecord`.
     /// - Throws: `MOBIError.damaged` when a record the index needs is not in
     ///   the book, a header or table is cut short, or an offset or length
     ///   points outside its record.
-    static func entries(startingAt indexRecord: Int, in database: MOBIPalmDatabase) throws -> [MOBIIndexEntry] {
+    package static func entries(startingAt indexRecord: Int, in database: MOBIPalmDatabase) throws -> [MOBIIndexEntry] {
         let index = try table(startingAt: indexRecord, in: database)
         return index.rows.compactMap { row in
             // Tag 1 is the entry's offset into the text, 3 its label's
@@ -96,7 +96,7 @@ enum MOBIIndex {
     ///   the book, a header or table is cut short, an offset or length
     ///   points outside its record, or the index holds more rows or numbers
     ///   than any book does.
-    static func table(startingAt indexRecord: Int, in database: MOBIPalmDatabase) throws -> Table {
+    package static func table(startingAt indexRecord: Int, in database: MOBIPalmDatabase) throws -> Table {
         let first = try database.record(indexRecord, "The index")
         guard first.hasTag("INDX", at: 0) else { throw MOBIError.damaged("the index does not begin with INDX") }
         let headerLength = try first.uint32(4, "The index header's length")

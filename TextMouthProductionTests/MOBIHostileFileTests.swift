@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Kindle (MOBI) books built to hurt a reader (FMT42): cut short at every
 /// length, with every offset, count, and length pointed past the end or set

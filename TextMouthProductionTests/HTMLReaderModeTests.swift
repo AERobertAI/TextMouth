@@ -1,6 +1,7 @@
 import SwiftSoup
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Pages written for the reader-mode and web tests (FR67): none is a real
 /// site's.

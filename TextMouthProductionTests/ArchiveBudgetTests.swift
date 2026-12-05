@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An import's archives are measured from their central directories before
 /// anything is extracted, and held to documented limits on their declared

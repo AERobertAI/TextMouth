@@ -3,6 +3,7 @@ import IOKit.pwr_mgt
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The speech export job (FMT43), from a book's text cache to one spoken
 /// audio file: a whole book's M4B, M4A, and MP3, each with a chapter for the

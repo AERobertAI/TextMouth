@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Opening a book that is in a cloud library (FR02): the reader checks the
 /// book's state before reading it, downloads it first when any of its files

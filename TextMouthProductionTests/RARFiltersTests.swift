@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The filters RAR 3, 4, and 5 share (FMT58): delta, the x86 call-address
 /// transform, and the ARM one, on stretches worked out by hand.

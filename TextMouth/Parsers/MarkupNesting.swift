@@ -8,7 +8,7 @@ import Foundation
 /// closes nothing by itself), and an end tag pops down to the nearest open
 /// element of the same name, in the same letter case, and does nothing when
 /// none is open (`XmlTreeBuilder.popStackToClose`).
-struct XMLOpenElements {
+package struct XMLOpenElements {
     /// An open element's name: where it is in the bytes, with a hash of it, so
     /// that an end tag compares most names without touching their bytes.
     private struct Open {
@@ -17,26 +17,26 @@ struct XMLOpenElements {
     }
 
     /// The markup.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
     /// The open elements, innermost last.
     private var open: [Open] = []
 
-    init(bytes: [UInt8]) {
+    package init(bytes: [UInt8]) {
         self.bytes = bytes
     }
 
     /// How many elements are open.
-    var depth: Int { open.count }
+    package var depth: Int { open.count }
 
     /// A start tag has been read.
-    mutating func start(_ tag: MarkupScanner.Tag) {
+    package mutating func start(_ tag: MarkupScanner.Tag) {
         guard !tag.isSelfClosing else { return }
         open.append(Open(name: tag.name, hash: Self.hash(bytes[tag.name])))
     }
 
     /// An end tag has been read. The stack is as deep as the guard allows at
     /// most, so the search stays cheap whatever the markup holds.
-    mutating func end(_ tag: MarkupScanner.Tag) {
+    package mutating func end(_ tag: MarkupScanner.Tag) {
         let hash = Self.hash(bytes[tag.name])
         guard let match = open.lastIndex(where: { candidate in
             candidate.hash == hash && bytes[candidate.name].elementsEqual(bytes[tag.name])
@@ -85,7 +85,7 @@ struct XMLOpenElements {
 /// (`tagsAreCertain`), and the guard counts every one that could lie ahead.
 /// `MarkupGuardTests` and the harness's differential of repeated units hold it
 /// against SwiftSoup's real trees.
-struct HTMLTreeModel {
+package struct HTMLTreeModel {
 
     // MARK: Elements
 
@@ -135,7 +135,7 @@ struct HTMLTreeModel {
     }
 
     /// What a run of text is to the parser, which treats whitespace apart.
-    enum TextKind {
+    package enum TextKind {
         /// Only the parser's whitespace: tab, line feed, form feed, carriage return, space.
         case whitespace
         /// Something else, for certain.
@@ -189,7 +189,7 @@ struct HTMLTreeModel {
     // MARK: State
 
     /// The markup.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
     /// The stack of open elements, `html` first.
     private var stack: [Element] = []
     /// The active formatting elements; nil is a marker.
@@ -205,19 +205,19 @@ struct HTMLTreeModel {
     private let isFragment: Bool
     private var nextID = 0
     /// How deep the deepest element is.
-    private(set) var deepest = 0
+    package private(set) var deepest = 0
     /// What SwiftSoup spends beyond each tag's own node.
-    struct Costs: Equatable {
+    package struct Costs: Equatable {
         /// Elements made again, or made up by the parser for a tag that implies them.
-        var elements = 0
+        package var elements = 0
         /// How many of them hold attributes.
-        var elementsWithAttributes = 0
+        package var elementsWithAttributes = 0
         /// The attributes copied onto them.
-        var attributes = 0
+        package var attributes = 0
         /// Time that grows with the square of the markup, in about a nanosecond each.
-        var work = 0
+        package var work = 0
     }
-    private(set) var costs = Costs()
+    package private(set) var costs = Costs()
     /// How many start tags have been read.
     private var startTags = 0
     /// The attributes `html` and `body` tags have added to the one of each.
@@ -229,13 +229,13 @@ struct HTMLTreeModel {
     /// How deep the rules are in each other, to stop a rule that would never end.
     private var nesting = 0
     /// Whether the rest of the markup can be read tag by tag.
-    private(set) var tagsAreCertain = true
+    package private(set) var tagsAreCertain = true
     /// Text that may have been whitespace began the body, so the head may still be open.
     private var bodyMayBeHead = false
     /// The `noscript` elements opened while the head may still have been open.
     private var noscriptsMaybeInHead: Set<Int> = []
 
-    init(bytes: [UInt8], fragment: Bool = false) {
+    package init(bytes: [UInt8], fragment: Bool = false) {
         self.bytes = bytes
         isFragment = fragment
         if fragment {
@@ -249,7 +249,7 @@ struct HTMLTreeModel {
     }
 
     /// What the tokeniser must do for the start tag just handled, if anything.
-    enum TokeniserChange {
+    package enum TokeniserChange {
         case none
         case rawText(MarkupScanner.RawText)
         /// The rest of the markup is text (`<plaintext>`).
@@ -257,12 +257,12 @@ struct HTMLTreeModel {
     }
 
     /// How deep the current node is, below which every tag still to come could open.
-    var openDepth: Int { stack.last?.depth ?? 0 }
+    package var openDepth: Int { stack.last?.depth ?? 0 }
 
     // MARK: Tokens In
 
     /// Text has been read in the tokeniser's `Data` state.
-    mutating func text(_ range: Range<Int>) {
+    package mutating func text(_ range: Range<Int>) {
         let kind = Self.kind(of: bytes[range])
         if kind == .words { bodyMayBeHead = false }
         process(.text(kind))
@@ -270,7 +270,7 @@ struct HTMLTreeModel {
     }
 
     /// A start tag has been read; what the tokeniser does next.
-    mutating func start(_ tag: MarkupScanner.Tag, name: String) -> TokeniserChange {
+    package mutating func start(_ tag: MarkupScanner.Tag, name: String) -> TokeniserChange {
         startTags += 1
         tokeniserChange = .none
         if name == "html" || name == "body" {
@@ -288,7 +288,7 @@ struct HTMLTreeModel {
     }
 
     /// An end tag has been read.
-    mutating func end(name: String) {
+    package mutating func end(name: String) {
         if bodyMayBeHead, ["head", "body", "html", "br"].contains(name) { bodyMayBeHead = false }
         process(.end(name))
         readMadeUpEnds()
@@ -310,7 +310,7 @@ struct HTMLTreeModel {
 
     /// What `text` is to the parser: whitespace for certain, words for certain, or
     /// whitespace and character references, which the tokeniser decodes first.
-    static func kind(of text: ArraySlice<UInt8>) -> TextKind {
+    package static func kind(of text: ArraySlice<UInt8>) -> TextKind {
         var sawReference = false
         var index = text.startIndex
         while index < text.endIndex {

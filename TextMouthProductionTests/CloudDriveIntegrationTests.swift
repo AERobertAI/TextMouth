@@ -1,6 +1,7 @@
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The cloud services against real sync services (FR02): opt-in tests that
 /// run only when `TEXTMOUTH_CLOUD_TEST_ROOTS` lists folders named

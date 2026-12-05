@@ -2,6 +2,7 @@ import Foundation
 import SwiftSoup
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Building Word 97-2003 Documents in Code
 

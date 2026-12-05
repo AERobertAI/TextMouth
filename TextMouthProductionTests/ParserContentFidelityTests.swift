@@ -1,6 +1,7 @@
 import SwiftSoup
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Check the emitted reading text, not just intermediate parser structures.
 final class ParserContentFidelityTests: XCTestCase {

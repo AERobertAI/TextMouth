@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 final class LegacyFixtureParserTests: XCTestCase {
     private func fixture(_ name: String) throws -> String {

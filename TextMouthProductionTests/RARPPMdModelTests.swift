@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The PPMd variant H model behind RAR 3 and 4's text compression (FMT58):
 /// its allocator's tables and checked heap, the limits on what a stream may

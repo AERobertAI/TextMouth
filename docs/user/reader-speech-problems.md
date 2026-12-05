@@ -97,7 +97,7 @@ Play resumes from that place, as after any pause.
 A voice that starts a passage and then goes silent without finishing it is started again from about where it went silent, at most twice at the same word; the third time speech pauses there in the same way, with the same words.
 
 ## Time limits on reading audio
-<!-- id: reader-time-limits-reading-audio; keys: Loading, import stuck, timeout, AsyncBridge, Reading the audio took longer; src: TextMouth/Services/AsyncBridge.swift -->
+<!-- id: reader-time-limits-reading-audio; keys: Loading, import stuck, timeout, AsyncBridge, Reading the audio took longer; src: TextMouth/Base/AsyncBridge.swift -->
 
 Reading an audiobook's audio to open it or to import it has a time limit of 5 minutes, and reading an audio file's tags one of 30 seconds, so that a read which never returns cannot leave a window on Loading or an import stuck for good.
 After 5 minutes the book or the import fails as any read does, with "Reading the audio took longer than 5 minutes; TextMouth stopped waiting."; after 30 seconds the book opens without its tags.

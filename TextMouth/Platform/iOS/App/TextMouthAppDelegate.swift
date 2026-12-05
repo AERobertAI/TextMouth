@@ -1,3 +1,4 @@
+import TextMouthBase
 import UIKit
 
 /// TextMouth's iPhone app begins here, on UIKit's life cycle rather than
@@ -34,6 +35,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        // The lower modules' seams (FR76), the diagnostic log's files first, before anything logs.
+        LaunchSeams.install()
         // The interface-text engine's problems (a missing or damaged pack, an unknown ID) go to the debug log.
         InterfaceText.reportProblemsToDiagnosticLog()
         // Sync (FR43), before the model is first made, since the library's launch checks read the cloud services: a book

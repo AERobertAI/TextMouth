@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Pictures read setting (`PictureReading`) and what speech makes of
 /// it: whose words are spoken under each of its three values, that the

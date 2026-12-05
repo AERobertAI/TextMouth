@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The words of Storage settings' Logs group, each defined once for the
 /// screen, VoiceOver, a braille display, and the tests.

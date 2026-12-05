@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The compressions around a tar archive or a single file (FMT61), each read
 /// through the one seam (`CompressedStream`): gzip's members with every

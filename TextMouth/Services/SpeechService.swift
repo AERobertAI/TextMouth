@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import os
+import TextMouthBase
 
 /// Whether a render succeeded, kept by the render's completion for the
 /// render coordinator, which waits for that completion before it reports.

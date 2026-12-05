@@ -1,5 +1,6 @@
 // Phase 0 stand-in: the Mac's LogsInFinder opens the logs folder in Finder and announces a failure; iOS opens nothing and returns a sentence saying it is not available yet.
 import Foundation
+import TextMouthParsers
 
 /// Show Logs in Finder. The iPhone has no Finder, so this stand-in has the
 /// Mac's signature (the shared settings and report views call it) and only

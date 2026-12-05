@@ -30,7 +30,7 @@ import Foundation
 /// The words, the pages, and the tables are gathered by `OfficeBlockWriter`,
 /// which Word 2003 XML's reader uses too; this class knows OpenDocument's
 /// elements and styles.
-final class ODTContentReader: ODTXMLReader {
+package final class ODTContentReader: ODTXMLReader {
     /// The styles (from `styles.xml`, and this part's automatic styles).
     private let sheet: ODTStyleSheet
     private let collector: ODTStyleCollector
@@ -79,7 +79,7 @@ final class ODTContentReader: ODTXMLReader {
     ]
 
     /// Prepares to read `data`, the document's `content.xml`.
-    init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
+    package init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
         self.sheet = sheet
         collector = ODTStyleCollector(sheet: sheet)
         writer = OfficeBlockWriter(includesPages: includesPages, limit: limit)
@@ -91,14 +91,14 @@ final class ODTContentReader: ODTXMLReader {
     /// The document the part read, once `read()` has returned: the blocks,
     /// and how many page breaks the body holds.
     /// - Throws: `DocumentTooLargeError`.
-    func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
+    package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
         try writer.finish()
     }
 
     // MARK: Elements
 
     /// An element starts: a style before the body, then the body's text.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         guard inBody else {
             // The body is the first child of `office:body` that is a text
             // document (a file may name it other than `office:text`). Before
@@ -124,7 +124,7 @@ final class ODTContentReader: ODTXMLReader {
     }
 
     /// An element ends.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         guard inBody else {
             collector.end(name)
             // A style is added where it ends, so this is where the limit is met.
@@ -140,7 +140,7 @@ final class ODTContentReader: ODTXMLReader {
 
     /// Text: a description's, or a paragraph's words. White space of the
     /// markup between a note's or a frame's tags is no part of the paragraph.
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         guard inBody else { return }
         if var current = describing {
             // A description is a few words; a part that holds more is cut.

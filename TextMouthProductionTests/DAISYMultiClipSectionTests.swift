@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A DAISY heading whose narration continues past one audio clip, into
 /// other files or other parts of one, plays every clip in order (TODO I03).

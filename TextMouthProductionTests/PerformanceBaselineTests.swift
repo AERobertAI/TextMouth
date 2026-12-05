@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Performance regression tests with committed baselines (TODO Q05): what
 /// the developer feels most, measured on a generated library and books the

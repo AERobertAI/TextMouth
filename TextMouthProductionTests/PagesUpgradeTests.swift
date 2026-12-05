@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Books that were read before their format had pages gain them at the next
 /// launch (PG09, `PageReaderVersions`): every EPUB, HTML, PDF, Word, DAISY,

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Replace Existing keeps the text encoding the listener chose for the book
 /// it replaces (encodingchoice): a text copy, which its import read as it

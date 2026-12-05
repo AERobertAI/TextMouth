@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Repeated symbols through the reader's real speech preparation: what a
 /// chapter's speech says, how its offsets map back to the displayed text for

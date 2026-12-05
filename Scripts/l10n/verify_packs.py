@@ -50,14 +50,14 @@ CATALOG = ROOT / "TextMouth" / "Localization" / "Localizable.xcstrings"
 # The engine's core files, the ones that use Foundation, Compression, and `os` only (see InterfaceText.swift's note):
 # the files that read the app's state (InterfaceLanguage, InterfaceTextLine) are left out.
 ENGINE_SOURCES = [
-    ROOT / "TextMouth" / "Localization" / "InterfaceText" / name
+    ROOT / "TextMouth" / "Base" / "InterfaceText" / name
     for name in (
         "FormatSpecifiers.swift", "InterfaceTextEngine.swift", "InterfaceTextFormat.swift", "InterfaceTextPack.swift",
         "InterfaceTextTables.swift", "InterfaceTextWording.swift", "PluralRules.swift",
     )
 ] + [
     # The container the pack is read through (FR40), which `InterfaceTextPack.swift` uses.
-    ROOT / "TextMouth" / "Packs" / "PackContainer.swift",
+    ROOT / "TextMouth" / "Base" / "PackContainer.swift",
 ]
 # The Swift sources of the probe: its own main file, the lookups and the proof's calls it shares with the hosted tests,
 # and the engine.

@@ -18,31 +18,31 @@ import Foundation
 /// the user changes the words in Edit Text, they no longer match the check,
 /// and the reader takes the description for the user's own
 /// (`readSource(ofText:)`), which is read as the author's is.
-struct MarkdownPictureMarker: Equatable, Sendable {
+package struct MarkdownPictureMarker: Equatable, Sendable {
     /// Who wrote the words before the marker when TextMouth wrote them:
     /// `machine` or `edited`, never `author`, whose words carry no marker.
-    let source: PictureDescriptionSource
+    package let source: PictureDescriptionSource
     /// The first `digestLength` digits of the picture's SHA-256, which name
     /// its description in the record.
-    let digest: String
+    package let digest: String
     /// The check of the words TextMouth wrote before the marker
     /// (`check(of:)`).
-    let textCheck: String
+    package let textCheck: String
 
     /// How many hexadecimal digits of a picture's digest a marker holds: 64
     /// bits, far more than tells apart the pictures of one book.
-    static let digestLength = 16
+    package static let digestLength = 16
     /// How many hexadecimal digits a check holds.
-    static let checkLength = 8
+    package static let checkLength = 8
 
     /// The comment's fixed opening and closing text.
-    static let prefix = "<!-- picture: "
-    static let suffix = " -->"
+    package static let prefix = "<!-- picture: "
+    package static let suffix = " -->"
 
     /// A marker for words `text` from `source`, describing the picture
     /// whose full digest is `digest`. Nil for the author's words, which
     /// carry no marker, and for a digest too short to name a picture.
-    init?(source: PictureDescriptionSource, digest: String, text: String) {
+    package init?(source: PictureDescriptionSource, digest: String, text: String) {
         guard source != .author, digest.count >= Self.digestLength else { return nil }
         let short = String(digest.prefix(Self.digestLength))
         guard Self.isHexadecimal(short) else { return nil }
@@ -59,7 +59,7 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     }
 
     /// The marker as it is written in content.md.
-    var markdown: String {
+    package var markdown: String {
         Self.prefix + source.rawValue + " " + digest + " " + textCheck + Self.suffix
     }
 
@@ -68,7 +68,7 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     /// marker, a digest and a check of the right lengths in lowercase
     /// hexadecimal, single spaces between them), so an ordinary comment the
     /// source carried stays invisible.
-    static func decode(_ comment: String) -> MarkdownPictureMarker? {
+    package static func decode(_ comment: String) -> MarkdownPictureMarker? {
         let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix(prefix), trimmed.hasSuffix(suffix),
               trimmed.utf8.count >= prefix.utf8.count + suffix.utf8.count else { return nil }
@@ -84,7 +84,7 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     /// Who the words `text`, read before this marker, are taken to be from:
     /// the marker's own source while they are still the words TextMouth
     /// wrote, and the user (`edited`) once they are not.
-    func readSource(ofText text: String) -> PictureDescriptionSource {
+    package func readSource(ofText text: String) -> PictureDescriptionSource {
         Self.check(of: text) == textCheck ? source : .edited
     }
 
@@ -93,7 +93,7 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     /// end, and in Unicode's composed form. Writing the words as Markdown
     /// and reading them back may change such spacing and composition, and
     /// must not make a description look edited.
-    static func check(of text: String) -> String {
+    package static func check(of text: String) -> String {
         let words = PictureEvidence.collapsingWhitespace(text).precomposedStringWithCanonicalMapping
         return String(BookPicture.digest(of: Data(words.utf8)).prefix(checkLength))
     }
@@ -101,7 +101,7 @@ struct MarkdownPictureMarker: Equatable, Sendable {
     /// Whether `text` holds only lowercase hexadecimal digits: the one
     /// test of a digest's digits, for a marker and for a record
     /// (`PictureDescriptionRecord.isDigest(_:)`).
-    static func isHexadecimal<Text: StringProtocol>(_ text: Text) -> Bool {
+    package static func isHexadecimal<Text: StringProtocol>(_ text: Text) -> Bool {
         text.utf8.allSatisfy { byte in
             (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")) || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "f"))
         }
@@ -118,19 +118,28 @@ struct MarkdownPictureMarker: Equatable, Sendable {
 /// braille display all show them, and no setting moves a saved place. The
 /// reader's speech leaves a picture's words out when the Pictures setting
 /// says so (`PictureLineFilter`).
-struct PictureLine: Equatable, Hashable, Sendable {
+package struct PictureLine: Equatable, Hashable, Sendable {
     /// UTF-16 offset into the chapter's reading text where the words begin.
-    var characterOffset: Int
+    package var characterOffset: Int
     /// How many UTF-16 units the words take.
-    var length: Int
+    package var length: Int
     /// Who wrote the words.
-    var source: PictureDescriptionSource
+    package var source: PictureDescriptionSource
     /// The digits of the picture's digest its marker holds; nil for a
     /// picture with the author's own words, which has no marker.
-    var digest: String?
+    package var digest: String?
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(characterOffset: Int, length: Int, source: PictureDescriptionSource, digest: String? = nil) {
+        self.characterOffset = characterOffset
+        self.length = length
+        self.source = source
+        self.digest = digest
+    }
 
     /// The words' place, in UTF-16 offsets of the chapter's reading text.
-    var range: Range<Int> {
+    package var range: Range<Int> {
         characterOffset..<(characterOffset + length)
     }
 }

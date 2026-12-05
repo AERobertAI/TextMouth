@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Tests for the orphaned .tmb package adoption feature.
 /// Verifies that .tmb directories on disk but not in library.json

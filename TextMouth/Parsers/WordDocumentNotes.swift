@@ -20,7 +20,7 @@ import Foundation
 /// A table that does not fit the story, or the other table, or goes back on
 /// itself, is not trusted: the whole story is then read, as before, so no
 /// note is lost to damage.
-enum WordNotes {
+package enum WordNotes {
 
     /// The notes of `story` (character positions) to read, one range for each
     /// note whose reference mark is shown, in order, and the stretches the
@@ -31,7 +31,7 @@ enum WordNotes {
     ///   - texts: where the text table lies in `table`, or nil.
     ///   - isNotShown: for the positions of the marks (in order), whether
     ///     each is in hidden or deleted text.
-    static func shownRanges(
+    package static func shownRanges(
         of story: Range<Int>, references: Range<Int>?, texts: Range<Int>?, in table: OLEBytes,
         isNotShown: ([Int]) -> [Bool]
     ) -> [Range<Int>] {
@@ -69,7 +69,7 @@ enum WordNotes {
     /// positions, each box running from one to the next, and the last range
     /// (the story's end mark, in a file with real boxes) "MUST be ignored".
     /// A table that is missing or does not fit reads the story as one range.
-    static func boxRanges(of story: Range<Int>, texts: Range<Int>?, in table: OLEBytes) -> [Range<Int>] {
+    package static func boxRanges(of story: Range<Int>, texts: Range<Int>?, in table: OLEBytes) -> [Range<Int>] {
         guard !story.isEmpty else { return [] }
         // n + 1 positions of 4 bytes and, for each of the n boxes, a 22-byte FTXBXS.
         guard let texts, (texts.count + 22) % 26 == 0 else { return [story] }

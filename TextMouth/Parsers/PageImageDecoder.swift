@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// (`errorDescription`), and, for what can go wrong on one page of several,
 /// the reason that page's report gives (`pageReason`); the words are
 /// `PageImageWording`'s.
-enum PageImageError: LocalizedError, Equatable, Sendable {
+package enum PageImageError: LocalizedError, Equatable, Sendable {
     /// ImageIO finds no picture in the bytes.
     case notAPicture
     /// ImageIO knows the picture's kind, which TextMouth does not decode,
@@ -43,7 +43,7 @@ enum PageImageError: LocalizedError, Equatable, Sendable {
     /// (`PDFExtractionDiagnostics.problem`): nothing could be read.
     case noPageReadable(String)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notAPicture: return PageImageWording.notAPicture
         case .unreadableKind(let kind): return PageImageWording.unreadableKind(kind)
@@ -66,7 +66,7 @@ enum PageImageError: LocalizedError, Equatable, Sendable {
     /// parenthesis of a page its report names: "page 3 (its picture could
     /// not be decoded)". Every case a single page can meet has its own; the
     /// others, which end a whole book, give their sentence.
-    var pageReason: String {
+    package var pageReason: String {
         switch self {
         case .notAPicture: return PageImageWording.pageNotAPicture
         case .unreadableKind(let kind): return PageImageWording.pageOfUnreadableKind(kind)
@@ -112,36 +112,36 @@ enum PageImageError: LocalizedError, Equatable, Sendable {
 ///   reads a larger picture at a fraction of its sides (`Limits.phone`).
 /// - **Flattened.** The page is drawn onto an opaque background before it is
 ///   read, since Vision finds no text drawn on transparency.
-enum PageImageDecoding {
+package enum PageImageDecoding {
     /// The kinds of picture TextMouth decodes, by the type identifier ImageIO
     /// gives the bytes.
-    static let readableTypes: Set<String> = [
+    package static let readableTypes: Set<String> = [
         UTType.png.identifier, UTType.jpeg.identifier, UTType.heic.identifier, UTType.heif.identifier,
         UTType.tiff.identifier, UTType.gif.identifier, UTType.webP.identifier,
     ]
 
     /// The most pixels a picture may declare, from `PageImageWording`.
-    static let maximumPixels = PageImageWording.maximumMegapixels * 1_000_000
+    package static let maximumPixels = PageImageWording.maximumMegapixels * 1_000_000
 
     /// How large a device decodes a page, and whether it reads a large
     /// picture at a fraction of its sides (see "Decoded small" above).
-    struct Limits: Equatable, Sendable {
+    package struct Limits: Equatable, Sendable {
         /// The most pixels a page's picture is decoded to. A larger picture
         /// is scaled down to it, its proportions kept, so a tall strip of a
         /// page is not shrunk to a sliver as a cap on its longest side would
         /// shrink it.
-        let decodedPixels: Int
+        package let decodedPixels: Int
         /// Whether a larger picture is read at a half, a quarter, or an
         /// eighth of its sides, the largest of them within `decodedPixels`,
         /// so that ImageIO reduces it as it reads it instead of decoding it
         /// whole first; it then comes out with between a quarter of
         /// `decodedPixels` and all of them.
-        let readsAtAFraction: Bool
+        package let readsAtAFraction: Bool
 
         /// The Mac's: 16 megapixels, a 12-megapixel phone photograph at its
         /// full size, and 64 MB once flattened, from a picture ImageIO may
         /// decode whole first; the Mac has the memory for the peaks above.
-        static let mac = Limits(decodedPixels: 16_000_000, readsAtAFraction: false)
+        package static let mac = Limits(decodedPixels: 16_000_000, readsAtAFraction: false)
 
         /// The iPhone's: 4 megapixels, a larger picture read at a fraction of
         /// its sides (a 12-megapixel photograph at half, 3 megapixels; a 24-
@@ -153,10 +153,10 @@ enum PageImageDecoding {
         /// memory than its model allows; that can't be measured on an iPhone
         /// here, so these are the Mac's measurements of the ImageIO that the
         /// iPhone uses too.
-        static let phone = Limits(decodedPixels: 4_000_000, readsAtAFraction: true)
+        package static let phone = Limits(decodedPixels: 4_000_000, readsAtAFraction: true)
 
         /// This device's.
-        static var thisDevice: Limits {
+        package static var thisDevice: Limits {
             #if os(iOS)
             phone
             #else
@@ -167,14 +167,14 @@ enum PageImageDecoding {
 
     /// The fractions of a picture's sides that ImageIO reads one at, as their
     /// denominators, least first.
-    static let readingFractions = [2, 4, 8]
+    package static let readingFractions = [2, 4, 8]
 
     /// Refuses a picture that declares `width` by `height` pixels when it
     /// declares no size, or more than `maximumPixels`, counted in floating
     /// point so that no declared size can overflow.
     /// - Throws: `PageImageError.cannotDecode` for a size of nothing, and
     ///   `.tooLarge` for one past the limit.
-    static func checkDeclaredSize(width: Int, height: Int) throws {
+    package static func checkDeclaredSize(width: Int, height: Int) throws {
         guard width > 0, height > 0 else { throw PageImageError.cannotDecode }
         guard Double(width) * Double(height) <= Double(maximumPixels) else {
             throw PageImageError.tooLarge(width: width, height: height)
@@ -188,7 +188,7 @@ enum PageImageDecoding {
     /// limits read at a fraction, one pixel under the picture's side over
     /// the least of `readingFractions` that brings it within them, when that
     /// is smaller.
-    static func decodedLongestSide(width: Int, height: Int, within limits: Limits) -> Int {
+    package static func decodedLongestSide(width: Int, height: Int, within limits: Limits) -> Int {
         let longest = max(width, height)
         let pixels = Double(width) * Double(height)
         let cap = Double(limits.decodedPixels)
@@ -211,11 +211,11 @@ enum PageImageDecoding {
 /// recognition within `PageImageDecoding`'s limits: every page of a TIFF,
 /// the main picture of any other kind (an animated GIF's or PNG's other
 /// frames, and a HEIC's other pictures, are no pages).
-struct PageImageSource {
+package struct PageImageSource {
     /// The type ImageIO identified the bytes as (`PageImageDecoding.readableTypes`).
-    let typeIdentifier: String
+    package let typeIdentifier: String
     /// The indexes, among the source's pictures, of the book's pages, in order.
-    let pageIndexes: [Int]
+    package let pageIndexes: [Int]
     /// ImageIO's reader of the bytes.
     private let source: CGImageSource
 
@@ -233,7 +233,7 @@ struct PageImageSource {
     /// - Throws: `PageImageError` when the bytes are no picture, a kind
     ///   TextMouth does not decode, or a TIFF of more pages than it reads in
     ///   one book.
-    init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
+    package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         try self.init(
             source: CGImageSourceCreateWithURL(url as CFURL, Self.openingOptions),
             readingEveryPage: true, maximumPages: maximumPages
@@ -244,7 +244,7 @@ struct PageImageSource {
     /// picture is: its main picture, even of a TIFF of several.
     /// - Throws: `PageImageError` when the bytes are no picture or a kind
     ///   TextMouth does not decode.
-    init(data: Data) throws {
+    package init(data: Data) throws {
         try self.init(
             source: CGImageSourceCreateWithData(data as CFData, Self.openingOptions),
             readingEveryPage: false, maximumPages: 1
@@ -283,7 +283,7 @@ struct PageImageSource {
     ///   `PageImageDecoding.maximumPixels`, before anything is decoded, and
     ///   `.cannotDecode` for one ImageIO cannot decode or that declares no
     ///   size.
-    func decodedPage(at index: Int, within limits: PageImageDecoding.Limits = .thisDevice) throws -> DecodedPage {
+    package func decodedPage(at index: Int, within limits: PageImageDecoding.Limits = .thisDevice) throws -> DecodedPage {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
         let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
         let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
@@ -311,7 +311,7 @@ struct PageImageSource {
     /// whether ImageIO gives the decoded picture an alpha channel, which it
     /// gives an opaque HEIC photograph too. A picture that says nothing has
     /// none.
-    static func declaresAlpha(_ properties: [CFString: Any]) -> Bool {
+    package static func declaresAlpha(_ properties: [CFString: Any]) -> Bool {
         (properties[kCGImagePropertyHasAlpha] as? NSNumber)?.boolValue ?? false
     }
 }
@@ -319,25 +319,25 @@ struct PageImageSource {
 // MARK: - A Decoded Page
 
 /// One page's picture, decoded and upright, before it is flattened.
-struct DecodedPage {
+package struct DecodedPage {
     /// The picture as decoded, possibly with an alpha channel.
-    let image: CGImage
+    package let image: CGImage
 
     /// Whether the picture says it has transparency
     /// (`PageImageSource.declaresAlpha(_:)`), so that what it draws on
     /// transparency could be lost against one background and seen against
     /// another.
-    let hasAlpha: Bool
+    package let hasAlpha: Bool
 
     /// The background a page is flattened onto.
-    enum Background: Sendable {
+    package enum Background: Sendable {
         /// White: dark print on transparency, the usual case, shows on it.
         case white
         /// Black: light print on transparency, which white would hide.
         case black
 
         /// The background's gray level.
-        var gray: CGFloat { self == .white ? 1 : 0 }
+        package var gray: CGFloat { self == .white ? 1 : 0 }
     }
 
     /// The page drawn onto an opaque `background` in 8-bit sRGB, the same
@@ -345,7 +345,7 @@ struct DecodedPage {
     /// picture (CMYK, gray, 16-bit) reaches Vision in one form.
     /// - Throws: `PageImageError.cannotDecode` when the picture cannot be
     ///   drawn.
-    func flattened(onto background: Background) throws -> CGImage {
+    package func flattened(onto background: Background) throws -> CGImage {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
             data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
             space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue

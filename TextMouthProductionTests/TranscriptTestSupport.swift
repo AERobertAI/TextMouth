@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Transcripts for the transcription tests (FR05), built from text, so each
 /// test states the sentences it needs and nothing else. The words are

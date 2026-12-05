@@ -1,6 +1,7 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A chapter nested too deeply, exported as it is written (FR24): the walk of
 /// content.md hands such a chapter to a decider instead of refusing it, and

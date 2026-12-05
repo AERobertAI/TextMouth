@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthParsers
 import UniformTypeIdentifiers
 
 /// The audiobooks a transcript is being attached to with Attach

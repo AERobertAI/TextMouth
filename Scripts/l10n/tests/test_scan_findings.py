@@ -44,7 +44,7 @@ class HandBuiltPluralTests(ScanCase):
     """A plural built from a singular and a plural word."""
 
     def test_count_wording_phrase(self) -> None:
-        # Models/CountWording.swift:34: phrase(count, singular: "book", plural: "books").
+        # Base/CountWording.swift:34: phrase(count, singular: "book", plural: "books").
         code = 'phrase(count, singular: "book", plural: "books")'
         self.assertEqual(findings(code), [("book", ("plural",)), ("books", ("plural",))])
 

@@ -17,10 +17,10 @@ import Foundation
 /// only one reading (a code inside `firm_s` is an apostrophe; a code that opens and one that closes a
 /// quotation are the two quotation marks). A code with no such reading is not in a table, and is read as
 /// a space, so that the words on either side of it do not run together.
-enum WordSymbolFontEncodings {
+package enum WordSymbolFontEncodings {
 
     /// How a font's codes are read.
-    enum Reading: Equatable {
+    package enum Reading: Equatable {
         /// The Adobe Symbol encoding.
         case adobeSymbol
         /// The characters of the code page of the font's own character set, as an ordinary font's are.
@@ -55,7 +55,7 @@ enum WordSymbolFontEncodings {
     private static let symbolCharacterSet = 2
 
     /// How the font named `name` (lowercased), of character set `characterSet`, is read.
-    static func reading(ofFontNamed name: String, characterSet: Int) -> Reading {
+    package static func reading(ofFontNamed name: String, characterSet: Int) -> Reading {
         if symbolClones.contains(name) { return .adobeSymbol }
         if let table = tables[name] { return .table(table) }
         if characterSet == symbolCharacterSet || pictureFontPrefixes.contains(where: { name.hasPrefix($0) }) { return .pictures }
@@ -73,7 +73,7 @@ enum WordSymbolFontEncodings {
     ///   half are maths. The rest are checkboxes or nothing (one government form sets its checkboxes in Arial, and
     ///   they read as theta; the code page would read them as `q`, no better), a digit that is a picture's code, and
     ///   spaces.
-    static func scalar(forCode code: Int, reading: Reading, codePage: String.Encoding? = nil, isPrivateUse: Bool = false) -> Unicode.Scalar? {
+    package static func scalar(forCode code: Int, reading: Reading, codePage: String.Encoding? = nil, isPrivateUse: Bool = false) -> Unicode.Scalar? {
         switch reading {
         case .adobeSymbol:
             return AdobeSymbolEncoding.wordScalar(forCode: code)
@@ -107,7 +107,7 @@ enum WordSymbolFontEncodings {
     /// reader (`WordFontTable.symbolScalar`) and for the readers of DOCX and Word 2003 XML (`WordXMLFonts`).
     /// - Parameter name: the font's name, in any case.
     /// - Parameter characterSet: the font's `chs` (0 when the document does not say).
-    static func scalar(forCode code: Int, inFontNamed name: String, characterSet: Int, isPrivateUse: Bool) -> Unicode.Scalar? {
+    package static func scalar(forCode code: Int, inFontNamed name: String, characterSet: Int, isPrivateUse: Bool) -> Unicode.Scalar? {
         let page = WordLegacyCharacters.codePage(ofFontCharacterSet: characterSet).flatMap {
             WordLegacyCharacters.encoding(named: $0)
         }
@@ -123,14 +123,14 @@ enum WordSymbolFontEncodings {
 /// symbol as the Word 97 reader does: the character set each font declares (`w:charset` in the font table,
 /// a hexadecimal byte, 2 for a font of symbols), by lowercased name. The tables that say what a code of a font
 /// means are `WordSymbolFontEncodings`'s, the Word 97 reader's, and not a second set.
-struct WordXMLFonts: Equatable {
+package struct WordXMLFonts: Equatable {
 
     /// The character set (`chs`) each font declares, by the font's name in lowercase.
-    var characterSets: [String: Int] = [:]
+    package var characterSets: [String: Int] = [:]
 
     /// Notes that the font named `name` declares the character set given as the hexadecimal `value`
     /// (`w:charset w:val`); a value that is not a byte is no declaration.
-    mutating func declare(font name: String, characterSet value: String?) {
+    package mutating func declare(font name: String, characterSet value: String?) {
         guard !name.isEmpty, let value, let set = Int(value, radix: 16), (0...255).contains(set) else { return }
         characterSets[name.lowercased()] = set
     }
@@ -139,7 +139,7 @@ struct WordXMLFonts: Equatable {
     /// gives the code, as in Word 97, where a character in U+F000 to U+F0FF stands for its low byte; and a
     /// space where the font gives none (a font of pictures, a code no table settles, no font named), so that the
     /// words on either side do not run together. `character` is nil when `w:char` is not hexadecimal.
-    func symbol(font: String?, character: Int?) -> Unicode.Scalar {
+    package func symbol(font: String?, character: Int?) -> Unicode.Scalar {
         guard let font, !font.isEmpty, let character else { return " " }
         let isPrivateUse = (0xF000...0xF0FF).contains(character)
         return WordSymbolFontEncodings.scalar(
@@ -149,7 +149,7 @@ struct WordXMLFonts: Equatable {
 
     /// The font a `w:rFonts` element names: the first of `keys` (its attributes for the Latin letters and symbols, in
     /// the order to try) that holds a name, or nil when none does. A font named by a theme only is none.
-    static func name(in attributes: [String: String], keys: [String]) -> String? {
+    package static func name(in attributes: [String: String], keys: [String]) -> String? {
         for key in keys {
             if let name = attributes[key], !name.isEmpty { return name }
         }
@@ -161,7 +161,7 @@ struct WordXMLFonts: Equatable {
 
     /// The number a `w:char` value gives, or nil when it is not up to four hexadecimal digits (a sign, which
     /// `Int(_:radix:)` accepts, is no digit: a negative code would trap the tables).
-    static func character(_ value: String?) -> Int? {
+    package static func character(_ value: String?) -> Int? {
         guard let value, !value.isEmpty, value.utf8.count <= mostCharacterDigits,
               value.utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x46) || ($0 >= 0x61 && $0 <= 0x66) })
         else { return nil }
@@ -170,7 +170,7 @@ struct WordXMLFonts: Equatable {
 
     /// Whether `text` may hold text typed in a symbol font (a character in U+F020 to U+F0FF, which is three
     /// bytes in UTF-8 and begins with 0xEF): a cheap look for the callers that ask for every piece of text.
-    static func mayHoldSymbolText(_ text: String) -> Bool {
+    package static func mayHoldSymbolText(_ text: String) -> Bool {
         text.utf8.contains(0xEF)
     }
 
@@ -178,7 +178,7 @@ struct WordXMLFonts: Equatable {
     /// font (its code plus 0xF000), read through the font of the run, `fontName`, as the Word 97 reader reads it:
     /// the code through the font's layout, and a space where it gives none. An ordinary font reads such a
     /// character through the Symbol table, as textutil does. With no font named the text is left as it is.
-    func readingSymbolText(_ text: String, inFont fontName: String?) -> String {
+    package func readingSymbolText(_ text: String, inFont fontName: String?) -> String {
         guard let fontName, !fontName.isEmpty, Self.mayHoldSymbolText(text),
               text.unicodeScalars.contains(where: { (0xF020...0xF0FF).contains($0.value) }) else { return text }
         let characterSet = characterSets[fontName.lowercased()] ?? 0

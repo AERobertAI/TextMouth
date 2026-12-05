@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PodcastTranscriptReader` reads a podcast episode's own transcript, in
 /// Podcasting 2.0's JSON format, into timed text (FMT25): its usable

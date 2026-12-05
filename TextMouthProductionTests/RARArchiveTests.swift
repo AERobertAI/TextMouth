@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The RAR container reader on archives made or cut by hand (FMT58): where
 /// the signature may stand, archives that end early, sizes and counts a

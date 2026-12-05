@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader whose speech the Mac's speech engine refused twice keeps the
 /// report of the refusal for its window to show (B05): the book, the place,

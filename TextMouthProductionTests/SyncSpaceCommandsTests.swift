@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Saving space on a device that syncs (FR45, FR46), where the library's commands meet it: which books Remove
 /// Download is offered for, what it refuses and says, the sweep that removes the downloads of books unopened for

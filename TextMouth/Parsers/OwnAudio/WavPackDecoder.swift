@@ -14,21 +14,21 @@ import Foundation
 /// from one marked initial to one marked final. Where the format's own
 /// decoder plays silence over a damaged block, this one gives the file up:
 /// an import should not keep a book with a hole in it.
-struct WavPackDecoder: OwnAudioDecoder {
+package struct WavPackDecoder: OwnAudioDecoder {
     /// The four bytes a block starts with.
-    static let signature = WavPackHeader.signature
+    package static let signature = WavPackHeader.signature
     /// The most channels read. The format allows 4,096; a block of that
     /// many channels would take gigabytes, and no audiobook has them.
-    static let maximumChannels = 32
+    package static let maximumChannels = 32
     /// The highest sample rate read, in hertz.
-    static let maximumSampleRate = 10_000_000
+    package static let maximumSampleRate = 10_000_000
     /// How far past a block's end the next block is looked for before the
     /// audio is taken to have ended: other data may lie between blocks.
-    static let maximumGapBytes = 1_048_576
+    package static let maximumGapBytes = 1_048_576
     /// The bytes read at a time while looking for a block.
     private static let searchWindow = 65_536
 
-    let stream: OwnAudioStream
+    package let stream: OwnAudioStream
 
     /// The file, its correction file when one is used, and whether every
     /// checksum is verified (the fuzzers turn that off).
@@ -53,7 +53,7 @@ struct WavPackDecoder: OwnAudioDecoder {
     /// - Parameter correction: the bytes of the correction file (.wvc) of a
     ///   hybrid file, when there is one; it is used only by a hybrid file.
     /// - Throws: `OwnAudioError`.
-    init(_ bytes: OwnAudioBytes, correction: OwnAudioBytes? = nil, verifiesChecksums: Bool = true) throws {
+    package init(_ bytes: OwnAudioBytes, correction: OwnAudioBytes? = nil, verifiesChecksums: Bool = true) throws {
         var position = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
         guard OwnAudioLittleEndian.holds(bytes.readUpTo(at: position, count: 4), Self.signature, at: 0) else {
             throw OwnAudioError.notThisFormat
@@ -195,7 +195,7 @@ struct WavPackDecoder: OwnAudioDecoder {
 
     // MARK: - Decoding
 
-    mutating func nextBlock() throws -> [Int32]? {
+    package mutating func nextBlock() throws -> [Int32]? {
         guard delivered < stream.frames else { return nil }
         // The next block with audio; blocks of metadata alone are passed over.
         var current: (header: WavPackHeader, block: [UInt8])

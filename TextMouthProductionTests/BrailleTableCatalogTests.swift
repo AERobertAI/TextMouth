@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The braille tables TextMouth offers, read from the tables' own metadata
 /// (FMT21), the codes they make, the words that name them, and the setting

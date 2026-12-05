@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// What AppKit's own type select does in the Library list, which the first
 /// choice of the Leading articles setting keeps, and which the second and

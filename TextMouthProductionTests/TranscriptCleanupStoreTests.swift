@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Saving and undoing a transcript cleanup in a book's package (FR05,
 /// `TranscriptStore.cleanUp`, `TranscriptStore.undoCleanup`): the

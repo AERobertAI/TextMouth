@@ -7,11 +7,11 @@ import Foundation
 /// The reason is for logs and tests; a listener hears the sentence of the
 /// reader that met it (`WordDocumentReader` turns it into
 /// `TextutilConverter.Failure.unreadable`).
-struct OLEDamage: Error, Equatable, LocalizedError {
+package struct OLEDamage: Error, Equatable, LocalizedError {
     /// A short phrase saying what did not fit, such as "a chain loops".
-    let reason: String
+    package let reason: String
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         "This file could not be read as a compound file. It may be damaged, or another kind of file." // l10n: no (a parser's damage reason: for logs and tests, never shown alone)
     }
 }
@@ -22,52 +22,52 @@ struct OLEDamage: Error, Equatable, LocalizedError {
 /// a number or a range that falls outside the bytes throws `OLEDamage`
 /// instead of trapping, so a hostile file's offsets can end a read but never
 /// the app.
-struct OLEBytes: Sendable {
+package struct OLEBytes: Sendable {
     /// The bytes, indexed from zero whatever slice of a `Data` they came from.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
 
-    init(_ data: Data) {
+    package init(_ data: Data) {
         bytes = [UInt8](data)
     }
 
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         self.bytes = bytes
     }
 
-    var count: Int { bytes.count }
+    package var count: Int { bytes.count }
 
     /// Whether `length` bytes starting at `offset` lie inside the bytes. The
     /// test is made without adding, so no offset and length can overflow it.
-    func contains(offset: Int, length: Int) -> Bool {
+    package func contains(offset: Int, length: Int) -> Bool {
         offset >= 0 && length >= 0 && offset <= bytes.count && length <= bytes.count - offset
     }
 
     /// The byte at `offset`.
-    func u8(_ offset: Int) throws -> Int {
+    package func u8(_ offset: Int) throws -> Int {
         guard contains(offset: offset, length: 1) else { throw OLEDamage(reason: "a byte at \(offset) is past the end") }
         return Int(bytes[offset])
     }
 
     /// The unsigned 16-bit number at `offset`.
-    func u16(_ offset: Int) throws -> Int {
+    package func u16(_ offset: Int) throws -> Int {
         guard contains(offset: offset, length: 2) else { throw OLEDamage(reason: "a number at \(offset) is past the end") }
         return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8
     }
 
     /// The unsigned 32-bit number at `offset`.
-    func u32(_ offset: Int) throws -> Int {
+    package func u32(_ offset: Int) throws -> Int {
         guard contains(offset: offset, length: 4) else { throw OLEDamage(reason: "a number at \(offset) is past the end") }
         return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]) << 16 | Int(bytes[offset + 3]) << 24
     }
 
     /// The signed 16-bit number at `offset`.
-    func i16(_ offset: Int) throws -> Int {
+    package func i16(_ offset: Int) throws -> Int {
         let value = try u16(offset)
         return value >= 0x8000 ? value - 0x10000 : value
     }
 
     /// The unsigned 64-bit number at `offset`, which must fit an `Int`.
-    func u64(_ offset: Int) throws -> Int {
+    package func u64(_ offset: Int) throws -> Int {
         let low = try u32(offset)
         let high = try u32(offset + 4)
         guard high < 0x8000_0000 else { throw OLEDamage(reason: "a 64-bit number at \(offset) is too large") }
@@ -79,7 +79,7 @@ struct OLEBytes: Sendable {
     /// on: the text of every legacy Office reader (a slide's characters, a
     /// cell's string, a stream's name, a document's title).
     /// - Throws: `OLEDamage` when they run past the end.
-    func utf16Units(at offset: Int, count: Int) throws -> [UInt16] {
+    package func utf16Units(at offset: Int, count: Int) throws -> [UInt16] {
         guard count >= 0, count <= Int.max / 2, contains(offset: offset, length: count * 2) else {
             throw OLEDamage(reason: "\(count) characters at \(offset) are past the end")
         }
@@ -88,7 +88,7 @@ struct OLEBytes: Sendable {
         }
     }
 
-    func slice(offset: Int, length: Int) throws -> ArraySlice<UInt8> {
+    package func slice(offset: Int, length: Int) throws -> ArraySlice<UInt8> {
         guard contains(offset: offset, length: length) else {
             throw OLEDamage(reason: "\(length) bytes at \(offset) are past the end")
         }
@@ -128,12 +128,12 @@ struct OLEBytes: Sendable {
 ///
 /// Written from the specification [MS-CFB]; the maps of the algorithm were
 /// rust-cfb (MIT) and OLEKit (Apache 2.0), read, never copied.
-struct CompoundFile: Sendable {
+package struct CompoundFile: Sendable {
 
     // MARK: Constants
 
     /// The first eight bytes of every compound file.
-    static let signature: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+    package static let signature: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 
     /// The sector numbers with a special meaning ([MS-CFB] 2.1).
     private static let maximumRegularSector = 0xFFFF_FFFA
@@ -154,11 +154,11 @@ struct CompoundFile: Sendable {
     // MARK: Directory Entries
 
     /// One stream or storage in the root storage.
-    struct Entry: Equatable, Sendable {
+    package struct Entry: Equatable, Sendable {
         /// The entry's name as the file spells it.
-        let name: String
+        package let name: String
         /// Whether it is a stream (otherwise a storage).
-        let isStream: Bool
+        package let isStream: Bool
         /// The first sector of its chain: of the mini stream for a small stream.
         fileprivate let startSector: Int
         /// The declared size in bytes.
@@ -179,12 +179,12 @@ struct CompoundFile: Sendable {
     /// The mini stream: the bytes the small streams are cut from.
     private let miniStream: OLEBytes
     /// The streams and storages in the root storage, in no particular order.
-    let rootEntries: [Entry]
+    package let rootEntries: [Entry]
 
     // MARK: Opening
 
     /// Whether `data` begins with the compound file signature.
-    static func hasSignature(_ data: Data) -> Bool {
+    package static func hasSignature(_ data: Data) -> Bool {
         data.starts(with: signature)
     }
 
@@ -192,7 +192,7 @@ struct CompoundFile: Sendable {
     /// FAT, the mini FAT, the directory, and the mini stream.
     /// - Throws: `OLEDamage` for a file that is not a compound file or whose
     ///   structure does not fit it.
-    init(_ data: Data) throws {
+    package init(_ data: Data) throws {
         guard Self.hasSignature(data) else { throw OLEDamage(reason: "the signature is missing") }
         let bytes = OLEBytes(data)
         self.bytes = bytes
@@ -255,7 +255,7 @@ struct CompoundFile: Sendable {
 
     /// The entry named `name` in the root storage (compared without regard to
     /// case, as the specification compares), or nil.
-    func entry(named name: String) -> Entry? {
+    package func entry(named name: String) -> Entry? {
         let wanted = name.uppercased()
         return rootEntries.first { $0.name.uppercased() == wanted }
     }
@@ -264,7 +264,7 @@ struct CompoundFile: Sendable {
     /// root has no stream of that name.
     /// - Throws: `OLEDamage` when the stream's declared size or chain does not
     ///   fit the file.
-    func stream(named name: String) throws -> Data? {
+    package func stream(named name: String) throws -> Data? {
         guard let entry = entry(named: name), entry.isStream else { return nil }
         return Data(try contents(of: entry))
     }

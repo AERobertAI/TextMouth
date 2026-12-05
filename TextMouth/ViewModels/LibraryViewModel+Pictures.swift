@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 
 /// Says when a long run of Describe Pictures is due to say how far it is:
 /// once each `interval`, counted from the run's start, however fast the

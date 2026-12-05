@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An audiobook's headings exported as a CUE sheet (FMT24): the sheet's
 /// text, its times, the round trip through TextMouth's own reader, and the

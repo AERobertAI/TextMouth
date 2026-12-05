@@ -3,7 +3,7 @@
 
 One writer and one reader of the container, so the two packs cannot drift apart. Each pack's own builder
 (`Scripts/l10n/pack.py`, `Scripts/packs/braille_tables.py`) decides what its blobs hold; this module knows only the
-framing and the compression. The apps' reader is `TextMouth/Packs/PackContainer.swift`, which reads the same bytes.
+framing and the compression. The apps' reader is `TextMouth/Base/PackContainer.swift`, which reads the same bytes.
 Standard library only, and it runs under Xcode's /usr/bin/python3 (3.9).
 
 The format, version-numbered by each pack (little-endian):

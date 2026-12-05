@@ -1,6 +1,8 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 // MARK: - A Book Whose Text Was Written by an Older Extraction
 

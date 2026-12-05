@@ -21,49 +21,49 @@ import Foundation
 /// are (`NeroChapterReader.bookChapters(from:fileDuration:)`). A track that
 /// does not begin after the track before it is passed over, as is one whose
 /// file was skipped.
-struct CueSheetArrangement: Equatable, Sendable {
+package struct CueSheetArrangement: Equatable, Sendable {
     /// The names one sheet gave that are no file of the book, with why.
-    struct SkippedNames: Equatable, Sendable {
+    package struct SkippedNames: Equatable, Sendable {
         /// The sheet's file name, as a notice names it.
-        let sheet: String
+        package let sheet: String
         /// Its names skipped, in its order.
-        let entries: [M3UPlaylist.Skipped]
+        package let entries: [M3UPlaylist.Skipped]
     }
 
     /// A sheet or label file of a folder or archive that arranges nothing,
     /// and why.
-    struct UnusedSheet: Equatable, Sendable {
+    package struct UnusedSheet: Equatable, Sendable {
         /// The file's path from the folder.
-        let name: String
+        package let name: String
         /// A cue sheet's, or an Audacity label file's.
-        var kind: CueSheetWording.ListKind = .cueSheet
-        let reason: CueSheetWording.UnusedReason
+        package var kind: CueSheetWording.ListKind = .cueSheet
+        package let reason: CueSheetWording.UnusedReason
     }
 
     /// The book's title: the one every sheet used gives, or nil.
-    var title: String?
+    package var title: String?
     /// The book's author: the one every sheet used gives (its performer, or
     /// the performer all its tracks share), or nil.
-    var author: String?
+    package var author: String?
     /// The sections, in the order the book plays them, each clip naming its
     /// file by its path from the folder the arrangement was made in.
-    var segments: [AudioSegment]
+    package var segments: [AudioSegment]
     /// The audio files the sheets' and label files' sections play, each
     /// once, in the order first played, with their paths from that folder (a
     /// folder's track that no list plays, a section of its own, is not one).
-    var files: [M3UPlaylist.Track]
+    package var files: [M3UPlaylist.Track]
     /// The names each sheet used gave that are no file of the book, sheet by
     /// sheet; a sheet that skipped nothing is not listed.
-    var skipped: [SkippedNames]
+    package var skipped: [SkippedNames]
     /// The sheets of a folder or archive that arrange nothing, in the order
     /// found.
-    var unusedSheets: [UnusedSheet]
+    package var unusedSheets: [UnusedSheet]
     /// The sheets and label files whose sections are used, by their paths
     /// from the folder, in the order found.
-    var usedLists: [String] = []
+    package var usedLists: [String] = []
 
     /// Whether the sheets make any section at all.
-    var arrangesAnything: Bool {
+    package var arrangesAnything: Bool {
         !segments.isEmpty
     }
 
@@ -72,7 +72,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// (`FileImportService.publishTracks`): that the headings of the lists
     /// used run past the end of the audio, then each list not used, with
     /// why.
-    var noticeWithoutItsSections: String? {
+    package var noticeWithoutItsSections: String? {
         let sentences = (usedLists.isEmpty ? [] : [CueSheetWording.headingsDidNotFit(usedLists)])
             + unusedSheets.map { CueSheetWording.sheetUnused($0.name, kind: $0.kind, because: $0.reason) }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
@@ -83,7 +83,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// its own, a name outside the folder "outside the cue sheet's folder"),
     /// then each sheet not used, with why; nil when there is nothing to
     /// tell. (A label file names no file, so only a cue sheet skips names.)
-    var notice: String? {
+    package var notice: String? {
         let list = CueSheetWording.ListKind.cueSheet.name
         let skippedNames = skipped.compactMap {
             PlaylistImportWording.notice(playlistName: $0.sheet, skipped: $0.entries, listedIn: list)
@@ -96,7 +96,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// written at `location` in the book's audio folder (the folder the
     /// sections' paths are taken from), each clip's file spelled from the
     /// manifest's own folder, as every manifest spells its names.
-    func manifest(at location: AudioManifestLocation) -> AudioManifest {
+    package func manifest(at location: AudioManifestLocation) -> AudioManifest {
         var manifest = AudioManifest()
         manifest.title = title
         manifest.author = author
@@ -117,7 +117,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// measures every file, never through Apple's decoders unless the book
     /// plays the file as it is (`FileImportService.measuredLengths(of:)`); a
     /// test passes its own.
-    typealias Measure = (_ files: [M3UPlaylist.Track]) -> [String: TimeInterval]
+    package typealias Measure = (_ files: [M3UPlaylist.Track]) -> [String: TimeInterval]
 
     /// The files that give the audiobook folder `folder` its headings: its
     /// cue sheets (FMT24) and its Audacity label files (FMT06, a .txt file
@@ -127,7 +127,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// from it; none when it cannot be walked, which the tracks' own walk
     /// then reports. A .txt of anything else (a track's lyrics, a book's
     /// notes) is no such file.
-    static func chapterLists(in folder: URL) -> [URL] {
+    package static func chapterLists(in folder: URL) -> [URL] {
         (try? AudioBookParser.regularFiles(in: folder) { file in
             CueSheet.isCueSheet(file) || isLabelFile(file)
         }) ?? []
@@ -160,7 +160,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// whole, at its own place, a section titled by its file's name, as the
     /// track would be, so no audio is left out of the book and none moves.
     /// The title and the author are those every sheet used agrees on.
-    static func arranging(folder: URL, measure: Measure) -> CueSheetArrangement? {
+    package static func arranging(folder: URL, measure: Measure) -> CueSheetArrangement? {
         let listURLs = chapterLists(in: folder)
         guard !listURLs.isEmpty else { return nil }
         let tracks = (try? AudioBookParser.trackPaths(in: folder, scan: .importing)) ?? []
@@ -250,7 +250,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     ///   file TextMouth can import, as a playlist's import refuses one;
     ///   and `CueSheetError.timesPastAudio` when a track runs past the end
     ///   of its file as `measure` measures it.
-    static func arranging(sheetAt sheetURL: URL, measure: Measure) throws -> CueSheetArrangement {
+    package static func arranging(sheetAt sheetURL: URL, measure: Measure) throws -> CueSheetArrangement {
         let sheet = try CueSheet.read(at: sheetURL)
         guard !sheet.tracks.isEmpty else { throw CueSheetError.noTracks }
         let made = sections(of: sheet, at: sheetURL, base: sheetURL.deletingLastPathComponent())
@@ -274,7 +274,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// (`AudioBookParser.endTolerance(forFileLasting:)`). `durations` gives
     /// the files measured, by path; a file not measured is taken to fit, and
     /// the parse checks it.
-    static func fits(_ segments: [AudioSegment], durations: [String: TimeInterval]) -> Bool {
+    package static func fits(_ segments: [AudioSegment], durations: [String: TimeInterval]) -> Bool {
         segments.flatMap(\.clips).allSatisfy { clip in
             guard let duration = durations[clip.file] else { return true }
             return clip.startTime < duration
@@ -294,7 +294,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// one (`CueSheetWording.untitledLabel`), N its place in the file; the
     /// labels are taken in the order of their starts, a region's end making
     /// no heading of its own. Nil when no audio file is paired with it.
-    static func labelSheet(at url: URL, labels: [AudacityLabels.Label], base: URL, tracks: [String]) -> CueSheet? {
+    package static func labelSheet(at url: URL, labels: [AudacityLabels.Label], base: URL, tracks: [String]) -> CueSheet? {
         let prefix = relativePrefix(of: url.deletingLastPathComponent(), in: base)
         // The tracks lying in the label file's own folder, by their names
         // there.
@@ -332,12 +332,12 @@ struct CueSheetArrangement: Equatable, Sendable {
 
     /// What one sheet makes: its sections, the files they play, and the
     /// names it skipped, with paths taken from a folder at or above it.
-    struct SheetSections: Equatable, Sendable {
-        var title: String?
-        var author: String?
-        var segments: [AudioSegment]
-        var files: [M3UPlaylist.Track]
-        var skipped: [M3UPlaylist.Skipped]
+    package struct SheetSections: Equatable, Sendable {
+        package var title: String?
+        package var author: String?
+        package var segments: [AudioSegment]
+        package var files: [M3UPlaylist.Track]
+        package var skipped: [M3UPlaylist.Skipped]
     }
 
     /// The sections `sheet`, read from the file at `sheetURL`, makes of the
@@ -346,7 +346,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// holds it. With `allowed`, only files at those paths from `base` are
     /// used, and any other is skipped as not found: what a folder's import
     /// passes, so no file outside the book's tracks is ever named.
-    static func sections(
+    package static func sections(
         of sheet: CueSheet,
         at sheetURL: URL,
         base: URL,
@@ -390,7 +390,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// The sections `sheet` makes when the file of its `FILE` line number `i`
     /// is `files[i]`, a path, or nil when that file was skipped; `author`
     /// is the book's, which a track's heading leaves out (see `heading`).
-    static func sections(of sheet: CueSheet, files: [String?], author: String?) -> [AudioSegment] {
+    package static func sections(of sheet: CueSheet, files: [String?], author: String?) -> [AudioSegment] {
         /// The path of the file at `index`, when it was found.
         func path(_ index: Int) -> String? {
             files.indices.contains(index) ? files[index] : nil
@@ -446,7 +446,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// (`CueSheetWording.untitledTrack`), followed by its own performer when
     /// that is not the book's author (`author`), as a compilation names each
     /// track's singer (`CueSheetWording.trackHeading`).
-    static func heading(of track: CueSheet.Track, author: String?) -> String {
+    package static func heading(of track: CueSheet.Track, author: String?) -> String {
         let title = track.title ?? CueSheetWording.untitledTrack(number: track.number)
         guard let performer = track.performer, !samePerson(performer, author) else { return title }
         return CueSheetWording.trackHeading(title: title, performer: performer)
@@ -492,7 +492,7 @@ struct CueSheetArrangement: Equatable, Sendable {
     /// tells with its reason. A file found for an earlier name is skipped
     /// as listed before (the same name in another case included, which a
     /// Mac's disk takes for the same file).
-    static func resolvedFiles(of sheet: CueSheet, at sheetURL: URL) -> (tracks: [M3UPlaylist.Track?], skipped: [M3UPlaylist.Skipped]) {
+    package static func resolvedFiles(of sheet: CueSheet, at sheetURL: URL) -> (tracks: [M3UPlaylist.Track?], skipped: [M3UPlaylist.Skipped]) {
         let folder = sheetURL.deletingLastPathComponent()
         var tracks: [M3UPlaylist.Track?] = []
         var skipped: [M3UPlaylist.Skipped] = []

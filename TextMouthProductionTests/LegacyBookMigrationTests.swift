@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Books recorded before `.tmb` packages existed are moved into packages by
 /// the startup repair. Each copy must be proven identical to its original

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Exercise real cache writes, package checkpoints, and library progress in the
 /// hosted test sandbox. No timing threshold or production library is required.

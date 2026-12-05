@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The audio editor window's own preferences (FR04), shown in Storage
 /// settings' Audio Editing group and kept in the preferences store beside

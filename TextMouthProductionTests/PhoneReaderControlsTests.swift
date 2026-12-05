@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneReaderControls` and `PhoneControlDescription`: every reader
 /// control's words and traits, for plain states, by the spec's sections

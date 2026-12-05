@@ -2,6 +2,7 @@ import Foundation
 import ZIPFoundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 private func legacyListLevel(_ format: String) -> ListLevelFormat {
     ListLevelFormat(numFmt: format)

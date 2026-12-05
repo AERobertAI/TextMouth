@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 #if os(macOS)
 import AppKit
 #else
@@ -1121,16 +1123,9 @@ extension ReaderViewModel {
 
     /// Snap a UTF-16 offset backward to the beginning of its current word.
     /// Out-of-range offsets are clamped so navigation never creates an invalid index.
+    /// The snap itself is `String.snappedWordStart(at:)`, in TextMouthBase.
     nonisolated static func snappedWordStart(in text: String, at offset: Int) -> Int {
-        guard !text.isEmpty else { return 0 }
-        let clampedOffset = min(max(0, offset), text.utf16Length)
-        guard clampedOffset > 0, clampedOffset < text.utf16Length else { return clampedOffset }
-
-        var wordStart = text.index(atUTF16Offset: clampedOffset)
-        while wordStart > text.startIndex && !text[text.index(before: wordStart)].isWhitespace {
-            wordStart = text.index(before: wordStart)
-        }
-        return text.utf16Offset(of: wordStart)
+        text.snappedWordStart(at: offset)
     }
 
     /// Return the heading at or immediately before the current reading position.

@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Storage settings' Logs group (the user's decision of October 3), as
 /// VoiceOver and a braille display meet it, and its Show Logs in Finder.

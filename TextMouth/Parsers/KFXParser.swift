@@ -13,22 +13,22 @@ import Foundation
 /// A KFX book becomes the same `MOBIParser.PreparedBook` a MOBI book does,
 /// so the direct reader and the Markdown cache hand it on as they hand on
 /// any Kindle book.
-enum KFXParser {
+package enum KFXParser {
 
     /// A book read in its chapters (the MOBI reader's type, shared).
-    typealias PreparedBook = MOBIParser.PreparedBook
+    package typealias PreparedBook = MOBIParser.PreparedBook
 
     /// The most bytes of sidecar containers read beside a book, all together.
-    static let maximumSidecarBytes: Int64 = 2 * DocumentByteLimit.standard
+    package static let maximumSidecarBytes: Int64 = 2 * DocumentByteLimit.standard
 
     /// The limit in force: `maximumSidecarBytes`, unless a test binds a smaller one.
-    @TaskLocal static var currentSidecarBytes: Int64 = maximumSidecarBytes
+    @TaskLocal package static var currentSidecarBytes: Int64 = maximumSidecarBytes
 
     // MARK: Reading
 
     /// Reads the KFX book at `url` for direct reading.
     /// - Throws: what `prepareBook(url:fallbackTitle:includesPages:)` throws.
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let book = try prepareBook(url: url)
         return DocumentContent(
             title: book.title,
@@ -50,7 +50,7 @@ enum KFXParser {
     ///   `MOBIError.notAKindleBook` and `.damaged` for a file that is not a
     ///   readable KFX book, `KFXError` for the books and packages not read,
     ///   `DocumentTooLargeError` for a file past `DocumentByteLimit`.
-    static func prepareBook(url: URL, fallbackTitle: String? = nil, includesPages: Bool = true) throws -> PreparedBook {
+    package static func prepareBook(url: URL, fallbackTitle: String? = nil, includesPages: Bool = true) throws -> PreparedBook {
         let fallback = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
         return try prepared(from: try containers(at: url), fallbackTitle: fallback, includesPages: includesPages)
     }
@@ -61,7 +61,7 @@ enum KFXParser {
     /// - Parameter url: Where the file lies, when it lies somewhere: the
     ///   files beside it are looked at too.
     /// - Throws: As `prepareBook(url:fallbackTitle:includesPages:)`.
-    static func prepareBook(
+    package static func prepareBook(
         bytes: [UInt8], fallbackTitle: String, includesPages: Bool = true, near url: URL? = nil
     ) throws -> PreparedBook {
         try prepared(
@@ -88,7 +88,7 @@ enum KFXParser {
     /// voucher with its name) says it is protected. The app asks this of a
     /// source file before it copies the file into the library, where the
     /// folder is not.
-    static func isProtected(near url: URL) -> Bool {
+    package static func isProtected(near url: URL) -> Bool {
         KFXSidecar.scan(near: url).isProtected
     }
 
@@ -148,7 +148,7 @@ enum KFXParser {
     /// What the KFX book at `url` says about itself, without reading its
     /// text.
     /// - Throws: As `prepareBook(url:fallbackTitle:includesPages:)`.
-    static func readMetadata(url: URL) throws -> MOBIBook.Metadata {
+    package static func readMetadata(url: URL) throws -> MOBIBook.Metadata {
         let opened = try containers(at: url)
         return try KFXBook.metadata(of: opened.main, sidecars: opened.sidecars)
     }
@@ -158,7 +158,7 @@ enum KFXParser {
     /// refused here as it is when its text is asked for.
     /// - Throws: `MOBIError.copyProtected` for a protected container,
     ///   `MOBIError.notAKindleBook` for a file of another kind.
-    static func readMetadata(bytes: [UInt8], near url: URL? = nil) throws -> MOBIBook.Metadata {
+    package static func readMetadata(bytes: [UInt8], near url: URL? = nil) throws -> MOBIBook.Metadata {
         let opened = try containers(of: bytes, near: url)
         return try KFXBook.metadata(of: opened.main, sidecars: opened.sidecars)
     }

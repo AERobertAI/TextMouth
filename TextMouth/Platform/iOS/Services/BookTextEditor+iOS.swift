@@ -7,6 +7,7 @@
 // here, with the Mac's signatures and the same preference key.
 
 import Foundation
+import TextMouthBase
 
 /// The iOS stand-in for the Mac's BookTextEditor: no book is edited here.
 @MainActor

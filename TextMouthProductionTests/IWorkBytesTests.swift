@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The byte-level readers under the reader of Keynote, Numbers, and Pages
 /// documents: raw Snappy blocks, the protobuf wire format read without a

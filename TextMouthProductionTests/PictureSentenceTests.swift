@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The language model's sentence about a picture: the instructions and the
 /// prompt it is given (`PicturePrompt`), the check that holds what it

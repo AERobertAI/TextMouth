@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every saved place of a text book takes the words around it as it is
 /// saved (T06's branch B): the reading position at each save, a bookmark as

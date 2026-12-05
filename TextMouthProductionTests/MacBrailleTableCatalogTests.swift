@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// This Mac's VoiceOver braille tables as the catalog's second source
 /// (October 20, 2026): their stored values, the metadata rules both sources
