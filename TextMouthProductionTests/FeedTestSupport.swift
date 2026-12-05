@@ -3,6 +3,7 @@ import Foundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 // MARK: - FR03 Feed Test Support
 //

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 @testable import TextMouthParsers
 
 /// Every user-facing location is described by headings — the list the

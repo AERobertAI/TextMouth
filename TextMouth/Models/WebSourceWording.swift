@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - The Words of Add from URL…, Reload, and Reader Mode (FR67)

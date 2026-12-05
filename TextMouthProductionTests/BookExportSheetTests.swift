@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthBase
 
 /// The Export dialog and its command (FR05) as the user meets them: a

@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthSearch
 
 /// The words of the phone's Search in Book sheet and of the button that opens
 /// it. The field, the switch, the list, and the status line are the Mac's own

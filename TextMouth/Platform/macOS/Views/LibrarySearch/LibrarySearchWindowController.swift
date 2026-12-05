@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TextMouthSearch
 
 /// Opens the Search Library window (LIBRARY-SEARCH-RESEARCH-2026-11-13.md,
 /// section 6), one at a time, from Edit > Find > Search Library… in any

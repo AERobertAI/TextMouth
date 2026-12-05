@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthSearch
 
 @main
 struct TextMouthApp: App {

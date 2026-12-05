@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
 /// The reader's side of Search Library: when the Search Library window opens
 /// a match, the book's reader moves its cursor there. The window leaves a

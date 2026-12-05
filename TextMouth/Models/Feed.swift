@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - A Subscription (FR03)

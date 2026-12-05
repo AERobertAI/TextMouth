@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Every path that writes speech into buffers, replayed against recorded
 /// traces of what a real write does on macOS 27 and on macOS 26

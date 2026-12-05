@@ -2,6 +2,7 @@ import SwiftUI
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// The words Search in Book speaks about a transcribed audiobook: what it says
 /// when there is no transcript to search, where a chosen result took the

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Tests for `BrailleDocumentWriter` (FMT22, Phase A) with the real liblouis

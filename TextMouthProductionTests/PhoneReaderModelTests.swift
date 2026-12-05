@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 @testable import TextMouthParsers
 
 /// `PhoneReaderModel`: the state its controls read, and the one move path,

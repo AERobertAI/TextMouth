@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
 /// The characters Search Library's prefilter stops at (`LibrarySearchSpecials`):
 /// every non-ASCII character Foundation's search can match against ASCII

@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// Regression coverage for the formats advertised by the production app.

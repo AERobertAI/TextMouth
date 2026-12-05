@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// The containers only ffmpeg reads, told from their first bytes (FMT31,

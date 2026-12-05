@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// The words of Edit Text in Default Editor and Edit Text With… (FR05):

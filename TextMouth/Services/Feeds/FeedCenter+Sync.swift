@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 
 // FeedCenter+Sync.swift: the feed engine's half of syncing feeds between
 // devices (FR56, phase 1). The pure merge (`SyncMerge.apply`) says what the

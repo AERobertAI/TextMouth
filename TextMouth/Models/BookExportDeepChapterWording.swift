@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// The words of the question an export asks when a chapter of a book nests

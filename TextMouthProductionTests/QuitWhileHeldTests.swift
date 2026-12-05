@@ -2,6 +2,7 @@ import AppKit
 import CoreServices
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// A quit asked for while work TextMouth must finish is under way (feed
 /// downloads, a book read again in another encoding, a speech export).

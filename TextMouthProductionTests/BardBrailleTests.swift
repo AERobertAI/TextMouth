@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// NLS BARD braille books (FMT56): a package file (`.bopf`) of the form of a
