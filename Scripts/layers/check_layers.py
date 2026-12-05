@@ -387,12 +387,13 @@ def read_view(code: str) -> BuildView:
     for number, line in enumerate(code.split("\n"), 1):
         if depth == 0:
             declared = _DECLARATION.match(line)
-            if declared:
+            # An extension's name is the extended type's, so it is a use (an extension of the app's type borrows
+            # that type), not one of the file's own names.
+            if declared and declared.group("kind") != "extension":
                 modifiers = declared.group("mods").split()
                 name = declared.group("name")
                 view.own.add(name)
-                if declared.group("kind") != "extension" and "private" not in modifiers \
-                        and "fileprivate" not in modifiers:
+                if "private" not in modifiers and "fileprivate" not in modifiers:
                     view.exports.add(name)
         for own in _OWN_NAME.findall(line):
             view.own.add(own)
@@ -402,7 +403,6 @@ def read_view(code: str) -> BuildView:
                 continue  # a member (.member) or a nested type (Outer.Inner)
             view.uses.setdefault(found.group(0), number)
         depth = max(0, depth + line.count("{") - line.count("}"))
-    # An extension's name is the extended type's, not one of the file's own.
     return view
 
 
@@ -712,6 +712,10 @@ SELFTEST_FILES = {
         "let settings = Settings()\n"),
     "TextMouth/Parsers/Shared.swift": "struct Shared {}\nstruct Outer { struct Inner {} }\nenum Kind { case member }\n",
     "TextMouth/Parsers/UsesHidden.swift": "let hidden = Hidden()   // the app's Hidden is private: no declaration\n",
+    "TextMouth/Parsers/Extends.swift": (
+        "private extension Book { var pages: Int { 0 } }    // the app's type: extending it borrows it\n"
+        "extension Shared: Equatable {}                     // declared in Parsers too: fine\n"
+        "extension String { var isBlank: Bool { isEmpty } } // the system's: fine\n"),
     "TextMouth/Parsers/Strings.swift": (
         "let raw = #\"Book is text here, \\(Book.self) too\"#\n"
         "let rawInterpolated = #\"\\#(MacOnly.self)\"#   // a raw string's interpolation: code\n"
@@ -760,6 +764,7 @@ SELFTEST_CONF = (
 SELFTEST_EXPECTED = {
     ("TextMouth/Base/BaseLog.swift", "ParserThing"): {"mac", "ios"},
     ("TextMouth/Feeds/FeedThing.swift", "SearchThing"): {"mac", "ios"},
+    ("TextMouth/Parsers/Extends.swift", "Book"): {"mac", "ios"},
     ("TextMouth/Parsers/ParserThing.swift", "Book"): {"mac", "ios"},
     ("TextMouth/Parsers/PlatformUser.swift", "BothStandIn"): {"mac"},
     ("TextMouth/Parsers/PlatformUser.swift", "Book"): {"mac", "ios"},
