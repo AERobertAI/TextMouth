@@ -22,7 +22,8 @@ struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// Whether it is an audiobook, whose text is its transcript.
     let isAudiobook: Bool
 
-    /// The book with these fields; tests make their own.
+    /// The book with these fields; tests make their own, and the app makes
+    /// one from a library row (`init(_:)`, in the app, which knows `Book`).
     init(id: UUID, title: String, author: String, contentURL: URL, packageURL: URL?, isAudiobook: Bool) {
         self.id = id
         self.title = title
@@ -30,19 +31,6 @@ struct LibrarySearchBook: Sendable, Identifiable, Equatable {
         self.contentURL = contentURL
         self.packageURL = packageURL
         self.isAudiobook = isAudiobook
-    }
-
-    /// The search's view of `book`, a library row: its content.md and its
-    /// package, where the reader finds them.
-    init(_ book: Book) {
-        self.init(
-            id: book.id,
-            title: book.title,
-            author: book.author,
-            contentURL: MarkdownCacheService.cacheURL(for: book),
-            packageURL: book.tmbDirectoryName.isEmpty ? nil : book.tmbDirectory,
-            isAudiobook: book.format.isAudio
-        )
     }
 }
 
