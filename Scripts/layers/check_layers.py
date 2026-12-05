@@ -423,12 +423,18 @@ class Layer:
 
 
 def read_conf(path: Path) -> List[Layer]:
-    """Reads layers.conf: one layer to a line, from the bottom up; a line may hold several folders, separated
-    by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once."""
+    """Reads the layers.conf file at `path` (see parse_conf)."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise SetupError(f"cannot read the layers {path}: {error}")
+    return parse_conf(text, path)
+
+
+def parse_conf(text: str, path) -> List[Layer]:
+    """The layers of a layers.conf's `text`: one layer to a line, from the bottom up; a line may hold several folders,
+    separated by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once;
+    `path`, the file's name, is for the messages. Scripts/ios/typecheck.py reads a commit's conf with it too."""
     layers: List[Layer] = []
     level = 0
     for number, raw in enumerate(text.splitlines(), 1):
