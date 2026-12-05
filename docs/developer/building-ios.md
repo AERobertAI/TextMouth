@@ -182,13 +182,16 @@ A script that puts its own folder on `sys.path` sets `sys.dont_write_bytecode = 
 `Scripts/agents/tests/test_bytecode_policy.py` fails for any script under `Scripts/` outside a `tests` folder that does not.
 
 ### The iPhone app's size
-<!-- id: iphone-app-size; keys: ios-size, app-size.py, ios_size, Size:, IPA, App Store download, device build, TL05; src: Scripts/ios/app-size.py, Scripts/size_settings.py, Scripts/agents/run-ios-build.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/merge_ios_shards.py, Makefile, Scripts/check.sh -->
+<!-- id: iphone-app-size; keys: ios-size, app-size.py, ios_size, size per module, IPA, App Store download, device build, TL44; src: Scripts/ios/app-size.py, Scripts/size_settings.py, Scripts/agents/run-ios-build.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/merge_ios_shards.py, Makefile, Scripts/check.sh -->
 
 The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see [Building TextMouth](building.md)).
 
 - **On the Mac,** `make ios-size` builds the target TextMouthiOS unsigned in Release for the iphoneos SDK, under the heavy-work lock, and measures it with `Scripts/ios/app-size.py` (`IOS_SIZE_ARGS` passes options, such as `--json`).
   It builds the target with `-sdk iphoneos` and not a scheme with a destination, since a Mac with Xcode's SDKs alone has no iOS platform.
-  The report gives the app (the files' sizes, counted as `make check` counts the Mac app's), the IPA, an estimate of the App Store download, the 15 biggest files, and each library's share of the executable from the linker's map.
+  The report gives the app (the files' sizes, counted as `make check` counts the Mac app's), the IPA, an estimate of the App Store download, the 15 biggest files, and the executable by module, from the linker's map.
+  A Swift symbol counts for the module its mangled name begins with, any other symbol for the library it was linked from, and a last line holds the bytes in no symbol (headers, link-edit data, padding), so the lines add up to the executable's size.
+  Zero-fill symbols (`__bss`, `__common`, `__thread_bss`) take memory but no bytes in the file, so they have a line of their own, outside the split.
+  Under full LTO the map lists each symbol under the bitcode object that defined its name, and what the optimizer made with no such name under its own object, which the report counts as module unknown.
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
 - **On GitHub,** a request with `ios_size` makes `run-ios-build.py` build the device app after the Simulator build, and add `Size:` lines (and `Size detail:` lines) to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
