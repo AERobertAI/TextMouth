@@ -153,7 +153,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - In EPUB, HTML, Word, and Markdown books, a table is read a row at a time: each row is a paragraph of its own, with a pause after it, and the cells in a row are separate words.
 
 ## The 64 MB limit
-<!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
+<!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
 
 - A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
 - A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.

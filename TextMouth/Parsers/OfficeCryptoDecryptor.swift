@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import TextMouthArchives
 
 // MARK: - Opening a Password-Protected Office Open XML File
 

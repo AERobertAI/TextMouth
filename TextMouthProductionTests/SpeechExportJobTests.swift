@@ -4,6 +4,7 @@ import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The speech export job (FMT43), from a book's text cache to one spoken

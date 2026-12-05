@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The 7z reader on real archives (FMT60): the samples of

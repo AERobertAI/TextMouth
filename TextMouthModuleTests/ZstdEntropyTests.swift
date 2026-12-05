@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The parts of TextMouth's Zstandard decoder that every block uses (phase 1

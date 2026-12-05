@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - The Editor's Commands (FR04)

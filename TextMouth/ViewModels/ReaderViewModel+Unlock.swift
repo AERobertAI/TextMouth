@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthParsers
 
 // MARK: - Opening a Protected Book (FR41)

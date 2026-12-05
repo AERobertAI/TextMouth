@@ -1,6 +1,5 @@
 import XCTest
 import ZIPFoundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// TextMouth's own reader of PowerPoint presentations (FMT33): what it makes

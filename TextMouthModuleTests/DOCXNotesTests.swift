@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 // MARK: - Footnotes and Endnotes in Word Documents

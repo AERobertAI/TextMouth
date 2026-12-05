@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The tar reader's archives (FMT61): ustar, pax, GNU, and v7 headers, each

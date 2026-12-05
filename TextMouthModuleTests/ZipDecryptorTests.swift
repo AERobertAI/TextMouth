@@ -1,6 +1,7 @@
 #if os(macOS)
 import XCTest
 import ZIPFoundation
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// A password-protected ZIP is made plain in memory (FR41, phase 1). The

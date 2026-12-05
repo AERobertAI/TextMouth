@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 /// The audio formats TextMouth reads with readers of its own, because
@@ -26,12 +27,13 @@ package enum OwnAudioFormat: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// The format's file extensions, in lowercase.
+    /// The format's file extensions, in lowercase, from the archives'
+    /// library, whose budget needs them too (`AudioFormatExtensions.ownReader`).
     package var fileExtensions: [String] {
         switch self {
-        case .trueAudio: return ["tta"]
-        case .wavPack: return ["wv"]
-        case .monkeysAudio: return ["ape"]
+        case .trueAudio: return [AudioFormatExtensions.trueAudio]
+        case .wavPack: return [AudioFormatExtensions.wavPack]
+        case .monkeysAudio: return [AudioFormatExtensions.monkeysAudio]
         }
     }
 

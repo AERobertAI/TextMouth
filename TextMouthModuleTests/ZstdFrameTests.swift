@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// TextMouth's Zstandard decoder on frames built by hand (phase 1 of

@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
