@@ -122,10 +122,13 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
         /// A `StoreBookStorage` fetcher whose work goes on past a cancel, as a fetch from the sync folder finishes
         /// the file under way: each fetch is recorded as it begins, waits until the test lets it go, cancelled or
-        /// not, is recorded as ended, and then throws `CancellationError` if it was cancelled. The first fetch
-        /// fulfils the first of `started`, the second fetch the second. A fetch past the last fulfils nothing: an
-        /// expectation fulfilled twice aborts the test host, so a fetch too many shows in `askedBooks` instead.
-        func fetcher(fulfilling started: [XCTestExpectation]) -> StoreBookStorage.Fetcher {
+        /// not, then throws `CancellationError` if it was cancelled, or with `bringingTheFiles` brings the book's
+        /// files (`bringFiles(into:)`), and is recorded as ended. The first fetch fulfils the first of `started`,
+        /// the second fetch the second. A fetch past the last fulfils nothing: an expectation fulfilled twice aborts
+        /// the test host, so a fetch too many shows in `askedBooks` instead.
+        func fetcher(
+            fulfilling started: [XCTestExpectation], bringingTheFiles: Bool = false
+        ) -> StoreBookStorage.Fetcher {
             { package, _ in
                 let number = self.began(package.bookID)
                 if number <= started.count {
@@ -133,9 +136,25 @@ final class SyncOpenAndRemoveTests: XCTestCase {
                 }
                 // A checked continuation does not end when its task is cancelled: only the test lets it go.
                 await withCheckedContinuation { self.hold(number, $0) }
-                self.endedOne()
+                defer { self.endedOne() }
                 try Task.checkCancellation()
+                if bringingTheFiles { try Self.bringFiles(into: package.url) }
             }
+        }
+
+        /// Leaves the placeholder at `package` as a whole fetch leaves it: its file in place, and its pointer
+        /// listing that file as on this device, so the book's files are no longer away.
+        private static func bringFiles(into package: URL) throws {
+            guard var pointer = StoreFetch.pointer(in: package) else { throw CocoaError(.fileReadNoSuchFile) }
+            let file = package.appendingPathComponent(SyncPlaceholder.defaultContentName)
+            let text = Data("The text the fetch brought.".utf8)
+            try text.write(to: file)
+            let digest = try FileDigest.sha256(of: file)
+            pointer.files = [StorePointer.File(
+                path: file.lastPathComponent, sha256: digest, size: Int64(text.count),
+                modified: StoreFetch.modified(file), onThisDevice: true
+            )]
+            try StoreFetch.write(pointer, in: package)
         }
     }
 
@@ -256,6 +275,41 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
         XCTAssertEqual(fetches.askedBooks, [book.id, book.id])
         XCTAssertEqual(fetches.mostAtOnce, 1, "the second fetch began while the first one ran")
+    }
+
+    /// A download that waited for the download of the book asked for before
+    /// it fetches nothing once that one has brought the files: the book is
+    /// whole, and the download ends finished (B51). Download Now beside the
+    /// reader's download view gives this order, and so does a reload asked
+    /// during the last file, which the first fetch finishes. A download that
+    /// fetched all the same would read the store's manifest again, and fail
+    /// for a web book, whose first load leaves no pointer; here the second
+    /// fetch is counted, and this fails.
+    func testADownloadThatWaitedFetchesNothingOnceTheOneBeforeItBroughtTheFiles() async throws {
+        let book = try makePlaceholder("Brought Meanwhile")
+        let fetches = makeFetches()
+        let first = expectation(description: "the first fetch begins")
+        let storage = StoreBookStorage(
+            wrapping: LocalBookStorage(), isSyncOn: { true },
+            fetcher: fetches.fetcher(fulfilling: [first], bringingTheFiles: true)
+        )
+        let package = BookPackage(book)
+        let firstDownload = storage.download(package)
+        let firstReading = Task { for try await _ in firstDownload {} }
+        await fulfillment(of: [first], timeout: 20)
+
+        // Asked while the files are still away, so it waits for the first.
+        let secondDownload = storage.download(package)
+        let secondReading = Task { for try await _ in secondDownload {} }
+        // Every fetch is let go, so that a second fetch, were there one,
+        // would end as well, and the test fail rather than wait.
+        fetches.letGoOfEveryFetch()
+        try await firstReading.value
+        try await secondReading.value
+
+        XCTAssertFalse(SyncPlaceholder.filesAreAway(package.url), "the first fetch brought the files")
+        XCTAssertEqual(fetches.askedBooks, [book.id], "the second download fetched a book whose files were here")
+        XCTAssertEqual(storage.state(of: package), .local, "no fetch's state is left on a book that is whole")
     }
 
     // MARK: - A feed item removed by sync

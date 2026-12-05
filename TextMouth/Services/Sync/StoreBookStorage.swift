@@ -153,8 +153,13 @@ final class StoreBookStorage: BookCloudStorage {
     /// Fetches `package` for one download, handing its progress to `continuation`, once `previous`, the task of the
     /// download of the same book asked for before it, has finished. The fetcher runs in this task and returns or
     /// throws only once its fetch has stopped, so this task, which the book's next download waits for, finishes only
-    /// then: the two fetches' work never overlaps. The wait is a task's, never the main thread's. A download let go
-    /// while it waited fetches nothing.
+    /// then: the two fetches' work never overlaps. The wait is a task's, never the main thread's.
+    ///
+    /// A download let go while it waited fetches nothing, and neither does one whose files the download before it
+    /// brought: that one ends finished, with no phase, since every file is here. Fetching again would read the
+    /// store's manifest once more, which can fail offline, and a web book's first load leaves no pointer to fetch
+    /// by. Nor is the live storage asked, as `download(_:)` asks it for a book that is whole: that first load puts
+    /// the book in a new package and removes the one this download names.
     private func fetch(
         _ package: BookPackage,
         after previous: Task<Void, Never>?,
@@ -164,6 +169,10 @@ final class StoreBookStorage: BookCloudStorage {
             await previous.value
             guard !Task.isCancelled else {
                 continuation.finish(throwing: CancellationError())
+                return
+            }
+            guard SyncPlaceholder.filesAreAway(package.url) else {
+                continuation.finish()
                 return
             }
         }
