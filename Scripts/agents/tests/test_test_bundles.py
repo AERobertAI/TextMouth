@@ -5,9 +5,11 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 xcodebuild closes each bundle with its own Executed line and prints none for the run, so a reader that takes the last
 Executed line counts the last bundle alone. The logs are in bundle_logs.py.
 """
+import io
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import bundle_logs
@@ -161,6 +163,36 @@ class TheTrainsJudgeTests(LogReaderTestCase):
     def test_a_first_bundle_whose_test_failed_every_try_fails(self):
         text = retrying(bundle_logs.FIRST_FAILED_THEN_STOPPED)
         self.assertFalse(self.train.tests_all_passed(self.log(text)))
+
+
+class TheSuitesJudgeTests(LogReaderTestCase):
+    """run_suite.py's judge_log prints the run's Executed line, the bundles' added up, and the right exit status."""
+
+    def judged(self, text):
+        """(exit status, printed lines) of judge_log on a log holding `text`."""
+        import run_suite  # Loaded here: it loads build-train.py when imported.
+        out = io.StringIO()
+        with redirect_stdout(out):
+            status = run_suite.judge_log(str(self.log(text)))
+        return status, out.getvalue().splitlines()
+
+    def test_two_bundles_that_passed_print_both_counted(self):
+        status, printed = self.judged(bundle_logs.BOTH_PASSED)
+        self.assertEqual((status, printed[0]), (0, "Executed 3 tests, with 0 tests skipped and 0 failures "
+                                                   "(0 unexpected) in 0.013 (0.014) seconds"))
+
+    def test_a_failed_bundle_prints_both_counted_and_fails(self):
+        status, printed = self.judged(bundle_logs.HOSTED_BUNDLE_FAILED)
+        self.assertEqual((status, printed[0]), (1, "Executed 5 tests, with 1 tests skipped and 1 failures "
+                                                   "(0 unexpected) in 0.480 (0.481) seconds"))
+
+    def test_a_stopped_run_whose_first_bundle_failed_fails(self):
+        status, _printed = self.judged(bundle_logs.FIRST_FAILED_THEN_STOPPED)
+        self.assertEqual(status, 1)
+
+    def test_one_bundle_prints_its_last_executed_line_as_before(self):
+        status, printed = self.judged(bundle_logs.HOSTED_PASSED + bundle_logs.CLOSING + "** TEST SUCCEEDED **\n")
+        self.assertEqual((status, printed[0]), (0, "Executed 1 test, with 0 failures (0 unexpected) in 0.010 (0.012) seconds"))
 
 
 if __name__ == "__main__":
