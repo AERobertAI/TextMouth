@@ -27,9 +27,9 @@ CHECKOUTS = BUILD + "/DerivedData/SourcePackages/checkouts"
 
 PARSERS = """MOBIBook MOBIError MOBIHeaders MOBIHuffman MOBIIndex MOBIMarkup MOBIPalmDatabase MOBIParser MOBIText KF8Book KF8Layout
 KFXSignature MarkupGuard MarkupScanner MarkupNesting HTMLToMarkdownConverter HTMLReadingText MarkdownParser MarkdownTree MarkdownEmphasis MarkdownHeadingAnnotation MarkdownLiteral
-MarkdownMarker MarkdownMarkerWriter MarkdownPageMarker PublicationSemantics ParserUtilities DocumentByteLimit ArchiveEntryReader
-XMLInputGuard EPUBParser EPUBParser+Navigation ExtractionReport PackageSAXParser PDFExtractionDiagnostics""".split()
-MODELS = ["BookPages", "EPUBMetadata"]
+MarkdownMarker MarkdownMarkerWriter MarkdownPageMarker PublicationSemantics ParserUtilities DocumentByteLimit Archives/ArchiveEntryReader
+XMLInputGuard EPUBParser EPUBParser+Navigation ExtractionReport PackageSAXParser PDFExtractionDiagnostics
+BookPages EPUBMetadata""".split()
 
 
 def main():
@@ -42,7 +42,6 @@ def main():
     with open(chapters, "w") as handle:
         handle.write("import Foundation\n" + text[text.index("struct Chapter {"):text.index("extension String {")])
     files = [f"{ROOT}/TextMouth/Parsers/{name}.swift" for name in PARSERS]
-    files += [f"{ROOT}/TextMouth/Models/{name}.swift" for name in MODELS]
     files += [ROOT + "/TextMouth/Services/OffsetMap.swift", chapters, HERE + "/Main.swift", HERE + "/Stubs.swift"]
     # SwiftSoup is a vendored static library (libSwiftSoup.a); the other packages leave objects.
     objects = [f"{PRODUCTS}/libSwiftSoup.a"]
