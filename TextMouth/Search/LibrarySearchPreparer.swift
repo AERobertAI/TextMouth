@@ -107,8 +107,9 @@ final class LibrarySearchPreparer: Sendable {
 
     /// The store prepared.
     private let store: LibrarySearchTextStore
-    /// How books' files are reached: `live` in the app, a fake in tests.
-    private let fileAccess: MaintenanceFileAccess
+    /// How books' files are reached: the app's
+    /// (`LibrarySearchFiles.live`), or a fake in tests.
+    private let fileAccess: any LibrarySearchFileAccess
     /// The gate the lanes share, across passes, so a pass begun while an
     /// older one's parse ends still keeps to the budget.
     private let gate: LibrarySearchPreparingGate
@@ -126,7 +127,7 @@ final class LibrarySearchPreparer: Sendable {
     /// how each pass ended. The app's is `shared`; tests make their own.
     init(
         store: LibrarySearchTextStore,
-        fileAccess: MaintenanceFileAccess = .live,
+        fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live,
         budget: Int = LibrarySearchPreparer.preparingBudget,
         lanes: Int = LibrarySearchPreparer.laneCount,
         isLowPowerMode: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },

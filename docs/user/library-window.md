@@ -257,7 +257,7 @@ A transcribed audiobook's also offer Clean Up Transcript (Experimental)… and D
 A feed's episode, whose audio can't be edited, offers no Edit Audio….
 
 ## Exporting from the Library window
-<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
 
 File menu, Export… exports the books selected in the Library window, and a book's context menu (VO-Shift-M) has Export… too, or Export 3 Books… for a selection of three (see [Exporting books](exporting-books.md)); with no book selected, VoiceOver says "No books are selected."
 With neither a Library window nor a book's window in front, as when only Settings is open, File menu, Export… says so instead: "No Library window or book is open, so there is nothing to export." or "Switch to a Library or book window, then choose Export again."

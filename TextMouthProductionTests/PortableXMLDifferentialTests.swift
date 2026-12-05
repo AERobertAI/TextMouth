@@ -435,7 +435,7 @@ final class PortableXMLDifferentialTests: XCTestCase {
             .appendingPathComponent("TextMouth", isDirectory: true)
         let files = [
             "Parsers/EPUBParser.swift", "Parsers/EPUBParser+Navigation.swift",
-            "Services/Feeds/FeedParser.swift", "Services/Feeds/FeedOPML.swift",
+            "Feeds/FeedParser.swift", "Feeds/FeedOPML.swift",
         ]
         let literal = try NSRegularExpression(pattern: #""((?://)?\*\[[^"]*)""#)
         var found = Set<String>()

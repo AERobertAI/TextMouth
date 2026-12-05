@@ -92,7 +92,7 @@ final class PhoneLaunchRequestTests: XCTestCase {
     /// `#if DEBUG` (the Mac's boundary test reads the first, so the shared file may name the iPhone's type), and the
     /// server's own file is compiled into debug builds alone, so no release build holds the host it answers.
     func testTheStandInFeedServerIsTheIPhonesDebugBuildsAlone() throws {
-        let network = try Self.source("Services/Feeds/FeedNetwork.swift")
+        let network = try Self.source("Services/Feeds/FeedNetwork+App.swift")
         let guarded = try Self.text(from: "#if os(iOS)\n        #if DEBUG\n", upTo: "#endif", in: network)
         XCTAssertTrue(guarded.contains("PhoneUITestFeedStub.isOn()"))
         XCTAssertEqual(network.components(separatedBy: "PhoneUITestFeedStub").count - 1, 2, "The stand-in is named outside #if DEBUG")

@@ -14,6 +14,20 @@ struct OPMLSubscription: Equatable, Sendable {
     var siteURL: URL?
 }
 
+/// A subscription as TextMouth writes it into an OPML file (FR03): what
+/// `FeedOPML.document(listing:title:date:)` reads of each feed. The app's
+/// subscriptions (`Feed`) conform, so the feed engine names no record of
+/// the app's.
+protocol OPMLListedFeed {
+    /// The feed's title, written as the outline's text and title.
+    var title: String { get }
+    /// The feed's address, written as the outline's xmlUrl.
+    var feedURL: URL { get }
+    /// The feed's web site, written as the outline's htmlUrl when it names
+    /// one.
+    var siteLink: URL? { get }
+}
+
 /// Why an OPML file could not be read (FR03), in sentences a listener reads.
 enum OPMLReadError: Error, Equatable, Sendable {
     /// The file is empty.
@@ -154,8 +168,9 @@ enum FeedOPML {
 
     /// An OPML 2.0 document listing `feeds` in order, titled `title`, made
     /// at `date`: each feed an outline of type "rss" with its title as text
-    /// and title, its address, and its web site when it names one.
-    static func document(listing feeds: [Feed], title: String, date: Date) -> Data {
+    /// and title, its address, and its web site when it names one. The app
+    /// passes its subscriptions (`Feed`, an `OPMLListedFeed`).
+    static func document<Listed: OPMLListedFeed>(listing feeds: [Listed], title: String, date: Date) -> Data {
         let outlines = feeds.map { feed -> String in
             var attributes = [
                 ("type", "rss"),

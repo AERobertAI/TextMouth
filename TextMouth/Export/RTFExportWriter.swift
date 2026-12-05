@@ -19,7 +19,7 @@ import Foundation
 /// escape (`escaped(_:)`), so the file does not depend on a code page.
 ///
 /// It reads the `ExportDocument` and never parses Markdown.
-struct RTFExportWriter: TextExportWriter {
+struct RTFExportWriter: TextExportFileWriter {
     let id = "rtf"
     let name = "RTF"
     let fileExtension = "rtf"

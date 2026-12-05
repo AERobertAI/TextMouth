@@ -134,6 +134,10 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A subscription is listed in an exported OPML file by its title, address,
+/// and web site (`FeedOPML.document(listing:title:date:)`), which it has.
+extension Feed: OPMLListedFeed {}
+
 // MARK: - A Feed's Size (October 7, 2026)
 
 /// How many entries a feed lists (FR03): its size, as the last read of it
@@ -151,25 +155,6 @@ struct FeedEntryTotal: Codable, Equatable, Sendable {
     /// keeps of it, so the number kept is not the feed's size.
     func exceeds(_ kept: Int) -> Bool {
         listsMore || count > kept
-    }
-}
-
-// MARK: - Plain http
-
-/// Which addresses travel in the clear (FR03). TextMouth may load plain http
-/// feeds and enclosures (App Transport Security allows them), and a feed
-/// that uses any is flagged so the listener can be warned.
-enum FeedTransport {
-    /// Whether `url` is fetched over plain http rather than https.
-    static func isInsecure(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "http"
-    }
-
-    /// Whether `url` is an address TextMouth fetches at all: an http or
-    /// https address with a host. Nothing else, such as a file address a
-    /// feed names, is ever loaded.
-    static func isWebAddress(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host?.isEmpty == false
     }
 }
 

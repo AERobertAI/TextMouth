@@ -142,18 +142,6 @@ struct ExportBookDetails: Equatable, Sendable {
         self.identifier = identifier
     }
 
-    /// The details of `book` as the library holds them: its title, its
-    /// author unless it is the placeholder for none (`Book.isUnknownAuthor`),
-    /// and the language its metadata names when that is a language tag.
-    init(_ book: Book) {
-        self.init(
-            title: book.title,
-            author: Book.isUnknownAuthor(book.author) ? nil : book.author,
-            language: book.epubLanguage.flatMap(Self.languageTag),
-            identifier: book.id
-        )
-    }
-
     /// The longest language tag accepted, in characters.
     static let maximumLanguageTagLength = 35
 

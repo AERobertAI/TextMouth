@@ -92,7 +92,7 @@ macOS may empty it.
 The next refresh then reads each feed whole once.
 
 ## Search Text cache
-<!-- id: search-text-cache; keys: Search Library, search index, Time Machine, Preparing books; src: TextMouth/Services/TextSearch/LibrarySearchEngine.swift, TextMouth/Services/TextSearch/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: search-text-cache; keys: Search Library, search index, Time Machine, Preparing books; src: TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 ~/Library/Caches/com.textmouth.TextMouth/Search Text: the text of each book, ready to search, one file for each book, so that Search Library (see [Search Library](search-library.md)) can search the whole library in a second or two.
 It holds about as much as the library's text, 650 MB for 676 MB of text on the library it was measured on.

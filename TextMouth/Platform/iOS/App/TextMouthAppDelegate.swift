@@ -48,6 +48,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             // its status says the folder is missing.
             (try? PhoneSyncFolderAccess.renewedBookmark(for: bookmark)) ?? nil
         }
+        // Search Library's file access, as on the Mac, before the model is first made: it reaches books' files as
+        // maintenance does, never downloading one (FR02).
+        LibrarySearchFiles.install(MaintenanceFileAccess.live)
         let model = Self.model
         model.lifeCycle.beginHold = { name in
             Self.beginBackgroundTask(named: name)
