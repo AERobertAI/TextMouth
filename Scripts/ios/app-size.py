@@ -10,8 +10,9 @@ way, for a Mac or an iPhone app, and adds what only the iPhone app has:
   (b) the IPA           the app zipped under Payload/, as an .ipa is (needs --ipa, or the build subcommand)
   (c) the download      an estimate of the App Store download: the IPA with each Mach-O file counted at its full
                         size, since the App Store encrypts executables and encrypted bytes do not compress
-  (d) the biggest files the largest regular files in the bundle, and (with a link map) each linked library's
-                        share of the executable
+  (d) the biggest files the largest regular files in the bundle, and (with a link map) each module's share of the
+                        executable: a Swift symbol counts for the module its mangled name gives, any other symbol for
+                        the library it was linked from, and the lines add up to the executable's size
 
 Usage (Python 3 standard library only; run from anywhere):
     python3 -I -B Scripts/ios/app-size.py measure APP [--ipa] [--ipa-out FILE] [--link-map FILE] [--top N] [--json]
@@ -25,6 +26,8 @@ Exit status: 0 measured (even over the limits: the report says so), 1 the build 
 command line, 3 with --check and the app larger than the strict limit (40 MB; between 30 and 40 MB it says so and exits 0).
 """
 import argparse
+import bisect
+import collections
 import contextlib
 import glob
 import io
@@ -161,70 +164,240 @@ def store_estimate(ipa_bytes, entries):
     return ipa_bytes - deflated + full
 
 
+# ---------------------------------------------------------------------------
+# The executable by module, read from the linker's map.
+# ---------------------------------------------------------------------------
+
 # A link map's list of object files: "[  3] /path/to/libFoo.a(bar.o)".
 OBJECT_LINE = re.compile(r"^\[\s*(\d+)\]\s+(.*)$")
+# A link map's section: "0x100004000<TAB>0x00001000<TAB>__TEXT<TAB>__text".
+SECTION_LINE = re.compile(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+(\S+)\s+(\S+)")
 # A link map's symbol: "0x100004000<TAB>0x00000010<TAB>[  3] _name".
-SYMBOL_LINE = re.compile(r"^0x[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]")
+SYMBOL_LINE = re.compile(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s?(.*)$")
+# What the report reads of a linker's map: `objects`, {index: path} of the files linked; `sections`, a list of (address,
+# size, section name) of the output's sections; and `symbols`, a list of (address, size, object index, name) of the
+# symbols the link kept, in the map's order.
+LinkMap = collections.namedtuple("LinkMap", "objects sections symbols")
+# The sections whose symbols are memory that starts as zeros, which takes no bytes in the file: static data set to zero
+# (__bss), C's tentative definitions (__common), and thread-local zero-fill (__thread_bss). Apple's linker gives every
+# zero-fill symbol one of these names, in whichever data segment it puts it. Counted as file bytes, they made the
+# libraries' lines add up to 1.7 MB more than the executable (train 1205-0845).
+ZERO_FILL_SECTIONS = frozenset({"__bss", "__common", "__thread_bss"})
+# What the report calls the parts of the executable that are no module or library of the program's own.
+LINKER_SYNTHESIZED = "linker synthesized"
+SYSTEM_STUBS = "stubs and pointers for the system's libraries"
+LTO_OBJECT = "link-time optimization's own object, module unknown"
+NO_SYMBOL = "in no symbol: headers, link-edit data, padding"
+TOO_MANY = "more than the file holds: a zero-fill section this tool does not know"
+# The object that link-time optimization compiles the bitcode into: Xcode passes `-object_path_lto <product>_lto.o`, and a
+# linker given no path names it lto.o (ld64) or ld-temp.o (lld); a linker that splits the work may number its parts. "lto"
+# is a word of the name, so that a source file such as Alto.c is not taken for it.
+LTO_OBJECT_NAME = re.compile(r"(?:^|[_.-])lto(?:[_.-][^/]*)?\.o(?:\.\d+)?$|^ld-temp\.o$")
+# A Swift symbol's mangled name, after the underscore every C name takes in Mach-O: "$s", then, when the entity's outermost
+# context is a module named in full, that name's length and its letters ("_$s16TextMouthParsers4Book..."). A context of
+# the standard library or of an imported C or Objective-C type is a letter instead ("$sSS", "$sSo"), which this leaves.
+SWIFT_MODULE_PREFIX = re.compile(r"^_?\$s(\d+)")
+# The first bytes of an object compiled for link-time optimization, which is LLVM bitcode: raw ("BC" 0xC0DE), or in the
+# wrapper Apple's tools write (0x0B17C0DE, little-endian).
+BITCODE_MAGICS = (b"BC\xc0\xde", b"\xde\xc0\x17\x0b")
+# A static library's member, as a link map names it: "/path/libFoo.a(bar.o)".
+ARCHIVE_MEMBER = re.compile(r"^(.*\.a)\(.*\)$")
+# A Swift package's product, which Xcode links as one merged object in the products folder ("Products/Release-iphoneos/
+# cmark-gfm.o").
+PACKAGE_PRODUCT = re.compile(r"/Products/[^/]+/([^/]+)\.o$")
+# A static library's first bytes, and the end of each member's 60-byte header.
+ARCHIVE_MAGIC = b"!<arch>\n"
+ARCHIVE_HEADER_END = b"`\n"
 
 
 def library_of(object_path):
-    """The name of what an object file of the link map belongs to: the static library for `libFoo.a(bar.o)`, the target
-    for an object of Xcode's `Foo.build` folder, the framework or dylib for a linked binary, or the folder's name."""
-    archive = re.match(r"^(.*\.a)\(.*\)$", object_path)
-    if archive:
+    """The name of the library an object file of the link map comes from: the static library's file name for one of its
+    members (`libFoo.a(bar.o)`: libFoo.a), the product's name for a Swift package's product, else the file's own name."""
+    if archive := ARCHIVE_MEMBER.match(object_path):
         return os.path.basename(archive.group(1))
-    if object_path == "linker synthesized":
-        return object_path
-    # A Swift package's product is one merged object in the products folder ("Products/Release-iphoneos/cmark-gfm.o").
-    product = re.search(r"/Products/[^/]+/([^/]+)\.o$", object_path)
-    if product:
+    if product := PACKAGE_PRODUCT.search(object_path):
         return product.group(1)
-    # Xcode nests the target's folder inside the project's ("TextMouth.build/Release-iphoneos/Foo.build/..."), so the
-    # innermost one names the target.
-    targets = re.findall(r"/([^/]+)\.build/", object_path)
-    if targets:
-        return targets[-1]
-    base = os.path.basename(object_path)
-    if base.endswith((".dylib", ".tbd")) or ".framework/" in object_path:
-        return base
-    return os.path.basename(os.path.dirname(object_path)) or base
+    return os.path.basename(object_path)
 
 
-def parse_link_map(text):
-    """The bytes each library contributes to the executable, from a linker's map (`-Xlinker -map`, or Xcode's
-    LD_GENERATE_MAP_FILE): a list of (library, bytes), the biggest first. It adds up the sizes of the symbols the
-    link kept, so the symbols dead-stripped (listed after "# Dead Stripped Symbols") are not counted."""
-    objects = {}
-    totals = {}
-    section = None
+def read_link_map(text):
+    """A LinkMap of a linker's map (`-Xlinker -map`, or Xcode's LD_GENERATE_MAP_FILE). The symbols the link dead-stripped,
+    listed after "# Dead Stripped Symbols", are not read."""
+    objects, sections, symbols = {}, [], []
+    part = None
     for line in text.splitlines():
         if line.startswith("#"):
-            if line.startswith("# Object files"):
-                section = "objects"
-            elif line.startswith("# Symbols"):
-                section = "symbols"
-            elif line.startswith("# Dead Stripped"):
+            # A part starts with its heading; the line of column names under it starts with "#" too.
+            for heading, name in (("# Object files", "objects"), ("# Sections", "sections"), ("# Symbols", "symbols"),
+                                  ("# Dead Stripped", "dead")):
+                if line.startswith(heading):
+                    part = name
+            if part == "dead":
                 break
-            elif line.startswith("# Sections"):
-                section = "sections"
             continue
-        if section == "objects":
-            match = OBJECT_LINE.match(line)
-            if match:
-                objects[int(match.group(1))] = library_of(match.group(2).strip())
-        elif section == "symbols":
-            match = SYMBOL_LINE.match(line)
-            if match:
-                library = objects.get(int(match.group(2)), "unknown")
-                totals[library] = totals.get(library, 0) + int(match.group(1), 16)
+        if part == "objects" and (match := OBJECT_LINE.match(line)):
+            objects[int(match.group(1))] = match.group(2).strip()
+        elif part == "sections" and (match := SECTION_LINE.match(line)):
+            sections.append((int(match.group(1), 16), int(match.group(2), 16), match.group(4)))
+        elif part == "symbols" and (match := SYMBOL_LINE.match(line)):
+            symbols.append((int(match.group(1), 16), int(match.group(2), 16), int(match.group(3)), match.group(4)))
+    return LinkMap(objects, sections, symbols)
+
+
+def mangled_module(name):
+    """The module a Swift symbol's mangled `name` begins with, or None: for a C or Objective-C symbol, a literal, or a Swift
+    symbol whose outermost context is the standard library or an imported C type (a specialization or an extension of one,
+    which whichever module's object holds it made)."""
+    match = SWIFT_MODULE_PREFIX.match(name)
+    if not match:
+        return None
+    length = int(match.group(1))
+    module = name[match.end():match.end() + length]
+    return module if len(module) == length and module.isidentifier() else None
+
+
+def object_kind(path):
+    """What the object file at `path` (as a link map names it) is: "synthesized" (what the linker made itself), "lto" (the
+    object link-time optimization compiled), "archive" (a static library's member), "product" (a Swift package's product,
+    one merged object), "system" (a dylib, a .tbd stub, or a framework the app links), or "target" (an object of the app's
+    own target: Xcode links no other target's objects one by one)."""
+    if path == LINKER_SYNTHESIZED:
+        return "synthesized"
+    if LTO_OBJECT_NAME.search(os.path.basename(path)):
+        return "lto"
+    if ARCHIVE_MEMBER.match(path):
+        return "archive"
+    if PACKAGE_PRODUCT.search(path):
+        return "product"
+    if os.path.basename(path).endswith((".dylib", ".tbd")) or ".framework/" in path:
+        return "system"
+    return "target"
+
+
+def library_module(path, kind):
+    """The module that a static library's member or a Swift package's product at `path` stands for: the library's name
+    without "lib" and ".a" ("libTextMouthParsers.a(EPUB.o)": TextMouthParsers), or the product's ("ZIPFoundation"); None for
+    an object of any other `kind` (object_kind)."""
+    if kind not in ("archive", "product"):
+        return None
+    library = library_of(path)
+    return library[3:-2] if kind == "archive" and library.startswith("lib") and library.endswith(".a") else library
+
+
+def module_label(module, app_module):
+    """The report's name for `module`'s line: the app's own module says that it is the app's."""
+    return f"{module} (the app)" if module == app_module else module
+
+
+def object_label(path, kind, app_module, named):
+    """The line a symbol of the object at `path`, of `kind` (object_kind), counts in when its name gives none of the
+    program's modules: `named` holds the program's modules that some symbol's name gives."""
+    fixed = {"synthesized": LINKER_SYNTHESIZED, "lto": LTO_OBJECT, "system": SYSTEM_STUBS,
+             "target": module_label(app_module, app_module)}
+    if kind in fixed:
+        return fixed[kind]
+    # A Swift library's line is its module's, so that its symbols without a Swift name (literal strings) join the rest.
+    module = library_module(path, kind)
+    return module_label(module, app_module) if module in named else library_of(path)
+
+
+def by_size(totals):
+    """The (name, bytes) pairs of the dict `totals`, the biggest first, and by name among equals."""
     return sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+
+
+# How a link map's symbols divide among the program's modules (executable_by_module): `modules` and `zero_fill`, lists of
+# (line, bytes), the biggest first; `moved_bytes`, the bytes of Swift symbols counted for another module than the one
+# their object stands for; and `kept_bytes`, the kept symbols' sizes added up as the map gives them.
+ModuleSplit = collections.namedtuple("ModuleSplit", "modules zero_fill moved_bytes kept_bytes")
+
+
+def executable_by_module(link_map, app_module):
+    """The executable's bytes by module, from its LinkMap, as a ModuleSplit.
+
+    A Swift symbol counts for the module its mangled name begins with, when that is one of the program's own: the app's
+    (`app_module`, the executable's name) or that of a library or package the map links. So a generic's specialization, or
+    a symbol that link-time optimization compiled into its own object, counts for the module whose code it is. Any other
+    symbol (C, Objective-C, a literal string, Swift code of the standard library or the SDK specialized here) counts for
+    what the object the map lists it under belongs to: a library by its name (by its module's, for a Swift library), the
+    app, the linker, the system libraries' stubs, or link-time optimization's own object.
+
+    A symbol counts only the bytes of its section that no symbol at a lower address, or listed before it at the same one,
+    counted already: an alias or a folded copy counts once, a size past its section's end stops there, and a symbol in no
+    section counts nothing. A symbol in a zero-fill section takes memory but no byte of the file, so it counts in
+    `zero_fill`, not in `modules`."""
+    kinds = {index: object_kind(path) for index, path in link_map.objects.items()}
+    own = {app_module} | {library_module(link_map.objects[index], kind) for index, kind in kinds.items()}
+    names = [mangled_module(name) for _, _, _, name in link_map.symbols]
+    named = own.intersection(names) - {None}
+    labels = {index: object_label(link_map.objects[index], kind, app_module, named) for index, kind in kinds.items()}
+    sections = sorted(link_map.sections)
+    starts = [start for start, _, _ in sections]
+    modules, zero_fill = {}, {}
+    moved = 0
+    # The highest address a symbol has counted up to. Sections never overlap, so in the order of addresses one mark serves
+    # them all.
+    covered = 0
+    for (start, size, index, _), module in sorted(zip(link_map.symbols, names), key=lambda pair: pair[0][0]):
+        found = bisect.bisect_right(starts, start) - 1
+        if found < 0:
+            continue
+        section_start, section_size, section = sections[found]
+        begin, end = max(start, covered), min(start + size, section_start + section_size)
+        if end <= begin:
+            continue
+        covered = end
+        own_line = labels.get(index, "unknown")
+        line = module_label(module, app_module) if module in named else own_line
+        if section in ZERO_FILL_SECTIONS:
+            zero_fill[line] = zero_fill.get(line, 0) + end - begin
+            continue
+        modules[line] = modules.get(line, 0) + end - begin
+        moved += (end - begin) if line != own_line else 0
+    return ModuleSplit(by_size(modules), by_size(zero_fill), moved, sum(size for _, size, _, _ in link_map.symbols))
+
+
+def archive_member_kinds(path):
+    """How many members of the static library at `path` are LLVM bitcode, compiled for link-time optimization, and how
+    many are machine code (Mach-O): (bitcode, machine code). The library's symbol table, and any other member, counts for
+    neither; a file that cannot be read, or is no static library, gives what was counted before the fault."""
+    bitcode = machine = 0
+    try:
+        with open(path, "rb") as handle:
+            if handle.read(len(ARCHIVE_MAGIC)) != ARCHIVE_MAGIC:
+                return 0, 0
+            while len(header := handle.read(60)) == 60 and header[58:] == ARCHIVE_HEADER_END:
+                name, size = header[:16].decode("ascii").strip(), int(header[48:58].decode("ascii"))
+                start = handle.tell()
+                # A long name ("#1/<length>", as Apple's libtool writes one) takes the first bytes of the member.
+                handle.seek(start + (int(name[3:]) if name.startswith("#1/") else 0))
+                head = handle.read(4)
+                if head in BITCODE_MAGICS:
+                    bitcode += 1
+                elif head in THIN_MACHO_MAGICS:
+                    machine += 1
+                # A member's bytes are padded to an even length.
+                handle.seek(start + size + size % 2)
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass
+    return bitcode, machine
+
+
+def lto_inputs(link_map):
+    """The static libraries the map links, each as (file name, bitcode members, machine-code members) (archive_member_kinds),
+    in the order of their names. A library whose file cannot be read here (a map measured away from its build) is left
+    out."""
+    paths = {ARCHIVE_MEMBER.match(path).group(1) for path in link_map.objects.values() if object_kind(path) == "archive"}
+    found = [(os.path.basename(path), *archive_member_kinds(path)) for path in paths]
+    return sorted(entry for entry in found if entry[1] or entry[2])
 
 
 def measure_app(app, want_ipa=False, ipa_out=None, link_map=None, top=DEFAULT_TOP):
     """Measures the bundle at `app` and returns a dict with its numbers: `app_bytes`, `file_count`, `top_files` (path
     and bytes of the biggest `top`), and, when `want_ipa` is true or `ipa_out` is given, `ipa_bytes` and
-    `store_bytes`; with `link_map` (a path), `libraries`, a list of (library, bytes), and `executable_bytes`. With
-    `ipa_out` the .ipa is kept at that path; otherwise it is built in memory and dropped."""
+    `store_bytes`; with `link_map` (a path), `executable_bytes` and the split of the executable by module
+    (executable_by_module: `modules` and `zero_fill`, lists of (line, bytes), and `moved_bytes`), with `lto_inputs`
+    (lto_inputs). With `ipa_out` the .ipa is kept at that path; otherwise it is built in memory and dropped."""
     files = regular_files(app)
     result = {
         "app": str(app),
@@ -238,8 +411,14 @@ def measure_app(app, want_ipa=False, ipa_out=None, link_map=None, top=DEFAULT_TO
         result["store_bytes"] = store_estimate(ipa_bytes, entries)
         result["macho_bytes"] = sum(size for _, _, size, macho in entries if macho)
     if link_map:
-        result["libraries"] = parse_link_map(Path(link_map).read_text(errors="replace"))
-        result["executable_bytes"] = next((size for relative, size in files if relative == Path(app).stem), None)
+        # The executable is named for the bundle, at its top on the iPhone and in Contents/MacOS on the Mac; so is the
+        # app's own Swift module.
+        name = Path(app).stem
+        parsed = read_link_map(Path(link_map).read_text(errors="replace"))
+        result.update(executable_by_module(parsed, name)._asdict())
+        result["lto_inputs"] = lto_inputs(parsed)
+        result["executable_bytes"] = next((size for relative, size in files
+                                           if relative in (name, f"Contents/MacOS/{name}")), None)
     return result
 
 
@@ -262,12 +441,51 @@ def format_report(result, label="App"):
                      f"{verdict(result['store_bytes'])}.")
     for path, size in result["top_files"]:
         lines.append(f"  {describe(size)}  {path}")
-    if "libraries" in result:
-        total = sum(size for _, size in result["libraries"]) or 1
-        lines.append(f"Executable by library (kept symbols, {describe(total)} of the "
-                     f"{describe(result['executable_bytes']) if result.get('executable_bytes') else 'executable'}):")
-        for library, size in result["libraries"][:DEFAULT_TOP]:
-            lines.append(f"  {size / total * 100:.1f}%  {describe(size)}  {library}")
+    if "modules" in result:
+        lines += module_report(result)
+    return lines
+
+
+def module_report(result):
+    """The lines of the executable by module (measure_app's `modules` and the rest), each a whole sentence or a share:
+    the biggest DEFAULT_TOP modules, the rest in one line, and the bytes in no symbol, which make the shares add up to the
+    executable's size; then the zero-fill, the Swift symbols counted for another module than their object's, and which
+    libraries were compiled for link-time optimization."""
+    modules, executable = result["modules"], result.get("executable_bytes")
+    counted = sum(size for _, size in modules)
+    total = executable or counted or 1
+
+    def share(size, name):
+        """One line of the split: its share of the whole, its size, and its name."""
+        return f"  {size / total * 100:.1f}%  {describe(size)}  {name}"
+
+    whole = f"all {describe(executable)} of it" if executable else f"the {describe(counted)} its symbols hold"
+    lines = [f"Executable by module, {whole}: a Swift symbol counts for the module its name gives, any other symbol "
+             f"for its library."]
+    lines += [share(size, name) for name, size in modules[:DEFAULT_TOP]]
+    rest = modules[DEFAULT_TOP:]
+    if rest:
+        lines.append(share(sum(size for _, size in rest), f"{len(rest)} more, each {describe(rest[0][1])} or less"))
+    if executable:
+        lines.append(share(executable - counted, NO_SYMBOL if executable >= counted else TOO_MANY))
+    zero = sum(size for _, size in result["zero_fill"])
+    if zero:
+        parts = [f"{name} {describe(size)}" for name, size in result["zero_fill"]]
+        lines.append(f"Zero-fill, memory that starts as zeros and takes no bytes in the file: {describe(zero)}: "
+                     f"{'; '.join(parts)}.")
+    # What the libraries' lines once added up to, more than the executable: here is where those bytes went.
+    lines.append(f"The map's kept symbols add up to {describe(result['kept_bytes'])}: {describe(counted)} in the lines "
+                 f"above, {describe(zero)} of zero-fill, and {describe(result['kept_bytes'] - counted - zero)} the map "
+                 f"gives twice or past a section's end.")
+    lines.append(f"Swift symbols the map lists under another module's object (specializations, inlined copies, link-time "
+                 f"optimization's own object), counted for the module their names give: {describe(result['moved_bytes'])}.")
+    inputs = result.get("lto_inputs") or []
+    bitcode = [name if machine == 0 else f"{name} ({count} of {count + machine} members)"
+               for name, count, machine in inputs if count]
+    machine_code = [name for name, count, _ in inputs if not count]
+    if inputs:
+        lines.append(f"Link-time optimization: LLVM bitcode in {', '.join(bitcode) or 'no library'}; machine code in "
+                     f"{', '.join(machine_code) or 'no library'}.")
     return lines
 
 
@@ -395,31 +613,63 @@ def main(argv=None):
 # Self-tests: a made-up bundle in a temporary folder, no real build.
 # ---------------------------------------------------------------------------
 
-# A made-up linker map, in the shape Xcode's LD_GENERATE_MAP_FILE writes.
+# A made-up linker map, in the shape Xcode's LD_GENERATE_MAP_FILE writes, of a full-LTO link: {products} stands for the
+# folder of the static libraries, which the self-test writes. What each symbol tests is said beside it, after "<-", which
+# the self-test cuts off.
 SAMPLE_LINK_MAP = """# Path: /x/TextMouth
 # Arch: arm64
 # Object files:
 [  0] linker synthesized
 [  1] /x/Intermediates/TextMouth.build/Release-iphoneos/TextMouthiOS.build/Objects-normal/arm64/App.o
-[  2] /x/Products/Release-iphoneos/libmp3lame.a(util.o)
-[  3] /x/Products/Release-iphoneos/libmp3lame.a(vbrtag.o)
-[  4] /x/Intermediates/TextMouth.build/Release-iphoneos/ZIPFoundation.build/Objects-normal/arm64/Zip.o
+[  2] {products}/libmp3lame.a(util.o)
+[  3] {products}/libmp3lame.a(vbrtag.o)
+[  4] {products}/libTextMouthParsers.a(EPUB.o)
 [  5] /x/Products/Release-iphoneos/cmark-gfm.o
+[  6] /x/Intermediates/TextMouth.build/Release-iphoneos/TextMouthiOS.build/Objects-normal/arm64/TextMouth_lto.o
+[  7] /x/SDKs/iPhoneOS.sdk/usr/lib/swift/libswiftCore.tbd
 # Sections:
 # Address\tSize    \tSegment\tSection
 0x100000000\t0x00001000\t__TEXT\t__text
+0x100001000\t0x00000100\t__TEXT\t__cstring
+0x100004000\t0x00000040\t__DATA\t__data
+0x100004040\t0x00000800\t__DATA\t__bss
 # Symbols:
 # Address\tSize    \tFile  Name
-0x100000000\t0x00000100\t[  1] _main
-0x100000100\t0x00000200\t[  2] _lame_init
+0x100000000\t0x00000100\t[  1] _main  <- the app's C entry point: the app's object's line
+0x100000100\t0x00000200\t[  2] _lame_init  <- a C library: its file's name
 0x100000300\t0x00000100\t[  3] _lame_tag
-0x100000400\t0x00000080\t[  4] _zip
-0x100000480\t0x00000010\t[  0] _stub
-0x100000490\t0x00000040\t[  5] _cmark
+0x100000400\t0x00000080\t[  4] _$s16TextMouthParsers4BookV4openyyF  <- a Swift library: its module's name
+0x100000400\t0x00000080\t[  4] _$s16TextMouthParsers4BookV4openyyFAlias  <- an alias at the same address: nothing
+0x100000480\t0x00000060\t[  1] _$s16TextMouthParsers4BookV4openyyFSi_Tg5  <- a specialization in the app's object: Parsers
+0x1000004E0\t0x00000020\t[  6] _$s9TextMouth5ShelfV5countSivg  <- link-time optimization's object, named for the app
+0x100000500\t0x00000030\t[  6] _OUTLINED_FUNCTION_0  <- link-time optimization's object, no module
+0x100000530\t0x00000010\t[  0] _stub_helper  <- the linker's own
+0x100000540\t0x0000000C\t[  7] _swift_retain  <- a stub for a system library
+0x10000054C\t0x00000040\t[  5] _cmark_parse  <- a Swift package's product
+0x100000F00\t0x00000200\t[  1] _$sSS9TextMouthE4trimSSyF  <- runs past its section's end; an extension of String: the app
+0x100001000\t0x00000020\t[  4] literal string: chapter  <- a string of a Swift library: its module's line
+0x100003000\t0x00000010\t[  1] _gap  <- in no section: nothing
+0x100004000\t0x00000040\t[  1] _$s9TextMouth7versionSSvp  <- data of the app
+0x100004040\t0x00000700\t[  2] _lame_tables  <- zero-fill of a C library
+0x100004740\t0x00000100\t[  4] _$s16TextMouthParsers5cacheSaySiGvp  <- zero-fill of a Swift library
 # Dead Stripped Symbols:
 #        \tSize    \tFile  Name
 <<dead>>\t0x00099999\t[  1] _gone
 """
+
+
+def write_archive(path, members):
+    """Writes a static library at `path` holding `members`, a list of (name, bytes), as Apple's libtool lays one out: a
+    name that fits the header's 16 characters in the header, a longer one as "#1/<length>" before the member's bytes,
+    and each member padded to an even length."""
+    with open(path, "wb") as handle:
+        handle.write(ARCHIVE_MAGIC)
+        for name, data in members:
+            encoded = name.encode()
+            short = len(encoded) <= 16 and " " not in name
+            field, body = (name, data) if short else (f"#1/{len(encoded)}", encoded + data)
+            handle.write(f"{field:<16}{0:<12}{0:<6}{0:<6}{644:<8}{len(body):<10}".encode() + ARCHIVE_HEADER_END + body
+                         + (b"\n" if len(body) % 2 else b""))
 
 
 def make_sample_bundle(folder):
@@ -479,18 +729,73 @@ def selftest():
                                   (b"hello world", False), (b"", False)):
             probe.write_bytes(content)
             check(is_macho(probe) == expected, f"is_macho({content[:8]!r}) is not {expected}")
-        # The link map: sizes by library, dead-stripped symbols left out, biggest first.
+        # The static libraries the sample map links: one of machine code and bitcode, whose names take both forms, beside
+        # a symbol table that is neither; and one of bitcode alone.
+        write_archive(Path(folder) / "libmp3lame.a", [("__.SYMDEF SORTED", b"\x08\x00\x00\x00table"),
+                                                      ("util.o", b"\xcf\xfa\xed\xfe" + b"\x00" * 9),
+                                                      ("a-long-member-name-vbrtag.o", BITCODE_MAGICS[1] + b"\x00" * 8)])
+        write_archive(Path(folder) / "libTextMouthParsers.a", [("EPUB.o", BITCODE_MAGICS[0] + b"\x00" * 4)])
+        map_text = "\n".join(re.sub(r"\s+<-.*$", "", line) for line in SAMPLE_LINK_MAP.format(products=folder).splitlines())
         map_file = Path(folder) / "map.txt"
-        map_file.write_text(SAMPLE_LINK_MAP)
-        by_library = parse_link_map(map_file.read_text())
-        check(by_library == [("libmp3lame.a", 0x300), ("TextMouthiOS", 0x100), ("ZIPFoundation", 0x80),
-                             ("cmark-gfm", 0x40), ("linker synthesized", 0x10)], f"libraries were {by_library}")
+        map_file.write_text(map_text)
+        parsed = read_link_map(map_text)
+        check(len(parsed.objects) == 8 and len(parsed.sections) == 4 and len(parsed.symbols) == 17
+              and parsed.symbols[-1][3] == "_$s16TextMouthParsers5cacheSaySiGvp", f"the map was read as {parsed}")
+        # Each symbol by the module its name gives, else by its object; an alias, a symbol in no section, and the bytes
+        # past a section's end count nothing; zero-fill counts apart, not as bytes of the file.
+        split = executable_by_module(parsed, "TextMouth")
+        check(split.modules == [("libmp3lame.a", 0x300), ("TextMouth (the app)", 0x260), ("TextMouthParsers", 0x100),
+                                ("cmark-gfm", 0x40), (LTO_OBJECT, 0x30), (LINKER_SYNTHESIZED, 0x10), (SYSTEM_STUBS, 0xC)],
+              f"the modules were {split.modules}")
+        check(split.zero_fill == [("libmp3lame.a", 0x700), ("TextMouthParsers", 0x100)], f"zero-fill was {split.zero_fill}")
+        # The specialization in the app's object and the symbol of link-time optimization's object named for the app.
+        check(split.moved_bytes == 0x60 + 0x20, f"moved bytes were {split.moved_bytes}")
+        check(split.kept_bytes == 4_220, f"kept bytes were {split.kept_bytes}")
+        check(lto_inputs(parsed) == [("libTextMouthParsers.a", 1, 0), ("libmp3lame.a", 1, 1)],
+              f"the libraries' members were {lto_inputs(parsed)}")
+        check(archive_member_kinds(map_file) == (0, 0) and archive_member_kinds(Path(folder) / "none.a") == (0, 0),
+              "a file that is no static library has members")
         with_map = measure_app(app, link_map=map_file)
         check(with_map["executable_bytes"] == sizes["TextMouth"], "the executable's size is not found by the app's name")
-        # The report names the sizes, the limits, and the libraries.
-        text = "\n".join(format_report({**result, **with_map}, "iPhone app"))
+        # A Mac app keeps its executable in Contents/MacOS.
+        mac_executable = Path(folder) / "Mac" / APP_NAME / "Contents" / "MacOS" / "TextMouth"
+        mac_executable.parent.mkdir(parents=True)
+        mac_executable.write_bytes(b"\xcf\xfa\xed\xfe" + b"\x00" * 96)
+        check(measure_app(mac_executable.parents[2], link_map=map_file)["executable_bytes"] == 100,
+              "the Mac app's executable is not found in Contents/MacOS")
+        # The report names the sizes, the limits, and the modules, whose lines add up to the executable's size.
+        report = format_report({**result, **with_map}, "iPhone app")
+        text = "\n".join(report)
         check("iPhone app:" in text and f"within the {LIMIT_MB} MB limit" in text, f"report was {text}")
         check("libmp3lame.a" in text and "App Store download" in text, "report lacks a part")
+        shares = [int(match.group(1).replace(",", "")) for line in report
+                  if (match := re.match(r"^  [\d.]+%  [\d.]+ MB \(([\d,]+) bytes\)  ", line))]
+        check(sum(shares) == sizes["TextMouth"] and f"({sizes['TextMouth'] - 1_772:,} bytes)  {NO_SYMBOL}" in text,
+              f"the module lines do not add up to the executable's {sizes['TextMouth']:,} bytes: {report}")
+        check("takes no bytes in the file: 0.0 MB (2,048 bytes): libmp3lame.a 0.0 MB (1,792 bytes); TextMouthParsers"
+              in text and "their names give: 0.0 MB (128 bytes)." in text, f"the zero-fill or the moved bytes: {text}")
+        # The old overcount accounted for: the kept symbols are the lines' bytes, the zero-fill, and the bytes given twice
+        # (the alias), past a section's end, or in no section.
+        check("add up to 0.0 MB (4,220 bytes): 0.0 MB (1,772 bytes) in the lines above, 0.0 MB (2,048 bytes) of zero-fill, "
+              "and 0.0 MB (400 bytes) the map gives twice" in text, f"the kept symbols' line: {text}")
+        check("LLVM bitcode in libTextMouthParsers.a, libmp3lame.a (1 of 2 members); machine code in no library." in text,
+              f"the link-time optimization line: {text}")
+    # More symbols than the file holds (a zero-fill section the tool does not know) say so, rather than a share below zero.
+    over = module_report({"modules": [("x", 10)], "zero_fill": [], "moved_bytes": 0, "kept_bytes": 10,
+                          "executable_bytes": 4})
+    check(any(TOO_MANY in line for line in over), f"an overfull split said {over}")
+    # The module a mangled name gives: a module in full, never the standard library's letter, a C name, or a cut name.
+    for name, expected in (("_$s16TextMouthParsers4BookV", "TextMouthParsers"), ("$s9TextMouth3fooyyF", "TextMouth"),
+                           ("_$sSS9TextMouthE4trimSSyF", None), ("_main", None), ("_$s99Short", None),
+                           ("literal string: $s9TextMouth", None)):
+        check(mangled_module(name) == expected, f"mangled_module({name!r}) is not {expected!r}")
+    # What each kind of object is, as a link map names it.
+    for path, expected in (("linker synthesized", "synthesized"), ("/x/T.build/Objects-normal/arm64/TextMouth_lto.o", "lto"),
+                           ("/x/lto.o", "lto"), ("/x/ld-temp.o", "lto"), ("/x/T-lto-2.o", "lto"),
+                           ("/x/lto.o.3", "lto"), ("/x/T.build/Objects-normal/arm64/Alto.o", "target"), ("/x/libA.a(lto.o)", "archive"),
+                           ("/x/Products/Release-iphoneos/ZIPFoundation.o", "product"), ("/x/Foundation.tbd", "system"),
+                           ("/x/UIKit.framework/UIKit", "system"), ("/x/T.build/Objects-normal/arm64/App.o", "target")):
+        check(object_kind(path) == expected, f"object_kind({path!r}) is not {expected!r}")
     # The summary lines: three headlines, then details, each with its prefix.
     lines = summary_lines({**result, **with_map}, "iPhone app")
     check(len([line for line in lines if line.startswith(SUMMARY_PREFIX)]) == 3, f"headline lines were {lines}")
