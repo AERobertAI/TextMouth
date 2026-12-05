@@ -37,7 +37,7 @@ def main():
     work = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.dirname(output)
     os.makedirs(work + "/modcache", exist_ok=True)
     # Chapter and Heading are in DocumentContent.swift beside types that pull in the whole app: copy just them.
-    text = open(ROOT + "/TextMouth/Models/DocumentContent.swift").read()
+    text = open(ROOT + "/TextMouth/Parsers/DocumentContent.swift").read()
     chapters = work + "/Chapters.swift"
     with open(chapters, "w") as handle:
         handle.write("import Foundation\n" + text[text.index("struct Chapter {"):text.index("extension String {")])
