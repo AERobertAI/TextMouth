@@ -349,14 +349,16 @@ TEMPLATES_YML = "targetTemplates:\n  TextMouthArchives:\n    type: library.stati
 class ModuleTests(TypecheckTestsCase):
     """The modules of FR76, each a target of the package once project.yml builds it (TL43)."""
 
-    def add_modules(self, conf=MODULES_CONF, targets=MODULE_TARGETS_YML):
-        """Commits the layering's conf, the module targets in project.yml, and a file in each module folder (with the
-        Parsers module's iPhone folder)."""
+    def add_modules(self, conf=MODULES_CONF, targets=MODULE_TARGETS_YML, host_free=True):
+        """Commits the layering's conf, the module targets in project.yml, a file in each module folder (with the
+        Parsers module's iPhone folder), and, with `host_free`, the Mac's host-free test bundle."""
         files = {"Scripts/layers/layers.conf": conf,
                  "project.yml": TEMPLATES_YML + PROJECT_YML.replace("targets:\n", "targets:\n" + targets, 1),
                  "TextMouth/Base/B.swift": "// base\n", "TextMouth/Parsers/P.swift": "// parsers\n",
                  "TextMouth/Parsers/iOS/PI.swift": "// the iPhone's parsers\n", "TextMouth/Feeds/F.swift": "// feeds\n",
                  "TextMouth/Search/S.swift": "// search\n"}
+        if host_free:
+            files[f"{typecheck.MODULE_TEST_TARGET}/HostFreeTests.swift"] = "import XCTest\n"
         for name, text in files.items():
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / name).write_text(text)
@@ -435,6 +437,27 @@ class ModuleTests(TypecheckTestsCase):
         self.assertIn('exclude: ["iOS"]', self.block(text, "TextMouthArchives"))
         # The app leaves out the outer folder alone, which holds the inner one.
         self.assertRegex(self.block(text, "TextMouth"), r'exclude: \[[^\]]*"Base", "Parsers"\]')
+
+    def test_the_host_free_tests_are_a_target_on_the_modules_and_never_on_the_app(self):
+        self.add_modules()
+        text = self.package("macos", tests=True)
+        self.assertEqual(typecheck.test_targets("mac", self.src), [typecheck.TEST_TARGET, typecheck.MODULE_TEST_TARGET])
+        host_free = self.block(text, typecheck.MODULE_TEST_TARGET)
+        self.assertNotIn('"TextMouth",', host_free)
+        self.assertIn('"TextMouthParsers",', host_free)
+        self.assertTrue((self.src / typecheck.MODULE_TEST_TARGET / "HostFreeTests.swift").exists())
+
+    def test_the_host_free_tests_wait_for_their_folder_and_for_the_macs_tests(self):
+        self.add_modules(host_free=False)
+        self.assertNotIn(typecheck.MODULE_TEST_TARGET, self.package("macos", tests=True))
+        self.add_modules()
+        for platform, tests in (("macos", False), ("ios", "ios"), ("ios", "census")):
+            self.assertNotIn(typecheck.MODULE_TEST_TARGET, self.package(platform, tests), (platform, tests))
+            self.assertFalse((self.src / typecheck.MODULE_TEST_TARGET).exists(), (platform, tests))
+        # Only the Mac's tests build it, even from a copy that holds its folder (an iPhone test file listed from it).
+        (self.src / typecheck.MODULE_TEST_TARGET).mkdir(exist_ok=True)
+        self.assertEqual(typecheck.test_targets("census", self.src), [typecheck.TEST_TARGET])
+        self.assertEqual(typecheck.test_targets("ios", self.src), [typecheck.IOS_TEST_TARGET, typecheck.IOS_UI_TEST_TARGET])
 
     def test_a_module_the_tests_import_is_no_module_the_census_asks_the_sdk_about(self):
         (self.src / typecheck.TEST_TARGET).mkdir(parents=True)

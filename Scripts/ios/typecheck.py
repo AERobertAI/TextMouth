@@ -34,6 +34,8 @@ that does not compile is found without xcodebuild. The target's sources are the
 folder of that name plus the files of TextMouthTests/Sources/Tests that
 project.yml lists for it (read from project.yml at the commit, so the two cannot
 drift apart); errors in those files are reported under their repository paths.
+Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
+its folder is a test target too, on the modules alone, built after the hosted one.
 It compiles the tests and the app, but links no test bundle and runs nothing.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
@@ -113,6 +115,8 @@ IOS_TWIN_SUFFIX = "_iOS"
 # One module the package builds: its module name, its folder (TextMouth/Parsers), and its line in the conf (0 is the
 # bottom), which says what it may depend on: the modules of every lower line.
 Module = namedtuple("Module", "name folder level")
+# The Mac's host-free test target (TL43), whose tests import the modules and nothing of the app.
+MODULE_TEST_TARGET = testkit.MODULE_TESTS_FOLDER
 
 # The hosted test target of project.yml, and the folder of the copy that holds the
 # files project.yml lists for it from TextMouthTests/Sources/Tests (one SwiftPM
@@ -248,6 +252,14 @@ def module_targets(repo, commit, platform):
             if MODULE_PREFIX + Path(layer.folder).name + suffix in targets]
 
 
+def has_folder(repo, commit, folder):
+    """Whether `commit` (or the working tree, for WORKTREE) holds the folder `folder`."""
+    if commit == WORKTREE:
+        return (Path(repo) / folder).is_dir()
+    listed = run(["git", "-C", str(repo), "ls-tree", "-d", "--name-only", commit, "--", folder], check=False)
+    return listed.returncode == 0 and listed.stdout.strip() == folder
+
+
 def extract_worktree(repo, paths, src):
     """Copies the files of `repo`'s working tree that match `paths` (git pathspecs) into the folder `src`: the tracked
     files, and the new ones that .gitignore does not hide. A file that is tracked but was deleted on disk is left
@@ -288,11 +300,15 @@ def test_names(kind):
     return TEST_TARGET, LISTED_TESTS_FOLDER, TEST_TARGET
 
 
-def test_targets(kind):
+def test_targets(kind, src=None):
     """The SwiftPM test targets a kind of test set builds, in order: the iPhone's unit target and then its interface-test
-    target for "ios", and the one hosted target for the others. Each is its own `swift build --target`, so that an error in
-    one does not hide the other's."""
-    return [IOS_TEST_TARGET, IOS_UI_TEST_TARGET] if kind == "ios" else [test_names(kind)[0]]
+    target for "ios", and the one hosted target for the others, followed for the Mac's tests by the host-free target when
+    the copy `src` holds its folder. Each is its own `swift build --target`, so that an error in one does not hide the
+    other's."""
+    if kind == "ios":
+        return [IOS_TEST_TARGET, IOS_UI_TEST_TARGET]
+    host_free = kind == "mac" and src is not None and (src / MODULE_TEST_TARGET).is_dir()
+    return [test_names(kind)[0]] + ([MODULE_TEST_TARGET] if host_free else [])
 
 
 def prepare_sources(repo, commit, src, census, tests=False):
@@ -310,6 +326,9 @@ def prepare_sources(repo, commit, src, census, tests=False):
         listed = listed_test_files(repo, commit, project_target)
         # The target's own Swift files (the Mac's folder for a Mac or a census; the iPhone's for the iPhone's unit target).
         extract(repo, commit, [f":(glob){target}/**/*.swift", *listed], src)
+        if kind == "mac" and has_folder(repo, commit, MODULE_TEST_TARGET):
+            # The Mac's host-free test target, in a folder of its own (TL43).
+            extract(repo, commit, [f":(glob){MODULE_TEST_TARGET}/**/*.swift"], src)
         if kind == "census":
             # The census reports by area.
             extract(repo, commit, [testkit.AREAS_CONF], src)
@@ -578,6 +597,17 @@ def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=()
             exclude: [{skipped}],
             swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"{flags}])]
         ),""" if kind else ""
+    # The Mac's host-free tests (TL43) link the modules and nothing of the app, as their bundle does. Only the Mac's
+    # tests hold them, and only once their folder is in the copy (prepare_sources).
+    module_test_target = f"""
+        // The Mac's host-free tests: compiled, never run. They import the modules, never the app.
+        .testTarget(
+            name: "{MODULE_TEST_TARGET}",
+            dependencies: [{dependency_lines(LINKED_CODE)}{module_names}
+            ],
+            path: "{MODULE_TEST_TARGET}",
+            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"{flags}])]
+        ),""" if MODULE_TEST_TARGET in test_targets(kind, src) else ""
     # The iPhone's interface tests drive the app from another process, so they link nothing of it: XCTest alone, found as the
     # unit tests find it. Only the iPhone's test kind holds them.
     ui_test_target = f"""
@@ -638,7 +668,7 @@ let package = Package(
             path: "TextMouth",
             exclude: [{excludes}],
             swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
-        ),{test_target}{ui_test_target}
+        ),{test_target}{module_test_target}{ui_test_target}
     ],
     swiftLanguageModes: [.v6]
 )
@@ -1069,7 +1099,7 @@ def main(argv):
             # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
             # match input source files").
             extra = ["--disable-index-store"] if tests == "census" else []
-            commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests))]
+            commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests), src)]
 
         def build(skipped=()):
             """Writes the package (without the `skipped` test files), builds each target, and returns the logs' text, joined."""
