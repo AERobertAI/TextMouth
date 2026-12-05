@@ -344,6 +344,17 @@ MODULE_TARGETS_YML = """\
 """
 # A template named like a module, which is no target.
 TEMPLATES_YML = "targetTemplates:\n  TextMouthArchives:\n    type: library.static\n"
+# The Mac's host-free test bundle, which lists a support file of the hosted bundle's folder by path (TL43).
+HOST_FREE_YML = """\
+  TextMouthModuleTests:
+    type: bundle.unit-test
+    sources:
+      - TextMouthModuleTests
+      - TextMouthProductionTests/FirstTests.swift
+    settings:
+      base:
+        TEST_HOST: ""
+"""
 
 
 class ModuleTests(TypecheckTestsCase):
@@ -351,7 +362,8 @@ class ModuleTests(TypecheckTestsCase):
 
     def add_modules(self, conf=MODULES_CONF, targets=MODULE_TARGETS_YML, host_free=True):
         """Commits the layering's conf, the module targets in project.yml, a file in each module folder (with the
-        Parsers module's iPhone folder), and, with `host_free`, the Mac's host-free test bundle."""
+        Parsers module's iPhone folder), and, with `host_free`, the Mac's host-free test bundle and its target."""
+        targets += HOST_FREE_YML if host_free else ""
         files = {"Scripts/layers/layers.conf": conf,
                  "project.yml": TEMPLATES_YML + PROJECT_YML.replace("targets:\n", "targets:\n" + targets, 1),
                  "TextMouth/Base/B.swift": "// base\n", "TextMouth/Parsers/P.swift": "// parsers\n",
@@ -446,6 +458,11 @@ class ModuleTests(TypecheckTestsCase):
         self.assertNotIn('"TextMouth",', host_free)
         self.assertIn('"TextMouthParsers",', host_free)
         self.assertTrue((self.src / typecheck.MODULE_TEST_TARGET / "HostFreeTests.swift").exists())
+        # A hosted support file the bundle lists by path is copied into its folder too, so both bundles compile it.
+        self.assertEqual(typecheck.test_folders(self.repo, self.commit, "mac")[1],
+                         (typecheck.MODULE_TEST_TARGET, typecheck.MODULE_LISTED_FOLDER, ["TextMouthProductionTests/FirstTests.swift"]))
+        self.assertTrue((self.src / typecheck.MODULE_LISTED_FOLDER / "FirstTests.swift").exists())
+        self.assertTrue((self.src / typecheck.TEST_TARGET / "FirstTests.swift").exists())
 
     def test_the_host_free_tests_wait_for_their_folder_and_for_the_macs_tests(self):
         self.add_modules(host_free=False)
@@ -644,6 +661,34 @@ class MainTests(TypecheckTestsCase):
         errors = (next(typecheck.RESULTS.iterdir()) / "errors.txt").read_text()
         self.assertEqual(errors, "TextMouthiOSUITests/LibraryUITests.swift:9:5: error: cannot find 'nothing' in scope\n")
         self.assertEqual(len(self.commands), 2, "the interface tests were not built after the unit tests")
+
+    def commit_host_free_bundle(self):
+        """Commits the Mac's host-free test bundle (TL43): its folder, and its target, which lists a hosted file by path."""
+        (self.repo / typecheck.MODULE_TEST_TARGET).mkdir()
+        (self.repo / typecheck.MODULE_TEST_TARGET / "HostFreeTests.swift").write_text("import XCTest\n")
+        (self.repo / "project.yml").write_text(PROJECT_YML + HOST_FREE_YML)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the host-free bundle")
+        self.commit = self.git("rev-parse", "HEAD")
+
+    def test_the_macs_tests_build_the_host_free_bundle_second_and_name_its_listed_files_by_their_paths(self):
+        self.commit_host_free_bundle()
+        listed = typecheck.WORK_ROOT / "macos-tests" / "src" / typecheck.MODULE_LISTED_FOLDER / "FirstTests.swift"
+        with self.canned_builds("Build of target: 'TextMouthProductionTests' complete! (1s)\n",
+                                f"{listed}:9:5: error: cannot find 'AppSourceFile' in scope\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 1)
+        self.assertEqual([c[c.index("--target") + 1] for c in self.commands],
+                         [typecheck.TEST_TARGET, typecheck.MODULE_TEST_TARGET])
+        errors = (next(typecheck.RESULTS.iterdir()) / "errors.txt").read_text()
+        self.assertEqual(errors, "TextMouthProductionTests/FirstTests.swift:9:5: error: cannot find 'AppSourceFile' in scope\n")
+
+    def test_the_host_free_bundles_build_must_finish_too(self):
+        self.commit_host_free_bundle()
+        hosted = "Build of target: 'TextMouthProductionTests' complete! (1s)\n"
+        with self.canned_builds(hosted, "Build of target: 'TextMouthModuleTests' complete! (1s)\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 0)
+        with self.canned_builds(hosted, "error: something odd\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 1)
 
     def test_an_interface_test_build_that_never_finishes_fails_the_run(self):
         """A second build that stops with no recognizable error (a package problem) is not a pass."""

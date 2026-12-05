@@ -35,7 +35,8 @@ folder of that name plus the files of TextMouthTests/Sources/Tests that
 project.yml lists for it (read from project.yml at the commit, so the two cannot
 drift apart); errors in those files are reported under their repository paths.
 Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
-its folder is a test target too, on the modules alone, built after the hosted one.
+its folder is a test target too, on the modules alone, built after the hosted one,
+with the hosted support files project.yml lists for it by path.
 It compiles the tests and the app, but links no test bundle and runs nothing.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
@@ -115,8 +116,10 @@ IOS_TWIN_SUFFIX = "_iOS"
 # One module the package builds: its module name, its folder (TextMouth/Parsers), and its line in the conf (0 is the
 # bottom), which says what it may depend on: the modules of every lower line.
 Module = namedtuple("Module", "name folder level")
-# The Mac's host-free test target (TL43), whose tests import the modules and nothing of the app.
+# The Mac's host-free test target (TL43), whose tests import the modules and nothing of the app, and the folder of the
+# copy that holds the files project.yml lists for it by path.
 MODULE_TEST_TARGET = testkit.MODULE_TESTS_FOLDER
+MODULE_LISTED_FOLDER = f"{MODULE_TEST_TARGET}/_ListedInProjectYml"
 
 # The hosted test target of project.yml, and the folder of the copy that holds the
 # files project.yml lists for it from TextMouthTests/Sources/Tests (one SwiftPM
@@ -311,6 +314,18 @@ def test_targets(kind, src=None):
     return [test_names(kind)[0]] + ([MODULE_TEST_TARGET] if host_free else [])
 
 
+def test_folders(repo, commit, kind):
+    """The test folders a kind of test set copies from `commit`, one for each SwiftPM test target, as (the target's folder,
+    the folder in it for the files project.yml lists for the target by path, those files' repository paths): the kind's
+    own target, and for the Mac's tests the host-free one too once the tree has its folder (TL43); that one may list the
+    hosted bundle's support files, so both bundles compile them."""
+    target, listed_folder, project_target = test_names(kind)
+    folders = [(target, listed_folder, listed_test_files(repo, commit, project_target))]
+    if kind == "mac" and has_folder(repo, commit, MODULE_TEST_TARGET):
+        folders.append((MODULE_TEST_TARGET, MODULE_LISTED_FOLDER, listed_test_files(repo, commit, MODULE_TEST_TARGET)))
+    return folders
+
+
 def prepare_sources(repo, commit, src, census, tests=False):
     """Replaces `src` with the committed TextMouth/, Vendor/, TextMouthBraille/, and
     TextMouthFFmpeg/ folders at `commit` (or, when `commit` is WORKTREE, the working tree's tracked and new files); with `tests` (see test_kind), also the
@@ -322,13 +337,11 @@ def prepare_sources(repo, commit, src, census, tests=False):
     extract(repo, commit, ["TextMouth", "Vendor", "TextMouthBraille", "TextMouthFFmpeg"], src)
     kind = test_kind(tests)
     if kind:
-        target, listed_folder, project_target = test_names(kind)
-        listed = listed_test_files(repo, commit, project_target)
-        # The target's own Swift files (the Mac's folder for a Mac or a census; the iPhone's for the iPhone's unit target).
-        extract(repo, commit, [f":(glob){target}/**/*.swift", *listed], src)
-        if kind == "mac" and has_folder(repo, commit, MODULE_TEST_TARGET):
-            # The Mac's host-free test target, in a folder of its own (TL43).
-            extract(repo, commit, [f":(glob){MODULE_TEST_TARGET}/**/*.swift"], src)
+        folders = test_folders(repo, commit, kind)
+        # Each target's own Swift files (the Mac's folder for a Mac or a census; the iPhone's for the iPhone's unit target;
+        # the host-free bundle's), and the files project.yml lists for it by path.
+        extract(repo, commit, [spec for target, _folder, listed in folders
+                               for spec in (f":(glob){target}/**/*.swift", *listed)], src)
         if kind == "census":
             # The census reports by area.
             extract(repo, commit, [testkit.AREAS_CONF], src)
@@ -336,10 +349,11 @@ def prepare_sources(repo, commit, src, census, tests=False):
             # The interface tests: Swift files only (the bundle's book and sample are resources, which a compile does not read).
             extract(repo, commit, [f":(glob){IOS_UI_TEST_TARGET}/**/*.swift"], src)
         # SwiftPM takes one folder per target, so the listed files are copied beside the rest.
-        folder = src / listed_folder
-        folder.mkdir(parents=True)
-        for path in listed:
-            shutil.copy2(src / path, folder / Path(path).name)
+        for _target, listed_folder, listed in folders:
+            folder = src / listed_folder
+            folder.mkdir(parents=True)
+            for path in listed:
+                shutil.copy2(src / path, folder / Path(path).name)
     rewritten = 0
     if kind == "census":
         # A test file that imports AppKit stops the compiler at "no such module", before it type-checks the other files, so
@@ -1129,8 +1143,8 @@ def main(argv):
                   + (f"\n\nThe census read {rewritten} AppKit imports as UIKit." if args.census else ""))
         origins = {}
         if tests:
-            _target, listed_folder, project_target = test_names(test_kind(tests))
-            origins = {f"{listed_folder}/{Path(path).name}": path for path in listed_test_files(repo, tree, project_target)}
+            origins = {f"{listed_folder}/{Path(path).name}": path
+                       for _target, listed_folder, listed in test_folders(repo, tree, test_kind(tests)) for path in listed}
         summary, count, _link_failed, succeeded = summarize(log_text, src, header, out, bool(tests), origins, len(commands))
     except BuildStopped:
         # The reason was already printed; the partial build is not summarized.
