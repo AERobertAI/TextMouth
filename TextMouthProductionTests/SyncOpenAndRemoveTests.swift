@@ -168,6 +168,35 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(fetches.endedCount, 1, "the first fetch was ended when the second was asked for")
     }
 
+    /// A second download of a book, asked for while the first one's fetch
+    /// runs, begins its fetch only once the first fetch's stream has ended,
+    /// whatever asks for the two (B51). Here the first download is let go only
+    /// after the second is asked for, an order a reader's cancelled download
+    /// can take. A storage that fetches as soon as it is asked runs both
+    /// fetches at once, and this fails every time.
+    func testASecondDownloadOfABookFetchesOnlyOnceTheFirstFetchHasEnded() throws {
+        let book = try makePlaceholder("Fetched In Turn")
+        let fetches = Fetches()
+        let first = expectation(description: "the first fetch begins")
+        let second = expectation(description: "the second fetch begins")
+        let storage = StoreBookStorage(
+            wrapping: LocalBookStorage(), isSyncOn: { true }, fetcher: fetches.fetcher(fulfilling: [first, second])
+        )
+        let package = BookPackage(book)
+        let firstDownload = storage.download(package)
+        let firstReading = Task { for try await _ in firstDownload {} }
+        wait(for: [first], timeout: 20)
+
+        let secondDownload = storage.download(package)
+        let secondReading = Task { for try await _ in secondDownload {} }
+        firstReading.cancel()
+        wait(for: [second], timeout: 20)
+        secondReading.cancel()
+
+        XCTAssertEqual(fetches.askedBooks, [book.id, book.id])
+        XCTAssertEqual(fetches.mostAtOnce, 1, "the second fetch began while the first one ran")
+    }
+
     // MARK: - A feed item removed by sync
 
     /// A feed item another device removed is removed the way a person's
