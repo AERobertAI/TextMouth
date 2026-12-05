@@ -78,12 +78,13 @@ The build train waits first in line: while it waits, no other job takes the lock
 
 **Free disk and memory.**
 A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
-So a job that has the lock still waits, within the same wait, while the Mac has under 10 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 30.
+So a job that has the lock still waits, within the same wait, while the Mac has under 10 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 34.
 Both lines come from measurements on this 8 GB Mac (TL47).
 
 - No type-check took more than 1.8 GB of memory or 0.35 GB of disk, the commit of that freeze included.
   That freeze came from the Mac's state just after it woke, with 3 GB of swap already used.
 - A Debug build of the app and its tests from an empty DerivedData took 2.9 GB of memory and 2.5 GB of disk, and lowered the memory level by 19 points.
+- `make check`'s Release build (`-Osize`, the whole app in one compiler) took 2.7 GB of memory and 1.8 GB of disk, and lowered the memory level by 23 points, from 53 to 30.
 - Each line is its stop line (below), plus the most a job was measured to need, plus a margin.
 
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
