@@ -172,7 +172,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
-<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
+<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), and [spoken audio](exporting-spoken-audio.md).
 

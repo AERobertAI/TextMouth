@@ -50,7 +50,7 @@ TextCacheFingerprint (Models/TextCacheFingerprint.swift): what a text cache was 
 MarkdownCacheService.chapterMarker(title:) (Services/MarkdownCacheService.swift): the line that starts a chapter in content.md, which EPUB extraction and a transcript's text both write.
 
 ## MarkdownLiteral
-<!-- id: markdownliteral; keys: escaping, literal text, Markdown injection; src: TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/MarkdownEmphasis.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Services/Export/MarkdownExportWriter.swift, TextMouth/Services/TranscriptTextBuilder.swift -->
+<!-- id: markdownliteral; keys: escaping, literal text, Markdown injection; src: TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/MarkdownEmphasis.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Export/MarkdownExportWriter.swift, TextMouth/Services/TranscriptTextBuilder.swift -->
 
 MarkdownLiteral (Parsers/MarkdownLiteral.swift): the one place text is written as literal Markdown.
 MarkdownLiteral.escaped(_:) puts a backslash before every ASCII punctuation character, the form every content.md writer uses so that TextMouth's reader reads exactly a book's characters.
@@ -327,7 +327,7 @@ Every character XML 1.0 forbids is left out, but a vertical tab and a form feed,
 The feed, OPML, SSML, and export writers use it (see [Known duplication](known-duplication.md) for the one copy left).
 
 ## MarkdownNesting
-<!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Models/MarkdownNestingWording.swift -->
+<!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Export/MarkdownNestingWording.swift -->
 
 MarkdownNesting (Parsers/MarkdownNesting.swift) is the first layer of the guard on Markdown's nesting: one linear pass over a Markdown text's bytes that finds how deep its block quotes and lists can nest:
 - a `>` opens a quote, a list marker a list item, a marker after another on the line a list inside it, each two columns of white space before a quote or marker one more level, a tab four;

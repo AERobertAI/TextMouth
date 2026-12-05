@@ -1,5 +1,5 @@
 # Exporting a transcript as captions
-<!-- id: export-transcript-captions; keys: VTT, SRT, captions, subtitles; src: TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
+<!-- id: export-transcript-captions; keys: VTT, SRT, captions, subtitles; src: TextMouth/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -12,7 +12,7 @@ The Transcript checkbox has its own pop-up, "Convert transcript to", so it never
 VoiceOver reaches it right after the checkbox.
 
 ## The transcript's choices
-<!-- id: export-transcript-choices; keys: JSON, WebVTT, SubRip, text writers; src: TextMouth/Models/BookExportWording.swift, TextMouth/Services/Export/TimedTextWriters.swift -->
+<!-- id: export-transcript-choices; keys: JSON, WebVTT, SubRip, text writers; src: TextMouth/Models/BookExportWording.swift, TextMouth/Export/TimedTextWriters.swift -->
 
 Its choices are JSON and Markdown, then each text writer, such as HTML, RTF, or EPUB, then WebVTT and SubRip.
 
@@ -29,12 +29,12 @@ A text writer writes the transcript's text, made from the Markdown TextMouth rea
 EPUB is among them.
 
 ## WebVTT
-<!-- id: export-webvtt; keys: .vtt, UTF-8, WebVTTWriter; src: TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
+<!-- id: export-webvtt; keys: .vtt, UTF-8, WebVTTWriter; src: TextMouth/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
 
 WebVTT: "Captions in WebVTT, which web browsers and most players read: one file, timed from the start of the audio."
 
 ## SubRip
-<!-- id: export-subrip; keys: .srt, byte-order mark, CR LF, SubRipWriter; src: TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
+<!-- id: export-subrip; keys: .srt, byte-order mark, CR LF, SubRipWriter; src: TextMouth/Export/TimedTextWriters.swift, TextMouth/Models/BookExportWording.swift -->
 
 SubRip: "Captions in SubRip (.srt), which nearly every player reads: one file, timed from the start of the audio."
 
@@ -46,7 +46,7 @@ A WebVTT file is plain UTF-8.
 A SubRip file begins with the UTF-8 byte-order mark and ends each line with CR LF.
 
 ## SubRip's escapes
-<!-- id: export-subrip-escapes; keys: character references, greater-than sign, less-than sign, ampersand escape; src: TextMouth/Services/Export/TimedTextWriters.swift -->
+<!-- id: export-subrip-escapes; keys: character references, greater-than sign, less-than sign, ampersand escape; src: TextMouth/Export/TimedTextWriters.swift -->
 
 SubRip has no standard way to escape text, so TextMouth writes as character references the few strings that a player or reader would take for something else, and TextMouth's reader decodes them:
 
@@ -56,7 +56,7 @@ SubRip has no standard way to escape text, so TextMouth writes as character refe
 - an "&" that begins what a reader would decode, as &amp;.
 
 ## Players that show the references as written
-<!-- id: export-subrip-players; keys: raw references, player display; src: TextMouth/Services/Export/TimedTextWriters.swift -->
+<!-- id: export-subrip-players; keys: raw references, player display; src: TextMouth/Export/TimedTextWriters.swift -->
 
 Other players may show those references as written.
 

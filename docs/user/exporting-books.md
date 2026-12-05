@@ -29,7 +29,7 @@ Kinds that none of the books hold aren't listed.
 VoiceOver starts on the first checkbox, and the first kind that can be exported is checked.
 
 ## Headings and bookmarks as CUE sheets and labels
-<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Services/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Services/BookExportService.swift -->
 
 - The Headings checkbox is labelled with the format chosen, as in "Headings as CUE sheet", and says no size, since the file is written at export.
   Its hint, for each choice:
@@ -144,16 +144,16 @@ When the braille translation fails, the sentence is the translator's, as in "Cou
 (see [Adding books](import-progress-and-errors.md) for its other sentences).
 
 ## What a converted file holds
-<!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/TextExportWriter.swift -->
+<!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 ### Where the text comes from
-<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base; src: TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/TextExportWriter.swift -->
+<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 The text is the book's content.md, the Markdown TextMouth reads, with any edits you made in Edit Text (see [Editing a book's text](editing-book-text.md)), before any substitution rules.
 Markdown stays the base: Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF are each written from it, none copied.
 
 ### A chapter nested too deeply
-<!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Models/MarkdownNestingWording.swift -->
+<!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
 
 A chapter whose text nests quotes, lists, or emphasis more than 128 levels deep can't be exported with its structure, to any text format but Plain Text.
 No real book comes near it: the deepest nests 12 levels.
@@ -187,25 +187,25 @@ An export that can't ask, with no one to ask, says "Couldn't export Deep Notes -
 Choose Edit Text, flatten the nesting, and save; then export again." for that book, and writes the others.
 
 ### What every format leaves out
-<!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Services/Export/ExportDocumentWalker.swift; status: incomplete; issues: DR22 -->
+<!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Export/ExportDocumentWalker.swift; status: incomplete; issues: DR22 -->
 
 Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF all leave out content.md's chapter-marker lines (an EPUB uses them to make its chapters, and its page lines to make its pages), its page lines, its navigation annotations, and any raw HTML, and a picture becomes its alternative text.
 
 ### Headings and the book's title
-<!-- id: headings-book-title; keys: level-1 heading, chapter title, untitled chapter; src: TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/TextExportWriter.swift -->
+<!-- id: headings-book-title; keys: level-1 heading, chapter title, untitled chapter; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 A chapter with no heading of its own gets its title as a level-1 heading, as the reader's heading list shows it.
 The book's title becomes a level-1 heading, written first, only when the text has no level-1 heading, and never in the Markdown.
 
 ### Titles, authors, and links
-<!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Services/Export/EPUBLinkAddress.swift -->
+<!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift -->
 
 Each file but a BRF and the Markdown carries the book's title, and its author when the library has one (a BRF has no place for them, and the Markdown is only the book's text).
 In Markdown, HTML, RTF, and EPUB, only http, https, and mailto addresses become links; any other link is plain text.
 An EPUB writes the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
 
 ### How Markdown is written
-<!-- id: how-markdown-written; keys: backslash escapes, emphasis, Markdown writer; src: TextMouth/Services/Export/MarkdownExportWriter.swift -->
+<!-- id: how-markdown-written; keys: backslash escapes, emphasis, Markdown writer; src: TextMouth/Export/MarkdownExportWriter.swift -->
 
 Markdown is written from the walk of content.md, not copied from it: headings, paragraphs, lists, quotes, code, tables, and web and mail links, with emphasis and strong emphasis kept.
 It has a backslash only where Markdown needs one:
@@ -217,7 +217,7 @@ A comma, period, colon, question mark, quotation mark, or apostrophe has none, s
 The Transcript's Markdown is written the same way.
 
 ### HTML
-<!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute; src: TextMouth/Services/Export/HTMLExportWriter.swift -->
+<!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute; src: TextMouth/Export/HTMLExportWriter.swift -->
 
 HTML is a web page (XHTML), and it carries the book's language when the book has one.
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
@@ -225,36 +225,36 @@ A book that skips heading levels (a level 1, then 3, then 2) has one nested list
 The page carries the book's language only when it is a well-formed language tag, and so do the PEF and EPUB files.
 
 ### RTF
-<!-- id: export-rtf; keys: outline levels, heading sizes, bullet and tab, TextEdit Pages; src: TextMouth/Services/Export/RTFExportWriter.swift -->
+<!-- id: export-rtf; keys: outline levels, heading sizes, bullet and tab, TextEdit Pages; src: TextMouth/Export/RTFExportWriter.swift -->
 
 RTF headings are bold and larger, from 22 point at level 1 down to 13 point at level 6, and carry outline levels, so TextMouth reads them back as headings at the same levels.
 A list is a run of paragraphs, each starting with a bullet or a number and a tab.
 A table of more than 63 columns becomes a paragraph for each row, its cells apart by tabs.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, textutil, bidirectional controls; src: TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Services/Export/RTFExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, textutil, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
 
 Word 97-2003 (.doc) is made by Apple's writer from TextMouth's RTF, so it holds the same text.
 Its headings are larger and bold but plain text, so Word's navigation pane does not list them.
 It loses six rare characters that the RTF keeps: the bidirectional embedding and override controls U+202A to U+202E, and U+FFFD, which becomes "?".
 
 ### How an EPUB is made
-<!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift -->
+<!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
 EPUB is an EPUB 3 e-book, made by TextMouth's own writer from the same walk of content.md that the other converted formats are written from, with the chapters and the pages kept as well as the words (see EPUB 3, below).
 It is written for a reader who navigates by headings and pages, and states only what is true of the file.
 
 ## EPUB 3
-<!-- id: epub-3; keys: EPUB 3, e-book export, XHTML chapters; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift -->
+<!-- id: epub-3; keys: EPUB 3, e-book export, XHTML chapters; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
 ### Files in an EPUB package
-<!-- id: epub-package-files; keys: mimetype, container.xml, nav.xhtml, content.opf, 256,000 bytes, ZIP order; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift -->
+<!-- id: epub-package-files; keys: mimetype, container.xml, nav.xhtml, content.opf, 256,000 bytes, ZIP order; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
 The package holds, in the order the ZIP does, `mimetype` (stored, first), the container file, a file of XHTML for each chapter, the navigation document (`nav.xhtml`), and the package document (`content.opf`).
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
 
 ### The navigation document
-<!-- id: epub-navigation-document; keys: nav.xhtml, page list, toc landmark, Pages; src: TextMouth/Services/Export/EPUBPackageBuilder.swift -->
+<!-- id: epub-navigation-document; keys: nav.xhtml, page list, toc landmark, Pages; src: TextMouth/Export/EPUBPackageBuilder.swift -->
 
 The navigation document has a contents list (a navigation landmark named "Contents") nested by the headings' levels, which links
 - every heading, every chapter, and every place the book's own contents point at,
@@ -263,7 +263,7 @@ The navigation document has a contents list (a navigation landmark named "Conten
 A page whose label would be empty is named by its number.
 
 ### Headings in an EPUB
-<!-- id: epub-headings; keys: Untitled, empty book, zero-width characters; src: TextMouth/Services/Export/EPUBPackageBuilder.swift, TextMouth/Services/Export/EPUBExportWriter.swift -->
+<!-- id: epub-headings; keys: Untitled, empty book, zero-width characters; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/EPUBExportWriter.swift -->
 
 A heading is a real heading at its level.
 A chapter that begins with words before any heading gets a contents entry named for the chapter, or the book, and no heading added;
@@ -273,7 +273,7 @@ A chapter that begins with words before any heading gets a contents entry named 
 An empty book is one empty chapter, which is valid, though TextMouth's own reader says it has nothing to read.
 
 ### The package document
-<!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Services/Export/EPUBPackageBuilder.swift, TextMouth/Services/Export/XHTMLMarkup.swift -->
+<!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
 - the book's identifier (its library identity, so exporting a book twice gives one identifier), title, and author,
@@ -294,19 +294,19 @@ The accessibility metadata says
 It claims conformance to no standard.
 
 ### What an EPUB leaves out
-<!-- id: epub-leaves-out; keys: pictures, cover, styles, table cell pages; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift; status: incomplete; issues: DR22 -->
+<!-- id: epub-leaves-out; keys: pictures, cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift; status: incomplete; issues: DR22 -->
 
 It holds no pictures (their alternative text stays as text), styles, raw HTML, heading annotations as headings, or cover, and no character that XML forbids.
 A page that begins in a table cell stays in the cell; a contents place in a cell moves to just before the table.
 
 ### Checking the EPUB file as it is written
-<!-- id: epub-checked-as-written; keys: CRC, read back, disk may be full, scratch file; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Services/Export/EPUBPackageBuilder.swift -->
+<!-- id: epub-checked-as-written; keys: CRC, read back, disk may be full, scratch file; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
 The file is written to a scratch file and opened again before it is moved into place: every part must read back whole with the checksum the ZIP stores for it, else the file is removed and the export fails with "The EPUB file could not be written."
 A failed write says "The EPUB file could not be written, because the disk may be full.", or, for a volume that is read-only or a permission that is missing, "The EPUB file could not be written: " and the system's words.
 
 ### What an EPUB reads back as
-<!-- id: epub-reads-back-as; keys: round trip, import of own export, heading rows; src: TextMouth/Services/Export/EPUBExportWriter.swift, TextMouth/Parsers/EPUBParser.swift -->
+<!-- id: epub-reads-back-as; keys: round trip, import of own export, heading rows; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Parsers/EPUBParser.swift -->
 
 What an EPUB reads back as, when TextMouth imports its own export: the words, the pages with the same word before each, and the headings at the same levels are the same.
 These differ:
