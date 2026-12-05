@@ -42,6 +42,17 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertTrue(file.path.hasPrefix(runtime.homeDirectory.path + "/"), file.path)
     }
 
+    /// The host-free bundle's guard (TextMouthModuleTests' HostFreeBundleTests)
+    /// proves TextMouth.app is not in its process by finding no class named
+    /// "TextMouth.AppDelegate". In this process, which the app hosts, that very
+    /// name finds the app's delegate, so the guard can fail: an `@objc(...)`
+    /// name for the delegate, or a new module name, would make it pass with
+    /// the app loaded, and fails here instead. Keep the two names alike.
+    func testTheHostFreeGuardsClassNameFindsTheAppsDelegateHere() {
+        XCTAssertTrue(NSClassFromString("TextMouth.AppDelegate") == AppDelegate.self,
+                      "the name the host-free bundle's guard looks for no longer names the app's delegate")
+    }
+
     /// The variable XCTest sets makes a hosted-test runtime, whose sandbox
     /// and preferences store are named after the process.
     func testTestConfigurationVariableMakesAnIsolatedRuntime() throws {
