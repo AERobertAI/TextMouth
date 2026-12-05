@@ -209,10 +209,16 @@ enum HTMLReaderMode {
         SavedArticleHTML.page(
             title: article.title,
             author: article.byline,
-            byline: sourceURL.map { HTMLReadingWording.fromHost(FeedHost.of($0)) },
+            byline: sourceURL.map { Self.fromHost(FeedHost.of($0)) },
             body: article.contentHTML,
             link: sourceURL
         )
+    }
+
+    /// The line under an article's title in reader mode: where it came from.
+    static func fromHost(_ host: String) -> String {
+        // Translators: Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.
+        InterfaceText.line("htmlReading.fromHost", "From \(host)")
     }
 
     /// `text` without the white space around it, or nil when nothing is left.

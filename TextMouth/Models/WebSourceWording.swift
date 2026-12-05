@@ -406,12 +406,6 @@ enum HTMLReadingWording {
         InterfaceText.line("htmlReading.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again. Try again when that finishes.")
     }
 
-    /// The line under an article's title in reader mode: where it came from.
-    static func fromHost(_ host: String) -> String {
-        // Translators: Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.
-        InterfaceText.line("htmlReading.fromHost", "From \(host)")
-    }
-
     /// The confirmation's message before a book is read again in another
     /// reading: what any re-read does to its text and its places, then that
     /// an edit of the text is kept and that Edit Text stops, where they do.
