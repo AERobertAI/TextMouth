@@ -1337,7 +1337,7 @@ targets:
       - TextMouthProductionTests/BrailleExportWriterTests.swift
       - TextMouthProductionTests/BrailleFileCodeRecordTests.swift
       - TextMouthProductionTests/BrailleFileCodeTests.swift
-      - TextMouthProductionTests/BrailleFileReaderTests.swift
+      - TextMouthModuleTests/BrailleFileReaderTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
@@ -1353,9 +1353,9 @@ targets:
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
-      - TextMouthProductionTests/DOCXNotesTests.swift
+      - TextMouthModuleTests/DOCXNotesTests.swift
       - TextMouthModuleTests/DOCXPictureAttributeTests.swift
-      - TextMouthProductionTests/DOCXStructureTests.swift
+      - TextMouthModuleTests/DOCXStructureTests.swift
       - TextMouthProductionTests/DOCXTestPackages.swift
       - TextMouthModuleTests/DOCXTextBoxTests.swift
       - TextMouthProductionTests/DamagedFileTestSupport.swift
@@ -1416,10 +1416,10 @@ targets:
       - TextMouthProductionTests/InterfaceTextShippedPackTests.swift
       - TextMouthProductionTests/InterfaceTextTests.swift
       - TextMouthProductionTests/KF8Fixture.swift
-      - TextMouthProductionTests/KF8LayoutTests.swift
+      - TextMouthModuleTests/KF8LayoutTests.swift
       - TextMouthProductionTests/KF8ReviewFixTests.swift
       - TextMouthProductionTests/KFXFixture.swift
-      - TextMouthProductionTests/KFXIonTests.swift
+      - TextMouthModuleTests/KFXIonTests.swift
       - TextMouthModuleTests/KFXPrivateBooksTests.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
@@ -1467,7 +1467,7 @@ targets:
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
-      - TextMouthProductionTests/ODSReaderTests.swift
+      - TextMouthModuleTests/ODSReaderTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
       - TextMouthProductionTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift

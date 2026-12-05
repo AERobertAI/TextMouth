@@ -51,7 +51,7 @@ Its documents are made so that a failure is a failed assertion and not a trapped
   The runs over millions of units are made the same way (in the last round, 5,085,936 units at 40 repeats, and 2,154,267 read with 2,931,669 refused at 2,000, in Release, with 0 faults).
 
 ## KFX tests
-<!-- id: kfx-tests; keys: Kindle Previewer, Amazon Ion, KFX, kfx-features, alice.kfx, Kindle, KFXFixture, KFXTestBook; src: TextMouthProductionTests/KFXRecognitionTests.swift, TextMouthProductionTests/KFXContainerTests.swift, TextMouthProductionTests/KFXIonTests.swift, TextMouthProductionTests/KFXWalkTests.swift, TextMouthProductionTests/KFXNavigationTests.swift, TextMouthProductionTests/KFXSetTests.swift, TextMouthModuleTests/KFXInlineBookTests.swift, TextMouthProductionTests/KFXFixRoundTests.swift, TextMouthProductionTests/KFXHostileFileTests.swift, TextMouthProductionTests/KFXVerifyRoundTests.swift, TextMouthProductionTests/KFXEPUBComparisonTests.swift, TextMouthModuleTests/KFXPrivateBooksTests.swift, TextMouthProductionTests/KFXFixture.swift, TextMouthProductionTests/KFXTestBook.swift, Scripts/make-kfx-sample.py, TestData/format-samples/kfx/, TestData/format-samples/samples.tsv -->
+<!-- id: kfx-tests; keys: Kindle Previewer, Amazon Ion, KFX, kfx-features, alice.kfx, Kindle, KFXFixture, KFXTestBook; src: TextMouthProductionTests/KFXRecognitionTests.swift, TextMouthModuleTests/KFXContainerTests.swift, TextMouthModuleTests/KFXIonTests.swift, TextMouthProductionTests/KFXWalkTests.swift, TextMouthProductionTests/KFXNavigationTests.swift, TextMouthProductionTests/KFXSetTests.swift, TextMouthModuleTests/KFXInlineBookTests.swift, TextMouthProductionTests/KFXFixRoundTests.swift, TextMouthProductionTests/KFXHostileFileTests.swift, TextMouthProductionTests/KFXVerifyRoundTests.swift, TextMouthProductionTests/KFXEPUBComparisonTests.swift, TextMouthModuleTests/KFXPrivateBooksTests.swift, TextMouthProductionTests/KFXFixture.swift, TextMouthProductionTests/KFXTestBook.swift, Scripts/make-kfx-sample.py, TestData/format-samples/kfx/, TestData/format-samples/samples.tsv -->
 
 The KFX tests are `KFXRecognitionTests`, `KFXContainerTests`, `KFXIonTests`, `KFXWalkTests`, `KFXNavigationTests`, `KFXSetTests`, `KFXInlineBookTests`, `KFXFixRoundTests`, `KFXVerifyRoundTests`, and `KFXHostileFileTests`, on books that `KFXFixture` and `KFXTestBook` build in code.
 `KFXVerifyRoundTests` holds the limits no other test touches: positions near `Int.max` on every path a position can take, a work bound that follows the file's size, and the caps on archives, sidecars, units, and pages.
@@ -76,12 +76,12 @@ It checks that a copy of the MOBI 6 book marked as encrypted, which is not reall
 `KF8RealBookTests`, below, reads Gutenberg's KF8 book.
 
 ## KF8 tests
-<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthProductionTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
+<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
 
 The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, `KF8BookTests`, `KF8HostileFileTests`, `KF8ReviewFixTests`, and `KF8RealBookTests`, on books that `KF8Fixture` builds in code and on the samples below.
 
 ### What the KF8 classes pin
-<!-- id: what-kf8-classes-pin; keys: KF8 layout, KF8 sections, generated contents page, fragments, label cap, hybrid fallback; src: TextMouthProductionTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift -->
+<!-- id: what-kf8-classes-pin; keys: KF8 layout, KF8 sections, generated contents page, fragments, label cap, hybrid fallback; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8ReviewFixTests.swift -->
 
 - `KF8LayoutTests` pin the tables, the end-to-end layout check, and the join.
   `KF8BookTests` pin the sections, titles, headings, pages, and metadata.

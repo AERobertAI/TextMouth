@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Tests for `BrailleFileReader` (FMT20), which turns the bytes of a BRF,

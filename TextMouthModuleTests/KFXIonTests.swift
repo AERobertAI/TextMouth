@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The binary Ion reader of the KFX reader (FMT52, layer 2), on documents

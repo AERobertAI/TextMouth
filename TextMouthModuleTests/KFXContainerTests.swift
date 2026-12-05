@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The KFX container and its symbols (FMT52, layer 2): containers built by

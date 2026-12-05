@@ -120,7 +120,7 @@ Each downloaded file was fetched into a folder of its own and read by a script r
 The audio samples made on this Mac for the FFmpeg import (`mka/mp3-form-changes.mka` and the folder `ffmpeg-edge`) are in the same list, with the three `Scripts/make-*sample*` scripts that make them, described in [Formats only ffmpeg reads](testing-formats.md#formats-only-ffmpeg-reads).
 
 ## DOCX tests built in code
-<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXNotesTests.swift, TextMouthModuleTests/DOCXTextBoxTests.swift, TextMouthModuleTests/DOCXEmphasisTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift -->
+<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXNotesTests.swift, TextMouthModuleTests/DOCXTextBoxTests.swift, TextMouthModuleTests/DOCXEmphasisTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift -->
 
 The DOCX tests build packages in code (`DOCXTestPackages`) for the cases the samples lack.
 
