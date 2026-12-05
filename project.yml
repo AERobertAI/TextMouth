@@ -1257,10 +1257,14 @@ targets:
       # Mac files); each needs nothing of the app.
       - TextMouthProductionTests/SourceScanTestSupport.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
+      - TextMouthProductionTests/HostedSandboxCleanup.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
         GENERATE_INFOPLIST_FILE: true
+        # The class XCTest makes as it loads the bundle, which registers the
+        # cleanup of the process's sandbox (TextMouthModuleTests/ModuleTestBundle.swift).
+        INFOPLIST_KEY_NSPrincipalClass: $(PRODUCT_MODULE_NAME).ModuleTestBundle
         # No test host, said outright: XcodeGen's preset for a test bundle
         # sets BUNDLE_LOADER to $(TEST_HOST), and both stay empty here.
         TEST_HOST: ""
