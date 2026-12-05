@@ -8,7 +8,7 @@ import Foundation
 /// when AVFoundation finds none (`FileChapterReaders`), and the audio editor
 /// writes its chapters into it once a WAVE, AIFF, or CAF render is written.
 ///
-/// Only files a reader may open are opened (`ImportAudioConverter.isNeverDecodedInApp`):
+/// Only files a reader may open are opened (`AudioFormatExtensions.isNeverDecodedInApp`):
 /// WAVE and AIFF, which TextMouth plays as they are, and TextMouth's own CAF
 /// files. A CAF from outside is converted at import, and its markers reach
 /// the converted file through `afinfo`, in a child process
@@ -51,7 +51,7 @@ enum AudioMarkerList {
     /// rate, which their frames count in; nil for a file this helper never
     /// opens, or one Core Audio cannot open.
     static func read(at url: URL) -> (markers: [Marker], sampleRate: Double)? {
-        guard mayHoldMarkers(url), !ImportAudioConverter.isNeverDecodedInApp(url) else { return nil }
+        guard mayHoldMarkers(url), !AudioFormatExtensions.isNeverDecodedInApp(url) else { return nil }
         var file: AudioFileID?
         let status = AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) // lint-ok: refused above unless WAVE, AIFF, or TextMouth's own CAF, and never Ogg
         guard status == noErr, let file else { return nil }
@@ -123,7 +123,7 @@ enum AudioMarkerList {
     /// - Throws: `WriteError.notMarkable` for a file this helper never
     ///   opens; `WriteError.refused` with Core Audio's status otherwise.
     static func write(_ chapters: [(title: String, start: TimeInterval)], to url: URL) throws {
-        guard mayHoldMarkers(url), !ImportAudioConverter.isNeverDecodedInApp(url) else { throw WriteError.notMarkable }
+        guard mayHoldMarkers(url), !AudioFormatExtensions.isNeverDecodedInApp(url) else { throw WriteError.notMarkable }
         var file: AudioFileID?
         let opened = AudioFileOpenURL(url as CFURL, .readWritePermission, 0, &file) // lint-ok: refused above unless WAVE, AIFF, or TextMouth's own CAF, and never Ogg
         guard opened == noErr, let file else { throw WriteError.refused(opened) }
