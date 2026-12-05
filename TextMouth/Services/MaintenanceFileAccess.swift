@@ -296,6 +296,14 @@ private final class RefusedListing {
     }
 }
 
+// MARK: - Search Library's Access
+
+/// Search Library reaches books' files as maintenance does: it asks which
+/// are in the cloud (`isInCloud(_:)`) and reads through `read(_:_:)`, so a
+/// search never downloads a book. Each app installs `live` as its access at
+/// launch (`LibrarySearchFiles.install(_:)`).
+extension MaintenanceFileAccess: LibrarySearchFileAccess {}
+
 // MARK: - What a Pass Reads
 
 /// The files of a book that a maintenance pass reads (FR02), so the pass

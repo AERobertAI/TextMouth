@@ -165,7 +165,7 @@ VoiceOver announcements.
   ContentView's folder announcement goes through it too (announceFolderChange).
 
 ## The network
-<!-- id: network; keys: URLProtocol, offline tests, notifications permission, URLSession, no internet, stubbing; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedArrivals.swift, TextMouthProductionTests/FeedTestSupport.swift, TextMouthProductionTests/FeedUIAddFeedTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
+<!-- id: network; keys: URLProtocol, offline tests, notifications permission, URLSession, no internet, stubbing; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Services/Feeds/FeedNetwork+App.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedArrivals.swift, TextMouthProductionTests/FeedTestSupport.swift, TextMouthProductionTests/FeedUIAddFeedTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
 
 The network.
 

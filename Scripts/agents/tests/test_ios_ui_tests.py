@@ -13,6 +13,8 @@ from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import ios_ui_tests as ui  # noqa: E402
+import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
+import testkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -335,8 +337,9 @@ class CountingTheTestsTests(TreeCase):
                              f"({counts}): a test is in a form the counter misses")
 
 
-# The Mac's test folders: the classes in them are the ones a request's "classes" keeps for run-area.py.
-MAC_TEST_FOLDERS = ("TextMouthTests", "TextMouthProductionTests")
+# The Mac's test folders: the classes in them are the ones a request's "classes" keeps for run-area.py. TextMouthTests holds
+# files the hosted bundle lists by path; the test kit names the bundles' own folders (the host-free one's too, TL43).
+MAC_TEST_FOLDERS = ("TextMouthTests", *testkit.MAC_TEST_FOLDERS)
 # A class that inherits something (`final class A: XCTestCase`, `@MainActor class B: Base`), whatever stands before `class`.
 # The search runs line by line and stops at a comment, so it cannot backtrack across the file.
 INHERITING_CLASS = re.compile(r"^[ \t]*[^\n/]*?\bclass\s+([A-Za-z0-9_]+)\s*:", re.M)

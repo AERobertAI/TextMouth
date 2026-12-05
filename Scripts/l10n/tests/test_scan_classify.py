@@ -39,7 +39,7 @@ class CountedBucketTests(ScanCase):
         self.assertClass(code, "wording", "wording-type", "unlocalized")
 
     def test_error_the_body_of_error_description(self) -> None:
-        # Services/SavedFile.swift:105.
+        # Services/SavedFile+App.swift:109.
         code = ('struct InCloudError: LocalizedError {\n    var errorDescription: String? {\n'
                 '        "\\(fileName) is only in the cloud and isn\'t on this Mac yet."\n    }\n}')
         self.assertClass(code, "error", "error-decl", "unlocalized")
@@ -107,7 +107,7 @@ class UncountedBucketTests(ScanCase):
         self.assertClass('let who = "reader@example.com"', "code", "path-or-url")
 
     def test_code_punctuation_that_no_sentence_has(self) -> None:
-        # Services/Export/RTFExportWriter.swift:86.
+        # Export/RTFExportWriter.swift:89.
         self.assertClass('lines.append(#"{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1"#)', "code", "code-punctuation")
 
     def test_code_a_date_format(self) -> None:

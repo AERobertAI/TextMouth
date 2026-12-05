@@ -93,7 +93,7 @@ A feed or a folder with a choice of its own overrides it (see [Reader windows](r
 The file config.json holds it as nextBookWindow, the choice's name (see [Editing settings in config.json](config-json.md)).
 
 ## Show Export in the reader toolbar
-<!-- id: show-export-reader-toolbar; keys: showExportInReaderToolbar, Export button, reader toolbar; src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Settings/SettingsView.swift -->
+<!-- id: show-export-reader-toolbar; keys: showExportInReaderToolbar, Export button, reader toolbar; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 The Playback tab's Reader Toolbar section has Show Export in the reader toolbar, off by default, which puts an Export button in every reader's toolbar.
 File menu, Export… is there either way.

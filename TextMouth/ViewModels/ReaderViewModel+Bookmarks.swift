@@ -385,7 +385,7 @@ extension ReaderViewModel {
         autoPlayIfEnabled()
         // The place is named as a search result names it: by its chapter's
         // title, unless that is empty or only repeats the book's title.
-        let location = BookSearchView.locationTitles(
+        let location = BookSearchEngine.locationTitles(
             of: [(chapterIndex: chapterIndex, characterOffset: textOffset)],
             headings: [],
             chapterTitles: content?.chapters.map(\.title) ?? [],

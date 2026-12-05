@@ -1,0 +1,522 @@
+{
+  "about": "Scripts/layers/check_layers.py: each violation of the layering in Scripts/layers/layers.conf, by file and the name it borrows from a higher layer or the app. The check fails only on one this list lacks. --update-baseline drops the entries that have gone and never adds one.",
+  "violations": {
+    "TextMouth/Parsers/ArchiveEntryReader.swift": [
+      "BookFormat",
+      "DiagnosticLog",
+      "LogDescribing",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/AudioBookParser.swift": [
+      "AudioEditPackage",
+      "AudioPlaybackService",
+      "AudioSegment",
+      "Book",
+      "BookContentIndex",
+      "BookFormat",
+      "BookOrigin",
+      "Chapter",
+      "DiagnosticLog",
+      "DocumentContent",
+      "Heading",
+      "InterfaceText",
+      "LogDescribing",
+      "ReaderViewModel",
+      "RecordingTakeFiles",
+      "SentenceWording",
+      "TimeFormatting"
+    ],
+    "TextMouth/Parsers/AudioContentSniffer.swift": [
+      "DatalessFiles"
+    ],
+    "TextMouth/Parsers/AudioManifest.swift": [
+      "AudioSegment",
+      "BookContentIndex",
+      "ChapterPauses"
+    ],
+    "TextMouth/Parsers/AudioManifestCheck.swift": [
+      "CountWording"
+    ],
+    "TextMouth/Parsers/AudioMediaProbe.swift": [
+      "AudioSampleForm",
+      "AudioSampleFormWording",
+      "ImportAudioConverter",
+      "OggHeaderReader"
+    ],
+    "TextMouth/Parsers/BardBraillePackage.swift": [
+      "Book",
+      "BrailleTableCatalog",
+      "BrailleTableGuess",
+      "DiagnosticLog",
+      "EPUBMetadata",
+      "FileImportService"
+    ],
+    "TextMouth/Parsers/BookParser.swift": [
+      "AsyncBridge",
+      "BookFormat",
+      "BrailleTableCatalog",
+      "DocumentContent",
+      "HTMLArticleRequest",
+      "IWorkDocumentReader"
+    ],
+    "TextMouth/Parsers/BrailleBookReader.swift": [
+      "BrailleTableCatalog",
+      "BrailleTranslator",
+      "DocumentContent",
+      "FileImportError",
+      "PhoneImportRefusal"
+    ],
+    "TextMouth/Parsers/BrailleCells.swift": [
+      "CountWording",
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/BrailleTitlePage.swift": [
+      "BrailleTranslator"
+    ],
+    "TextMouth/Parsers/CueSheet.swift": [
+      "CueSheetWording",
+      "PlaylistImportWording"
+    ],
+    "TextMouth/Parsers/CueSheetArrangement.swift": [
+      "AudioClip",
+      "AudioSegment",
+      "BookFormat",
+      "CueSheetWording",
+      "PlaylistImportWording"
+    ],
+    "TextMouth/Parsers/DAISYParser+Audio.swift": [
+      "AudioClip",
+      "AudioSegment"
+    ],
+    "TextMouth/Parsers/DAISYParser+PackageInventory.swift": [
+      "FileImportService",
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording"
+    ],
+    "TextMouth/Parsers/DAISYParser+TextExtraction.swift": [
+      "ImportCancellation",
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/DAISYParser.swift": [
+      "ArchiveBudget",
+      "Book",
+      "DocumentContent",
+      "FileImportService",
+      "InterfaceText",
+      "LogDescribing",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/DOCXParser+Converter.swift": [
+      "ImportCancellation",
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/DOCXParser.swift": [
+      "Book",
+      "DocumentContent",
+      "ImportCancellation",
+      "ImportCancelled",
+      "InterfaceText",
+      "LogDescribing",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/DelimitedTextReader.swift": [
+      "DocumentContent"
+    ],
+    "TextMouth/Parsers/DocumentByteLimit.swift": [
+      "FileImportError",
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/EPUBParser+Navigation.swift": [
+      "Chapter",
+      "Heading",
+      "XMLDocument",
+      "XMLElement",
+      "XMLNode"
+    ],
+    "TextMouth/Parsers/EPUBParser.swift": [
+      "Book",
+      "Chapter",
+      "DocumentContent",
+      "EPUBMetadata",
+      "FileImportService",
+      "IOSUnavailable",
+      "InterfaceText",
+      "LogDescribing",
+      "ProtectionDetector",
+      "SentenceWording",
+      "UnlockedSources",
+      "XMLDocument",
+      "XMLElement",
+      "XMLNode"
+    ],
+    "TextMouth/Parsers/EPUBPictures.swift": [
+      "PictureDescriptionRecord"
+    ],
+    "TextMouth/Parsers/EncryptedArchive.swift": [
+      "CountWording",
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/ExtractionReport.swift": [
+      "InterfaceText",
+      "SentenceWording"
+    ],
+    "TextMouth/Parsers/FLACCueSheetReader.swift": [
+      "CueSheetWording"
+    ],
+    "TextMouth/Parsers/FileChapterReaders.swift": [
+      "AudioMarkerList"
+    ],
+    "TextMouth/Parsers/HTMLParser.swift": [
+      "Book",
+      "Chapter",
+      "DocumentContent",
+      "Heading"
+    ],
+    "TextMouth/Parsers/HTMLReaderMode.swift": [
+      "FeedHTMLWalk",
+      "FeedHost",
+      "FeedTextConverter",
+      "HTMLArticleRequest",
+      "HTMLReadingWording",
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/HTMLReadingText.swift": [
+      "Heading"
+    ],
+    "TextMouth/Parsers/KF8Book.swift": [
+      "FileImportError",
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/KFXError.swift": [
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/KFXParser.swift": [
+      "DocumentContent"
+    ],
+    "TextMouth/Parsers/KFXWalk.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/LegacyExcelWorkbook.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/LegacyPowerPointDeck.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/M3UPlaylist.swift": [
+      "BookFormat",
+      "InterfaceText",
+      "LogDescribing",
+      "PlaylistImportWording"
+    ],
+    "TextMouth/Parsers/MOBIBook.swift": [
+      "ImportCancellation",
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/MOBIError.swift": [
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/MOBIParser.swift": [
+      "Book",
+      "DocumentContent",
+      "FileImportError",
+      "Heading",
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/MOBIText.swift": [
+      "FileImportError"
+    ],
+    "TextMouth/Parsers/MarkdownParser.swift": [
+      "Book",
+      "Chapter",
+      "DocumentContent",
+      "Heading",
+      "PageBreak"
+    ],
+    "TextMouth/Parsers/MarkdownPictureMarker.swift": [
+      "PictureDescriptionSource",
+      "PictureEvidence"
+    ],
+    "TextMouth/Parsers/MarkupGuard.swift": [
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording"
+    ],
+    "TextMouth/Parsers/ODTDocumentReader.swift": [
+      "LogDescribing",
+      "TextutilConverter",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/ODTStyles.swift": [
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/ODTXMLReader.swift": [
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/OfficeCryptoDecryptor.swift": [
+      "PasswordEncoding",
+      "Secret"
+    ],
+    "TextMouth/Parsers/OfficePartPaths.swift": [
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/OfficeXMLReader.swift": [
+      "ImportCancellation",
+      "TextutilConverter",
+      "TextutilInputFormat"
+    ],
+    "TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift": [
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/OwnAudio/OwnAudioSource.swift": [
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/OwnDocumentReaders.swift": [
+      "TextutilInputFormat"
+    ],
+    "TextMouth/Parsers/PDFExtractionDiagnostics.swift": [
+      "CountWording",
+      "InterfaceText",
+      "PageImageWording"
+    ],
+    "TextMouth/Parsers/PDFTextParser.swift": [
+      "Book",
+      "DocumentContent",
+      "InterfaceText",
+      "LogDescribing",
+      "PlatformFont",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/PPTXDeckReader.swift": [
+      "ImportCancellation",
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/PackageSAXParser.swift": [
+      "DiagnosticLog",
+      "ImportFailure",
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/PageImageArchive.swift": [
+      "OwnArchiveError",
+      "PageImageWording",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/PageImageDecoder.swift": [
+      "PageImageWording"
+    ],
+    "TextMouth/Parsers/PageImageReader+Formats.swift": [
+      "Book",
+      "BookFormat",
+      "DocumentContent",
+      "MarkdownCacheService"
+    ],
+    "TextMouth/Parsers/PageImageReader.swift": [
+      "ImportCancellation",
+      "ImportPageProgress",
+      "PageImageWording"
+    ],
+    "TextMouth/Parsers/PageImageText.swift": [
+      "MarkdownCacheService"
+    ],
+    "TextMouth/Parsers/ParserUtilities.swift": [
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/PictureMarkdown.swift": [
+      "PictureDescription",
+      "PictureEvidence"
+    ],
+    "TextMouth/Parsers/PlainTextParser.swift": [
+      "Book",
+      "Chapter",
+      "DocumentContent",
+      "Heading"
+    ],
+    "TextMouth/Parsers/PodcastChapters.swift": [
+      "FeedJSON",
+      "TimedTextLimits",
+      "Transcript"
+    ],
+    "TextMouth/Parsers/PodcastTranscriptReader.swift": [
+      "FeedJSON",
+      "TimedTextCue",
+      "TimedTextDocument",
+      "TimedTextError",
+      "TimedTextLimits",
+      "Transcript",
+      "TranscriptWord"
+    ],
+    "TextMouth/Parsers/PronunciationLexicon.swift": [
+      "SubstitutionRule"
+    ],
+    "TextMouth/Parsers/RAR/Legacy/RAR20Decoder.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/RAR/Legacy/RAR29Decoder.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/RAR/RAR5Decoder.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/RAR/RARArchive.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/RTFDocumentReader.swift": [
+      "ImportCancellation",
+      "TextutilConverter",
+      "TextutilInputFormat"
+    ],
+    "TextMouth/Parsers/RTFHTMLWriter.swift": [
+      "XMLEscaping"
+    ],
+    "TextMouth/Parsers/RTFInterpreter.swift": [
+      "ImportCancellation",
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/SSMLReader.swift": [
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording",
+      "XMLEscaping"
+    ],
+    "TextMouth/Parsers/SevenZip/SevenZipArchive.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/SevenZip/SevenZipStreams.swift": [
+      "ArchiveInspection"
+    ],
+    "TextMouth/Parsers/SheetBookWriter.swift": [
+      "ImportCancellation",
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording",
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/SheetCellFormatter.swift": [
+      "InterfaceLanguage"
+    ],
+    "TextMouth/Parsers/SlideDeck.swift": [
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording",
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/SlideDeckReader.swift": [
+      "Book",
+      "DocumentContent",
+      "FileImportError",
+      "ImportCancellation",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/SpreadsheetReader.swift": [
+      "Book",
+      "DocumentContent",
+      "UnlockedSources"
+    ],
+    "TextMouth/Parsers/SubRipReader.swift": [
+      "TimedTextDocument",
+      "TimedTextLimits"
+    ],
+    "TextMouth/Parsers/Tar/CompressedStream.swift": [
+      "ImportCancellation",
+      "ImportCancelled"
+    ],
+    "TextMouth/Parsers/Tar/TarArchive.swift": [
+      "ArchiveInspection",
+      "ArchiveLimits",
+      "DiagnosticLog",
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/Tar/TarError.swift": [
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/Tar/XZStream.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/TextEncodingCatalog.swift": [
+      "InterfaceText"
+    ],
+    "TextMouth/Parsers/TextFileDecoder.swift": [
+      "BookFormat",
+      "DiagnosticLog",
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording",
+      "TextEncodingWording"
+    ],
+    "TextMouth/Parsers/TextutilDocumentReader.swift": [
+      "Book",
+      "BookFormat",
+      "DiagnosticLog",
+      "DocumentContent",
+      "FileImportError",
+      "ImportCancellation",
+      "ImportCancelled",
+      "ImportStaging",
+      "PhoneImportRefusal",
+      "TextutilConverter",
+      "TextutilInputFormat"
+    ],
+    "TextMouth/Parsers/TextutilSourceCheck.swift": [
+      "InterfaceText",
+      "LogDescribing",
+      "SentenceWording"
+    ],
+    "TextMouth/Parsers/TimedTextMarkup.swift": [
+      "TimedTextCue",
+      "TimedTextDocument",
+      "TimedTextError",
+      "TimedTextFormat",
+      "TimedTextLimits"
+    ],
+    "TextMouth/Parsers/TimedTextReader.swift": [
+      "TimedTextDocument",
+      "TimedTextError",
+      "TimedTextFormat",
+      "TimedTextLimits"
+    ],
+    "TextMouth/Parsers/WebArchiveReader.swift": [
+      "FileImportError",
+      "InterfaceText",
+      "LogDescribing"
+    ],
+    "TextMouth/Parsers/WebVTTReader.swift": [
+      "TimedTextDocument",
+      "TimedTextError",
+      "TimedTextLimits"
+    ],
+    "TextMouth/Parsers/WordDocumentProperties.swift": [
+      "ImportCancellation"
+    ],
+    "TextMouth/Parsers/WordDocumentReader.swift": [
+      "ImportCancellation",
+      "TextutilConverter"
+    ],
+    "TextMouth/Parsers/XMLDocumentSniffer.swift": [
+      "BookFormat"
+    ],
+    "TextMouth/Parsers/XMLElementIndex.swift": [
+      "XMLDocument",
+      "XMLElement"
+    ],
+    "TextMouth/Parsers/XMLInputGuard.swift": [
+      "ImportCancellation",
+      "ImportCancelled",
+      "InterfaceText",
+      "SentenceWording"
+    ],
+    "TextMouth/Parsers/ZipDecryptor.swift": [
+      "ImportCancellationCheck",
+      "ImportCancelled",
+      "PasswordEncoding",
+      "Secret"
+    ],
+    "TextMouth/Parsers/Zstandard/ZstdDecoder.swift": [
+      "ImportCancellation"
+    ]
+  }
+}

@@ -22,7 +22,8 @@ struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// Whether it is an audiobook, whose text is its transcript.
     let isAudiobook: Bool
 
-    /// The book with these fields; tests make their own.
+    /// The book with these fields; tests make their own, and the app makes
+    /// one from a library row (`init(_:)`, in the app, which knows `Book`).
     init(id: UUID, title: String, author: String, contentURL: URL, packageURL: URL?, isAudiobook: Bool) {
         self.id = id
         self.title = title
@@ -30,19 +31,6 @@ struct LibrarySearchBook: Sendable, Identifiable, Equatable {
         self.contentURL = contentURL
         self.packageURL = packageURL
         self.isAudiobook = isAudiobook
-    }
-
-    /// The search's view of `book`, a library row: its content.md and its
-    /// package, where the reader finds them.
-    init(_ book: Book) {
-        self.init(
-            id: book.id,
-            title: book.title,
-            author: book.author,
-            contentURL: MarkdownCacheService.cacheURL(for: book),
-            packageURL: book.tmbDirectoryName.isEmpty ? nil : book.tmbDirectory,
-            isAudiobook: book.format.isAudio
-        )
     }
 }
 
@@ -148,7 +136,7 @@ enum LibrarySearchOutcome: Equatable, Sendable {
 ///   Search in Book uses (`BookTextSearch.Matcher`), over the whole chapter
 ///   with the same calls, its context by the same function
 ///   (`BookTextSearch.contextSnippet`), and where it is by the same rule
-///   (`BookSearchView.locationTitles`). For a literal query, a chapter's
+///   (`BookSearchEngine.locationTitles`). For a literal query, a chapter's
 ///   bytes are first looked over (`LibrarySearchPrefilter`), which passes
 ///   over a chapter that can hold no match and changes nothing found.
 /// - **Spread over the Mac's cores.** Books are searched in parallel on
@@ -161,7 +149,7 @@ enum LibrarySearchOutcome: Equatable, Sendable {
 ///   content.md while it runs, is let in only while the content.md being
 ///   parsed adds up to at most `preparingBudget` (one larger book at a time).
 /// - **Never downloads.** Every read runs with dataless files left in the
-///   cloud (`MaintenanceFileAccess.read`), and a book whose package or
+///   cloud (`LibrarySearchFileAccess.read`), and a book whose package or
 ///   content.md is in the cloud is counted, not read.
 /// - **Stops at once.** `isCancelled` is asked before each book and each
 ///   chapter, inside each lookup, while a book waits its turn to be
@@ -183,8 +171,9 @@ enum LibrarySearchEngine {
     ///
     /// - Parameters:
     ///   - store: The search texts to read and keep.
-    ///   - fileAccess: How books' files are reached: `live` in the app, a
-    ///     fake in tests, which cannot make dataless files.
+    ///   - fileAccess: How books' files are reached: the app's
+    ///     (`LibrarySearchFiles.live`), or a fake in tests, which cannot make
+    ///     dataless files.
     ///   - limits: How much of each book's matches is kept and counted.
     ///   - workerCount: How many books are searched at once; by default
     ///     every core for a plain search, and fewer for one of whole chapters.
@@ -196,7 +185,7 @@ enum LibrarySearchEngine {
         options: TextSearchOptions,
         in books: [LibrarySearchBook],
         store: LibrarySearchTextStore,
-        fileAccess: MaintenanceFileAccess = .live,
+        fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live,
         limits: LibrarySearchLimits = .library,
         workerCount: Int? = nil,
         isCancelled: @escaping @Sendable () -> Bool,
@@ -295,7 +284,7 @@ fileprivate struct BookReader: Sendable {
     let prefilter: LibrarySearchPrefilter?
     let limits: LibrarySearchLimits
     let store: LibrarySearchTextStore
-    let fileAccess: MaintenanceFileAccess
+    let fileAccess: any LibrarySearchFileAccess
     let gate: LibrarySearchPreparingGate
 
     /// Searches `book`, the `order`th the search was given, reading its
@@ -412,7 +401,7 @@ extension LibrarySearchTextStore {
     /// what it costs is a look at the book's package and content.md, a stat
     /// of content.md for its identity, and the header of the book's file,
     /// when there is one.
-    func lookUp(_ book: LibrarySearchBook, fileAccess: MaintenanceFileAccess) -> LibrarySearchTextLookup {
+    func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
         if let package = book.packageURL, fileAccess.isInCloud(package) {
             return .inCloud
         }
@@ -440,7 +429,7 @@ extension LibrarySearchTextStore {
     func prepare(
         _ book: LibrarySearchBook,
         key: LibrarySearchTextKey,
-        fileAccess: MaintenanceFileAccess,
+        fileAccess: any LibrarySearchFileAccess,
         gate: LibrarySearchPreparingGate,
         isCancelled: () -> Bool
     ) -> LibrarySearchPreparing {
@@ -560,7 +549,7 @@ fileprivate struct BookScan {
     /// titles alone, as Search in Book names a transcript's.
     func result(for book: LibrarySearchBook, order: Int, chapters: [LibrarySearchTextChapter]) -> LibrarySearchBookResult? {
         guard count > 0 else { return nil }
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: kept.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
             headings: book.isAudiobook ? [] : chapters.flatMap(\.headings),
             chapterTitles: chapters.map(\.title),

@@ -1088,6 +1088,31 @@ targets:
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
     dependencies:
       - target: TextMouth
+  # The Mac's host-free test bundle (TL43): the tests that need nothing of the
+  # app, those of the modules under TextMouth/ (FR76), run in XCTest's own
+  # process. It has no test host (no TEST_HOST, no BUNDLE_LOADER), so it starts
+  # in a moment and no test can lean on the app's state; HostFreeBundleTests
+  # fails if TextMouth.app is ever loaded into it. The TextMouth scheme
+  # (schemes:, at the end) runs it after the hosted bundle. A class is in one
+  # bundle only, and Scripts/test/testkit.py finds its bundle from its folder.
+  TextMouthModuleTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - TextMouthModuleTests
+      # Support files of the hosted bundle that its moved classes need, listed
+      # by path so that both bundles compile them (as TextMouthiOSTests shares
+      # Mac files); each needs nothing of the app.
+      - TextMouthProductionTests/SourceScanTestSupport.swift
+      - TextMouthProductionTests/ImportFuzzMutator.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
+        GENERATE_INFOPLIST_FILE: true
+        # No test host, said outright: XcodeGen's preset for a test bundle
+        # sets BUNDLE_LOADER to $(TEST_HOST), and both stay empty here.
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
   # The iPhone app's own tests, run in the iOS simulator by
   # `xcodebuild test -scheme TextMouthiOS`: what only iOS compiles, the UIKit
   # code under TextMouth/Platform/iOS/ that the Mac's test host never sees.
@@ -1195,7 +1220,7 @@ targets:
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
-      - TextMouthProductionTests/ImportFuzzMutatorTests.swift
+      - TextMouthModuleTests/ImportFuzzMutatorTests.swift
       - TextMouthProductionTests/ImportProgressWordingTests.swift
       - TextMouthProductionTests/ImportRefusalTestSupport.swift
       - TextMouthProductionTests/InProcessEngineTests.swift
@@ -1441,3 +1466,24 @@ targets:
         TEST_TARGET_NAME: TextMouthiOS
     dependencies:
       - target: TextMouthiOS
+
+# The Mac app's scheme, TextMouth, which every Mac build and test names
+# (TL43). Without it xcodebuild makes one of its own, which tests only the
+# bundles the app hosts, so the host-free bundle, TextMouthModuleTests, would
+# never run. This one runs both bundles, the hosted bundle first, each in its
+# own process; xcodebuild prints each bundle's own suites and totals, and the
+# test tools add them up (Scripts/agents/test_bundles.py). It sets what
+# xcodebuild's own scheme set: Debug tests, no coverage, and testables that
+# are not run in parallel (the tools pass -parallel-testing-enabled NO as
+# well). The hosted bundle's environment, sandbox, and options come from the
+# bundle and the command line, so they are as they were.
+schemes:
+  TextMouth:
+    build:
+      targets:
+        TextMouth: all
+    test:
+      gatherCoverageData: false
+      targets:
+        - TextMouthProductionTests
+        - TextMouthModuleTests

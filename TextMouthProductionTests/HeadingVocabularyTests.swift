@@ -692,7 +692,7 @@ final class SearchResultLocationTests: XCTestCase {
             Heading(level: 2, text: "Middle", chapterIndex: 1, characterOffset: 9),
         ]
 
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: [(0, 3), (1, 2), (1, 30), (2, 4)],
             headings: headings,
             chapterTitles: ["Unit One", "Unit Two", "Unit Three"],
@@ -709,7 +709,7 @@ final class SearchResultLocationTests: XCTestCase {
             Heading(level: 1, text: $0.element, chapterIndex: 0, characterOffset: $0.offset * 100)
         }
 
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: [(0, 50), (0, 150), (0, 250)],
             headings: headings,
             chapterTitles: ["Harbor"],
@@ -722,7 +722,7 @@ final class SearchResultLocationTests: XCTestCase {
     func testMatchBeforeTheFirstHeadingHasNoLocation() {
         let headings = [Heading(level: 1, text: "Story", chapterIndex: 0, characterOffset: 50)]
 
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: [(0, 10), (0, 60)],
             headings: headings,
             chapterTitles: ["Cover"],
@@ -735,7 +735,7 @@ final class SearchResultLocationTests: XCTestCase {
     /// Without headings, a match names its content unit only when that title
     /// says more than the book title.
     func testBookWithoutHeadingsNamesOnlyDistinctContentTitles() {
-        let titles = BookSearchView.locationTitles(
+        let titles = BookSearchEngine.locationTitles(
             of: [(0, 5), (1, 5)],
             headings: [],
             chapterTitles: ["Voyage", "Appendix"],

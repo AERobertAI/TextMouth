@@ -1,5 +1,5 @@
 # What TextMouth reads: transcripts, feeds, and packages
-<!-- id: reads-transcripts-feeds; keys: transcription, feeds, RSS, packages, .tmb; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/FileImportService+Packages.swift -->
+<!-- id: reads-transcripts-feeds; keys: transcription, feeds, RSS, packages, .tmb; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/FileImportService+Packages.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
@@ -36,12 +36,12 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - TextMouth itself still runs on macOS 14 and 15, which can't transcribe: there Transcribe Audio… only says that transcription needs macOS 26 or later.
 
 ## Podcasts and article feeds
-<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/JSONFeedParser.swift -->
+<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift -->
 
 - TextMouth reads podcasts and article feeds in RSS 2.0, RSS 1.0, Atom, or JSON Feed (1.0 and 1.1), with Apple's podcast elements and Podcasting 2.0's.
 
 ### Subscribing to a feed
-<!-- id: subscribing-feed; keys: feed:, pcast:, itpc:, discovery, podcast directory, search; src: TextMouth/Services/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
+<!-- id: subscribing-feed; keys: feed:, pcast:, itpc:, discovery, podcast directory, search; src: TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
 
 - TextMouth can subscribe to a feed by its address, by a feed:, pcast:, or itpc: link, by a web page that names its feed, or by searching Apple's podcast directory, and lists the feed's episodes and articles in a library folder of its own, named after it (see [Podcasts and article feeds](feeds.md)).
 - An episode downloads as an audiobook, a video episode as an audiobook that plays its sound, and an article as an HTML book.
@@ -49,7 +49,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Each download is kept in the feed's own folder in the data directory, apart from the library's books (see Feeds, under [Where TextMouth keeps your library](data-directory-files.md)).
 
 ### Refreshing feeds
-<!-- id: refreshing-feeds; keys: Low Power Mode, Low Data Mode, newest 5, Waiting to Download, Resubscribe, Books Finished; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift -->
+<!-- id: refreshing-feeds; keys: Low Power Mode, Low Data Mode, newest 5, Waiting to Download, Resubscribe, Books Finished; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift -->
 
 - Feeds refresh when TextMouth opens and every hour while it runs, unless the Feeds tab of Settings says otherwise, skipping an hour in Low Power Mode.
 - A feed you unsubscribed from is never refreshed, at launch, every hour, or by Refresh All Feeds, until you choose Resubscribe (see Commands, under [Podcasts and article feeds](feed-commands.md)).
@@ -62,7 +62,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Its place and bookmarks are kept should you download it again (see Commands, under [Podcasts and article feeds](feed-commands.md)).
 
 ### What reaches the network
-<!-- id: what-reaches-network; keys: ephemeral session, cookies, cache, http, speech model download; src: TextMouth/Services/Feeds/FeedNetwork.swift -->
+<!-- id: what-reaches-network; keys: ephemeral session, cookies, cache, http, speech model download; src: TextMouth/Feeds/FeedNetwork.swift -->
 
 - The feeds, and a search of Apple's podcast directory, are the only things TextMouth itself reaches the network for, and its connections keep no cookies and cache nothing on disk.
 - A feed or episode at a plain http address loads too, since many still use one.

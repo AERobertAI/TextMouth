@@ -18,7 +18,7 @@ import Foundation
 /// picker lists first by `TextExportWriters.markdownID` and not through
 /// `TextExportWriters.all`. It writes no `titleHeading`: the export is the
 /// book's text as content.md holds it.
-struct MarkdownExportWriter: TextExportWriter {
+struct MarkdownExportWriter: TextExportFileWriter {
     let id = "md"
     var name: String { BookExportWording.markdownChoiceName }
     let fileExtension = "md"

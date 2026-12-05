@@ -144,7 +144,7 @@ private enum LegacySynchronousSearch {
         }
 
         // Matches were collected in reading order; name each by its heading.
-        let locationTitles = BookSearchView.locationTitles(
+        let locationTitles = BookSearchEngine.locationTitles(
             of: results.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
             headings: corpus.headings,
             chapterTitles: corpus.chapterTitles,

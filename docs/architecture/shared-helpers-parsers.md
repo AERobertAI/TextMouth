@@ -121,7 +121,7 @@ A test binds others with `MarkupGuard.$limits.withValue(_:operation:)`, a task-l
   The most in a real document is 1,300.
 
 ## Feed discovery's nesting limit
-<!-- id: feed-discovery-nesting-limit; keys: feed autodiscovery, link rel alternate, HTML page, discover feeds, web page; src: TextMouth/Services/Feeds/FeedDiscovery.swift -->
+<!-- id: feed-discovery-nesting-limit; keys: feed autodiscovery, link rel alternate, HTML page, discover feeds, web page; src: TextMouth/Feeds/FeedDiscovery.swift -->
 
 Feed discovery (`FeedDiscovery.deepestNesting`) has a limit of its own, 512, passed as `deepestNesting`, because it walks the page with a stack of its own and converts nothing.
 What still calls itself for each level is SwiftSoup's own recursion, which reads at least 3,002 levels in Release and 2,002 in debug, so at 512 the deepest tree is 1,026.

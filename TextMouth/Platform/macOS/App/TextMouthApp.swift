@@ -23,6 +23,9 @@ struct TextMouthApp: App {
         // A book another device has and this Mac has not fetched answers as a
         // cloud book: In Cloud, Download Now (FR43).
         CloudServices.bookStorage = StoreBookStorage(wrapping: CloudServices.bookStorage)
+        // Search Library reaches books' files as maintenance does, never
+        // downloading one (FR02).
+        LibrarySearchFiles.install(MaintenanceFileAccess.live)
     }
 
     var body: some Scene {

@@ -102,3 +102,16 @@ enum FeedAddress {
         return url
     }
 }
+
+extension FeedAddress {
+    /// What two addresses of one feed share whatever their scheme, letter
+    /// case of host, or trailing slash: its host, path, and query.
+    static func comparisonKey(_ url: URL) -> String {
+        let host = url.host?.lowercased() ?? ""
+        var path = url.path
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        return host + path + (url.query.map { "?" + $0 } ?? "")
+    }
+}
