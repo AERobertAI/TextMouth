@@ -222,6 +222,37 @@ final class LibrarySearchEngineTests: XCTestCase {
         }
     }
 
+    /// Before the app installs its file access (a mistake in a launch, or a
+    /// test bundle without the app), a search reaches no file and nothing
+    /// stops the process, as team.md asks of a seam: every book counts as in
+    /// the cloud, none is read into the store, and a read is refused before
+    /// its body runs, with the refusal a dataless file's read gives.
+    func testBeforeTheAppInstallsItsAccessEveryBookCountsAsInTheCloud() throws {
+        let library = try makeLibrary([("One", "the fox"), ("Two", "the fox")])
+        let found = search("fox", TextSearchOptions(), in: library, fileAccess: NoFileAccess())
+        let tally = try XCTUnwrap(found.tally)
+        XCTAssertEqual(tally.booksInCloud, 2, "\(tally)")
+        XCTAssertEqual(tally.booksSearched, 0, "\(tally)")
+        XCTAssertTrue(found.results.isEmpty, "\(found.results.count) results")
+        for book in library.books {
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: library.store.url(for: book.id).path),
+                "\(book.title) was read into the store"
+            )
+        }
+
+        // The read itself, which the search never reaches: refused at once.
+        let content = try library.book(0).contentURL
+        var bodyRan = false
+        do {
+            try NoFileAccess().read(content) { bodyRan = true }
+            XCTFail("a read before the app installs its access went ahead")
+        } catch {
+            XCTAssertTrue(DatalessFiles.isDownloadRefusal(error), "\(error)")
+        }
+        XCTAssertFalse(bodyRan, "the read's body ran")
+    }
+
     /// An invalid regular expression ends the search at once with its reason.
     func testAnInvalidRegularExpressionSaysWhy() throws {
         let library = try makeLibrary([("Words", "a fox")])
@@ -520,7 +551,7 @@ final class LibrarySearchEngineTests: XCTestCase {
         _ options: TextSearchOptions,
         in library: Library,
         limits: LibrarySearchLimits? = nil,
-        fileAccess: MaintenanceFileAccess = .live
+        fileAccess: any LibrarySearchFileAccess = MaintenanceFileAccess.live
     ) -> Found {
         let results = OSAllocatedUnfairLock(initialState: [UUID: LibrarySearchBookResult]())
         let outcome = LibrarySearchEngine.search(
