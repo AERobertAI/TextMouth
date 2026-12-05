@@ -134,6 +134,10 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A subscription is listed in an exported OPML file by its title, address,
+/// and web site (`FeedOPML.document(listing:title:date:)`), which it has.
+extension Feed: OPMLListedFeed {}
+
 // MARK: - A Feed's Size (October 7, 2026)
 
 /// How many entries a feed lists (FR03): its size, as the last read of it
