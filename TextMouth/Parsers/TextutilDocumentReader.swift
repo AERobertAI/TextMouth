@@ -292,7 +292,7 @@ enum TextutilDocumentReader {
     /// files the braille helper reads and writes.
     static func withWorkingFolder<Output>(for url: URL, _ body: (URL) throws -> Output) throws -> Output {
         let parent = url.deletingLastPathComponent()
-        if ImportStaging.isStagedPackageName(parent.lastPathComponent) {
+        if PackageFileNames.isStagedPackageName(parent.lastPathComponent) {
             return try body(parent)
         }
         return try withTemporaryWorkingFolder(body)

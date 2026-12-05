@@ -153,4 +153,18 @@ enum PackageFileNames {
             .dropLast()
             .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
     }
+
+    /// What every staged package's name starts with: an import stages its
+    /// book in a hidden package beside the library's (`ImportStaging`).
+    static let stagedPackageNamePrefix = ".import-"
+    /// What every staged package's name ends with.
+    static let stagedPackageNameSuffix = ".tmb"
+
+    /// Whether `name` is one an import gives its staged package:
+    /// `.import-`, a UUID, then `.tmb`.
+    static func isStagedPackageName(_ name: String) -> Bool {
+        guard name.hasPrefix(stagedPackageNamePrefix), name.hasSuffix(stagedPackageNameSuffix) else { return false }
+        let identifier = name.dropFirst(stagedPackageNamePrefix.count).dropLast(stagedPackageNameSuffix.count)
+        return UUID(uuidString: String(identifier)) != nil
+    }
 }

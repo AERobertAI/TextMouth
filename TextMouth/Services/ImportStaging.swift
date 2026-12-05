@@ -25,10 +25,10 @@ import Foundation
 /// package's name, and its `tmbDirectory` is the staged package, wherever
 /// that is (`directory(ofStagedPackage:)`).
 final class ImportStaging {
-    /// What every staged package's name starts with.
-    static let namePrefix = ".import-"
+    /// What every staged package's name starts with (`PackageFileNames.stagedPackageNamePrefix`).
+    static let namePrefix = PackageFileNames.stagedPackageNamePrefix
     /// What every staged package's name ends with.
-    private static let nameSuffix = ".tmb"
+    private static let nameSuffix = PackageFileNames.stagedPackageNameSuffix
 
     /// The staged package.
     let directory: URL
@@ -166,11 +166,9 @@ final class ImportStaging {
     // MARK: - Abandoned Packages
 
     /// Whether `name` is one an import gives its staged package:
-    /// `.import-`, a UUID, then `.tmb`.
+    /// `.import-`, a UUID, then `.tmb` (`PackageFileNames.isStagedPackageName(_:)`).
     static func isStagedPackageName(_ name: String) -> Bool {
-        guard name.hasPrefix(namePrefix), name.hasSuffix(nameSuffix) else { return false }
-        let identifier = name.dropFirst(namePrefix.count).dropLast(nameSuffix.count)
-        return UUID(uuidString: String(identifier)) != nil
+        PackageFileNames.isStagedPackageName(name)
     }
 
     /// Removes the staged packages interrupted imports left directly in
