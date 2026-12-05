@@ -1290,6 +1290,7 @@ targets:
       - TextMouthProductionTests/DamagedFileTestSupport.swift
       - TextMouthProductionTests/TimedWorkSupport.swift
       - TextMouthProductionTests/SlideTestSupport.swift
+      - TextMouthProductionTests/SeededGenerator.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1500,6 +1501,7 @@ targets:
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
       - TextMouthProductionTests/ParserContentFidelityTests.swift
+      - TextMouthProductionTests/SeededGenerator.swift
       - TextMouthProductionTests/PatienceDiffTests.swift
       - TextMouthProductionTests/PhoneAudioErrorCodeTests.swift
       - TextMouthProductionTests/PhoneAudioEventPolicyTests.swift
