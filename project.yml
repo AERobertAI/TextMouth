@@ -1265,6 +1265,26 @@ targets:
         # sets BUNDLE_LOADER to $(TEST_HOST), and both stay empty here.
         TEST_HOST: ""
         BUNDLE_LOADER: ""
+        # The bzip2 and braille-protocol modules, which `@testable import
+        # TextMouthParsers` may load, as the hosted bundle has them;
+        # cmark-gfm's come with its products, below.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
+        # Every object of TextMouth's own modules, loaded whole, as in the
+        # apps (TEXTMOUTH_MODULES_LOAD, in the project's settings): with no
+        # app to link against, the bundle links the modules itself.
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
+    # TextMouth's own modules and what they import, which the apps link and a
+    # bundle with no app must link itself; a module added to
+    # TEXTMOUTH_MODULES_LOAD is added here too, so it is built before the link.
+    dependencies:
+      - target: TextMouthBase
+      - target: TextMouthParsers
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
   # The iPhone app's own tests, run in the iOS simulator by
   # `xcodebuild test -scheme TextMouthiOS`: what only iOS compiles, the UIKit
   # code under TextMouth/Platform/iOS/ that the Mac's test host never sees.
