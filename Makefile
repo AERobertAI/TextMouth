@@ -125,7 +125,7 @@ RESOLVE_PACKAGES = xcodebuild -resolvePackageDependencies \
 	-scheme $(SCHEME) \
 	-derivedDataPath "$(DERIVED_BUILD_DIR)"
 
-.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
+.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
 
 ## Default: build the app
 all: build
@@ -151,6 +151,7 @@ help:
 	@echo "  make lint-tests - Check the test lines this branch adds for traps, and list what it did to existing tests"
 	@echo "  make lint-a11y  - Check the SwiftUI lines this branch adds for accessibility mistakes"
 	@echo "  make lint-ogg   - Check the app lines this branch adds for audio readers that must refuse Ogg first"
+	@echo "  make lint-layers - Check that no lower layer of TextMouth/ (Scripts/layers/layers.conf) names a higher layer's or the app's declarations beyond Scripts/layers/baseline.json (LAYERS_ARGS=--list prints them all)"
 	@echo "  make lint-docs  - Check that no doc page has more rule violations than its baseline records (.claude/skills/doc-library/lint-baseline.json)"
 	@echo "  make lint-l10n  - Check that no Swift file has more unlocalized interface text than Scripts/l10n/scan-baseline.json records for it (a branch never edits the baseline: the merge lowers it)"
 	@echo "  make check-ios-plist - Fail if the iOS Info.plist is not what the Mac's gives (Scripts/ios/sync-info-plist.py --check)"
@@ -342,13 +343,16 @@ release-goldens:
 ## of project.yml, no building. It also runs the policy test that no tracked file
 ## holds a path of one Mac (Scripts/agents/tests/test_no_mac_paths.py), with the
 ## tests of the helper and the script that fix one, and the issue tracker's tests
-## (.claude/skills/issue-library/tests), which work only in temporary folders
+## (.claude/skills/issue-library/tests), which work only in temporary folders,
+## and the layering check's (Scripts/layers/check_layers.py), on fixtures in a
+## temporary folder of its own
 check-selftest:
 	@Scripts/check-selftest.sh
 	@Scripts/perf-baselines-selftest.sh
 	@Scripts/test/storage-drill-selftest.sh
 	@Scripts/set-version.sh --selftest
 	@python3 Scripts/test/run-area.py --selftest
+	@python3 -I -B Scripts/layers/check_layers.py --selftest
 	@python3 Scripts/test/difflint.py --selftest
 	@python3 Scripts/test/trap-lint.py --selftest
 	@python3 Scripts/test/a11y-lint.py --selftest
@@ -438,6 +442,16 @@ lint-a11y:
 ## line ends with `// lint-ok: <how this path refuses Ogg>`. No building.
 lint-ogg:
 	@python3 Scripts/test/ogg-lint.py --base $(LINT_BASE)
+
+## Check that no Swift file of a lower layer of TextMouth/ names a declaration
+## that only a higher layer or the app declares (Scripts/layers/layers.conf:
+## Base, Archives, Parsers, then Feeds, Search, and Export side by side), beyond
+## the violations Scripts/layers/baseline.json lists; it says which listed ones
+## have gone. Each build is checked as project.yml compiles it. In seconds, no
+## building. LAYERS_ARGS passes options: --list prints every violation, and
+## --update-baseline lowers the baseline (it never adds one).
+lint-layers:
+	@python3 -I -B Scripts/layers/check_layers.py $(LAYERS_ARGS)
 
 ## Check the docs against docs/agents/writing-docs.md: no page may have more
 ## violations of a rule than .claude/skills/doc-library/lint-baseline.json
