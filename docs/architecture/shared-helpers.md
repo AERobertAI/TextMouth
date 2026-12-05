@@ -289,9 +289,9 @@ MachineLocalPaths (Models/CloudStorageContract.swift): this Mac's own folders, w
   - and the audio editor's clips (AudioEditCaches.clipsRoot, in Services/AudioEditing/AudioEditCaches.swift).
 
 ## NetworkReachability
-<!-- id: networkreachability; keys: offline, expensive network, data limits, constrained; src: TextMouth/Services/NetworkReachability.swift -->
+<!-- id: networkreachability; keys: offline, expensive network, data limits, constrained; src: TextMouth/Feeds/NetworkReachability.swift -->
 
-NetworkReachability (Services/NetworkReachability.swift): whether this Mac is online, from one NWPathMonitor, or a test's answer.
+NetworkReachability (Feeds/NetworkReachability.swift): whether this Mac is online, from one NWPathMonitor, or a test's answer.
 
 ## MaintenanceFileAccess
 <!-- id: maintenancefileaccess; keys: launch maintenance, cloud file check, no download, startup scan, dataless; src: TextMouth/Services/MaintenanceFileAccess.swift -->

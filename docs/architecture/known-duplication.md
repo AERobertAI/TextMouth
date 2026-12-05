@@ -93,7 +93,7 @@ One TimeFormatting helper could serve both (board #1460).
 FeedRecordAbsence's notesOfThisMac(in:) (ViewModels/LibraryViewModel+FeedDownloadReturn.swift) lists a folder without downloading anything, as FeedItemPackage.entryNames(of:) does; both could list through one helper.
 
 ## XML escaping
-<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Services/Export/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
+<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Services/Export/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
 
 XMLEscaping (Services/Export/XMLEscaping.swift) escapes text for XML for every writer of it.
 The feed, OPML, and SSML code use it:

@@ -158,7 +158,7 @@ A transcript file chosen without its audio is refused.
 - TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
 
 ## Feeds
-<!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Services/Feeds/FeedDiscovery.swift -->
+<!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->
 
 Details: [Podcasts and article feeds](feeds.md).
 A feed's episode becomes an audiobook, and its article an HTML book, so each is read as the format it is in this list.
