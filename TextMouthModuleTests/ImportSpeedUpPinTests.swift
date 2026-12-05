@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - What the Import Speed-Ups Must Not Change

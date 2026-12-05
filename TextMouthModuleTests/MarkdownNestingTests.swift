@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The guard on Markdown's nesting (`MarkdownNesting`, and the two layers in

@@ -1364,7 +1364,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
-      - TextMouthProductionTests/ExtractionReportTests.swift
+      - TextMouthModuleTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FFmpegHelperHostileFileTests.swift
       - TextMouthProductionTests/FFmpegHelperProtocolTests.swift
       - TextMouthProductionTests/FFmpegHelperStreamTests.swift
@@ -1406,7 +1406,7 @@ targets:
       - TextMouthProductionTests/KF8ReviewFixTests.swift
       - TextMouthProductionTests/KFXFixture.swift
       - TextMouthProductionTests/KFXIonTests.swift
-      - TextMouthProductionTests/KFXPrivateBooksTests.swift
+      - TextMouthModuleTests/KFXPrivateBooksTests.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
@@ -1440,7 +1440,7 @@ targets:
       - TextMouthProductionTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
-      - TextMouthProductionTests/MarkdownNestingTests.swift
+      - TextMouthModuleTests/MarkdownNestingTests.swift
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
       - TextMouthProductionTests/MarkupFuzzGenerator.swift
       - TextMouthProductionTests/MarkupGuardTests.swift
@@ -1458,7 +1458,7 @@ targets:
       - TextMouthProductionTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
       - TextMouthProductionTests/PPTXDeckReaderTests.swift
-      - TextMouthProductionTests/PDFExtractionDiagnosticsTests.swift
+      - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
@@ -1581,7 +1581,7 @@ targets:
       - TextMouthProductionTests/TextEncodingChoiceDecoderTests.swift
       - TextMouthProductionTests/TextEncodingFixtures.swift
       - TextMouthProductionTests/TextPlausibilityTests.swift
-      - TextMouthProductionTests/TextutilHTMLStructureTests.swift
+      - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
       - TextMouthProductionTests/TimedTextModelTests.swift

@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// `MarkdownTree` (November 15, 2026): a Markdown text as cmark parses it,

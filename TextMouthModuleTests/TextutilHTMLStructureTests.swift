@@ -1,6 +1,5 @@
 import XCTest
 import SwiftSoup
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// `TextutilHTMLStructure`, the pass that restores headings, lists, and

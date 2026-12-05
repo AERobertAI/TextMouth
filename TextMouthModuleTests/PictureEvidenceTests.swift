@@ -1,6 +1,5 @@
 import CoreGraphics
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The rules that turn what was observed in a picture into its evidence

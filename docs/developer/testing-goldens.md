@@ -202,7 +202,7 @@ The readers that ask it (the feed, OPML, SMIL, PEF, and ODT manifest reads) have
 A real sample was not added because the one candidate is over the size preference and has no licence file.
 
 ## Import speed-up tests
-<!-- id: import-speed-up-tests; keys: ByteSearchTests, PlainTextLinesTests, differential test, random texts, reference expression, import area; src: TextMouthProductionTests/ByteSearchTests.swift, TextMouthProductionTests/ImportSpeedUpPinTests.swift, TextMouthProductionTests/PlainTextLinesTests.swift, TextMouthProductionTests/RTFSizeHeadingsTests.swift, TextMouthProductionTests/EPUBBlankChapterTests.swift, TextMouthProductionTests/EPUBXMLIndexTests.swift, TextMouthProductionTests/PublicationSemanticsTypeNamesTests.swift, Scripts/test/areas.conf -->
+<!-- id: import-speed-up-tests; keys: ByteSearchTests, PlainTextLinesTests, differential test, random texts, reference expression, import area; src: TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift, TextMouthProductionTests/PlainTextLinesTests.swift, TextMouthProductionTests/RTFSizeHeadingsTests.swift, TextMouthProductionTests/EPUBBlankChapterTests.swift, TextMouthProductionTests/EPUBXMLIndexTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift, Scripts/test/areas.conf -->
 
 Each import speed-up keeps the expression it replaced as a reference, and its tests hold the two to the same answer on named edge cases and on thousands of random inputs; the goldens (`DocumentGoldenTests`, `TextPipelineGoldenTests`) hold the books' output.
 The classes, each placed in an area of `Scripts/test/areas.conf`:

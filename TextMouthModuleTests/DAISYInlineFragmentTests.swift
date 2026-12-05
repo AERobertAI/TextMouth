@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// A SMIL reference to an inline element of a DAISY 2.02 book must yield
