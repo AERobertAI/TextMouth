@@ -4,8 +4,9 @@ import Foundation
 
 /// What a search of a transcribed audiobook needs to give each match the
 /// time it is heard: the transcript the chapters' texts come from, and where
-/// each audio chapter begins.
-struct BookSearchTiming: Sendable {
+/// each audio chapter begins. The search engine reaches it as a
+/// `BookSearchTimes`, so it needs nothing of the transcript's types.
+struct BookSearchTiming: BookSearchTimes {
     /// The transcript whose chapter texts are searched, and whose index
     /// gives a place in a chapter's text its time.
     let transcript: TranscriptText

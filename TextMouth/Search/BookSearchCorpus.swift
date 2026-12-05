@@ -16,6 +16,7 @@ struct BookSearchCorpus: Sendable {
     /// offered as a match's location.
     let bookTitle: String
     /// What gives each match the time it is heard, when the book is a
-    /// transcribed audiobook; nil for a text book.
-    var timing: BookSearchTiming? = nil
+    /// transcribed audiobook (the app's `BookSearchTiming`, over its
+    /// transcript); nil for a text book.
+    var timing: (any BookSearchTimes)? = nil
 }
