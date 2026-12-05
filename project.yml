@@ -1096,6 +1096,7 @@ targets:
       # by path so that both bundles compile them (as TextMouthiOSTests shares
       # Mac files); each needs nothing of the app.
       - TextMouthProductionTests/SourceScanTestSupport.swift
+      - TextMouthProductionTests/ImportFuzzMutator.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1211,7 +1212,7 @@ targets:
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
-      - TextMouthProductionTests/ImportFuzzMutatorTests.swift
+      - TextMouthModuleTests/ImportFuzzMutatorTests.swift
       - TextMouthProductionTests/ImportProgressWordingTests.swift
       - TextMouthProductionTests/ImportRefusalTestSupport.swift
       - TextMouthProductionTests/InProcessEngineTests.swift
