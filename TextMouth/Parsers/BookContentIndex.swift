@@ -179,7 +179,7 @@ struct BookContentIndex: Codable, Hashable {
                 } else {
                     relativePath = nil
                 }
-                let inferredDuration = Double(characterCount) / ReaderViewModel.audioCharsPerSecond
+                let inferredDuration = Double(characterCount) / AudioBookParser.audioCharsPerSecond
                 let startTime = segment?.startTime ?? 0
                 let segmentDuration = segment.map { max(0, $0.endTime - $0.startTime) }
                 let resolvedDuration = segmentDuration.flatMap { $0 > 0 ? $0 : nil }

@@ -5,8 +5,15 @@ import Foundation
 /// For multi-file audio books (from ZIP): each file becomes a chapter.
 enum AudioBookParser {
 
+    /// For audio books, 10 characters = 1 second of audio.
+    /// All time calculations use this constant to convert character offsets
+    /// to/from seconds: the placeholders here, the content index's inferred
+    /// lengths, and the reader's clock (`ReaderViewModel.audioCharsPerSecond`
+    /// names it), so it lives with the parsers, below them all (FR76).
+    static let audioCharsPerSecond: Double = 10.0
+
     /// How many placeholder characters stand for `duration` seconds of
-    /// audio: `ReaderViewModel.audioCharsPerSecond` a second, at least 1,
+    /// audio: `audioCharsPerSecond` a second, at least 1,
     /// and at most `BookContentIndex.maximumCharacterCount`, the most the
     /// index accepts on every reopen. A file's header can claim any length,
     /// so the count is worked out and bounded as a `Double` before it
@@ -16,16 +23,16 @@ enum AudioBookParser {
     /// gets 1.
     static func placeholderLength(for duration: TimeInterval) -> Int {
         guard duration.isFinite, duration > 0 else { return 1 }
-        let characters = duration * ReaderViewModel.audioCharsPerSecond
+        let characters = duration * audioCharsPerSecond
         return max(1, Int(min(characters, Double(BookContentIndex.maximumCharacterCount))))
     }
 
     static func time(forCharacterOffset offset: Int) -> TimeInterval {
-        Double(offset) / ReaderViewModel.audioCharsPerSecond
+        Double(offset) / audioCharsPerSecond
     }
 
     static func characterOffset(forTime time: TimeInterval) -> Int {
-        Int(time * ReaderViewModel.audioCharsPerSecond)
+        Int(time * audioCharsPerSecond)
     }
 
     /// Respect an explicit order without repeating a file when a manifest lists
