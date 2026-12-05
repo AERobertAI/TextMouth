@@ -6,7 +6,7 @@ import Foundation
 /// and the EPUB package write into a file or give as the reason a file was
 /// not written: the export module's half of this enum. The rest of Export's
 /// words, the dialog's and the service's, are this enum's too, declared in
-/// the app (`Models/BookExportWording.swift`).
+/// the app (`Models/BookExportWording+App.swift`).
 ///
 /// Every text is localized (FR34); the English is the key, and a count in a
 /// sentence is the sentence's own plural string.

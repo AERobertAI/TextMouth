@@ -1,10 +1,10 @@
 # Exporting books
-<!-- id: exporting-books; keys: Export…, BookExportSheet, copy out of the library, Convert to; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: exporting-books; keys: Export…, BookExportSheet, copy out of the library, Convert to; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
 ## What the Export dialog lists
-<!-- id: export-dialog-kinds; keys: export kinds, checkbox, Original file, Keep originals of converted audio, .rtfd, transcript.json; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: FR31 -->
+<!-- id: export-dialog-kinds; keys: export kinds, checkbox, Original file, Keep originals of converted audio, .rtfd, transcript.json; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: FR31 -->
 
 The iPhone has an Export sheet of its own, one book at a time (see [Exporting on the iPhone](exporting-on-iphone.md)).
 The Export dialog on the Mac lists what the books hold: a checkbox for each kind, labelled with its size and with its number of files when there are several, or, for several books, with how many of them hold it, as in "Original file, 1.2 MB", "Audio, 12 files, 340 MB", or "Audio, 2 books, 680 MB".
@@ -29,7 +29,7 @@ Kinds that none of the books hold aren't listed.
 VoiceOver starts on the first checkbox, and the first kind that can be exported is checked.
 
 ## Headings and bookmarks as CUE sheets and labels
-<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: export-headings-bookmarks; keys: CUE sheet, Audacity labels, Convert headings to, Headings as CUE sheet, Bookmarks as Audacity labels, chapter list; src: TextMouth/Export/ChapterListWriters.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
 
 - The Headings checkbox is labelled with the format chosen, as in "Headings as CUE sheet", and says no size, since the file is written at export.
   Its hint, for each choice:
@@ -49,7 +49,7 @@ VoiceOver starts on the first checkbox, and the first kind that can be exported 
   Open the book once, then export again."
 
 ## Share or save
-<!-- id: exporting-share-or-save; keys: Share…, Share or save, sharing picker, AirDrop, Mail, Messages, Save to a Folder; src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift -->
+<!-- id: exporting-share-or-save; keys: Share…, Share or save, sharing picker, AirDrop, Mail, Messages, Save to a Folder; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift -->
 
 The dialog's first control is a pop-up named "Share or save": Share, the choice until you make another, or Save to a Folder.
 Its hint is "Share opens the share sheet after exporting.
@@ -71,7 +71,7 @@ Each file, whether copied, plain text, or converted, is made first in a scratch 
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
 
 ## Export, Cancel, and Stop
-<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR23 -->
+<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR23 -->
 
 Return presses Export (Share… while the choice is Share), and Escape presses Cancel, or Stop while the export runs, which ends the export: the files finished so far stay in the folder, and the file being made is not kept.
 VoiceOver reads Export's hint as "Exports the checked items to the folder." and Stop's as "Stops the export.
@@ -80,17 +80,17 @@ A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; it c
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 
 ## Books in the cloud
-<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 Nothing is downloaded.
 In a library in the cloud, a kind whose files are only in the cloud says "in the cloud" and can't be checked, and the books it leaves out are named, as in "Moby-Dick isn't downloaded.
 Download it first: select it in the library, then choose Download Now."
 
 ## Converting a book's text
-<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 ### The Convert to pop-up
-<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR22 -->
+<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR22 -->
 
 While Text as Markdown is checked, a pop-up named "Convert to" sits beside it, and VoiceOver reaches it right after the checkbox.
 Its label is "Convert to", its value is the choice made, and its hint is that choice's hint.
@@ -115,14 +115,14 @@ Only a text book's Text as Markdown checkbox has this menu, Convert to.
 An audiobook's Transcript has Convert transcript to, which starts on JSON and Markdown and gives its transcript.json byte for byte and its text as Markdown; its other choices are in [Exporting captions](exporting-captions.md).
 
 ### The checkbox's name when a format is chosen
-<!-- id: export-text-checkbox-name; keys: Text as HTML, no size, checkbox label; src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: export-text-checkbox-name; keys: Text as HTML, no size, checkbox label; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 While HTML, RTF, Word, EPUB, BRF, or PEF is chosen, the checkbox is named for the choice, as in "Text as HTML" or "Text as Word 97-2003 (.doc)", and "Text as HTML, 2 books" for several books.
 It then gives no size, since a converted file's size is known only once it is written; with Markdown chosen it keeps its size.
 Its hint is "The book's text as HTML, made from its Markdown.", with RTF, Word 97-2003 (.doc), EPUB, BRF, or PEF in place of HTML.
 
 ### File names of converted text
-<!-- id: file-names-converted-text; keys: Text.html, Text.rtf, Text.doc, Text.epub, Text.brf, Text.pef, file extension; src: TextMouth/Models/BookExportWording.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: file-names-converted-text; keys: Text.html, Text.rtf, Text.doc, Text.epub, Text.brf, Text.pef, file extension; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Services/BookExportService.swift -->
 
 Each book gets its own file, named like the Markdown's but with the format's ending, as in
 - "Moby-Dick - Text.html",
@@ -134,7 +134,7 @@ Each book gets its own file, named like the Markdown's but with the format's end
 - and numbered when the name is in use, as in "Moby-Dick - Text 2.html".
 
 ### Converting several books
-<!-- id: converting-several-books; keys: Couldn't export, one at a time, failure sentence, translator; src: TextMouth/Services/BookExportService.swift, TextMouth/Models/BookExportWording.swift -->
+<!-- id: converting-several-books; keys: Couldn't export, one at a time, failure sentence, translator; src: TextMouth/Services/BookExportService.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 TextMouth converts the books one at a time, and the dialog's progress bar and Stop work as in any export.
 Stop ends a braille export at once, even while its translation runs.
