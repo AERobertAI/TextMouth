@@ -1,5 +1,7 @@
 import Combine
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 struct HeadingNavigatorView: View {
     /// Static metadata for one heading row. Crucially does NOT include the

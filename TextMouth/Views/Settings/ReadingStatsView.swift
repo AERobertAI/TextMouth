@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 
 /// The Stats settings pane: how long the user has listened, and how many
 /// books they have finished.

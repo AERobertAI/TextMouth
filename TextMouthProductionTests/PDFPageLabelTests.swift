@@ -2,6 +2,7 @@ import CoreGraphics
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// PG06: a PDF's pages become page markers in content.md. Every page gets a
 /// block marker before its text (and before its outline headings), labelled

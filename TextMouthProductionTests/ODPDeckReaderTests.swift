@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own reader of OpenDocument presentations (FMT36): what it
 /// makes of the samples (`odp/harbour.odp` and `fodp/harbour.fodp`, written

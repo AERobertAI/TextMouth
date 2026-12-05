@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The audio editor from end to end (FR04): a book opened as Edit Audio…
 /// opens it, through the launcher, into a real edit session of the

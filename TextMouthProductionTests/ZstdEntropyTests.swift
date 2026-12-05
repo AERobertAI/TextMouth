@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The parts of TextMouth's Zstandard decoder that every block uses (phase 1
 /// of Zstandard support): the backward bitstream; the FSE tables, the

@@ -113,7 +113,7 @@ A book's file is removed a day after the book was last opened, at once when its 
 Time Machine leaves it out of backups, and macOS may empty it when the disk runs low; the next open simply reads the book again.
 
 ## Braille Tables cache
-<!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Packs/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 ~/Library/Caches/com.textmouth.TextMouth/BrailleTables: the braille tables TextMouth has used, one folder for each liblouis version, each table beside the files it includes.
 TextMouth carries its tables inside the app, packed, and writes the ones it needs here the first time a braille book is read or written with them.

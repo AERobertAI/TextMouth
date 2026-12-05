@@ -1,4 +1,5 @@
 import AppKit
+import TextMouthBase
 
 // MARK: - Menu Visibility Manager
 //

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An editor's save changes, and records as edited by hand, only what the
 /// user changed in it (REV07, library finding 3). Every editor keeps what it

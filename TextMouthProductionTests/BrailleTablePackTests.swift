@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Tests of the braille-table pack (FR40): its reader, the unpacking of a table and what it includes into a folder, the
 // catalog read from the index, and the pack each app carries.

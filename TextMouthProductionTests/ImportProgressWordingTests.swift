@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The words of the imports under way (FR10), pinned, so the import overlay
 /// and VoiceOver say exactly these: the book under way and its step, named

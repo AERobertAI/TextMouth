@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What the encoding guesser finds surprising in a reading of a file's
 /// bytes (FMT16): each kind of anomaly alone, the ordinary writing that must

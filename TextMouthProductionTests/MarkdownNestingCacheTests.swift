@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What the Markdown nesting guard (`MarkdownNesting`) does where content.md is
 /// written and read (`MarkdownCacheService`): an import of a file nested too

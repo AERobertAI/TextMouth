@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - The User's Two Feeds (FR11)
 

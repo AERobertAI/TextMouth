@@ -1,9 +1,9 @@
 import Foundation
 import SwiftSoup
 
-enum HTMLParser {
+package enum HTMLParser {
 
-    static func parse(html: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+    package static func parse(html: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         let doc = try MarkupGuard.parse(html)
 
         // Try to get title from <title> tag
@@ -22,7 +22,7 @@ enum HTMLParser {
 
         return DocumentContent(
             title: docTitle,
-            author: extractMetaAuthor(doc) ?? Book.unknownAuthor,
+            author: extractMetaAuthor(doc) ?? AuthorPlaceholder.unknownAuthor,
             chapters: [chapter]
         )
     }

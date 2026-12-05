@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TextMouthBase
 
 /// Opens the Record window (FR04), one at a time, and asks before it closes,
 /// or TextMouth quits, while recording.

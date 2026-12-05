@@ -2,6 +2,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// tar archives and compressed files in the app (FMT61), on the paths RAR
 /// and 7z archives take (FMT58, FMT60, FR66): the ZIP archive that stands

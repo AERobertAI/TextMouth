@@ -77,7 +77,7 @@ class CountedBucketTests(ScanCase):
         self.assertClass('case "second": unit = .second', "token", "identifier")
 
     def test_plural_nouns_of_a_hand_built_plural_are_words(self) -> None:
-        # Models/CountWording.swift:34 (phrase's callers), e.g. books(_:).
+        # Base/CountWording.swift:34 (phrase's callers), e.g. books(_:).
         found = scan_snippet('static func books(_ count: Int) -> String {\n    phrase(count, singular: "book", plural: "books")\n}')
         self.assertEqual([(l.bucket, l.rule, l.status, l.findings) for l in found],
                          [("word", "plural-noun", "unlocalized", ("plural",))] * 2)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Describing a book's pictures end to end, with a scripted evidence
 /// reader and a scripted sentence writer in place of Vision and the

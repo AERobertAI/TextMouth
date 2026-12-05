@@ -1,5 +1,7 @@
 import SwiftUI
 import Combine
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the Library window's frame, and the buttons and alert words
 /// every Library sheet shares (FR34): Cancel, Save, the error alert's title,

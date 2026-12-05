@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A text cache's fingerprints in a cloud library (FR02): a dataless file is
 /// never read for its digest and never judged by the size and date it

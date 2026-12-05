@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Tests of the person's file of own interface lines (FR39 phase 10, steps 2 and 5): reading and checking it against the
 // pack, line by line, and the one writer behind Edit Interface Text… and Export Interface Text….

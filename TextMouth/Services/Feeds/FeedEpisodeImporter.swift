@@ -1,5 +1,7 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - A Download Becomes a Book (FR03)
 

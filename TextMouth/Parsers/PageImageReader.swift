@@ -1,13 +1,14 @@
 import CoreGraphics
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - The Recognizer
 
 /// Recognizes the text in a picture of a page. The reader asks it about each
 /// page, decoded and flattened; tests supply their own to check what the
 /// reader makes of what it finds without depending on Vision.
-protocol PageImageTextRecognizer: Sendable {
+package protocol PageImageTextRecognizer: Sendable {
     /// The lines of text in `image`, in reading order.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run in this process at all, or `.failed` when it failed on
@@ -17,8 +18,8 @@ protocol PageImageTextRecognizer: Sendable {
 
 /// Reads a page with Vision's text recognition, exactly as a scanned PDF's
 /// page is read (`VisionTextRecognition`).
-struct VisionPageImageTextRecognizer: PageImageTextRecognizer {
-    func lines(in image: CGImage) throws -> [RecognizedTextLine] {
+package struct VisionPageImageTextRecognizer: PageImageTextRecognizer {
+    package func lines(in image: CGImage) throws -> [RecognizedTextLine] {
         try VisionTextRecognition.lines(in: image)
     }
 }
@@ -28,7 +29,7 @@ struct VisionPageImageTextRecognizer: PageImageTextRecognizer {
 /// The pages of a book of pictures, decoded one at a time: a picture file's
 /// own (`PageImageFilePages`), or a comic book archive's pictures
 /// (`PageImageArchive`).
-protocol PageImageBook {
+package protocol PageImageBook {
     /// What the book is, as its sentences name it.
     var subject: PageImageWording.Subject { get }
     /// How many pages it has, at least one.
@@ -43,24 +44,24 @@ protocol PageImageBook {
 
 /// The pages of a picture file: every page of a TIFF, or the one picture of
 /// a PNG, JPEG, or HEIC file, each titled by its number.
-struct PageImageFilePages: PageImageBook {
+package struct PageImageFilePages: PageImageBook {
     /// The picture, its pages listed and nothing decoded yet.
-    let source: PageImageSource
+    package let source: PageImageSource
 
     /// The pages of the picture file at `url`.
     /// - Throws: `PageImageError` when it is no picture TextMouth reads.
-    init(url: URL) throws {
+    package init(url: URL) throws {
         source = try PageImageSource(url: url)
     }
 
-    var subject: PageImageWording.Subject { .picture }
-    var pageCount: Int { source.pageIndexes.count }
+    package var subject: PageImageWording.Subject { .picture }
+    package var pageCount: Int { source.pageIndexes.count }
 
-    func title(ofPage index: Int) -> String {
+    package func title(ofPage index: Int) -> String {
         PageImageWording.pageTitle(index + 1)
     }
 
-    func decodedPage(at index: Int) throws -> DecodedPage {
+    package func decodedPage(at index: Int) throws -> DecodedPage {
         try source.decodedPage(at: source.pageIndexes[index])
     }
 }
@@ -79,21 +80,21 @@ struct PageImageFilePages: PageImageBook {
 /// stops the reading before the next page (`ImportCancellation`). A page that
 /// cannot be read leaves the others to be read, and the report names it, as
 /// a PDF's report names the pages OCR could not run on.
-enum PageImageReader {
+package enum PageImageReader {
     /// A book of pictures' Markdown and the report of how each page was read.
-    struct Extraction {
+    package struct Extraction {
         /// The book's content.md.
-        var markdown: String
+        package var markdown: String
         /// How each page was read, and those that could not be
         /// (`PDFExtractionDiagnostics`, which a PDF's pages share).
-        var report: ExtractionReport
+        package var report: ExtractionReport
     }
 
     /// The recognizer `extract(from:format:)` reads pages with when its caller
     /// names none, as imports and cache rebuilds do: Vision's in the app; nil
     /// when text recognition is not available. Tests replace it, and put it
     /// back, to see how a book is read without depending on Vision.
-    static var defaultRecognizer: (any PageImageTextRecognizer)? {
+    package static var defaultRecognizer: (any PageImageTextRecognizer)? {
         get { defaultRecognizerStore.withLock { $0 } }
         set { defaultRecognizerStore.withLock { $0 = newValue } }
     }
@@ -106,7 +107,7 @@ enum PageImageReader {
 
     /// What text recognition says when there is no recognizer to ask, as a
     /// PDF's reading says it.
-    static let recognitionNotAvailable = "text recognition is not available" // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
+    package static let recognitionNotAvailable = "text recognition is not available" // l10n: no (a parser's damage reason: finishes a page's reason, inside the pages' translated warning)
 
     // MARK: - Reading the Pages
 
@@ -124,7 +125,7 @@ enum PageImageReader {
     }
 
     /// `book`, read page by page.
-    static func extract(
+    package static func extract(
         _ book: any PageImageBook,
         includesPages: Bool,
         recognizer: (any PageImageTextRecognizer)?

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // A temporary copy of the reading text of a large book this Mac opened
 // lately (PERF22's second half). Opening a text book parses its content.md:

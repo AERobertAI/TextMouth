@@ -3,6 +3,7 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Attach Transcript… (FMT23): a reader's Book menu command that gives an
 /// audiobook a transcript from a WebVTT or SubRip file instead of

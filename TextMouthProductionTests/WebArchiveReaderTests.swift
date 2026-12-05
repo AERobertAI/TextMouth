@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `WebArchiveReader` (FMT03): the main page of a Safari web archive, read
 /// from its property list without following anything the archive names.

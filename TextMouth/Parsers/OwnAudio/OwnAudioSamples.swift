@@ -5,15 +5,15 @@ import Foundation
 /// numbers, more than two channels mixed to stereo, and samples packed
 /// into the bytes the encoder takes. Pure functions of their numbers, with
 /// nothing that can trap on any sample.
-enum OwnAudioSamples {
+package enum OwnAudioSamples {
     /// The bits floating-point samples become: 24, the depth TextMouth
     /// writes for every floating-point source.
-    static let bitsForFloats = 24
+    package static let bitsForFloats = 24
 
     /// `block`, the bit patterns of 32-bit floats from -1 to 1, as signed
     /// 24-bit whole numbers: scaled, rounded, and held inside the range. A
     /// sample that is not a number becomes silence.
-    static func wholeNumbers(fromFloats block: [Int32]) -> [Int32] {
+    package static func wholeNumbers(fromFloats block: [Int32]) -> [Int32] {
         let scale = Float(1 << (bitsForFloats - 1))
         return block.map { pattern in
             let value = Float(bitPattern: UInt32(bitPattern: pattern)) * scale
@@ -27,7 +27,7 @@ enum OwnAudioSamples {
     /// and right keep their sides, the centre and anything overhead go to
     /// both 3 dB down, the back and side pairs keep their sides 3 dB down,
     /// and the low-frequency channel is left out, as the ITU mix leaves it.
-    static func stereoGains(forSpeakerBit bit: Int) -> (left: Double, right: Double) {
+    package static func stereoGains(forSpeakerBit bit: Int) -> (left: Double, right: Double) {
         let down = 0.5.squareRoot()
         switch bit {
         case 0: return (1, 0)          // front left
@@ -46,7 +46,7 @@ enum OwnAudioSamples {
     /// `mask` says (its set bits, lowest first, name the channels in
     /// order; a channel past the mask's bits goes to both ears), scaled so
     /// that neither ear can clip: each side's gains sum to at most 1.
-    static func stereoGains(channels: Int, mask: UInt32) -> [(left: Double, right: Double)] {
+    package static func stereoGains(channels: Int, mask: UInt32) -> [(left: Double, right: Double)] {
         let bits = (0..<32).filter { mask & (UInt32(1) << UInt32($0)) != 0 }
         var gains = (0..<max(channels, 0)).map { index in
             index < bits.count ? stereoGains(forSpeakerBit: bits[index]) : (left: 0.5, right: 0.5)
@@ -62,7 +62,7 @@ enum OwnAudioSamples {
     /// `block`, frames of `gains.count` channels, mixed to stereo by
     /// `gains` (`stereoGains(channels:mask:)`), each sum rounded to a whole
     /// number. A block that is not whole frames loses its last part frame.
-    static func stereo(_ block: [Int32], gains: [(left: Double, right: Double)]) -> [Int32] {
+    package static func stereo(_ block: [Int32], gains: [(left: Double, right: Double)]) -> [Int32] {
         let channels = gains.count
         guard channels > 0 else { return [] }
         let frames = block.count / channels
@@ -85,7 +85,7 @@ enum OwnAudioSamples {
     /// to the container's top bits, so a 20-bit sample in 32 bits keeps its
     /// value in the upper 20. A sample wider than its `bits` (only a
     /// damaged file gives one) loses its upper bits rather than trapping.
-    static func packed(_ block: [Int32], bits: Int, container: Int) -> [UInt8] {
+    package static func packed(_ block: [Int32], bits: Int, container: Int) -> [UInt8] {
         let shift = Int32(max(container - bits, 0))
         var bytes = [UInt8]()
         bytes.reserveCapacity(block.count * container / 8)

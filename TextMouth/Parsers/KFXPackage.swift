@@ -5,15 +5,15 @@ import ZIPFoundation
 /// of a book's containers) or a Kindle Create package (`.kpf`). This looks
 /// at the archive's member names and their first bytes only, to say which it
 /// is and whether it is copy-protected; it never extracts a member whole.
-enum KFXPackage {
+package enum KFXPackage {
 
     /// The most members looked at: a book's set holds a handful of files, so
     /// an archive with more is no Kindle book's, and walking its central
     /// directory further is the work a hostile file would ask for.
-    static let maximumMembers = 4_096
+    package static let maximumMembers = 4_096
 
     /// What an archive's members show.
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         /// A member starts with the protected mark, or is a voucher.
         case protected
         /// A member is a `.kdf` database: a Kindle Create package.
@@ -31,7 +31,7 @@ enum KFXPackage {
     /// first bytes of each.
     /// - Throws: `MOBIError.damaged` for an archive that cannot be opened
     ///   or that lists more than `maximumMembers`.
-    static func kind(ofArchiveAt url: URL) throws -> Kind {
+    package static func kind(ofArchiveAt url: URL) throws -> Kind {
         guard let archive = Archive.openedForReading(at: url) else {
             throw MOBIError.damaged("the set's archive does not open")
         }
@@ -60,9 +60,9 @@ enum KFXPackage {
     }
 
     /// The most containers a set may hold.
-    static let maximumContainers = 64
+    package static let maximumContainers = 64
     /// The most bytes a set's containers may hold, all together.
-    static let maximumTotalBytes: Int64 = 4 * DocumentByteLimit.standard
+    package static let maximumTotalBytes: Int64 = 4 * DocumentByteLimit.standard
 
     /// The containers of the set in the archive at `url`: every member that
     /// begins with the container's signature, in the archive's order. A member
@@ -75,7 +75,7 @@ enum KFXPackage {
     ///   too many containers, or holds a member larger than it records;
     ///   `DocumentTooLargeError` for a member or a set past the limits; what
     ///   `KFXContainer.init(bytes:)` throws for a member that is not a sound container.
-    static func containers(inArchiveAt url: URL, totalLimit: Int64 = KFXPackage.maximumTotalBytes) throws -> [KFXContainer] {
+    package static func containers(inArchiveAt url: URL, totalLimit: Int64 = KFXPackage.maximumTotalBytes) throws -> [KFXContainer] {
         guard let archive = Archive.openedForReading(at: url) else {
             throw MOBIError.damaged("the set's archive does not open")
         }

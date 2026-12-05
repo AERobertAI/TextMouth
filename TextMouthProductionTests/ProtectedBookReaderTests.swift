@@ -3,6 +3,7 @@ import Combine
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader of a password-protected book (FR41): it asks for the password in
 /// place of the book, says aloud when one is wrong and keeps the person at

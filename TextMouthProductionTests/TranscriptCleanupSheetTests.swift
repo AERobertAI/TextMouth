@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Clean Up Transcript (Experimental)… and its sheet (FR05), as the user
 /// meets them: the command offered beside Transcribe Audio… for a

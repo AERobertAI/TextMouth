@@ -4,47 +4,47 @@ import Foundation
 
 /// The numbers of the BIFF records the legacy Excel reader acts on
 /// ([MS-XLS] 2.3). Every other record is passed over by its length.
-enum BIFFRecordType {
-    static let formula = 0x0006
-    static let endOfSubstream = 0x000A
-    static let dateMode = 0x0022
-    static let filePass = 0x002F
-    static let continuation = 0x003C
-    static let codePage = 0x0042
-    static let columnInfo = 0x007D
-    static let boundSheet = 0x0085
-    static let multipleRK = 0x00BD
-    static let richString = 0x00D6
-    static let extendedFormat = 0x00E0
-    static let mergedCells = 0x00E5
-    static let sharedStrings = 0x00FC
-    static let labelSST = 0x00FD
-    static let number = 0x0203
-    static let label = 0x0204
-    static let booleanOrError = 0x0205
-    static let string = 0x0207
-    static let row = 0x0208
-    static let rk = 0x027E
-    static let format = 0x041E
-    static let beginningOfSubstream = 0x0809
+package enum BIFFRecordType {
+    package static let formula = 0x0006
+    package static let endOfSubstream = 0x000A
+    package static let dateMode = 0x0022
+    package static let filePass = 0x002F
+    package static let continuation = 0x003C
+    package static let codePage = 0x0042
+    package static let columnInfo = 0x007D
+    package static let boundSheet = 0x0085
+    package static let multipleRK = 0x00BD
+    package static let richString = 0x00D6
+    package static let extendedFormat = 0x00E0
+    package static let mergedCells = 0x00E5
+    package static let sharedStrings = 0x00FC
+    package static let labelSST = 0x00FD
+    package static let number = 0x0203
+    package static let label = 0x0204
+    package static let booleanOrError = 0x0205
+    package static let string = 0x0207
+    package static let row = 0x0208
+    package static let rk = 0x027E
+    package static let format = 0x041E
+    package static let beginningOfSubstream = 0x0809
 }
 
 // MARK: - One Record
 
 /// One record of a BIFF stream: its number, and where its data lies in the
 /// stream. The data is known to lie inside the stream.
-struct BIFFRecord: Equatable, Sendable {
+package struct BIFFRecord: Equatable, Sendable {
     /// The record's number (`BIFFRecordType`).
-    let type: Int
+    package let type: Int
     /// The offset of the record's data, right after its 4-byte header.
-    let dataOffset: Int
+    package let dataOffset: Int
     /// The length of the data in bytes.
-    let length: Int
+    package let length: Int
 
     /// The offset of the record that follows this one.
-    var nextOffset: Int { dataOffset + length }
+    package var nextOffset: Int { dataOffset + length }
     /// The data's bytes as a range of the stream.
-    var dataRange: Range<Int> { dataOffset..<dataOffset + length }
+    package var dataRange: Range<Int> { dataOffset..<dataOffset + length }
 }
 
 // MARK: - The Stream of Records
@@ -52,15 +52,15 @@ struct BIFFRecord: Equatable, Sendable {
 /// A BIFF stream (the Workbook stream of a legacy Excel file) read record by
 /// record with bounds-checked reads: a header is 2 bytes of record number
 /// and 2 bytes of data length, then the data.
-struct BIFFRecordStream: Sendable {
+package struct BIFFRecordStream: Sendable {
     /// The stream's bytes.
-    let bytes: OLEBytes
+    package let bytes: OLEBytes
 
     /// The record whose header starts at `offset`, or nil when fewer than the
     /// 4 bytes of a header are left there (the end of the stream).
     /// - Throws: `OLEDamage` when `offset` is outside the stream or the
     ///   record's data runs past its end.
-    func record(at offset: Int) throws -> BIFFRecord? {
+    package func record(at offset: Int) throws -> BIFFRecord? {
         guard offset >= 0, offset <= bytes.count else { throw OLEDamage(reason: "a record at \(offset) is outside the stream") }
         guard bytes.count - offset >= 4 else { return nil }
         let length = try bytes.u16(offset + 2)
@@ -73,7 +73,7 @@ struct BIFFRecordStream: Sendable {
     /// The data of `record` and of the CONTINUE records right after it, as
     /// one reader: a record's data is 8,224 bytes at most, so a long one (the
     /// shared strings, a long formula result) goes on in CONTINUE records.
-    func continuedData(of record: BIFFRecord) throws -> BIFFContinuedData {
+    package func continuedData(of record: BIFFRecord) throws -> BIFFContinuedData {
         var segments = [record.dataRange]
         var offset = record.nextOffset
         while let next = try self.record(at: offset), next.type == BIFFRecordType.continuation {
@@ -91,7 +91,7 @@ struct BIFFRecordStream: Sendable {
 /// data were one piece; a string's characters are not, because [MS-XLS]
 /// (2.5.293, and the CONTINUE record) begins the rest of a broken string with
 /// one byte that says again whether its characters are one byte or two.
-struct BIFFContinuedData {
+package struct BIFFContinuedData {
     /// The stream's bytes.
     private let bytes: OLEBytes
     /// The data of the record and of each CONTINUE record, each inside the stream.
@@ -101,10 +101,10 @@ struct BIFFContinuedData {
     /// The offset in the stream of the next byte to read.
     private var position: Int
     /// The offset of the record after the last CONTINUE record.
-    let offsetAfterLastSegment: Int
+    package let offsetAfterLastSegment: Int
 
     /// - Parameter segments: at least one range, each inside `bytes`.
-    init(bytes: OLEBytes, segments: [Range<Int>], offsetAfterLastSegment: Int) {
+    package init(bytes: OLEBytes, segments: [Range<Int>], offsetAfterLastSegment: Int) {
         self.bytes = bytes
         self.segments = segments
         self.offsetAfterLastSegment = offsetAfterLastSegment
@@ -117,7 +117,7 @@ struct BIFFContinuedData {
     }
 
     /// Whether every byte has been read.
-    var isAtEnd: Bool {
+    package var isAtEnd: Bool {
         var index = segmentIndex
         var left = leftInSegment
         // The segments after an exhausted one may be empty too.
@@ -137,7 +137,7 @@ struct BIFFContinuedData {
     }
 
     /// The next byte, from the next segment when this one is used up.
-    mutating func u8() throws -> Int {
+    package mutating func u8() throws -> Int {
         while leftInSegment == 0 { try advanceToNextSegment() }
         let value = Int(bytes.bytes[position])
         position += 1
@@ -152,13 +152,13 @@ struct BIFFContinuedData {
     }
 
     /// The next unsigned 16-bit number.
-    mutating func u16() throws -> Int { try number(width: 2) }
+    package mutating func u16() throws -> Int { try number(width: 2) }
 
     /// The next unsigned 32-bit number.
-    mutating func u32() throws -> Int { try number(width: 4) }
+    package mutating func u32() throws -> Int { try number(width: 4) }
 
     /// Passes over `count` bytes, across record boundaries.
-    mutating func skip(_ count: Int) throws {
+    package mutating func skip(_ count: Int) throws {
         guard count >= 0 else { throw OLEDamage(reason: "a negative length in a continued record") }
         var left = count
         while left > 0 {
@@ -171,7 +171,7 @@ struct BIFFContinuedData {
 
     /// The next `count` bytes, across record boundaries: a BIFF5 string,
     /// which is bytes in the workbook's code page.
-    mutating func plainBytes(_ count: Int) throws -> [UInt8] {
+    package mutating func plainBytes(_ count: Int) throws -> [UInt8] {
         guard count >= 0 else { throw OLEDamage(reason: "a negative length in a continued record") }
         var result: [UInt8] = []
         var left = count
@@ -190,7 +190,7 @@ struct BIFFContinuedData {
     /// fHighByte flag) or as one, which is the low byte of the unit. When a
     /// record ends before the string does, the next record's first byte gives
     /// the flag again, and the width can change there.
-    mutating func characters(_ count: Int, isWide: Bool) throws -> [UInt16] {
+    package mutating func characters(_ count: Int, isWide: Bool) throws -> [UInt16] {
         guard count >= 0 else { throw OLEDamage(reason: "a negative character count") }
         var units: [UInt16] = []
         var left = count
@@ -223,7 +223,7 @@ struct BIFFContinuedData {
 
 /// The strings of BIFF records, which differ between BIFF8 (Excel 97 to
 /// 2003: Unicode) and BIFF5 (Excel 5 and 95: bytes in a code page).
-enum BIFFStrings {
+package enum BIFFStrings {
     /// The option bits of a BIFF8 string ([MS-XLS] 2.5.293).
     private static let wideCharacters = 0x01
     private static let hasPhoneticData = 0x04
@@ -231,7 +231,7 @@ enum BIFFStrings {
 
     /// The text of UTF-16 `units`. A unit that is half of a broken pair reads
     /// as U+FFFD, and a null, which Excel never shows, is dropped.
-    static func text(of units: [UInt16]) -> String {
+    package static func text(of units: [UInt16]) -> String {
         String(decoding: units.filter { $0 != 0 }, as: UTF16.self)
     }
 
@@ -239,7 +239,7 @@ enum BIFFStrings {
     /// its option byte, the counts of what follows the characters, the
     /// characters, then the formatting runs and the phonetic data, which are
     /// passed over (a listener hears the text, not its fonts or its furigana).
-    static func unicodeString(count: Int, from data: inout BIFFContinuedData) throws -> String {
+    package static func unicodeString(count: Int, from data: inout BIFFContinuedData) throws -> String {
         let flags = try data.u8()
         let runCount = flags & hasFormattingRuns != 0 ? try data.u16() : 0
         let phoneticLength = flags & hasPhoneticData != 0 ? try data.u32() : 0
@@ -251,7 +251,7 @@ enum BIFFStrings {
 
     /// A string as `version` stores it, its length in `lengthWidth` bytes (1
     /// or 2) first: Unicode in BIFF8, bytes in `codePage` in BIFF5.
-    static func string(
+    package static func string(
         from data: inout BIFFContinuedData, lengthWidth: Int, version: LegacyExcelWorkbook.Version, codePage: Int
     ) throws -> String {
         let count = lengthWidth == 1 ? try data.u8() : try data.u16()

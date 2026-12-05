@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The audio formats macOS decodes, converted at import (FMT09, step 3):
 /// what the converter knows of a source, the plan it makes (AAC for a lossy

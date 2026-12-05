@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The portable XML tree (`PortableXMLDocument`, PortableXML.swift), which
 /// iOS uses in place of Foundation's `XMLDocument`, against Foundation's own

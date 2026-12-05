@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Real Word Documents from LibreOffice
 

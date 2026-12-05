@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Why an audio edit, a preview, or a render could not be made (FR04). Each
 /// description is a sentence the editor can show and VoiceOver can read as

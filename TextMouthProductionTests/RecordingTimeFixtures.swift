@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Books for the tests of P08's clock (`PlaceClock`) and the surfaces that
 /// name places by it: audiobooks of each layout and a text book, each with

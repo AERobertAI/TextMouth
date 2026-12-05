@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own True Audio reader (`TTADecoder`): every sample decodes
 /// to its source's samples bit for bit, and a file that is locked, cut

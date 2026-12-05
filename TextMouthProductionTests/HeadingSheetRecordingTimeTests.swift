@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Headings sheet's times (P08): an audiobook's time into the book
 /// counts its recording, the same at every speed, so each heading's time

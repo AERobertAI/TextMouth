@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The phone's text fields grow with the text size, and the one thing the
 /// accessibility audit objects to is SwiftUI's, not the app's (A11Y-GOTO).

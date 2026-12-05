@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The HTML writer (FMT18) and the XML escaping every XML writer shares.
 ///

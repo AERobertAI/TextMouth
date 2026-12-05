@@ -5,6 +5,8 @@ import AppKit
 import UIKit
 #endif
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - Where Am I, Copy Reading Position, VoiceOver Announcements
 

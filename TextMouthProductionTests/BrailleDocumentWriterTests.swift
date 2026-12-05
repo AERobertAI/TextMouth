@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Tests for `BrailleDocumentWriter` (FMT22, Phase A) with the real liblouis
 /// helper: the print blocks of the Pride and Prejudice and Grade 2 samples

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pages an import reads, counted (FMT34): the overlay's words for a
 /// book read page by page, and the thread's hook through which a reader

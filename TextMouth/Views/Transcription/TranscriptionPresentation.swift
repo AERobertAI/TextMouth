@@ -3,6 +3,8 @@ import AppKit
 #endif
 import os
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - A Window's Transcription Dialogs
 

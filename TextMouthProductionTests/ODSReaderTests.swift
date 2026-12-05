@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's reader of OpenDocument spreadsheets (FMT36), one rule at a
 /// time, from small spreadsheets built in code. The samples and the import

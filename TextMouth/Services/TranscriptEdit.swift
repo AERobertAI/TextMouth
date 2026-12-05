@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Why an edit of a transcribed audiobook's text could not be taken into its
 /// transcript (FR05).

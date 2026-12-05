@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Hostile KFX files, end to end (FMT52): the real samples cut at many
 /// lengths and flipped byte by byte with a fixed seed, the limits on what a

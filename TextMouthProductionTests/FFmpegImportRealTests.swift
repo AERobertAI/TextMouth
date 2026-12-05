@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Every sample of a format only FFmpeg reads, imported through the import's
 /// own path with the FFmpeg session the app carries (FMT31, FMT32, FMT50): each

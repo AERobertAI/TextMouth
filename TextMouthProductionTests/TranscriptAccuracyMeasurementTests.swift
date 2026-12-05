@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// This Mac's recognizer measured on speech whose text is known (FR05), the
 /// measurement behind TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md and the

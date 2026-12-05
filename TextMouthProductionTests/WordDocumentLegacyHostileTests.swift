@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The Word reader's reading of Word 6 and Word 95 documents (`WordDocumentLegacyTests` asks what it reads)
 /// held against hostile files: LibreOffice's crash, hang, and fuzzer files from its `ww6` tests, real samples

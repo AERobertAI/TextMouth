@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The catalog of text encodings the guesser draws on and a book records one
 /// from (FMT16): every entry is an encoding Foundation reads, its identifier

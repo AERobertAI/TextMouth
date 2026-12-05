@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Tests for `TextutilConverter` (FMT13): textutil run as a watched child,
 /// its failures and refusals, and its sizing. Real textutil reads copies of

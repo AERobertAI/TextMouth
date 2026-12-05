@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words of password-protected books (FR41): the unlock panel's labels,
 /// hints, and outcomes, and the refusals. Every line is short, so a braille

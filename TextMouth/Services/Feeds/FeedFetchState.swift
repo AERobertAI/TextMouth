@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - How This Mac Last Fetched a Feed (FR03)
 

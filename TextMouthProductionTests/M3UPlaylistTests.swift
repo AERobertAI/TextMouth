@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Reading an M3U or M3U8 playlist and deciding which entries are files
 /// TextMouth may use (FMT10): `parse` on canned text, `read` and `resolve` on

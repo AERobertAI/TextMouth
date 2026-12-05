@@ -12,12 +12,12 @@ import Foundation
 /// One channel's part of the residual coder: a running sum of the last
 /// residuals, which sets the size of the next one's low part, and the step
 /// the sum is at.
-struct MonkeysAudioResidualState {
-    var step: Int = 10
-    var sum: UInt32 = 16_384
+package struct MonkeysAudioResidualState {
+    package var step: Int = 10
+    package var sum: UInt32 = 16_384
 
     /// The state every frame starts from.
-    mutating func reset() {
+    package mutating func reset() {
         step = 10
         sum = 16_384
     }
@@ -30,7 +30,7 @@ struct MonkeysAudioResidualState {
 /// byte of each first, so the stream's byte `k` is the file's byte
 /// `4 * (k / 4) + 3 - k % 4`. Every division is guarded and every read is
 /// inside the frame: a damaged frame ends in an `OwnAudioError`.
-struct MonkeysAudioRangeDecoder {
+package struct MonkeysAudioRangeDecoder {
     /// The coder works on 32-bit numbers; its range is renewed whenever it
     /// falls to this value or below, a byte at a time.
     private static let bottomValue: UInt32 = 1 << 23
@@ -53,7 +53,7 @@ struct MonkeysAudioRangeDecoder {
 
     /// A decoder of `bytes`, starting at the stream's byte `position` (a
     /// frame starts up to three bytes into its first word).
-    init(_ bytes: [UInt8], startingAt position: Int) {
+    package init(_ bytes: [UInt8], startingAt position: Int) {
         self.bytes = bytes
         self.position = max(position, 0)
     }
@@ -72,7 +72,7 @@ struct MonkeysAudioRangeDecoder {
 
     /// The next four bytes of the stream as one number, the first highest.
     /// - Throws: `OwnAudioError.damaged` past the frame's end.
-    mutating func word() throws -> UInt32 {
+    package mutating func word() throws -> UInt32 {
         guard position + 4 < bytes.count else { throw OwnAudioError.damaged }
         var value: UInt32 = 0
         for _ in 0..<4 { value = value << 8 | (try byte()) }
@@ -81,7 +81,7 @@ struct MonkeysAudioRangeDecoder {
 
     /// Starts the range coder where the frame's residuals begin: one byte
     /// is passed over, and the next primes the coder.
-    mutating func start() throws {
+    package mutating func start() throws {
         _ = try byte()
         buffer = try byte()
         low = buffer >> 1
@@ -150,7 +150,7 @@ struct MonkeysAudioRangeDecoder {
     /// The next residual of the channel whose state is `state`, which
     /// moves on.
     /// - Throws: `OwnAudioError.damaged`.
-    mutating func residual(_ state: inout MonkeysAudioResidualState) throws -> Int64 {
+    package mutating func residual(_ state: inout MonkeysAudioResidualState) throws -> Int64 {
         var pivot = max(state.sum / 32, 1)
         let whole = try overflow(pivot: &pivot)
         let base: UInt32

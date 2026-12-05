@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // Saving edited EPUB metadata (TODO A09). TextMouth keeps its own copy of
 // every EPUB inside the book's package in the library. Writing metadata back

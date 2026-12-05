@@ -2,6 +2,7 @@ import CoreGraphics
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Finding where a PDF page draws its images from the page's content
 /// stream: every way of placing an image, and the matrices that place it.

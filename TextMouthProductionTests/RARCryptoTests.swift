@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The keys, cipher, and checksums of the RAR reader (FMT58), against
 /// published vectors where there are any; the samples prove the rest

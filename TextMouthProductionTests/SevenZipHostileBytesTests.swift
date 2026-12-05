@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Random and changed bytes through every byte-level reader of the 7z
 /// reader (FMT60). Every 7z file is treated as hostile: whatever the bytes,

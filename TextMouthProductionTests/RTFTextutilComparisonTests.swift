@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own RTF reader against textutil's reading of the same files
 /// (FMT47), on the Mac, where textutil runs in tests. The Mac keeps textutil

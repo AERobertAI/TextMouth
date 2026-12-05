@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Which name a package document gives a book's author
 /// (`EPUBParser.authorName(in:)`): read for the direct reader and the text

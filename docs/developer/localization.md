@@ -1,5 +1,5 @@
 # Localizing TextMouth's code
-<!-- id: localizing-textmouth-code; keys: FR39, localization, interface text, InterfaceText.line, ID, pack, developers; src: TextMouth/Localization/InterfaceText/InterfaceTextLine.swift, Scripts/l10n/l10n.py, TextMouth/Localization/Localizable.xcstrings -->
+<!-- id: localizing-textmouth-code; keys: FR39, localization, interface text, InterfaceText.line, ID, pack, developers; src: TextMouth/Base/InterfaceText/InterfaceTextLine.swift, Scripts/l10n/l10n.py, TextMouth/Localization/Localizable.xcstrings -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -9,7 +9,7 @@ TextMouth looks up its own words with its own engine, not Apple's string lookup 
 The design and its measurements are in `research/STRINGS-SYSTEM-DESIGN-2026-11-21.md`.
 
 ## Writing a line
-<!-- id: localization-the-call; keys: InterfaceText.line, Wording enum, Translators note, number, text, specifier, comment argument, one call to a line; src: TextMouth/Localization/InterfaceText/InterfaceTextLine.swift, TextMouth/Localization/InterfaceText/InterfaceTextFormat.swift, TextMouth/Models/InterfaceLanguagePicker.swift, Scripts/l10n/interface_calls.py, Scripts/l10n/scan.py -->
+<!-- id: localization-the-call; keys: InterfaceText.line, Wording enum, Translators note, number, text, specifier, comment argument, one call to a line; src: TextMouth/Base/InterfaceText/InterfaceTextLine.swift, TextMouth/Base/InterfaceText/InterfaceTextFormat.swift, TextMouth/Models/InterfaceLanguagePicker.swift, Scripts/l10n/interface_calls.py, Scripts/l10n/scan.py -->
 
 Every line is a call, written in a `…Wording` enum so that a test can name it:
 
@@ -41,7 +41,7 @@ Every line is a call, written in a `…Wording` enum so that a test can name it:
 - `python3 -I -B Scripts/l10n/ids.py suggest FILE:LINE` proposes an ID for the call on that line by these rules, clear of every ID in use and every retired one.
 
 ## Plural lines
-<!-- id: localization-plural-lines; keys: plural, one, other, few, many, l10n.py plural, count sentence, PluralRules; status: incomplete; issues: TL14; src: Scripts/l10n/l10n.py, Scripts/l10n/translate.py, TextMouth/Localization/InterfaceText/PluralRules.swift, TextMouth/Models/CountWording.swift -->
+<!-- id: localization-plural-lines; keys: plural, one, other, few, many, l10n.py plural, count sentence, PluralRules; status: incomplete; issues: TL14; src: Scripts/l10n/l10n.py, Scripts/l10n/translate.py, TextMouth/Base/InterfaceText/PluralRules.swift, TextMouth/Base/CountWording.swift -->
 
 A sentence with a count is one whole sentence with `\(number: n)`, never a noun glued on (`noun + "s"`), since languages agree words with the count in their own ways.
 Its forms live in the catalog: write the English ones with
@@ -55,9 +55,9 @@ That limit and `plural`'s refusal of a plural that agrees with a second number a
 Where the English has no plural entry, the call's own text is shown at every count.
 
 ## The engine
-<!-- id: localization-engine; keys: InterfaceTextEngine, Strings.pack, lookup order, fallback, specifier check, FormatSpecifiers, INTERFACE_TEXT_PROBLEM, never traps; src: TextMouth/Localization/InterfaceText/InterfaceTextEngine.swift, TextMouth/Localization/InterfaceText/InterfaceTextPack.swift, TextMouth/Localization/InterfaceText/FormatSpecifiers.swift, TextMouth/Localization/InterfaceText/InterfaceTextLine.swift, TextMouth/Localization/InterfaceText/PluralRules.swift -->
+<!-- id: localization-engine; keys: InterfaceTextEngine, Strings.pack, lookup order, fallback, specifier check, FormatSpecifiers, INTERFACE_TEXT_PROBLEM, never traps; src: TextMouth/Base/InterfaceText/InterfaceTextEngine.swift, TextMouth/Base/InterfaceText/InterfaceTextPack.swift, TextMouth/Base/InterfaceText/FormatSpecifiers.swift, TextMouth/Base/InterfaceText/InterfaceTextLine.swift, TextMouth/Base/InterfaceText/PluralRules.swift -->
 
-`TextMouth/Localization/InterfaceText/` holds the engine, which both apps share.
+`TextMouth/Base/InterfaceText/` holds the engine, which both apps share.
 It reads `Strings.pack` from the app's resources: the IDs, the English, the notes, and one compressed blob for each language.
 The pack's container is `Scripts/packs/packfile.py` and `PackContainer.swift` (see The pack's compression, below), and what its blobs hold is in `Scripts/l10n/pack.py` and `InterfaceTextPack.swift`; the reader treats the file as untrusted bytes and checks every bound before it reads.
 A lookup of `InterfaceText.line(id, english)` goes in this order:
@@ -75,9 +75,9 @@ Each problem (a missing or damaged pack, an unknown ID, a text that fails its ch
 Each language's decoded entries are kept after their first use, and the notes are never decoded.
 
 ## The pack's compression
-<!-- id: localization-pack-compression; keys: Strings.pack, bzip2, LZMA, xz, libbz2, CBZip2, directory record, format 2; src: Scripts/l10n/pack.py, Scripts/packs/packfile.py, TextMouth/Packs/PackContainer.swift, TextMouth/Localization/InterfaceText/InterfaceTextPack.swift, Vendor/CBZip2/include/module.modulemap, project.yml, Scripts/check.sh, TextMouthProductionTests/InterfaceTextTests.swift, TextMouthProductionTests/PackContainerTests.swift, Scripts/l10n/tests/test_pack.py, Scripts/packs/tests/test_packfile.py -->
+<!-- id: localization-pack-compression; keys: Strings.pack, bzip2, LZMA, xz, libbz2, CBZip2, directory record, format 2; src: Scripts/l10n/pack.py, Scripts/packs/packfile.py, TextMouth/Base/PackContainer.swift, TextMouth/Base/InterfaceText/InterfaceTextPack.swift, Vendor/CBZip2/include/module.modulemap, project.yml, Scripts/check.sh, TextMouthProductionTests/InterfaceTextTests.swift, TextMouthProductionTests/PackContainerTests.swift, Scripts/l10n/tests/test_pack.py, Scripts/packs/tests/test_packfile.py -->
 
-The container is shared with BrailleTables.pack (see [Braille table pack](../architecture/state/braille-table-pack.md)): `Scripts/packs/packfile.py` writes it and `TextMouth/Packs/PackContainer.swift` reads it, so the two packs cannot drift apart.
+The container is shared with BrailleTables.pack (see [Braille table pack](../architecture/state/braille-table-pack.md)): `Scripts/packs/packfile.py` writes it and `TextMouth/Base/PackContainer.swift` reads it, so the two packs cannot drift apart.
 It knows only the framing: the header, the directory, the bounds, and the compression.
 Each pack gives it a format (its magic, its version, and the limits that stop a hostile header) and says what its blobs hold, and a pack can check each directory record in file order (`recordCheck`).
 The header's count is the number of IDs here and the number of table files in the braille pack.
@@ -96,7 +96,7 @@ This pack's magic is `TMSP` and its format is 2: the header's version is 2, and 
   `Scripts/ios/typecheck.py` and `Scripts/l10n/verify_packs.py` pass it, and `verify_packs.py` compiles `PackContainer.swift` with the engine.
 
 ## The interface language
-<!-- id: localization-interface-language; keys: InterfaceLanguageChoice, choose, select, observer, didChange, followsInterfaceLanguage, WindowTitleFollower, AppleLanguages; src: TextMouth/Localization/InterfaceText/InterfaceLanguage.swift, TextMouth/Localization/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
+<!-- id: localization-interface-language; keys: InterfaceLanguageChoice, choose, select, observer, didChange, followsInterfaceLanguage, WindowTitleFollower, AppleLanguages; src: TextMouth/Base/InterfaceText/InterfaceLanguage.swift, TextMouth/Base/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
 
 `InterfaceLanguage.current` is the language and the locale every lookup reads: one immutable value behind a lock, swapped whole by a switch.
 The person's choice (`InterfaceLanguageChoice`) is System or one of the 25 languages, kept in the app's own preferences domain, under the key AppleLanguages: a language writes `[code]` and System removes the key, which is what the system's per-app language setting writes too.
@@ -113,10 +113,10 @@ Under hosted tests System is English with `en_US`, so the suite does not follow 
 - A window whose title the code sets once uses `WindowTitleFollower.follow(window) { title }`, which sets it again after each switch: the Record, Search Library, and audio editor windows, and the quit notice's panel.
   An alert or file panel already open keeps its words until it closes; every open window is worded again.
 - A test, or a title set that must read a line in another language, binds `InterfaceLanguage.$scopedLanguage.withValue("es") { … }`, or passes `language:` to `InterfaceText.line`, so nothing global changes.
-- A formatted number or date is written with the interface locale: use `interfaceFormatted()` (`TextMouth/Localization/InterfaceFormatting.swift`), not `Locale.current`, which keeps the launch's language after a live switch.
+- A formatted number or date is written with the interface locale: use `interfaceFormatted()` (`TextMouth/Base/InterfaceText/InterfaceFormatting.swift`), not `Locale.current`, which keeps the launch's language after a live switch.
 
 ## What stays Apple's
-<!-- id: localization-what-stays-apples; keys: InfoPlist.strings, CFBundleLocalizations, CFBundleDisplayName, locale, language names, system panels; src: Scripts/l10n/pack.py, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Localization/InterfaceFormatting.swift, TextMouth/Models/InterfaceLanguagePicker.swift -->
+<!-- id: localization-what-stays-apples; keys: InfoPlist.strings, CFBundleLocalizations, CFBundleDisplayName, locale, language names, system panels; src: Scripts/l10n/pack.py, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Base/InterfaceText/InterfaceFormatting.swift, TextMouth/Models/InterfaceLanguagePicker.swift -->
 
 - `InfoPlist.strings`: the system reads the app's Info.plist strings from each language's `.lproj` folder, so `pack.py` writes one there for each language.
 - `CFBundleLocalizations` in both Info.plists lists the 25 languages, which keeps the bundle's languages for the system.
@@ -195,7 +195,7 @@ The English is over the budget now.
 The budget only reports (`budgetFails` is false); it will fail once the cutting is done.
 
 ## Writing a line well
-<!-- id: localization-rules-that-bite; keys: whole sentence, glued sentence, logName, LogDescribing, SentenceWording, stored value, grouping, menu titles; src: TextMouth/Models/SentenceWording.swift, TextMouth/Models/CountWording.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Models/Book.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouthProductionTests/IOSBranchTests.swift -->
+<!-- id: localization-rules-that-bite; keys: whole sentence, glued sentence, logName, LogDescribing, SentenceWording, stored value, grouping, menu titles; src: TextMouth/Parsers/SentenceWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Models/Book.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouthProductionTests/IOSBranchTests.swift -->
 
 - **Whole sentences.**
   A sentence is one line for each case of a `switch`, never a noun glued into it: `ItemNoun.choose(episode:article:item:)` takes one sentence for each noun.

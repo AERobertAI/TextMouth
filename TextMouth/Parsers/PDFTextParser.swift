@@ -6,11 +6,12 @@ import AppKit
 import UIKit
 #endif
 import os
+import TextMouthBase
 
 // MARK: - Error Types
 
 /// Errors that can occur when parsing a PDF file
-enum PDFParserError: LocalizedError, LogDescribing {
+package enum PDFParserError: LocalizedError, LogDescribing {
     case fileNotFound(String)
     case cannotOpenPDF
     /// The PDF opens but is locked by a password TextMouth does not have,
@@ -21,7 +22,7 @@ enum PDFParserError: LocalizedError, LogDescribing {
     /// needed, for this reason.
     case ocrFailed(String)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .fileNotFound(let path):
             // Translators: Why a PDF could not be imported: there is no file at its path. %@ is the path.
@@ -43,7 +44,7 @@ enum PDFParserError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .fileNotFound(let path): return "PDF file not found at: \(path)" // l10n: no (debug log)
         case .cannotOpenPDF: return "The PDF file could not be opened." // l10n: no (debug log)
@@ -67,16 +68,16 @@ enum PDFParserError: LocalizedError, LogDescribing {
 /// only the pictures that may hold more (`PDFRecognitionPlan`); what it
 /// adds is merged in reading order without repeating embedded text
 /// (`PDFPageTextMerger`). Each page's outcome is reported (TODO T09).
-enum PDFTextParser {
+package enum PDFTextParser {
 
     // MARK: - Public API
 
     /// Parse a PDF file into DocumentContent for reading/playback
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let markdown = try extractMarkdown(from: url)
         let metadata = readMetadata(from: url)
         let title = metadata?.title ?? url.deletingPathExtension().lastPathComponent
-        let author = metadata?.author ?? Book.unknownAuthor
+        let author = metadata?.author ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(title: title, author: author, chapters: content.chapters)
@@ -85,7 +86,7 @@ enum PDFTextParser {
     /// Extract Markdown from a PDF file, reading pictures with the default
     /// recognizer (Vision's in the app). Its one caller, `parse(url:)`, reads
     /// no page markers, so none are written (PG06).
-    static func extractMarkdown(from url: URL) throws -> String {
+    package static func extractMarkdown(from url: URL) throws -> String {
         try extract(from: url, includesPages: false).markdown
     }
 
@@ -93,7 +94,7 @@ enum PDFTextParser {
     /// names none, as imports and cache rebuilds do: Vision's in the app;
     /// nil when OCR is not available. Tests replace it, and put it back, to
     /// see how a PDF whose pictures cannot be read is imported and cached.
-    static var defaultRecognizer: (any PDFPageTextRecognizer)? {
+    package static var defaultRecognizer: (any PDFPageTextRecognizer)? {
         get { defaultRecognizerStore.withLock { $0 } }
         set { defaultRecognizerStore.withLock { $0 = newValue } }
     }
@@ -105,12 +106,12 @@ enum PDFTextParser {
     )
 
     /// A PDF's Markdown and the report of how each of its pages was read.
-    struct Extraction {
+    package struct Extraction {
         /// The whole document's Markdown.
-        var markdown: String
+        package var markdown: String
         /// How each page's text was obtained, and the pages whose pictures
         /// OCR could not read (see `PDFExtractionDiagnostics`).
-        var report: ExtractionReport
+        package var report: ExtractionReport
     }
 
     /// Extract Markdown from a PDF file with the report of how each page was
@@ -128,7 +129,7 @@ enum PDFTextParser {
     ///   by a password, `.ocrFailed` when no page has embedded text
     ///   and OCR could not run, `.noTextContent` when there is no text at
     ///   all, or why the file could not be opened.
-    static func extract(
+    package static func extract(
         from url: URL,
         recognizer: (any PDFPageTextRecognizer)? = defaultRecognizer,
         includesPages: Bool = true
@@ -216,7 +217,7 @@ enum PDFTextParser {
     }
 
     /// Read metadata (title, author) from PDF document attributes
-    static func readMetadata(from url: URL) -> PDFMetadata? {
+    package static func readMetadata(from url: URL) -> PDFMetadata? {
         guard let document = UnlockedSources.openPDF(at: url) else { return nil }
 
         let attrs = document.documentAttributes ?? [:]
@@ -234,9 +235,9 @@ enum PDFTextParser {
 
     /// One page's Markdown, kept with the index of the page it came from
     /// until the document is assembled.
-    struct PageText {
-        var pageIndex: Int
-        var markdown: String
+    package struct PageText {
+        package var pageIndex: Int
+        package var markdown: String
     }
 
     /// What reading one page produced: its Markdown (empty when it holds no
@@ -348,7 +349,7 @@ enum PDFTextParser {
     /// than spaces and tabs, without its leading and trailing spaces and
     /// tabs, in order. These are the lines the line readers below turn into
     /// `TextLine`s.
-    static func nonBlankLineRanges(in text: NSString) -> [NSRange] {
+    package static func nonBlankLineRanges(in text: NSString) -> [NSRange] {
         let content = CharacterSet.whitespaces.inverted
         var ranges: [NSRange] = []
         var lineStart = 0
@@ -506,11 +507,11 @@ enum PDFTextParser {
     // MARK: - Text Page Extraction (with heading detection)
 
     /// A single line of text extracted from the PDF with its formatting metadata
-    struct TextLine {
-        var text: String
-        var isHeading: Bool
-        var headingLevel: Int
-        var fontSize: CGFloat
+    package struct TextLine {
+        package var text: String
+        package var isHeading: Bool
+        package var headingLevel: Int
+        package var fontSize: CGFloat
     }
 
     /// The lines of a text-based PDF page's text (`attrString`), using font
@@ -622,22 +623,22 @@ enum PDFTextParser {
     /// joiner writes it, with the line it begins with, so that text read
     /// from the page's pictures can be placed between whole paragraphs
     /// (TODO T09).
-    struct ParagraphBlock: Equatable {
+    package struct ParagraphBlock: Equatable {
         /// The block's Markdown with the line breaks around it, exactly as
         /// it is joined into the page.
-        var markdown: String
+        package var markdown: String
         /// The index, among the lines joined, of the block's first line.
-        var firstLine: Int
+        package var firstLine: Int
     }
 
     /// Join an array of text lines into Markdown, merging consecutive body-text
     /// lines into single paragraphs where appropriate.
-    static func joinLinesIntoParagraphs(_ lines: [TextLine]) -> String {
+    package static func joinLinesIntoParagraphs(_ lines: [TextLine]) -> String {
         markdown(of: paragraphBlocks(lines))
     }
 
     /// The Markdown of a page's `blocks`, joined in order.
-    static func markdown(of blocks: [ParagraphBlock]) -> String {
+    package static func markdown(of blocks: [ParagraphBlock]) -> String {
         blocks.map(\.markdown).joined().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -646,7 +647,7 @@ enum PDFTextParser {
     /// PDF line breaks are visual, not semantic — a line that doesn't end
     /// with sentence-ending punctuation and is followed by another body line
     /// at the same font size is likely a continuation of the same paragraph.
-    static func paragraphBlocks(_ lines: [TextLine]) -> [ParagraphBlock] {
+    package static func paragraphBlocks(_ lines: [TextLine]) -> [ParagraphBlock] {
         var blocks: [ParagraphBlock] = []
         var i = 0
 
@@ -731,14 +732,14 @@ enum PDFTextParser {
     }
 
     /// Select the font size accounting for the most extracted characters.
-    static func mostCommonFontSize(in sizeCounts: [CGFloat: Int]) -> CGFloat {
+    package static func mostCommonFontSize(in sizeCounts: [CGFloat: Int]) -> CGFloat {
         sizeCounts.max(by: { $0.value < $1.value })?.key ?? 12.0
     }
 
     /// Map a font size to a heading level relative to the body font size.
     /// Thresholds calibrated against common PDF heading conventions:
     /// 24pt/11pt=2.18→h1, 18pt/11pt=1.64→h2, 14pt/11pt=1.27→h3
-    static func headingLevelFromFontSize(_ fontSize: CGFloat, bodySize: CGFloat) -> Int {
+    package static func headingLevelFromFontSize(_ fontSize: CGFloat, bodySize: CGFloat) -> Int {
         guard bodySize > 0 else { return 2 }
         let ratio = fontSize / bodySize
 
@@ -752,17 +753,17 @@ enum PDFTextParser {
     // MARK: - Outline / Table of Contents
 
     /// Outline entry extracted from PDF bookmarks
-    struct OutlineEntry {
-        var title: String
-        var level: Int     // 0-based depth in the outline tree
-        var pageIndex: Int // zero-based page index
+    package struct OutlineEntry {
+        package var title: String
+        package var level: Int     // 0-based depth in the outline tree
+        package var pageIndex: Int // zero-based page index
     }
 
     /// Extract the table of contents from a PDF's outline/bookmarks.
     /// Reading every entry leaves PDFKit holding them all, which
     /// `extract(from:)` takes apart before it releases the document
     /// (`takeApartOutline(of:)`).
-    static func extractOutline(from document: PDFDocument) -> [OutlineEntry] {
+    package static func extractOutline(from document: PDFDocument) -> [OutlineEntry] {
         guard let root = document.outlineRoot else { return [] }
 
         var entries: [OutlineEntry] = []
@@ -877,7 +878,7 @@ enum PDFTextParser {
     /// more groups of a grouping separator and exactly three ASCII digits,
     /// whatever the locale; any other label (roman numerals, "A-1", "12",
     /// "1,5", "1,00") is returned as PDFKit gave it.
-    static func plainNumberLabel(_ label: String, ordinal: Int) -> String {
+    package static func plainNumberLabel(_ label: String, ordinal: Int) -> String {
         var digits = ""
         var leadingDigits = 0         // digits before the first separator
         var digitsSinceSeparator = 0  // digits since the last separator
@@ -989,7 +990,7 @@ enum PDFTextParser {
     /// Remove a heading's duplicate text from page content.
     /// The outline heading is authoritative; the page text may contain the same
     /// words in different case (e.g. "PREFACE" vs outline "Preface").
-    static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
+    package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
         let headingLower = heading.lowercased()
         let lines = text.components(separatedBy: "\n")
         var result: [String] = []
@@ -1015,7 +1016,7 @@ enum PDFTextParser {
 // MARK: - Metadata
 
 /// Basic metadata extracted from PDF document attributes
-struct PDFMetadata {
-    var title: String
-    var author: String
+package struct PDFMetadata {
+    package var title: String
+    package var author: String
 }

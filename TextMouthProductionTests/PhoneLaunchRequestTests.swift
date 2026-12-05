@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // `PhoneLaunchRequest` exists in debug builds only, and so do these tests of it.
 #if DEBUG
@@ -107,15 +108,23 @@ final class PhoneLaunchRequestTests: XCTestCase {
     /// Each place that reads the request does so in a debug build of the
     /// iPhone app only: the runtime's sandbox inside `#if os(iOS)` and
     /// `#if DEBUG`, and the scene delegate's file, an iOS file, inside
-    /// `#if DEBUG`. The Search in Book sheet reads nothing of it: a UI test
-    /// types its search into the field, as a person does (it used to fill the
-    /// field from a launch variable, `TEXTMOUTH_SEARCH_IN_BOOK`, which is gone).
+    /// `#if DEBUG`. The runtime, in Base below the app (FR76), reads the
+    /// sandbox request by its own debug-only members, which
+    /// `PhoneLaunchRequest` names, and names nothing of the iPhone's. The
+    /// Search in Book sheet reads nothing of it: a UI test types its search
+    /// into the field, as a person does (it used to fill the field from a
+    /// launch variable, `TEXTMOUTH_SEARCH_IN_BOOK`, which is gone).
     func testTheRequestIsReadOnlyInTheIPhonesDebugBuild() throws {
-        let runtime = try Self.source("App/TextMouthRuntime.swift")
+        let runtime = try Self.source("Base/TextMouthRuntime.swift")
         let detect = try Self.text(from: "static func detect(", upTo: "guard environment[testConfigurationVariable]", in: runtime)
         XCTAssertTrue(detect.contains("#if os(iOS)\n        #if DEBUG\n"), "The sandbox switch is not iOS's and debug's alone")
-        XCTAssertTrue(detect.contains("PhoneLaunchRequest.runsInSandbox(environment)"))
-        XCTAssertEqual(runtime.components(separatedBy: "PhoneLaunchRequest.").count - 1, 2, "PhoneLaunchRequest is read elsewhere")
+        XCTAssertTrue(detect.contains("if asksForUITestSandbox(environment) {"))
+        XCTAssertEqual(runtime.components(separatedBy: "asksForUITestSandbox(").count - 1, 2, "The sandbox request is read elsewhere")
+        XCTAssertFalse(runtime.contains("PhoneLaunchRequest."), "The runtime names the iPhone's launch request")
+        let request = try Self.text(from: "    #if DEBUG\n", upTo: "    #endif\n", in: runtime)
+        XCTAssertTrue(request.contains("static let uiTestSandboxVariable = \"TEXTMOUTH_UI_TEST\""), "The sandbox variable is not debug builds' alone")
+        XCTAssertTrue(request.contains("static func asksForUITestSandbox("), "The sandbox request is not debug builds' alone")
+        XCTAssertEqual(PhoneLaunchRequest.sandboxVariable, TextMouthRuntime.uiTestSandboxVariable)
 
         let scene = try Self.source("Platform/iOS/App/TextMouthSceneDelegate.swift")
         let opening = try Self.text(from: "#if DEBUG", upTo: "#endif", in: scene)

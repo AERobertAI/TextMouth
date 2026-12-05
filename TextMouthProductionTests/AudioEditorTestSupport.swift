@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Stand-ins and fixtures shared by the audio editor window's tests (FR04),
 // so each exists once. No test of the editor ever plays a sound: the

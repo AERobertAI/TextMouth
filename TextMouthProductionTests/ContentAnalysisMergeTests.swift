@@ -2,6 +2,8 @@ import Combine
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A content analysis can run for minutes on a copy of its book taken when it
 /// started. Its result must change only the fields an analysis owns, and

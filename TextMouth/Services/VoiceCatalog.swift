@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import os
+import TextMouthBase
 
 /// The voices installed on this Mac, listed once and shared (TODO PERF07).
 ///

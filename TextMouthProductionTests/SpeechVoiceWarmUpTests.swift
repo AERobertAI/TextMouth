@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A voice is loaded into the system synthesizer ahead of the first Play by
 /// rendering one silent word with it (PERF03): a text reader asks for its

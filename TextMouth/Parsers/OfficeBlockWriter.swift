@@ -20,7 +20,7 @@ import Foundation
 /// words, the pages, the cells of a table, and the budget that stops a
 /// hostile file from making the result large, and its guess at headings by
 /// size (`RTFSizeHeadings`).
-final class OfficeBlockWriter {
+package final class OfficeBlockWriter {
     /// Whether the pages are marked.
     private let includesPages: Bool
 
@@ -32,7 +32,7 @@ final class OfficeBlockWriter {
     /// The main text, and the one being read now: the main text, or the body
     /// of a note.
     private let main: OfficeFlow
-    private(set) var flow: OfficeFlow
+    package private(set) var flow: OfficeFlow
     /// The flows the open notes are inside, innermost last.
     private var flowsOutsideNotes: [OfficeFlow] = []
 
@@ -65,7 +65,7 @@ final class OfficeBlockWriter {
 
     /// Prepares to gather the blocks of a document, with pages if
     /// `includesPages`, and no more than `limit` bytes of text.
-    init(includesPages: Bool, limit: Int64) {
+    package init(includesPages: Bool, limit: Int64) {
         self.includesPages = includesPages
         self.limit = limit
         main = OfficeFlow(includesPages: includesPages, limit: limit)
@@ -79,7 +79,7 @@ final class OfficeBlockWriter {
     /// textutil's reading finds by size, as the rich-text reader does; the
     /// notes follow the body, each followed by its own.
     /// - Throws: `DocumentTooLargeError`.
-    func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
+    package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
         var blocks = try main.builder.finish(lastParagraph: .body, inTable: false)
         if !hasHeadings { blocks = Self.withHeadingsBySize(blocks) }
         try appendNotes(of: main, to: &blocks)
@@ -142,7 +142,7 @@ final class OfficeBlockWriter {
     /// white space read as OpenDocument reads it (`OfficeOpenParagraph`).
     /// Characters outside a paragraph are not words.
     /// - Throws: `DocumentTooLargeError`.
-    func addMarkupCharacters(_ characters: String) throws {
+    package func addMarkupCharacters(_ characters: String) throws {
         guard let last = flow.paragraphs.indices.last else { return }
         try charge(flow.paragraphs[last].addCharacters(characters))
     }
@@ -150,41 +150,41 @@ final class OfficeBlockWriter {
     /// Adds words that stand as they are to the paragraph open: spaces and
     /// tabs the file asks for, and Word 2003 XML's text.
     /// - Throws: `DocumentTooLargeError`.
-    func addLiteral(_ text: String) throws {
+    package func addLiteral(_ text: String) throws {
         guard let last = flow.paragraphs.indices.last else { return }
         try charge(text.utf8.count)
         flow.paragraphs[last].addExplicit(text)
     }
 
     /// A line break inside the paragraph open.
-    func addLineBreak() {
+    package func addLineBreak() {
         if let last = flow.paragraphs.indices.last { flow.paragraphs[last].addLineBreak() }
     }
 
     /// A span or link begins: its text has the look `run`.
-    func beginSpan(_ run: OfficeRun) {
+    package func beginSpan(_ run: OfficeRun) {
         if let last = flow.paragraphs.indices.last { flow.paragraphs[last].beginSpan(run) }
     }
 
     /// The span or link begun last ends.
-    func endSpan() {
+    package func endSpan() {
         if let last = flow.paragraphs.indices.last { flow.paragraphs[last].endSpan() }
     }
 
     /// The look of the text in the paragraph open now, or nil outside one.
-    var currentRun: OfficeRun? {
+    package var currentRun: OfficeRun? {
         flow.paragraphs.last?.run
     }
 
     /// Notes that hidden text was left out of the paragraph open: if it then
     /// holds no words, it begins no page.
-    func markHiddenText() {
+    package func markHiddenText() {
         if let last = flow.paragraphs.indices.last { flow.paragraphs[last].hasHiddenText = true }
     }
 
     /// A `text:hidden-paragraph` field in the paragraph open, hiding it or
     /// not: the paragraph is hidden when it holds some and all of them hide it.
-    func noteHiddenParagraphField(isHiding: Bool) {
+    package func noteHiddenParagraphField(isHiding: Bool) {
         guard let last = flow.paragraphs.indices.last else { return }
         if isHiding {
             flow.paragraphs[last].hidingFields += 1
@@ -206,7 +206,7 @@ final class OfficeBlockWriter {
     ///     in a table or inside another paragraph: a page cannot begin there.
     ///   - isHiddenByStyle: whether its style hides its text; it is then
     ///     dropped unless some of its words are shown again.
-    func beginParagraph(
+    package func beginParagraph(
         kind: RTFBlockBuilder.Kind,
         run: OfficeRun,
         startsPage: Bool = false,
@@ -227,7 +227,7 @@ final class OfficeBlockWriter {
     ///   begins with one of them and a tab is a bullet item, the bullet left
     ///   out (how a writer without lists marks an item).
     /// - Throws: `DocumentTooLargeError`.
-    func endParagraph(bulletCharacters: Set<Character>? = nil) throws {
+    package func endParagraph(bulletCharacters: Set<Character>? = nil) throws {
         guard var paragraph = flow.paragraphs.popLast() else { return }
         if let bullets = bulletCharacters, paragraph.kind == .body, paragraph.removeLeadingBullet(from: bullets) {
             paragraph.kind = .listItem(level: 0, numbered: false)
@@ -358,7 +358,7 @@ final class OfficeBlockWriter {
     /// A hard page break (`w:br`): inside a paragraph it is held with the
     /// paragraph's words until the paragraph ends, so that one that turns out
     /// to be hidden begins no page, and it keeps touching words apart.
-    func hardPageBreak() {
+    package func hardPageBreak() {
         if let last = flow.paragraphs.indices.last {
             flow.paragraphs[last].addPageStart()
         } else {
@@ -369,7 +369,7 @@ final class OfficeBlockWriter {
     /// A `text:soft-page-break`: where the layout last put a page. A row of a
     /// table has one, however many of its cells the layout broke. It begins a
     /// page even before the first words, and adds no space to the words.
-    func softPageBreak() {
+    package func softPageBreak() {
         if flow.tableDepth > 0 {
             guard !rowHasSoftBreak else { return }
             rowHasSoftBreak = true
@@ -386,7 +386,7 @@ final class OfficeBlockWriter {
     /// follow it, is being read. A hard break before any letter or digit
     /// begins none (the first page is page 1 already). Breaks with no
     /// paragraph between them are one page.
-    func beginPage(requiresText: Bool = true) {
+    package func beginPage(requiresText: Bool = true) {
         guard includesPages, flow === main, !requiresText || hasCountedText else { return }
         if pendingBreaks > 0, !paragraphSincePendingBreak { return }
         pendingBreaks = min(pendingBreaks + 1, Self.mostPendingBreaks)
@@ -399,32 +399,32 @@ final class OfficeBlockWriter {
     /// and one inside a paragraph (in a text box) waits for it. Its style's
     /// page breaks count only for a table outside a table and a paragraph.
     /// - Throws: `DocumentTooLargeError`.
-    func beginTable(startsPage: Bool, startsPageAfter: Bool) throws {
+    package func beginTable(startsPage: Bool, startsPageAfter: Bool) throws {
         let allowsPages = flow.tableDepth == 0 && flow.paragraphs.isEmpty
         try perform(.beginTable(startsPage: startsPage && allowsPages, startsPageAfter: startsPageAfter && allowsPages))
     }
 
     /// A cell begins, which a file may ask to read `repeated` times.
     /// - Throws: `DocumentTooLargeError`.
-    func beginCell(repeated: Int = 1) throws {
+    package func beginCell(repeated: Int = 1) throws {
         try perform(.beginCell(repeated: repeated))
     }
 
     /// A cell ends.
     /// - Throws: `DocumentTooLargeError`.
-    func endCell() throws {
+    package func endCell() throws {
         try perform(.endCell)
     }
 
     /// A row ends.
     /// - Throws: `DocumentTooLargeError`.
-    func endRow() throws {
+    package func endRow() throws {
         try perform(.endRow)
     }
 
     /// A table ends.
     /// - Throws: `DocumentTooLargeError`.
-    func endTable() throws {
+    package func endTable() throws {
         try perform(.endTable)
     }
 
@@ -443,7 +443,7 @@ final class OfficeBlockWriter {
     /// The body of a note begins: its paragraphs follow the main text, are
     /// not paged, and are read only if the paragraph that holds its
     /// reference is read.
-    func beginNote() {
+    package func beginNote() {
         let note = OfficeFlow(includesPages: false, limit: limit)
         if let last = flow.paragraphs.indices.last {
             flow.paragraphs[last].notes.append(note)
@@ -455,20 +455,20 @@ final class OfficeBlockWriter {
     }
 
     /// The body of a note ends.
-    func endNote() {
+    package func endNote() {
         if let outside = flowsOutsideNotes.popLast() { flow = outside }
     }
 
     // MARK: Text boxes
 
     /// A text box begins: it starts lists of its own.
-    func beginTextBox() {
+    package func beginTextBox() {
         flow.listsOutsideTextBoxes.append(flow.lists)
         flow.lists = []
     }
 
     /// A text box ends.
-    func endTextBox() {
+    package func endTextBox() {
         if let outside = flow.listsOutsideTextBoxes.popLast() { flow.lists = outside }
     }
 }

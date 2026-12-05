@@ -10,7 +10,7 @@ import Foundation
 /// (the pieces of large brackets and braces, the arrow extenders, the copyright and trademark of the
 /// serif and sans-serif forms) the table puts in the Corporate Use Subarea: these are private-use
 /// scalars, which no voice can speak, and `scalar(forCode:)` gives nil for them.
-enum AdobeSymbolEncoding {
+package enum AdobeSymbolEncoding {
 
     /// The Unicode scalar of each code from 0 to 255, or 0 for a code the encoding does not define.
     private static let table: [UInt32] = [
@@ -52,13 +52,13 @@ enum AdobeSymbolEncoding {
     /// speak: the encoding's (`scalar(forCode:)`), except code 190. That is the extender of a horizontal
     /// arrow, and Word's authors use it for a long dash: in the real documents it stands alone between two words
     /// ("goals" and "achieve"), where the dash is, and nothing in them uses it as an arrow's shaft. It is U+2014.
-    static func wordScalar(forCode code: Int) -> Unicode.Scalar? {
+    package static func wordScalar(forCode code: Int) -> Unicode.Scalar? {
         code == 190 ? "\u{2014}" : scalar(forCode: code)
     }
 
     /// The scalar the code `code` (0 to 255) is, or nil when the encoding defines none or only a
     /// private-use one.
-    static func scalar(forCode code: Int) -> Unicode.Scalar? {
+    package static func scalar(forCode code: Int) -> Unicode.Scalar? {
         guard table.indices.contains(code), table[code] != 0, let scalar = Unicode.Scalar(table[code]),
               !(0xE000...0xF8FF).contains(table[code]) else { return nil }
         return scalar

@@ -8,22 +8,22 @@ import Foundation
 /// The words a listener hears about a WavPack file the reader refuses.
 extension OwnAudioWording {
     /// A WavPack file of DSD (one-bit) audio.
-    static let wavPackDSD = "it holds DSD audio, which TextMouth does not read" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let wavPackDSD = "it holds DSD audio, which TextMouth does not read" // l10n: no (a parser's damage reason: finishes "because …", question 3)
     /// A WavPack file from before version 4 (2004), which starts as a WAVE
     /// file does.
-    static let wavPackOld = "it was made by a WavPack older than version 4, from before 2004" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let wavPackOld = "it was made by a WavPack older than version 4, from before 2004" // l10n: no (a parser's damage reason: finishes "because …", question 3)
     /// A WavPack file whose channels or sample rate no encoder writes.
-    static let wavPackShape = "its channels or sample rate are outside what TextMouth reads" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let wavPackShape = "its channels or sample rate are outside what TextMouth reads" // l10n: no (a parser's damage reason: finishes "because …", question 3)
 }
 
 /// One WavPack block, ready to unpack: everything its metadata says, and,
 /// for a hybrid file read with its correction file, what the matching
 /// correction block adds. A block decodes alone: nothing carries over from
 /// the block before.
-struct WavPackBlockDecoder {
+package struct WavPackBlockDecoder {
     /// The header that rules: the correction block's once one is added,
     /// since its checksum is of the lossless samples.
-    private(set) var header: WavPackHeader
+    package private(set) var header: WavPackHeader
     /// The prediction passes, in the order they are undone.
     private var passes: [WavPackDecorrelationPass] = []
     /// The entropy decoder's state.
@@ -45,7 +45,7 @@ struct WavPackBlockDecoder {
     private var floatFlags: UInt8 = 0
     private var floatShift = 0
     private var floatMaximumExponent: Int32 = 0
-    private(set) var floatNormalExponent = 127
+    package private(set) var floatNormalExponent = 127
     private var floatMaximumShiftedOnes = 0
     private var floatMinimumShiftedZeros = 0
     /// The three bitstreams: the residuals, the hybrid corrections, and the
@@ -56,11 +56,11 @@ struct WavPackBlockDecoder {
     private var extra = WavPackBits()
     private var extraChecksum: UInt32 = 0
     /// Whether a correction block was added.
-    private(set) var hasCorrection = false
+    package private(set) var hasCorrection = false
     /// What the block says of the whole file, when it says it.
-    private(set) var channelCount: Int?
-    private(set) var channelMask: UInt32?
-    private(set) var sampleRate: Int?
+    package private(set) var channelCount: Int?
+    package private(set) var channelMask: UInt32?
+    package private(set) var sampleRate: Int?
 
     /// The bits of the float flags.
     private static let floatShiftOnes: UInt8 = 1
@@ -69,12 +69,12 @@ struct WavPackBlockDecoder {
     private static let floatZerosSent: UInt8 = 8
     private static let floatNegativeZeros: UInt8 = 0x10
     /// The most channels a file may name; the format's own limit.
-    static let maximumChannels = 4_096
+    package static let maximumChannels = 4_096
 
     /// Reads the metadata of `block`, a whole block whose header is `header`.
     /// - Throws: `OwnAudioError.damaged` for metadata no encoder writes,
     ///   and `.unsupported` for DSD audio.
-    init(block: [UInt8], header: WavPackHeader, verifiesChecksums: Bool) throws {
+    package init(block: [UInt8], header: WavPackHeader, verifiesChecksums: Bool) throws {
         self.header = header
         guard header.flags & WavPackFlags.dsd == 0 else {
             throw OwnAudioError.unsupported(reason: OwnAudioWording.wavPackDSD)
@@ -86,7 +86,7 @@ struct WavPackBlockDecoder {
 
     /// Adds `block`, the correction file's block for the same frames: its
     /// header takes the place of the lossy block's.
-    mutating func addCorrection(block: [UInt8], header: WavPackHeader, verifiesChecksums: Bool) throws {
+    package mutating func addCorrection(block: [UInt8], header: WavPackHeader, verifiesChecksums: Bool) throws {
         self.header = header
         hasCorrection = true
         try read(block, verifiesChecksums: verifiesChecksums)
@@ -340,7 +340,7 @@ struct WavPackBlockDecoder {
     ///   be right.
     /// - Throws: `OwnAudioError.damaged` when the bits end early, a sample
     ///   is larger than the block allows, or a checksum is wrong.
-    mutating func unpack(verifiesChecksums: Bool) throws -> [Int32] {
+    package mutating func unpack(verifiesChecksums: Bool) throws -> [Int32] {
         let flags = header.flags
         let isMono = header.isMonoData
         let isHybrid = flags & WavPackFlags.hybrid != 0

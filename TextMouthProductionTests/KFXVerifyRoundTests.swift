@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What the verifier of the fix round found, and the limits no test touched:
 /// positions near Int.max on every path a position can take, a heading or a

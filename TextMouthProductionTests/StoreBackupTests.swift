@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book's backup into the store (FR43, section 8): blobs named by their
 /// SHA-256 and never copied twice or over a file, a manifest that leaves out

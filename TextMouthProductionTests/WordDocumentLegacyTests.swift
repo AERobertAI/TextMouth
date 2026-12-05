@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Word reader's reading of Word 6 and Word 95 documents (`WordFileInformationBlock.Layout.legacy`),
 /// tested on the real samples in `TestData/format-samples/doc6` and on documents built in code

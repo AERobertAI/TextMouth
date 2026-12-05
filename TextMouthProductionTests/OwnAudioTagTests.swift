@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The tags of the files TextMouth's own audio readers read
 /// (`OwnAudioTagReader`): APEv2, ID3v2, and ID3v1, read by hand, and the

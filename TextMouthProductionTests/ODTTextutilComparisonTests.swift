@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own OpenDocument reader against textutil's reading of the
 /// same files (FMT27), on the Mac, where textutil runs in tests. The Mac

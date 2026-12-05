@@ -81,7 +81,7 @@ TextMouth reads and writes braille with it (see [What TextMouth reads: DAISY and
   It reads them where they are on the system volume and never copies, changes, or downloads them, so the app does not grow (see the Braille tab, under [Settings: the Braille tab](../user/settings-braille.md)).
 
 ## rardecode and rars, the RAR readers it is ported from
-<!-- id: rar-ported-code; keys: rardecode, rars, RAR, BSD 2-clause, Apache 2.0, FMT58, ported, unrar; src: Vendor/package-licenses/rardecode/LICENSE, Vendor/package-licenses/rars/COPYING, TextMouth/Parsers/RAR/RARUnpacker.swift, TextMouth/Parsers/RAR/Legacy/RAR15Decoder.swift, Scripts/ios/check-licenses.py, project.yml -->
+<!-- id: rar-ported-code; keys: rardecode, rars, RAR, BSD 2-clause, Apache 2.0, FMT58, ported, unrar; src: Vendor/package-licenses/rardecode/LICENSE, Vendor/package-licenses/rars/COPYING, TextMouth/Parsers/Archives/RAR/RARUnpacker.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR15Decoder.swift, Scripts/ios/check-licenses.py, project.yml -->
 
 TextMouth's RAR reader (FMT58; see [Imports: RAR archives](../architecture/state/imports-rar.md)) is Swift ported from two readers of other authors.
 Nothing of RARLAB's unrar is read or used.
@@ -95,7 +95,7 @@ Nothing of RARLAB's unrar is read or used.
 - No other RAR code is in the repository, and TextMouth never runs a RAR program.
 
 ## 7-Zip's LZMA SDK, the 7z reader it follows
-<!-- id: lzma-sdk-7z; keys: 7-Zip, LZMA SDK, Igor Pavlov, public domain, 7zFormat.txt, FMT60, 7zAES, Ppmd7; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/LZMADecoder.swift, TextMouth/Parsers/SevenZip/SevenZipFilters.swift, TextMouth/Parsers/SevenZip/SevenZipPPMd.swift, TextMouth/Parsers/SevenZip/SevenZipStreams.swift -->
+<!-- id: lzma-sdk-7z; keys: 7-Zip, LZMA SDK, Igor Pavlov, public domain, 7zFormat.txt, FMT60, 7zAES, Ppmd7; src: TextMouth/Parsers/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/Archives/SevenZip/LZMADecoder.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipFilters.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipPPMd.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipStreams.swift -->
 
 TextMouth's 7z reader (FMT60; see [Imports: 7z archives](../architecture/state/imports-7z.md)) is Swift written after 7-Zip's LZMA SDK by Igor Pavlov (https://www.7-zip.org), which he has placed in the public domain.
 Nothing of 7-Zip's program is read or used, and no C is copied.
@@ -109,7 +109,7 @@ Nothing of 7-Zip's program is read or used, and no C is copied.
 - The test archives in TestData/format-samples/7z come from libarchive's tests (BSD 2-Clause) or are made here; that folder's README names each file's source and licence.
 
 ## libarchive's tests, the tar samples
-<!-- id: libarchive-tar-samples; keys: libarchive, BSD 2-Clause, tar samples, FMT61, uudecode, make-tar-samples; src: Scripts/make-tar-samples.py, TestData/format-samples/tar/README.md, TextMouth/Parsers/Tar/TarArchive.swift -->
+<!-- id: libarchive-tar-samples; keys: libarchive, BSD 2-Clause, tar samples, FMT61, uudecode, make-tar-samples; src: Scripts/make-tar-samples.py, TestData/format-samples/tar/README.md, TextMouth/Parsers/Archives/Tar/TarArchive.swift -->
 
 TextMouth's tar reader (FMT61; see [Imports: tar archives and compressed files](../architecture/state/imports-tar.md)) is Swift written from the formats' own descriptions.
 They are IEEE Std 1003.1's ustar and pax, the GNU tar manual's "Basic Tar Format", libarchive's tar.5, RFC 1952 for gzip, and the xz file format (xz-file-format.txt, public domain).
@@ -120,7 +120,7 @@ No code of libarchive, GNU tar, or xz is read or used.
 - gzip is zlib's and bzip2 the system's libbz2; xz's LZMA2 and filters are the 7z reader's (see the section above).
 
 ## zstd's educational decoder, the Zstandard reader it follows
-<!-- id: zstd-educational-decoder; keys: zstd, Zstandard, Meta Platforms, BSD, xxHash, XXH64, FMT62, RFC 8878; src: Vendor/package-licenses/zstd/LICENSE, TextMouth/Parsers/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Zstandard/ZstdXXHash64.swift, Scripts/make-zstd-samples.py, TestData/format-samples/zstd/README.md, project.yml -->
+<!-- id: zstd-educational-decoder; keys: zstd, Zstandard, Meta Platforms, BSD, xxHash, XXH64, FMT62, RFC 8878; src: Vendor/package-licenses/zstd/LICENSE, TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Archives/Zstandard/ZstdXXHash64.swift, Scripts/make-zstd-samples.py, TestData/format-samples/zstd/README.md, project.yml -->
 
 TextMouth's Zstandard decoder (FMT62; see [Imports: Zstandard](../architecture/state/imports-zstd.md)) is Swift written from RFC 8878.
 It follows the educational decoder in zstd (doc/educational_decoder/zstd_decompress.c, version 1.5.7), by Meta Platforms, Inc. and affiliates (https://github.com/facebook/zstd).

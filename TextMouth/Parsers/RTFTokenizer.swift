@@ -4,7 +4,7 @@ import Foundation
 
 /// One token of a Rich Text Format document (FMT47), as RTF 1.9.1 (Microsoft,
 /// 2008, under the Open Specification Promise) defines them.
-enum RTFToken: Equatable {
+package enum RTFToken: Equatable {
     /// `{`: a group begins.
     case groupStart
     /// `}`: a group ends.
@@ -37,11 +37,11 @@ enum RTFToken: Equatable {
 ///
 /// It does not know what any control word means, except `\bin`, whose
 /// binary data it must skip to stay in step with the document.
-struct RTFTokenizer {
+package struct RTFTokenizer {
     /// The document's bytes.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
     /// The index of the next byte to read.
-    private(set) var position = 0
+    package private(set) var position = 0
 
     /// The longest control word name read: the specification allows 32
     /// letters. A longer run of letters is read to its end and keeps its
@@ -55,7 +55,7 @@ struct RTFTokenizer {
     /// The largest magnitude a parameter takes.
     private static let parameterLimit = Int(Int32.max)
 
-    init(bytes: [UInt8]) {
+    package init(bytes: [UInt8]) {
         self.bytes = bytes
     }
 
@@ -90,7 +90,7 @@ struct RTFTokenizer {
     // MARK: Reading
 
     /// The next token, or nil at the end of the document.
-    mutating func next() -> RTFToken? {
+    package mutating func next() -> RTFToken? {
         // Line breaks and NULs between tokens are ignored by RTF; skip them
         // so a run of text never starts on one.
         while position < bytes.count, [0x0A, 0x0D, 0x00].contains(bytes[position]) {

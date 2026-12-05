@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pause a multi-file audiobook's manifest puts between its tracks
 /// (`ChapterPauses`), waited out by the reader before it starts the next

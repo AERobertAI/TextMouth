@@ -8,7 +8,7 @@ import os
 /// sentence `PackageDamage` speaks for a damaged file: "The file “03.mp3” in
 /// this audiobook is damaged or incomplete: …". The last, a valid file whose
 /// samples no decoder reads, has a sentence of its own (`sentence(file:container:original:)`).
-enum AudioMediaProblem: Error, Equatable, Sendable {
+package enum AudioMediaProblem: Error, Equatable, Sendable {
     /// AVFoundation cannot open the file as media at all: it is not audio
     /// (a text file named "03.mp3"), or its header is damaged or describes
     /// audio in a form the Mac cannot decode.
@@ -34,7 +34,7 @@ enum AudioMediaProblem: Error, Equatable, Sendable {
     /// incomplete: …". The last problem is no damage, and is never told so
     /// (`sentence(file:container:original:)`); its clause is for a log or a
     /// failure message that names the problem, not for a listener.
-    var reason: String {
+    package var reason: String {
         switch self {
         case .cannotOpen: return "it cannot be opened as audio" // l10n: no (a parser's damage reason)
         case .noAudio: return "it holds no audio that can be played" // l10n: no (a parser's damage reason)
@@ -49,7 +49,7 @@ enum AudioMediaProblem: Error, Equatable, Sendable {
     /// `PackageDamage.message` takes it, or, for a valid file whose samples
     /// cannot be decoded, the sentence that names their form and says what to
     /// do (`AudioSampleFormWording`).
-    func sentence(file: String, container: PackageDamage.Container) -> String {
+    package func sentence(file: String, container: PackageDamage.Container) -> String {
         switch self {
         case .unsupportedSamples(let form):
             return AudioSampleFormWording.refusal(fileName: file, form: form)
@@ -60,7 +60,7 @@ enum AudioMediaProblem: Error, Equatable, Sendable {
 
     /// `sentence(file:container:)` in English for the debug log, which stays
     /// English whatever language the interface speaks (FR34).
-    func logSentence(file: String, container: PackageDamage.Container) -> String {
+    package func logSentence(file: String, container: PackageDamage.Container) -> String {
         switch self {
         case .unsupportedSamples:
             return "The file “\(file)” is not damaged, but \(reason). Convert it to 16-bit or 24-bit integer samples, then import it again." // l10n: no (debug log)
@@ -119,34 +119,34 @@ enum AudioMediaProblem: Error, Equatable, Sendable {
 ///
 /// Garbage samples under a well-formed header (PCM or ADPCM noise) decode
 /// as noise, which no check can tell from a recording, so they pass.
-enum AudioMediaProbe {
+package enum AudioMediaProbe {
     /// Seconds decoded at the start of the file to confirm its audio
     /// decodes at all: enough for several frames of any codec.
-    static let openingCheckDuration: TimeInterval = 0.5
+    package static let openingCheckDuration: TimeInterval = 0.5
 
     /// Seconds decoded at the end of the file to confirm the audio its
     /// header promises is all there: several frames of any codec, so a
     /// file cut short anywhere fails, as its last frames are always lost.
-    static let endingCheckDuration: TimeInterval = 1
+    package static let endingCheckDuration: TimeInterval = 1
 
     /// How many seconds a decoding check may take before the probe stops waiting for it: a few milliseconds on a
     /// Mac with working audio (a legitimate slow read, as of a file still arriving from the cloud, takes far less
     /// than a minute). A check that has not answered by then is taken as "not shown to be bad" (see
     /// `decodingProblemOffThePool`).
-    static let decodeDeadline: TimeInterval = 60
+    package static let decodeDeadline: TimeInterval = 60
 
     /// The decoding check: why the track of a job fails to decode, or nil. A test passes its own to hold the check.
-    typealias DecodeCheck = @Sendable (DecodeJob) -> AudioMediaProblem?
+    package typealias DecodeCheck = @Sendable (DecodeJob) -> AudioMediaProblem?
 
     /// The check the app uses.
-    static let defaultDecodeCheck: DecodeCheck = { job in decodingProblem(job: job) }
+    package static let defaultDecodeCheck: DecodeCheck = { job in decodingProblem(job: job) }
 
     /// How long the audio file at `url` plays, in seconds, or why it cannot
     /// be played. See the type's documentation for each check.
     /// - Parameters:
     ///   - decoding: The decoding check, which blocks its thread; a test passes one that waits.
     ///   - deadline: How long to wait for the decoding check, in seconds.
-    static func duration(
+    package static func duration(
         of url: URL,
         decoding: @escaping DecodeCheck = defaultDecodeCheck,
         deadline: TimeInterval = decodeDeadline
@@ -154,7 +154,7 @@ enum AudioMediaProbe {
         // Never decode a format the import converts (B09, FMT09): Apple's
         // Vorbis decoder once spun forever. Such audio is converted in a
         // child process first.
-        guard !ImportAudioConverter.isNeverDecodedInApp(url) else { return .failure(.cannotOpen) }
+        guard !AudioFormatExtensions.isNeverDecodedInApp(url) else { return .failure(.cannotOpen) }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
 
         // Opening: any load error means AVFoundation cannot read the file
@@ -195,7 +195,7 @@ enum AudioMediaProbe {
     /// of TextMouth's readers believes. A header can state anything; a
     /// longer length is a damaged header, not audio, and believed it would
     /// become the length of a book's section.
-    static func isPlayableLength(_ seconds: TimeInterval) -> Bool {
+    package static func isPlayableLength(_ seconds: TimeInterval) -> Bool {
         seconds.isFinite && seconds > 0 && seconds <= OggHeaderReader.maximumDuration
     }
 
@@ -284,28 +284,28 @@ enum AudioMediaProbe {
     /// `@unchecked Sendable`: a track, its asset, and the span to check, on their way to `decodeQueue`, used there by
     /// one decoding check alone; the readers that check makes are listed under `lock`, so that the probe, when it
     /// stops waiting, can tell them to stop from another thread.
-    final class DecodeJob: @unchecked Sendable {
-        let track: AVAssetTrack
-        let asset: AVAsset
-        let span: ClosedRange<TimeInterval>
+    package final class DecodeJob: @unchecked Sendable {
+        package let track: AVAssetTrack
+        package let asset: AVAsset
+        package let span: ClosedRange<TimeInterval>
         private let lock = NSLock()
         private var readers: [AVAssetReader] = []
 
-        init(track: AVAssetTrack, asset: AVAsset, span: ClosedRange<TimeInterval>) {
+        package init(track: AVAssetTrack, asset: AVAsset, span: ClosedRange<TimeInterval>) {
             self.track = track
             self.asset = asset
             self.span = span
         }
 
         /// Lists `reader`, so that `cancelReaders()` reaches it.
-        func add(_ reader: AVAssetReader) {
+        package func add(_ reader: AVAssetReader) {
             lock.lock()
             defer { lock.unlock() }
             readers.append(reader)
         }
 
         /// Tells every reader the check made to stop.
-        func cancelReaders() {
+        package func cancelReaders() {
             lock.lock()
             let listed = readers
             lock.unlock()
@@ -370,27 +370,27 @@ enum AudioMediaProbe {
 /// Probes audio files for a parse: how long each plays, or why it cannot be
 /// played. Parsers take one, so tests can count probes or stand in for
 /// AVFoundation; the app always uses `avFoundation`.
-struct AudioMediaProber: Sendable {
+package struct AudioMediaProber: Sendable {
     /// What probing the file at a URL found. Called from several tasks at
     /// once, so it must be safe to call concurrently.
-    let probe: @Sendable (URL) async -> Result<TimeInterval, AudioMediaProblem>
+    package let probe: @Sendable (URL) async -> Result<TimeInterval, AudioMediaProblem>
 
     /// The probe the app uses: `AudioMediaProbe.duration(of:)`.
-    static let avFoundation = AudioMediaProber { url in
+    package static let avFoundation = AudioMediaProber { url in
         await AudioMediaProbe.duration(of: url)
     }
 
     /// How many files are probed at once. Probing is mostly reading the
     /// file (an MP3's frames are scanned end to end), so a few at a time
     /// shorten a book of many files without crowding the disk or memory.
-    static let maximumConcurrentProbes = 4
+    package static let maximumConcurrentProbes = 4
 
     /// What probing each of `files` found, in the same order. This is the
     /// parse's cache: each distinct file is probed exactly once, however
     /// many times it is listed (as when several sections share one file),
     /// and every listing of it gets that one result. Up to
     /// `maximumConcurrentProbes` probes run at a time.
-    func probeEach(_ files: [URL]) async -> [Result<TimeInterval, AudioMediaProblem>] {
+    package func probeEach(_ files: [URL]) async -> [Result<TimeInterval, AudioMediaProblem>] {
         // Map each listing to its file's place among the distinct files.
         var distinctFiles: [URL] = []
         var placeOfFile: [URL: Int] = [:]

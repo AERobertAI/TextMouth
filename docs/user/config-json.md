@@ -94,7 +94,7 @@ Text: substitutionsEnabled, the switch for the substitution rules, and the repea
 The rules themselves are in substitutions.json.
 
 ### Braille settings
-<!-- id: braille-settings; keys: brailleTable, brailleFileCode, mac: tables, ascii-na, ascii-eurobraille, en-ueb-g2.ctb; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
+<!-- id: braille-settings; keys: brailleTable, brailleFileCode, mac: tables, ascii-na, ascii-eurobraille, en-ueb-g2.ctb; src: TextMouth/Services/ConfigService.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
 Braille: brailleTable, the table braille files are read and written with, by its file name:
 

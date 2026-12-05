@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 #if os(iOS)
 // The braille translation, which the iPhone app links and calls in its own
 // process (DR34); the Mac app links none of it.
@@ -40,84 +42,14 @@ import TextMouthBrailleLibrary
 /// Callers that need only the words use the `[String]` form, which sends
 /// none and drops what comes back.
 enum BrailleTranslator {
-    // MARK: Direction
+    // MARK: Direction and Failures
 
-    /// Which way a translation goes. The raw values are the helper's own
-    /// mode arguments.
-    enum Direction: String, Sendable {
-        /// Print text to braille cells.
-        case printToBraille = "forward"
-        /// Braille cells to print text.
-        case brailleToPrint = "back"
+    /// Which way a translation goes (`BrailleTranslation.Direction`, with the
+    /// parsers, which ask for translations through that seam).
+    typealias Direction = BrailleTranslation.Direction
 
-        /// The scalar that separates words in this direction's input: a
-        /// space in print, the blank cell in braille.
-        fileprivate var inputBreak: Unicode.Scalar {
-            self == .printToBraille ? " " : BrailleCells.blank
-        }
-
-        /// The scalar that separates words in this direction's output: the
-        /// blank cell in braille, a space in print.
-        fileprivate var outputBreak: Unicode.Scalar {
-            self == .printToBraille ? BrailleCells.blank : " "
-        }
-    }
-
-    // MARK: Failures
-
-    /// Why a translation could not be made; each sentence is read to the
-    /// listener after the import's own ("Could not import “book.brf”.
-    /// Reading its text failed: "), so none names the file.
-    enum Failure: LocalizedError, Equatable {
-        /// TextMouth has no braille table of this name.
-        case unknownTable(String)
-        /// The watchdog stopped the helper, for this reason in words
-        /// (`WatchedProcess.KillReason.words`).
-        case stopped(reason: String)
-        /// The helper could not translate: it is missing, could not start,
-        /// failed, or wrote something other than one line for each piece.
-        case failed
-        /// One of this Mac's tables could not be checked before its use, for
-        /// the reason `why` gives (`MacBrailleTableCheck`, review R7). The
-        /// table is not refused: the next use checks it again.
-        case uncheckedTable(String, why: String)
-        /// A book was read with one of this Mac's tables under liblouis
-        /// `then`, and the Mac's tables now have version `now` (nil when they
-        /// name none): reading the book again could move its text, so it is
-        /// refused (review R2, decision 8).
-        case changedTable(String, then: String, now: String?)
-
-        var errorDescription: String? {
-            switch self {
-            // A table's name is liblouis's or macOS's own, and a liblouis
-            // version is a version identifier: neither is translated.
-            case let .unknownTable(name):
-                // Translators: Why a braille translation was refused: no braille table has this name. %@ is the table's name as liblouis or macOS gives it.
-                return InterfaceText.line("failure.unknownTable", "TextMouth has no braille table named \u{201C}\(name)\u{201D}.")
-            case let .stopped(reason):
-                // Translators: Why a braille translation ended. %@ is the reason, a clause such as "an earlier call was abandoned", which stays English until the engine's sentences convert.
-                return InterfaceText.line("failure.stopped.translation", "TextMouth stopped the braille translation because \(reason).")
-            case .failed:
-                // Translators: Why a braille translation failed, when no more is known.
-                return InterfaceText.line("failure.failed", "TextMouth could not translate this braille.")
-            case let .uncheckedTable(name, why):
-                // Translators: Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, which stays English.
-                return InterfaceText.line("failure.uncheckedTable", "TextMouth could not check this Mac's braille table \u{201C}\(name)\u{201D}: \(why). Try again.")
-            #if os(iOS)
-            case let .changedTable(name, then, now):
-                // Translators: Why a book is not read with its braille table again on an iPhone: the table's liblouis version is not the one the book was read with. %1$@ is the table's name, %2$@ the liblouis version on this iPhone, and %3$@ the version the book was read with.
-                return InterfaceText.line("failure.changedTable.phoneBraille", "The braille table \u{201C}\(name)\u{201D} on this iPhone is liblouis \(now ?? BrailleTableCatalog.bundledLiblouisVersion), not liblouis \(then) as when the book was read, so TextMouth keeps the book's text as it was.")
-            #else
-            case let .changedTable(name, then, now?):
-                // Translators: Why a book is not read with its braille table again: the table changed. %1$@ is the table's name as macOS gives it, %2$@ the liblouis version the book was read with, and %3$@ the version now.
-                return InterfaceText.line("failure.changedTable.brailleLiblouisSince", "This Mac's braille table \u{201C}\(name)\u{201D} changed from liblouis \(then) to \(now) since the book was read, so TextMouth keeps the book's text as it was.")
-            case let .changedTable(name, then, nil):
-                // Translators: Why a book is not read with its braille table again: the table may have changed. %1$@ is the table's name as macOS gives it and %2$@ the liblouis version the book was read with.
-                return InterfaceText.line("failure.changedTable.brailleSinceLiblouis", "This Mac's braille table \u{201C}\(name)\u{201D} may have changed since liblouis \(then) read the book, so TextMouth keeps the book's text as it was.")
-            #endif
-            }
-        }
-    }
+    /// Why a translation could not be made (`BrailleTranslation.Failure`).
+    typealias Failure = BrailleTranslation.Failure
 
     // MARK: The Tool
 
@@ -1253,5 +1185,39 @@ enum BrailleTranslator {
     private static func stopped(_ reason: WatchedProcess.KillReason, _ mode: String, _ table: String) -> Failure {
         DiagnosticLog.event(.import, "BRAILLE_HELPER_KILLED: \(mode) \(table): \(reason.words)")
         return Failure.stopped(reason: reason.words)
+    }
+}
+
+// MARK: - Word Breaks
+
+extension BrailleTranslation.Direction {
+    /// The scalar that separates words in this direction's input: a
+    /// space in print, the blank cell in braille.
+    fileprivate var inputBreak: Unicode.Scalar {
+        self == .printToBraille ? " " : BrailleCells.blank
+    }
+
+    /// The scalar that separates words in this direction's output: the
+    /// blank cell in braille, a space in print.
+    fileprivate var outputBreak: Unicode.Scalar {
+        self == .printToBraille ? BrailleCells.blank : " "
+    }
+}
+
+// MARK: - The Parsers' Translator
+
+extension BrailleTranslator {
+    /// The translator the parsers' braille readers reach through their seam
+    /// (`BrailleTranslation`, FR76): each translation runs here, as the app's
+    /// own do. `LaunchSeams.install()` installs it at launch.
+    struct ForParsers: BrailleTranslating {
+        func translate(
+            _ texts: [EmphasizedText],
+            table: String,
+            direction: Direction,
+            workingIn folder: URL
+        ) throws -> [EmphasizedText] {
+            try BrailleTranslator.translate(texts, table: table, direction: direction, workingIn: folder)
+        }
     }
 }

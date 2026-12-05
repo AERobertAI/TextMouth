@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of transcription (FR05): the commands, the Transcribe Audio
 /// sheet, and what VoiceOver hears as a transcription ends, each built once

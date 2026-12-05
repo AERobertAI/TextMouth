@@ -45,7 +45,7 @@ Each is read as its label, its value, and its hint:
   A PEF always holds Unicode braille, so it has no such choice.
 
 ## Pop-ups from the Braille tab
-<!-- id: export-braille-tab-pop-ups; keys: Mac tables, table check, refusal, print-only tables, direction forward; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
+<!-- id: export-braille-tab-pop-ups; keys: Mac tables, table check, refusal, print-only tables, direction forward; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
 The three pop-ups are the Braille tab's own, so they offer this Mac's tables too, check a Mac table the first time it is chosen, and speak a refusal as the Braille tab does (see [Settings](settings-braille.md)).
 They offer more than the Braille tab does: the tables that only write braille.

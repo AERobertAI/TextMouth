@@ -22,33 +22,33 @@ import Foundation
 /// wanted are read, each bounded, as `NeroChapterReader` reads an MPEG-4
 /// file's atom. Whatever the bytes are, nothing here traps or loops without a
 /// bound; a malformed file has no chapters.
-enum FLACCueSheetReader {
+package enum FLACCueSheetReader {
     /// Where one audio track of the block begins.
-    struct TrackStart: Equatable, Sendable {
+    package struct TrackStart: Equatable, Sendable {
         /// The track's number, as the block gives it.
-        let number: Int
+        package let number: Int
         /// Where it begins, in samples from the stream's start.
-        let sample: UInt64
+        package let sample: UInt64
     }
 
     /// What a FLAC file's own metadata says of its tracks.
-    struct Tracks: Equatable, Sendable {
+    package struct Tracks: Equatable, Sendable {
         /// The stream's sample rate, from STREAMINFO.
-        let sampleRate: Int
+        package let sampleRate: Int
         /// Each audio track's start, in the block's order; none without a
         /// CUESHEET block.
-        let starts: [TrackStart]
+        package let starts: [TrackStart]
         /// The cue sheet kept in the file's CUESHEET comment, if any.
-        let embeddedSheet: CueSheet?
+        package let embeddedSheet: CueSheet?
     }
 
     // MARK: - Limits
 
     /// The most metadata blocks walked before the audio.
-    static let maxBlocks = 1_000
+    package static let maxBlocks = 1_000
     /// The largest CUESHEET or VORBIS_COMMENT block read; a larger one (a
     /// comment block holding cover art) is passed over.
-    static let maxBlockLength = 1_048_576
+    package static let maxBlockLength = 1_048_576
     /// The block types this reader reads.
     private enum BlockType {
         static let streamInfo: UInt8 = 0
@@ -68,7 +68,7 @@ enum FLACCueSheetReader {
     // MARK: - Reading a file
 
     /// Whether `url`'s extension (in any case) names a FLAC file.
-    static func mayHoldCueSheet(_ url: URL) -> Bool {
+    package static func mayHoldCueSheet(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == "flac"
     }
 
@@ -77,14 +77,14 @@ enum FLACCueSheetReader {
     /// each audio track's start in seconds and its title. Empty when the file
     /// has neither a CUESHEET block nor a CUESHEET comment with a track, or
     /// cannot be read.
-    static func chapters(at url: URL) -> [NeroChapterReader.Chapter] {
+    package static func chapters(at url: URL) -> [NeroChapterReader.Chapter] {
         guard let tracks = read(at: url) else { return [] }
         return chapters(of: tracks)
     }
 
     /// The chapters `tracks` gives: the block's tracks, titled from the
     /// embedded sheet, or, without a block, the embedded sheet's own tracks.
-    static func chapters(of tracks: Tracks) -> [NeroChapterReader.Chapter] {
+    package static func chapters(of tracks: Tracks) -> [NeroChapterReader.Chapter] {
         let sheetTracks = tracks.embeddedSheet?.tracks ?? []
         guard !tracks.starts.isEmpty else {
             return sheetTracks.map { track in
@@ -107,7 +107,7 @@ enum FLACCueSheetReader {
     /// The sample rate and the tracks of the FLAC file at `url`; nil when it
     /// is not a FLAC file (an ID3v2 tag before its "fLaC" is passed over, as
     /// some taggers write one) or its metadata cannot be walked.
-    static func read(at url: URL) -> Tracks? {
+    package static func read(at url: URL) -> Tracks? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd() else { return nil }
@@ -169,7 +169,7 @@ enum FLACCueSheetReader {
 
     /// The sample rate a STREAMINFO block's bytes give: 20 bits from its
     /// byte 10; nil for a block too short or a rate of 0.
-    static func streamInfoSampleRate(_ info: [UInt8]) -> Int? {
+    package static func streamInfoSampleRate(_ info: [UInt8]) -> Int? {
         guard info.count >= 13 else { return nil }
         let rate = Int(info[10]) << 12 | Int(info[11]) << 4 | Int(info[12] >> 4)
         return rate > 0 ? rate : nil
@@ -180,7 +180,7 @@ enum FLACCueSheetReader {
     /// track's offset plus its index point 1's (its own offset when it has
     /// none). Data tracks and the lead-out are left out. A block that ends
     /// partway keeps the tracks read whole before the break.
-    static func trackStarts(inCueSheetBlock block: [UInt8]) -> [TrackStart] {
+    package static func trackStarts(inCueSheetBlock block: [UInt8]) -> [TrackStart] {
         guard block.count >= cueSheetHeaderLength else { return [] }
         let count = Int(block[cueSheetHeaderLength - 1])
         var position = cueSheetHeaderLength
@@ -212,7 +212,7 @@ enum FLACCueSheetReader {
     /// (its name in any letter case), or nil: the vendor string, then the
     /// comment count, then each comment's length and `NAME=value`, every
     /// number little-endian, as Vorbis comments are in FLAC.
-    static func cueSheetComment(inVorbisCommentBlock block: [UInt8]) -> String? {
+    package static func cueSheetComment(inVorbisCommentBlock block: [UInt8]) -> String? {
         /// The length-prefixed field at `index` and the index after it.
         func field(at index: Int) -> (bytes: ArraySlice<UInt8>, next: Int)? {
             guard index >= 0, block.count - index >= 4 else { return nil }

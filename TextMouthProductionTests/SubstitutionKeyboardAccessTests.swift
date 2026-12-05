@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Keyboard- and VoiceOver-operable substitution editing and reordering
 /// (TODO A03): one-step moves in the rule service, the words and commands

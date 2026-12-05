@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import ZIPFoundation
+import TextMouthBase
 
 enum LibrarySortField: String, CaseIterable, Codable {
     case title = "Title" // l10n: no (stored id: config.json keeps it; `title` is shown)

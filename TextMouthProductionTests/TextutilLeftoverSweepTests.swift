@@ -1,6 +1,8 @@
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The launch sweep for what a force-quit or a crash leaves of a textutil
 /// conversion: an orphaned `textutil` process and the old

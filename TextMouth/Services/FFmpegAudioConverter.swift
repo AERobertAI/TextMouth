@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 private import TextMouthFFmpegProtocol
 
 /// Converts, at import, the audio of the formats macOS cannot read and FFmpeg
@@ -36,16 +38,9 @@ private import TextMouthFFmpegProtocol
 enum FFmpegAudioConverter {
     // MARK: - Which Files
 
-    /// The extensions, in lowercase, of the files FFmpeg converts at import:
-    /// Windows Media (wma, asf, wmv), Speex (spx), Musepack (mpc, mp+),
-    /// Matroska and WebM (mka, mkv, webm, weba), and the video files macOS
-    /// cannot open whose sound is the book (avi, flv, and RealMedia's ra, rm,
-    /// and rmvb). Musepack's rare .mpp is not here: it is Microsoft Project's
-    /// extension too (the TODO's FU-FFMPEG item), and a Musepack file named
-    /// so is still told by its bytes (`converts(_:)`).
-    static let extensions: Set<String> = [
-        "wma", "asf", "wmv", "spx", "mpc", "mp+", "mka", "mkv", "webm", "weba", "avi", "flv", "ra", "rm", "rmvb",
-    ]
+    /// The extensions, in lowercase, of the files FFmpeg converts at import
+    /// (`AudioFormatExtensions.ffmpeg`, below the app in TextMouthParsers, FR76).
+    static let extensions = AudioFormatExtensions.ffmpeg
 
     /// Whether the import converts the file at `url` with FFmpeg: its
     /// extension is one of `extensions`, or its bytes are of a container

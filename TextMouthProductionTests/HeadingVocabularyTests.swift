@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every user-facing location is described by headings — the list the
 /// headings panel shows — and never by internal content units (EPUB spine

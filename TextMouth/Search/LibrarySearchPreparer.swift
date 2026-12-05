@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - Preparing Ahead of a Search
 

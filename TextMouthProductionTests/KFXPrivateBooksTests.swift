@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The user's own DRM-free KFX books, which are not public domain and so are
 /// never in the repository, a commit, a sample list, or a log. The user copies

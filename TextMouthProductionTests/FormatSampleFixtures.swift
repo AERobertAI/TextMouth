@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The format samples in `TestData/format-samples` (FMT01, FMT03, FMT04,
 /// FMT07, and FMT13), which came partly from outside: `samples.tsv` gives

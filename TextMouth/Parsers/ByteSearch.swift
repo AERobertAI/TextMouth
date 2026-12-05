@@ -10,10 +10,10 @@ import Foundation
 /// bytes, nothing more. Text that is not held as contiguous UTF-8 (a string
 /// bridged from Foundation, say) is searched by the walk, so the answer never
 /// depends on how the text is stored.
-enum ByteSearch {
+package enum ByteSearch {
     /// Whether `byte` is one of the `count` bytes at `start`. A buffer with no
     /// bytes holds none.
-    static func contains(_ byte: UInt8, in start: UnsafeRawPointer?, count: Int) -> Bool {
+    package static func contains(_ byte: UInt8, in start: UnsafeRawPointer?, count: Int) -> Bool {
         guard let start, count > 0 else { return false }
         return memchr(start, Int32(byte), count) != nil
     }
@@ -23,7 +23,7 @@ extension String {
     /// Whether the UTF-8 form of this string holds `byte`: the same answer as
     /// `utf8.contains(byte)`, found by `memchr` when the string is stored as
     /// contiguous UTF-8.
-    func containsUTF8Byte(_ byte: UInt8) -> Bool {
+    package func containsUTF8Byte(_ byte: UInt8) -> Bool {
         let found = utf8.withContiguousStorageIfAvailable {
             ByteSearch.contains(byte, in: $0.baseAddress, count: $0.count)
         }
@@ -40,7 +40,7 @@ extension String {
     /// nearly every run of a Word document, found by `memchr`. A string with
     /// the byte is split the long way, so the answer never depends on the
     /// shortcut. An empty string gives one empty line, as the split does.
-    func splitAtLineFeeds() -> [Substring] {
+    package func splitAtLineFeeds() -> [Substring] {
         guard containsUTF8Byte(0x0A) else { return [self[...]] }
         return split(separator: "\n", omittingEmptySubsequences: false)
     }
@@ -49,7 +49,7 @@ extension String {
 extension Data {
     /// Whether this data holds `byte`: the same answer as `contains(byte)`,
     /// found by `memchr`.
-    func containsByte(_ byte: UInt8) -> Bool {
+    package func containsByte(_ byte: UInt8) -> Bool {
         withUnsafeBytes { ByteSearch.contains(byte, in: $0.baseAddress, count: $0.count) }
     }
 }

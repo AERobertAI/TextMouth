@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A chapter whose audio is several clips, in one file or several, plays
 /// them one after another as one chapter (TODO I03). The chapter's time

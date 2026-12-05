@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information's Text Encoding pop-up (encodingchoice), without a
 /// window: the options it offers and their names, what a book is read in

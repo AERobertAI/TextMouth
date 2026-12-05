@@ -3,6 +3,8 @@ import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The Export dialog's Convert to picker (FMT18) as the user meets it: beside
 /// the "Text as Markdown" checkbox, offered only while that is checked, with

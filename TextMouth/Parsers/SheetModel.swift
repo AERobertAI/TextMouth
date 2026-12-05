@@ -11,7 +11,7 @@ import Foundation
 // read.
 
 /// One cell of a sheet, as its file stores it.
-enum SheetCell: Equatable, Sendable {
+package enum SheetCell: Equatable, Sendable {
     /// A cell that holds nothing.
     case empty
     /// Words: a string, a shared string, or a formula's cached string.
@@ -27,7 +27,7 @@ enum SheetCell: Equatable, Sendable {
 }
 
 /// The day a workbook counts its dates from.
-enum SheetEpoch: Equatable, Sendable {
+package enum SheetEpoch: Equatable, Sendable {
     /// Serial 1 is January 1, 1900, and serial 60 is a February 29, 1900
     /// that never was (Lotus 1-2-3's leap-year mistake, which Excel keeps):
     /// every Excel workbook unless it says otherwise.
@@ -37,7 +37,7 @@ enum SheetEpoch: Equatable, Sendable {
     case year1904
 
     /// The 1904 system for a workbook that says it uses it, else 1900.
-    init(uses1904: Bool) {
+    package init(uses1904: Bool) {
         self = uses1904 ? .year1904 : .year1900
     }
 }
@@ -46,28 +46,28 @@ enum SheetEpoch: Equatable, Sendable {
 
 /// The most a sheet reader reads. A spreadsheet is untrusted, and a small
 /// file can claim a million rows (OpenDocument's repeat counts, FMT36).
-struct SheetLimits: Equatable, Sendable {
+package struct SheetLimits: Equatable, Sendable {
     /// The most rows of one sheet that are written. A sheet with more is cut
     /// there, with a sentence that says so (`SheetBookWording.rowLimitNotice`).
-    var rowsPerSheet = 10_000
+    package var rowsPerSheet = 10_000
     /// The most cells of one row that are written; the cells after them are
     /// dropped. Excel's own limit is 16,384 columns.
-    var columnsPerRow = 1_000
+    package var columnsPerRow = 1_000
     /// The most sheets of one workbook that are written.
-    var sheets = 1_000
+    package var sheets = 1_000
     /// The most characters of one cell that are written. Excel's own limit
     /// is 32,767.
-    var charactersPerCell = 32_767
+    package var charactersPerCell = 32_767
     /// The most merged ranges of one sheet that are kept.
-    var mergedRanges = 50_000
+    package var mergedRanges = 50_000
 
     /// The limits every reader uses.
-    static let standard = SheetLimits()
+    package static let standard = SheetLimits()
 
     /// The limits in force: `standard`, unless a test binds smaller ones
     /// with `SheetLimits.$current.withValue(_:operation:)`, as
     /// `DocumentByteLimit.$current` is bound.
-    @TaskLocal static var current = standard
+    @TaskLocal package static var current = standard
 }
 
 // MARK: - Merged Cells
@@ -76,7 +76,7 @@ struct SheetLimits: Equatable, Sendable {
 /// its first cell (the top one of the leftmost column); a file may repeat
 /// the value in the cells the range covers, and a listener must hear it
 /// once. Rows and columns count from 0.
-struct SheetMergedRanges: Equatable, Sendable {
+package struct SheetMergedRanges: Equatable, Sendable {
     /// One range, ends included.
     private struct Range: Equatable, Sendable {
         let firstRow: Int
@@ -106,13 +106,13 @@ struct SheetMergedRanges: Equatable, Sendable {
     private var coveredColumns = IndexSet()
 
     /// How many ranges were added.
-    var count: Int { ranges.count }
+    package var count: Int { ranges.count }
 
     /// Adds the range from (`firstRow`, `firstColumn`) to (`lastRow`,
     /// `lastColumn`), ends included, in any order of its corners. A range of
     /// one cell merges nothing and is not kept, and neither is a range past
     /// `SheetLimits.current.mergedRanges`.
-    mutating func add(firstRow: Int, firstColumn: Int, lastRow: Int, lastColumn: Int) {
+    package mutating func add(firstRow: Int, firstColumn: Int, lastRow: Int, lastColumn: Int) {
         let range = Range(
             firstRow: min(firstRow, lastRow), firstColumn: min(firstColumn, lastColumn),
             lastRow: max(firstRow, lastRow), lastColumn: max(firstColumn, lastColumn)
@@ -132,7 +132,7 @@ struct SheetMergedRanges: Equatable, Sendable {
     /// that reach a row are found by moving a window down the sorted list:
     /// the time a sheet takes grows with its cells and its ranges, not with
     /// their product. A row asked about out of order starts the window again.
-    mutating func covers(row: Int, column: Int) -> Bool {
+    package mutating func covers(row: Int, column: Int) -> Bool {
         guard !ranges.isEmpty else { return false }
         moveWindow(to: row)
         return coveredColumns.contains(column)
@@ -177,11 +177,11 @@ struct SheetMergedRanges: Equatable, Sendable {
 
 /// Reads the cell references of Excel's A1 notation: `B7`, `$AA$10`, and
 /// the ranges `A1:C3`.
-enum SheetCellReference {
+package enum SheetCellReference {
     /// The row and column of the reference `text`, counted from 0, or nil
     /// when it is no reference: letters for the column, then digits for the
     /// row, with a `$` allowed before each.
-    static func position(of text: Substring) -> (row: Int, column: Int)? {
+    package static func position(of text: Substring) -> (row: Int, column: Int)? {
         var column = 0
         var row = 0
         var letters = 0
@@ -211,7 +211,7 @@ enum SheetCellReference {
 
     /// The corners of the range `text` (`A1:C3`), counted from 0; a single
     /// reference is a range of one cell. Nil when it is no range.
-    static func range(of text: String) -> (first: (row: Int, column: Int), last: (row: Int, column: Int))? {
+    package static func range(of text: String) -> (first: (row: Int, column: Int), last: (row: Int, column: Int))? {
         let ends = text.split(separator: ":", omittingEmptySubsequences: false)
         guard ends.count <= 2, let start = ends.first, let first = position(of: start) else { return nil }
         guard ends.count == 2 else { return (first, first) }
@@ -226,15 +226,15 @@ enum SheetCellReference {
 /// Excel workbook's date cell, and OpenDocument's `office:date-value`):
 /// `2024-03-05`, `2024-03-05T13:30:00`, or `13:30:00`. It is a wall clock's
 /// reading in no time zone, so a zone the text names is not applied.
-struct SheetISODate: Equatable {
+package struct SheetISODate: Equatable {
     /// The reading, held in Greenwich time as `SheetCellFormatter` writes it.
-    let date: Date
+    package let date: Date
     /// The parts the text has: the date when it gives one, and the time when
     /// it gives one that is not midnight, with seconds when they are not zero.
-    let parts: SheetNumberFormat.DateParts
+    package let parts: SheetNumberFormat.DateParts
 
     /// Reads `text`; nil when it is no such date.
-    init?(_ text: String) {
+    package init?(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let halves = trimmed.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false)
         var components = DateComponents()

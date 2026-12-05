@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The import overlay's progress (FR10): an object of its own that only the
 /// overlay observes, so the many reports of a ZIP batch redraw the overlay

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Replace Existing and Who Chose a Braille Book's Table (brfguess)
 

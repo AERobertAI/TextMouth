@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `SentenceWording.joined`: the one joiner of whole sentences (FR34), whose
 /// separator is a localized pattern so Japanese and Chinese can join with no

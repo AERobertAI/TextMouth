@@ -11,21 +11,28 @@ import Foundation
 /// every size is checked against what remains of the box that holds it, the
 /// boxes looked at on each level are capped, and a malformed file simply has
 /// no chapters.
-enum NeroChapterReader {
+package enum NeroChapterReader {
     /// One chapter of a Nero list.
-    struct Chapter: Equatable, Sendable {
+    package struct Chapter: Equatable, Sendable {
         /// The chapter's title; empty when the file gave none.
-        let title: String
+        package let title: String
         /// Where the chapter starts, in seconds from the file's start.
-        let start: TimeInterval
+        package let start: TimeInterval
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(title: String, start: TimeInterval) {
+            self.title = title
+            self.start = start
+        }
     }
 
     // MARK: - Limits
 
     /// The most boxes looked at on each level of the walk.
-    static let maxBoxesPerLevel = 10_000
+    package static let maxBoxesPerLevel = 10_000
     /// The largest `chpl` payload read; a larger atom is refused.
-    static let maxPayloadLength: UInt64 = 1_048_576
+    package static let maxPayloadLength: UInt64 = 1_048_576
     /// One `chpl` start tick is 100 nanoseconds: ten million to the second.
     private static let ticksPerSecond = 10_000_000.0
     /// The size of a plain box header: a 32-bit size and a four-byte type.
@@ -39,13 +46,13 @@ enum NeroChapterReader {
     private static let mpeg4Extensions: Set<String> = ["m4a", "m4b", "mp4", "m4v", "mov"]
 
     /// Whether `url`'s extension (in any case) names an MPEG-4 file.
-    static func mayHoldChapterList(_ url: URL) -> Bool {
+    package static func mayHoldChapterList(_ url: URL) -> Bool {
         mpeg4Extensions.contains(url.pathExtension.lowercased())
     }
 
     /// The Nero chapters of the MPEG-4 file at `url`, in the atom's order;
     /// empty when the file has no `chpl` atom, cannot be read, or is malformed.
-    static func read(at url: URL) -> [Chapter] {
+    package static func read(at url: URL) -> [Chapter] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd() else { return [] }
@@ -111,7 +118,7 @@ enum NeroChapterReader {
     /// chapter a 64-bit big-endian start in 100-nanosecond units, a one-byte
     /// title length, and the title. A payload that ends partway keeps the
     /// chapters read whole before the break.
-    static func parse(chpl payload: [UInt8]) -> [Chapter] {
+    package static func parse(chpl payload: [UInt8]) -> [Chapter] {
         guard let version = payload.first else { return [] }
         // The version and flags, then (version 1 and later) four reserved bytes.
         var position = version == 0 ? 4 : 8
@@ -160,7 +167,7 @@ enum NeroChapterReader {
     /// - the first chapter taken to begin at 0, so the chapters cover the file;
     /// - each lasting until the next one's start, the last until the file's end;
     /// - an empty title named "Chapter N", N being the chapter's place from 1.
-    static func bookChapters(from chapters: [Chapter], fileDuration: TimeInterval)
+    package static func bookChapters(from chapters: [Chapter], fileDuration: TimeInterval)
         -> [(title: String, startTime: TimeInterval, duration: TimeInterval)] {
         guard fileDuration.isFinite, fileDuration > 0 else { return [] }
         let ordered = chapters.enumerated()

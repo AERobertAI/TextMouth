@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The hosted suite runs inside the real application, so everything that
 /// could reach the user's library, legacy data, or preferences follows one

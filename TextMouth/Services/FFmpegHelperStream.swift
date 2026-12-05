@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 private import TextMouthFFmpegProtocol
 
 /// Reads the stream TextMouth's FFmpeg session writes (FMT50), whose one

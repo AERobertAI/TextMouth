@@ -1,6 +1,8 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// How maintenance reaches a cloud library's files (FR02,
 /// `MaintenanceFileAccess`): reads with dataless files left in the cloud,

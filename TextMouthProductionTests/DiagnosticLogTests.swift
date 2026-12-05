@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The diagnostic log policy (TODO Q07): which lines are written, how many,
 /// and what they may say. Most tests drive a gate of their own, with their

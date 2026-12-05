@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Layer 1 of the KFX reader (FMT52): a Kindle KFX file is recognized by its
 /// bytes, never its name, in both the files Kindle's apps name `.azw` and

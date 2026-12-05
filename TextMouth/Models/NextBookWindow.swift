@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Where the next book opens when listening goes on from one book to
 /// another: at the end of a book, with Next and Previous in the reading

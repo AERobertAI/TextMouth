@@ -7,6 +7,7 @@
 // chooser, the watchers) is not named by shared code and has no stand-in.
 
 import Foundation
+import TextMouthParsers
 
 /// The iOS stand-in for the Mac's PackageFileEditing: it opens nothing.
 @MainActor

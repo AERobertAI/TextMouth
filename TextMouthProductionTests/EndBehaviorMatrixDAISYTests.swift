@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The end-behavior matrix, part 2: the DAISY column (segmented audio, whose
 // sections play clips of the files). See EndBehaviorMatrixTests.swift for the

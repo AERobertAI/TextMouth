@@ -34,11 +34,11 @@ import Foundation
 /// (U+F87F), which a braille display shows; and a GB 18030 file holding a
 /// literal U+FFFD is refused by the replacement-character check
 /// (`TextFileDecoder.strictlyDecodedText(_:in:)`).
-enum TextEncodingByteGrammar: Sendable {
+package enum TextEncodingByteGrammar: Sendable {
     /// Bytes that may stand at one position of a character.
-    typealias Position = [ClosedRange<UInt8>]
+    package typealias Position = [ClosedRange<UInt8>]
     /// A character's bytes: what each of its positions may hold, in order.
-    typealias Sequence = [Position]
+    package typealias Sequence = [Position]
 
     /// An encoding whose characters are the sequences listed. The sequences
     /// are tried in order at each character, and each must leave no doubt
@@ -58,7 +58,7 @@ enum TextEncodingByteGrammar: Sendable {
     /// Shift JIS and Windows' variant of it (CP932): ASCII, the half-width
     /// katakana 0xA1 to 0xDF alone, and pairs whose lead byte is 0x81 to 0x9F
     /// or 0xE0 to 0xFC and whose second byte is 0x40 to 0xFC but not 0x7F.
-    static let shiftJIS = TextEncodingByteGrammar.sequences([
+    package static let shiftJIS = TextEncodingByteGrammar.sequences([
         [[0x00...0x7F, 0xA1...0xDF]],
         [[0x81...0x9F, 0xE0...0xFC], [0x40...0x7E, 0x80...0xFC]],
     ])
@@ -69,7 +69,7 @@ enum TextEncodingByteGrammar: Sendable {
     /// Foundation's reader takes the last of its three bytes for the start of
     /// another character, so "Le café." with é written so (0x8F 0xAB 0xB1)
     /// reads "Le café窺" (review of October 24, finding 1).
-    static let eucJP = TextEncodingByteGrammar.sequences([
+    package static let eucJP = TextEncodingByteGrammar.sequences([
         ascii,
         [[0xA1...0xFE], [0xA1...0xFE]],
         [[0x8E...0x8E], [0xA1...0xDF]],
@@ -77,7 +77,7 @@ enum TextEncodingByteGrammar: Sendable {
 
     /// The EUC encodings of one double-byte character set, GB 2312 (EUC-CN)
     /// and EUC-KR: ASCII, and pairs of 0xA1 to 0xFE.
-    static let euc = TextEncodingByteGrammar.sequences([
+    package static let euc = TextEncodingByteGrammar.sequences([
         ascii,
         [[0xA1...0xFE], [0xA1...0xFE]],
     ])
@@ -85,14 +85,14 @@ enum TextEncodingByteGrammar: Sendable {
     /// GBK and Windows' variant of it (CP936): ASCII, and pairs whose lead
     /// byte is 0x81 to 0xFE and whose second byte is 0x40 to 0xFE but not
     /// 0x7F.
-    static let gbk = TextEncodingByteGrammar.sequences([
+    package static let gbk = TextEncodingByteGrammar.sequences([
         ascii,
         [[0x81...0xFE], [0x40...0x7E, 0x80...0xFE]],
     ])
 
     /// GB 18030: GBK's sequences, and four-byte characters of a lead byte
     /// 0x81 to 0xFE, a digit, another 0x81 to 0xFE, and another digit.
-    static let gb18030 = TextEncodingByteGrammar.sequences([
+    package static let gb18030 = TextEncodingByteGrammar.sequences([
         ascii,
         [[0x81...0xFE], [0x40...0x7E, 0x80...0xFE]],
         [[0x81...0xFE], [0x30...0x39], [0x81...0xFE], [0x30...0x39]],
@@ -101,7 +101,7 @@ enum TextEncodingByteGrammar: Sendable {
     /// Big5 and Windows' variant of it (CP950): ASCII, and pairs whose lead
     /// byte is 0x81 to 0xFE and whose second byte is 0x40 to 0x7E or 0xA1 to
     /// 0xFE.
-    static let big5 = TextEncodingByteGrammar.sequences([
+    package static let big5 = TextEncodingByteGrammar.sequences([
         ascii,
         [[0x81...0xFE], [0x40...0x7E, 0xA1...0xFE]],
     ])
@@ -109,14 +109,14 @@ enum TextEncodingByteGrammar: Sendable {
     /// Windows' Korean encoding (CP949, Unified Hangul Code): ASCII, and
     /// pairs whose lead byte is 0x81 to 0xFE and whose second byte is a
     /// letter, 0x41 to 0x5A or 0x61 to 0x7A, or 0x81 to 0xFE.
-    static let unifiedHangul = TextEncodingByteGrammar.sequences([
+    package static let unifiedHangul = TextEncodingByteGrammar.sequences([
         ascii,
         [[0x81...0xFE], [0x41...0x5A, 0x61...0x7A, 0x81...0xFE]],
     ])
 
     /// The grammar of each multi-byte encoding of the catalog, by the
     /// identifiers the catalog records them under (`TextEncodingCatalog`).
-    static let grammarsByIdentifier: [(identifiers: [String], grammar: TextEncodingByteGrammar)] = [
+    package static let grammarsByIdentifier: [(identifiers: [String], grammar: TextEncodingByteGrammar)] = [
         (["cp932", "shift_jis"], shiftJIS),
         (["euc-jp"], eucJP),
         (["iso-2022-jp"], iso2022JP),
@@ -144,7 +144,7 @@ enum TextEncodingByteGrammar: Sendable {
     /// The grammar of `encoding`, or nil for an encoding of one byte to a
     /// character (or a Unicode one), whose every byte Foundation's reader
     /// either reads as a character of its own or refuses.
-    static func of(_ encoding: String.Encoding) -> TextEncodingByteGrammar? {
+    package static func of(_ encoding: String.Encoding) -> TextEncodingByteGrammar? {
         grammarsByEncoding[encoding]
     }
 
@@ -152,7 +152,7 @@ enum TextEncodingByteGrammar: Sendable {
 
     /// Whether every byte of `data` belongs to a character of this grammar,
     /// with no character cut off at the end.
-    func admits(_ data: Data) -> Bool {
+    package func admits(_ data: Data) -> Bool {
         switch self {
         case .sequences(let sequences):
             return Self.isMadeOf(sequences, data)
@@ -222,7 +222,7 @@ enum TextEncodingByteGrammar: Sendable {
     /// must also shift into JIS X 0208 at least once, or it is plain ASCII,
     /// which every encoding reads alike and no guess needs; a file chosen to
     /// be read in ISO-2022-JP need not.
-    static func isWellFormedISO2022JP(_ data: Data, requiringAShift: Bool) -> Bool {
+    package static func isWellFormedISO2022JP(_ data: Data, requiringAShift: Bool) -> Bool {
         data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
             var set = ISO2022JPSet.roman
             var holdsFirstByteOfPair = false

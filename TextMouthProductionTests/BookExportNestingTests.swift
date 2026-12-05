@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Export of a book whose content.md nests too deeply (#5512), end to end
 /// through the export service as the Export dialog calls it: the text Edit

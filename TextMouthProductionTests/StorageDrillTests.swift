@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The storage-failure drill: what TextMouth does when the volume under an
 /// operation is unplugged part-way, or is full, tested on small disposable

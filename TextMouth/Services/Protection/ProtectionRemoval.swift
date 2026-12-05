@@ -1,5 +1,7 @@
 import Foundation
 import PDFKit
+import TextMouthBase
+import TextMouthParsers
 
 /// Takes a password off a book's own file, once the book is unlocked and the
 /// person asks (FR41): the file in the library is rewritten without its

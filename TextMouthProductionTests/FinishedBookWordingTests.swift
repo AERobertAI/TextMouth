@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What a finished book's surfaces say (TODO P07). The user decided on
 /// October 10, 2026 (question 12): "yes except the reader, those controls

@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 
 /// Checks one of this Mac's VoiceOver braille tables before TextMouth uses it
 /// (October 20, 2026, decision 5).

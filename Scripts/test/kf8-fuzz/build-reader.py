@@ -27,9 +27,9 @@ CHECKOUTS = BUILD + "/DerivedData/SourcePackages/checkouts"
 
 PARSERS = """MOBIBook MOBIError MOBIHeaders MOBIHuffman MOBIIndex MOBIMarkup MOBIPalmDatabase MOBIParser MOBIText KF8Book KF8Layout
 KFXSignature MarkupGuard MarkupScanner MarkupNesting HTMLToMarkdownConverter HTMLReadingText MarkdownParser MarkdownTree MarkdownEmphasis MarkdownHeadingAnnotation MarkdownLiteral
-MarkdownMarker MarkdownMarkerWriter MarkdownPageMarker PublicationSemantics ParserUtilities DocumentByteLimit ArchiveEntryReader
-XMLInputGuard EPUBParser EPUBParser+Navigation ExtractionReport PackageSAXParser PDFExtractionDiagnostics""".split()
-MODELS = ["BookPages", "EPUBMetadata"]
+MarkdownMarker MarkdownMarkerWriter MarkdownPageMarker PublicationSemantics ParserUtilities DocumentByteLimit Archives/ArchiveEntryReader
+XMLInputGuard EPUBParser EPUBParser+Navigation ExtractionReport PackageSAXParser PDFExtractionDiagnostics
+BookPages EPUBMetadata AuthorPlaceholder""".split()
 
 
 def main():
@@ -37,13 +37,12 @@ def main():
     work = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.dirname(output)
     os.makedirs(work + "/modcache", exist_ok=True)
     # Chapter and Heading are in DocumentContent.swift beside types that pull in the whole app: copy just them.
-    text = open(ROOT + "/TextMouth/Models/DocumentContent.swift").read()
+    text = open(ROOT + "/TextMouth/Parsers/DocumentContent.swift").read()
     chapters = work + "/Chapters.swift"
     with open(chapters, "w") as handle:
         handle.write("import Foundation\n" + text[text.index("struct Chapter {"):text.index("extension String {")])
     files = [f"{ROOT}/TextMouth/Parsers/{name}.swift" for name in PARSERS]
-    files += [f"{ROOT}/TextMouth/Models/{name}.swift" for name in MODELS]
-    files += [ROOT + "/TextMouth/Services/OffsetMap.swift", chapters, HERE + "/Main.swift", HERE + "/Stubs.swift"]
+    files += [ROOT + "/TextMouth/Base/StringUTF16Offsets.swift", chapters, HERE + "/Main.swift", HERE + "/Stubs.swift"]
     # SwiftSoup is a vendored static library (libSwiftSoup.a); the other packages leave objects.
     objects = [f"{PRODUCTS}/libSwiftSoup.a"]
     objects += [f"{PRODUCTS}/{name}.o" for name in ("cmark-gfm", "cmark-gfm-extensions", "ZIPFoundation")]

@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 import CryptoKit
+import TextMouthBase
 
 // MARK: - An NLS BARD Braille Book (FMT56)
 
@@ -27,15 +28,15 @@ import CryptoKit
 /// (`BrailleFileReader.read(_:as:code:)`), each volume laid out on its own
 /// (`BrailleFilePages.volumeStarts`), and each begins with a heading
 /// (`volumeHeading(number:)`).
-struct BardBraillePackage {
+package struct BardBraillePackage {
 
     // MARK: - Recognizing a package
 
     /// The extension of a BARD braille package file.
-    static let fileExtension = "bopf"
+    package static let fileExtension = "bopf"
 
     /// Whether `name` is the name of a BARD braille package file.
-    static func isPackageName(_ name: String) -> Bool {
+    package static func isPackageName(_ name: String) -> Bool {
         (name as NSString).pathExtension.lowercased() == fileExtension
     }
 
@@ -43,7 +44,7 @@ struct BardBraillePackage {
     /// folder with a package file at its top level, or a ZIP archive holding
     /// one (`isPackageZip(url:)`). A folder or archive holding another kind
     /// of package file as well, such as a DAISY book's OPF, is not.
-    static func isPackage(at url: URL) -> Bool {
+    package static func isPackage(at url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
             let entries = DAISYParser.packageEntryPoints(in: url)
@@ -56,10 +57,10 @@ struct BardBraillePackage {
     /// Whether the ZIP archive at `url` holds one BARD braille book: the
     /// archive's files are `holdsPackage(inArchivePaths:)`, and it is no
     /// TextMouth package. The test a DAISY ZIP meets (`DAISYParser.isDAISYZip(url:)`).
-    static func isPackageZip(url: URL) -> Bool {
+    package static func isPackageZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
         let paths = ArchiveFileProvider(archive: archive).listFiles()
-        return !paths.contains(where: FileImportService.liesInTMBPackage) && holdsPackage(inArchivePaths: paths)
+        return !paths.contains(where: PackageFileNames.liesInTMBPackage) && holdsPackage(inArchivePaths: paths)
     }
 
     /// Whether the files of an archive, `paths`, are one BARD braille book:
@@ -70,7 +71,7 @@ struct BardBraillePackage {
     /// batch, whose books import one by one. Several package files at one
     /// level are no one book, and the import refuses the archive saying so
     /// (`open(at:)`).
-    static func holdsPackage(inArchivePaths paths: [String]) -> Bool {
+    package static func holdsPackage(inArchivePaths paths: [String]) -> Bool {
         let entries = paths.filter {
             DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) && !DAISYParser.isHiddenPackagePath($0)
         }
@@ -89,25 +90,25 @@ struct BardBraillePackage {
     /// whatever the book's language is: "Volume 1", "Volume 2", and so on. It
     /// is part of the book's text, not of the interface, as a braille book's
     /// own running heads are, so it is not translated.
-    static func volumeHeading(number: Int) -> String {
+    package static func volumeHeading(number: Int) -> String {
         "Volume \(number)" // l10n: no (text of the book, not interface text)
     }
 
     // MARK: - The package
 
     /// The package file's path in `provider`.
-    let entryPath: String
+    package let entryPath: String
     /// What the package says: its Dublin Core metadata, its `meta` values,
     /// its manifest, and its spine.
-    let package: DAISYOPFResult
+    package let package: DAISYOPFResult
     /// The paths of the volumes in `provider`, in the spine's order: the
     /// spine's braille items, or, when it lists none, the manifest's in its
     /// order, as a DAISY book falls back when its spine lists no content
     /// file. A file the spine leaves out is not read, and a volume the
     /// package names that is not there fails the reading, naming it.
-    let volumePaths: [String]
+    package let volumePaths: [String]
     /// Where the package's files are read from.
-    let provider: DAISYFileProvider
+    package let provider: DAISYFileProvider
 
     /// Opens the BARD braille book at `url`: a package file, its folder, or
     /// a ZIP archive.
@@ -116,7 +117,7 @@ struct BardBraillePackage {
     ///   for a ZIP that cannot be opened, `.malformedXML` naming the package
     ///   file when it is damaged or refused, and `.missingContent` when the
     ///   package names no braille volume.
-    static func open(at url: URL) throws -> BardBraillePackage {
+    package static func open(at url: URL) throws -> BardBraillePackage {
         let provider = try DAISYParser.makeFileProvider(from: url)
         let files = provider.listFiles()
         // The package file: the one chosen, when `url` is a package file
@@ -175,14 +176,14 @@ struct BardBraillePackage {
     // MARK: - Metadata
 
     /// The title the package gives, or empty.
-    var title: String { package.title }
+    package var title: String { package.title }
 
     /// The author the package names, as a DAISY book's and an EPUB's are
     /// read: the first creator, trimmed, and none for the placeholder
-    /// "Unknown" (`Book.isUnknownAuthor(_:)`).
-    var author: String {
+    /// "Unknown" (`AuthorPlaceholder.isUnknownAuthor(_:)`).
+    package var author: String {
         let name = package.author.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Book.isUnknownAuthor(name) ? "" : name
+        return AuthorPlaceholder.isUnknownAuthor(name) ? "" : name
     }
 
     /// The package's metadata for the library: the title and author, and the
@@ -190,7 +191,7 @@ struct BardBraillePackage {
     /// language, identifier), in the form an EPUB's are kept. A package
     /// holding no description or subjects field for the library leaves them
     /// in `package`.
-    var metadata: (title: String, author: String, epub: EPUBMetadata) {
+    package var metadata: (title: String, author: String, epub: EPUBMetadata) {
         // The language "und" is how a book says it names none.
         let language = package.language.lowercased() == "und" ? "" : package.language
         return (title, author, EPUBMetadata(
@@ -201,7 +202,7 @@ struct BardBraillePackage {
 
     /// The title and author of the BARD braille book at `url`, read from its
     /// package; nil when `url` is no package or its package cannot be read.
-    static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
+    package static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
         try? open(at: url).metadata
     }
 
@@ -209,13 +210,13 @@ struct BardBraillePackage {
 
     /// The braille code the package names (`brl:brailleCode`), in capitals,
     /// such as "EBAE" or "UEB"; nil when it names none.
-    var brailleCode: String? {
+    package var brailleCode: String? {
         package.metas["brl:braillecode"].map { $0.uppercased() }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The contraction level the package names (`brl:contractionLevel`): 2
     /// for contracted braille, 1 for uncontracted; nil when it names none.
-    var contractionLevel: Int? {
+    package var contractionLevel: Int? {
         package.metas["brl:contractionlevel"].flatMap { Int($0) }
     }
 
@@ -226,17 +227,17 @@ struct BardBraillePackage {
     }
 
     /// The number of volumes the package declares (`brl:volumes`).
-    var declaredVolumeCount: Int? { number(named: "brl:volumes") }
+    package var declaredVolumeCount: Int? { number(named: "brl:volumes") }
     /// The number of braille pages the package declares (`brl:pages`).
-    var declaredPageCount: Int? { number(named: "brl:pages") }
+    package var declaredPageCount: Int? { number(named: "brl:pages") }
     /// The width of a braille line in cells (`brl:lineLength`), when the
     /// package gives one the analyzer can use as the line width (a PEF's
     /// declared width is held to the same range, 18 to 80).
-    var lineLength: Int? { number(named: "brl:linelength").flatMap { (18...80).contains($0) ? $0 : nil } }
+    package var lineLength: Int? { number(named: "brl:linelength").flatMap { (18...80).contains($0) ? $0 : nil } }
     /// The number of lines on a braille page (`brl:pageLength`). The
     /// analyzer reads each page's rows as the file gives them, so it takes
     /// no page length; this is kept for the record.
-    var pageLength: Int? { number(named: "brl:pagelength") }
+    package var pageLength: Int? { number(named: "brl:pagelength") }
 
     /// The stored value of the bundled table the package says its braille
     /// reads with, by its code and contraction level:
@@ -247,7 +248,7 @@ struct BardBraillePackage {
     ///   uncontracted.
     /// Nil for any other code, or a level other than 1 and 2, which a plain
     /// BRF's import then reads as the Braille setting says.
-    static func tableID(brailleCode: String?, contractionLevel: Int?) -> String? {
+    package static func tableID(brailleCode: String?, contractionLevel: Int?) -> String? {
         switch (brailleCode, contractionLevel) {
         case ("EBAE", 2): return BrailleTableGuess.ebaeTableID
         case ("EBAE", 1): return "en-us-g1.ctb"
@@ -259,7 +260,7 @@ struct BardBraillePackage {
 
     /// The table the package names, when TextMouth has it (`tableID(brailleCode:contractionLevel:)`
     /// and the table catalog), else nil.
-    var table: String? {
+    package var table: String? {
         Self.tableID(brailleCode: brailleCode, contractionLevel: contractionLevel)
             .flatMap { BrailleTableCatalog.table(withID: $0) != nil ? $0 : nil }
     }
@@ -270,7 +271,7 @@ struct BardBraillePackage {
     /// TextMouth has. The import then reads the book as it reads a plain BRF
     /// (the Braille setting's table, or the guess from the braille itself:
     /// `BrailleTableGuess`), and Book Information shows the table it used.
-    static func importTable(forFileAt url: URL) -> String? {
+    package static func importTable(forFileAt url: URL) -> String? {
         // A plain BRF or PEF is no package, and is never tried as an archive.
         guard isPackage(at: url) else { return nil }
         return (try? open(at: url))?.table
@@ -284,7 +285,7 @@ struct BardBraillePackage {
     /// every file its manifest lists that the package holds, paths counted
     /// from the package file's folder. A ZIP of a BARD book and its folder
     /// have the same one, so the second is found a duplicate of the first.
-    func contentHash() throws -> String {
+    package func contentHash() throws -> String {
         let folder = entryPath.split(separator: "/").dropLast().joined(separator: "/")
         let entryName = (entryPath as NSString).lastPathComponent
         let held = Set(provider.listFiles())
@@ -303,7 +304,7 @@ struct BardBraillePackage {
     /// The checksum of the BARD braille book in the ZIP archive at `url`
     /// (`contentHash()`); nil for any other file, and for an archive whose
     /// package cannot be read.
-    static func contentHash(ofZipAt url: URL) -> String? {
+    package static func contentHash(ofZipAt url: URL) -> String? {
         guard url.pathExtension.lowercased() == "zip", isPackageZip(url: url) else { return nil }
         return try? open(at: url).contentHash()
     }
@@ -352,7 +353,7 @@ struct BardBraillePackage {
     ///   than one braille file may be (`BrailleBookReader.maximumFileBytes`),
     ///   checked from their sizes before any is read; and the errors of the
     ///   limits of a braille file (`BrailleFileReader.pages(fromText:kind:code:)`).
-    func readPages(code: BrailleFileCode) throws -> BrailleFilePages {
+    package func readPages(code: BrailleFileCode) throws -> BrailleFilePages {
         let files = Set(provider.listFiles())
         // A volume the package lists that is not there is named before any is read.
         for path in volumePaths where !files.contains(path) {

@@ -21,7 +21,7 @@ import Foundation
 ///   with the sentence a sheet cut at the row limit ends with.
 ///
 /// The workbook's title and author are `LegacyOfficeNames`'.
-enum LegacyExcelSheets {
+package enum LegacyExcelSheets {
 
     /// Writes the sheets of the workbook in the compound file `data` into
     /// `writer`, as `SpreadsheetReader` asks of every kind's reader.
@@ -31,7 +31,7 @@ enum LegacyExcelSheets {
     ///   password, `SheetReadError` for a file that is no readable Excel
     ///   workbook, `DocumentTooLargeError` when the text passes the most a
     ///   document may hold, and `ImportCancelled` when the import is cancelled.
-    static func write(_ data: Data, into writer: SheetBookWriter, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws {
+    package static func write(_ data: Data, into writer: SheetBookWriter, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws {
         do {
             var reader = try LegacyExcelWorkbookReader(data, maximumCells: maximumCells)
             let workbook = reader.workbook
@@ -48,7 +48,7 @@ enum LegacyExcelSheets {
     /// The Markdown of the workbook in the compound file `data`: what
     /// `write(_:into:maximumCells:)` writes into a writer of its own.
     /// - Throws: As `write(_:into:maximumCells:)`.
-    static func markdown(of data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws -> String {
+    package static func markdown(of data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells) throws -> String {
         let writer = SheetBookWriter()
         try write(data, into: writer, maximumCells: maximumCells)
         return try writer.finish()

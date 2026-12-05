@@ -9,14 +9,14 @@ import Foundation
 /// KFX integers are little-endian (KFX-FORMAT-NOTES-2026-11-05.md, part 4).
 /// The window shares the file's storage (arrays copy on write), so a part
 /// of the file is a range, never a copy.
-struct KFXView {
+package struct KFXView {
     /// The whole file, shared by every window onto it.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
     /// The part of `bytes` this window shows.
-    let range: Range<Int>
+    package let range: Range<Int>
 
     /// A window onto all of `bytes`.
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         self.bytes = bytes
         self.range = 0..<bytes.count
     }
@@ -28,11 +28,11 @@ struct KFXView {
     }
 
     /// How many bytes the window shows.
-    var count: Int { range.count }
+    package var count: Int { range.count }
 
     /// Throws unless the `length` bytes from `offset` lie inside the window.
     /// - Parameter what: Names the field read, for the error's detail.
-    func require(_ offset: Int, _ length: Int, _ what: String) throws {
+    package func require(_ offset: Int, _ length: Int, _ what: String) throws {
         // Written without adding, so no value from the file can overflow.
         guard offset >= 0, length >= 0, offset <= count, length <= count - offset else {
             throw MOBIError.damaged("\(what) lies outside the book's data")
@@ -40,25 +40,25 @@ struct KFXView {
     }
 
     /// The byte at `offset`.
-    func uint8(_ offset: Int, _ what: String) throws -> Int {
+    package func uint8(_ offset: Int, _ what: String) throws -> Int {
         try require(offset, 1, what)
         return Int(bytes[range.lowerBound + offset])
     }
 
     /// The little-endian 16-bit number at `offset`.
-    func uint16(_ offset: Int, _ what: String) throws -> Int {
+    package func uint16(_ offset: Int, _ what: String) throws -> Int {
         Int(try unsigned(offset, 2, what))
     }
 
     /// The little-endian 32-bit number at `offset`.
-    func uint32(_ offset: Int, _ what: String) throws -> Int {
+    package func uint32(_ offset: Int, _ what: String) throws -> Int {
         Int(try unsigned(offset, 4, what))
     }
 
     /// The little-endian 64-bit number at `offset`, as an `Int`. A value
     /// past `Int.max` is no offset or length any file holds, so it is
     /// damage.
-    func uint64(_ offset: Int, _ what: String) throws -> Int {
+    package func uint64(_ offset: Int, _ what: String) throws -> Int {
         let value = try unsigned(offset, 8, what)
         guard value <= UInt64(Int.max) else {
             throw MOBIError.damaged("\(what) is larger than any file")
@@ -76,14 +76,14 @@ struct KFXView {
     }
 
     /// A window onto the `length` bytes from `offset`.
-    func slice(_ offset: Int, _ length: Int, _ what: String) throws -> KFXView {
+    package func slice(_ offset: Int, _ length: Int, _ what: String) throws -> KFXView {
         try require(offset, length, what)
         let start = range.lowerBound + offset
         return KFXView(bytes: bytes, range: start..<(start + length))
     }
 
     /// Whether the bytes from `offset` begin with `magic`.
-    func hasPrefix(_ magic: [UInt8], at offset: Int) -> Bool {
+    package func hasPrefix(_ magic: [UInt8], at offset: Int) -> Bool {
         guard (try? require(offset, magic.count, "")) != nil else { return false }
         let start = range.lowerBound + offset
         return bytes[start..<(start + magic.count)].elementsEqual(magic)

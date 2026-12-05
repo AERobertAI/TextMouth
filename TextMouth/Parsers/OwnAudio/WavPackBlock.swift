@@ -9,91 +9,91 @@ import Foundation
 // (doc/WavPack5FileFormat.pdf). No code of FFmpeg was read.
 
 /// The bits of a WavPack block's flags.
-enum WavPackFlags {
+package enum WavPackFlags {
     /// The bytes a sample was stored in, less one (bits 0 and 1).
-    static let bytesStoredMask: UInt32 = 3
+    package static let bytesStoredMask: UInt32 = 3
     /// The block holds one channel.
-    static let mono: UInt32 = 4
+    package static let mono: UInt32 = 4
     /// Hybrid mode: a lossy stream that a correction stream makes lossless.
-    static let hybrid: UInt32 = 8
+    package static let hybrid: UInt32 = 8
     /// Stereo stored as a mid and a side channel.
-    static let jointStereo: UInt32 = 0x10
+    package static let jointStereo: UInt32 = 0x10
     /// Hybrid: the channels are decorrelated across each other.
-    static let crossDecorrelation: UInt32 = 0x20
+    package static let crossDecorrelation: UInt32 = 0x20
     /// Hybrid: the lossy stream's noise is shaped.
-    static let hybridShape: UInt32 = 0x40
+    package static let hybridShape: UInt32 = 0x40
     /// The samples are 32-bit floating-point numbers.
-    static let floatData: UInt32 = 0x80
+    package static let floatData: UInt32 = 0x80
     /// The samples are whole numbers handled in two parts (more than 24
     /// bits, or with bits no sample uses).
-    static let int32Data: UInt32 = 0x100
+    package static let int32Data: UInt32 = 0x100
     /// Hybrid: the bit rate steers the noise.
-    static let hybridBitrate: UInt32 = 0x200
+    package static let hybridBitrate: UInt32 = 0x200
     /// Hybrid stereo: the noise is balanced between the channels.
-    static let hybridBalance: UInt32 = 0x400
+    package static let hybridBalance: UInt32 = 0x400
     /// The first and the last block of the blocks that make one stretch of
     /// every channel.
-    static let initialBlock: UInt32 = 0x800
-    static let finalBlock: UInt32 = 0x1000
+    package static let initialBlock: UInt32 = 0x800
+    package static let finalBlock: UInt32 = 0x1000
     /// How far every sample is shifted left at the end (five bits).
-    static let shiftLSB: UInt32 = 13
-    static let shiftMask: UInt32 = 0x1F << 13
+    package static let shiftLSB: UInt32 = 13
+    package static let shiftMask: UInt32 = 0x1F << 13
     /// The most bits a sample's magnitude takes (five bits).
-    static let magnitudeLSB: UInt32 = 18
-    static let magnitudeMask: UInt32 = 0x1F << 18
+    package static let magnitudeLSB: UInt32 = 18
+    package static let magnitudeMask: UInt32 = 0x1F << 18
     /// The index of the sample rate (four bits); 15 means it is stored
     /// in the block's metadata.
-    static let sampleRateLSB: UInt32 = 23
-    static let sampleRateMask: UInt32 = 0xF << 23
+    package static let sampleRateLSB: UInt32 = 23
+    package static let sampleRateMask: UInt32 = 0xF << 23
     /// The checksum of the block's bytes ends the block.
-    static let hasChecksum: UInt32 = 0x1000_0000
+    package static let hasChecksum: UInt32 = 0x1000_0000
     /// Hybrid: negative shaping uses the newer filter.
-    static let newShaping: UInt32 = 0x2000_0000
+    package static let newShaping: UInt32 = 0x2000_0000
     /// The block is flagged stereo and holds one channel, played in both.
-    static let falseStereo: UInt32 = 0x4000_0000
+    package static let falseStereo: UInt32 = 0x4000_0000
     /// The block holds DSD (one-bit audio), which TextMouth refuses.
-    static let dsd: UInt32 = 0x8000_0000
+    package static let dsd: UInt32 = 0x8000_0000
     /// One channel of data: a mono block, or false stereo.
-    static let monoData: UInt32 = mono | falseStereo
+    package static let monoData: UInt32 = mono | falseStereo
 
     /// The sample rates the flags can name by index.
-    static let sampleRates = [
+    package static let sampleRates = [
         6_000, 8_000, 9_600, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000, 64_000, 88_200,
         96_000, 192_000,
     ]
 }
 
 /// The 32-byte header every WavPack block starts with.
-struct WavPackHeader: Equatable {
+package struct WavPackHeader: Equatable {
     /// The header's length in bytes.
-    static let length = 32
+    package static let length = 32
     /// The four bytes it starts with.
-    static let signature = "wvpk"
+    package static let signature = "wvpk"
     /// The largest block: its size field is under a megabyte.
-    static let maximumBlockBytes = 1_048_576 + 8
+    package static let maximumBlockBytes = 1_048_576 + 8
     /// The stream versions read: 0x402 to 0x410.
-    static let versions = 0x402...0x410
+    package static let versions = 0x402...0x410
 
     /// The bytes of the whole block, header included.
-    let blockBytes: Int
+    package let blockBytes: Int
     /// The stream version.
-    let version: Int
+    package let version: Int
     /// The index of the block's first frame in the file (40 bits).
-    let blockIndex: Int64
+    package let blockIndex: Int64
     /// The file's length in frames, or nil when the header does not know it.
-    let totalFrames: Int64?
+    package let totalFrames: Int64?
     /// The frames in the block; 0 for a block of metadata only.
-    let blockSamples: Int
+    package let blockSamples: Int
     /// The flags (`WavPackFlags`).
-    let flags: UInt32
+    package let flags: UInt32
     /// The checksum of the block's decoded samples.
-    let crc: UInt32
+    package let crc: UInt32
 
     /// The header in `bytes` at `offset`, or nil when the bytes there are
     /// not a header a decoder may trust: the signature, an even size from
     /// 24 bytes to under a megabyte, a version from 0x402 to 0x410, and
     /// fewer than 196,608 frames.
-    init?(_ bytes: [UInt8], at offset: Int = 0) {
+    package init?(_ bytes: [UInt8], at offset: Int = 0) {
         guard OwnAudioLittleEndian.holds(bytes, Self.signature, at: offset),
               let size = OwnAudioLittleEndian.uint32(bytes, offset + 4),
               let version = OwnAudioLittleEndian.uint16(bytes, offset + 8),
@@ -117,42 +117,42 @@ struct WavPackHeader: Equatable {
     }
 
     /// Whether the block holds one channel of data (mono or false stereo).
-    var isMonoData: Bool { flags & WavPackFlags.monoData != 0 }
+    package var isMonoData: Bool { flags & WavPackFlags.monoData != 0 }
     /// The channels the block gives: one, or two (false stereo included).
-    var channels: Int { flags & WavPackFlags.mono != 0 ? 1 : 2 }
+    package var channels: Int { flags & WavPackFlags.mono != 0 ? 1 : 2 }
 }
 
 /// One piece of a block's metadata: its kind and where its bytes are.
-struct WavPackMetadata {
+package struct WavPackMetadata {
     /// The kind: the six low bits of the identifier.
-    let id: UInt8
+    package let id: UInt8
     /// Where the data lies in the block's bytes.
-    let range: Range<Int>
+    package let range: Range<Int>
 
     /// The kinds a decoder reads.
-    static let decorrelationTerms: UInt8 = 0x02
-    static let decorrelationWeights: UInt8 = 0x03
-    static let decorrelationSamples: UInt8 = 0x04
-    static let entropyVariables: UInt8 = 0x05
-    static let hybridProfile: UInt8 = 0x06
-    static let shapingWeights: UInt8 = 0x07
-    static let floatInfo: UInt8 = 0x08
-    static let int32Info: UInt8 = 0x09
-    static let mainBitstream: UInt8 = 0x0A
-    static let correctionBitstream: UInt8 = 0x0B
-    static let extraBitstream: UInt8 = 0x0C
-    static let channelInfo: UInt8 = 0x0D
-    static let dsdBlock: UInt8 = 0x0E
+    package static let decorrelationTerms: UInt8 = 0x02
+    package static let decorrelationWeights: UInt8 = 0x03
+    package static let decorrelationSamples: UInt8 = 0x04
+    package static let entropyVariables: UInt8 = 0x05
+    package static let hybridProfile: UInt8 = 0x06
+    package static let shapingWeights: UInt8 = 0x07
+    package static let floatInfo: UInt8 = 0x08
+    package static let int32Info: UInt8 = 0x09
+    package static let mainBitstream: UInt8 = 0x0A
+    package static let correctionBitstream: UInt8 = 0x0B
+    package static let extraBitstream: UInt8 = 0x0C
+    package static let channelInfo: UInt8 = 0x0D
+    package static let dsdBlock: UInt8 = 0x0E
     /// A kind with this bit may be passed over by a decoder that does not
     /// know it.
-    static let optional: UInt8 = 0x20
-    static let sampleRate: UInt8 = 0x27
-    static let newExtraBitstream: UInt8 = 0x2C
-    static let blockChecksum: UInt8 = 0x2F
+    package static let optional: UInt8 = 0x20
+    package static let sampleRate: UInt8 = 0x27
+    package static let newExtraBitstream: UInt8 = 0x2C
+    package static let blockChecksum: UInt8 = 0x2F
     /// The identifier's flags: the data is one byte shorter than its
     /// padded length, and the length takes three bytes.
-    static let oddSize: UInt8 = 0x40
-    static let large: UInt8 = 0x80
+    package static let oddSize: UInt8 = 0x40
+    package static let large: UInt8 = 0x80
 
     /// The pieces of metadata in `block`, a whole block with its header,
     /// in order, and whether its checksum (when it has one) is right.
@@ -161,7 +161,7 @@ struct WavPackMetadata {
     /// - Throws: `OwnAudioError.damaged` when the pieces do not fill the
     ///   block exactly, or the checksum is wrong or missing where the
     ///   flags promise one.
-    static func pieces(of block: [UInt8], flags: UInt32, verifiesChecksum: Bool) throws -> [WavPackMetadata] {
+    package static func pieces(of block: [UInt8], flags: UInt32, verifiesChecksum: Bool) throws -> [WavPackMetadata] {
         var pieces: [WavPackMetadata] = []
         var position = WavPackHeader.length
         var checksumPassed = false
@@ -217,7 +217,7 @@ struct WavPackMetadata {
 /// Reads the bits of one of a block's bitstreams, least significant bit
 /// first. Past the stream's end it gives 1 bits, which every code in the
 /// format reads as its end.
-struct WavPackBits {
+package struct WavPackBits {
     /// The block's bytes, and where the stream ends in them.
     private let bytes: [UInt8]
     private let end: Int
@@ -227,10 +227,10 @@ struct WavPackBits {
     private var cache: UInt64 = 0
     private var count = 0
     /// Whether there is a stream at all.
-    let isOpen: Bool
+    package let isOpen: Bool
 
     /// No stream: the block has none of this kind.
-    init() {
+    package init() {
         bytes = []
         end = 0
         position = 0
@@ -238,7 +238,7 @@ struct WavPackBits {
     }
 
     /// The stream in `bytes[range]`; the range must lie inside the bytes.
-    init(_ bytes: [UInt8], in range: Range<Int>) {
+    package init(_ bytes: [UInt8], in range: Range<Int>) {
         self.bytes = bytes
         position = range.lowerBound
         end = range.upperBound
@@ -261,7 +261,7 @@ struct WavPackBits {
     }
 
     /// The next bit.
-    mutating func bit() -> UInt32 {
+    package mutating func bit() -> UInt32 {
         if count == 0 { refill() }
         let value = UInt32(truncatingIfNeeded: cache) & 1
         cache >>= 1
@@ -270,7 +270,7 @@ struct WavPackBits {
     }
 
     /// The next `width` bits (0 to 32) as a number, the first bit lowest.
-    mutating func bits(_ width: Int) -> UInt32 {
+    package mutating func bits(_ width: Int) -> UInt32 {
         guard width > 0 else { return 0 }
         let wanted = min(width, 32)
         if count < wanted { refill() }
@@ -281,7 +281,7 @@ struct WavPackBits {
     }
 
     /// The next `width` bits (0 to 32) without using them up.
-    mutating func peek(_ width: Int) -> UInt32 {
+    package mutating func peek(_ width: Int) -> UInt32 {
         guard width > 0 else { return 0 }
         let wanted = min(width, 32)
         if count < wanted { refill() }
@@ -289,7 +289,7 @@ struct WavPackBits {
     }
 
     /// Uses up `width` bits (0 to 32) that `peek` showed.
-    mutating func skip(_ width: Int) {
+    package mutating func skip(_ width: Int) {
         let wanted = min(max(width, 0), 32)
         if count < wanted { refill() }
         cache >>= UInt64(wanted)
@@ -298,7 +298,7 @@ struct WavPackBits {
 
     /// How many 1 bits come next, up to `limit` of them (at most 33). The
     /// 1 bits are used up, and so is the 0 bit that ends fewer than `limit`.
-    mutating func ones(upTo limit: Int) -> Int {
+    package mutating func ones(upTo limit: Int) -> Int {
         if count < 40 { refill() }
         let run = min((~cache).trailingZeroBitCount, limit)
         if run < limit {
@@ -314,7 +314,7 @@ struct WavPackBits {
     /// A number from 0 to `maximum`, each as likely as the others, in the
     /// fewest bits: a whole number of bits when the count of values is a
     /// power of two, and one bit more for the upper values otherwise.
-    mutating func code(upTo maximum: UInt32) -> UInt32 {
+    package mutating func code(upTo maximum: UInt32) -> UInt32 {
         if maximum < 2 { return maximum != 0 ? bit() : 0 }
         let width = WavPackLog.bitCount(maximum)
         let extras = (width == 32 ? 0 : UInt32(1) << UInt32(width)) &- maximum &- 1

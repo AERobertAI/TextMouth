@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Editing a transcript (FR05): Edit Text opens a transcribed audiobook's
 /// content.md in the user's editor, and an edit saved there is taken into

@@ -2,6 +2,8 @@ import AVFoundation
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Ogg audio converted in a child process that a watchdog can kill (B09): the
 /// header read that decodes nothing, afconvert's arguments, each rule of the

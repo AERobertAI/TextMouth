@@ -11,38 +11,38 @@ import Foundation
 /// whole word and ignoring case. A phoneme has no text form, since Apple's
 /// synthesizers take no lexicon file, so a lexeme with only phonemes is set
 /// aside and counted.
-struct PronunciationLexicon: Equatable {
+package struct PronunciationLexicon: Equatable {
     /// One lexeme: the spellings it covers, and what it says in their place.
-    struct Lexeme: Equatable {
+    package struct Lexeme: Equatable {
         /// Every `grapheme` of the lexeme, in the file's order.
-        var graphemes: [String] = []
+        package var graphemes: [String] = []
         /// Every `alias` of the lexeme, in the file's order; `usedAlias` is
         /// the one a rule says.
-        var aliases: [String] = []
+        package var aliases: [String] = []
         /// The index in `aliases` of the first alias marked `prefer="true"`,
         /// nil when none is.
-        var preferredAliasIndex: Int?
+        package var preferredAliasIndex: Int?
 
         /// The alias a rule uses, as PLS 1.0 says: the first alias marked
         /// `prefer="true"`, else the first alias.
-        var usedAlias: String? {
+        package var usedAlias: String? {
             preferredAliasIndex.map { aliases[$0] } ?? aliases.first
         }
     }
 
     /// The most bytes of a lexicon read; a larger file is refused, so a
     /// hostile file cannot make the reader hold unbounded memory.
-    static let byteLimit = 8 * 1024 * 1024
+    package static let byteLimit = 8 * 1024 * 1024
 
     /// The most rules one lexicon adds. Each whole-word rule is a pass over
     /// every chapter's text, so a lexicon of hundreds of thousands of
     /// spellings would slow every book; reading stops at the first lexeme
     /// that would pass this many, and the entries left are counted in
     /// `unreadCount`.
-    static let ruleLimit = 5_000
+    package static let ruleLimit = 5_000
 
     /// Why a file cannot be read as a lexicon.
-    enum ReadError: Error, Equatable {
+    package enum ReadError: Error, Equatable {
         /// The file is not XML, or is cut off or malformed.
         case notXML
         /// The file is XML, but its root is not a `lexicon`.
@@ -56,16 +56,16 @@ struct PronunciationLexicon: Equatable {
 
     /// The lexemes in the file's order, including those that only have
     /// phonemes (they have an empty `aliases`).
-    var lexemes: [Lexeme] = []
+    package var lexemes: [Lexeme] = []
 
     /// How many lexemes were not read, having come after `ruleLimit` rules
     /// were reached (or being the one that would pass it).
-    var unreadCount = 0
+    package var unreadCount = 0
 
     /// How many lexemes the file holds that no rule can be made from: no
     /// alias, so only phonemes (or nothing usable at all), or an alias with
     /// no grapheme to match.
-    var setAsideCount: Int {
+    package var setAsideCount: Int {
         lexemes.filter { $0.aliases.isEmpty || !$0.graphemes.contains { !$0.isEmpty } }.count
     }
 
@@ -74,7 +74,7 @@ struct PronunciationLexicon: Equatable {
     /// Reads a lexicon from its XML bytes.
     /// - Throws: `ReadError` when the bytes are too many, are no XML, or
     ///   are XML whose root is not a `lexicon`.
-    static func parse(_ data: Data) throws -> PronunciationLexicon {
+    package static func parse(_ data: Data) throws -> PronunciationLexicon {
         guard data.count <= byteLimit else { throw ReadError.tooLarge }
         let reader = LexiconXMLReader()
         let parser = XMLParser(data: data)
@@ -92,7 +92,7 @@ struct PronunciationLexicon: Equatable {
 
     /// Reads the lexicon file at `url`, checking its size before reading it.
     /// - Throws: `ReadError`, or the error of reading the file.
-    static func read(from url: URL) throws -> PronunciationLexicon {
+    package static func read(from url: URL) throws -> PronunciationLexicon {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= byteLimit else { throw ReadError.tooLarge }
         return try parse(Data(contentsOf: url))
@@ -105,7 +105,7 @@ struct PronunciationLexicon: Equatable {
     /// plain text, whole word, ignoring case, and enabled. Lexemes that
     /// make no rule are counted in `setAsideCount`. A grapheme repeated in
     /// the file makes one rule, the first.
-    var substitutionRules: [SubstitutionRule] {
+    package var substitutionRules: [SubstitutionRule] {
         var seen = Set<String>()
         var rules: [SubstitutionRule] = []
         for lexeme in lexemes {
@@ -130,22 +130,22 @@ struct PronunciationLexicon: Equatable {
     // MARK: - A Lexicon From Rules
 
     /// What writing rules as a lexicon did.
-    struct Export: Equatable {
+    package struct Export: Equatable {
         /// The lexicon holding the rules that could be written.
-        var lexicon: PronunciationLexicon
+        package var lexicon: PronunciationLexicon
         /// How many rules were written.
-        var written: Int { lexicon.lexemes.count }
+        package var written: Int { lexicon.lexemes.count }
         /// How many rules were left out: a regular expression has no
         /// spelling a lexicon can hold, a disabled rule is not in use, and
         /// a rule with no pattern matches nothing.
-        var leftOut: Int
+        package var leftOut: Int
     }
 
     /// Writes `rules` as lexemes, in their order. A rule that is a regular
     /// expression, is disabled, or has an empty pattern is left out and
     /// counted. Case sensitivity and whole-word matching are not part of a
     /// lexicon, so they are not kept.
-    static func export(_ rules: [SubstitutionRule]) -> Export {
+    package static func export(_ rules: [SubstitutionRule]) -> Export {
         var lexemes: [Lexeme] = []
         var leftOut = 0
         for rule in rules {
@@ -160,7 +160,7 @@ struct PronunciationLexicon: Equatable {
 
     /// The lexicon's XML, as UTF-8 bytes, with `language` as its
     /// `xml:lang`, which PLS requires.
-    func xmlData(language: String = "en") -> Data {
+    package func xmlData(language: String = "en") -> Data {
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" // l10n: no (generated markup, not interface text)
         xml += "<lexicon version=\"1.0\" xmlns=\"http://www.w3.org/2005/01/pronunciation-lexicon\" "
         xml += "alphabet=\"ipa\" xml:lang=\"\(Self.escaped(language))\">\n"
@@ -180,7 +180,7 @@ struct PronunciationLexicon: Equatable {
 
     /// `text` safe inside XML text or an attribute: the five markup
     /// characters escaped, and the control characters XML 1.0 forbids dropped.
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         var result = ""
         for scalar in text.unicodeScalars {
             switch scalar {

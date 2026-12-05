@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pages of DAISY text books (PG08): a DTBook `pagenum` and a DAISY 2.02
 /// NCC page entry each become a page marker in content.md, which is never

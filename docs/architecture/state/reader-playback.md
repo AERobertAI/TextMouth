@@ -65,11 +65,11 @@ The look-ahead and its render signature.
   Otherwise the chapter starts from its current text.
 
 ## Pause between chapters
-<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer; src: TextMouth/Models/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift -->
+<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift -->
 
 A pause between chapters (FR15): the silence a book keeps after a chapter before the next starts, while it plays on.
 
-- Owner: ReaderViewModel.chapterPauses (Models/ChapterPauses.swift), set as the book loads and never saved.
+- Owner: ReaderViewModel.chapterPauses (Parsers/ChapterPauses.swift), set as the book loads and never saved.
   It is supplied for now by ChapterPauses.betweenTracks through AudioTrackPlan, from a multi-file audiobook's manifest.
   One ChapterPauses is equal to another when it gives the same pause after every chapter, whatever list made it ([shared helpers](../shared-helpers-values.md)).
   And chapterStartAfterPause, the cancellable start of the next chapter.
@@ -179,7 +179,7 @@ So the announcement's end neither resumes the stopped book nor tells Now Playing
   The summaries, briefWhereAmISummary and fullWhereAmISummary, and Copy Reading Position's readingPositionSummary say "Finished" in place of the percent and the times left while the cursor rests at its end (isFinished, from cursorRestsAtEnd, P07); the full summary still gives the book's whole time.
 
 ## Speech refusal report
-<!-- id: speech-refusal-report; keys: speech engine refusal, skipped text, AVSpeechSynthesizer error, report sheet, refused passage, diagnostics log; src: TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Platform/macOS/Views/LogsInFinder.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouthProductionTests/SpeechRefusalReportTests.swift, TextMouthProductionTests/SpeechRefusalReaderTests.swift, TextMouthProductionTests/SpeechRefusalSheetTests.swift, TextMouth/App/BuildIdentity.swift, TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
+<!-- id: speech-refusal-report; keys: speech engine refusal, skipped text, AVSpeechSynthesizer error, report sheet, refused passage, diagnostics log; src: TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Reader/SpeechRefusalReportSheet.swift, TextMouth/Platform/macOS/Views/LogsInFinder.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouthProductionTests/SpeechRefusalReportTests.swift, TextMouthProductionTests/SpeechRefusalReaderTests.swift, TextMouthProductionTests/SpeechRefusalSheetTests.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
 
 The report of a speech refusal (B05): what a reader keeps of the speech engine's refusals while its window is open, and the sheet that shows it.
 
