@@ -358,6 +358,21 @@ enum MarkdownWalkCorpusKit {
         TextPipelineFixtures.digest(text)
     }
 
+    /// `description`, a value or an error as Swift describes it, with each
+    /// type's module written as the app's, `TextMouth.`. Swift names a type
+    /// by the module that declares it (`TextMouthParsers.BrailleBlock`), the
+    /// records were made when the app was one module, and which of the
+    /// app's modules declares a type (R108) is no part of what a walk or a
+    /// writer makes, so moving a type changes no record. Quoted text, a
+    /// document's words, is left as it is.
+    static func appModuleNames(_ description: String) -> String {
+        // A quoted string is matched whole, escapes and all, and kept;
+        // a module name of the app's before a dot is the other match.
+        description.replacing(#/"(?:[^"\\]|\\.)*"|\bTextMouth\w+\./#) { match in
+            match.output.hasPrefix("\"") ? match.output : "TextMouth."
+        }
+    }
+
     /// The record of `markdown`: lines that say everything the reader
     /// (`MarkdownDocParser`) and the export walk (`ExportDocumentWalker`) make
     /// of it, and with `Detail.writers` what each writer writes from the walk.
@@ -408,7 +423,7 @@ enum MarkdownWalkCorpusKit {
                     lines += writerLines(document, structure: options == .bookStructure, detail: detail, scratch: scratch)
                 }
             } catch {
-                lines.append("failed: \(String(describing: error))")
+                lines.append("failed: \(appModuleNames(String(describing: error)))")
             }
         }
         return lines.joined(separator: "\n") + "\n"
@@ -422,7 +437,7 @@ enum MarkdownWalkCorpusKit {
         do {
             chapter = try read()
         } catch {
-            return ["refused: \(String(describing: error))"]
+            return ["refused: \(appModuleNames(String(describing: error)))"]
         }
         var lines = ["text \(quoted(chapter.text))", "title \(quoted(chapter.title))"]
         for heading in chapter.headings {
@@ -534,7 +549,7 @@ enum MarkdownWalkCorpusKit {
             "html \(readable ? quoted(html) : digest(html))",
             "markdown \(readable ? quoted(markdown) : digest(markdown))",
             "rtf \(digest(outcome { try RTFExportWriter.rtf(of: document) }))",
-            "braille blocks \(digest(String(reflecting: BrailleExportBlocks.printBlocks(of: document))))",
+            "braille blocks \(digest(appModuleNames(String(reflecting: BrailleExportBlocks.printBlocks(of: document)))))",
         ]
     }
 
@@ -544,7 +559,7 @@ enum MarkdownWalkCorpusKit {
         do {
             return try write()
         } catch {
-            return "failed: \(String(describing: error))"
+            return "failed: \(appModuleNames(String(describing: error)))"
         }
     }
 
