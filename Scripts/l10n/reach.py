@@ -1,10 +1,11 @@
-"""reach.py: the hosted test classes a branch's localization could break (`l10n.py reach`, TL13).
+"""reach.py: the test classes a branch's localization could break (`l10n.py reach`, TL13).
 
 A conversion wave rewrites interface text as `String(localized: "...")` (or, since FR39, `InterfaceText.line("<ID>", "...")`) under a
 `// Translators: ...` line. Tests that compare the English text,
 or read a converted file's source, can then fail. This finds them for the train request (`build-train.py request --classes`),
-from the branch's own diff, with no type name written in. It covers the Mac tests (TextMouthProductionTests) and the iPhone
-unit tests (TextMouthiOSTests), each class under the bundle that runs it. A class is reached when its file:
+from the branch's own diff, with no type name written in. It covers the Mac tests (both Mac bundles: the hosted
+TextMouthProductionTests and the host-free TextMouthModuleTests, TL43, whose classes a train runs by name like any other)
+and the iPhone unit tests (TextMouthiOSTests), each class under the bundle that runs it. A class is reached when its file:
 
 - holds an English text the branch localized: each `String(localized: "...")` or `InterfaceText.line("<ID>", "...")` the branch adds, cut at its first
   interpolation, kept when MIN_PHRASE characters or more remain (so a short word such as "Done" does not reach everything);
@@ -28,7 +29,8 @@ TEST_TOOLS = HERE.parent / "test"
 MIN_PHRASE = 12
 # What the bundles are called in the results: the key of each, its test folder's name in the testkit, and its heading.
 MAC, PHONE = "mac", "phone"
-HEADINGS = {MAC: "Mac tests (TextMouthProductionTests)", PHONE: "iPhone unit tests (TextMouthiOSTests; request the area `phone`)"}
+HEADINGS = {MAC: "Mac tests (TextMouthProductionTests and TextMouthModuleTests)",
+            PHONE: "iPhone unit tests (TextMouthiOSTests; request the area `phone`)"}
 # A localized text in Swift source, with escapes still in it: the literal after `String(localized:`, or the English (the
 # literal after the ID) of an `InterfaceText.line("<ID>", "...")` call (FR39), which a converted file holds.
 LOCALIZED = re.compile(r'(?:String\(localized: |InterfaceText\.line\(\s*"[^"\\]*",\s*)"((?:[^"\\]|\\.)*)"')
@@ -84,12 +86,14 @@ def add_reason(reached, name, reason):
         reasons.append(reason)
 
 
-def reach_bundle(run_area, root, folder, classes, names, changed_tests, phrases, converted):
-    """The classes of one test bundle that the branch reaches: {class name: [reasons]}.
+def reach_bundle(run_area, root, folders, classes, names, changed_tests, phrases, converted):
+    """The classes of one platform's test bundles that the branch reaches: {class name: [reasons]}.
 
-    `folder` is the bundle's test folder, `classes` its {name: HostedClass}, `names` the type names the changed app files
-    declare, `changed_tests` the paths of its changed test files, `phrases` and `converted` from `localizations`."""
-    words = run_area.test_file_words(root, folder)
+    `folders` are the bundles' test folders (the Mac has two, TL43), `classes` their {name: HostedClass}, `names` the type
+    names the changed app files declare, `changed_tests` the paths of their changed test files, `phrases` and `converted`
+    from `localizations`."""
+    # Every folder's files, so that a class of any of the bundles can be picked by what its file mentions.
+    words = {path: found for folder in folders for path, found in run_area.test_file_words(root, folder).items()}
     by_path = {}
     for name, hosted in classes.items():
         if hosted.runnable:
@@ -119,17 +123,19 @@ def reach(root, base="main"):
     run_area = load_run_area()
     testkit = run_area.testkit
     root = Path(root)
-    # The changed files include the iPhone tests', so a changed iPhone test file is found too.
-    scopes = [run_area.CHANGED_APP, run_area.CHANGED_TESTS, run_area.CHANGED_DATA, testkit.IOS_TESTS_FOLDER + "/"]
+    # The Mac's test folders, each with its slash: the hosted bundle's, and the host-free one's once the tree has it (TL43).
+    mac_folders = run_area.changed_test_folders(root)
+    # The changed files include every Mac bundle's tests and the iPhone's, so a changed test file of any is found too.
+    scopes = [run_area.CHANGED_APP, *mac_folders, run_area.CHANGED_DATA, testkit.IOS_TESTS_FOLDER + "/"]
     changes = run_area.changed_files(base, root, scopes)
     names, mac_changed = run_area.names_of_changes(changes)
     phone_changed = {path for path in changes if path.startswith(testkit.IOS_TESTS_FOLDER + "/") and path.endswith(".swift")}
     phrases, converted = localizations(run_area, root, base, changes)
-    result = {}
-    for bundle, folder, changed_tests in ((MAC, testkit.TESTS_FOLDER, mac_changed), (PHONE, testkit.IOS_TESTS_FOLDER, phone_changed)):
-        classes = testkit.hosted_test_classes(root, folder)
-        result[bundle] = reach_bundle(run_area, root, folder, classes, names, changed_tests, phrases, converted)
-    return result
+    # Each platform's folders and classes: the Mac's from both of its bundles, each class knowing its bundle.
+    bundles = ((MAC, [folder.rstrip("/") for folder in mac_folders], testkit.mac_test_classes(root), mac_changed),
+               (PHONE, [testkit.IOS_TESTS_FOLDER], testkit.hosted_test_classes(root, testkit.IOS_TESTS_FOLDER), phone_changed))
+    return {bundle: reach_bundle(run_area, root, folders, classes, names, changed_tests, phrases, converted)
+            for bundle, folders, classes, changed_tests in bundles}
 
 
 def format_reach(reached, explain=False):
