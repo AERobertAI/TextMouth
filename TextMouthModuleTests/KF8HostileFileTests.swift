@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// A KF8 book's file is untrusted input. Each test here builds or damages a

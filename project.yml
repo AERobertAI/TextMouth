@@ -1288,6 +1288,9 @@ targets:
       - TextMouthProductionTests/WordLegacyTestSupport.swift
       - TextMouthProductionTests/ZstdTestSupport.swift
       - TextMouthProductionTests/DamagedFileTestSupport.swift
+      - TextMouthProductionTests/TimedWorkSupport.swift
+      - TextMouthProductionTests/SlideTestSupport.swift
+      - TextMouthProductionTests/SeededGenerator.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1490,14 +1493,15 @@ targets:
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthModuleTests/ODSReaderTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
-      - TextMouthProductionTests/ODPDeckReaderTests.swift
+      - TextMouthModuleTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
-      - TextMouthProductionTests/PPTXDeckReaderTests.swift
+      - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
       - TextMouthProductionTests/ParserContentFidelityTests.swift
+      - TextMouthProductionTests/SeededGenerator.swift
       - TextMouthProductionTests/PatienceDiffTests.swift
       - TextMouthProductionTests/PhoneAudioErrorCodeTests.swift
       - TextMouthProductionTests/PhoneAudioEventPolicyTests.swift
@@ -1619,7 +1623,7 @@ targets:
       - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
-      - TextMouthProductionTests/TimedTextModelTests.swift
+      - TextMouthModuleTests/TimedTextModelTests.swift
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
