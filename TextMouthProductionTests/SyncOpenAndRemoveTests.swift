@@ -53,11 +53,16 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         private let lock = NSLock()
         private var asked: [UUID] = []
         private var ended = 0
+        /// The most fetches under way at once so far: begun, their streams not yet ended.
+        private var mostUnderWay = 0
 
-        /// Notes that a fetch of `bookID` began.
-        func began(_ bookID: UUID) {
+        /// Notes that a fetch of `bookID` began, and returns its number: 1 for the first.
+        @discardableResult
+        func began(_ bookID: UUID) -> Int {
             lock.lock(); defer { lock.unlock() }
             asked.append(bookID)
+            mostUnderWay = max(mostUnderWay, asked.count - ended)
+            return asked.count
         }
 
         /// Notes that a fetch's stream was ended: cancelled by its reader or finished.
@@ -75,26 +80,42 @@ final class SyncOpenAndRemoveTests: XCTestCase {
             lock.lock(); defer { lock.unlock() }
             return ended
         }
+
+        /// How many fetches were under way at once at most: one when each fetch began only after the one before it
+        /// had ended.
+        var mostAtOnce: Int {
+            lock.lock(); defer { lock.unlock() }
+            return mostUnderWay
+        }
+
+        /// A `StoreBookStorage` fetcher whose fetches never finish by themselves, as a fetch from iCloud Drive takes
+        /// its time, each recorded here as it begins and as its stream ends. The first fetch fulfils the first of
+        /// `started`, the second fetch the second, and any later fetch the last.
+        func fetcher(
+            fulfilling started: [XCTestExpectation]
+        ) -> @Sendable (BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
+            { package in
+                let number = self.began(package.bookID)
+                started.prefix(number).last?.fulfill()
+                return AsyncThrowingStream { continuation in
+                    continuation.onTermination = { _ in self.endedOne() }
+                }
+            }
+        }
     }
 
     /// Opens `book`, a placeholder, in a reader over a `StoreBookStorage`
-    /// whose fetches never finish by themselves, as a fetch from iCloud Drive
-    /// takes its time, and are recorded in `fetches`; each fulfils
-    /// `started` as it begins. The reader's own loading asks (it starts in
-    /// its initializer): no test asks again unless it says so.
+    /// whose fetches never finish by themselves and are recorded in
+    /// `fetches`, which fulfils `started` as they begin
+    /// (`Fetches.fetcher(fulfilling:)`). The reader's own loading asks (it
+    /// starts in its initializer): no test asks again unless it says so.
     private func openPlaceholder(
-        _ book: Book, fetches: Fetches, started: XCTestExpectation
+        _ book: Book, fetches: Fetches, started: [XCTestExpectation]
     ) -> ReaderViewModel {
         let storage = StoreBookStorage(
             wrapping: LocalBookStorage(),
             isSyncOn: { true },
-            fetcher: { package in
-                fetches.began(package.bookID)
-                started.fulfill()
-                return AsyncThrowingStream { continuation in
-                    continuation.onTermination = { _ in fetches.endedOne() }
-                }
-            }
+            fetcher: fetches.fetcher(fulfilling: started)
         )
         let states = BookCloudStates()
         states.setSyncIsOn(true)
@@ -121,7 +142,7 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         let fetches = Fetches()
         let started = expectation(description: "the fetch of the placeholder starts")
         started.assertForOverFulfill = true
-        let reader = openPlaceholder(book, fetches: fetches, started: started)
+        let reader = openPlaceholder(book, fetches: fetches, started: [started])
         wait(for: [started], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id], "one open asks for one fetch of the one book")
         XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
@@ -135,7 +156,7 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         let fetches = Fetches()
         let started = expectation(description: "both fetches start")
         started.expectedFulfillmentCount = 2
-        let reader = openPlaceholder(book, fetches: fetches, started: started)
+        let reader = openPlaceholder(book, fetches: fetches, started: [started])
         // The opening's own fetch is under way once the reader shows it.
         let showing = expectation(description: "the reader shows the first download")
         let watch = reader.$cloudPhase.sink { if $0 != nil { showing.fulfill() } }
