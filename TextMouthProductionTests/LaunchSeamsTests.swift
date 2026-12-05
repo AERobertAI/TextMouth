@@ -7,8 +7,9 @@ import XCTest
 /// policy lives in TextMouthBase and writes through the sink each app installs
 /// at launch, holding every line that passes before then so none is lost; the
 /// interface language tells the app's `ObservableObject` through a hook the
-/// app sets; and the braille readers in TextMouthParsers translate through
-/// the translator the app installs. The gates here are a test's own, with no
+/// app sets; and the parsers' braille readers and audiobook parser ask the
+/// braille translator and the audio metadata reader the app installs, and
+/// are safe without them. The gates here are a test's own, with no
 /// sink until the test installs one, so the app's own log is never touched.
 final class LaunchSeamsTests: XCTestCase {
 
@@ -122,7 +123,45 @@ final class LaunchSeamsTests: XCTestCase {
         XCTAssertEqual(translated.map(\.text), ["back en-ueb-g1.ctb: ⠓⠊", "back en-ueb-g1.ctb: ⠃⠽⠑"])
     }
 
+    // MARK: - An Audio File's Metadata
+
+    /// With no reader, as before the app installs one, an audio file has no
+    /// title, artist, or chapter markers, so the audiobook parser titles a
+    /// book by its file's name and reads it as one chapter.
+    func testAnAudioFileWithNoReaderHasNoMetadataOrChapters() async {
+        let file = URL(fileURLWithPath: "/Users/reader/Audiobooks/Dune.m4b")
+        let metadata = await AudioFileMetadata.metadata(of: file, by: nil)
+        XCTAssertNil(metadata.title)
+        XCTAssertNil(metadata.artist)
+        let chapters = await AudioFileMetadata.chapters(of: file, by: nil)
+        XCTAssertTrue(chapters.isEmpty, "\(chapters)")
+    }
+
+    /// The parser's questions go to the reader it is given, and its answers
+    /// come back as that reader gives them.
+    func testAnAudioFilesQuestionsGoToItsReader() async {
+        let file = URL(fileURLWithPath: "/Users/reader/Audiobooks/Dune.m4b")
+        let reader = NamingReader()
+        let metadata = await AudioFileMetadata.metadata(of: file, by: reader)
+        XCTAssertEqual(metadata.title, "Dune.m4b")
+        XCTAssertEqual(metadata.artist, "Audiobooks")
+        let chapters = await AudioFileMetadata.chapters(of: file, by: reader)
+        XCTAssertEqual(chapters.map(\.title), ["Dune.m4b"])
+        XCTAssertEqual(chapters.map(\.startTime), [0])
+        XCTAssertEqual(chapters.map(\.duration), [60])
+    }
+
     // MARK: - The App's Launch
+
+    /// The app installed the audiobook parser's reader at launch, so the
+    /// parser reads titles, artists, and chapters as the player opens files.
+    func testTheAppInstalledItsAudioMetadataReaderAtLaunch() {
+        let reader = AudioFileMetadata.installedReader
+        XCTAssertTrue(
+            reader is AudioPlaybackService.ForParsers,
+            "LaunchSeams.install() sets the audio metadata reader; found \(String(describing: reader))"
+        )
+    }
 
     /// The app installed the braille readers' translator at launch, so the
     /// parsers' translations run in the app's own (the Mac's helper, the
@@ -198,5 +237,18 @@ private struct LabellingTranslator: BrailleTranslating {
         workingIn folder: URL
     ) throws -> [EmphasizedText] {
         texts.map { EmphasizedText("\(direction.rawValue) \(table): \($0.text)") }
+    }
+}
+
+/// An audio file reader that answers from the file's own path: its name as
+/// the title and the only chapter's, a minute long, and its folder's name as
+/// the artist, so a test sees which file reached it.
+private struct NamingReader: AudioFileMetadataReading {
+    func metadata(of url: URL) async -> (title: String?, artist: String?) {
+        (title: url.lastPathComponent, artist: url.deletingLastPathComponent().lastPathComponent)
+    }
+
+    func chapters(of url: URL) async -> [AudioFileMetadata.Chapter] {
+        [(title: url.lastPathComponent, startTime: 0, duration: 60)]
     }
 }

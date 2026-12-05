@@ -258,7 +258,7 @@ enum AudioBookParser {
         )[0]
 
         // Try to extract metadata
-        let metadata = await AudioPlaybackService.extractMetadata(from: url)
+        let metadata = await AudioFileMetadata.metadata(of: url)
         let title = bookTitle(metadataTitle: metadata.title, of: url)
         let author = metadata.artist ?? AuthorPlaceholder.unknownAuthor
 
@@ -306,7 +306,7 @@ enum AudioBookParser {
         lasting fileDuration: TimeInterval,
         fallback: PodcastChapters?
     ) async -> (chapters: [(title: String, startTime: TimeInterval, duration: TimeInterval)], source: ChapterSource) {
-        let own = await AudioPlaybackService.extractChapters(from: url)
+        let own = await AudioFileMetadata.chapters(of: url)
         if !own.isEmpty {
             return (own, .file)
         }

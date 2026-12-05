@@ -6,8 +6,8 @@ import Foundation
 /// both apps (the Mac's `TextMouthApp.init()`, the iPhone's
 /// `application(_:didFinishLaunchingWithOptions:)`). Until then each module is
 /// safe on its own: the diagnostic log holds its lines, a switch of language
-/// only posts its notification, and a braille translation fails as a missing
-/// helper does.
+/// only posts its notification, a braille translation fails as a missing
+/// helper does, and an audio file has no title, artist, or chapter markers.
 enum LaunchSeams {
     /// Installs the app's implementation of every seam.
     @MainActor static func install() {
@@ -19,5 +19,8 @@ enum LaunchSeams {
         // The braille readers' translator: liblouis in the Mac's helper, or
         // in the iPhone app's own process.
         BrailleTranslation.install(BrailleTranslator.ForParsers())
+        // The audiobook parser's reader of titles, artists, and chapter
+        // markers: AVFoundation as the player opens a file, and FFmpeg.
+        AudioFileMetadata.install(AudioPlaybackService.ForParsers())
     }
 }

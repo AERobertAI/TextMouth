@@ -2198,3 +2198,20 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         itemStatusObservation = nil
     }
 }
+
+// MARK: - The Parsers' Reader
+
+extension AudioPlaybackService {
+    /// The reader the audiobook parser reaches through its seam
+    /// (`AudioFileMetadata`, FR76): each question is answered here, as the
+    /// app's own are. `LaunchSeams.install()` installs it at launch.
+    struct ForParsers: AudioFileMetadataReading {
+        func metadata(of url: URL) async -> (title: String?, artist: String?) {
+            await AudioPlaybackService.extractMetadata(from: url)
+        }
+
+        func chapters(of url: URL) async -> [AudioFileMetadata.Chapter] {
+            await AudioPlaybackService.extractChapters(from: url)
+        }
+    }
+}
