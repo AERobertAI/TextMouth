@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouth
 @testable import TextMouthParsers
 
 /// TextMouth's own OpenDocument reader against textutil's reading of the

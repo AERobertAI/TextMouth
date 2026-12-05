@@ -1398,7 +1398,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
-      - TextMouthModuleTests/ExtractionReportTests.swift
+      - TextMouthProductionTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FFmpegHelperHostileFileTests.swift
       - TextMouthProductionTests/FFmpegHelperProtocolTests.swift
       - TextMouthProductionTests/FFmpegHelperStreamTests.swift
@@ -1623,7 +1623,7 @@ targets:
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
-      - TextMouthModuleTests/WordDocumentComparisonTests.swift
+      - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift

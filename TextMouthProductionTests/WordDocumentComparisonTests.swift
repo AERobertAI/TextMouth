@@ -1,5 +1,6 @@
 import XCTest
 import SwiftSoup
+@testable import TextMouth
 @testable import TextMouthParsers
 
 #if os(macOS)
