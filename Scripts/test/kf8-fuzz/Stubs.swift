@@ -48,10 +48,6 @@ enum DiagnosticLog {
     static func event(_ category: Category, _ message: String) {}
 }
 
-enum ReaderViewModel {
-    static func snappedWordStart(in text: String, at offset: Int) -> Int { offset }
-}
-
 enum CountWording {
     static func phrase(_ count: Int, singular: String, plural: String) -> String { "\(count) \(count == 1 ? singular : plural)" }
     static func list(_ items: [String]) -> String { items.joined(separator: ", ") }

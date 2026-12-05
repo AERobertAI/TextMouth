@@ -48,7 +48,7 @@ struct PageBreak: Equatable, Hashable, Sendable {
         var index = text.index(atUTF16Offset: clamped)
         guard text[index].isWhitespace else {
             // In a word or at its start: the reader's own snap decides.
-            return ReaderViewModel.snappedWordStart(in: text, at: clamped)
+            return text.snappedWordStart(at: clamped)
         }
         // On whitespace: step forward to the next word, or to the end.
         while index < text.endIndex, text[index].isWhitespace {

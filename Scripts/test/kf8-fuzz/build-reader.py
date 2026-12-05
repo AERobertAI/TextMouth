@@ -42,7 +42,7 @@ def main():
     with open(chapters, "w") as handle:
         handle.write("import Foundation\n" + text[text.index("struct Chapter {"):text.index("extension String {")])
     files = [f"{ROOT}/TextMouth/Parsers/{name}.swift" for name in PARSERS]
-    files += [ROOT + "/TextMouth/Services/OffsetMap.swift", chapters, HERE + "/Main.swift", HERE + "/Stubs.swift"]
+    files += [ROOT + "/TextMouth/Base/StringUTF16Offsets.swift", chapters, HERE + "/Main.swift", HERE + "/Stubs.swift"]
     # SwiftSoup is a vendored static library (libSwiftSoup.a); the other packages leave objects.
     objects = [f"{PRODUCTS}/libSwiftSoup.a"]
     objects += [f"{PRODUCTS}/{name}.o" for name in ("cmark-gfm", "cmark-gfm-extensions", "ZIPFoundation")]
