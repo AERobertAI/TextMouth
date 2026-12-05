@@ -188,11 +188,14 @@ struct BookExportFailure: Equatable, Sendable {
     /// English for the log says so (`LogDescribing`); one of TextMouth's own
     /// error types, whose description is in the interface language, is
     /// named by its type; any other (the system's) is described as it
-    /// describes itself.
+    /// describes itself. TextMouth's own types are in the app's module and in
+    /// the modules below it (TextMouthBase, TextMouthParsers, and the rest,
+    /// FR76), whose names all begin with "TextMouth", so a parser's error
+    /// keeps its name in the log as it did before the parsers had a module.
     static func logReason(of error: Error) -> String {
         if let described = error as? any LogDescribing { return described.logDescription }
         let typeName = String(reflecting: type(of: error))
-        return typeName.hasPrefix("TextMouth.") ? typeName : error.localizedDescription
+        return typeName.hasPrefix("TextMouth") ? typeName : error.localizedDescription
     }
 }
 
