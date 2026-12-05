@@ -38,7 +38,7 @@ AudioPlaybackService.metadataAsset(for:) asks isConvertedAtImport, by extension 
 OggConversionProgress.markFailed keeps a failed book from being tried again before the next launch (B09).
 
 ## Probing an audio file's duration
-<!-- id: probing-audio-file-duration; keys: audio duration, unplayable audio, AVAssetReader, decode check, header length, hung read, Swift concurrency pool; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/AudioSampleForm.swift -->
+<!-- id: probing-audio-file-duration; keys: audio duration, unplayable audio, AVAssetReader, decode check, header length, hung read, Swift concurrency pool; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioSampleForm.swift -->
 
 AudioMediaProbe.duration(of:) (Parsers/AudioMediaProbe.swift) tells how long an audio file plays or why it cannot be played, and decodes the opening and the last second of its track to confirm its header.
 AudioBookParser and BookContentAnalysisService reach it through AudioMediaProber, and ImportAudioConverter directly.
@@ -64,7 +64,7 @@ Before the first step the volume's free space must hold the PCM file and a 512 M
 Apple's normalized mix puts the centre in both channels about 10.7 dB down for PCM and 13.7 dB down for AC-3, measured on macOS 26.3.1.
 
 ## What watches a conversion
-<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Models/AudioSampleForm.swift -->
+<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioSampleForm.swift -->
 
 What watches a conversion: afconvert gets
 
@@ -131,7 +131,7 @@ A file the import converts keeps its chapters through the conversion:
 - A file the helper converts keeps its own chapters: FFmpegAudioConverter.convert writes the report's chapter marks with ImportAudioConverter.keepChapters itself (when keepingChapters), so ImportAudioConverter.convert returns before its own call for it.
 
 ## Cue sheets and Audacity label files
-<!-- id: cue-sheets-label-files-import; keys: CueSheet, CueSheetArrangement, arrangeByCueSheets, importCueSheetWithReport, AudacityLabels, FMT24, FMT06, measuredLengths; src: TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Models/CueSheetWording.swift -->
+<!-- id: cue-sheets-label-files-import; keys: CueSheet, CueSheetArrangement, arrangeByCueSheets, importCueSheetWithReport, AudacityLabels, FMT24, FMT06, measuredLengths; src: TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetWording.swift -->
 
 - CueSheet.parse reads FILE, TRACK, TITLE, PERFORMER, and INDEX 01 (frames of 1/75 s); INDEX 00 is ignored, since the gap belongs to the track before.
   CueSheet.read(at:) decodes the file as a small text file is (a byte-order mark, UTF-16, Windows-1252, or Latin-1) up to maximumByteCount, 1 MiB, with at most 10,000 tracks and 10,000 files.

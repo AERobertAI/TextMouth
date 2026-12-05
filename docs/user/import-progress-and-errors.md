@@ -106,7 +106,7 @@ How books are added is in [Adding books](adding-books.md).
   A track on the same APFS disk as the library counts as nothing, since the copy shares its bytes with the original, so a big folder on the library's own disk is not refused for room its copy will not take.
 
 ### Audio whose samples TextMouth can't decode
-<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; src: TextMouth/Models/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
 
 - A valid audio file whose samples are stored in a form that no decoder on the Mac reads is not called damaged: it is refused with its form, as in "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again."
@@ -119,7 +119,7 @@ How books are added is in [Adding books](adding-books.md).
 - The iPhone gives a WAVE or AIFF file this sentence, and a CAF file there still says "Converting this kind of file isn't available on iPhone yet."
 
 ### Documents TextMouth's own readers can't read
-<!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
+<!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
 - A rich text, rich text with attachments, Word 97-2003, OpenDocument, or Word 2003 XML document that TextMouth's own reader can't read, and, on the Mac, a Word document older than Word 6 that textutil can't read, is refused with a sentence that names its kind, as in "Could not import “Letter.doc”.
   Reading its text failed: This file could not be read as a Word 97-2003 document.
@@ -158,7 +158,7 @@ How books are added is in [Adding books](adding-books.md).
 - The library does not change an author it has, but importing the file again with Replace Existing gives the book the author the file names, where you edited neither (see [Duplicate books and Replace Existing](duplicate-books.md)).
 
 ### A document older than Word 6 that textutil was stopped on
-<!-- id: document-older-than-word-6; keys: textutil limit, watchdog, 31 seconds, 1024 MB, 121 seconds, Word 1, Word 2; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
+<!-- id: document-older-than-word-6; keys: textutil limit, watchdog, 31 seconds, 1024 MB, 121 seconds, Word 1, Word 2; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 - On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Where TextMouth keeps your library](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
 - The reason can instead be "it held more than 1024 MB of memory" or "it used more than 121 seconds of processor time".

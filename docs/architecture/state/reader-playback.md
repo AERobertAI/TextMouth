@@ -65,11 +65,11 @@ The look-ahead and its render signature.
   Otherwise the chapter starts from its current text.
 
 ## Pause between chapters
-<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer; src: TextMouth/Models/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift -->
+<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift -->
 
 A pause between chapters (FR15): the silence a book keeps after a chapter before the next starts, while it plays on.
 
-- Owner: ReaderViewModel.chapterPauses (Models/ChapterPauses.swift), set as the book loads and never saved.
+- Owner: ReaderViewModel.chapterPauses (Parsers/ChapterPauses.swift), set as the book loads and never saved.
   It is supplied for now by ChapterPauses.betweenTracks through AudioTrackPlan, from a multi-file audiobook's manifest.
   One ChapterPauses is equal to another when it gives the same pause after every chapter, whatever list made it ([shared helpers](../shared-helpers-values.md)).
   And chapterStartAfterPause, the cancellable start of the next chapter.

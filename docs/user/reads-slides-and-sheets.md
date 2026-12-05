@@ -46,7 +46,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A .csv or .tsv kept beside audio tracks, in a ZIP or a folder, is not taken for a book of its own.
 
 ## Pages, Keynote, and Numbers
-<!-- id: pages-keynote-numbers; keys: iWork, .pages, .key, .numbers, Apple, slides, tables, footnotes; src: TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Services/Import/IWork/IWorkContentReader.swift, TextMouth/Services/Import/IWork/IWorkBytes.swift, TextMouth/Models/RefusedFormatAdvice.swift, research/IWORK-READING-2026-11-28.md -->
+<!-- id: pages-keynote-numbers; keys: iWork, .pages, .key, .numbers, Apple, slides, tables, footnotes; src: TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Services/Import/IWork/IWorkContentReader.swift, TextMouth/Services/Import/IWork/IWorkBytes.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, research/IWORK-READING-2026-11-28.md -->
 
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.

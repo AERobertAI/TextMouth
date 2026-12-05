@@ -145,7 +145,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - TextMouth never fetches an address: a streaming playlist, for audio on the web, is refused, and so is one that lists only web addresses.
 
 ## CUE sheets and label files
-<!-- id: adding-cue-sheets-label-files; keys: .cue, CUE sheet, CD rip, Audacity labels, label file, headings from a sheet, Book Imported notice; src: TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Models/CueSheetWording.swift -->
+<!-- id: adding-cue-sheets-label-files; keys: .cue, CUE sheet, CD rip, Audacity labels, label file, headings from a sheet, Book Imported notice; src: TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/CueSheetWording.swift -->
 
 - A CUE sheet (.cue), chosen with Open Book… or in the Add to Library sheet, imports as one audiobook of the audio files it names, with a heading for each of its tracks, as a playlist imports (see the section above).
   - The book is named by the sheet's title, else by the sheet's file name, and takes the sheet's performer as its author.

@@ -10,7 +10,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A page that holds only a scanned image is read with the Mac's own text recognition.
 
 ## Pictures of pages and comic book archives
-<!-- id: pictures-comic-archives; keys: picture, photo, PNG, TIFF, CBZ, comic, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Models/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift; status: incomplete; issues: DR14 -->
+<!-- id: pictures-comic-archives; keys: picture, photo, PNG, TIFF, CBZ, comic, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift; status: incomplete; issues: DR14 -->
 
 - A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
@@ -76,7 +76,7 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
   The password's key-stretching is capped, too: an archive that asks for more than 2 to the 24th hashing rounds for one key is too large, and 7-Zip itself writes 2 to the 19th.
 
 ## Tar archives and compressed files
-<!-- id: tar-archives; keys: .tar, .tgz, .tbz2, .txz, .tzst, .tar.zst, .zst, .cbt; src: TextMouth/Parsers/Archives/Tar/TarArchive.swift, TextMouth/Parsers/Archives/Tar/TarError.swift, TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
+<!-- id: tar-archives; keys: .tar, .tgz, .tbz2, .txz, .tzst, .tar.zst, .zst, .cbt; src: TextMouth/Parsers/Archives/Tar/TarArchive.swift, TextMouth/Parsers/Archives/Tar/TarError.swift, TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/RefusedFormatAdvice.swift -->
 
 TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst), and .cbt comics, with its own reader (see [Third-party code](../developer/third-party-code.md)).
 - A tar archive is imported as a ZIP, RAR, or 7z archive of the same files is: each book in it is added, an audiobook's tracks become one audiobook, and the Library window's alert says what was found.

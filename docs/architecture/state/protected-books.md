@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 A book whose own file has a password opens through the person's password, from memory, and leaves no plain copy of its text on disk.
 
 ## What opens, and what does not
-<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, 7zAES; status: incomplete; issues: FR41; src: TextMouth/Parsers/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Services/Protection/UnlockedSources.swift -->
+<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, 7zAES; status: incomplete; issues: FR41; src: TextMouth/Parsers/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift -->
 
 - Opens:
   - a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries;
@@ -19,7 +19,7 @@ A book whose own file has a password opens through the person's password, from m
 - DRM is not a password and is refused where each format is read.
 
 ## Finding a protected book
-<!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Parsers/Archives/ZipCentralDirectory.swift -->
+<!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Parsers/Archives/ZipCentralDirectory.swift -->
 
 - A record keeps no marker and no secret: `ProtectionDetector` looks at the file (a ZIP's central directory, a PDF's lock, a compound file's encrypted-package stream), so an older TextMouth reads every record as before.
 - Each answer is kept by path, size, and date in this Mac's caches (`ProtectionLooks.json`), so a library is looked at once.
@@ -28,7 +28,7 @@ A book whose own file has a password opens through the person's password, from m
 - Every filter that looks at a book asks its cheap questions first and the protection question last.
 
 ## Unlocking
-<!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
+<!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
 - A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
 - A wrong password is spoken and shown, and the field takes focus again, emptied.

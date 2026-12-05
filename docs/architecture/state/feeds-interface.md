@@ -240,7 +240,7 @@ New items arriving: the alert and the notifications (FR03).
   SystemFeedNotifier posts through the system's notification center, whose delegate (FeedNotificationPresenter) shows banners while TextMouth is in front too; a process hosting tests uses InertFeedNotifier, which posts nothing and never asks.
 
 ## A podcast episode's transcript and chapters
-<!-- id: podcast-episode-transcript-chapters; keys: podcast:transcript, podcast:chapters, FeedEpisodeExtras, SRT, VTT, JSON chapters, Podcasting 2.0; src: TextMouth/Services/Feeds/FeedEpisodeExtras.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Models/TimedText.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/TranscriptInstallation.swift -->
+<!-- id: podcast-episode-transcript-chapters; keys: podcast:transcript, podcast:chapters, FeedEpisodeExtras, SRT, VTT, JSON chapters, Podcasting 2.0; src: TextMouth/Services/Feeds/FeedEpisodeExtras.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Parsers/TimedText.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/TranscriptInstallation.swift -->
 
 A podcast episode's own transcript and chapters (FMT25; 0.4.2).
 

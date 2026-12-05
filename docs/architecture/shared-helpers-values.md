@@ -107,7 +107,7 @@ EndOfBookRule (Models/EndOfBookRule.swift): the one place the order of the setti
 The reader's behavior and the settings sheet's picker come from it (see [The reader's moves between books, and search](state/reader-navigation.md)).
 
 ## Wording types for sentences
-<!-- id: wording-types-sentences; keys: UI strings, localization, SentenceWording, PhoneAppWording, messages, user-facing text, tested wording; src: TextMouth/Models/RemovalWording.swift, TextMouth/Models/EndOfBookWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/Models/OperationOutcome.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/TranscriptCleanupWording.swift, TextMouth/Models/AudioEditWording.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/ReadingListReaderWording.swift, TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Models/FeedDownloadProgressWording.swift, TextMouth/Models/SentenceWording.swift, TextMouth/Phone/PhoneAppWording.swift -->
+<!-- id: wording-types-sentences; keys: UI strings, localization, SentenceWording, PhoneAppWording, messages, user-facing text, tested wording; src: TextMouth/Models/RemovalWording.swift, TextMouth/Models/EndOfBookWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/Models/OperationOutcome.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Models/BookExportWording.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/TranscriptCleanupWording.swift, TextMouth/Models/AudioEditWording.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/ReadingListReaderWording.swift, TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Models/FeedDownloadProgressWording.swift, TextMouth/Parsers/SentenceWording.swift, TextMouth/Phone/PhoneAppWording.swift -->
 
 The wording of each of these is built once for both the screen and VoiceOver, by a type in Models/ (FeedDownloadRemovalWording is in RemovalWording.swift, and SpeechRefusalWording in SpeechRefusalReport.swift):
 - RemovalWording: removals;
@@ -201,14 +201,14 @@ Array's subscript(safe:) (TextMouthProductionTests/CollectionTestSupport.swift) 
 AudioManifestLocation and AudioManifest.read(inAudioFolder:) (Parsers/AudioManifest.swift): where an audiobook's manifest lies, at the top of its audio folder or inside its one folder, and how its names are spelled from there.
 
 ## AudioTrackPlan
-<!-- id: audiotrackplan; keys: track order, chapter levels, pause after track; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Models/ChapterPauses.swift -->
+<!-- id: audiotrackplan; keys: track order, chapter levels, pause after track; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift -->
 
 AudioTrackPlan (Parsers/AudioManifest.swift): the one arrangement of a multi-file audiobook's tracks, their order, titles, group headings and levels, and the pause after each, used by the parser and by ChapterPauses.
 
 ## ChapterPauses
-<!-- id: chapterpauses; keys: silence between chapters, gap, pause after chapter, manifest pauses, equality; src: TextMouth/Models/ChapterPauses.swift, TextMouth/Services/BookManifestEditing.swift -->
+<!-- id: chapterpauses; keys: silence between chapters, gap, pause after chapter, manifest pauses, equality; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/BookManifestEditing.swift -->
 
-ChapterPauses (Models/ChapterPauses.swift): the reader's one source of pauses between chapters.
+ChapterPauses (Parsers/ChapterPauses.swift): the reader's one source of pauses between chapters.
 Two values are equal when they give the same pause after every chapter, whatever list made them: init(afterEachChapter:) drops trailing entries of no pause, so ChapterPauses.none equals every list of zeros, such as the one a manifest with no pause gives.
 The manifest TextMouth writes for a book that had none (pauseBetweenTracksMs 0) is therefore no edit when BookManifestEditSessions.manifest(_:at:arranges:as:tracks:showingPauses:owed:) compares its pauses with an open reader's.
 

@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Documents textutil reads, web archives, SSML, DTBooks
-<!-- id: documents-textutil-reads-web-archives; keys: .doc, .rtf, .odt, .webarchive, .ssml, DTBook, Word 97-2003, Document import; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: documents-textutil-reads-web-archives; keys: .doc, .rtf, .odt, .webarchive, .ssml, DTBook, Word 97-2003, Document import; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextCacheFingerprint.swift -->
 
 Documents that textutil reads, web archives, SSML files, and DTBooks (FMT13, FMT01, FMT03, FMT07, FMT04): text books that become Markdown, are indexed, and are fingerprinted as a Word document is.
 Since 0.4.1 textutil reads only a compound-file Word document older than Word 6, and only on the Mac.
@@ -27,7 +27,7 @@ BookFormat.detect(from:) names an .xml file by XMLDocumentSniffer.bookFormat(ofF
 FileImportService.supportedTypes offers the matching types in Open Book, and Info.plist makes each a document type at Alternate rank (org.w3.ssml is imported there).
 
 ### The path through textutil
-<!-- id: path-through-textutil; keys: textutil pipeline, HTML to Markdown, encrypted Word, password protected, page breaks, field codes, heading guess, Word 6; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilFieldCodes.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift -->
+<!-- id: path-through-textutil; keys: textutil pipeline, HTML to Markdown, encrypted Word, password protected, page breaks, field codes, heading guess, Word 6; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilFieldCodes.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 The path of the five formats (rtf, rtfd, doc, odt, and wordml) runs through TextutilDocumentReader, whose parse(url:bookFormat:) serves BookParser and whose extract(from:bookFormat:) serves MarkdownCacheService.extractCache.
 After step 1, htmlText(of:bookFormat:includesPages:) asks OwnDocumentReaders for the HTML (Own readers of rich text and Word documents, in [Imports: rich text and Word documents](imports-rtf-and-word.md)).
@@ -66,14 +66,14 @@ MarkdownCacheService.extractCache returns them, and importFileWithReport adopts 
 Until then ImportedFileMetadata.read(readingTextutilNames: false) lists the book by its file's name; the launch refresh reads with the default, true, which costs a run of textutil for a Word document older than Word 6 and a read by the own reader for every other.
 
 ### Where textutil writes
-<!-- id: where-textutil-writes; keys: temporary output, hidden html file, working folder, staged package, failed import leftovers; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: where-textutil-writes; keys: temporary output, hidden html file, working folder, staged package, failed import leftovers; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
 Where textutil writes: withWorkingFolder(for:) puts the hidden `.<UUID>.textutil.html` (TextutilConverter.temporarySuffix) in the staged package when the book's file is in one (ImportStaging.isStagedPackageName), so the output goes with the package should the import fail or be cancelled.
 Otherwise it puts it in a new `TextMouth-textutil-<UUID>` folder in TextutilDocumentReader.temporaryRoot (the temporary directory), removed afterwards.
 No library package and no folder of an imported file ever receives one.
 
 ### Cancel
-<!-- id: textutil-cancel; keys: Cancel button, cancel import, kill child process, ZIP batch, no alert, cancellation checks, Redo Text Extraction; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/DOCXParser+Converter.swift -->
+<!-- id: textutil-cancel; keys: Cancel button, cancel import, kill child process, ZIP batch, no alert, cancellation checks, Redo Text Extraction; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/DOCXParser+Converter.swift -->
 
 Cancel: SerialImportQueue.enqueue binds the queue's cancellation as ImportCancellation.current around each import.
 TextutilConverter.html reads it on the import's thread and waits through AsyncBridge.waitForResult(cancelledBy:), which cancels the detached task, and so kills the child, when ImportCancellation.cancel() runs the handlers that whileRunning(_:then:) registered.
@@ -112,7 +112,7 @@ The file is never handed to the speech engine as SSML, since AVSpeechUtterance(s
 - findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name.
 
 ### The byte limit
-<!-- id: textutil-byte-limit; keys: 64 MB, size limit, too large, empty file, symbolic link, text file limit, No Text to Read; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/DAISYParser.swift -->
+<!-- id: textutil-byte-limit; keys: 64 MB, size limit, too large, empty file, symbolic link, text file limit, No Text to Read; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/DAISYParser.swift -->
 
 The byte limit: DocumentByteLimit is 64 MB (ArchiveEntryLimits.standard.text, narrowed by tests through its task-local current).
 TextutilConverter holds the source and the HTML to it, and DocumentByteLimit.contents(of:) serves WebArchiveReader, SSMLReader, the web-page branch of TextutilDocumentReader, and SingleFileProvider:
@@ -147,7 +147,7 @@ A DAISY package whose DTBook holds no words still imports.
 An .xml file that no format claims throws FileImportError.unsupportedXML, or noTextToRead when XMLDocumentSniffer.holdsNoText(fileAt:) finds it empty or blank, both at the checkingFormat step, before anything is copied.
 
 ### Logs and the sweep
-<!-- id: textutil-logs-sweep; keys: textutil leftovers, orphan sweep, storage log, hidden .textutil.html, reaper, launch cleanup, log events; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: textutil-logs-sweep; keys: textutil leftovers, orphan sweep, storage log, hidden .textutil.html, reaper, launch cleanup, log events; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 Logs and the sweep: TextutilConverter writes TEXTUTIL_KILLED (the watchdog's reason) and TEXTUTIL_FAILED (wrote nothing, exited with status N, or could not start) as import events.
 OrphanedConversionSweep+Textutil, run by applicationDidFinishLaunching through sweepTextutilInBackground() and never in a hosted test, kills with SIGKILL each /usr/bin/textutil that:

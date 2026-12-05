@@ -60,7 +60,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - A compressed archive is listed by decoding all of it, so a Zstandard archive whose last frame's checksum fails is refused while it is listed and adds nothing to the library.
 
 ## In the app
-<!-- id: tar-in-the-app; keys: OwnArchive, stand-in, large-archive path, .cbt, importCompressedFile, TarWording, ArchiveBudget, document types; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Models/RefusedFormatAdvice.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/Archives/Tar/TarError.swift -->
+<!-- id: tar-in-the-app; keys: OwnArchive, stand-in, large-archive path, .cbt, importCompressedFile, TarWording, ArchiveBudget, document types; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/Archives/Tar/TarError.swift -->
 
 - `TarArchive` conforms to `OwnArchive` beside RAR and 7z, so a tar archive of books or tracks takes their paths.
   Those are the stand-in ZIP, the one question of a collection, and the large-archive path (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).

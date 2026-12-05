@@ -6,7 +6,7 @@ The user's side is [Describing pictures](../../user/describing-pictures.md).
 Phase 1 reads EPUB pictures only (`LibraryViewModel.canDescribePictures(of:)`); the other formats are later phases, and a book with a taken text edit is refused (`PictureWording.textEdited`).
 
 ## The evidence engine
-<!-- id: picture-evidence-engine; keys: PictureEvidence, PictureKind, Vision, classifier, tables, QR code; src: TextMouth/Models/PictureEvidence.swift, TextMouth/Services/Pictures/PictureEvidenceReader.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift, TextMouth/Models/PictureWording.swift -->
+<!-- id: picture-evidence-engine; keys: PictureEvidence, PictureKind, Vision, classifier, tables, QR code; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureEvidenceReader.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift, TextMouth/Models/PictureWording.swift -->
 
 `PictureEvidenceReader` finds the facts in one decoded picture: `VisionPictureEvidenceReader` runs Vision's classifier, text recognition (`VisionTextRecognition`), barcode detector, attention saliency, and, on OS 26, table recognition.
 Rules (`PictureEvidenceRules.standard`) turn the observations into `PictureEvidence`: a `PictureKind`, labels, text, table rows, and codes.
@@ -28,7 +28,7 @@ Only English can be checked, so in any other language no sentence is asked for o
 The code is under `#if compiler(>=6.4)` where it needs the newer SDK.
 
 ## descriptions.json
-<!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore; src: TextMouth/Models/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore; src: TextMouth/Parsers/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/TextMouthPaths.swift -->
 
 `PictureDescriptionStore` reads and writes the package's descriptions.json, `PictureDescriptionRecord` (layout `currentVersion`, 1), as `TranscriptStore` does for transcript.json.
 It is a record, not a cache, written atomically; a damaged file is kept beside itself (log tag `DESCRIPTIONS_FILE`), a file of a newer layout is not read, and the book reads without descriptions until it is described again.

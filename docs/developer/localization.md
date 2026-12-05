@@ -195,7 +195,7 @@ The English is over the budget now.
 The budget only reports (`budgetFails` is false); it will fail once the cutting is done.
 
 ## Writing a line well
-<!-- id: localization-rules-that-bite; keys: whole sentence, glued sentence, logName, LogDescribing, SentenceWording, stored value, grouping, menu titles; src: TextMouth/Models/SentenceWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Models/Book.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouthProductionTests/IOSBranchTests.swift -->
+<!-- id: localization-rules-that-bite; keys: whole sentence, glued sentence, logName, LogDescribing, SentenceWording, stored value, grouping, menu titles; src: TextMouth/Parsers/SentenceWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Models/Book.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouthProductionTests/IOSBranchTests.swift -->
 
 - **Whole sentences.**
   A sentence is one line for each case of a `switch`, never a noun glued into it: `ItemNoun.choose(episode:article:item:)` takes one sentence for each noun.

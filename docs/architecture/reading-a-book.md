@@ -128,7 +128,7 @@ Closing the window unregisters it from the router and closes the reader, which:
 The book's library row and its bookInfo.json then hold the last checkpoint, and LibraryPersistenceService writes both within half a second, library.json too, since unregistering the book brought its write forward from the checkpoint's deadline, or at the latest when the app quits.
 
 ## Pauses between an audiobook's chapters
-<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Models/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 When a multi-file audiobook's chapter ends and a pause follows it (chapterPauses), audioDidFinish, after the sleep timer's check:
 - moves the cursor to the next chapter's start;

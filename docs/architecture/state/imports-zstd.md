@@ -1,5 +1,5 @@
 # Imports: Zstandard
-<!-- id: imports-zstd; keys: FMT62, Zstandard, zstd, .zst, .tzst, RFC 8878, ZstdDecoder, educational decoder; src: TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Models/RefusedFormatAdvice.swift, Issues/FMT62.md -->
+<!-- id: imports-zstd; keys: FMT62, Zstandard, zstd, .zst, .tzst, RFC 8878, ZstdDecoder, educational decoder; src: TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, Issues/FMT62.md -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth has a Zstandard decoder of its own, in Swift, on the Mac and on the iPhone (FMT62).
