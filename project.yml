@@ -1288,6 +1288,8 @@ targets:
       - TextMouthProductionTests/WordLegacyTestSupport.swift
       - TextMouthProductionTests/ZstdTestSupport.swift
       - TextMouthProductionTests/DamagedFileTestSupport.swift
+      - TextMouthProductionTests/TimedWorkSupport.swift
+      - TextMouthProductionTests/SlideTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1490,9 +1492,9 @@ targets:
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthModuleTests/ODSReaderTests.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
-      - TextMouthProductionTests/ODPDeckReaderTests.swift
+      - TextMouthModuleTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
-      - TextMouthProductionTests/PPTXDeckReaderTests.swift
+      - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift

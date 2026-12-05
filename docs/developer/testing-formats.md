@@ -76,7 +76,7 @@ It checks that a copy of the MOBI 6 book marked as encrypted, which is not reall
 `KF8RealBookTests`, below, reads Gutenberg's KF8 book.
 
 ## KF8 tests
-<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthModuleTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
+<!-- id: kf8-tests; keys: KF8, AZW3, Kindle, FMT48, KF8Fixture, hybrid; src: TextMouthModuleTests/KF8LayoutTests.swift, TextMouthProductionTests/KF8BookTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/KF8ReviewFixTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouthProductionTests/KF8Fixture.swift -->
 
 The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, `KF8BookTests`, `KF8HostileFileTests`, `KF8ReviewFixTests`, and `KF8RealBookTests`, on books that `KF8Fixture` builds in code and on the samples below.
 
@@ -127,7 +127,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
   The evidence is the root element's text, so the two entries also pass any other tidy difference in those two files.
 
 ### Hostile files and real books
-<!-- id: hostile-files-real-books; keys: damaged book, typed refusal, MarkupRefusal, prepareBook, Standard Ebooks, quay-almanac, Gutenberg, azw3; src: TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MarkupGuard.swift, Scripts/make-kf8-samples.py, TestData/format-samples/azw3/, TestData/format-samples/mobi/ -->
+<!-- id: hostile-files-real-books; keys: damaged book, typed refusal, MarkupRefusal, prepareBook, Standard Ebooks, quay-almanac, Gutenberg, azw3; src: TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthProductionTests/KF8RealBookTests.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MarkupGuard.swift, Scripts/make-kf8-samples.py, TestData/format-samples/azw3/, TestData/format-samples/mobi/ -->
 
 - `KF8HostileFileTests` damage a book so that a table, a count, a place, or a length lies, and require a typed refusal (or a read) in well under a second, with no trap.
   They import through `MOBIParser.prepareBook`, so a section's markup meets the markup guard and the nesting and declaration inputs end in `MarkupRefusal.nestedTooDeeply` or a normal read.
