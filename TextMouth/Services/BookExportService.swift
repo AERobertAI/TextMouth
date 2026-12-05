@@ -192,7 +192,11 @@ struct BookExportFailure: Equatable, Sendable {
     static func logReason(of error: Error) -> String {
         if let described = error as? any LogDescribing { return described.logDescription }
         let typeName = String(reflecting: type(of: error))
-        return typeName.hasPrefix("TextMouth.") ? typeName : error.localizedDescription
+        // A type's full name begins with the module that declares it:
+        // TextMouth's own are the app's ("TextMouth.") or one of its
+        // modules' ("TextMouthExport.", "TextMouthParsers.", ...).
+        let module = typeName.prefix { $0 != "." }
+        return module.hasPrefix("TextMouth") ? typeName : error.localizedDescription
     }
 }
 
