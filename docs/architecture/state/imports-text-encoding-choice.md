@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Choosing the encoding
-<!-- id: choosing-encoding; keys: mojibake, charset, code page, re-read, TextEncodingOption, Shift JIS, Big5, strict decoding; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/TextEncodingChoiceDecoderTests.swift, TextMouthProductionTests/TextEncodingChoiceTests.swift -->
+<!-- id: choosing-encoding; keys: mojibake, charset, code page, re-read, TextEncodingOption, Shift JIS, Big5, strict decoding; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift, TextMouthProductionTests/TextEncodingChoiceTests.swift -->
 
 Choosing the encoding (encodingchoice): the listener's way to mend a wrong or missed guess, from Book Information's Text Encoding pop-up (the sheet and its model, in [Windows](windows-sheets.md); the re-read, in [Text caches](text-caches-rereads-edits.md)).
 What is here is what the options and the decoder do with a choice.
@@ -21,7 +21,7 @@ What is here is what the options and the decoder do with a choice.
   - They give nil for UTF-16, UTF-32, and an encoding an HTML file declares that the catalog lacks, which the pop-up then lists as an item of its own.
 
 ### The strict reading and the byte grammar
-<!-- id: strict-reading-byte-grammar; keys: strictlyDecodedText, byte grammar, malformed bytes, TextEncodingByteGrammar, Foundation faults, replacement character; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouthProductionTests/TextEncodingChoiceDecoderTests.swift -->
+<!-- id: strict-reading-byte-grammar; keys: strictlyDecodedText, byte grammar, malformed bytes, TextEncodingByteGrammar, Foundation faults, replacement character; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouthModuleTests/TextEncodingChoiceDecoderTests.swift -->
 
 - The strict reading: TextFileDecoder.strictlyDecodedText(_:in:) reads data in an encoding with every byte belonging to a character the encoding defines and none dropped or replaced, and gives nil when one does not.
   - Windows-1252 and the encodings read as it (windows1252Equivalents) take every byte (windows1252Text(_:));

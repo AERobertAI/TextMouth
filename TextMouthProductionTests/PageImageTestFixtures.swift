@@ -4,7 +4,6 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 import ZIPFoundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// Pictures, multi-page TIFFs, and comic book archives made in memory for the

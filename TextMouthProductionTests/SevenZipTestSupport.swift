@@ -1,7 +1,6 @@
 import CommonCrypto
 import CryptoKit
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Samples

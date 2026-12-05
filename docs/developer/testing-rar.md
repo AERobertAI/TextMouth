@@ -1,5 +1,5 @@
 # Tests of the RAR reader
-<!-- id: rar-reader-tests; keys: FMT58, RAR, .cbr, RAR5Builder, hostile bytes, corpus, samples.tsv, skipUnlessGitHubRunner; src: Scripts/test/areas.conf, TextMouthProductionTests/RARCorpusTests.swift, TextMouthProductionTests/RARLegacyCorpusTests.swift, TextMouthProductionTests/RARHostileBytesTests.swift, TextMouthProductionTests/RARImportTests.swift, TextMouthProductionTests/RARTestSupport.swift, TestData/format-samples/rar/README.md, TestData/format-samples/rar-legacy/README.md -->
+<!-- id: rar-reader-tests; keys: FMT58, RAR, .cbr, RAR5Builder, hostile bytes, corpus, samples.tsv, skipUnlessGitHubRunner; src: Scripts/test/areas.conf, TextMouthModuleTests/RARCorpusTests.swift, TextMouthModuleTests/RARLegacyCorpusTests.swift, TextMouthModuleTests/RARHostileBytesTests.swift, TextMouthProductionTests/RARImportTests.swift, TextMouthProductionTests/RARTestSupport.swift, TestData/format-samples/rar/README.md, TestData/format-samples/rar-legacy/README.md -->
 
 Part of [TextMouth's documentation](../../README.md).
 The reader is described in [Imports: RAR archives](../architecture/state/imports-rar.md).

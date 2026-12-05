@@ -20,7 +20,7 @@ The process's runtime.
   The opt-in real-drive tests (CloudDriveIntegrationTests) touch only the folders TEXTMOUTH_CLOUD_TEST_ROOTS names, each named TextMouth Cloud Tests, and never move the app's library out of the sandbox.
 
 ## Sandboxes left behind
-<!-- id: sandboxes-left-behind; keys: stale folders, pid reuse, process id, XCTestObservation, crashed run, orphan folders; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestObservers.swift -->
+<!-- id: sandboxes-left-behind; keys: stale folders, pid reuse, process id, XCTestObservation, crashed run, orphan folders; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/HostedSandboxCleanup.swift -->
 
 Sandboxes left behind.
 

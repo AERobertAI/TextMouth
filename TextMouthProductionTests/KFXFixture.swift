@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// A value to be written as binary Ion, for the tests of the KFX reader
