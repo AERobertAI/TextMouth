@@ -251,7 +251,7 @@ Each pass that skipped books writes one MAINTENANCE_SKIPPED_IN_CLOUD line in the
 12 books in the cloud were skipped."
 
 ## Logs in the cloud
-<!-- id: logs-cloud; keys: debug log, Logs folder, 2 MB, In this Mac's Logs folder; src: TextMouth/Services/DiagnosticLog.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: logs-cloud; keys: debug log, Logs folder, 2 MB, In this Mac's Logs folder; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 Logs: they live in the library's Logs folder and sync with it, each kept to 2 MB with one older generation, so the uploads stay small, and TextMouth never downloads a log to write to it.
 To keep them off the cloud, choose In this Mac's Logs folder in Storage settings (see [Where TextMouth keeps your library](library-logs.md)).

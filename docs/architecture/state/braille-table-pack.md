@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The translator that uses the tables is in [Braille tables and the translator](imports-braille-tables.md).
 
 ## The pack
-<!-- id: braille-table-pack; keys: BrailleTables.pack, TMBT, PackContainer, packfile.py, LZMA, group blob, index blob, liblouis 3.39.0; src: TextMouth/Packs/BrailleTablePack.swift, TextMouth/Packs/PackContainer.swift, Scripts/packs/braille_tables.py, Scripts/packs/packfile.py, Vendor/liblouis/tables -->
+<!-- id: braille-table-pack; keys: BrailleTables.pack, TMBT, PackContainer, packfile.py, LZMA, group blob, index blob, liblouis 3.39.0; src: TextMouth/Packs/BrailleTablePack.swift, TextMouth/Base/PackContainer.swift, Scripts/packs/braille_tables.py, Scripts/packs/packfile.py, Vendor/liblouis/tables -->
 
 Neither app ships a raw table.
 Each carries its tables in one file, BrailleTables.pack, in its resources, and unpacks the ones it needs when it first needs them (see The unpacker, below).

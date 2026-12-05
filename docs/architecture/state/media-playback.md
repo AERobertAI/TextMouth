@@ -261,7 +261,7 @@ SoundEffectService plays through SystemSoundEffectPlayer, an actor on its own se
 AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every format the import converts (ImportAudioConverter.isNeverDecodedInApp(_:): a converted extension but TextMouth's own CAF, or a file that begins with OggS), and AVAudioEditorPlayer holds no item for a preview of one (B06, FMT09).
 
 ## Metadata probing of audio files
-<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AsyncBridge.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift -->
+<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift -->
 
 AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:), extractFullMetadata(from:), and getDuration(of:)) open an AVURLAsset to probe a file.
 It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it).

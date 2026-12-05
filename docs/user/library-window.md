@@ -265,7 +265,7 @@ A text book's context menu, and a transcribed audiobook's, also has Edit Text in
 These commands aren't among the row's actions in VoiceOver's Actions menu.
 
 ## The summary line
-<!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Models/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
+<!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Base/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
 A summary line gives each location's book count and its listening time remaining at the current speed, and, in a library in the cloud, how many of its books are in the cloud and how many are kept on this Mac.
 The count never counts a feed's episodes and articles as books: where the Feeds section lists feeds, it names them beside the books, as in "743 books, 2 feeds", or "2 feeds" where there is no book.

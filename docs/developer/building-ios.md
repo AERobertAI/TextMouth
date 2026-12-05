@@ -255,7 +255,7 @@ The command prints the fixes for the errors a person is likely to meet:
 - **iPhone newer than this Xcode supports:** update Xcode.
 
 ## Building TextMouthiOS for the simulator
-<!-- id: building-textmouthios-simulator; keys: xcodebuild, simctl, iPhone 17, DerivedData-ios.noindex, xcresult; src: project.yml, TextMouth.xcodeproj/xcshareddata/xcschemes/TextMouthiOS.xcscheme, Scripts/agents/run_locked.py, Scripts/agents/run-ios-ui-tests.py, TextMouth/Phone/PhoneLaunchRequest.swift -->
+<!-- id: building-textmouthios-simulator; keys: xcodebuild, simctl, iPhone 17, DerivedData-ios.noindex, xcresult; src: project.yml, TextMouth.xcodeproj/xcshareddata/xcschemes/TextMouthiOS.xcscheme, Scripts/agents/run_locked.py, Scripts/agents/run-ios-ui-tests.py, TextMouth/Base/PhoneLaunchRequest.swift -->
 
 The simulator needs the iOS platform and the iPhone 17 simulator runtime that Xcode 27.2 installs.
 This is how the iPhone team builds and runs the app there.
@@ -323,7 +323,7 @@ This is how the iPhone team builds and runs the app there.
   - The bundle holds each test's results, the screenshots, and the notes the audits keep (see [The audit and its accepted findings](testing-iphone-audit.md)).
 
 ### Installing, launching, and the launch variables
-<!-- id: installing-launching-launch-variables; keys: simctl install, simctl launch, SIMCTL_CHILD_, TEXTMOUTH_UI_TEST, TEXTMOUTH_OPEN_AT_LAUNCH, screenshot; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, project.yml -->
+<!-- id: installing-launching-launch-variables; keys: simctl install, simctl launch, SIMCTL_CHILD_, TEXTMOUTH_UI_TEST, TEXTMOUTH_OPEN_AT_LAUNCH, screenshot; src: TextMouth/Base/PhoneLaunchRequest.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, project.yml -->
 
 - **Installing and launching.**
   - The app's bundle identifier is `com.textmouth.TextMouth.iOS`, and the product is TextMouth.app.

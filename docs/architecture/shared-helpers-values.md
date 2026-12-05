@@ -45,9 +45,9 @@ Book.hasOwnSettings (Models/Book+OwnSettings.swift): whether a book keeps a sett
 It is the one rule by which a feed item's package is kept once its file goes (FeedItemPackage.holdsListenerState) and by which Delete Download and the library's Remove name its "own settings" (FeedWording.KeptParts).
 
 ## CountWording
-<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list, FR34, TL14; status: incomplete; issues: FR34, TL14; src: TextMouth/Models/CountWording.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
+<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list, FR34, TL14; status: incomplete; issues: FR34, TL14; src: TextMouth/Base/CountWording.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
 
-CountWording (Models/CountWording.swift): a count with the right singular or plural word, so the screen and VoiceOver say the same thing:
+CountWording (Base/CountWording.swift): a count with the right singular or plural word, so the screen and VoiceOver say the same thing:
 - hours(_:), minutes(_:), and seconds(_:), as in "1 minute", which TimeFormatting.spoken's durations use too, and part(_:of:singular:plural:), as in "0 of 1 book", the noun agreeing with the whole;
 - a time kept in tenths of a second (secondsToTheTenth(_:), "0.5 seconds" or "2 seconds", for the gesture time window and the double-press time);
 - how far a batch has got, as in "3 of 10 books processed" and "0 of 1 book processed" (part(_:of:_:), with the CountWording.Noun a progress overlay counts by, ProgressOverlay.itemNoun: ImportProgressWording.itemNoun and TextExtractionProgress.itemNoun, REV13);
@@ -76,9 +76,9 @@ Manual order (by position, then title, then book ID) is the one order a folder's
 The reading list keeps an order of its own (ReadingList), which Move Book Up and Down and dragging rearrange at the Reading List through the same LibraryReorderTarget.
 
 ## Stable sort helpers
-<!-- id: stable-sort-helpers; keys: stable sort, code size, generic specialization, binary size; src: TextMouth/Models/StableSort.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Models/LibrarySortState.swift -->
+<!-- id: stable-sort-helpers; keys: stable sort, code size, generic specialization, binary size; src: TextMouth/Base/StableSort.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Models/LibrarySortState.swift -->
 
-sortedStably, sortStably (Models/StableSort.swift, audit C10, merged as perf/sort-helper): the one copy of the standard library's sort for the app's small and occasional sorts.
+sortedStably, sortStably (Base/StableSort.swift, audit C10, merged as perf/sort-helper): the one copy of the standard library's sort for the app's small and occasional sorts.
 Use them in place of sorted(by:), sorted(), sort(by:), and sort().
 There are four: `sortedStably(by:)` and `sortedStably()` on a Sequence (the second where Element is Comparable), and `sortStably(by:)` and `sortStably()` on a MutableCollection that is a RandomAccessCollection (the second where Element is Comparable).
 The parsers, services, models, view models, and views all use them.
@@ -135,7 +135,7 @@ The wording of each of these is built once for both the screen and VoiceOver, by
 - PhoneAppWording (Phone/PhoneAppWording.swift): the iPhone's shared words (the alert's title and button, Cancel, Close, Save, OK, Play, and the like), each a line whose ID begins with common (common.cancel, common.ok), so one translation serves both apps.
 
 ## LibraryInfoWording
-<!-- id: libraryinfowording; keys: info sentence, full info, folder info, feed info; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouth/Models/CountWording.swift -->
+<!-- id: libraryinfowording; keys: info sentence, full info, folder info, feed info; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouth/Base/CountWording.swift -->
 
 LibraryInfoWording (Models/LibraryInfoWording.swift): every sentence Speak Info says of a book, a folder, or a feed, brief or full, made from facts alone (BookInfoFacts, FolderInfoFacts, and FeedInfoFacts) and pinned by LibraryInfoWordingTests without a window.
 It words counts through CountWording, times through TimeFormatting, dates through FeedWording.moment, and a feed's counts through its row's own phrase, FeedWording.countsPhrase.

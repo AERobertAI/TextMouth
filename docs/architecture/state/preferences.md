@@ -1,15 +1,15 @@
 # Preferences
-<!-- id: preferences; keys: settings, prefs, defaults, options, config; src: TextMouth/Models/StoredPreference.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/ConfigService.swift -->
+<!-- id: preferences; keys: settings, prefs, defaults, options, config; src: TextMouth/Base/StoredPreference.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/ConfigService.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Preferences store
-<!-- id: preferences-store; keys: UserDefaults, settings key, prefs, defaults; src: TextMouth/Models/StoredPreference.swift, TextMouth/App/TextMouthRuntime.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: preferences-store; keys: UserDefaults, settings key, prefs, defaults; src: TextMouth/Base/StoredPreference.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
 The preferences store.
 
 ### Preference owners: settings and services
-<!-- id: preference-owners-settings-services; keys: owner of a setting, sounds, ffmpeg, microphone, sleep timer, session ID; src: TextMouth/App/TextMouthRuntime.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SoundEffectService.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/ViewModels/LibraryViewModel+FeedDownloadReturn.swift, TextMouth/Services/RecordingInputDevices.swift, TextMouth/Services/RecordingPreferences.swift, TextMouth/Models/AudioOriginalPolicy.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/AudioEditing/AudioEditingPreferences.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift, TextMouth/Services/DiagnosticLog.swift -->
+<!-- id: preference-owners-settings-services; keys: owner of a setting, sounds, ffmpeg, microphone, sleep timer, session ID; src: TextMouth/Base/TextMouthRuntime.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SoundEffectService.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/ViewModels/LibraryViewModel+FeedDownloadReturn.swift, TextMouth/Services/RecordingInputDevices.swift, TextMouth/Services/RecordingPreferences.swift, TextMouth/Models/AudioOriginalPolicy.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/AudioEditing/AudioEditingPreferences.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift, TextMouth/Base/DiagnosticLog.swift -->
 
 - Owner: TextMouthRuntime.current.preferences, which is UserDefaults.standard in the app and a sandboxed store under hosted tests.
   Each preference has one owner that reads and writes it:
@@ -99,7 +99,7 @@ The preferences store.
   The hosted tests' isolation check (HostedTestIsolationSupport.textMouthKeys) lists the key among those whose value in the user's real store it compares before and after a run.
 
 ### Who writes and observes preferences
-<!-- id: who-writes-observes-preferences; keys: StoredPreference, key-value observing, KVO, revision, speed pitch voice; src: TextMouth/Models/StoredPreference.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/Models/SettingsPolicy.swift -->
+<!-- id: who-writes-observes-preferences; keys: StoredPreference, key-value observing, KVO, revision, speed pitch voice; src: TextMouth/Base/StoredPreference.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/Models/SettingsPolicy.swift -->
 
 - Who may write it: each preference's owner, through its StoredPreference definition (the key, how the value is read, and how it is written, in one place) or its @AppStorage property.
   SettingsViewModel also applies config.json's values, using the services' own definitions for theirs.

@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 Repeated code that is known and left for now, each with the reason:
 
 ## Singular and plural wording
-<!-- id: singular-plural-wording; keys: pluralization, CountWording.phrase, plural noun, ternary, count == 1, message wording; src: TextMouth/Models/CountWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/LegacyBookMigration.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: singular-plural-wording; keys: pluralization, CountWording.phrase, plural noun, ternary, count == 1, message wording; src: TextMouth/Base/CountWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/LegacyBookMigration.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Models/RemovalWording.swift -->
 
 More than a dozen messages still choose singular or plural inline, in FileImportService, LegacyBookMigration, PersistenceFailureCenter, LibraryViewModel+BookOperations, and AudioBookParser; they could use CountWording.
 A few sentences deliberately drop the number for one ("Remove Book?", "the book inside") and do not fit it.
@@ -93,9 +93,9 @@ One TimeFormatting helper could serve both (board #1460).
 FeedRecordAbsence's notesOfThisMac(in:) (ViewModels/LibraryViewModel+FeedDownloadReturn.swift) lists a folder without downloading anything, as FeedItemPackage.entryNames(of:) does; both could list through one helper.
 
 ## XML escaping
-<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Services/Export/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
+<!-- id: xml-escaping; keys: escape, ampersand, markup, attribute, PEF, apostrophe; src: TextMouth/Base/XMLEscaping.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
 
-XMLEscaping (Services/Export/XMLEscaping.swift) escapes text for XML for every writer of it.
+XMLEscaping (Base/XMLEscaping.swift) escapes text for XML for every writer of it.
 The feed, OPML, and SSML code use it:
 - FeedOPML writes attributes with XMLEscaping.attribute, so it no longer writes &apos;;
 - SSMLReader uses XMLEscaping.markup directly;
