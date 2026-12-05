@@ -160,7 +160,7 @@ struct ImportFailure: LocalizedError {
     /// The same reason in English, for the debug log, which stays English
     /// whatever language the interface speaks.
     var logReason: String {
-        "\(step.logPhrase.capitalizingFirstLetter) failed: \(Self.logDescription(of: underlying))" // l10n: no (debug log)
+        "\(step.logPhrase.capitalizingFirstLetter) failed: \(ErrorLogDescription.logDescription(of: underlying))" // l10n: no (debug log)
     }
 
     /// The whole sentence an alert reads: the file, then the reason.
@@ -205,29 +205,16 @@ struct ImportFailure: LocalizedError {
     }
 
     /// Whether `error`, or an error it wraps under `NSUnderlyingErrorKey` at
-    /// any depth, says the volume is full: Cocoa's
-    /// `NSFileWriteOutOfSpaceError` or POSIX `ENOSPC`.
+    /// any depth, says the volume is full (`ErrorLogDescription.isOutOfSpace(_:)`,
+    /// in TextMouthBase).
     static func isOutOfSpace(_ error: any Error) -> Bool {
-        let nsError = error as NSError
-        if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileWriteOutOfSpaceError { return true }
-        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOSPC) { return true }
-        if let inner = nsError.userInfo[NSUnderlyingErrorKey] as? any Error { return isOutOfSpace(inner) }
-        return false
+        ErrorLogDescription.isOutOfSpace(error)
     }
 
     /// How a failed step's error is worded: the plain sentence for a full
     /// disk, the error's own description for anything else.
     private static func description(of error: any Error) -> String {
         isOutOfSpace(error) ? outOfSpaceDescription : error.localizedDescription
-    }
-
-    /// How a failed step's error is worded in English for the debug log: the
-    /// plain sentence for a full disk, an error that words itself for the log
-    /// (`LogDescribing`) by its `logDescription`, anything else by its own
-    /// description.
-    static func logDescription(of error: any Error) -> String {
-        if isOutOfSpace(error) { return "There isn’t enough free space on the disk." } // l10n: no (debug log)
-        return (error as? any LogDescribing)?.logDescription ?? error.localizedDescription
     }
 }
 

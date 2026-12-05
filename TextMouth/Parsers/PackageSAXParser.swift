@@ -224,6 +224,6 @@ enum PackageDamage {
     /// no warning channel yet, so this line is the only record of the damage.
     /// The line is the damage's English text for the log (`LogDescribing`).
     static func log(_ damage: Error, tag: String) {
-        DiagnosticLog.event(.import, "\(tag): \(ImportFailure.logDescription(of: damage))")
+        DiagnosticLog.event(.import, "\(tag): \(ErrorLogDescription.logDescription(of: damage))")
     }
 }
