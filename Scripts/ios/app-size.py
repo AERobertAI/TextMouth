@@ -480,12 +480,14 @@ def module_report(result):
     lines.append(f"Swift symbols the map lists under another module's object (specializations, inlined copies, link-time "
                  f"optimization's own object), counted for the module their names give: {describe(result['moved_bytes'])}.")
     inputs = result.get("lto_inputs") or []
+    # A library with members of both kinds goes with the bitcode, its share of members beside it, so the second list
+    # names only the libraries with no bitcode at all.
     bitcode = [name if machine == 0 else f"{name} ({count} of {count + machine} members)"
                for name, count, machine in inputs if count]
-    machine_code = [name for name, count, _ in inputs if not count]
+    machine_only = [name for name, count, _ in inputs if not count]
     if inputs:
-        lines.append(f"Link-time optimization: LLVM bitcode in {', '.join(bitcode) or 'no library'}; machine code in "
-                     f"{', '.join(machine_code) or 'no library'}.")
+        lines.append(f"Link-time optimization: LLVM bitcode in {', '.join(bitcode) or 'no library'}; libraries of "
+                     f"machine code alone: {', '.join(machine_only) or 'none'}.")
     return lines
 
 
@@ -778,12 +780,17 @@ def selftest():
         # (the alias), past a section's end, or in no section.
         check("add up to 0.0 MB (4,220 bytes): 0.0 MB (1,772 bytes) in the lines above, 0.0 MB (2,048 bytes) of zero-fill, "
               "and 0.0 MB (400 bytes) the map gives twice" in text, f"the kept symbols' line: {text}")
-        check("LLVM bitcode in libTextMouthParsers.a, libmp3lame.a (1 of 2 members); machine code in no library." in text,
-              f"the link-time optimization line: {text}")
+        check("LLVM bitcode in libTextMouthParsers.a, libmp3lame.a (1 of 2 members); libraries of machine code alone: "
+              "none." in text, f"the link-time optimization line: {text}")
     # More symbols than the file holds (a zero-fill section the tool does not know) say so, rather than a share below zero.
     over = module_report({"modules": [("x", 10)], "zero_fill": [], "moved_bytes": 0, "kept_bytes": 10,
                           "executable_bytes": 4})
     check(any(TOO_MANY in line for line in over), f"an overfull split said {over}")
+    # A library of machine code alone is named in the second list; one with both kinds stays with the bitcode.
+    mixed = module_report({"modules": [], "zero_fill": [], "moved_bytes": 0, "kept_bytes": 0,
+                           "lto_inputs": [("libA.a", 0, 3), ("libB.a", 2, 1)]})
+    check(mixed[-1] == "Link-time optimization: LLVM bitcode in libB.a (2 of 3 members); libraries of machine code "
+                       "alone: libA.a.", f"the link-time optimization line with a library of machine code: {mixed}")
     # The module a mangled name gives: a module in full, never the standard library's letter, a C name, or a cut name.
     for name, expected in (("_$s16TextMouthParsers4BookV", "TextMouthParsers"), ("$s9TextMouth3fooyyF", "TextMouth"),
                            ("_$sSS9TextMouthE4trimSSyF", None), ("_main", None), ("_$s99Short", None),
