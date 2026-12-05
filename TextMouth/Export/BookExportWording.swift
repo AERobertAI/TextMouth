@@ -11,19 +11,19 @@ import TextMouthBase
 ///
 /// Every text is localized (FR34); the English is the key, and a count in a
 /// sentence is the sentence's own plural string.
-enum BookExportWording {
+package enum BookExportWording {
     // MARK: The Convert To Picker's First Choice
 
     /// What the picker calls its first choice, the picker's default: the
     /// book's text as Markdown (`MarkdownExportWriter`).
-    static var markdownChoiceName: String {
+    package static var markdownChoiceName: String {
         // Translators: The name of the Markdown format, the first choice of the Convert to picker in the Export dialog.
         InterfaceText.line("common.markdown", "Markdown")
     }
 
     /// What the picker's hint says while Markdown is chosen, and what the
     /// checkbox of "Text as Markdown" says it exports.
-    static var markdownChoiceHint: String {
+    package static var markdownChoiceHint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while Markdown is chosen, and of the Text as Markdown checkbox.
         InterfaceText.line("bookExport.markdownChoiceHint", "The book's text as Markdown, with its headings, lists, and emphasis.")
     }
@@ -32,14 +32,14 @@ enum BookExportWording {
 
     /// Why a book's headings were not written: it keeps no record of them
     /// yet, after the file's name in the export's failure sentence.
-    static var noHeadingsReason: String {
+    package static var noHeadingsReason: String {
         // Translators: Why a book's headings could not be exported, after the file's name in a failure sentence such as "Couldn't export Headings: ...".
         InterfaceText.line("bookExport.noHeadingsReason", "TextMouth hasn't read this book's headings yet. Open the book once, then export again.")
     }
 
     /// Why labels were not written for a book whose audio is in
     /// `fileCount` files: labels mark one file.
-    static func labelsNeedOneFileReason(fileCount: Int) -> String {
+    package static func labelsNeedOneFileReason(fileCount: Int) -> String {
         // Translators: Why Audacity labels could not be exported, after the file's name in a failure sentence. %lld is the number of audio files the book has, always more than one.
         InterfaceText.line("bookExport.labelsNeedOneFileReason", "Audacity labels mark one audio file, and this book's audio is in \(number: fileCount) files.")
     }
@@ -53,7 +53,7 @@ enum BookExportWording {
     /// number, since its title is the book's text, which the log of a failure
     /// may not hold. A text with no chapter markers (`chapter` nil) says "The
     /// text of this book" instead.
-    static func nestedTooDeeply(chapter: Int?, limit: Int) -> String {
+    package static func nestedTooDeeply(chapter: Int?, limit: Int) -> String {
         // The clause that says how deep is `MarkdownNestingWording`'s, one
         // phrase shared with Edit Text's refusal.
         let nests = MarkdownNestingWording.nestsTooDeeply(limit: limit)
@@ -71,14 +71,14 @@ enum BookExportWording {
     /// The heading of the contents list an exported EPUB's navigation
     /// document holds, and the label of the contents list in an exported
     /// web page.
-    static var contentsHeading: String {
+    package static var contentsHeading: String {
         // Translators: The heading of the contents list written into an exported EPUB's navigation document, and the label of the contents list in an exported web page.
         InterfaceText.line("bookExport.contentsHeading", "Contents")
     }
 
     /// The heading of the page list an exported EPUB's navigation document
     /// holds.
-    static var pagesHeading: String {
+    package static var pagesHeading: String {
         // Translators: The heading of the page list written into an exported EPUB's navigation document.
         InterfaceText.line("common.pages", "Pages")
     }
@@ -86,7 +86,7 @@ enum BookExportWording {
     /// What an exported file or folder is named after a book whose title has
     /// nothing in it, and what a heading, chapter, or page without words is
     /// called in an exported EPUB.
-    static var untitled: String {
+    package static var untitled: String {
         // Translators: The name given to an exported file or folder, or to an entry of an exported EPUB, when the book's title or the heading has no words.
         InterfaceText.line("bookExport.untitled", "Untitled")
     }

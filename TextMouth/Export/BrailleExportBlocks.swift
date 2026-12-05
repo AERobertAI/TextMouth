@@ -20,17 +20,17 @@ import TextMouthParsers
 /// (`EmphasizedText(runs:)`). Text with no runs of its own, a code block's
 /// lines, a table's cells, an ordered item's number, and the book's title,
 /// is plain.
-enum BrailleExportBlocks {
+package enum BrailleExportBlocks {
     /// The blocks of `document` in reading order, their print without its
     /// emphasis: the blocks of `printBlocks(of:)`.
-    static func blocks(of document: ExportDocument) -> [BrailleBlock] {
+    package static func blocks(of document: ExportDocument) -> [BrailleBlock] {
         printBlocks(of: document).map(\.block)
     }
 
     /// The blocks of `document` in reading order, each with the emphasis of
     /// its print: its title heading first, when it has one, then each block
     /// of `document.blocks`.
-    static func printBlocks(of document: ExportDocument) -> [BraillePrintBlock] {
+    package static func printBlocks(of document: ExportDocument) -> [BraillePrintBlock] {
         var result: [BraillePrintBlock] = []
         if let title = document.titleHeading {
             result.append(BraillePrintBlock(.heading(level: 1, text: title.plainText)))
@@ -118,7 +118,7 @@ extension EmphasizedText {
     /// (measured October 21, 2026). EBAE writes Computer Braille Code only
     /// where its own `compbrl` rules match the text, such as "www." or "()",
     /// with the typeform or without. So code is sent as the text it is.
-    init(runs: [ExportRun]) {
+    package init(runs: [ExportRun]) {
         self.init()
         for run in runs {
             var flags: BrailleEmphasis = []

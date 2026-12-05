@@ -6,9 +6,9 @@ import TextMouthParsers
 /// A feed as read from its document (FR03): what it says about itself and
 /// each item it lists, before anything is compared with what TextMouth keeps
 /// (`FeedReconciler`).
-struct ParsedFeed: Equatable, Sendable {
+package struct ParsedFeed: Equatable, Sendable {
     /// The document's format.
-    enum Format: String, Equatable, Sendable {
+    package enum Format: String, Equatable, Sendable {
         /// RSS 0.9x or 2.0.
         case rss
         /// RSS 1.0, whose items sit beside its channel in an RDF document.
@@ -20,61 +20,61 @@ struct ParsedFeed: Equatable, Sendable {
     }
 
     /// The document's format.
-    var format: Format
+    package var format: Format
     /// The feed's title, as one line of plain text; empty when it gives none.
-    var title: String
+    package var title: String
     /// The feed's web site.
-    var siteLink: URL?
+    package var siteLink: URL?
     /// What the feed says about itself.
-    var summary: FeedTextSource?
+    package var summary: FeedTextSource?
     /// Who publishes the feed.
-    var author: String?
+    package var author: String?
     /// Whether the feed says it is a serial show (`itunes:type` serial).
-    var isSerial: Bool
+    package var isSerial: Bool
     /// The address the feed says it has moved to (`itunes:new-feed-url`).
-    var newFeedURL: URL?
+    package var newFeedURL: URL?
     /// The items, in the document's order.
-    var items: [ParsedItem]
+    package var items: [ParsedItem]
     /// How the document was repaired before it could be read, or nil when it
     /// was well-formed.
-    var repair: FeedParseRepair?
+    package var repair: FeedParseRepair?
     /// Whether the document listed more items than TextMouth reads
     /// (`FeedParser.maximumItems`), so only the first ones were read.
-    var reachedItemLimit: Bool
+    package var reachedItemLimit: Bool
 }
 
 /// One item as read from a feed's document.
-struct ParsedItem: Equatable, Sendable {
+package struct ParsedItem: Equatable, Sendable {
     /// Its guid, or an Atom entry's id.
-    var guid: String?
+    package var guid: String?
     /// Its title, as one line of plain text: the title the feed gives, or the
     /// start of its summary when it gives none.
-    var title: String
+    package var title: String
     /// Its web page.
-    var link: URL?
+    package var link: URL?
     /// Its summary.
-    var summary: FeedTextSource?
+    package var summary: FeedTextSource?
     /// Its full content, when the feed gives more than the summary.
-    var content: FeedTextSource?
+    package var content: FeedTextSource?
     /// When it was published, when the feed says in a form TextMouth reads.
-    var published: Date?
+    package var published: Date?
     /// The file it offers.
-    var enclosure: FeedEnclosure?
+    package var enclosure: FeedEnclosure?
     /// How long it plays, in seconds.
-    var duration: TimeInterval?
+    package var duration: TimeInterval?
     /// Who wrote or presents it.
-    var author: String?
+    package var author: String?
     /// Its episode number.
-    var episodeNumber: Int?
+    package var episodeNumber: Int?
     /// Its transcripts.
-    var transcripts: [FeedResource]
+    package var transcripts: [FeedResource]
     /// Its chapters file.
-    var chapters: FeedResource?
+    package var chapters: FeedResource?
     /// Where it is in the document, counting from 0.
-    var position: Int
+    package var position: Int
 
     /// The identity the item is known by (`FeedItemIdentity`).
-    var identity: String {
+    package var identity: String {
         FeedItemIdentity.key(
             guid: guid,
             enclosureURL: enclosure?.url,
@@ -86,17 +86,17 @@ struct ParsedItem: Equatable, Sendable {
 
     /// The most characters of an item's text that stand in for a title it
     /// lacks.
-    static let standInTitleLength = 80
+    package static let standInTitleLength = 80
 
     /// The title an item that gives none is listed by: the start of its
     /// text `text`, as one line of plain text.
-    static func standInTitle(from text: String, isHTML: Bool) -> String {
+    package static func standInTitle(from text: String, isHTML: Bool) -> String {
         String(FeedTextConverter.plainLine(text, isHTML: isHTML).prefix(standInTitleLength))
     }
 
     /// Whether `content` only repeats `summary`, whitespace aside, so the
     /// item keeps the summary alone.
-    static func isRepeating(_ content: FeedTextSource, _ summary: FeedTextSource?) -> Bool {
+    package static func isRepeating(_ content: FeedTextSource, _ summary: FeedTextSource?) -> Bool {
         content.text.trimmingCharacters(in: .whitespacesAndNewlines)
             == summary?.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -105,25 +105,25 @@ struct ParsedItem: Equatable, Sendable {
 /// How a feed whose markup is not well-formed was read (FR03): what the
 /// strict reading found first, and how many items it had read before that.
 /// The tidy reading then read the whole document.
-struct FeedParseRepair: Equatable, Sendable {
+package struct FeedParseRepair: Equatable, Sendable {
     /// What is wrong with the markup, in the words used for every damaged
     /// file (`PackageSAXParser.problem(forCode:)`).
-    var problem: String
+    package var problem: String
     /// The line of the fault.
-    var line: Int
+    package var line: Int
     /// The column of the fault.
-    var column: Int
+    package var column: Int
     /// How many items the strict reading had read before the fault.
-    var itemsBeforeFault: Int
+    package var itemsBeforeFault: Int
 
     /// The fault as a log line describes it.
-    var description: String {
+    package var description: String {
         "\(problem) (line \(line), column \(column)), after \(itemsBeforeFault) item(s)" // l10n: no (debug log text, which stays English)
     }
 }
 
 /// Why a document could not be read as a feed.
-enum FeedParseError: Error, Equatable, Sendable {
+package enum FeedParseError: Error, Equatable, Sendable {
     /// The document is empty, or holds only whitespace.
     case empty
     /// The document is larger than TextMouth reads (`FeedParser.maximumBytes`).
@@ -140,32 +140,32 @@ enum FeedParseError: Error, Equatable, Sendable {
 /// The namespaces a feed's elements belong to (FR03). Elements are matched by
 /// namespace and local name, so any prefix works; a feed that uses a
 /// conventional prefix without declaring it is read as if it had.
-enum FeedNamespace {
+package enum FeedNamespace {
     /// RSS 2.0's elements, which have no namespace.
-    static let none = ""
+    package static let none = ""
     /// Atom (RFC 4287).
-    static let atom = "http://www.w3.org/2005/Atom"
+    package static let atom = "http://www.w3.org/2005/Atom"
     /// Atom 0.3, which some old feeds still use.
-    static let atom03 = "http://purl.org/atom/ns#"
+    package static let atom03 = "http://purl.org/atom/ns#"
     /// Apple Podcasts' elements.
-    static let itunes = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+    package static let itunes = "http://www.itunes.com/dtds/podcast-1.0.dtd"
     /// RSS's content module, for `content:encoded`.
-    static let content = "http://purl.org/rss/1.0/modules/content/"
+    package static let content = "http://purl.org/rss/1.0/modules/content/"
     /// Dublin Core, for `dc:creator` and `dc:date`.
-    static let dublinCore = "http://purl.org/dc/elements/1.1/"
+    package static let dublinCore = "http://purl.org/dc/elements/1.1/"
     /// Podcasting 2.0's elements.
-    static let podcast = "https://podcastindex.org/namespace/1.0"
+    package static let podcast = "https://podcastindex.org/namespace/1.0"
     /// Media RSS, for `media:content`.
-    static let media = "http://search.yahoo.com/mrss/"
+    package static let media = "http://search.yahoo.com/mrss/"
     /// RSS 1.0's elements.
-    static let rss1 = "http://purl.org/rss/1.0/"
+    package static let rss1 = "http://purl.org/rss/1.0/"
     /// RDF, whose root element holds an RSS 1.0 feed.
-    static let rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    package static let rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     /// XHTML, which an Atom text construct of type xhtml holds.
-    static let xhtml = "http://www.w3.org/1999/xhtml"
+    package static let xhtml = "http://www.w3.org/1999/xhtml"
 
     /// The namespaces feeds conventionally bind each prefix to.
-    static let conventionalPrefixes: [String: String] = [
+    package static let conventionalPrefixes: [String: String] = [
         "itunes": itunes, "content": content, "dc": dublinCore, "atom": atom,
         "podcast": podcast, "media": media, "rdf": rdf,
     ]
@@ -173,7 +173,7 @@ enum FeedNamespace {
     /// The namespace an element or attribute belongs to: `uri` as the
     /// document declares it, in its usual spelling, or, when the document
     /// declares none, the namespace its prefix conventionally names.
-    static func resolve(uri: String?, qualifiedName: String?) -> String {
+    package static func resolve(uri: String?, qualifiedName: String?) -> String {
         if let uri, !uri.isEmpty {
             return canonical(uri)
         }
@@ -183,7 +183,7 @@ enum FeedNamespace {
 
     /// The usual spelling of `uri`: Apple's namespace in any letter case,
     /// and Podcasting 2.0's earlier address, read as the ones above.
-    static func canonical(_ uri: String) -> String {
+    package static func canonical(_ uri: String) -> String {
         let lower = uri.lowercased()
         if lower == itunes.lowercased() { return itunes }
         if lower.hasPrefix("https://github.com/podcastindex-org/podcast-namespace") { return podcast }
@@ -214,17 +214,17 @@ enum FeedNamespace {
 /// A document is read whole only up to `maximumBytes`, and its first
 /// `maximumItems` items. Parsing never runs on the main thread: a large
 /// feed's tidy reading takes about 100 ms.
-enum FeedParser {
+package enum FeedParser {
     /// The largest document TextMouth reads: 25 MB, ten times NPR's 2.2 MB
     /// feed of 355 episodes.
-    static let maximumBytes = 25 * 1_024 * 1_024
+    package static let maximumBytes = 25 * 1_024 * 1_024
     /// The most items TextMouth reads from one document.
-    static let maximumItems = 2_000
+    package static let maximumItems = 2_000
 
     /// Reads `data` as a feed whose relative addresses are relative to
     /// `baseURL`, the address it was fetched from.
     /// - Throws: `FeedParseError`.
-    static func parse(_ data: Data, baseURL: URL?, maximumItems: Int = maximumItems) throws -> ParsedFeed {
+    package static func parse(_ data: Data, baseURL: URL?, maximumItems: Int = maximumItems) throws -> ParsedFeed {
         guard data.count <= maximumBytes else { throw FeedParseError.tooLarge }
         guard data.contains(where: { !isXMLWhitespace($0) }) else { throw FeedParseError.empty }
         if JSONFeedParser.looksLikeJSON(data) {
@@ -436,17 +436,17 @@ private enum TidyFeedWalk {
 /// document holds it once its own escaping is undone, and any element a
 /// publisher left unescaped inside written back as a tag, so a description
 /// whose HTML is not escaped still reads as HTML.
-final class FeedDocumentReader {
+package final class FeedDocumentReader {
     /// An element's name: its namespace and its local name.
-    struct Name: Equatable {
-        let namespace: String
-        let local: String
+    package struct Name: Equatable {
+        package let namespace: String
+        package let local: String
 
         /// The name a reading reports: `local` (which may still carry an
         /// undeclared prefix, as "itunes:duration") in the namespace `uri`,
         /// or, when the document declares none, in the namespace the
         /// prefix of `qualifiedName` conventionally names.
-        init(uri: String?, qualifiedName: String?, local: String) {
+        package init(uri: String?, qualifiedName: String?, local: String) {
             namespace = FeedNamespace.resolve(uri: uri, qualifiedName: qualifiedName ?? local)
             self.local = local.split(separator: ":").last.map(String.init) ?? local
         }
@@ -465,7 +465,7 @@ final class FeedDocumentReader {
     /// and Atom, RSS 1.0's for an RDF document.
     private var coreNamespace = FeedNamespace.none
     /// Whether the root element has been seen.
-    private(set) var sawRoot = false
+    package private(set) var sawRoot = false
 
     /// The elements open now, outermost first.
     private var stack: [Name] = []
@@ -485,16 +485,16 @@ final class FeedDocumentReader {
 
     /// A reader resolving addresses from `baseURL`, reading at most
     /// `itemLimit` items.
-    init(baseURL: URL?, itemLimit: Int) {
+    package init(baseURL: URL?, itemLimit: Int) {
         self.baseURL = baseURL
         self.itemLimit = itemLimit
     }
 
     /// How many items have been read.
-    var itemCount: Int { items.count }
+    package var itemCount: Int { items.count }
 
     /// The feed read, or nil when the document's root is no feed's.
-    func result() -> ParsedFeed? {
+    package func result() -> ParsedFeed? {
         guard let format else { return nil }
         return ParsedFeed(
             format: format,
@@ -514,7 +514,7 @@ final class FeedDocumentReader {
 
     /// An element starts. Returns false to stop reading: at a root that is
     /// no feed's, or at an item past the limit.
-    func start(_ name: Name, attributes: [String: String]) -> Bool {
+    package func start(_ name: Name, attributes: [String: String]) -> Bool {
         if var open = capture {
             open.openTag(name.local, attributes: attributes)
             capture = open
@@ -546,7 +546,7 @@ final class FeedDocumentReader {
     }
 
     /// Text inside the element being read.
-    func characters(_ string: String) {
+    package func characters(_ string: String) {
         if capture != nil {
             capture?.append(string)
         } else {
@@ -555,7 +555,7 @@ final class FeedDocumentReader {
     }
 
     /// An element ends.
-    func end(_ name: Name) {
+    package func end(_ name: Name) {
         if let open = capture {
             if stack.count > open.depth {
                 capture?.closeTag(name.local)
@@ -1019,7 +1019,7 @@ private struct ItemFields {
 extension Array where Element == String {
     /// The non-empty names, joined by commas, or nil when there are none: a
     /// feed's or an item's authors, whichever format lists them.
-    var joinedNames: String? {
+    package var joinedNames: String? {
         let names = filter { !$0.isEmpty }
         return names.isEmpty ? nil : names.joined(separator: ", ")
     }

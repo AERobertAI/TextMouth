@@ -5,14 +5,18 @@ import Foundation
 /// The options a text writer takes (FMT18), which its view in the Export
 /// dialog sets under the Convert to picker. A value, so an export takes a
 /// copy of them off the main thread while the dialog keeps its own.
-protocol TextExportOptions: Sendable, Hashable {}
+package protocol TextExportOptions: Sendable, Hashable {}
 
 /// The options of a writer that takes none, as HTML, RTF, and Word's do.
-struct NoTextExportOptions: TextExportOptions {}
+package struct NoTextExportOptions: TextExportOptions {
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
+}
 
 extension TextExportOptions {
     /// Whether `other` is options of this type with the same values.
-    func isEqual(to other: any TextExportOptions) -> Bool {
+    package func isEqual(to other: any TextExportOptions) -> Bool {
         (other as? Self) == self
     }
 }
@@ -33,7 +37,7 @@ extension TextExportOptions {
 /// options leaves both out. The Export dialog shows a writer through the
 /// app's `TextExportWriter`, which adds the view of its options, so the
 /// writing of the file needs nothing of SwiftUI.
-protocol TextExportFileWriter: Sendable {
+package protocol TextExportFileWriter: Sendable {
     /// The options the writer takes: none unless it names its own.
     associatedtype Options: TextExportOptions = NoTextExportOptions
 
@@ -80,12 +84,12 @@ protocol TextExportFileWriter: Sendable {
 /// What a writer gets without saying so.
 extension TextExportFileWriter {
     /// A writer of the words alone asks the walk for nothing more.
-    var walkOptions: ExportWalkOptions { .plain }
+    package var walkOptions: ExportWalkOptions { .plain }
 }
 
 extension TextExportFileWriter where Options == NoTextExportOptions {
     /// A writer without options starts with none.
-    @MainActor func defaultOptions() -> NoTextExportOptions {
+    @MainActor package func defaultOptions() -> NoTextExportOptions {
         NoTextExportOptions()
     }
 }
@@ -94,16 +98,16 @@ extension TextExportFileWriter where Options == NoTextExportOptions {
 /// with its period, which the export's failure names after the file's name,
 /// as in "Couldn't export Moby-Dick - Text.html: <sentence>"
 /// (`BookExportWording.failureSentence(_:)`).
-struct TextExportError: LocalizedError, Equatable, Sendable {
+package struct TextExportError: LocalizedError, Equatable, Sendable {
     /// The sentence.
-    let sentence: String
+    package let sentence: String
 
     /// The error saying `sentence`.
-    init(_ sentence: String) {
+    package init(_ sentence: String) {
         self.sentence = sentence
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         sentence
     }
 }
@@ -113,22 +117,22 @@ struct TextExportError: LocalizedError, Equatable, Sendable {
 /// A writer with the options chosen for it, as one value of one type: what
 /// the dialog's model hands the export's job runner, which writes with it
 /// off the main thread without knowing the options' own type.
-struct TextExportConversion: Sendable, Equatable {
+package struct TextExportConversion: Sendable, Equatable {
     /// The writer's `id`.
-    let writerID: String
+    package let writerID: String
     /// The writer's `name`.
-    let name: String
+    package let name: String
     /// The writer's `fileExtension`.
-    let fileExtension: String
+    package let fileExtension: String
     /// The writer's `walkOptions`: what the walk of the book keeps for it.
-    let walkOptions: ExportWalkOptions
+    package let walkOptions: ExportWalkOptions
     /// The options chosen, which `==` compares.
     private let options: any TextExportOptions
     /// The writer's `write`, with the options chosen.
     private let writeDocument: @Sendable (ExportDocument, URL, BookExportCancellation) throws -> Void
 
     /// `writer` with `options`.
-    init<Writer: TextExportFileWriter>(_ writer: Writer, options: Writer.Options) {
+    package init<Writer: TextExportFileWriter>(_ writer: Writer, options: Writer.Options) {
         writerID = writer.id
         name = writer.name
         fileExtension = writer.fileExtension
@@ -141,13 +145,13 @@ struct TextExportConversion: Sendable, Equatable {
 
     /// Writes `document` as a new file at `url`, as the writer does with the
     /// options chosen (`TextExportFileWriter.write(_:options:to:cancellation:)`).
-    func write(_ document: ExportDocument, to url: URL, cancellation: BookExportCancellation) throws {
+    package func write(_ document: ExportDocument, to url: URL, cancellation: BookExportCancellation) throws {
         try writeDocument(document, url, cancellation)
     }
 
     /// Two conversions are the same when they name the same writer with the
     /// same options.
-    static func == (lhs: TextExportConversion, rhs: TextExportConversion) -> Bool {
+    package static func == (lhs: TextExportConversion, rhs: TextExportConversion) -> Bool {
         lhs.writerID == rhs.writerID && lhs.options.isEqual(to: rhs.options)
     }
 }

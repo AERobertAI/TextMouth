@@ -17,14 +17,14 @@ import TextMouthParsers
 /// to content.md included, and none of TextMouth's own marker comments or
 /// heading annotations, nor any other raw HTML. Nothing in the text is
 /// rewritten.
-enum ExportDocumentWalker {
+package enum ExportDocumentWalker {
     /// The document of the content.md whose bytes, read from `url`, are
     /// `bytes`, decoded as the reader decodes them
-    /// (`MarkdownCacheService.cacheText(from:at:)`). Bytes that are not UTF-8
+    /// (`ContentMarkdown.cacheText(from:at:)`). Bytes that are not UTF-8
     /// throw the error reading the file as text throws; cancelling stops the
     /// walk with `CancellationError`
     /// (`document(fromMarkdown:book:options:deepChapters:cancellation:)`).
-    static func document(
+    package static func document(
         fromContentBytes bytes: Data,
         at url: URL,
         book: ExportBookDetails,
@@ -32,7 +32,7 @@ enum ExportDocumentWalker {
         deepChapters: ExportDeepChapterDecider? = nil,
         cancellation: BookExportCancellation? = nil
     ) throws -> ExportDocument {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
+        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url)
         return try document(
             fromMarkdown: markdown, book: book, options: options, deepChapters: deepChapters, cancellation: cancellation
         )
@@ -66,14 +66,14 @@ enum ExportDocumentWalker {
     /// - Throws: `ExportWalkError.nestedTooDeeply` for the first chapter that
     ///   nests past the limit when there is no decider, and
     ///   `CancellationError` when stopped or when the decider says to cancel.
-    static func document(
+    package static func document(
         fromMarkdown markdown: String,
         book: ExportBookDetails,
         options: ExportWalkOptions = .plain,
         deepChapters: ExportDeepChapterDecider? = nil,
         cancellation: BookExportCancellation? = nil
     ) throws -> ExportDocument {
-        var sections = MarkdownCacheService.splitChapters(markdown)
+        var sections = ContentMarkdown.splitChapters(markdown)
         // Whether the text has chapter markers: a refusal names a chapter only if it does.
         let hasChapters = !sections.isEmpty
         if sections.isEmpty {
@@ -145,7 +145,7 @@ enum ExportDocumentWalker {
 /// names after the file (`BookExportWording.failureSentence(_:)`). It never
 /// quotes the text, not even a chapter's title, which is the book's text and
 /// which the log of the failure may not hold: a chapter is named by its number.
-enum ExportWalkError: LocalizedError, Equatable, Sendable {
+package enum ExportWalkError: LocalizedError, Equatable, Sendable {
     /// A chapter's Markdown nests quotes, lists, or emphasis past the limit
     /// the reader holds every text to (`MarkdownTree.read(_:within:_:)`):
     /// `chapter` is its number, from 1, among the text's chapter markers, nil
@@ -153,7 +153,7 @@ enum ExportWalkError: LocalizedError, Equatable, Sendable {
     /// read (`MarkupGuard.Limits.deepestNesting`).
     case nestedTooDeeply(chapter: Int?, limit: Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .nestedTooDeeply(chapter, limit):
             return BookExportWording.nestedTooDeeply(chapter: chapter, limit: limit)
@@ -166,21 +166,21 @@ enum ExportWalkError: LocalizedError, Equatable, Sendable {
 /// What a walk of content.md keeps besides the words: a writer that has a
 /// place for chapters and pages asks for them, and every other writer's
 /// document is the one it always was.
-struct ExportWalkOptions: Equatable, Sendable {
+package struct ExportWalkOptions: Equatable, Sendable {
     /// Whether the document says where each chapter of the book begins
     /// (`ExportDocument.chapterStarts`).
-    var keepsChapters = false
+    package var keepsChapters = false
     /// Whether the document keeps content.md's page markers and heading
     /// annotations, as places between blocks (`ExportBlock.pageBreak`,
     /// `ExportBlock.navigationTarget`), inside text (`ExportRun.pageBreak`,
     /// `ExportRun.navigationTarget`), and in a table's cells
     /// (`ExportTable.cellPages`), read where the reader reads them.
-    var keepsPageMarkers = false
+    package var keepsPageMarkers = false
 
     /// The words alone: what HTML, RTF, Word, and braille write.
-    static let plain = ExportWalkOptions()
+    package static let plain = ExportWalkOptions()
     /// The book's chapters and pages as well, for a writer of an e-book.
-    static let bookStructure = ExportWalkOptions(keepsChapters: true, keepsPageMarkers: true)
+    package static let bookStructure = ExportWalkOptions(keepsChapters: true, keepsPageMarkers: true)
 }
 
 // MARK: - Heading IDs
@@ -189,7 +189,7 @@ struct ExportWalkOptions: Equatable, Sendable {
 /// and unique among the ids claimed, so that a contents list and links within
 /// the document can point to any heading. An id is a name XML accepts, of
 /// ASCII letters, digits, and hyphens, beginning with a letter.
-struct ExportHeadingIDs {
+package struct ExportHeadingIDs {
     /// The ids claimed so far.
     private var taken: Set<String> = []
     /// For each slug claimed more than once, the next number to try, so that
@@ -204,7 +204,7 @@ struct ExportHeadingIDs {
     /// The id for a heading of `text`: its slug when no heading has taken
     /// it, otherwise the first of "slug-2", "slug-3", and so on that no
     /// heading has taken. The id returned is taken from then on.
-    mutating func claim(_ text: String) -> String {
+    package mutating func claim(_ text: String) -> String {
         let slug = Self.slug(text)
         if taken.insert(slug).inserted {
             return slug
@@ -228,7 +228,7 @@ struct ExportHeadingIDs {
     /// hyphens at both ends dropped, and cut to 64 characters. Nothing left
     /// gives "heading", and a result that begins with a digit gets "heading-"
     /// before it so the id is a valid XML name.
-    static func slug(_ text: String) -> String {
+    package static func slug(_ text: String) -> String {
         let source = String(text.prefix(maximumSourceLength))
         let latin = source.applyingTransform(.toLatin, reverse: false) ?? source
         let folded = (latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin).lowercased()

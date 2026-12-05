@@ -36,34 +36,34 @@ import TextMouthBase
 ///
 /// When a pass starts, and what stops it, is the app's to say
 /// (`LibrarySearchPreparation`). Everything here is safe from any thread.
-final class LibrarySearchPreparer: Sendable {
+package final class LibrarySearchPreparer: Sendable {
 
     // MARK: Progress and Endings
 
     /// What a pass has done, book by book.
-    struct Progress: Equatable, Sendable {
+    package struct Progress: Equatable, Sendable {
         /// The books the pass was given.
-        var booksGiven = 0
+        package var booksGiven = 0
         /// The books whose text the store already held as their content.md
         /// is now: a stat and a header read each.
-        var booksAlreadyPrepared = 0
+        package var booksAlreadyPrepared = 0
         /// The books parsed and kept.
-        var booksPrepared = 0
+        package var booksPrepared = 0
         /// The books not read because they are only in the cloud.
-        var booksInCloud = 0
+        package var booksInCloud = 0
         /// The books without a content.md.
-        var booksWithoutText = 0
+        package var booksWithoutText = 0
         /// The books whose content.md could not be read.
-        var booksUnreadable = 0
+        package var booksUnreadable = 0
 
         /// The books the pass is done with.
-        var booksDone: Int {
+        package var booksDone: Int {
             booksAlreadyPrepared + booksPrepared + booksInCloud + booksWithoutText + booksUnreadable
         }
     }
 
     /// How a pass ended.
-    enum Ending: String, Equatable, Sendable {
+    package enum Ending: String, Equatable, Sendable {
         /// Every book was looked at, and the store swept.
         case finished
         /// Low Power Mode came on.
@@ -73,22 +73,22 @@ final class LibrarySearchPreparer: Sendable {
     }
 
     /// What a pass that ended did, and how long it took.
-    struct PassReport: Equatable, Sendable {
-        let progress: Progress
-        let ending: Ending
+    package struct PassReport: Equatable, Sendable {
+        package let progress: Progress
+        package let ending: Ending
         /// From the pass's start to its end, in seconds.
-        let seconds: TimeInterval
+        package let seconds: TimeInterval
     }
 
     /// The priority books are prepared at.
-    enum Priority: Equatable, Sendable {
+    package enum Priority: Equatable, Sendable {
         /// Below everything the user waits for.
         case background
         /// While the Search Library window is open, a search being likely.
         case raised
 
         /// Dispatch's quality of service for the priority.
-        var qos: DispatchQoS.QoSClass {
+        package var qos: DispatchQoS.QoSClass {
             self == .background ? .background : .userInitiated
         }
     }
@@ -96,15 +96,15 @@ final class LibrarySearchPreparer: Sendable {
     // MARK: The Preparer
 
     /// The app's preparer, for the app's store.
-    static let shared = LibrarySearchPreparer(store: .shared)
+    package static let shared = LibrarySearchPreparer(store: .shared)
 
     /// The most content.md bytes being parsed at once: 16 MB, half a
     /// search's (`LibrarySearchEngine.preparingBudget`), since parsing takes
     /// 5 to 22 times its text while it runs; one larger book is parsed alone.
-    static let preparingBudget = 16 * 1_048_576
+    package static let preparingBudget = 16 * 1_048_576
 
     /// How many books are prepared at once.
-    static let laneCount = 2
+    package static let laneCount = 2
 
     /// The store prepared.
     private let store: LibrarySearchTextStore
@@ -126,7 +126,7 @@ final class LibrarySearchPreparer: Sendable {
     /// A preparer of `store`, preparing `lanes` books at once with at most
     /// `budget` bytes of content.md being parsed, and telling `onPassEnded`
     /// how each pass ended. The app's is `shared`; tests make their own.
-    init(
+    package init(
         store: LibrarySearchTextStore,
         fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live,
         budget: Int = LibrarySearchPreparer.preparingBudget,
@@ -144,7 +144,7 @@ final class LibrarySearchPreparer: Sendable {
 
     /// Notes in the diagnostic log how a pass ended: its counts and seconds,
     /// never a title.
-    static let logPassEnded: @Sendable (PassReport) -> Void = { report in
+    package static let logPassEnded: @Sendable (PassReport) -> Void = { report in
         let progress = report.progress
         DiagnosticLog.event(
             .storage,
@@ -161,7 +161,7 @@ final class LibrarySearchPreparer: Sendable {
     /// stops at its next step. Nothing starts for an empty library or in Low
     /// Power Mode; while a search pauses the preparer, the pass waits for
     /// the search to end.
-    func start(_ books: [LibrarySearchBook]) {
+    package func start(_ books: [LibrarySearchBook]) {
         let lowPowerMode = isLowPowerMode()
         let launch = state.withLock { state -> Launch? in
             state.begin(books, isAllowed: !lowPowerMode)
@@ -172,7 +172,7 @@ final class LibrarySearchPreparer: Sendable {
 
     /// Stops the pass under way, if any, at its next step: a book being
     /// parsed is still kept, and nothing more is begun.
-    func stop() {
+    package func stop() {
         state.withLock { $0.end() }
     }
 
@@ -180,12 +180,12 @@ final class LibrarySearchPreparer: Sendable {
     /// `resume()`, and a book waiting its turn, or read and not yet parsed,
     /// stops where it is, to be prepared once the pass goes on. Each
     /// `pause()` takes its own `resume()`.
-    func pause() {
+    package func pause() {
         state.withLock { $0.pauses += 1 }
     }
 
     /// Ends one `pause()`; once none is left, the pass goes on.
-    func resume() {
+    package func resume() {
         let launch = state.withLock { state -> Launch? in
             state.pauses = max(0, state.pauses - 1)
             return state.claimLanes(upTo: laneCount)
@@ -194,27 +194,27 @@ final class LibrarySearchPreparer: Sendable {
     }
 
     /// Prepares the next books at `priority`.
-    func setPriority(_ priority: Priority) {
+    package func setPriority(_ priority: Priority) {
         state.withLock { $0.priority = priority }
     }
 
     /// What the pass under way, or the last one, has done.
-    var progress: Progress {
+    package var progress: Progress {
         state.withLock { $0.progress }
     }
 
     /// Whether a pass is under way, paused or not.
-    var isRunning: Bool {
+    package var isRunning: Bool {
         state.withLock { $0.isActive }
     }
 
     /// Whether a search pauses the preparer now.
-    var isPaused: Bool {
+    package var isPaused: Bool {
         state.withLock { $0.pauses > 0 }
     }
 
     /// The priority the next books are prepared at.
-    var priority: Priority {
+    package var priority: Priority {
         state.withLock { $0.priority }
     }
 
@@ -330,13 +330,13 @@ final class LibrarySearchPreparer: Sendable {
 /// hosting tests, whose tests make their own, nor on the iPhone, which has
 /// no Search Library yet.
 @MainActor
-final class LibrarySearchPreparation {
+package final class LibrarySearchPreparation {
     /// The app's.
-    static let shared = LibrarySearchPreparation(preparer: .shared, isEnabled: preparesInThisProcess)
+    package static let shared = LibrarySearchPreparation(preparer: .shared, isEnabled: preparesInThisProcess)
 
     /// Whether this process prepares Search Library's texts: the Mac app's,
     /// unless it hosts tests.
-    nonisolated static var preparesInThisProcess: Bool {
+    package nonisolated static var preparesInThisProcess: Bool {
         #if os(macOS)
         return !TextMouthRuntime.current.isHostedTest
         #else
@@ -355,7 +355,7 @@ final class LibrarySearchPreparation {
     /// The library's searchable books, once the library is ready; nil before.
     private var books: (@MainActor () -> [LibrarySearchBook])?
     /// Whether the data directory is moving now.
-    private(set) var isLibraryMoving = false
+    package private(set) var isLibraryMoving = false
     /// The data directory's moves, heard once the library is ready.
     private var moveObservation: AnyCancellable?
     /// The power state's changes, heard once the library is ready. The app's
@@ -366,7 +366,7 @@ final class LibrarySearchPreparation {
     /// A coordinator of `preparer`, preparing when `isEnabled`, reading Low
     /// Power Mode with `isLowPowerMode` and hearing it change on
     /// `notificationCenter`. The app's is `shared`; tests make their own.
-    init(
+    package init(
         preparer: LibrarySearchPreparer,
         isEnabled: Bool,
         isLowPowerMode: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
@@ -382,7 +382,7 @@ final class LibrarySearchPreparation {
     /// lists them each time, are prepared from now on, the first pass
     /// starting now, and `moves` says when the data directory starts and
     /// stops moving. Only the first call counts.
-    func libraryIsReady(books: @escaping @MainActor () -> [LibrarySearchBook], moves: AnyPublisher<Bool, Never>) {
+    package func libraryIsReady(books: @escaping @MainActor () -> [LibrarySearchBook], moves: AnyPublisher<Bool, Never>) {
         guard isEnabled, self.books == nil else { return }
         self.books = books
         // The library publishes its move on the main actor, where this one
@@ -401,7 +401,7 @@ final class LibrarySearchPreparation {
     /// The Search Library window opened: the books are prepared at a raised
     /// priority while it is open, a search being likely soon, and a pass
     /// starts if none is under way, to prepare what changed since the last.
-    func searchWindowOpened() {
+    package func searchWindowOpened() {
         preparer.setPriority(.raised)
         if !preparer.isRunning {
             startPass()
@@ -410,7 +410,7 @@ final class LibrarySearchPreparation {
 
     /// The Search Library window closed: the books are prepared in the
     /// background again.
-    func searchWindowClosed() {
+    package func searchWindowClosed() {
         preparer.setPriority(.background)
     }
 

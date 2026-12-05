@@ -9,7 +9,7 @@ import TextMouthParsers
 // library of 677 MB at each search would take far longer than the five
 // seconds a search may take; reading the reading text already parsed takes a
 // fraction of that. Each book's file is made from the very parse the reader
-// makes (`MarkdownCacheService.parseMultiChapterMarkdown`), so a search reads
+// makes (`ContentMarkdown.parseMultiChapterMarkdown`), so a search reads
 // exactly the chapter texts Search in Book searches.
 
 // MARK: - The Key
@@ -17,50 +17,50 @@ import TextMouthParsers
 /// What a book's search text was read from: content.md's identity as it was
 /// when it was read, and the book's title, which a book of one chapter
 /// without headings gives its chapter
-/// (`MarkdownCacheService.parseMultiChapterMarkdown`). A book's file is used
+/// (`ContentMarkdown.parseMultiChapterMarkdown`). A book's file is used
 /// only for the key it was stored under, so any change to content.md, by Edit
 /// Text, a rebuild, Redo Text Extraction, or a sync, makes it unusable.
-struct LibrarySearchTextKey: Codable, Hashable, Sendable {
+package struct LibrarySearchTextKey: Codable, Hashable, Sendable {
     /// content.md's identity: its size, its modification and status-change
     /// times, and its inode, taken before it was read.
-    var content: ContentFileIdentity
+    package var content: ContentFileIdentity
     /// The book's title when it was read.
-    var bookTitle: String
+    package var bookTitle: String
 }
 
 // MARK: - A Book's Chapters
 
 /// One chapter of a book's search text, as its file's header describes it:
 /// what Search Library needs to name where a match is, and where its text is.
-struct LibrarySearchTextChapter: Equatable, Sendable {
+package struct LibrarySearchTextChapter: Equatable, Sendable {
     /// The chapter's title, as the reader names it.
-    var title: String
+    package var title: String
     /// The length of the chapter's text in UTF-8 bytes. The texts follow
     /// the header in chapter order.
-    var byteCount: Int
+    package var byteCount: Int
     /// The length of the chapter's text in UTF-16 units, TextMouth's text
     /// coordinates, so a search can say where each chapter begins in the
     /// book without counting the chapters it passes over.
-    var utf16Length: Int
+    package var utf16Length: Int
     /// The chapter's headings, each with this chapter's index and its UTF-16
     /// offset in the chapter's text, as the reader's heading list has them
     /// (`BookContentIndex.allHeadings`).
-    var headings: [Heading]
+    package var headings: [Heading]
 }
 
 /// A book's search text read into memory: what a search of a book just
 /// parsed reads, and what a test compares a file with.
-struct LibrarySearchTextBook: Sendable {
+package struct LibrarySearchTextBook: Sendable {
     /// Each chapter's title and headings, with the length of its text.
-    let chapters: [LibrarySearchTextChapter]
+    package let chapters: [LibrarySearchTextChapter]
     /// Each chapter's reading text, in order.
-    let texts: [String]
+    package let texts: [String]
 
     /// The search text of `chapters`, a book's chapters as parsing its
     /// content.md gave them: each heading takes its chapter's index and an
     /// offset kept within its chapter, as the reader's content index keeps
     /// it (`BookContentIndex.indexedHeadingOffset`).
-    init(parsed chapters: [Chapter]) {
+    package init(parsed chapters: [Chapter]) {
         texts = chapters.map(\.text)
         self.chapters = chapters.enumerated().map { index, chapter in
             let length = chapter.text.utf16Length
@@ -118,18 +118,18 @@ struct LibrarySearchTextBook: Sendable {
 /// search never finds half a file; and a file is used only when the lengths
 /// its header gives add up to its size, so a damaged one is made again,
 /// never read past its end.
-struct LibrarySearchTextStore: Sendable {
+package struct LibrarySearchTextStore: Sendable {
     /// The app's store, in this Mac's Caches folder.
-    static var shared: LibrarySearchTextStore {
+    package static var shared: LibrarySearchTextStore {
         LibrarySearchTextStore(folder: MachineLocalPaths.librarySearchText)
     }
 
     /// The layout of the file this version writes. Raise it when the layout
     /// changes; a file of another layout is never read.
-    static let formatVersion: UInt32 = 1
+    package static let formatVersion: UInt32 = 1
 
     /// The extension of a book's file.
-    static let fileExtension = "searchtext"
+    package static let fileExtension = "searchtext"
 
     /// The first bytes of every file.
     private static let magic = Data("TMLS".utf8)
@@ -143,25 +143,25 @@ struct LibrarySearchTextStore: Sendable {
     private static let maximumHeaderLength: UInt32 = 64 * 1_048_576
 
     /// The folder holding the files.
-    let folder: URL
+    package let folder: URL
     /// Who writes the files, which reads only what the same producer wrote.
-    let producer: String
+    package let producer: String
     /// The room the store may take on the disk holding it, the app's
     /// free-space reserve kept.
-    let space: LibrarySearchTextSpace
+    package let space: LibrarySearchTextSpace
 
     /// A store in `folder`, reading only what `producer` wrote, and keeping
     /// a text only while `space` has room for it. Tests pass a folder of
     /// their own, and a space of their own to try a full disk; the app uses
     /// `shared`.
-    init(folder: URL, producer: String = Self.currentProducer, space: LibrarySearchTextSpace = LibrarySearchTextSpace()) {
+    package init(folder: URL, producer: String = Self.currentProducer, space: LibrarySearchTextSpace = LibrarySearchTextSpace()) {
         self.folder = folder
         self.producer = producer
         self.space = space
     }
 
     /// Why a text was not kept.
-    enum StoreError: Error, Equatable {
+    package enum StoreError: Error, Equatable {
         /// Keeping it would leave less free on the disk than the app's
         /// reserve (`LibrarySearchTextSpace`); `needed` is the file's size.
         case notEnoughSpace(needed: Int64)
@@ -170,7 +170,7 @@ struct LibrarySearchTextStore: Sendable {
     /// Whether a text of about `bytes` would be kept now: what a pass that
     /// prepares books ahead of a search asks before it parses one, so a full
     /// disk costs it no parse it could not keep.
-    func hasRoom(forAbout bytes: Int64) -> Bool {
+    package func hasRoom(forAbout bytes: Int64) -> Bool {
         space.hasRoom(for: bytes, in: folder)
     }
 
@@ -178,13 +178,13 @@ struct LibrarySearchTextStore: Sendable {
     /// this build of the app (`BuildIdentity.cacheProducer`: a Release
     /// build's version, build number, commit, and date), and the parser's
     /// reading of a fixed sample.
-    static var currentProducer: String {
+    package static var currentProducer: String {
         "layout \(formatVersion); index \(BookContentIndex.currentVersion); "
             + "\(BuildIdentity.current.cacheProducer); parser \(parserFingerprint)"
     }
 
     /// Where the search text of the book `bookID` is kept.
-    func url(for bookID: UUID) -> URL {
+    package func url(for bookID: UUID) -> URL {
         folder.appendingPathComponent(bookID.uuidString, isDirectory: false)
             .appendingPathExtension(Self.fileExtension)
     }
@@ -197,7 +197,7 @@ struct LibrarySearchTextStore: Sendable {
     /// that is damaged, its header unreadable or its lengths not adding up
     /// to its size (`LibrarySearchTextFile.setChapters(_:)`), is removed, so
     /// the caller stores the book afresh.
-    func open(bookID: UUID, key: LibrarySearchTextKey) -> LibrarySearchTextFile? {
+    package func open(bookID: UUID, key: LibrarySearchTextKey) -> LibrarySearchTextFile? {
         let url = url(for: bookID)
         guard let file = LibrarySearchTextFile(url: url) else { return nil }
         guard let header = file.readHeader(), header.producer == producer, header.key == key,
@@ -217,7 +217,7 @@ struct LibrarySearchTextStore: Sendable {
     /// place. Throws `StoreError.notEnoughSpace`, writing nothing, when the
     /// file would leave the disk with less free than the app's reserve: the
     /// search goes on from the text it parsed, and keeps nothing.
-    func store(_ book: LibrarySearchTextBook, for bookID: UUID, key: LibrarySearchTextKey) throws {
+    package func store(_ book: LibrarySearchTextBook, for bookID: UUID, key: LibrarySearchTextKey) throws {
         let header = Header(producer: producer, key: key, chapters: book.chapters.map(ChapterEntry.init))
         let headerData = try JSONEncoder().encode(header)
         var start = Self.magic
@@ -264,7 +264,7 @@ struct LibrarySearchTextStore: Sendable {
 
     /// Removes the search text kept for the book `bookID`, if any: a file
     /// found damaged while it was read.
-    func remove(bookID: UUID) {
+    package func remove(bookID: UUID) {
         try? FileManager.default.removeItem(at: url(for: bookID))
     }
 
@@ -274,7 +274,7 @@ struct LibrarySearchTextStore: Sendable {
     /// still under way.
     /// - Returns: How many files were removed.
     @discardableResult
-    func removeFiles(notFor bookIDs: Set<UUID>, now: Date = Date(), partialFileAge: TimeInterval = 600) -> Int {
+    package func removeFiles(notFor bookIDs: Set<UUID>, now: Date = Date(), partialFileAge: TimeInterval = 600) -> Int {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else {
             return 0
@@ -365,8 +365,8 @@ struct LibrarySearchTextStore: Sendable {
     /// one parser from another where the build cannot (a development build);
     /// a parser change it misses is still caught by the build's identity
     /// (`currentProducer`). Worked out once a run, in about a millisecond.
-    static let parserFingerprint: String = {
-        let chapters = MarkdownCacheService.parseMultiChapterMarkdown(
+    package static let parserFingerprint: String = {
+        let chapters = ContentMarkdown.parseMultiChapterMarkdown(
             parserSample, bookTitle: "Sample", bookAuthor: "Sample"
         ).chapters
         var digest = FNV1a64()
@@ -385,7 +385,7 @@ struct LibrarySearchTextStore: Sendable {
 
     /// The sample `parserFingerprint` parses: two chapters of the constructs
     /// content.md holds.
-    static let parserSample = """
+    package static let parserSample = """
     <!-- chapter: The First Chapter -->
     # A Heading with *emphasis* and `code`
 
@@ -441,9 +441,9 @@ struct LibrarySearchTextStore: Sendable {
 /// One book's search text file, open for reading: its chapters, and their
 /// texts read one at a time. Used by one search worker at a time, and closed
 /// when the worker is done with the book.
-final class LibrarySearchTextFile {
+package final class LibrarySearchTextFile {
     /// The file's chapters, set once its header has been checked.
-    private(set) var chapters: [LibrarySearchTextChapter] = []
+    package private(set) var chapters: [LibrarySearchTextChapter] = []
     /// Where each chapter's text begins, in bytes from the file's start.
     private var chapterOffsets: [Int64] = []
     /// The file descriptor, or -1 once closed.
@@ -452,7 +452,7 @@ final class LibrarySearchTextFile {
     private var textStart: Int64 = 0
 
     /// Opens the file at `url` for reading; nil when it cannot be opened.
-    init?(url: URL) {
+    package init?(url: URL) {
         let descriptor = url.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else { return -1 }
             return Darwin.open(path, O_RDONLY | O_CLOEXEC)
@@ -466,7 +466,7 @@ final class LibrarySearchTextFile {
     }
 
     /// Closes the file; reading anything afterwards finds nothing.
-    func close() {
+    package func close() {
         if descriptor >= 0 {
             Darwin.close(descriptor)
             descriptor = -1
@@ -534,7 +534,7 @@ final class LibrarySearchTextFile {
     /// hold it and is reused from chapter to chapter; false when the file
     /// holds less than its header says, as it can once cut short after it
     /// was opened.
-    func readChapter(_ index: Int, into buffer: inout [UInt8]) -> Bool {
+    package func readChapter(_ index: Int, into buffer: inout [UInt8]) -> Bool {
         guard chapterOffsets.indices.contains(index), chapters[index].byteCount >= 0 else { return false }
         let offset = chapterOffsets[index]
         let count = chapters[index].byteCount
@@ -598,7 +598,7 @@ final class LibrarySearchTextFile {
 /// `readingLifetime` seconds, and what the store keeps meanwhile is counted
 /// against it. When the system cannot tell, a text is kept, as an import
 /// goes ahead.
-final class LibrarySearchTextSpace: Sendable {
+package final class LibrarySearchTextSpace: Sendable {
     /// What is known of the disk: its free space when last read (nil when the
     /// system could not tell), when that was, and the bytes kept since.
     private struct Reading: Sendable {
@@ -608,9 +608,9 @@ final class LibrarySearchTextSpace: Sendable {
     }
 
     /// The bytes left free on the disk.
-    let reserve: Int64
+    package let reserve: Int64
     /// How long a reading of the free space is used, in seconds.
-    let readingLifetime: TimeInterval
+    package let readingLifetime: TimeInterval
     /// The free bytes on the disk holding a folder, or nil when the system
     /// cannot tell.
     private let freeSpace: @Sendable (URL) -> Int64?
@@ -622,7 +622,7 @@ final class LibrarySearchTextSpace: Sendable {
     /// A space keeping `reserve` bytes free, reading the free space with
     /// `freeSpace` at most once in each `readingLifetime` seconds of `now`.
     /// The app's are the defaults; tests pass a disk and a clock of their own.
-    init(
+    package init(
         reserve: Int64 = ArchiveLimits.standard.freeSpaceReserve,
         readingLifetime: TimeInterval = 5,
         freeSpace: @escaping @Sendable (URL) -> Int64? = { ArchiveLimits.volumeFreeSpace(at: $0) },
@@ -636,12 +636,12 @@ final class LibrarySearchTextSpace: Sendable {
 
     /// Whether `bytes` more fit on the disk holding `folder` with the
     /// reserve kept; when they do, they are counted as kept.
-    func take(_ bytes: Int64, in folder: URL) -> Bool {
+    package func take(_ bytes: Int64, in folder: URL) -> Bool {
         admits(bytes, in: folder, counting: true)
     }
 
     /// Whether `bytes` more would fit now, counting nothing.
-    func hasRoom(for bytes: Int64, in folder: URL) -> Bool {
+    package func hasRoom(for bytes: Int64, in folder: URL) -> Bool {
         admits(bytes, in: folder, counting: false)
     }
 

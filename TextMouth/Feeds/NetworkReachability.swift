@@ -11,18 +11,18 @@ import Network
 /// A value wraps the question in a function, so tests answer it themselves
 /// (`online`, `offline`, or any function) while the app asks the system
 /// through `NWPathMonitor` (`system`).
-struct NetworkReachability: Sendable {
+package struct NetworkReachability: Sendable {
     /// Whether this Mac can reach the network now.
-    let isOnline: @Sendable () -> Bool
+    package let isOnline: @Sendable () -> Bool
 
     /// Starts telling a handler of each path the system reports, on the
     /// monitor's queue, beginning with the latest one if there is one (FR43:
     /// sync's "the network is back" moment). Does nothing for a test's own
     /// reachability.
-    let observe: @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void
+    package let observe: @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void
 
     /// Reachability that answers with `isOnline`.
-    init(
+    package init(
         isOnline: @escaping @Sendable () -> Bool,
         observe: @escaping @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void = { _ in }
     ) {
@@ -33,16 +33,16 @@ struct NetworkReachability: Sendable {
     /// The system's answer: the current network path, followed by one
     /// `NWPathMonitor` that starts on first use and runs for the life of
     /// the app.
-    static let system: NetworkReachability = {
+    package static let system: NetworkReachability = {
         let monitor = NetworkPathMonitor()
         return NetworkReachability(isOnline: { monitor.isOnline }, observe: { monitor.addObserver($0) })
     }()
 
     /// Always online: for tests.
-    static let online = NetworkReachability { true }
+    package static let online = NetworkReachability { true }
 
     /// Always offline: for tests.
-    static let offline = NetworkReachability { false }
+    package static let offline = NetworkReachability { false }
 
     /// Whether a network path with `status` lets this Mac reach the
     /// network, where nil means no path has been reported yet.
@@ -53,7 +53,7 @@ struct NetworkReachability: Sendable {
     /// follows its start almost at once, the answer is online: a false
     /// "offline" would refuse a download that could work, while a download
     /// that cannot is still caught when it stalls.
-    static func isOnline(given status: NWPath.Status?) -> Bool {
+    package static func isOnline(given status: NWPath.Status?) -> Bool {
         status != .unsatisfied
     }
 }
@@ -62,27 +62,27 @@ struct NetworkReachability: Sendable {
 
 /// One report of the network path: whether it is satisfied, and whether it
 /// is expensive (cellular or a hotspot) or constrained (Low Data Mode).
-struct NetworkPathReport: Equatable, Sendable {
-    var isSatisfied: Bool
-    var isExpensive: Bool
-    var isConstrained: Bool
+package struct NetworkPathReport: Equatable, Sendable {
+    package var isSatisfied: Bool
+    package var isExpensive: Bool
+    package var isConstrained: Bool
 
     /// The report of an `NWPath`.
-    init(_ path: NWPath) {
+    package init(_ path: NWPath) {
         isSatisfied = path.status != .unsatisfied
         isExpensive = path.isExpensive
         isConstrained = path.isConstrained
     }
 
     /// A report with the given answers.
-    init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false) {
+    package init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false) {
         self.isSatisfied = isSatisfied
         self.isExpensive = isExpensive
         self.isConstrained = isConstrained
     }
 
     /// Whether a download nobody asked for may start: a satisfied path that is neither expensive nor constrained (FR43, section 16).
-    var allowsBackgroundDownloads: Bool {
+    package var allowsBackgroundDownloads: Bool {
         allowsDownloads(asked: false, anyConnection: false)
     }
 
@@ -91,13 +91,13 @@ struct NetworkPathReport: Equatable, Sendable {
     /// - Low Data Mode (a constrained path) holds every other download;
     /// - cellular data or a hotspot (an expensive path) holds it unless this device's Sync setting is
     ///   "Any connection" (`SyncDeviceSettings.usesAnyConnection`).
-    func costHoldsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
+    package func costHoldsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
         !asked && (isConstrained || (isExpensive && !anyConnection))
     }
 
     /// Whether a download may start on this path: it is satisfied, and its cost does not hold the
     /// download back (`costHoldsDownloads(asked:anyConnection:)`).
-    func allowsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
+    package func allowsDownloads(asked: Bool, anyConnection: Bool) -> Bool {
         isSatisfied && !costHoldsDownloads(asked: asked, anyConnection: anyConnection)
     }
 }

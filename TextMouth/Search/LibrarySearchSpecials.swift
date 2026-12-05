@@ -32,11 +32,11 @@ import Foundation
 /// `LibrarySearchSpecialsTests` sweeps every assigned scalar against
 /// Foundation on each run of the suite, so a macOS that matches more fails
 /// there rather than missing matches.
-enum LibrarySearchSpecials {
+package enum LibrarySearchSpecials {
     /// The characters that can match ASCII when case is ignored: the single
     /// ones, and the runs of digit forms, written apart so the compiler
     /// types each part on its own.
-    static let ignoringCase: Set<UInt32> = {
+    package static let ignoringCase: Set<UInt32> = {
         let single: [UInt32] = [
             0x00B2, 0x00B3, 0x00B9, 0x00DF, 0x017F, 0x037E, 0x1E9E, 0x1FEF, 0x2070, 0x212A, 0x2185, 0x24EA, 0x24FF,
         ]
@@ -53,7 +53,7 @@ enum LibrarySearchSpecials {
     }()
 
     /// The characters that can match ASCII when case must match.
-    static let matchingCase: Set<UInt32> = [
+    package static let matchingCase: Set<UInt32> = [
         0x037E, // Greek question mark: ";"
         0x1FEF, // Greek varia: "`"
         0x212A, // Kelvin sign: "K"
@@ -61,7 +61,7 @@ enum LibrarySearchSpecials {
     ]
 
     /// The special characters for a search that ignores case or matches it.
-    static func characters(ignoringCase: Bool) -> Set<UInt32> {
+    package static func characters(ignoringCase: Bool) -> Set<UInt32> {
         ignoringCase ? Self.ignoringCase : matchingCase
     }
 
@@ -75,7 +75,7 @@ enum LibrarySearchSpecials {
     /// such character is special, standing for the digits and the
     /// punctuation numbered forms hold (`numericStandsFor`), whether or not
     /// the tables above list it.
-    static func hasNumericValue(_ value: UInt32) -> Bool {
+    package static func hasNumericValue(_ value: UInt32) -> Bool {
         guard value >= 0x80, let scalar = Unicode.Scalar(value) else { return false }
         return scalar.properties.numericType != nil
     }
@@ -83,14 +83,14 @@ enum LibrarySearchSpecials {
     /// What a character with a numeric value can stand for: the ten digits,
     /// and the parentheses, full stop, and comma of the parenthesized,
     /// stopped, and comma numbers (⑴, ⒈, 🄁).
-    static let numericStandsFor: Set<UInt8> = Set("0123456789().,".utf8)
+    package static let numericStandsFor: Set<UInt8> = Set("0123456789().,".utf8)
 
     /// The ASCII characters the scalar `value` can stand for in a search that
     /// ignores case or matches it, small letters for capitals when case is
     /// ignored: what Foundation finds in it, for a character of the tables,
     /// with the digits and their punctuation too for one with a numeric
     /// value; nil for a character that is not special.
-    static func standsFor(_ value: UInt32, ignoringCase: Bool) -> Set<UInt8>? {
+    package static func standsFor(_ value: UInt32, ignoringCase: Bool) -> Set<UInt8>? {
         let table = ignoringCase ? standsForIgnoringCase : standsForMatchingCase
         let numeric = hasNumericValue(value) ? numericStandsFor : nil
         switch (table[value], numeric) {
@@ -106,11 +106,11 @@ enum LibrarySearchSpecials {
     /// For each special character ignoring case, the ASCII characters (small
     /// letters for capitals) it can stand for: those of every ASCII query
     /// Foundation finds in it. Worked out once a run, in a few milliseconds.
-    static let standsForIgnoringCase: [UInt32: Set<UInt8>] = standsFor(ignoringCase, ignoringCase: true)
+    package static let standsForIgnoringCase: [UInt32: Set<UInt8>] = standsFor(ignoringCase, ignoringCase: true)
 
     /// For each special character matching case, the ASCII characters it can
     /// stand for.
-    static let standsForMatchingCase: [UInt32: Set<UInt8>] = standsFor(matchingCase, ignoringCase: false)
+    package static let standsForMatchingCase: [UInt32: Set<UInt8>] = standsFor(matchingCase, ignoringCase: false)
 
     /// The ASCII characters each of `characters` stands for, by asking
     /// Foundation's search, as the sweep did, which ASCII queries it finds in
@@ -138,7 +138,7 @@ enum LibrarySearchSpecials {
     /// character, and every piece of its mappings' ASCII (`asciiPieces`). The
     /// sweep that found the special characters asks these, and so does
     /// `standsFor`.
-    static func asciiQueries(for scalar: Unicode.Scalar) -> [String] {
+    package static func asciiQueries(for scalar: Unicode.Scalar) -> [String] {
         printableASCII + asciiPieces(for: scalar)
     }
 
@@ -146,7 +146,7 @@ enum LibrarySearchSpecials {
     /// folding, and canonical and compatibility decompositions, in order: "s"
     /// and "ss" for ß, "f", "ff", "ffi", "fi", and "i" for its ligature; none
     /// for a scalar whose mappings hold no ASCII.
-    static func asciiPieces(for scalar: Unicode.Scalar) -> [String] {
+    package static func asciiPieces(for scalar: Unicode.Scalar) -> [String] {
         let text = String(scalar)
         let properties = scalar.properties
         let mappings = [
@@ -169,7 +169,7 @@ enum LibrarySearchSpecials {
     }
 
     /// The printable ASCII characters, each a query.
-    static let printableASCII: [String] = (0x20...0x7E).map { String(UnicodeScalar(UInt8($0))) }
+    package static let printableASCII: [String] = (0x20...0x7E).map { String(UnicodeScalar(UInt8($0))) }
 
     /// The runs of ASCII characters in `text`.
     private static func asciiRuns(of text: String) -> [String] {

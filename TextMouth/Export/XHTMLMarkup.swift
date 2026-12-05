@@ -12,27 +12,27 @@ import TextMouthBase
 /// the markup passes through `XMLEscaping`, so the markup parses whatever the
 /// book's text holds. It holds no image: the model already holds an image as
 /// its alternative text.
-struct XHTMLMarkup {
+package struct XHTMLMarkup {
     /// Whether the markup uses EPUB's `epub:type` attribute, which needs the
     /// document to declare the `epub` prefix (EPUB's chapters do, the HTML
     /// writer's page does not).
-    let usesEPUBTypes: Bool
+    package let usesEPUBTypes: Bool
     /// An attribute written on the start tag of each block that has words,
     /// such as ` dir="auto"` for a book whose language is unknown, so a
     /// right-to-left paragraph is set right to left; empty for none.
-    let blockAttributes: String
+    package let blockAttributes: String
     /// Whether a heading with no word left once the characters XML forbids are
     /// gone is written as a target only, so no screen reader meets an empty
     /// heading. The HTML writer's page keeps its heading as it always was.
-    let writesEmptyHeadingsAsTargets: Bool
+    package let writesEmptyHeadingsAsTargets: Bool
     /// How the address of a link is written, or nil to write it as it is. The
     /// closure answers nil for an address that cannot be a URL, which then
     /// leaves the link's words without the link.
-    let linkAddress: (@Sendable (String) -> String?)?
+    package let linkAddress: (@Sendable (String) -> String?)?
 
     /// Markup for `usesEPUBTypes`, with nothing else asked for: what the HTML
     /// writer's page uses (but for the first flag).
-    init(
+    package init(
         usesEPUBTypes: Bool,
         blockAttributes: String = "",
         writesEmptyHeadingsAsTargets: Bool = false,
@@ -47,7 +47,7 @@ struct XHTMLMarkup {
     // MARK: Blocks
 
     /// The lines of `block`, each block starting on a line of its own.
-    func blockLines(_ block: ExportBlock) -> [String] {
+    package func blockLines(_ block: ExportBlock) -> [String] {
         switch block {
         case .heading(let heading):
             return [headingLine(heading)]
@@ -160,7 +160,7 @@ struct XHTMLMarkup {
     /// navigation finds by its role (`doc-pagebreak`, and in EPUB its
     /// `epub:type` too), named by its label for a screen reader and for a
     /// pointer's tooltip. Its id is what a page list links to.
-    func pageBreakMarkup(_ page: ExportPageBreak) -> String {
+    package func pageBreakMarkup(_ page: ExportPageBreak) -> String {
         let label = XMLEscaping.attribute(page.label)
         let type = usesEPUBTypes ? " epub:type=\"pagebreak\"" : ""
         return "<span\(type) role=\"doc-pagebreak\" id=\"\(XMLEscaping.attribute(page.id))\" "
@@ -169,7 +169,7 @@ struct XHTMLMarkup {
 
     /// A place the contents point at that is no heading: an empty element with
     /// the id the contents link to, and nothing for a screen reader to meet.
-    func targetMarkup(_ target: ExportNavigationTarget) -> String {
+    package func targetMarkup(_ target: ExportNavigationTarget) -> String {
         "<span id=\"\(XMLEscaping.attribute(target.id))\"></span>"
     }
 
@@ -210,18 +210,18 @@ struct XHTMLMarkup {
 // MARK: - A Contents List
 
 /// One entry of a contents list: a heading, or a chapter, that the list links.
-struct ExportContentsEntry: Equatable, Sendable {
+package struct ExportContentsEntry: Equatable, Sendable {
     /// The entry's level, 1 to 6.
-    var level: Int
+    package var level: Int
     /// The entry's words, as plain text (the list escapes them).
-    var title: String
+    package var title: String
     /// Where the entry links to: "#id" in the page, or a file and an id.
-    var address: String
+    package var address: String
 }
 
 /// Writes the nested ordered lists of a contents list, which the HTML page's
 /// contents and the EPUB's navigation document share.
-enum ExportContentsList {
+package enum ExportContentsList {
     /// The lines of the nested ordered lists that link `entries`, from the
     /// opening `<ol>` to the closing `</ol>`; none for no entries.
     ///
@@ -238,7 +238,7 @@ enum ExportContentsList {
     ///   later entry flat (3, 1, 2, 1, 2 nests the 2s under the 1s);
     /// - otherwise the innermost list is closed and the entry is placed in
     ///   the list around it.
-    static func lines(of entries: [ExportContentsEntry]) -> [String] {
+    package static func lines(of entries: [ExportContentsEntry]) -> [String] {
         var lines: [String] = []
         var levels: [Int] = []
 
