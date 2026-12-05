@@ -59,8 +59,9 @@ enum LibrarySearchFiles {
 /// item counts as in the cloud, and every read is refused before `body`
 /// runs, with the error a read of a dataless file fails with (`EDEADLK`,
 /// with the item's path, as `MaintenanceFileAccess.refusal(of:)` makes
-/// it), which `DatalessFiles.isDownloadRefusal` recognizes.
-private struct NoFileAccess: LibrarySearchFileAccess {
+/// it), which `DatalessFiles.isDownloadRefusal` recognizes. Internal, not
+/// private, so that a test can search with it.
+struct NoFileAccess: LibrarySearchFileAccess {
     func isInCloud(_ url: URL) -> Bool {
         true
     }
