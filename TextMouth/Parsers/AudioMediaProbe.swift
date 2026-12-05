@@ -154,7 +154,7 @@ enum AudioMediaProbe {
         // Never decode a format the import converts (B09, FMT09): Apple's
         // Vorbis decoder once spun forever. Such audio is converted in a
         // child process first.
-        guard !ImportAudioConverter.isNeverDecodedInApp(url) else { return .failure(.cannotOpen) }
+        guard !AudioFormatExtensions.isNeverDecodedInApp(url) else { return .failure(.cannotOpen) }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
 
         // Opening: any load error means AVFoundation cannot read the file

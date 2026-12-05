@@ -233,8 +233,8 @@ enum BookFormat: String, Codable, CaseIterable {
         case .pdf: return ["pdf"]
         case .audio:
             return ["mp3", "m4a", "m4b", "wav", "aiff", "aif", "flac", "alac", "aac", "ogg", "oga", "opus", "mp4", "m4v", "mov"]
-                + ImportAudioConverter.importOnlyExtensions.sortedStably()
-                + FFmpegAudioConverter.extensions.sortedStably()
+                + AudioFormatExtensions.importOnly.sortedStably()
+                + AudioFormatExtensions.ffmpeg.sortedStably()
         // .prc is a Palm database, which a Kindle book of the first
         // generation was named, .azw is an Amazon Kindle book, and .azw3 is
         // one in the newer KF8 format (FMT48); all are read by the book's own
@@ -336,8 +336,8 @@ enum BookFormat: String, Codable, CaseIterable {
     /// no TextMouth before them ever kept one.
     static var packageTrackExtensions: Set<String> {
         Set(BookFormat.audio.fileExtensions)
-            .subtracting(ImportAudioConverter.importOnlyExtensions)
-            .subtracting(FFmpegAudioConverter.extensions)
+            .subtracting(AudioFormatExtensions.importOnly)
+            .subtracting(AudioFormatExtensions.ffmpeg)
     }
 
     var isAudio: Bool { self == .audio }
