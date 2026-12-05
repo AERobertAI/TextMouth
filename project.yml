@@ -52,11 +52,19 @@ packages:
 # only shaped Apple's tables, LOCALIZATION_PREFERS_STRING_CATALOGS and
 # STRINGS_FILE_OUTPUT_ENCODING, left with them: with no catalog in a Resources phase
 # they change nothing.
+#
+# SWIFT_PACKAGE_NAME (Xcode's "Package Access Identifier") puts every target in
+# one Swift package, named TextMouth, so a declaration marked `package` in one of
+# the app's own modules (TextMouthBase, TextMouthParsers) is seen by the apps,
+# the test bundles, and the modules above it, and by nothing outside (SE-0386;
+# FR76, research/CLI-AND-MODULES-2026-12-03.md). Set here, so a target added
+# later is in the package too.
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
+    SWIFT_PACKAGE_NAME: TextMouth
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
 # set-version, bump-patch, and bump-minor) changes exactly one
