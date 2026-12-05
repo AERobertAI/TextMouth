@@ -31,6 +31,7 @@ How a name is found (lexically, as the FR76 research's dependency map finds it):
     typealias, func, let, or var that is not private or fileprivate;
   * a file names every identifier of its code that does not follow a dot
     (Outer.Inner and .member name members, not top-level declarations);
+  * `extension X` names X, since a module cannot extend a type it cannot see;
   * a name the file declares itself, at any depth, is its own.
 Its blind spots:
   * members added by extensions in other files are not seen: a layer's file
@@ -387,12 +388,13 @@ def read_view(code: str) -> BuildView:
     for number, line in enumerate(code.split("\n"), 1):
         if depth == 0:
             declared = _DECLARATION.match(line)
-            if declared:
+            # An extension's name is the extended type's, so it is a use (an extension of the app's type borrows
+            # that type), not one of the file's own names.
+            if declared and declared.group("kind") != "extension":
                 modifiers = declared.group("mods").split()
                 name = declared.group("name")
                 view.own.add(name)
-                if declared.group("kind") != "extension" and "private" not in modifiers \
-                        and "fileprivate" not in modifiers:
+                if "private" not in modifiers and "fileprivate" not in modifiers:
                     view.exports.add(name)
         for own in _OWN_NAME.findall(line):
             view.own.add(own)
@@ -402,7 +404,6 @@ def read_view(code: str) -> BuildView:
                 continue  # a member (.member) or a nested type (Outer.Inner)
             view.uses.setdefault(found.group(0), number)
         depth = max(0, depth + line.count("{") - line.count("}"))
-    # An extension's name is the extended type's, not one of the file's own.
     return view
 
 
@@ -422,12 +423,18 @@ class Layer:
 
 
 def read_conf(path: Path) -> List[Layer]:
-    """Reads layers.conf: one layer to a line, from the bottom up; a line may hold several folders, separated
-    by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once."""
+    """Reads the layers.conf file at `path` (see parse_conf)."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise SetupError(f"cannot read the layers {path}: {error}")
+    return parse_conf(text, path)
+
+
+def parse_conf(text: str, path) -> List[Layer]:
+    """The layers of a layers.conf's `text`: one layer to a line, from the bottom up; a line may hold several folders,
+    separated by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once;
+    `path`, the file's name, is for the messages. Scripts/ios/typecheck.py reads a commit's conf with it too."""
     layers: List[Layer] = []
     level = 0
     for number, raw in enumerate(text.splitlines(), 1):
@@ -712,6 +719,10 @@ SELFTEST_FILES = {
         "let settings = Settings()\n"),
     "TextMouth/Parsers/Shared.swift": "struct Shared {}\nstruct Outer { struct Inner {} }\nenum Kind { case member }\n",
     "TextMouth/Parsers/UsesHidden.swift": "let hidden = Hidden()   // the app's Hidden is private: no declaration\n",
+    "TextMouth/Parsers/Extends.swift": (
+        "private extension Book { var pages: Int { 0 } }    // the app's type: extending it borrows it\n"
+        "extension Shared: Equatable {}                     // declared in Parsers too: fine\n"
+        "extension String { var isBlank: Bool { isEmpty } } // the system's: fine\n"),
     "TextMouth/Parsers/Strings.swift": (
         "let raw = #\"Book is text here, \\(Book.self) too\"#\n"
         "let rawInterpolated = #\"\\#(MacOnly.self)\"#   // a raw string's interpolation: code\n"
@@ -760,6 +771,7 @@ SELFTEST_CONF = (
 SELFTEST_EXPECTED = {
     ("TextMouth/Base/BaseLog.swift", "ParserThing"): {"mac", "ios"},
     ("TextMouth/Feeds/FeedThing.swift", "SearchThing"): {"mac", "ios"},
+    ("TextMouth/Parsers/Extends.swift", "Book"): {"mac", "ios"},
     ("TextMouth/Parsers/ParserThing.swift", "Book"): {"mac", "ios"},
     ("TextMouth/Parsers/PlatformUser.swift", "BothStandIn"): {"mac"},
     ("TextMouth/Parsers/PlatformUser.swift", "Book"): {"mac", "ios"},
