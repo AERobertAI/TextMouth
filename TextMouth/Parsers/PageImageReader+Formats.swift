@@ -31,7 +31,7 @@ extension PageImageReader {
     static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
         let markdown = try extract(from: url, format: format, includesPages: false).markdown
         let names = format == .comic ? PageImageArchive.metadata(ofArchiveAt: url) : nil
-        return MarkdownCacheService.parseMultiChapterMarkdown(
+        return ContentMarkdown.parseMultiChapterMarkdown(
             markdown,
             bookTitle: names?.title ?? url.deletingPathExtension().lastPathComponent,
             bookAuthor: names?.author ?? Book.unknownAuthor

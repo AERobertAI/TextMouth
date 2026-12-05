@@ -164,7 +164,7 @@ enum PageImageText {
             }
             markersBeforeText = []
             writeText(of: page, into: &body)
-            chapters.append("\(MarkdownCacheService.chapterMarker(title: page.title))\n\(body)")
+            chapters.append("\(ContentMarkdown.chapterMarker(title: page.title))\n\(body)")
         }
         // A marker written as a block ends in a blank line of its own, which
         // the blank line between chapters makes enough.
