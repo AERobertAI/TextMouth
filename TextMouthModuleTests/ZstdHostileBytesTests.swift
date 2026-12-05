@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// Random and changed bytes through TextMouth's Zstandard decoder (phase 1

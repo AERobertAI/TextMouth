@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import ZIPFoundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthArchives
 
 enum TMBPackageImportError: LocalizedError, LogDescribing {
     case invalidPackage(String)

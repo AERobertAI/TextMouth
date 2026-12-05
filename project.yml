@@ -55,7 +55,7 @@ packages:
 #
 # SWIFT_PACKAGE_NAME (Xcode's "Package Access Identifier") puts every target in
 # one Swift package, named TextMouth, so a declaration marked `package` in one of
-# the app's own modules (TextMouthBase, TextMouthParsers) is seen by the apps,
+# the app's own modules (TextMouthBase, TextMouthArchives, TextMouthParsers) is seen by the apps,
 # the test bundles, and the modules above it, and by nothing outside (SE-0386;
 # FR76, research/CLI-AND-MODULES-2026-12-03.md). Set here, so a target added
 # later is in the package too.
@@ -76,7 +76,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
     SWIFT_PACKAGE_NAME: TextMouth
-    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
+    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthArchives.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
 # set-version, bump-patch, and bump-minor) changes exactly one
@@ -337,7 +337,7 @@ targetTemplates:
           SWIFT_COMPILATION_MODE: wholemodule
           SWIFT_OPTIMIZATION_LEVEL: -Osize
   # TextMouth's own modules below the apps (FR76, research/CLI-AND-MODULES-2026-12-03.md,
-  # phase 3): TextMouthBase and TextMouthParsers, each a static library built for
+  # phase 3): TextMouthBase, TextMouthArchives, and TextMouthParsers, each a static library built for
   # each app as SwiftSoup is. A module may name only the modules below it, which
   # the compiler now holds to. Each target sets its product and module name, the
   # same on both platforms, so a test file the two test bundles share imports
@@ -402,6 +402,7 @@ targets:
           - "Localization/Localizable.xcstrings"
           # TextMouth's own modules, which the app links instead (TextMouthModuleLibrary).
           - "Base/**"
+          - "Archives/**"
           - "Parsers/**"
           - "Phone/Parsers/**"
       # liblouis's braille tables are no resource: the "Pack braille tables" phase
@@ -626,6 +627,7 @@ targets:
       - target: SwiftSoup
       # TextMouth's own modules (TextMouthModuleLibrary).
       - target: TextMouthBase
+      - target: TextMouthArchives
       - target: TextMouthParsers
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
@@ -753,9 +755,43 @@ targets:
       base:
         PRODUCT_NAME: TextMouthBase
         PRODUCT_MODULE_NAME: TextMouthBase
+  # TextMouthArchives, for each app (TextMouthModuleLibrary): the decompressors
+  # (RAR, 7z, tar, Zstandard, PPMd), the ZIP central directory and its
+  # decryptor, the archive budget and its inspection, the stand-in that
+  # unpacks an archive into a ZIP, and what they share (Secret, the audio
+  # extensions the budget asks about). It names only Base, ZIPFoundation, and
+  # the system's bzip2 (the template's include paths), so a decompressor is
+  # built and tested without the readers (M5, the user's yes of December 5).
+  TextMouthArchives:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Archives
+    dependencies:
+      - target: TextMouthBase
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthArchives
+        PRODUCT_MODULE_NAME: TextMouthArchives
+  TextMouthArchives_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Archives
+    dependencies:
+      - target: TextMouthBase_iOS
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthArchives
+        PRODUCT_MODULE_NAME: TextMouthArchives
   # TextMouthParsers, for each app (TextMouthModuleLibrary): the readers of
-  # every format, the archives (Parsers/Archives), and what they share, over
-  # Base, SwiftSoup, ZIPFoundation, and cmark-gfm. Its folders are
+  # every format (the ZIP entry reader among them) and what they share,
+  # over Base, Archives, SwiftSoup, ZIPFoundation, and cmark-gfm. Its folders are
   # TextMouth/Parsers and TextMouth/Phone/Parsers (the iPhone's refusal, which
   # stays inside Phone/), and on the iPhone TextMouth/Platform/iOS/Parsers
   # too (the portable XML tree's names, the font traits, IOSUnavailable). A
@@ -772,6 +808,7 @@ targets:
       - path: TextMouth/Phone/Parsers
     dependencies:
       - target: TextMouthBase
+      - target: TextMouthArchives
       - target: SwiftSoup
       - package: ZIPFoundation
       - package: swift-cmark
@@ -793,6 +830,7 @@ targets:
       - path: TextMouth/Platform/iOS/Parsers
     dependencies:
       - target: TextMouthBase_iOS
+      - target: TextMouthArchives_iOS
       - target: SwiftSoup_iOS
       - package: ZIPFoundation
       - package: swift-cmark
@@ -828,6 +866,7 @@ targets:
           - "Localization/Localizable.xcstrings"
           # TextMouth's own modules, which the app links instead (TextMouthModuleLibrary).
           - "Base/**"
+          - "Archives/**"
           - "Parsers/**"
           - "Phone/Parsers/**"
           - "Platform/iOS/Parsers/**"
@@ -1013,6 +1052,7 @@ targets:
       - target: SwiftSoup_iOS
       # TextMouth's own modules (TextMouthModuleLibrary).
       - target: TextMouthBase_iOS
+      - target: TextMouthArchives_iOS
       - target: TextMouthParsers_iOS
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
@@ -1303,8 +1343,8 @@ targets:
         TEST_HOST: ""
         BUNDLE_LOADER: ""
         # The bzip2 and braille-protocol modules, which `@testable import
-        # TextMouthParsers` may load, as the hosted bundle has them;
-        # cmark-gfm's come with its products, below.
+        # TextMouthArchives` and `TextMouthParsers` may load, as the hosted
+        # bundle has them; cmark-gfm's come with its products, below.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
         # Every object of TextMouth's own modules, loaded whole, as in the
         # apps (TEXTMOUTH_MODULES_LOAD, in the project's settings): with no
@@ -1315,6 +1355,7 @@ targets:
     # TEXTMOUTH_MODULES_LOAD is added here too, so it is built before the link.
     dependencies:
       - target: TextMouthBase
+      - target: TextMouthArchives
       - target: TextMouthParsers
       - target: SwiftSoup
       - package: ZIPFoundation

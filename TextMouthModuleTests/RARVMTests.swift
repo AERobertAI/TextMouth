@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The RAR 3 virtual machine (FMT58): reading a program's bits, running its

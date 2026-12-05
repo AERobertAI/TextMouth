@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The 7z reader's decoders on their own (FMT60): LZMA and LZMA2 against

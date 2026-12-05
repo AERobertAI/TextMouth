@@ -46,6 +46,12 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 
 ROOT = HERE.parent.parent
+
+# swift_package.py is in Scripts, beside this folder; python3 -I leaves it out of sys.path. The engine's files declare
+# `package` types (R108), which the probe's compile sees only in the project's package.
+sys.path.insert(0, str(HERE.parent))
+import swift_package  # noqa: E402  (imported by path, after sys.path is set)
+
 CATALOG = ROOT / "TextMouth" / "Localization" / "Localizable.xcstrings"
 # The engine's core files, the ones that use Foundation, Compression, and `os` only (see InterfaceText.swift's note):
 # the files that read the app's state (InterfaceLanguage, InterfaceTextLine) are left out.
@@ -122,7 +128,8 @@ def build_probe(work: Path = WORK) -> Path:
     if probe.exists() and all(probe.stat().st_mtime >= source.stat().st_mtime for source in PROBE_SOURCES):
         return probe
     run(
-        ["xcrun", "swiftc", "-D", "PACK_PROBE", "-O", "-I", str(CBZIP2_INCLUDE), "-o", str(probe), *map(str, PROBE_SOURCES)],
+        ["xcrun", "swiftc", "-D", "PACK_PROBE", "-O", *swift_package.package_flags(), "-I", str(CBZIP2_INCLUDE),
+         "-o", str(probe), *map(str, PROBE_SOURCES)],
         "compiling the probe",
     )
     return probe

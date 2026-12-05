@@ -2,6 +2,7 @@ import Foundation
 import ZIPFoundation
 import SwiftSoup
 import TextMouthBase
+import TextMouthArchives
 
 // MARK: - Error Types
 

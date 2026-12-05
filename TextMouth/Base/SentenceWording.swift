@@ -1,5 +1,4 @@
 import Foundation
-import TextMouthBase
 
 /// The one place TextMouth joins whole sentences into a longer text, as a
 /// spoken summary or an announcement is made of several (FR34).

@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The keys, cipher, and checksums of the RAR reader (FMT58), against

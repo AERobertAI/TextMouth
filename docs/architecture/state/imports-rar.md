@@ -1,5 +1,5 @@
 # Imports: RAR archives
-<!-- id: imports-rar; keys: FMT58, RAR, .rar, .cbr, comic, rardecode, rars; src: TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Parsers/Archives/ArchiveStandIn.swift -->
+<!-- id: imports-rar; keys: FMT58, RAR, .rar, .cbr, comic, rardecode, rars; src: TextMouth/Archives/RAR/RARArchive.swift, TextMouth/Archives/ArchiveStandIn.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth reads RAR archives and .cbr comics, with passwords, on the Mac and on the iPhone, in Swift of its own (FMT58).
@@ -7,7 +7,7 @@ It is ported from other authors' readers (see [Third-party code](../../developer
 Its tests are in [Tests of the RAR reader](../../developer/testing-rar.md).
 
 ## The decode seam and the versions
-<!-- id: rar-decode-seam; keys: RARBitReader, RARHuffman, RARWindow, RARUnpacker, unpack version, RAR 2.9, solid; src: TextMouth/Parsers/Archives/RAR/RARBitReader.swift, TextMouth/Parsers/Archives/RAR/RARHuffman.swift, TextMouth/Parsers/Archives/RAR/RARWindow.swift, TextMouth/Parsers/Archives/RAR/RARDecoder.swift, TextMouth/Parsers/Archives/RAR/RARUnpacker.swift, TextMouth/Parsers/Archives/RAR/RAR5Decoder.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR15Decoder.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR20Decoder.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR29Decoder.swift -->
+<!-- id: rar-decode-seam; keys: RARBitReader, RARHuffman, RARWindow, RARUnpacker, unpack version, RAR 2.9, solid; src: TextMouth/Archives/RAR/RARBitReader.swift, TextMouth/Archives/RAR/RARHuffman.swift, TextMouth/Archives/RAR/RARWindow.swift, TextMouth/Archives/RAR/RARDecoder.swift, TextMouth/Archives/RAR/RARUnpacker.swift, TextMouth/Archives/RAR/RAR5Decoder.swift, TextMouth/Archives/RAR/Legacy/RAR15Decoder.swift, TextMouth/Archives/RAR/Legacy/RAR20Decoder.swift, TextMouth/Archives/RAR/Legacy/RAR29Decoder.swift -->
 
 Every version's decoder is built on the same five types:
 - `RARBitReader` reads bits for every decoder, with or without a bit limit (the limit is RAR 5's block end);
@@ -24,7 +24,7 @@ A failed solid run is recorded (`RARArchive.failedRun`), so each later member of
 A copy cut at the window's end is finished after the wrap, and when a member ends inside its last match the next solid member reads the overrun from the window.
 
 ## PPMd, the virtual machine, and filters
-<!-- id: rar-ppmd-vm-filters; keys: PPMd, RARVM, RAR3Filter, RARVMBudget, command limit, E8, delta, ARM; src: TextMouth/Parsers/Archives/PPMd/PPMdModel.swift, TextMouth/Parsers/Archives/PPMd/PPMdAllocator.swift, TextMouth/Parsers/Archives/RAR/Legacy/RARVM.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR3Filter.swift, TextMouth/Parsers/Archives/RAR/Legacy/RAR29Decoder.swift, TextMouth/Parsers/Archives/RAR/RARDecoder.swift -->
+<!-- id: rar-ppmd-vm-filters; keys: PPMd, RARVM, RAR3Filter, RARVMBudget, command limit, E8, delta, ARM; src: TextMouth/Archives/PPMd/PPMdModel.swift, TextMouth/Archives/PPMd/PPMdAllocator.swift, TextMouth/Archives/RAR/Legacy/RARVM.swift, TextMouth/Archives/RAR/Legacy/RAR3Filter.swift, TextMouth/Archives/RAR/Legacy/RAR29Decoder.swift, TextMouth/Archives/RAR/RARDecoder.swift -->
 
 - RAR 3 and 4's text compression is PPMd variant H (`PPMdModel`, with its own allocator).
 - RAR 3 and 4 filters are programs for a virtual machine.
@@ -40,7 +40,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 - A damaged filter is `damaged(.filter)`, never the member's end.
 
 ## Container, passwords, and volumes
-<!-- id: rar-container-crypto-volumes; keys: RARKeys, ArchiveVolume, RARPackedInput, BLAKE2sp, CRC32, .r00, encrypted headers, key budget; src: TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Parsers/Archives/RAR/RARHeaders4.swift, TextMouth/Parsers/Archives/RAR/RARHeaders5.swift, TextMouth/Parsers/Archives/RAR/RARMember.swift, TextMouth/Parsers/Archives/RAR/RARCrypto.swift, TextMouth/Parsers/Archives/RAR/RARChecksum.swift, TextMouth/Parsers/Archives/RAR/RARVolume.swift, TextMouth/Parsers/Archives/RAR/RARVolumeNames.swift, TextMouth/Parsers/Archives/RAR/RARError.swift -->
+<!-- id: rar-container-crypto-volumes; keys: RARKeys, ArchiveVolume, RARPackedInput, BLAKE2sp, CRC32, .r00, encrypted headers, key budget; src: TextMouth/Archives/RAR/RARArchive.swift, TextMouth/Archives/RAR/RARHeaders4.swift, TextMouth/Archives/RAR/RARHeaders5.swift, TextMouth/Archives/RAR/RARMember.swift, TextMouth/Archives/RAR/RARCrypto.swift, TextMouth/Archives/RAR/RARChecksum.swift, TextMouth/Archives/RAR/RARVolume.swift, TextMouth/Archives/RAR/RARVolumeNames.swift, TextMouth/Archives/RAR/RARError.swift -->
 
 - `RARArchive` finds the signature (a self-extracting archive has it behind a program), walks the headers of RAR 1.5 to 4 (`RARHeaders4`) and RAR 5 (`RARHeaders5`), and joins a member's pieces across volumes.
   A member is checked against its CRC32 or BLAKE2sp.
@@ -56,7 +56,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
 - RAR 5 holds a password check value, so a wrong password is `wrongPassword`; RAR 3 and 4 hold none, so a failed checksum is `wrongPasswordOrDamaged`.
 
 ## Limits
-<!-- id: rar-limits; keys: ArchiveReaderLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; src: TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Parsers/Archives/RAR/RARHeaders5.swift, TextMouth/Parsers/Archives/RAR/RAR5Decoder.swift -->
+<!-- id: rar-limits; keys: ArchiveReaderLimits, window cap, 1 GB, 256 MB, dictionary, RAR 7, large dictionary; src: TextMouth/Archives/RAR/RARArchive.swift, TextMouth/Archives/RAR/RARHeaders5.swift, TextMouth/Archives/RAR/RAR5Decoder.swift -->
 
 - `ArchiveReaderLimits.standard`, which the 7z reader uses too: a dictionary window of at most 1 GB on the Mac and 256 MB on the iPhone, 100,000 members, and 1,000 volumes.
   A member that asks for a bigger window is `tooLarge(.dictionary)`.
@@ -67,7 +67,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
 
 ## In the app: the stand-in
-<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Parsers/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
 
 A 7z archive (see [Imports: 7z archives](imports-7z.md)) and a tar archive or compressed file (see [Imports: tar archives and compressed files](imports-tar.md)) take this path too: the stand-in, the password question, and the large-archive path are written once against `OwnArchive`.
 A tar archive keeps no password, so it is never asked one.

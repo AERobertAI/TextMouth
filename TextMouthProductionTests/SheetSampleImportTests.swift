@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The spreadsheet samples of `TestData/format-samples` (written by

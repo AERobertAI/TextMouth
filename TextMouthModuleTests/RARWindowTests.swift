@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The sliding window of the RAR decoders (FMT58): literals, copies that

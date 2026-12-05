@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 /// The words of pictures of pages and comic book archives (FMT34): the

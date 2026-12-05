@@ -1,5 +1,5 @@
 # Imports: Zstandard
-<!-- id: imports-zstd; keys: FMT62, Zstandard, zstd, .zst, .tzst, RFC 8878, ZstdDecoder, educational decoder; src: TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, Issues/FMT62.md -->
+<!-- id: imports-zstd; keys: FMT62, Zstandard, zstd, .zst, .tzst, RFC 8878, ZstdDecoder, educational decoder; src: TextMouth/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, Issues/FMT62.md -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth has a Zstandard decoder of its own, in Swift, on the Mac and on the iPhone (FMT62).
@@ -8,7 +8,7 @@ Two callers use it: [tar's stream seam](imports-tar.md#one-seam-for-the-compress
 Its tests are in [Tests of the tar and Zstandard readers](../../developer/testing-tar.md).
 
 ## The decoder and its API
-<!-- id: zstd-decoder-api; keys: ZstdDecoder, feed, next, finish, read(from:), decode, ZstdFrameHeader, skippable frame; src: TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Archives/Zstandard/ZstdFrame.swift, TextMouth/Parsers/Archives/Zstandard/ZstdBlock.swift, TextMouth/Parsers/Archives/Zstandard/ZstdFSE.swift, TextMouth/Parsers/Archives/Zstandard/ZstdHuffman.swift, TextMouth/Parsers/Archives/Zstandard/ZstdBits.swift, TextMouth/Parsers/Archives/Zstandard/ZstdXXHash64.swift -->
+<!-- id: zstd-decoder-api; keys: ZstdDecoder, feed, next, finish, read(from:), decode, ZstdFrameHeader, skippable frame; src: TextMouth/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Archives/Zstandard/ZstdFrame.swift, TextMouth/Archives/Zstandard/ZstdBlock.swift, TextMouth/Archives/Zstandard/ZstdFSE.swift, TextMouth/Archives/Zstandard/ZstdHuffman.swift, TextMouth/Archives/Zstandard/ZstdBits.swift, TextMouth/Archives/Zstandard/ZstdXXHash64.swift -->
 
 - `ZstdDecoder(windowLimit:decodedSize:)` reads a stream of one or more frames; skippable frames are passed over, however long, without being held.
   `decodedSize` is for a caller that knows what the stream decodes to (the 7z coder), and is nil for a file read alone.
@@ -26,7 +26,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - Every stream is treated as hostile: each reader throws a `ZstdError` and never traps.
 
 ## Memory
-<!-- id: zstd-memory-bound; keys: windowLimit, ZstdWindow, outputLimit, tooLarge, window, memoryInUse; src: TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Archives/Zstandard/ZstdWindow.swift, TextMouth/Parsers/Archives/Zstandard/ZstdError.swift -->
+<!-- id: zstd-memory-bound; keys: windowLimit, ZstdWindow, outputLimit, tooLarge, window, memoryInUse; src: TextMouth/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Archives/Zstandard/ZstdWindow.swift, TextMouth/Archives/Zstandard/ZstdError.swift -->
 
 - Memory is the frame's window plus one block (the buffer, which wraps when the next block would not fit), the block's literals, the tables, and the input not yet decoded, which stays under one block and one piece when the caller feeds only when `next()` returns nil.
 - The buffer grows as it is written, so a frame that declares a large window and decodes to little costs little, and a frame whose declared content is smaller than the window needs only the content.
@@ -40,7 +40,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
   What follows that frame is never read: an encrypted folder's AES stage hands on the zeros that pad its last block, and a further frame is ignored, as LZMA ignores what follows its size.
 
 ## What it does not read
-<!-- id: zstd-not-read; keys: dictionary, needsDictionary, oldFormat, legacy, pre-1.0, ZstdError, notZstandard; src: TextMouth/Parsers/Archives/Zstandard/ZstdError.swift, TextMouth/Parsers/Archives/Zstandard/ZstdDecoder.swift -->
+<!-- id: zstd-not-read; keys: dictionary, needsDictionary, oldFormat, legacy, pre-1.0, ZstdError, notZstandard; src: TextMouth/Archives/Zstandard/ZstdError.swift, TextMouth/Archives/Zstandard/ZstdDecoder.swift -->
 
 - A frame that names a dictionary is `needsDictionary`: TextMouth has none.
 - The formats before 0.8 (2016), told by their magic numbers, are `oldFormat`; only RFC 8878's format is read.
@@ -50,7 +50,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
 - Where zstd 1.5.7's own decoder is stricter than the educational one (four Huffman streams need six literals or more, bytes after "0 sequences", reserved bits), this follows zstd 1.5.7.
 
 ## What a listener hears
-<!-- id: zstd-wording; keys: ZstdWording, zstd.needsDictionary, zstd.oldFormat, TarError, SevenZipError, compressedDamaged; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Parsers/Archives/Tar/TarError.swift, TextMouth/Parsers/Archives/SevenZip/SevenZipError.swift -->
+<!-- id: zstd-wording; keys: ZstdWording, zstd.needsDictionary, zstd.oldFormat, TarError, SevenZipError, compressedDamaged; src: TextMouth/Archives/OwnArchive.swift, TextMouth/Archives/Tar/TarError.swift, TextMouth/Archives/SevenZip/SevenZipError.swift -->
 
 - `ZstdError` has sentences in `OwnArchive.swift`: damage, a cut, a bad checksum, and a tail say `TarWording.compressedDamaged`, and a window past the cap says `TarWording.tooLarge`.
   Two are Zstandard's own: `zstd.needsDictionary` and `zstd.oldFormat` (`ZstdWording`).
@@ -62,7 +62,7 @@ Its tests are in [Tests of the tar and Zstandard readers](../../developer/testin
   Zstandard has no reader of its own.
 
 ## In the apps
-<!-- id: zstd-in-the-apps; keys: Info.plist, com.textmouth.zstd-archive, com.textmouth.tar-zstd-archive, document type, application/zstd, .zstd; src: TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift -->
+<!-- id: zstd-in-the-apps; keys: Info.plist, com.textmouth.zstd-archive, com.textmouth.tar-zstd-archive, document type, application/zstd, .zstd; src: TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/Archives/ArchiveBudget.swift -->
 
 - Both apps declare the document type "Zstandard Compressed File" for `.zst` and `.tzst` (a `.tar.zst` ends in `.zst`).
   The types are `com.textmouth.zstd-archive` (MIME `application/zstd`) and `com.textmouth.tar-zstd-archive`, imported in both `Info.plist` files and in `FileImportService`'s list, because macOS declares neither.

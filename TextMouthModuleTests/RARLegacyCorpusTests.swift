@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The RAR 1.5, 2.0, and 2.9 decoders on real archives (FMT58): the samples
