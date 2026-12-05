@@ -130,10 +130,7 @@
     ],
     "TextMouth/Parsers/EPUBParser+Navigation.swift": [
       "Chapter",
-      "Heading",
-      "XMLDocument",
-      "XMLElement",
-      "XMLNode"
+      "Heading"
     ],
     "TextMouth/Parsers/EPUBParser.swift": [
       "Book",
@@ -146,10 +143,7 @@
       "LogDescribing",
       "ProtectionDetector",
       "SentenceWording",
-      "UnlockedSources",
-      "XMLDocument",
-      "XMLElement",
-      "XMLNode"
+      "UnlockedSources"
     ],
     "TextMouth/Parsers/EPUBPictures.swift": [
       "PictureDescriptionRecord"
@@ -498,10 +492,6 @@
     ],
     "TextMouth/Parsers/XMLDocumentSniffer.swift": [
       "BookFormat"
-    ],
-    "TextMouth/Parsers/XMLElementIndex.swift": [
-      "XMLDocument",
-      "XMLElement"
     ],
     "TextMouth/Parsers/XMLInputGuard.swift": [
       "ImportCancellation",

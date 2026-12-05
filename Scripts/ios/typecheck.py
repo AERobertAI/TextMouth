@@ -20,13 +20,15 @@ makes, so its package links a stand-in of the session's functions
 (FFMPEG_SESSION_STUB), compiled against the session's real header; the real
 session is built by every iPhone build on GitHub.
 
-The modules (FR76): each folder of Scripts/layers/layers.conf whose target
+The modules (FR76): each layer of Scripts/layers/layers.conf whose target
 project.yml has for the platform (TextMouthParsers on the Mac,
 TextMouthParsers_iOS on the iPhone) is a target of the package, named for its
 module, on the modules of every lower line of the conf and on what the app
-links; it leaves out its own folders for the other platform. The app and the
-test targets leave the modules' folders out and depend on them all. Before
-project.yml has a module, the package is the one it always was.
+links; it leaves out its own folders for the other platform. A layer of
+several folders (joined by + in the conf) takes those of them the platform
+compiles, under their common parent. The app and the test targets leave the
+modules' folders out and depend on them all. Before project.yml has a module,
+the package is the one it always was.
 
 With `--tests` (macOS only) the package also holds the Mac's hosted test target,
 TextMouthProductionTests, built with `swift build --target`, so a test file
@@ -113,9 +115,10 @@ import check_layers  # noqa: E402
 # twins have the same module name (team.md), so the package names a module's target by it on both platforms.
 MODULE_PREFIX = "TextMouth"
 IOS_TWIN_SUFFIX = "_iOS"
-# One module the package builds: its module name, its folder (TextMouth/Parsers), and its line in the conf (0 is the
-# bottom), which says what it may depend on: the modules of every lower line.
-Module = namedtuple("Module", "name folder level")
+# One module the package builds: its module name, its folders (TextMouth/Parsers, and any the conf joins to it with
+# +; the first names it), and its line in the conf (0 is the bottom), which says what it may depend on: the modules of
+# every lower line.
+Module = namedtuple("Module", "name folders level")
 # The Mac's host-free test target (TL43), whose tests import the modules and nothing of the app, and the folder of the
 # copy that holds the files project.yml lists for it by path.
 MODULE_TEST_TARGET = testkit.MODULE_TESTS_FOLDER
@@ -251,7 +254,7 @@ def module_targets(repo, commit, platform):
         layers = check_layers.parse_conf(conf, check_layers.DEFAULT_CONF)
     except check_layers.SetupError as error:
         raise RuntimeError(f"the layering's conf at {commit} cannot be read: {error}")
-    return [Module(MODULE_PREFIX + Path(layer.folder).name, layer.folder, layer.level) for layer in layers
+    return [Module(MODULE_PREFIX + Path(layer.folder).name, layer.folders, layer.level) for layer in layers
             if MODULE_PREFIX + Path(layer.folder).name + suffix in targets]
 
 
@@ -386,18 +389,38 @@ def excluded_folders(src, platform, modules=()):
     """The folders of TextMouth/ the platform does not compile, as the target's
     exclude list (only those that exist, so SwiftPM does not warn): the Mac's
     Resources, the other platform's folder, and the String Catalog's; and the
-    folder of each module (see module_targets), which is a target of its own."""
+    folders of each module (see module_targets), which is a target of its own."""
     other = "macOS" if platform == "ios" else "iOS"
     candidates = ["Resources", LOCALIZATION_FOLDER, f"Platform/{other}"]
-    outermost = [module for module in modules if not any(inside(module.folder, other_module.folder)
-                                                         for other_module in modules)]
+    folders = [folder for module in modules for folder in compiled_folders(src, module, platform)]
+    outermost = [folder for folder in folders if not any(inside(folder, outer) for outer in folders)]
     return ([c for c in candidates if (src / "TextMouth" / c).exists()]
-            + [str(Path(module.folder).relative_to("TextMouth")) for module in outermost])
+            + [str(Path(folder).relative_to("TextMouth")) for folder in outermost])
 
 
 def inside(folder, outer):
     """Whether the folder `folder` is inside the folder `outer` (and is not `outer` itself)."""
     return folder.startswith(outer + "/")
+
+
+def compiled_folders(src, module, platform):
+    """The folders of `module` that `platform` compiles: its first, which names it and always stays (so a missing one is
+    SwiftPM's error, as it was before a module could have more than one folder), and each other one that the copy `src`
+    has and that is not inside a folder named for the other platform (TextMouth/Platform/iOS/Parsers is the iPhone's)."""
+    build = "ios" if platform == "ios" else "mac"
+    return [folder for index, folder in enumerate(module.folders)
+            if index == 0 or (check_layers.in_build(folder + "/", build) and (src / folder).is_dir())]
+
+
+def module_layout(src, module, platform):
+    """(the path of `module`'s target, the folders it compiles under that path): its one compiled folder as the path
+    with no `sources:` list, as before a module could have more than one, or their common parent with each folder in
+    it. SwiftPM lets the app's target, whose path is TextMouth, leave those folders out while the module takes them."""
+    folders = compiled_folders(src, module, platform)
+    if len(folders) == 1:
+        return folders[0], []
+    path = os.path.commonpath(folders)
+    return path, [os.path.relpath(folder, path) for folder in folders]
 
 
 # What the app's target links of the vendored code and the packages, in its order, each as the package names it; the
@@ -412,29 +435,43 @@ def dependency_lines(items):
 
 
 def module_excludes(src, module, modules, platform):
-    """What `module`'s target leaves out of its folder: each folder in it named for the other platform (a module's own
-    macOS/ or iOS/, team.md), and the folder of each module inside it, with what is in that."""
+    """What `module`'s target leaves out of its folders (compiled_folders), relative to its path (module_layout): each
+    folder in them named for the other platform (a module's own macOS/ or iOS/, team.md), and each folder of another
+    module inside them, with what is in that."""
     other = "macOS" if platform == "ios" else "iOS"
-    root = src / module.folder
-    inner = [other_module.folder for other_module in modules if inside(other_module.folder, module.folder)]
-    platform_folders = sorted(str(path.relative_to(src)) for path in root.rglob(other) if path.is_dir())
-    kept = [folder for folder in platform_folders if not any(folder == i or inside(folder, i) for i in inner)]
-    return [str(Path(folder).relative_to(module.folder)) for folder in kept + inner]
+    path, _sources = module_layout(src, module, platform)
+    left_out = []
+    for folder in compiled_folders(src, module, platform):
+        inner = [inner_folder for other_module in modules if other_module != module
+                 for inner_folder in other_module.folders if inside(inner_folder, folder)]
+        platform_folders = sorted(str(found.relative_to(src)) for found in (src / folder).rglob(other) if found.is_dir())
+        kept = [found for found in platform_folders if not any(found == i or inside(found, i) for i in inner)]
+        left_out += kept + inner
+    return [os.path.relpath(folder, path) for folder in left_out]
+
+
+def quoted_list(items):
+    """`items` as the inside of a Swift array literal of strings: "a", "b"."""
+    return ", ".join(f'"{item}"' for item in items)
 
 
 def module_target(src, module, modules, platform, include_flags):
-    """The package's target for `module`: its folder (less module_excludes), compiled with the app's flags, on the
-    modules of every lower line of the layering's conf and on what the app links (LINKED_CODE)."""
+    """The package's target for `module`: its folders (module_layout, less module_excludes), compiled with the app's
+    flags, on the modules of every lower line of the layering's conf and on what the app links (LINKED_CODE)."""
     below = [f'"{other.name}"' for other in modules if other.level < module.level]
-    exclude = ", ".join(f'"{name}"' for name in module_excludes(src, module, modules, platform))
+    path, sources = module_layout(src, module, platform)
+    folders = " + ".join(compiled_folders(src, module, platform))
+    exclude = quoted_list(module_excludes(src, module, modules, platform))
+    # A module of several folders lists them under its path; one of a single folder is all of its path.
+    listed = f"\n            sources: [{quoted_list(sources)}]," if sources else ""
     return f"""
-        // {module.name}, the module of {module.folder} (FR76), on the modules below it in the layering.
+        // {module.name}, the module of {folders} (FR76), on the modules below it in the layering.
         .target(
             name: "{module.name}",
             dependencies: [{dependency_lines(below + LINKED_CODE)}
             ],
-            path: "{module.folder}",
-            exclude: [{exclude}],
+            path: "{path}",
+            exclude: [{exclude}],{listed}
             swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
         ),"""
 
@@ -542,7 +579,7 @@ def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=()
         # failing batch stopped the others, so a build named one file in a hundred.
         extra_flags += ["-whole-module-optimization"]
     flags = "".join(f', "{flag}"' for flag in extra_flags)
-    excludes = ", ".join(f'"{e}"' for e in excluded_folders(src, platform, modules))
+    excludes = quoted_list(excluded_folders(src, platform, modules))
     # The modules' names, as a dependencies list's lines: the app and every test target depend on them all.
     module_names = dependency_lines(f'"{module.name}"' for module in modules)
     # The braille helper's protocol and the FFmpeg helper's stream are header-only modules, found by their maps,
