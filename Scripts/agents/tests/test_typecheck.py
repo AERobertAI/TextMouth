@@ -327,6 +327,124 @@ class PackageTests(TypecheckTestsCase):
         self.assertEqual(sorted(defined), sorted(declared))
 
 
+# The layering's conf of a tree with modules (Scripts/layers/layers.conf's form), and the module targets its project.yml
+# has: Base on both platforms, Parsers on the Mac alone, Feeds and Search (peers) on the Mac; Archives has no target.
+MODULES_CONF = "# the layers\nTextMouth/Base\nTextMouth/Archives\nTextMouth/Parsers\nTextMouth/Feeds TextMouth/Search\n"
+MODULE_TARGETS_YML = """\
+  TextMouthBase:
+    type: library.static
+  TextMouthBase_iOS:
+    type: library.static
+  TextMouthParsers:
+    type: library.static
+  TextMouthFeeds:
+    type: library.static
+  TextMouthSearch:
+    type: library.static
+"""
+# A template named like a module, which is no target.
+TEMPLATES_YML = "targetTemplates:\n  TextMouthArchives:\n    type: library.static\n"
+
+
+class ModuleTests(TypecheckTestsCase):
+    """The modules of FR76, each a target of the package once project.yml builds it (TL43)."""
+
+    def add_modules(self, conf=MODULES_CONF, targets=MODULE_TARGETS_YML):
+        """Commits the layering's conf, the module targets in project.yml, and a file in each module folder (with the
+        Parsers module's iPhone folder)."""
+        files = {"Scripts/layers/layers.conf": conf,
+                 "project.yml": TEMPLATES_YML + PROJECT_YML.replace("targets:\n", "targets:\n" + targets, 1),
+                 "TextMouth/Base/B.swift": "// base\n", "TextMouth/Parsers/P.swift": "// parsers\n",
+                 "TextMouth/Parsers/iOS/PI.swift": "// the iPhone's parsers\n", "TextMouth/Feeds/F.swift": "// feeds\n",
+                 "TextMouth/Search/S.swift": "// search\n"}
+        for name, text in files.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "modules")
+        self.commit = self.git("rev-parse", "HEAD")
+
+    def package(self, platform="macos", tests=True):
+        """The Package.swift written for the commit's copy, with the modules it builds for `platform`."""
+        typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests=tests)
+        modules = typecheck.module_targets(self.repo, self.commit, platform)
+        with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):
+            typecheck.write_package(self.src, self.folder / "pkgs", platform, "26.0", tests, (), modules)
+        return (self.src / "Package.swift").read_text()
+
+    @staticmethod
+    def block(text, name):
+        """The text of the package's target named `name`, from its name to the end of its swiftSettings."""
+        return text.split(f'name: "{name}"', 1)[1].split("swiftSettings", 1)[0]
+
+    def test_a_tree_without_the_conf_or_the_module_targets_has_no_modules(self):
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [])
+        self.add_modules(targets="")
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [])
+
+    def test_a_module_is_a_folder_of_the_conf_whose_target_the_platform_has(self):
+        self.add_modules()
+        Module = typecheck.Module
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [
+            Module("TextMouthBase", "TextMouth/Base", 0), Module("TextMouthParsers", "TextMouth/Parsers", 2),
+            Module("TextMouthFeeds", "TextMouth/Feeds", 3), Module("TextMouthSearch", "TextMouth/Search", 3)])
+        # The iPhone's twin carries the suffix and the same module name; a template is no target.
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "ios"), [Module("TextMouthBase", "TextMouth/Base", 0)])
+
+    def test_the_working_tree_is_read_as_a_commit_is(self):
+        self.add_modules()
+        self.assertEqual(typecheck.module_targets(self.repo, typecheck.WORKTREE, "macos"),
+                         typecheck.module_targets(self.repo, self.commit, "macos"))
+
+    def test_the_app_and_the_tests_leave_the_modules_folders_out_and_depend_on_them(self):
+        self.add_modules()
+        text = self.package()
+        app = self.block(text, "TextMouth")
+        self.assertRegex(app, r'exclude: \[[^\]]*"Base", "Parsers", "Feeds", "Search"\]')
+        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch"):
+            self.assertIn(f'"{name}",', app)
+            self.assertIn(f'"{name}",', self.block(text, typecheck.TEST_TARGET))
+        self.assertIn('path: "TextMouth/Parsers"', self.block(text, "TextMouthParsers"))
+
+    def test_a_module_depends_on_the_modules_of_lower_lines_and_never_on_a_peer(self):
+        self.add_modules()
+        text = self.package()
+        dependencies = {name: re.findall(r'"(TextMouth\w+)",', self.block(text, name))
+                        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch")}
+        self.assertEqual(dependencies, {"TextMouthBase": [], "TextMouthParsers": ["TextMouthBase"],
+                                        "TextMouthFeeds": ["TextMouthBase", "TextMouthParsers"],
+                                        "TextMouthSearch": ["TextMouthBase", "TextMouthParsers"]})
+        self.assertIn('"SwiftSoup",', self.block(text, "TextMouthParsers"), "a module links what the app links")
+
+    def test_a_module_leaves_out_its_folder_for_the_other_platform(self):
+        self.add_modules()
+        self.assertIn('exclude: ["iOS"]', self.block(self.package("macos"), "TextMouthParsers"))
+        self.assertIn("exclude: []", self.block(self.package("macos"), "TextMouthBase"))
+
+    def test_a_module_inside_another_is_left_out_of_it_with_its_platform_folder(self):
+        conf = "TextMouth/Base\nTextMouth/Parsers\nTextMouth/Parsers/Archives\n"
+        self.add_modules(conf=conf, targets="  TextMouthBase:\n  TextMouthParsers:\n  TextMouthArchives:\n")
+        (self.repo / "TextMouth/Parsers/Archives/iOS").mkdir(parents=True)
+        (self.repo / "TextMouth/Parsers/Archives/A.swift").write_text("// archives\n")
+        (self.repo / "TextMouth/Parsers/Archives/iOS/AI.swift").write_text("// the iPhone's archives\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a module inside a module")
+        self.commit = self.git("rev-parse", "HEAD")
+        text = self.package("macos")
+        self.assertIn('exclude: ["iOS", "Archives"]', self.block(text, "TextMouthParsers"))
+        self.assertIn('exclude: ["iOS"]', self.block(text, "TextMouthArchives"))
+        # The app leaves out the outer folder alone, which holds the inner one.
+        self.assertRegex(self.block(text, "TextMouth"), r'exclude: \[[^\]]*"Base", "Parsers"\]')
+
+    def test_a_module_the_tests_import_is_no_module_the_census_asks_the_sdk_about(self):
+        (self.src / typecheck.TEST_TARGET).mkdir(parents=True)
+        (self.src / typecheck.TEST_TARGET / "ATests.swift").write_text(
+            "import XCTest\n@testable import TextMouthParsers\n@testable import TextMouth\n")
+        modules = [typecheck.Module("TextMouthParsers", "TextMouth/Parsers", 2)]
+        with mock.patch.object(typecheck.subprocess, "run", side_effect=AssertionError("the SDK was asked")):
+            self.assertEqual(typecheck.unavailable_imports(self.src, "/sdk", "26.0", lambda text: None, modules), {})
+
+
 class SummaryTests(TypecheckTestsCase):
     """Errors and warnings in the tests' files, as the summary reports them."""
 
