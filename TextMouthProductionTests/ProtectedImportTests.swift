@@ -3,6 +3,7 @@ import Combine
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// Adding a password-protected book (FR41): it comes in locked, with nothing

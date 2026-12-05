@@ -1,6 +1,7 @@
 import CryptoKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 // MARK: - Bytes Built by Hand

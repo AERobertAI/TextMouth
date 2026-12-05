@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The unpacker that drives a RAR decoder over its window (FMT58), with a

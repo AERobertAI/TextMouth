@@ -3,6 +3,7 @@ import Observation
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 

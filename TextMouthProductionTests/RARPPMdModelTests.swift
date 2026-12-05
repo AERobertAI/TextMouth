@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The PPMd variant H model behind RAR 3 and 4's text compression (FMT58):

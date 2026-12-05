@@ -1,6 +1,7 @@
 #if os(macOS)
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// Zstandard in the app (FMT62): the decoder's refusals in words, and
