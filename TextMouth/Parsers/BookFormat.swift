@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 /// The formats TextMouth reads. Each case's raw value is written into the
@@ -217,10 +218,9 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .braille: return ["brf", "brl", "pef", "bopf"]
         case .daisy: return ["daisy", "opf"]
         case .pdf: return ["pdf"]
-        case .audio:
-            return ["mp3", "m4a", "m4b", "wav", "aiff", "aif", "flac", "alac", "aac", "ogg", "oga", "opus", "mp4", "m4v", "mov"]
-                + AudioFormatExtensions.importOnly.sortedStably()
-                + AudioFormatExtensions.ffmpeg.sortedStably()
+        // The archives' library keeps the list, as an archive's budget asks
+        // whether an entry is audio (`ArchiveEntryLimits`).
+        case .audio: return AudioFormatExtensions.bookAudio
         // .prc is a Palm database, which a Kindle book of the first
         // generation was named, .azw is an Amazon Kindle book, and .azw3 is
         // one in the newer KF8 format (FMT48); all are read by the book's own
