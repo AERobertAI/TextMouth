@@ -14,7 +14,7 @@ import Foundation
 /// `<nav>`, and the blocks, one block (or one line of a list) to a line, so
 /// a braille display or a text editor reads it line by line. It holds no
 /// image: the model already holds an image as its alternative text.
-struct HTMLExportWriter: TextExportWriter {
+struct HTMLExportWriter: TextExportFileWriter {
     let id = "html"
     let name = "HTML"
     let fileExtension = "html"
