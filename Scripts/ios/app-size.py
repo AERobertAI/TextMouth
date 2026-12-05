@@ -95,6 +95,10 @@ FAT_MACHO_MAGIC = b"\xca\xfe\xba\xbe"
 # A universal file has at most a handful of architectures; a Java class file also starts with 0xCAFEBABE, and its
 # next four bytes (the version) are far larger than this.
 MAX_FAT_ARCHITECTURES = 16
+# The size of a universal file's entry for each architecture, after its 8-byte header: five big-endian 32-bit numbers
+# (the CPU type, its subtype, the slice's offset, its size, and its alignment). The 64-bit form (0xCAFEBABF), for files
+# over 4 GB, is not read.
+FAT_ARCH_SIZE = 20
 
 
 def megabytes(byte_count):
@@ -107,6 +111,13 @@ def describe(byte_count):
     return f"{megabytes(byte_count)} MB ({byte_count:,} bytes)"
 
 
+def fat_architecture_count(head):
+    """How many architectures a universal ("fat") file holds, read from its first 8 bytes, `head`; 0 when they are not a
+    universal file's (a Java class file, which also starts with 0xCAFEBABE, has a far larger number next)."""
+    count = int.from_bytes(head[4:8], "big") if head[:4] == FAT_MACHO_MAGIC and len(head) >= 8 else 0
+    return count if count <= MAX_FAT_ARCHITECTURES else 0
+
+
 def is_macho(path):
     """True when the file at `path` starts like a Mach-O executable, library, or universal binary. An unreadable file
     is not one."""
@@ -115,9 +126,7 @@ def is_macho(path):
             head = handle.read(8)
     except OSError:
         return False
-    if head[:4] in THIN_MACHO_MAGICS:
-        return True
-    return head[:4] == FAT_MACHO_MAGIC and len(head) == 8 and 1 <= int.from_bytes(head[4:], "big") <= MAX_FAT_ARCHITECTURES
+    return head[:4] in THIN_MACHO_MAGICS or fat_architecture_count(head) > 0
 
 
 def regular_files(app):
@@ -357,16 +366,39 @@ def executable_by_module(link_map, app_module):
     return ModuleSplit(by_size(modules), by_size(zero_fill), moved, sum(size for _, size, _, _ in link_map.symbols))
 
 
+def archive_slice(handle):
+    """Where the static library in the open file `handle` lies, as (start, end): the whole file for a plain library (end
+    None), or, in a universal ("fat") file such as the toolchain's libclang_rt.ios.a, the first slice that is a static
+    library, since every slice of one library is compiled alike and counting each would count its members again. None
+    when the file holds no static library."""
+    head = handle.read(len(ARCHIVE_MAGIC))
+    if head == ARCHIVE_MAGIC:
+        return 0, None
+    entries = handle.read(fat_architecture_count(head) * FAT_ARCH_SIZE)
+    for index in range(len(entries) // FAT_ARCH_SIZE):
+        entry = entries[index * FAT_ARCH_SIZE:(index + 1) * FAT_ARCH_SIZE]
+        offset, size = int.from_bytes(entry[8:12], "big"), int.from_bytes(entry[12:16], "big")
+        handle.seek(offset)
+        if handle.read(len(ARCHIVE_MAGIC)) == ARCHIVE_MAGIC:
+            return offset, offset + size
+    return None
+
+
 def archive_member_kinds(path):
     """How many members of the static library at `path` are LLVM bitcode, compiled for link-time optimization, and how
-    many are machine code (Mach-O): (bitcode, machine code). The library's symbol table, and any other member, counts for
-    neither; a file that cannot be read, or is no static library, gives what was counted before the fault."""
+    many are machine code (Mach-O): (bitcode, machine code). A universal file's library is read in one slice
+    (archive_slice). The library's symbol table, and any other member, counts for neither; a file that cannot be read,
+    or is no static library, gives what was counted before the fault."""
     bitcode = machine = 0
     try:
         with open(path, "rb") as handle:
-            if handle.read(len(ARCHIVE_MAGIC)) != ARCHIVE_MAGIC:
+            if (where := archive_slice(handle)) is None:
                 return 0, 0
-            while len(header := handle.read(60)) == 60 and header[58:] == ARCHIVE_HEADER_END:
+            library_start, library_end = where
+            handle.seek(library_start + len(ARCHIVE_MAGIC))
+            # The members follow one another to the slice's end, or to the file's end in a plain library.
+            while ((library_end is None or handle.tell() + 60 <= library_end) and len(header := handle.read(60)) == 60
+                   and header[58:] == ARCHIVE_HEADER_END):
                 name, size = header[:16].decode("ascii").strip(), int(header[48:58].decode("ascii"))
                 start = handle.tell()
                 # A long name ("#1/<length>", as Apple's libtool writes one) takes the first bytes of the member.
@@ -757,6 +789,19 @@ def selftest():
               f"the libraries' members were {lto_inputs(parsed)}")
         check(archive_member_kinds(map_file) == (0, 0) and archive_member_kinds(Path(folder) / "none.a") == (0, 0),
               "a file that is no static library has members")
+        # A universal library, as the toolchain ships libclang_rt.ios.a, is read in its first slice that is a static
+        # library: a slice of another kind is passed over, and bytes laid out like members after the slice don't count.
+        thin = Path(folder) / "thin.a"
+        write_archive(thin, [("a.o", b"\xcf\xfa\xed\xfe" + b"\x00" * 4), ("b.o", b"\xcf\xfa\xed\xfe" + b"\x00" * 4)])
+        slices = [b"\xcf\xfa\xed\xfe" + b"\x00" * 12, thin.read_bytes(), thin.read_bytes()[len(ARCHIVE_MAGIC):]]
+        entries, body, first = b"", b"", 8 + FAT_ARCH_SIZE * len(slices)
+        for piece in slices:
+            entries += bytes(8) + (first + len(body)).to_bytes(4, "big") + len(piece).to_bytes(4, "big") + bytes(4)
+            body += piece
+        universal = Path(folder) / "libclang_rt.ios.a"
+        universal.write_bytes(FAT_MACHO_MAGIC + len(slices).to_bytes(4, "big") + entries + body)
+        check(archive_member_kinds(universal) == (0, 2),
+              f"a universal library's members were {archive_member_kinds(universal)}")
         with_map = measure_app(app, link_map=map_file)
         check(with_map["executable_bytes"] == sizes["TextMouth"], "the executable's size is not found by the app's name")
         # A Mac app keeps its executable in Contents/MacOS.
