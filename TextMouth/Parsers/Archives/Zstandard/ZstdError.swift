@@ -7,7 +7,7 @@
 /// hostile: the decoder throws one of these and never traps. The cases are
 /// what a listener can be told; `Damage` and `Limit` add the detail for the
 /// debug log and for tests.
-enum ZstdError: Error, Equatable {
+package enum ZstdError: Error, Equatable {
     /// The bytes begin with neither a Zstandard frame nor a skippable frame.
     case notZstandard
     /// The bytes contradict the format; `Damage` says where.
@@ -27,7 +27,7 @@ enum ZstdError: Error, Equatable {
     case tooLarge(Limit)
 
     /// Where a stream's bytes contradict the format.
-    enum Damage: String, Equatable {
+    package enum Damage: String, Equatable {
         /// A frame header's reserved bit is set.
         case frameHeader
         /// A block header names the reserved type, or a size over the frame's
@@ -61,7 +61,7 @@ enum ZstdError: Error, Equatable {
     }
 
     /// A limit a stream may not pass.
-    enum Limit: Equatable {
+    package enum Limit: Equatable {
         /// A frame's window, or a single-segment frame's content, larger than
         /// the window limit the caller set.
         case window

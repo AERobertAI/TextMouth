@@ -28,17 +28,17 @@ import Foundation
 /// research/IWORK-READING-2026-11-28.md names (iWorkFileFormat,
 /// keynote-parser, and numbers-parser, all MIT, none of their code used)
 /// and checked against real files of 2013 to 2025.
-enum IWorkDocumentReader {
+package enum IWorkDocumentReader {
 
     // MARK: What a Reading Gives
 
     /// What reading a document for the Markdown cache gave.
-    struct Extraction {
+    package struct Extraction {
         /// The document's Markdown.
-        var markdown: String
+        package var markdown: String
         /// The report of the PDF's pages when the document was read from
         /// the PDF it carries; else empty.
-        var report = ExtractionReport()
+        package var report = ExtractionReport()
     }
 
     /// The document's own text, or the PDF of its pages.
@@ -59,7 +59,7 @@ enum IWorkDocumentReader {
     ///   `DocumentTooLargeError`, `FileImportError.noTextToRead` for a
     ///   document without a word, `ImportCancelled`, and what the PDF
     ///   reader throws for a carried PDF.
-    static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
+    package static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
         switch try source(of: url, format: format) {
         case .blocks(let blocks):
             let html = self.html(of: blocks, includesPages: includesPages)
@@ -76,7 +76,7 @@ enum IWorkDocumentReader {
     /// titled by its file's name, since the files name no title or author
     /// of their own.
     /// - Throws: what `extract(from:format:includesPages:)` throws.
-    static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
+    package static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
         let title = url.deletingPathExtension().lastPathComponent
         let markdown = try extract(from: url, format: format).markdown
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
@@ -115,7 +115,7 @@ enum IWorkDocumentReader {
 
     /// Where the carried PDF is written for the PDF reader, which reads a
     /// file: the system's temporary folder, unless a test binds another.
-    @TaskLocal static var temporaryRoot: URL = FileManager.default.temporaryDirectory
+    @TaskLocal package static var temporaryRoot: URL = FileManager.default.temporaryDirectory
 
     /// Calls `body` with a file that holds `data`, in a folder of its own
     /// that is removed afterwards.
@@ -135,7 +135,7 @@ enum IWorkDocumentReader {
     /// `br`, and, when pages are wanted, each page as an empty
     /// `<span role="doc-pagebreak" aria-label="N"></span>` at the start of
     /// the block that begins it (a slide's heading).
-    static func html(of blocks: [IWorkBlock], includesPages: Bool) -> String {
+    package static func html(of blocks: [IWorkBlock], includesPages: Bool) -> String {
         var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n</head>\n<body>\n" // l10n: no (generated markup, not interface text)
         // The page a `.page` block began, written into the block after it.
         var pendingPage: Int?
@@ -169,16 +169,16 @@ enum IWorkDocumentReader {
 /// without a PDF of its pages, or it is a package kept as a folder. The
 /// sentence says so and gives the advice the format had before TextMouth
 /// read it (FMT02), which still gets the book in.
-struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
+package struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
     /// The app whose document the file is named as.
-    let kind: IWorkKind
+    package let kind: IWorkKind
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         SentenceWording.joined([IWorkWording.unreadable, IWorkWording.advice(for: kind)])
     }
 
     /// The failure in English for the debug log (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         "The text of this \(kind) document could not be read (damaged, iWork '09 without a preview PDF, or a package folder)." // l10n: no (debug log)
     }
 }
@@ -187,21 +187,21 @@ struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
 
 /// The words the reader of Keynote, Numbers, and Pages documents adds to a
 /// document's own, and those of its refusal.
-enum IWorkWording {
+package enum IWorkWording {
     /// The heading of slide `number` when the slide has no title.
-    static func slide(_ number: Int) -> String {
+    package static func slide(_ number: Int) -> String {
         // Translators: The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.
         InterfaceText.line("iWork.slide", "Slide \(number: number)")
     }
 
     /// A slide's presenter notes, led by the word that says what they are.
-    static func notes(_ text: String) -> String {
+    package static func notes(_ text: String) -> String {
         // Translators: The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for "Notes" short.
         InterfaceText.line("iWork.notes", "Notes: \(text)")
     }
 
     /// A picture's description, led by the word that says what it is.
-    static func picture(_ description: String) -> String {
+    package static func picture(_ description: String) -> String {
         // Translators: The description its author gave a picture in a Keynote, Numbers, or Pages document, read aloud in the picture's place. %@ is the description.
         InterfaceText.line("iWork.picture", "Picture: \(description)")
     }
@@ -209,32 +209,32 @@ enum IWorkWording {
     /// The sentence read after the last row read of a Pages or Keynote
     /// table with more rows. A Numbers table ends with the sheets'
     /// sentence instead (`SheetBookWording.rowLimitNotice`).
-    static var tableContinues: String {
+    package static var tableContinues: String {
         // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
         InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
     }
 
     /// A checkbox cell that is ticked.
-    static var trueValue: String {
+    package static var trueValue: String {
         // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
         InterfaceText.line("iWork.trueValue", "true")
     }
 
     /// A checkbox cell that is not ticked.
-    static var falseValue: String {
+    package static var falseValue: String {
         // Translators: What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.
         InterfaceText.line("iWork.falseValue", "false")
     }
 
     /// The first sentence of the refusal of a document that cannot be read.
-    static var unreadable: String {
+    package static var unreadable: String {
         // Translators: Why a Pages, Keynote, or Numbers file was refused at import: TextMouth could not read its text. Advice on exporting it from its app follows.
         InterfaceText.line("iWork.unreadable", "TextMouth could not read the text of this document.")
     }
 
     /// The advice for a document of `kind` that cannot be read: how to get
     /// the book out of its app (`RefusedFormatAdvice`).
-    static func advice(for kind: IWorkKind) -> String {
+    package static func advice(for kind: IWorkKind) -> String {
         switch kind {
         case .pages: return RefusedFormatAdvice.pages
         case .keynote: return RefusedFormatAdvice.keynote
@@ -243,7 +243,7 @@ enum IWorkWording {
     }
 
     /// The words and the language the reader reads with: the interface's.
-    static var labels: IWorkLabels {
+    package static var labels: IWorkLabels {
         IWorkLabels(
             slide: { IWorkWording.slide($0) },
             notes: { IWorkWording.notes($0) },

@@ -20,10 +20,10 @@ import ZIPFoundation
 ///
 /// PKWARE's strong encryption (flag bit 6) and an encrypted central
 /// directory (bit 13) are used by almost nothing and are refused.
-enum ZipDecryptor {
+package enum ZipDecryptor {
 
     /// Why an archive could not be made plain.
-    enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable {
         /// No encoding of the password opens the first encrypted entry.
         case wrongPassword
         /// The archive uses a scheme or a size this reader does not (strong
@@ -36,7 +36,7 @@ enum ZipDecryptor {
     /// The largest archive held in memory for decrypting: the documents
     /// TextMouth reads are far smaller, and a comic book archive that large
     /// is refused rather than held whole.
-    static let largestArchive = 512_000_000
+    package static let largestArchive = 512_000_000
 
     // MARK: Entry Point
 
@@ -45,7 +45,7 @@ enum ZipDecryptor {
     ///   (`PasswordEncoding`) against the first encrypted entry, before it
     ///   is called wrong.
     /// - Throws: `Failure`.
-    static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
+    package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attributes[.size] as? NSNumber, size.intValue <= largestArchive,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
@@ -56,7 +56,7 @@ enum ZipDecryptor {
     /// The most bytes a plain archive written to a file may hold: the
     /// writer makes no ZIP64, as a RAR archive's stand-in does not
     /// (`ArchiveStandIn.largestArchive`).
-    static let largestFileArchive: Int64 = 0xFFFF_0000
+    package static let largestFileArchive: Int64 = 0xFFFF_0000
 
     /// Writes the plain archive made from the protected archive at `url` to
     /// a new file at `file`, an entry at a time, for an import of the
@@ -69,7 +69,7 @@ enum ZipDecryptor {
     /// - Throws: `Failure`; `ImportCancelled` once `isCancelled` says so; the
     ///   file system's error when the file cannot be written. A file left by
     ///   a failure is the caller's to remove.
-    static func writePlainArchive(
+    package static func writePlainArchive(
         ofFileAt url: URL, password: Secret, to file: URL, isCancelled: ImportCancellationCheck = { false }
     ) throws {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
@@ -90,7 +90,7 @@ enum ZipDecryptor {
     /// before its plain copy, which may take minutes, is written (FR65).
     /// - Throws: `Failure.wrongPassword` when no encoding opens it;
     ///   `.unsupported` or `.damaged` as making it plain would.
-    static func check(password: Secret, forArchiveAt url: URL) throws {
+    package static func check(password: Secret, forArchiveAt url: URL) throws {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
         guard let record = records.first(where: { $0.isEncrypted && !$0.isFolder }) else { return }
@@ -106,11 +106,11 @@ enum ZipDecryptor {
     }
 
     /// The most entries an archive may hold to be made plain.
-    static let largestEntryCount = 10_000
+    package static let largestEntryCount = 10_000
 
     /// The most bytes of names, in UTF-8, one entry may have: a name's length
     /// is kept in 16 bits in the plain archive.
-    static let longestName = 0xFFFF
+    package static let longestName = 0xFFFF
 
     /// What an archive may hold to be made plain: the most bytes of each
     /// entry, by its path, and of all of them.
@@ -156,7 +156,7 @@ enum ZipDecryptor {
 
     /// The plain archive made from `archive`, whose central directory holds
     /// `records`, in memory.
-    static func decrypt(archive: Data, records: [ZipDirectoryRecord], password: Secret) throws -> Data {
+    package static func decrypt(archive: Data, records: [ZipDirectoryRecord], password: Secret) throws -> Data {
         var output = MemoryArchiveOutput()
         try decrypt(archive: archive, records: records, password: password, limits: .inMemory, into: &output)
         return output.data
@@ -207,15 +207,15 @@ enum ZipDecryptor {
     // MARK: One Entry
 
     /// An entry as the plain archive holds it.
-    struct PlainEntry {
+    package struct PlainEntry {
         /// The central directory's record of the entry, as it was.
-        var record: ZipDirectoryRecord
+        package var record: ZipDirectoryRecord
         /// The compression method of `data`.
-        var method: UInt16
+        package var method: UInt16
         /// The CRC-32 of the entry's plain bytes.
-        var checksum: UInt32
+        package var checksum: UInt32
         /// The entry's compressed (or stored) bytes.
-        var data: Data
+        package var data: Data
     }
 
     /// The bytes `record` holds in `archive`: after its local header, name, and extra field.
@@ -446,7 +446,7 @@ enum ZipDecryptor {
 /// made, with no compression of its own, no ZIP64, and no extra fields: an
 /// entry at a time to an `ArchiveOutput`, keeping only the central
 /// directory, which `finish(into:)` writes at the end.
-struct PlainZipWriter {
+package struct PlainZipWriter {
     /// The central directory of the entries written so far.
     private var central = Data()
     /// How many entries have been written.
@@ -455,7 +455,7 @@ struct PlainZipWriter {
     /// Writes `entry` to `output`, after the entries before it.
     /// - Throws: `ZipDecryptor.Failure.unsupported` for a size past 4 GB or
     ///   more entries than 16 bits count; the output's own error.
-    mutating func append<Output: ArchiveOutput>(_ entry: ZipDecryptor.PlainEntry, to output: inout Output) throws {
+    package mutating func append<Output: ArchiveOutput>(_ entry: ZipDecryptor.PlainEntry, to output: inout Output) throws {
         let record = entry.record
         let name = Array(record.name.utf8)
         // Nothing may pass 4 GB, headers included, or fill more than 16 bits.
@@ -505,7 +505,7 @@ struct PlainZipWriter {
 
     /// Writes the central directory and the record that ends the archive.
     /// - Throws: `ZipDecryptor.Failure.unsupported` past 4 GB; the output's own error.
-    func finish<Output: ArchiveOutput>(into output: inout Output) throws {
+    package func finish<Output: ArchiveOutput>(into output: inout Output) throws {
         guard output.count + Int64(central.count) + 22 < 0xFFFF_FFFF else { throw ZipDecryptor.Failure.unsupported }
         let directoryOffset = UInt32(output.count)
         var end = central
@@ -523,13 +523,13 @@ struct PlainZipWriter {
 
 extension Data {
     /// Appends `value` as two little-endian bytes.
-    mutating func appendLE(_ value: UInt16) {
+    package mutating func appendLE(_ value: UInt16) {
         append(UInt8(truncatingIfNeeded: value))
         append(UInt8(truncatingIfNeeded: value >> 8))
     }
 
     /// Appends `value` as four little-endian bytes.
-    mutating func appendLE(_ value: UInt32) {
+    package mutating func appendLE(_ value: UInt32) {
         appendLE(UInt16(truncatingIfNeeded: value))
         appendLE(UInt16(truncatingIfNeeded: value >> 16))
     }

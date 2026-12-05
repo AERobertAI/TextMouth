@@ -7,7 +7,7 @@ import Foundation
 /// was written (`UnreadableLibraryRow`, V03), while one before 0.2.1 cannot
 /// decode the index and refuses the whole library. The changelog cautions the
 /// user each time a case is added.
-enum BookFormat: String, Codable, CaseIterable {
+package enum BookFormat: String, Codable, CaseIterable {
     case epub
     case txt
     case markdown
@@ -86,7 +86,7 @@ enum BookFormat: String, Codable, CaseIterable {
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
     /// rest are localized.
-    var displayName: String {
+    package var displayName: String {
         switch self {
         case .epub: return "EPUB"
         // Translators: Name of the book format of a plain text file (.txt), shown in a book's information, the format column, and the duplicate finder.
@@ -139,7 +139,7 @@ enum BookFormat: String, Codable, CaseIterable {
 
     /// The format's name in English, for the debug log, which stays English
     /// whatever language the interface speaks.
-    var logName: String {
+    package var logName: String {
         switch self {
         case .txt: return "Plain Text"
         case .markdown: return "Markdown"
@@ -193,7 +193,7 @@ enum BookFormat: String, Codable, CaseIterable {
     /// the `.docx` case and its reader. That reader opens only the XML parts
     /// it needs, so a macro project (word/vbaProject.bin) is never opened
     /// and no macro can run.
-    var fileExtensions: [String] {
+    package var fileExtensions: [String] {
         switch self {
         case .epub: return ["epub"]
         case .txt: return ["txt"]
@@ -264,7 +264,7 @@ enum BookFormat: String, Codable, CaseIterable {
 
     /// Whether a book of this format is a Pages, Keynote, or Numbers
     /// document, read by `IWorkDocumentReader`.
-    var isIWork: Bool { IWorkKind(self) != nil }
+    package var isIWork: Bool { IWorkKind(self) != nil }
 
     /// Whether a file of this format found among other files, in a ZIP
     /// archive of books or in a DAISY book's archive, is a book of its own
@@ -273,12 +273,12 @@ enum BookFormat: String, Codable, CaseIterable {
     /// beside it, so only a picture chosen on its own is read as a book of
     /// its text (FMT34), and an archive's pictures stay among its files
     /// passed over. Every other format is, a comic book archive among them.
-    var isBookAmongOtherFiles: Bool { self != .picture }
+    package var isBookAmongOtherFiles: Bool { self != .picture }
 
     /// The format of the file at `url` when, found among other files, it is
     /// a book of its own (`isBookAmongOtherFiles`); nil for a picture there
     /// and for a file of no format TextMouth reads.
-    static func detectBookAmongOtherFiles(from url: URL) -> BookFormat? {
+    package static func detectBookAmongOtherFiles(from url: URL) -> BookFormat? {
         detect(from: url).flatMap { $0.isBookAmongOtherFiles ? $0 : nil }
     }
 
@@ -292,7 +292,7 @@ enum BookFormat: String, Codable, CaseIterable {
     /// FMT36, FMT15): a track list kept as a .csv beside the tracks never
     /// made an archive a batch, and does not now. Every other format
     /// TextMouth reads does.
-    var isBookBesideTracks: Bool {
+    package var isBookBesideTracks: Bool {
         isBookAmongOtherFiles && self != .comic && self != .spreadsheet && self != .csv
     }
 
@@ -319,25 +319,25 @@ enum BookFormat: String, Codable, CaseIterable {
     /// The formats only ffmpeg reads (`FFmpegAudioConverter.extensions`,
     /// FMT31) are left out too: a package holds the .m4a made from each, and
     /// no TextMouth before them ever kept one.
-    static var packageTrackExtensions: Set<String> {
+    package static var packageTrackExtensions: Set<String> {
         Set(BookFormat.audio.fileExtensions)
             .subtracting(AudioFormatExtensions.importOnly)
             .subtracting(AudioFormatExtensions.ffmpeg)
     }
 
-    var isAudio: Bool { self == .audio }
+    package var isAudio: Bool { self == .audio }
 
     /// Whether the book's file is plain text that `TextFileDecoder` reads in
     /// an encoding the file may not name (FMT16): plain text, Markdown,
     /// HTML, and delimited text (FMT15). The other formats are read through
     /// their own readers, which know their encodings, so a recorded text
     /// encoding means nothing to them.
-    var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
+    package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
 
     /// The format a book imported from `url` has: from its extension, or
     /// for a DAISY book kept as loose files, from its navigation file's
     /// name or its folder's contents (TODO I02).
-    static func detect(from url: URL) -> BookFormat? {
+    package static func detect(from url: URL) -> BookFormat? {
         // A DAISY 2.02 book's navigation file is always named ncc.html (or
         // ncc.htm). It stands for its whole book, not for one HTML page.
         if DAISYParser.isNCCFileName(url.lastPathComponent) {

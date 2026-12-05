@@ -22,10 +22,10 @@ import Foundation
 /// (Agile's data), and 2.3.4.13 (Agile's key). An outside provider's
 /// "Extensible" encryption (version 3.3 or 4.3) is refused, and so is any
 /// cipher but AES.
-enum OfficeCryptoDecryptor {
+package enum OfficeCryptoDecryptor {
 
     /// Why a file could not be decrypted.
-    enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable {
         /// No encoding of the password opens it.
         case wrongPassword
         /// A scheme this reader does not open.
@@ -35,13 +35,13 @@ enum OfficeCryptoDecryptor {
     }
 
     /// The names of the two streams of an encrypted package.
-    static let infoStream = "EncryptionInfo"
-    static let packageStream = "EncryptedPackage"
+    package static let infoStream = "EncryptionInfo"
+    package static let packageStream = "EncryptedPackage"
 
     // MARK: Entry Points
 
     /// Whether `data` is a compound file that holds an encrypted package.
-    static func isEncryptedPackage(_ data: Data) -> Bool {
+    package static func isEncryptedPackage(_ data: Data) -> Bool {
         guard CompoundFile.hasSignature(data), let file = try? CompoundFile(data) else { return false }
         return ((try? file.stream(named: infoStream)) ?? nil) != nil
             && ((try? file.stream(named: packageStream)) ?? nil) != nil
@@ -49,7 +49,7 @@ enum OfficeCryptoDecryptor {
 
     /// The plain package (the .docx) held by the compound file `data`.
     /// - Throws: `Failure`.
-    static func decrypt(_ data: Data, password: Secret) throws -> Data {
+    package static func decrypt(_ data: Data, password: Secret) throws -> Data {
         guard let file = try? CompoundFile(data),
               let info = (try? file.stream(named: infoStream)) ?? nil,
               let package = (try? file.stream(named: packageStream)) ?? nil else { throw Failure.damaged }
@@ -58,7 +58,7 @@ enum OfficeCryptoDecryptor {
 
     /// The plain package held by `package` (the `EncryptedPackage` stream),
     /// described by `info` (the `EncryptionInfo` stream).
-    static func decrypt(info: [UInt8], package: [UInt8], password: Secret) throws -> Data {
+    package static func decrypt(info: [UInt8], package: [UInt8], password: Secret) throws -> Data {
         guard info.count >= 8, package.count >= 8 else { throw Failure.damaged }
         let major = info.u16(0)
         let minor = info.u16(2)

@@ -6,7 +6,7 @@ import AVFoundation
 extension AVSpeechSynthesisVoice {
     /// Human-readable label for voice quality tier.
     /// Used in both global settings and per-book voice pickers.
-    var qualityLabel: String {
+    package var qualityLabel: String {
         switch quality {
         case .default:
             // Translators: A voice's quality tier, the plainest, shown beside its name in the voice pickers and spoken by VoiceOver, such as "Samantha, Standard quality".
@@ -28,7 +28,7 @@ extension AVSpeechSynthesisVoice {
 
 /// Shared utilities used across multiple document parsers.
 /// Centralizes common XML/text processing to avoid duplication.
-enum ParserUtilities {
+package enum ParserUtilities {
 
     /// Strip the namespace prefix from an XML element name.
     /// e.g. "dc:title" → "title", "opf:item" → "item"
@@ -40,7 +40,7 @@ enum ParserUtilities {
     /// alone, which every element name of these formats is, is cut at its
     /// last colon byte; a name with any other byte is given to Foundation as
     /// before, so a colon that a combining mark follows is never judged here.
-    static func stripNamespacePrefix(_ elementName: String) -> String {
+    package static func stripNamespacePrefix(_ elementName: String) -> String {
         // The XML parser's names are bridged strings; a copy made contiguous
         // is read in place.
         var name = elementName
@@ -57,7 +57,7 @@ enum ParserUtilities {
 
     /// Split an archive/package reference into path and fragment parts.
     /// e.g. "chapter.html#p1" -> ("chapter.html", "p1")
-    static func splitFragment(_ reference: String) -> (path: String, fragment: String) {
+    package static func splitFragment(_ reference: String) -> (path: String, fragment: String) {
         let parts = reference.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
         let path = String(parts.first ?? "")
         let fragment = parts.count > 1 ? String(parts[1]) : ""
@@ -74,7 +74,7 @@ enum ParserUtilities {
     /// it treats paths as host filesystem URLs. This keeps paths package-relative
     /// while normalizing ".", "..", duplicate slashes, percent encoding, and
     /// optional fragments.
-    static func resolvedPackagePath(
+    package static func resolvedPackagePath(
         _ reference: String,
         relativeTo sourcePath: String,
         preserveFragment: Bool = true
@@ -112,7 +112,7 @@ enum ParserUtilities {
     /// end is one of them. One pass over the text replaces a regular
     /// expression and a new string for every line (PERF25: 50 ms and 11 MB
     /// of memory per MB of Markdown).
-    static func normalizeMarkdownWhitespace(_ text: String) -> String {
+    package static func normalizeMarkdownWhitespace(_ text: String) -> String {
         let scalars = text.unicodeScalars
         var result = ""
         result.reserveCapacity(text.utf8.count)
@@ -185,7 +185,7 @@ extension ParserUtilities {
     /// One rule for every reader that uses it: the Kindle readers (a KF8
     /// book's markup and its contents' labels, and a MOBI 6 book's), so
     /// that a soft hyphen is left out in one place.
-    static func removingSoftHyphens(_ text: String) -> String {
+    package static func removingSoftHyphens(_ text: String) -> String {
         let bytes = Array(text.utf8)
         // The common case, no soft hyphen at all, costs one scan and no copy.
         var first: Int?

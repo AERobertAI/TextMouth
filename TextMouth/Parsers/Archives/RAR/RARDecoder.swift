@@ -6,7 +6,7 @@
 import Foundation
 
 /// The compression a member names in its header (rardecode's `decode…Ver`).
-enum RARDecoderVersion: Equatable {
+package enum RARDecoderVersion: Equatable {
     /// RAR 1.5 (unpack version 15).
     case v15
     /// RAR 2.0 and 2.6 (unpack versions 20 and 26).
@@ -19,7 +19,7 @@ enum RARDecoderVersion: Equatable {
     case v70
 
     /// The unpack version the headers write, for a refusal's message.
-    var headerNumber: Int {
+    package var headerNumber: Int {
         switch self {
         case .v15: return 15
         case .v20: return 20
@@ -31,7 +31,7 @@ enum RARDecoderVersion: Equatable {
 
     /// Whether one decoder object reads both versions, as it must for the
     /// members of one solid run.
-    func sharesDecoder(with other: RARDecoderVersion) -> Bool {
+    package func sharesDecoder(with other: RARDecoderVersion) -> Bool {
         let rar5: [RARDecoderVersion] = [.v50, .v70]
         return self == other || (rar5.contains(self) && rar5.contains(other))
     }
@@ -43,7 +43,7 @@ enum RARDecoderVersion: Equatable {
 /// the members of a solid run. `RARUnpacker` owns it and the window, and
 /// calls `begin(input:…)` once for each member and then `fill` until the
 /// member ends.
-protocol RARDecoder: AnyObject {
+package protocol RARDecoder: AnyObject {
     /// Starts a member whose packed bytes are given whole.
     ///
     /// - Parameters:
@@ -76,19 +76,19 @@ protocol RARDecoder: AnyObject {
 }
 
 extension RARDecoder {
-    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         try begin(packed: try input.whole(), reset: reset, unpackedSize: unpackedSize, version: version)
     }
 }
 
 /// Makes the decoder for a version.
-enum RARDecoders {
+package enum RARDecoders {
     /// A new decoder for `version`.
     ///
     /// - Parameter budget: the machine commands RAR 2.9's filter programs
     ///   may run, which an archive shares among its decoders.
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
-    static func make(for version: RARDecoderVersion, budget: RARVMBudget = RARVMBudget()) throws -> any RARDecoder {
+    package static func make(for version: RARDecoderVersion, budget: RARVMBudget = RARVMBudget()) throws -> any RARDecoder {
         switch version {
         case .v15: return RAR15Decoder()
         case .v20: return RAR20Decoder()
@@ -102,13 +102,13 @@ enum RARDecoders {
 
 /// The filters whose code RAR 3's standard programs and RAR 5's filter
 /// types share. Each rewrites one stretch of unpacked bytes in place.
-enum RARFilters {
+package enum RARFilters {
     /// The size x86 call addresses wrap at (rardecode's `fileSize`).
     private static let callAddressSpace: Int32 = 0x100_0000
 
     /// Undoes the delta transform: the stretch holds `channels` interleaved
     /// byte streams, each stored as differences (rardecode's `filterDelta`).
-    static func delta(channels: Int, _ bytes: inout [UInt8]) {
+    package static func delta(channels: Int, _ bytes: inout [UInt8]) {
         var result = [UInt8](repeating: 0, count: bytes.count)
         var source = 0
         // A channel past the stretch's length would hold no bytes.
@@ -131,7 +131,7 @@ enum RARFilters {
     ///   - wrapsPosition: RAR 5's form, in which the position counts modulo
     ///     16 MB; RAR 3's does not wrap.
     ///   - position: where the stretch starts in the member.
-    static func x86(alsoJumps: Bool, wrapsPosition: Bool, _ bytes: inout [UInt8], position: Int64) {
+    package static func x86(alsoJumps: Bool, wrapsPosition: Bool, _ bytes: inout [UInt8], position: Int64) {
         let space = callAddressSpace
         var current = Int32(truncatingIfNeeded: position)
         var index = 0
@@ -155,7 +155,7 @@ enum RARFilters {
 
     /// Undoes the ARM transform: the 24-bit offset of each BL instruction
     /// was stored as an absolute one (rardecode's `filterArm`).
-    static func arm(_ bytes: inout [UInt8], position: Int64) {
+    package static func arm(_ bytes: inout [UInt8], position: Int64) {
         let start = UInt64(truncatingIfNeeded: position)
         var index = 0
         while bytes.count - index > 3 {

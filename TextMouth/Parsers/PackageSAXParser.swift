@@ -15,20 +15,20 @@ import Foundation
 /// implement the element callbacks they need and call `parseDocument()`,
 /// which throws that error naming the file. No caller can then mistake a
 /// half-read file for a whole one.
-class PackageSAXParser: NSObject, XMLParserDelegate {
+package class PackageSAXParser: NSObject, XMLParserDelegate {
     /// Builds a format's error for a damaged file from the file's path and a
     /// reason that completes the sentence "The file is damaged or incomplete: …".
-    typealias MalformedXMLError = (_ file: String, _ reason: String) -> Error
+    package typealias MalformedXMLError = (_ file: String, _ reason: String) -> Error
 
     /// The file's raw bytes.
-    let data: Data
+    package let data: Data
     /// The file's path inside the package, named in every error it causes.
-    let file: String
+    package let file: String
 
     /// Builds a format's error for a file TextMouth will not read although it
     /// is not damaged: it defines entities of its own, or is written in an
     /// encoding the guard cannot see through (`XMLInputGuard.Problem`).
-    typealias RefusedXMLError = (_ file: String, _ problem: XMLInputGuard.Problem) -> Error
+    package typealias RefusedXMLError = (_ file: String, _ problem: XMLInputGuard.Problem) -> Error
 
     /// Builds the error `parseDocument()` throws when the file is damaged.
     private let malformedXMLError: MalformedXMLError
@@ -44,7 +44,7 @@ class PackageSAXParser: NSObject, XMLParserDelegate {
     /// Prepare to parse `data`, reporting problems under the name `file`
     /// with the error `malformedXMLError` builds, and refusals with the error
     /// `refusedXMLError` builds.
-    init(
+    package init(
         data: Data,
         file: String,
         malformedXMLError: @escaping MalformedXMLError,
@@ -63,7 +63,7 @@ class PackageSAXParser: NSObject, XMLParserDelegate {
     ///   it allows, or when the parser stops before the end of the document.
     ///   Events delivered before the stop stand, so a subclass may still
     ///   inspect what it had read.
-    final func parseDocument() throws {
+    package final func parseDocument() throws {
         // `XMLParser` takes time that grows with the square of the attributes
         // in one start tag, so a hostile part could stall an import, and
         // entities of its own or an encoding the guard cannot read hide the
@@ -98,7 +98,7 @@ class PackageSAXParser: NSObject, XMLParserDelegate {
 
     /// Keep the first report: it names the damage itself, while anything
     /// after it only describes the parser stopping.
-    func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
+    package func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
         guard firstError == nil else { return }
         firstError = ((parseError as NSError).code, parser.lineNumber, parser.columnNumber)
     }
@@ -122,7 +122,7 @@ class PackageSAXParser: NSObject, XMLParserDelegate {
 
     /// Plain-language descriptions of the errors damaged package files
     /// produce. A damaged feed is described in the same words (`FeedParser`).
-    static func problem(forCode code: Int) -> String {
+    package static func problem(forCode code: Int) -> String {
         switch XMLParser.ErrorCode(rawValue: code) {
         case .prematureDocumentEndError?:
             // libxml2 reports this code both for a file that stops inside an
@@ -152,12 +152,12 @@ class PackageSAXParser: NSObject, XMLParserDelegate {
 /// How a damaged file in a book package is described and recorded. Every
 /// format reports damage through these, so a reader hears the same sentence,
 /// and the debug log holds the same kind of line, whatever the book's format.
-enum PackageDamage {
+package enum PackageDamage {
     /// What holds a damaged file, which decides how the sentence names it and
     /// what the listener is told to get again. Each is a whole sentence of
     /// its own (FR34), so a language agrees the noun with its article; the
     /// reason stays English inside it (a parser's damage reason).
-    enum Container: Equatable, Sendable {
+    package enum Container: Equatable, Sendable {
         /// A DAISY book: get the book again.
         case daisyBook
         /// A Word or OpenDocument document: get the document again.
@@ -176,7 +176,7 @@ enum PackageDamage {
         /// language the interface speaks: "this book". It is the words of
         /// `message`, which names a DAISY book, an EPUB book, and an audiobook
         /// alike, since the import's failure names the file and its format.
-        var logName: String {
+        package var logName: String {
             switch self {
             case .daisyBook, .epubBook, .audiobook: return "this book" // l10n: no (debug log)
             case .document: return "this document" // l10n: no (debug log)
@@ -185,7 +185,7 @@ enum PackageDamage {
         }
 
         /// What the debug log says to get again, in English: "the book".
-        var logOriginal: String {
+        package var logOriginal: String {
             switch self {
             case .daisyBook, .epubBook, .audiobook: return "the book" // l10n: no (debug log)
             case .document: return "the document" // l10n: no (debug log)
@@ -198,7 +198,7 @@ enum PackageDamage {
     /// gives `reason`, which completes "is damaged or incomplete: …" and stays
     /// English (a parser's damage reason), and says what to do. `container`
     /// names what holds the file ("this DAISY book") and what to get again.
-    static func message(file: String, reason: String, container: Container) -> String {
+    package static func message(file: String, reason: String, container: Container) -> String {
         switch container {
         case .daisyBook, .epubBook, .audiobook:
             // Translators: Why a book could not be imported (a DAISY book, an EPUB book, or an audiobook): a file inside it is damaged. %1$@ is the file's path inside the book and %2$@ the reason, a phrase in English that begins with a lowercase letter and has no full stop.
@@ -214,7 +214,7 @@ enum PackageDamage {
 
     /// `message` in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    static func logMessage(file: String, reason: String, container: Container) -> String {
+    package static func logMessage(file: String, reason: String, container: Container) -> String {
         "The file “\(file)” in \(container.logName) is damaged or incomplete: \(reason). " // l10n: no (debug log)
             + "Get a fresh copy of \(container.logOriginal), then import it again." // l10n: no (debug log)
     }
@@ -223,7 +223,7 @@ enum PackageDamage {
     /// with `tag`, in the console and in the debug log. The import layer has
     /// no warning channel yet, so this line is the only record of the damage.
     /// The line is the damage's English text for the log (`LogDescribing`).
-    static func log(_ damage: Error, tag: String) {
+    package static func log(_ damage: Error, tag: String) {
         DiagnosticLog.event(.import, "\(tag): \(ErrorLogDescription.logDescription(of: damage))")
     }
 }

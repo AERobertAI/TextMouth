@@ -11,7 +11,7 @@ import Foundation
 // MARK: - File Stamp
 
 /// How a file's stamp now compares with the one its fingerprint recorded.
-enum FileStampComparison: Equatable {
+package enum FileStampComparison: Equatable {
     /// The same size and modification time, the time to the microsecond: the
     /// recorded bytes, taken on trust.
     case same
@@ -35,19 +35,19 @@ enum FileStampComparison: Equatable {
 
 /// One file's stamp together with the digest of the bytes it held when the
 /// stamp was taken.
-struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
+package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The file's size in bytes.
-    var byteCount: Int64
+    package var byteCount: Int64
     /// When the file's content last changed, in nanoseconds since 1970 (see
     /// `FileStamp.modificationTimeNanoseconds`).
-    var modificationTimeNanoseconds: Int64
+    package var modificationTimeNanoseconds: Int64
     /// The digest of the file's bytes, from `FingerprintHasher`.
-    var digest: String
+    package var digest: String
     /// The keys of the stored fingerprint that this TextMouth does not know
     /// (V04), written back as they were. A fingerprint taken here has none:
     /// what a later TextMouth noted of the file as it was would not
     /// describe the file as it is.
-    var unknownKeys = UnknownKeys()
+    package var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case byteCount, modificationTimeNanoseconds, digest
@@ -58,11 +58,11 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
 
     /// What a stored fingerprint holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(names: knownKeyNames)
+    package static let keySchema = StoredKeySchema(names: knownKeyNames)
 
     /// Reads a fingerprint as the synthesized decoder read it, every field
     /// required, and keeps every other key as it is (V04).
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         byteCount = try container.decode(Int64.self, forKey: .byteCount)
         modificationTimeNanoseconds = try container.decode(Int64.self, forKey: .modificationTimeNanoseconds)
@@ -72,7 +72,7 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
 
     /// Writes the fingerprint as the synthesized encoder wrote it, after
     /// the keys this version does not know (V04).
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(byteCount, forKey: .byteCount)
@@ -80,7 +80,7 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encode(digest, forKey: .digest)
     }
 
-    init(stamp: FileStamp, digest: String) {
+    package init(stamp: FileStamp, digest: String) {
         byteCount = stamp.byteCount
         modificationTimeNanoseconds = stamp.modificationTimeNanoseconds
         self.digest = digest
@@ -89,21 +89,21 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Stamps the regular file at `url` and then reads it for its digest, so
     /// a file that changes while it is read differs from the stamp next
     /// time. Nil when the file cannot be stamped or read.
-    init?(of url: URL, hasher: FingerprintHasher) {
+    package init?(of url: URL, hasher: FingerprintHasher) {
         guard let stamp = FileStamp(of: url),
               let digest = try? hasher.digestOfFile(url) else { return nil }
         self.init(stamp: stamp, digest: digest)
     }
 
     /// The size and modification time this fingerprint recorded.
-    var stamp: FileStamp {
+    package var stamp: FileStamp {
         FileStamp(byteCount: byteCount, modificationTimeNanoseconds: modificationTimeNanoseconds)
     }
 
     /// How `current`, the file's stamp now (nil when it could not be taken),
     /// compares with the stamp recorded here, the times to the microsecond
     /// (`FileStamp.hasSameModificationTime(as:)`).
-    func comparison(with current: FileStamp?) -> FileStampComparison {
+    package func comparison(with current: FileStamp?) -> FileStampComparison {
         guard let current else { return .unexamined }
         if current.byteCount != byteCount { return .resized }
         if !current.hasSameModificationTime(as: stamp) { return .redated(current) }
@@ -113,7 +113,7 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// How the file compares with the stamp recorded here: `.dataless` when
     /// `isDataless` says it is (FR02), whatever its stamp, and otherwise as
     /// `comparison(with:)` has it.
-    func comparison(with current: FileStamp?, isDataless: Bool) -> FileStampComparison {
+    package func comparison(with current: FileStamp?, isDataless: Bool) -> FileStampComparison {
         isDataless ? .dataless : comparison(with: current)
     }
 }
@@ -125,15 +125,15 @@ struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
 /// written. Book records keep it with the cache's format version, as an
 /// analysis-owned field, and the content index carries it, so every path that
 /// saves an analysis saves its fingerprint too.
-struct TextCacheFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
+package struct TextCacheFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The book's own file, which the cache was extracted from.
-    var source: FileFingerprint
+    package var source: FileFingerprint
     /// The content.md that extraction wrote.
-    var cache: FileFingerprint
+    package var cache: FileFingerprint
     /// The keys of the stored fingerprints that this TextMouth does not
     /// know (V04), written back as they were; none in fingerprints taken
     /// here.
-    var unknownKeys = UnknownKeys()
+    package var unknownKeys = UnknownKeys()
 }
 
 // The coding is in an extension, so the struct keeps its memberwise
@@ -148,14 +148,14 @@ extension TextCacheFingerprint {
 
     /// What a stored pair of fingerprints holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(
+    package static let keySchema = StoredKeySchema(
         names: knownKeyNames,
         objects: ["source": FileFingerprint.keySchema, "cache": FileFingerprint.keySchema]
     )
 
     /// Reads the fingerprints as the synthesized decoder read them, both
     /// required, and keeps every other key as it is (V04).
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         source = try container.decode(FileFingerprint.self, forKey: .source)
         cache = try container.decode(FileFingerprint.self, forKey: .cache)
@@ -164,7 +164,7 @@ extension TextCacheFingerprint {
 
     /// Writes the fingerprints as the synthesized encoder wrote them, after
     /// the keys this version does not know (V04).
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(source, forKey: .source)
@@ -174,7 +174,7 @@ extension TextCacheFingerprint {
 
 /// Why a text cache no longer describes what it was written from. The raw
 /// value is the wording of the `CACHE_STALE` log line.
-enum TextCacheStaleness: String, Equatable, Sendable {
+package enum TextCacheStaleness: String, Equatable, Sendable {
     /// The source holds other bytes than the cache was extracted from.
     case sourceChanged = "source changed"
     /// content.md holds other bytes than were written.
@@ -182,7 +182,7 @@ enum TextCacheStaleness: String, Equatable, Sendable {
 }
 
 /// What checking a text cache's files against its fingerprint found.
-enum TextCacheVerification: Equatable {
+package enum TextCacheVerification: Equatable {
     /// The files hold the recorded bytes. The fingerprint is the one to
     /// record from now on: the recorded one, or the same digests with the
     /// new stamps of a file that was rewritten without changing.
@@ -213,7 +213,7 @@ extension TextCacheFingerprint {
     /// say, is never read for its digest and never judged by the size and
     /// date it reports: a dataless source is kept as one that cannot be
     /// examined, and a dataless content.md is not stale.
-    func verify(
+    package func verify(
         sourceURL: URL,
         sourceStamp: FileStamp?,
         cacheStamp: FileStamp?,
@@ -252,7 +252,7 @@ extension TextCacheFingerprint {
     /// not been resized (see `verify`); a content.md that cannot be has. A
     /// dataless file has not been resized, whatever size it reports (FR02):
     /// an evicted iCloud Drive file reports 0 bytes.
-    func hasResizedFile(
+    package func hasResizedFile(
         sourceStamp: FileStamp?,
         cacheStamp: FileStamp?,
         sourceIsDataless: Bool = false,
@@ -275,15 +275,15 @@ extension TextCacheFingerprint {
 /// (`ContentChecksum.md5Hash(of:)`), which this M3 computes at about 700 MB
 /// a second: a few milliseconds for a typical EPUB. Tests substitute a hasher
 /// that counts its calls, to prove which checks read files.
-struct FingerprintHasher: Sendable {
+package struct FingerprintHasher: Sendable {
     /// The digest of the regular file at a URL, read in full; for an RTFD
     /// folder, its checksum.
-    let digestOfFile: @Sendable (URL) throws -> String
+    package let digestOfFile: @Sendable (URL) throws -> String
     /// The digest of bytes already in memory, such as a content.md just
     /// written or read; the same digest `digestOfFile` gives the same bytes.
-    let digestOfData: @Sendable (Data) -> String
+    package let digestOfData: @Sendable (Data) -> String
 
-    init(
+    package init(
         digestOfFile: @escaping @Sendable (URL) throws -> String,
         digestOfData: @escaping @Sendable (Data) -> String
     ) {
@@ -293,7 +293,7 @@ struct FingerprintHasher: Sendable {
 
     /// Lowercase hexadecimal MD5 digests, as `ContentChecksum.md5Hash(of:)`
     /// spells them.
-    static let md5 = FingerprintHasher(
+    package static let md5 = FingerprintHasher(
         digestOfFile: { url in
             // An RTFD is a folder whose digest is its checksum, the one its
             // import recorded, from the same walk of its files.

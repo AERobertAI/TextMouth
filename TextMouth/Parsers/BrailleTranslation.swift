@@ -10,12 +10,12 @@ import os
 /// helper does (`Failure.failed`), with a `BRAILLE_TRANSLATOR_MISSING` line in
 /// the debug log, so a braille book read without the app, in a test or a tool,
 /// is refused with the import's own sentence, and nothing traps.
-enum BrailleTranslation {
+package enum BrailleTranslation {
     // MARK: Direction
 
     /// Which way a translation goes. The raw values are the helper's own
     /// mode arguments.
-    enum Direction: String, Sendable {
+    package enum Direction: String, Sendable {
         /// Print text to braille cells.
         case printToBraille = "forward"
         /// Braille cells to print text.
@@ -27,7 +27,7 @@ enum BrailleTranslation {
     /// Why a translation could not be made; each sentence is read to the
     /// listener after the import's own ("Could not import “book.brf”.
     /// Reading its text failed: "), so none names the file.
-    enum Failure: LocalizedError, Equatable {
+    package enum Failure: LocalizedError, Equatable {
         /// TextMouth has no braille table of this name.
         case unknownTable(String)
         /// The watchdog stopped the helper, for this reason in words
@@ -46,7 +46,7 @@ enum BrailleTranslation {
         /// refused (review R2, decision 8).
         case changedTable(String, then: String, now: String?)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             // A table's name is liblouis's or macOS's own, and a liblouis
             // version is a version identifier: neither is translated.
@@ -86,12 +86,12 @@ enum BrailleTranslation {
     /// Sets the translator every translation of the parsers goes through: the
     /// app's (`BrailleTranslator.ForParsers`), once, at launch
     /// (`LaunchSeams.install()`).
-    static func install(_ translator: any BrailleTranslating) {
+    package static func install(_ translator: any BrailleTranslating) {
         installed.withLockUnchecked { $0 = translator }
     }
 
     /// The translator installed now, or nil before the app installs one.
-    static var installedTranslator: (any BrailleTranslating)? {
+    package static var installedTranslator: (any BrailleTranslating)? {
         installed.withLockUnchecked { $0 }
     }
 
@@ -100,7 +100,7 @@ enum BrailleTranslation {
     /// (`BrailleTranslator.translate(_:table:direction:workingIn:)`).
     /// - Throws: what the translator throws: `Failure`, `ImportCancelled`, or
     ///   `CancellationError`. Before the app installs one, `Failure.failed`.
-    static func translate(
+    package static func translate(
         _ texts: [EmphasizedText],
         table: String,
         direction: Direction,
@@ -113,7 +113,7 @@ enum BrailleTranslation {
     /// a missing helper (`Failure.failed`), after one debug log line that
     /// names the direction and the table. The installed translator's way in,
     /// and a test's, which passes its own or none.
-    static func translate(
+    package static func translate(
         _ texts: [EmphasizedText],
         table: String,
         direction: Direction,
@@ -129,7 +129,7 @@ enum BrailleTranslation {
 
     /// The translation of each of `texts`, in order, without emphasis: the
     /// words alone, for the readers that need nothing else.
-    static func translate(
+    package static func translate(
         _ texts: [String],
         table: String,
         direction: Direction,
@@ -142,7 +142,7 @@ enum BrailleTranslation {
 /// What translates braille for the parsers: the app's translator
 /// (`BrailleTranslator.ForParsers`), installed at launch
 /// (`BrailleTranslation.install(_:)`).
-protocol BrailleTranslating: Sendable {
+package protocol BrailleTranslating: Sendable {
     /// The translation of each of `texts`, in order, with its emphasis.
     func translate(
         _ texts: [EmphasizedText],

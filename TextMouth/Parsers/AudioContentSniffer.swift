@@ -12,9 +12,9 @@ import Foundation
 /// of a format the import converts is opened by Apple's audio frameworks in
 /// the app's process). The file is opened with `open(2)`, read at most
 /// `windowLength` bytes, and closed; the bytes are judged by hand.
-enum AudioContentSniffer {
+package enum AudioContentSniffer {
     /// What a file holds.
-    enum Kind: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// Ogg ("OggS"): Vorbis, Opus, or FLAC in Ogg.
         case ogg
         /// AC-3 or Enhanced AC-3 (the sync word 0x0B77 begins both).
@@ -58,7 +58,7 @@ enum AudioContentSniffer {
     }
 
     /// What the import does about a kind, from the bytes alone.
-    enum Verdict: Equatable, Sendable {
+    package enum Verdict: Equatable, Sendable {
         /// The import converts it, whatever the file's extension.
         case convert
         /// TextMouth plays it as it is.
@@ -70,15 +70,15 @@ enum AudioContentSniffer {
 
     /// How many bytes of a file are read: enough for a large ID3v2 tag's
     /// start and several frames, and no more.
-    static let windowLength = 64 * 1024
+    package static let windowLength = 64 * 1024
 
     /// How far past the audio's start a frame pair is looked for: a little
     /// padding or junk after a tag is allowed, a long run of other data is not
     /// (a Matroska file with MP3 frames deep inside is not an MP3 file).
-    static let frameSearchLength = 8 * 1024
+    package static let frameSearchLength = 8 * 1024
 
     /// The bytes read to tell Ogg alone ("OggS").
-    static let oggSignatureLength = 4
+    package static let oggSignatureLength = 4
 
     // MARK: - The Kind
 
@@ -89,7 +89,7 @@ enum AudioContentSniffer {
     /// carry them often): the audio is then looked for in a second window,
     /// read at the tag's end, so such an MP3 is told from its frames and
     /// needs no `afinfo`.
-    static func kind(of url: URL) -> Kind {
+    package static func kind(of url: URL) -> Kind {
         guard let head = firstBytes(of: url, upTo: windowLength) else { return .unknown }
         let found = kind(of: head)
         let start = audioStart(in: head)
@@ -102,7 +102,7 @@ enum AudioContentSniffer {
     /// What the file starts with, `bytes` being the first bytes of a file
     /// (at most `windowLength`). A pure function of the bytes; no byte is
     /// ever read past their end.
-    static func kind(of bytes: [UInt8]) -> Kind {
+    package static func kind(of bytes: [UInt8]) -> Kind {
         if let container = containerKind(of: bytes) { return container }
         // A format of TextMouth's own readers may follow an ID3v2 tag that
         // ends inside these bytes; MPEG audio after a tag is looked for next.
@@ -117,7 +117,7 @@ enum AudioContentSniffer {
     /// should stay out of the app, leave those TextMouth plays, and ask
     /// `afinfo` about MPEG-4, QuickTime, and the rest. WAVE is left whatever
     /// its codec (a coded WAVE is a question for the user, not decided here).
-    static func verdict(for kind: Kind) -> Verdict {
+    package static func verdict(for kind: Kind) -> Verdict {
         switch kind {
         case .ogg, .ac3, .caf, .aifc, .au, .wave64, .amr, .threeGPP, .mpegLayerI, .mpegLayerII, .ownReader:
             return .convert
@@ -131,7 +131,7 @@ enum AudioContentSniffer {
     /// Whether the file at `url` starts with "OggS": one open and four
     /// bytes, for the guards that ask it on any thread. False for a file
     /// that cannot be read as a regular file or is only in the cloud.
-    static func isOgg(at url: URL) -> Bool {
+    package static func isOgg(at url: URL) -> Bool {
         guard let bytes = firstBytes(of: url, upTo: oggSignatureLength) else { return false }
         return kind(of: bytes) == .ogg
     }
@@ -143,7 +143,7 @@ enum AudioContentSniffer {
     /// downloaded), cannot be opened, or is not a regular file. The file is
     /// opened non-blocking and checked with `fstat` before it is read, so
     /// a FIFO or a device named like an audio file is never waited on.
-    static func firstBytes(of url: URL, upTo count: Int, from offset: Int = 0) -> [UInt8]? {
+    package static func firstBytes(of url: URL, upTo count: Int, from offset: Int = 0) -> [UInt8]? {
         guard offset >= 0 else { return [] }
         // A file in the cloud only is never downloaded for a look at it.
         guard !DatalessFiles.isDataless(url) else { return nil }

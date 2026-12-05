@@ -7,43 +7,43 @@
 import Foundation
 
 /// One member a tar archive lists, or the one file a compressed file holds.
-struct TarMember: Equatable {
+package struct TarMember: Equatable {
     /// What the member is. Links are listed so that every count includes
     /// them, and no import follows or unpacks one.
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         case file
         case directory
         case link
     }
 
     /// The member's path, with "/" between its parts.
-    let name: String
-    let kind: Kind
+    package let name: String
+    package let kind: Kind
     /// The size of its bytes: a file's; none for a folder or a link.
-    let size: Int64
+    package let size: Int64
     /// Where its bytes start: an offset in the file of a plain tar
     /// archive, and in the decoded stream of a compressed one.
-    let dataOffset: Int64
+    package let dataOffset: Int64
     /// The CRC32 of its bytes, taken when the archive was listed, for a
     /// compressed archive's, whose stream's own checks vouched for them
     /// then; nil for a plain tar archive's, which keeps no check of them.
-    let checksum: UInt32?
+    package let checksum: UInt32?
 }
 
 /// A member a tar archive holds that no import reads, left out of the
 /// members and reported (FMT61): a device, a FIFO, a GNU sparse file, whose
 /// bytes are a map and the pieces it places, or a type this reader does not
 /// know (a volume label, a part continued from another volume).
-struct TarSkippedMember: Equatable {
-    enum Kind: String, Equatable {
+package struct TarSkippedMember: Equatable {
+    package enum Kind: String, Equatable {
         case device
         case fifo
         case sparse
         case other
     }
 
-    let name: String
-    let kind: Kind
+    package let name: String
+    package let kind: Kind
 }
 
 /// A tar archive, plain or compressed, or one file compressed alone
@@ -62,9 +62,9 @@ struct TarSkippedMember: Equatable {
 /// A compressed file whose name is no tar archive's ("book.epub.gz", not
 /// "books.tar.gz" or ".tgz") holds one file, named as the compressed file
 /// is less its compression's extension.
-final class TarArchive {
+package final class TarArchive {
     /// What the archive is.
-    enum Layout: Equatable {
+    package enum Layout: Equatable {
         /// A tar archive's members.
         case tar
         /// One compressed file.
@@ -74,16 +74,16 @@ final class TarArchive {
     /// The extensions of a compressed file, which holds one file unless
     /// its name before them is a tar archive's (macOS's types of gzip,
     /// bzip2, and xz files, and Zstandard's .zst, FMT62).
-    static let compressionExtensions: Set<String> = ["gz", "gzip", "bz2", "bz", "xz", "zst"]
+    package static let compressionExtensions: Set<String> = ["gz", "gzip", "bz2", "bz", "xz", "zst"]
     /// The largest pax extended header or GNU long name read: 2 MB, the
     /// largest header the RAR reader reads (rardecode's `maxHeaderSize`).
-    static let largestExtendedHeader = 0x20_0000
+    package static let largestExtendedHeader = 0x20_0000
     /// The most bytes the names an archive lists may hold together, UTF-8:
     /// 32 MB, as every reader keeps (`ArchiveReaderLimits.largestNames`).
     /// Each name may be as long as an extended header, and a compressed
     /// archive's headers cost its file almost nothing, so without this a
     /// file of a megabyte could list names that fill the memory.
-    static let largestNames = ArchiveReaderLimits.largestNames
+    package static let largestNames = ArchiveReaderLimits.largestNames
     /// How many bytes of a plain archive's member are read at a time.
     fileprivate static let chunkSize = 1 << 20
 
@@ -91,20 +91,20 @@ final class TarArchive {
     /// import may extract from archives that hold audio, the largest of the
     /// budget's limits (`ArchiveLimits`), and a gigabyte for headers, so a
     /// stream built to unpack without end is refused at that size.
-    static var largestStream: Int64 {
+    package static var largestStream: Int64 {
         ArchiveInspection.saturatingSum(ArchiveLimits.current.audioArchiveExpansion, 1 << 30)
     }
 
-    let layout: Layout
+    package let layout: Layout
     /// The compression around the archive, or nil for a plain tar archive.
-    let compression: StreamCompression?
+    package let compression: StreamCompression?
     /// The members, in the archive's order; of several of one name, the
     /// last, as an archive appended to holds them and as tar takes them.
-    let members: [TarMember]
+    package let members: [TarMember]
     /// The members left out.
-    let skipped: [TarSkippedMember]
+    package let skipped: [TarSkippedMember]
     /// tar keeps no passwords.
-    let headersAreEncrypted = false
+    package let headersAreEncrypted = false
 
     /// The archive's file.
     private let volume: any ArchiveVolume
@@ -121,7 +121,7 @@ final class TarArchive {
     // MARK: - Opening
 
     /// Opens the archive in the file at `url`, and lists it.
-    convenience init(fileAt url: URL) throws {
+    package convenience init(fileAt url: URL) throws {
         try self.init(volume: ArchiveFileVolume(url: url), name: url.lastPathComponent)
     }
 
@@ -138,7 +138,7 @@ final class TarArchive {
     ///   that needs a dictionary or is of an early Zstandard; `tooLarge`
     ///   past a limit. `ImportCancelled` when the import that opens it is
     ///   cancelled while a compressed archive is decoded.
-    init(
+    package init(
         volume: any ArchiveVolume, name: String, limits: ArchiveReaderLimits = .standard,
         streamLimit: Int64 = TarArchive.largestStream, nameLimit: Int = TarArchive.largestNames
     ) throws {
@@ -188,7 +188,7 @@ final class TarArchive {
     /// name less the compression's extension ("book.epub" of
     /// "book.epub.gz"); nil for a tar archive's name (".tar.gz", ".tgz")
     /// and for a name of no compressed file.
-    static func singleFileName(of name: String) -> String? {
+    package static func singleFileName(of name: String) -> String? {
         let fileExtension = (name as NSString).pathExtension.lowercased()
         guard compressionExtensions.contains(fileExtension) else { return nil }
         let inner = (name as NSString).deletingPathExtension
@@ -199,7 +199,7 @@ final class TarArchive {
     /// Whether `start`, a file's first bytes, begins a plain tar archive:
     /// a header whose checksum matches, or the two zero blocks of an empty
     /// archive.
-    static func startsPlainArchive(_ start: [UInt8]) -> Bool {
+    package static func startsPlainArchive(_ start: [UInt8]) -> Bool {
         let first = start.prefix(TarHeader.blockSize)
         if TarHeader.isHeader(first) { return true }
         return start.count >= 2 * TarHeader.blockSize && start.prefix(2 * TarHeader.blockSize).allSatisfy { $0 == 0 }
@@ -414,7 +414,7 @@ final class TarArchive {
     ///   `damaged(.changedMember)` for bytes that are not the ones listed;
     ///   `damaged` for a stream that fails, or a file cut short since; and
     ///   what `sink` throws.
-    func unpack(memberAt index: Int, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void) throws {
+    package func unpack(memberAt index: Int, limit: Int64, sink: (ArraySlice<UInt8>) throws -> Void) throws {
         guard members.indices.contains(index) else { throw TarError.damaged(.header) }
         let member = members[index]
         guard member.kind == .file, member.size > 0 else { return }
@@ -476,7 +476,7 @@ private protocol TarBytes {
 
 extension TarBytes {
     /// Passes over the next `count` bytes unread, all of which must be there.
-    mutating func skip(_ count: Int64) throws {
+    package mutating func skip(_ count: Int64) throws {
         try skip(count, endIsFine: false)
     }
 }

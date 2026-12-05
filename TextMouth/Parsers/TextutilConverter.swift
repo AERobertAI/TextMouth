@@ -10,7 +10,7 @@ import Foundation
 /// The format is always named to textutil and never left for it to guess:
 /// with no `-format`, textutil reads random bytes named ".doc" as plain
 /// text and hands garbage back, while `-format doc` refuses them.
-enum TextutilInputFormat: String, CaseIterable, Sendable {
+package enum TextutilInputFormat: String, CaseIterable, Sendable {
     /// Rich Text Format.
     case rtf
     /// Rich text with attachments: a folder, not a file.
@@ -24,7 +24,7 @@ enum TextutilInputFormat: String, CaseIterable, Sendable {
 
     /// The kind of document in English with its article, for the debug log
     /// (FR34): "a rich text document", "an OpenDocument text document".
-    var logName: String {
+    package var logName: String {
         switch self {
         case .rtf: return "a rich text document" // l10n: no (debug log)
         case .rtfd: return "a rich text document with attachments" // l10n: no (debug log)
@@ -38,7 +38,7 @@ enum TextutilInputFormat: String, CaseIterable, Sendable {
     /// document: "This file could not be read as a rich text document.", a
     /// whole sentence for each kind, so each language puts the kind's name
     /// and its article where it needs them.
-    var unreadableSentence: String {
+    package var unreadableSentence: String {
         switch self {
         case .rtf:
             // Translators: Why a file was refused at import: it could not be read as a rich text (RTF) document. A sentence saying it may be damaged follows.
@@ -80,13 +80,13 @@ enum TextutilInputFormat: String, CaseIterable, Sendable {
 /// Measured on October 18, 2026: every sample converts in 0.02 to 0.05
 /// second, peaking at 12 to 18 MB of memory; a 3.3 MB RTF takes 1.1 seconds
 /// and 59 MB.
-enum TextutilConverter {
+package enum TextutilConverter {
     // MARK: Failures
 
     /// Why a document could not be read; each sentence is read to the
     /// listener after the import's own ("Could not import ... failed: "), so
     /// none names the file.
-    enum Failure: LocalizedError, LogDescribing, Equatable {
+    package enum Failure: LocalizedError, LogDescribing, Equatable {
         /// textutil could not read the file as this format: damaged, or
         /// another kind of file.
         case unreadable(TextutilInputFormat)
@@ -94,7 +94,7 @@ enum TextutilConverter {
         /// (`WatchedProcess.KillReason.words`).
         case stopped(reason: String)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case let .unreadable(format):
                 return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
@@ -108,13 +108,13 @@ enum TextutilConverter {
         /// The second sentence of the refusal of a document that could not
         /// be read, after the one that names what it was read as: this
         /// enum's, and a spreadsheet's (`SheetReadError`).
-        static var damagedOrAnotherKind: String {
+        package static var damagedOrAnotherKind: String {
             // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
             InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
         }
 
         /// The failure in English for the debug log (FR34).
-        var logDescription: String {
+        package var logDescription: String {
             switch self {
             case let .unreadable(format):
                 return "This file could not be read as \(format.logName). It may be damaged, or another kind of file." // l10n: no (debug log)
@@ -129,14 +129,14 @@ enum TextutilConverter {
     /// What a run of textutil writes (PG11): the HTML a document is read
     /// from, or the plain text that keeps each page break as a form feed
     /// (U+000C) at exactly its place, which the HTML does not.
-    enum Output: Equatable, Sendable {
+    package enum Output: Equatable, Sendable {
         /// `-convert html`, in a hidden file ending `temporarySuffix`.
         case html
         /// `-convert txt`, in a hidden file ending `plainTextTemporarySuffix`.
         case plainText
 
         /// The name textutil's `-convert` option takes.
-        var conversionName: String {
+        package var conversionName: String {
             switch self {
             case .html: return "html"
             case .plainText: return "txt"
@@ -144,7 +144,7 @@ enum TextutilConverter {
         }
 
         /// The end of the hidden file's name.
-        var temporarySuffix: String {
+        package var temporarySuffix: String {
             switch self {
             case .html: return TextutilConverter.temporarySuffix
             case .plainText: return TextutilConverter.plainTextTemporarySuffix
@@ -155,32 +155,32 @@ enum TextutilConverter {
         /// ends in `plainTextTemporarySuffix`, HTML otherwise. A `Tool`'s
         /// command is handed the output's URL alone, so the URL's name
         /// carries the kind (a stand-in tool reads it the same way).
-        init(outputName: String) {
+        package init(outputName: String) {
             self = outputName.hasSuffix(TextutilConverter.plainTextTemporarySuffix) ? .plainText : .html
         }
     }
 
     /// The suffix of the hidden file textutil writes its HTML to:
     /// ".<UUID>.textutil.html". Named once, so a leftover can be found by it.
-    static let temporarySuffix = ".textutil.html"
+    package static let temporarySuffix = ".textutil.html"
 
     /// The suffix of the hidden file textutil writes its plain text to
     /// (PG11): ".<UUID>.textutil.txt".
-    static let plainTextTemporarySuffix = ".textutil.txt"
+    package static let plainTextTemporarySuffix = ".textutil.txt"
 
     /// Every suffix a hidden textutil output ends in, for finding leftovers.
-    static let temporarySuffixes = [temporarySuffix, plainTextTemporarySuffix]
+    package static let temporarySuffixes = [temporarySuffix, plainTextTemporarySuffix]
 
     /// textutil's arguments for reading `input` as `format` and writing
     /// `output`, which is HTML unless its name says plain text
     /// (`Output(outputName:)`).
-    static func arguments(input: URL, format: TextutilInputFormat, output: URL) -> [String] {
+    package static func arguments(input: URL, format: TextutilInputFormat, output: URL) -> [String] {
         arguments(input: input, format: format, output: output, kind: Output(outputName: output.lastPathComponent))
     }
 
     /// textutil's arguments for reading `input` as `format` and writing
     /// `output` as `kind`.
-    static func arguments(input: URL, format: TextutilInputFormat, output: URL, kind: Output) -> [String] {
+    package static func arguments(input: URL, format: TextutilInputFormat, output: URL, kind: Output) -> [String] {
         [
             "-convert", kind.conversionName,
             // Load no subsidiary resources and nothing from the network.
@@ -206,7 +206,7 @@ enum TextutilConverter {
     /// textutil follows it and reads the target; a symbolic link inside a
     /// folder is never followed, so a link cannot make a small folder read a
     /// large file outside it.
-    static func documentSize(of link: URL) throws -> Int64 {
+    package static func documentSize(of link: URL) throws -> Int64 {
         // A link that points nowhere stays as it is, and sizes as the few
         // bytes of its path: textutil then fails to read it, as before.
         let url = link.resolvingSymlinksInPath()

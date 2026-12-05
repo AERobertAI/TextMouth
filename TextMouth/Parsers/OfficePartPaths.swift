@@ -9,7 +9,7 @@ import Foundation
 /// among the archive's entries (`ODTDocumentReader.Package`), never written
 /// anywhere, so a target that points outside the package (`../../x`) names
 /// no file on disk: here it names no part at all.
-enum OfficePartPaths {
+package enum OfficePartPaths {
 
     /// The path, from the package's root, of the part a relationship of the
     /// part at `source` names as `target`: `../slides/slide1.xml` from
@@ -17,7 +17,7 @@ enum OfficePartPaths {
     /// target that begins with `/` is already from the root. Nil for a
     /// target that climbs out of the package, is empty, or names a folder:
     /// such a relationship names no part.
-    static func resolve(_ target: String, relativeTo source: String) -> String? {
+    package static func resolve(_ target: String, relativeTo source: String) -> String? {
         // A target is a URI reference: what follows `#` or `?` names no part.
         let reference = target.prefix { $0 != "#" && $0 != "?" }
         let path = reference.removingPercentEncoding ?? String(reference)
@@ -47,7 +47,7 @@ enum OfficePartPaths {
     /// The path of the relationships part of the part at `path`:
     /// `ppt/slides/_rels/slide1.xml.rels` for `ppt/slides/slide1.xml`, and
     /// the package's own `_rels/.rels` for the empty path.
-    static func relationshipsPath(ofPartAt path: String) -> String {
+    package static func relationshipsPath(ofPartAt path: String) -> String {
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
         guard let name = components.last else { return "_rels/.rels" }
         return (components.dropLast() + ["_rels", "\(name).rels"]).joined(separator: "/")
@@ -62,9 +62,9 @@ enum OfficePartPaths {
 /// shares (`DOCXRelationshipsParser`), and each target is the path
 /// `OfficePartPaths` makes of it, so one that climbs out of the package
 /// names no part.
-struct OfficeRelationships {
+package struct OfficeRelationships {
     /// The part the relationships belong to, which their targets are relative to.
-    let source: String
+    package let source: String
     /// Each relationship's target as written, by its ID.
     private var targets: [String: String] = [:]
     /// Each relationship's kind, a URI whose end says what the target is, by its ID.
@@ -81,7 +81,7 @@ struct OfficeRelationships {
     ///   - damaged: makes the error thrown for a damaged relationships
     ///     part, since the parser's own error names a Word document.
     /// - Throws: `damaged()`, whatever `examine` throws, and `ImportCancelled`.
-    init(
+    package init(
         of source: String, in package: ODTDocumentReader.Package,
         examine: (Data) throws -> Void = { _ in }, damaged: () -> Error
     ) throws {
@@ -103,21 +103,21 @@ struct OfficeRelationships {
 
     /// The path of the part the relationship `id` names; nil for one that
     /// is missing, leads outside the package, or climbs out of it.
-    func part(for id: String) -> String? {
+    package func part(for id: String) -> String? {
         guard !externalIDs.contains(id), let target = targets[id] else { return nil }
         return OfficePartPaths.resolve(target, relativeTo: source)
     }
 
     /// The path of the part the relationship `id` names when its kind ends
     /// with `suffix`; nil for another kind, and wherever `part(for:)` is nil.
-    func part(for id: String, ofKind suffix: String) -> String? {
+    package func part(for id: String, ofKind suffix: String) -> String? {
         types[id]?.hasSuffix(suffix) == true ? part(for: id) : nil
     }
 
     /// The part of the first relationship, by ID, whose kind ends with
     /// `suffix`; nil when none is of that kind. The order makes a damaged
     /// package's choice the same at every reading.
-    func firstPart(ofKind suffix: String) -> String? {
+    package func firstPart(ofKind suffix: String) -> String? {
         types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().lazy.compactMap(part(for:)).first
     }
 }

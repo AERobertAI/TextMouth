@@ -4,10 +4,10 @@ import Foundation
 
 /// A text book file's bytes read as text, with the encoding they were read
 /// in and what decided it.
-struct DecodedText: Equatable, Sendable {
+package struct DecodedText: Equatable, Sendable {
     /// What decided the encoding. `TextFileDecoder` looks for each in this
     /// order and takes the first it finds.
-    enum Basis: Equatable, Sendable {
+    package enum Basis: Equatable, Sendable {
         /// The listener chose the encoding in Book Information, and every
         /// byte was read in it, whatever the bytes say of themselves
         /// (`EncodingPolicy.chosen(_:)`, encodingchoice).
@@ -43,20 +43,20 @@ struct DecodedText: Equatable, Sendable {
 
     /// The text, with no byte-order mark at its start and every line ending
     /// a line feed (see `TextFileDecoder.normalizingLineEndings(_:)`).
-    var text: String
+    package var text: String
     /// The encoding the bytes were read in.
-    var encoding: String.Encoding
+    package var encoding: String.Encoding
     /// What decided `encoding`.
-    var basis: Basis
+    package var basis: Basis
 
     /// Whether the bytes were read by the Windows-1252 fallback because
     /// nothing in them said what their encoding was.
-    var usedFallback: Bool { basis == .fallback }
+    package var usedFallback: Bool { basis == .fallback }
 
     /// The identifier to record with the book (`Book.textEncoding`) when the
     /// encoding was a guess, or nil when the bytes or the book's record
     /// settled it, in which case nothing needs recording.
-    var guessedEncodingIdentifier: String? {
+    package var guessedEncodingIdentifier: String? {
         guard basis == .guess else { return nil }
         return TextEncodingCatalog.entry(for: encoding)?.identifier
     }
@@ -68,7 +68,7 @@ struct DecodedText: Equatable, Sendable {
 /// in it. The decoder never guesses past what a file says about itself, nor
 /// drops or replaces bytes to get past it, so the reader is told which file
 /// and which encoding instead.
-enum TextEncodingError: LocalizedError, Equatable {
+package enum TextEncodingError: LocalizedError, Equatable {
     /// An HTML file declares an encoding TextMouth does not know. `label` is
     /// the declaration's name for it, as the file spells it.
     case unsupportedDeclaredEncoding(file: String, label: String)
@@ -91,7 +91,7 @@ enum TextEncodingError: LocalizedError, Equatable {
     /// What a reader hears, in the form `PackageDamage` gives damaged files:
     /// the file in curly quotation marks, what is wrong with it, and what to
     /// do next.
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .unsupportedDeclaredEncoding(file, label):
             return SentenceWording.joined([
@@ -137,7 +137,7 @@ extension TextEncodingError: LogDescribing {
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34). The chosen encoding's name is
     /// left out, since it is the interface's.
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case let .unsupportedDeclaredEncoding(file, label):
             return "The file “\(file)” declares the text encoding “\(label)”, which TextMouth cannot read. " // l10n: no (debug log)
@@ -228,13 +228,13 @@ extension TextEncodingError: LogDescribing {
 /// than a word of the book (a second mark some tools write after the first
 /// included), and every line ending becomes a line feed (see
 /// `normalizingLineEndings(_:)`).
-enum TextFileDecoder {
+package enum TextFileDecoder {
 
     // MARK: Encoding Policy
 
     /// What a read does with bytes that name no encoding: the book's
     /// policy, which keeps its text from changing under its reader (FMT16).
-    enum EncodingPolicy: Equatable, Sendable {
+    package enum EncodingPolicy: Equatable, Sendable {
         /// Read them as Windows-1252, as every read did before guesses: the
         /// policy of a book that has no recorded encoding, and of every
         /// reader of a file that is no book (a playlist, a web archive).
@@ -260,14 +260,14 @@ enum TextFileDecoder {
         case chosen(String)
 
         /// Whether this is the policy of a book that recorded its encoding.
-        var isRecorded: Bool {
+        package var isRecorded: Bool {
             if case .recorded = self { return true }
             return false
         }
 
         /// The policy for a book whose recorded encoding is `identifier`:
         /// that encoding, or the fallback for a book that has none.
-        static func forBook(recording identifier: String?) -> EncodingPolicy {
+        package static func forBook(recording identifier: String?) -> EncodingPolicy {
             identifier.map(EncodingPolicy.recorded) ?? .fallback
         }
     }
@@ -275,7 +275,7 @@ enum TextFileDecoder {
     // MARK: Evidence
 
     /// How much of the evidence in the bytes a read looks at.
-    enum Evidence: Equatable, Sendable {
+    package enum Evidence: Equatable, Sendable {
         /// Every step: the rules for unmarked UTF-16 and UTF-32 in every
         /// script, and an HTML file's declaration of ISO-2022-JP. The reading
         /// of every plain text, Markdown, and HTML book.
@@ -292,9 +292,9 @@ enum TextFileDecoder {
     // MARK: Reading Files
 
     /// The tag that begins the debug log line recording a fallback.
-    static let fallbackLogTag = "TEXT_ENCODING_FALLBACK"
+    package static let fallbackLogTag = "TEXT_ENCODING_FALLBACK"
     /// The tag that begins the debug log line recording a guess.
-    static let guessLogTag = "TEXT_ENCODING_GUESS"
+    package static let guessLogTag = "TEXT_ENCODING_GUESS"
 
     /// The text of the plain-text, Markdown, or HTML book at `url`. When the
     /// bytes had to be read by the Windows-1252 fallback, one line records it
@@ -303,7 +303,7 @@ enum TextFileDecoder {
     /// were read in a guessed encoding, one line records that too:
     /// `TEXT_ENCODING_GUESS: <file>: read as windows-1251`.
     /// - Throws: the error reading the file, or `TextEncodingError`.
-    static func readText(at url: URL, format: BookFormat, policy: EncodingPolicy = .fallback) throws -> String {
+    package static func readText(at url: URL, format: BookFormat, policy: EncodingPolicy = .fallback) throws -> String {
         try readDecodedText(at: url, format: format, policy: policy).text
     }
 
@@ -311,7 +311,7 @@ enum TextFileDecoder {
     /// it, with the encoding it was read in and what decided it, so that an
     /// import can record a guess with its book.
     /// - Throws: the error reading the file, or `TextEncodingError`.
-    static func readDecodedText(at url: URL, format: BookFormat, policy: EncodingPolicy = .fallback) throws -> DecodedText {
+    package static func readDecodedText(at url: URL, format: BookFormat, policy: EncodingPolicy = .fallback) throws -> DecodedText {
         let fileName = url.lastPathComponent
         let decoded = try decode(Data(contentsOf: url), fileName: fileName, format: format, policy: policy)
         switch decoded.basis {
@@ -345,7 +345,7 @@ enum TextFileDecoder {
     /// `policy` says. Only an HTML file's declarations are read.
     /// - Throws: `TextEncodingError` when the file names an encoding its
     ///   bytes cannot be read in.
-    static func decode(
+    package static func decode(
         _ data: Data, fileName: String, format: BookFormat, policy: EncodingPolicy = .fallback,
         evidence: Evidence = .full
     ) throws -> DecodedText {
@@ -493,14 +493,14 @@ enum TextFileDecoder {
     /// the catalog spells the others. UTF-8 is not in the catalog, which
     /// holds the encodings a guess can name; a guess never names UTF-8,
     /// which the decoder finds by its bytes.
-    static let utf8Identifier = "utf-8"
+    package static let utf8Identifier = "utf-8"
 
     /// The encoding a book chosen to be read in `identifier` is read in,
     /// in any letter case: UTF-8 (`utf8Identifier`) or one of the catalog's;
     /// nil for one this TextMouth does not know. The one place UTF-8's
     /// identifier is told from the catalog's: everything that names or
     /// offers a choice goes through it.
-    static func chosenEncoding(forIdentifier identifier: String) -> String.Encoding? {
+    package static func chosenEncoding(forIdentifier identifier: String) -> String.Encoding? {
         if identifier.lowercased() == utf8Identifier {
             return .utf8
         }
@@ -511,7 +511,7 @@ enum TextFileDecoder {
     /// in: "UTF-8", the catalog's name for one of its own ("Shift JIS
     /// (Japanese)"), or the identifier itself for one it does not know, so
     /// that nothing recorded is ever left unnamed.
-    static func chosenEncodingName(forIdentifier identifier: String) -> String {
+    package static func chosenEncodingName(forIdentifier identifier: String) -> String {
         chosenEncoding(forIdentifier: identifier).map(TextDecoderWording.name(of:)) ?? identifier
     }
 
@@ -557,7 +557,7 @@ enum TextFileDecoder {
     /// valid text in encodings with two codes for one character, as Windows
     /// writes "髙" in CP932 (0xFB 0xFC, written back by Foundation as 0xEE
     /// 0xE0), which a listener choosing Shift JIS must be able to read.
-    static func strictlyDecodedText(_ data: Data, in encoding: String.Encoding) -> String? {
+    package static func strictlyDecodedText(_ data: Data, in encoding: String.Encoding) -> String? {
         if windows1252Equivalents.contains(encoding) {
             return windows1252Text(data)
         }
@@ -609,7 +609,7 @@ enum TextFileDecoder {
     /// every other position. Unmarked UTF-16 in another script has too few
     /// zero bytes to recognize and is decoded like any other bytes, which is
     /// why a byte-order mark is the dependable way to write UTF-16.
-    static func unmarkedUTF16Encoding(of data: Data) -> String.Encoding? {
+    package static func unmarkedUTF16Encoding(of data: Data) -> String.Encoding? {
         guard data.count >= 2, data.count.isMultiple(of: 2) else { return nil }
         // Every file without a mark is scanned, so the raw bytes are read
         // directly rather than through Data's slower subscript.
@@ -667,7 +667,7 @@ enum TextFileDecoder {
     ///   before rules 2 to 4: the read of a book that recorded its encoding,
     ///   which the new rules must not overrule, and of a file that is no book
     ///   (`Evidence.legacy`).
-    static func unmarkedUnicode(in data: Data, latinOnly: Bool = false) -> (text: String, encoding: String.Encoding)? {
+    package static func unmarkedUnicode(in data: Data, latinOnly: Bool = false) -> (text: String, encoding: String.Encoding)? {
         // Rule 1.
         if let latin = unmarkedUTF16Encoding(of: data), let text = unicodeText(data, as: latin) {
             return (text, latin)
@@ -695,7 +695,7 @@ enum TextFileDecoder {
     /// all; UTF-16 holds them only in a column of single characters, one to a
     /// line, which reads as code points no text has. (Whether the code points
     /// read as text is for `unmarkedUnicode(in:)` to ask.)
-    static func unmarkedUTF32Encoding(of data: Data) -> String.Encoding? {
+    package static func unmarkedUTF32Encoding(of data: Data) -> String.Encoding? {
         guard data.count >= 8, data.count.isMultiple(of: 4) else { return nil }
         return data.withUnsafeBytes { bytes -> String.Encoding? in
             // Whether each byte order can hold every unit so far, and whether any unit is not zero.
@@ -869,7 +869,7 @@ enum TextFileDecoder {
 
     /// How far into an HTML file a declaration is looked for: the first 1024
     /// bytes, as the HTML standard's encoding prescan examines.
-    static let declarationScanLength = 1024
+    package static let declarationScanLength = 1024
 
     /// The XML declaration's encoding, which only the start of a file can
     /// hold: `<?xml version="1.0" encoding="ISO-8859-1"?>`. Group 1 is the
@@ -890,7 +890,7 @@ enum TextFileDecoder {
     /// `declarationScanLength` bytes, as the file spells it ("ISO-8859-1"):
     /// the XML declaration's when the file begins with one, otherwise the
     /// first meta element's that names one. Nil when the file declares none.
-    static func declaredEncodingLabel(in data: Data) -> String? {
+    package static func declaredEncodingLabel(in data: Data) -> String? {
         // Declarations are ASCII. ISO Latin 1 gives every byte a character,
         // so the scanned bytes always read, even when they end partway
         // through a character of the file's real encoding.
@@ -960,7 +960,7 @@ enum TextFileDecoder {
     /// read by Foundation. Internal because the web archive reader
     /// (`WebArchiveReader`) reads its page the same way.
     /// - Returns: nil when the bytes are not valid in `encoding`.
-    static func decodedText(_ data: Data, in encoding: String.Encoding) -> String? {
+    package static func decodedText(_ data: Data, in encoding: String.Encoding) -> String? {
         if windows1252Equivalents.contains(encoding) {
             return windows1252Text(data)
         }
@@ -972,7 +972,7 @@ enum TextFileDecoder {
     /// any letter case. Nil for a label it does not know. Internal because
     /// the web archive reader (`WebArchiveReader`) names its page's
     /// encoding the same way.
-    static func encoding(forLabel label: String) -> String.Encoding? {
+    package static func encoding(forLabel label: String) -> String.Encoding? {
         let encoding = CFStringConvertIANACharSetNameToEncoding(label as CFString)
         guard encoding != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))
@@ -1001,7 +1001,7 @@ enum TextFileDecoder {
     /// `data` read as Windows-1252, one character for each byte. Bytes
     /// outside 0x80 through 0x9F are the ISO Latin 1 characters of the same
     /// value, which Windows-1252 shares.
-    static func windows1252Text(_ data: Data) -> String {
+    package static func windows1252Text(_ data: Data) -> String {
         var scalars = String.UnicodeScalarView()
         for byte in data {
             if (0x80...0x9F).contains(byte) {
@@ -1018,7 +1018,7 @@ enum TextFileDecoder {
     /// `text` without the U+FEFF characters at its start. Internal because
     /// the web archive reader (`WebArchiveReader`) finishes its text the
     /// same way.
-    static func droppingLeadingByteOrderMarks(_ text: String) -> String {
+    package static func droppingLeadingByteOrderMarks(_ text: String) -> String {
         guard text.unicodeScalars.first == "\u{FEFF}" else { return text }
         return String(text.unicodeScalars.drop(while: { $0 == "\u{FEFF}" }))
     }
@@ -1032,7 +1032,7 @@ enum TextFileDecoder {
     /// breaking all give it. "\r\r\n" is two line endings, CR and then CR LF.
     /// The other characters some readers break lines at (VT, FF, NEL, LS,
     /// and PS) are left as they are.
-    static func normalizingLineEndings(_ text: String) -> String {
+    package static func normalizingLineEndings(_ text: String) -> String {
         // Most files end their lines with LF alone and are returned as is.
         guard text.containsUTF8Byte(0x0D) else { return text }
         var bytes: [UInt8] = []
@@ -1060,7 +1060,7 @@ enum TextFileDecoder {
     /// An encoding's name in logs and messages: "UTF-8", "UTF-16LE",
     /// "UTF-16BE", "UTF-32LE", "UTF-32BE", or "Windows-1252", and any other
     /// encoding by its IANA name.
-    static func name(of encoding: String.Encoding) -> String {
+    package static func name(of encoding: String.Encoding) -> String {
         switch encoding {
         case .utf8: return "UTF-8"
         case .utf16LittleEndian: return "UTF-16LE"

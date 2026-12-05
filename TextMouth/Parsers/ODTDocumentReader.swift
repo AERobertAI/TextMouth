@@ -39,7 +39,7 @@ import ZIPFoundation
 /// A document is untrusted input. One that cannot be read ends the read
 /// with `TextutilConverter.Failure.unreadable(.odt)`, the sentence the
 /// textutil reader gives for a document it cannot read.
-enum ODTDocumentReader {
+package enum ODTDocumentReader {
 
     // MARK: The Switch
 
@@ -48,7 +48,7 @@ enum ODTDocumentReader {
     /// checked against textutil's reading of every sample
     /// (`ODTTextutilComparisonTests`: the same words but for the named
     /// differences, and at least textutil's headings).
-    static var isOn: Bool { true }
+    package static var isOn: Bool { true }
 
     // MARK: Reading
 
@@ -66,7 +66,7 @@ enum ODTDocumentReader {
     ///   be read, and `TextutilConverter.Failure.unreadable` for a file that
     ///   is not an OpenDocument text package, or whose `content.xml` is
     ///   damaged. Only `content.xml` refuses the book.
-    static func html(
+    package static func html(
         of url: URL,
         includesPages: Bool,
         reportDamagedPart: (ODTPartDamage) -> Void = ODTDocumentReader.logDamagedPart
@@ -78,7 +78,7 @@ enum ODTDocumentReader {
 
     /// Default report for a damaged optional part: one line in the console
     /// and in the debug log. The import layer has no warning channel yet.
-    static func logDamagedPart(_ damage: ODTPartDamage) {
+    package static func logDamagedPart(_ damage: ODTPartDamage) {
         PackageDamage.log(damage, tag: "ODT_DAMAGED_PART")
     }
 
@@ -140,25 +140,25 @@ enum ODTDocumentReader {
 
     /// An OpenDocument package: a ZIP archive whose parts are read one at a
     /// time.
-    struct Package {
+    package struct Package {
         /// The parts this reader reads.
-        static let contentPath = "content.xml"
-        static let stylesPath = "styles.xml"
-        static let metaPath = "meta.xml"
+        package static let contentPath = "content.xml"
+        package static let stylesPath = "styles.xml"
+        package static let metaPath = "meta.xml"
         private static let mimetypePath = "mimetype"
 
         /// The media type every text document begins with: the document,
         /// its template (`-template`), its master (`-master`), and its web
         /// form (`-web`).
-        static let textMediaType = "application/vnd.oasis.opendocument.text"
+        package static let textMediaType = "application/vnd.oasis.opendocument.text"
 
         /// The media type every spreadsheet begins with: the document and
         /// its template (`-template`).
-        static let spreadsheetMediaType = "application/vnd.oasis.opendocument.spreadsheet"
+        package static let spreadsheetMediaType = "application/vnd.oasis.opendocument.spreadsheet"
 
         /// The media type every presentation begins with: the document and
         /// its template (`-template`).
-        static let presentationMediaType = "application/vnd.oasis.opendocument.presentation"
+        package static let presentationMediaType = "application/vnd.oasis.opendocument.presentation"
 
         /// What every OpenDocument media type begins with.
         private static let openDocumentMediaTypes = "application/vnd.oasis.opendocument."
@@ -168,7 +168,7 @@ enum ODTDocumentReader {
         /// whose media types begin with `kind`: only a type that names
         /// another kind of OpenDocument document (a spreadsheet under a
         /// deck's name, say) refuses; one that is junk says nothing.
-        static func allows(mediaType stated: String, of kind: String) -> Bool {
+        package static func allows(mediaType stated: String, of kind: String) -> Bool {
             let text = stated.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.hasPrefix(kind) || !text.hasPrefix(openDocumentMediaTypes)
         }
@@ -177,7 +177,7 @@ enum ODTDocumentReader {
         /// `kind` (`allows(mediaType:of:)`). Packages written by other tools
         /// may lack the entry or damage it, and one that cannot be read
         /// says nothing.
-        func allows(kind: String) -> Bool {
+        package func allows(kind: String) -> Bool {
             guard let stated = try? part(Self.mimetypePath, limit: 256) else { return true }
             return Self.allows(mediaType: String(decoding: stated, as: UTF8.self), of: kind)
         }
@@ -203,7 +203,7 @@ enum ODTDocumentReader {
         ///   of OpenDocument document (a spreadsheet with an `.odt` name,
         ///   say), and `PasswordProtectedDocument` for one locked with a
         ///   password.
-        init(
+        package init(
             at url: URL,
             mediaType: String? = Package.textMediaType,
             unreadable: Error = TextutilConverter.Failure.unreadable(.odt)
@@ -227,7 +227,7 @@ enum ODTDocumentReader {
         }
 
         /// Whether the package has a part at `path`.
-        func contains(_ path: String) -> Bool {
+        package func contains(_ path: String) -> Bool {
             archive.file(at: path)?.type == .file
         }
 
@@ -238,7 +238,7 @@ enum ODTDocumentReader {
         ///   the package's `unreadable` for a part that holds more than the
         ///   archive records for it, whose checksum is not the one the
         ///   archive records, or that cannot be inflated.
-        func part(_ path: String, limit: Int64 = DocumentByteLimit.current) throws -> Data? {
+        package func part(_ path: String, limit: Int64 = DocumentByteLimit.current) throws -> Data? {
             guard let entry = archive.file(at: path), entry.type == .file else { return nil }
             do {
                 let part = try ArchiveEntryReader.read(
@@ -264,27 +264,27 @@ enum ODTDocumentReader {
 
 /// Reads the title and author a document's `meta.xml` names: `dc:title`
 /// and `dc:creator`, or else `meta:initial-creator`, who made it first.
-final class ODTMetadataReader: ODTXMLReader {
+package final class ODTMetadataReader: ODTXMLReader {
     /// The names read so far.
     private var names = OpenDocumentNames()
 
     /// The title, empty when the document names none.
-    var title: String { names.title }
+    package var title: String { names.title }
     /// The author, empty when the document names none.
-    var author: String { names.author }
+    package var author: String { names.author }
 
     /// An element starts: the title or the creator is the one whose text is read.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         names.startElement(name)
     }
 
     /// An element ends: at the end of the metadata the first creator stands in for a missing author.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         names.endElement(name)
     }
 
     /// Text of the title or a creator.
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         names.characters(text)
     }
 }
@@ -294,11 +294,11 @@ final class ODTMetadataReader: ODTXMLReader {
 /// `dc:creator`, or else `meta:initial-creator`, who made it first. The
 /// metadata part of a package and the head of a flat document (a `.fodp`)
 /// hold the same elements, so the readers of both feed this.
-struct OpenDocumentNames {
+package struct OpenDocumentNames {
     /// The title, empty when the document names none.
-    private(set) var title = ""
+    package private(set) var title = ""
     /// The author, empty when the document names none.
-    private(set) var author = ""
+    package private(set) var author = ""
 
     /// The creator that first made the document, which stands in for an
     /// author the document does not name.
@@ -307,18 +307,18 @@ struct OpenDocumentNames {
     private var current: String?
 
     /// An element starts: the title or the creator is the one whose text is read.
-    mutating func startElement(_ name: String) {
+    package mutating func startElement(_ name: String) {
         current = ["dc:title", "dc:creator", "meta:initial-creator"].contains(name) ? name : nil
     }
 
     /// An element ends: at the end of the metadata the first creator stands in for a missing author.
-    mutating func endElement(_ name: String) {
+    package mutating func endElement(_ name: String) {
         current = nil
         if name == "office:meta" && author.isEmpty { author = initialCreator }
     }
 
     /// Text of the title or a creator.
-    mutating func characters(_ text: String) {
+    package mutating func characters(_ text: String) {
         // A name is a few words; a part that holds more is not read further.
         switch current {
         case "dc:title" where title.utf8.count < 4_096: title += text
@@ -334,27 +334,27 @@ struct OpenDocumentNames {
 /// The damage of a part of an OpenDocument package that the book can be read
 /// without: `styles.xml` or `meta.xml`. Its sentence is the one every format
 /// gives for a damaged file in a package (`PackageDamage`).
-struct ODTPartDamage: LocalizedError, LogDescribing {
+package struct ODTPartDamage: LocalizedError, LogDescribing {
     /// The part's path inside the package.
-    let file: String
+    package let file: String
     /// What was wrong, completing "is damaged or incomplete: …".
-    let reason: String
+    package let reason: String
 
     /// The damage `error` was, found while reading `file`.
-    init(file: String, error: Error) {
+    package init(file: String, error: Error) {
         self.file = file
         reason = error is DocumentTooLargeError
             ? "it holds more than TextMouth reads from one file" // l10n: no (a parser's damage reason)
             : "its markup is not well-formed or it could not be unpacked" // l10n: no (a parser's damage reason)
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         PackageDamage.message(file: file, reason: reason, container: .document)
     }
 
     /// The damage in English for the debug log, which is the only place it
     /// is told (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         PackageDamage.logMessage(file: file, reason: reason, container: .document)
     }
 }

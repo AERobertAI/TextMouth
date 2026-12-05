@@ -8,7 +8,7 @@
 
 /// XXH64 with seed 0 of bytes given in pieces: a frame's content checksum is
 /// its low 32 bits (RFC 8878 3.1.1).
-struct ZstdXXHash64 {
+package struct ZstdXXHash64 {
     private static let prime1: UInt64 = 0x9E37_79B1_85EB_CA87
     private static let prime2: UInt64 = 0xC2B2_AE3D_27D4_EB4F
     private static let prime3: UInt64 = 0x1656_67B1_9E37_79F9
@@ -27,7 +27,7 @@ struct ZstdXXHash64 {
 
     /// Hashes `bytes` after those before: whole 32-byte stripes now, and what
     /// is left when the next piece or `digest` completes it.
-    mutating func update(_ bytes: UnsafeRawBufferPointer) {
+    package mutating func update(_ bytes: UnsafeRawBufferPointer) {
         length &+= UInt64(bytes.count)
         var index = 0
         if !pending.isEmpty {
@@ -46,7 +46,7 @@ struct ZstdXXHash64 {
     }
 
     /// The hash of every byte given so far (steps 3 to 7).
-    func digest() -> UInt64 {
+    package func digest() -> UInt64 {
         var hash: UInt64
         if length >= 32 {
             let (first, second, third, fourth) = accumulators

@@ -13,30 +13,30 @@ import Foundation
 /// number, a negative one) is passed over; an end before its start is
 /// taken as the start, a point. Writing gives what Audacity writes: six
 /// decimals with a point, and text on one line.
-enum AudacityLabels {
+package enum AudacityLabels {
     /// One label.
-    struct Label: Equatable, Sendable {
+    package struct Label: Equatable, Sendable {
         /// Where it begins, in seconds.
-        let start: TimeInterval
+        package let start: TimeInterval
         /// Where it ends, in seconds: its start for a point.
-        let end: TimeInterval
+        package let end: TimeInterval
         /// Its text; empty when it has none.
-        let text: String
+        package let text: String
 
         /// Whether it marks a point rather than a region.
-        var isPoint: Bool { end == start }
+        package var isPoint: Bool { end == start }
     }
 
     /// The largest label file read: 1 MiB, tens of thousands of labels.
-    static let maximumByteCount = 1_048_576
+    package static let maximumByteCount = 1_048_576
 
     /// The extension of a label file as Audacity exports one.
-    static let fileExtension = "txt"
+    package static let fileExtension = "txt"
 
     // MARK: - Reading
 
     /// The labels in `text`, in its order.
-    static func parse(_ text: String) -> [Label] {
+    package static func parse(_ text: String) -> [Label] {
         lines(of: text).compactMap { line in
             guard case .label(let label) = kind(of: line) else { return nil }
             return label
@@ -46,7 +46,7 @@ enum AudacityLabels {
     /// Whether `text` is a label file: it holds at least one label, and
     /// every line that is not blank is a label or a spectral selection. A
     /// text file of anything else (a track's lyrics, a book's notes) is not.
-    static func isLabelFile(_ text: String) -> Bool {
+    package static func isLabelFile(_ text: String) -> Bool {
         var labels = 0
         for line in lines(of: text) {
             switch kind(of: line) {
@@ -62,7 +62,7 @@ enum AudacityLabels {
     /// (`isLabelFile(_:)`): at most `maximumByteCount` bytes, decoded as a
     /// text file is (`SmallTextFile`). Nil for a file that is no label file,
     /// is larger, or cannot be read.
-    static func labels(inFileAt url: URL) -> [Label]? {
+    package static func labels(inFileAt url: URL) -> [Label]? {
         guard let text = (try? SmallTextFile.text(at: url, byteLimit: maximumByteCount)) ?? nil,
               isLabelFile(text) else { return nil }
         return parse(text)
@@ -114,7 +114,7 @@ enum AudacityLabels {
     /// them: the start and end in seconds to six decimals with a point,
     /// whatever the Mac's region, then the text, its tabs and line breaks
     /// made spaces, so each label stays one line of three fields.
-    static func text(of labels: [Label]) -> String {
+    package static func text(of labels: [Label]) -> String {
         labels.map { label in
             let text = label.text.components(separatedBy: .newlines).joined(separator: " ")
                 .replacingOccurrences(of: "\t", with: " ")
@@ -124,7 +124,7 @@ enum AudacityLabels {
 
     /// `seconds` to six decimals with a point; a time that is no finite
     /// number of seconds above zero is the start.
-    static func time(_ seconds: TimeInterval) -> String {
+    package static func time(_ seconds: TimeInterval) -> String {
         String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), seconds.isFinite && seconds > 0 ? seconds : 0)
     }
 }

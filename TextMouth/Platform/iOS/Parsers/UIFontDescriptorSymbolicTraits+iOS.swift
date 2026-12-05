@@ -9,7 +9,7 @@ import UIKit
 
 extension UIFontDescriptor.SymbolicTraits {
     /// The bold trait, under the name AppKit gives it.
-    static let bold = UIFontDescriptor.SymbolicTraits.traitBold
+    package static let bold = UIFontDescriptor.SymbolicTraits.traitBold
     /// The italic trait, under the name AppKit gives it.
-    static let italic = UIFontDescriptor.SymbolicTraits.traitItalic
+    package static let italic = UIFontDescriptor.SymbolicTraits.traitItalic
 }

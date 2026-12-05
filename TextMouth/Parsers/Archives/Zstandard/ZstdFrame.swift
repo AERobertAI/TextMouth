@@ -6,20 +6,20 @@
 
 /// A Zstandard frame's header: what the decoder needs before the first
 /// block.
-struct ZstdFrameHeader: Equatable {
+package struct ZstdFrameHeader: Equatable {
     /// How far back a match may reach: the window descriptor's size, or a
     /// single-segment frame's content size. Up to 3.75 TB for the first, and
     /// any 64-bit size for the second: the decoder checks it against its
     /// limit before it allocates anything.
-    let windowSize: UInt64
+    package let windowSize: UInt64
     /// The decoded size the header declares, if it declares one.
-    let contentSize: UInt64?
+    package let contentSize: UInt64?
     /// Whether a 4-byte checksum follows the last block.
-    let hasChecksum: Bool
+    package let hasChecksum: Bool
     /// The dictionary the frame names; 0 names none.
-    let dictionaryID: UInt32
+    package let dictionaryID: UInt32
     /// The header's length in bytes, after the magic number.
-    let length: Int
+    package let length: Int
 
     /// The header at the start of `bytes`, which follow a frame's magic
     /// number, or nil when `bytes` end before the header does. The first byte
@@ -27,7 +27,7 @@ struct ZstdFrameHeader: Equatable {
     /// single segment, a dictionary ID of 0 to 4 bytes, and a content size of
     /// 0 to 8 bytes (2 bytes count from 256).
     /// - Throws: `damaged(.frameHeader)` when the reserved bit is set.
-    static func parse(_ bytes: ArraySlice<UInt8>) throws -> ZstdFrameHeader? {
+    package static func parse(_ bytes: ArraySlice<UInt8>) throws -> ZstdFrameHeader? {
         guard let descriptor = bytes.first else { return nil }
         guard descriptor & 0x08 == 0 else { throw ZstdError.damaged(.frameHeader) }
         let singleSegment = descriptor & 0x20 != 0

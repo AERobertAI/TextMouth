@@ -11,13 +11,13 @@ import Foundation
 /// The keys of one archive, derived from its password and kept by salt, so a
 /// derivation that costs a quarter of a million hash rounds runs once for
 /// each salt and not once for each member (rardecode's `keyCache`).
-final class RARKeys {
+package final class RARKeys {
     /// The most characters of a password that count (rardecode's
     /// `maxPassword`).
-    static let maxPasswordLength = 128
+    package static let maxPasswordLength = 128
     /// The highest RAR 5 iteration exponent accepted: 2^24 rounds
     /// (rardecode's `maxKdfCount`).
-    static let maxRAR5IterationExponent = 24
+    package static let maxRAR5IterationExponent = 24
     /// How many derived keys are kept: a hostile archive may name a new salt
     /// for every member.
     private static let cacheLimit = 64
@@ -27,7 +27,7 @@ final class RARKeys {
     /// salts (`rar3RoundCost`). Real archives name one salt, or a few; a
     /// hostile one that names a new salt for each of 100,000 members is
     /// refused here instead of hashing for hours.
-    static let standardRoundBudget: Int64 = 1 << 26
+    package static let standardRoundBudget: Int64 = 1 << 26
     /// What one RAR 3 key costs of the budget: its 262,144 rounds each hash
     /// a few dozen bytes with SHA-1, about a quarter of an HMAC-SHA256 round.
     private static let rar3RoundCost: Int64 = 0x40000 / 4
@@ -44,7 +44,7 @@ final class RARKeys {
 
     /// The keys for `password`, which may cost `roundBudget` hash rounds in
     /// all (tests give a small one).
-    init(password: String?, roundBudget: Int64 = RARKeys.standardRoundBudget) {
+    package init(password: String?, roundBudget: Int64 = RARKeys.standardRoundBudget) {
         self.password = password.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(Self.maxPasswordLength))) }
         roundsLeft = roundBudget
     }
@@ -65,7 +65,7 @@ final class RARKeys {
     }
 
     /// Overwrites `bytes` with zeros in a way the compiler keeps.
-    static func wipe(_ bytes: inout [UInt8]) {
+    package static func wipe(_ bytes: inout [UInt8]) {
         bytes.withUnsafeMutableBytes { buffer in
             guard let base = buffer.baseAddress else { return }
             _ = memset_s(base, buffer.count, 0, buffer.count)
@@ -80,7 +80,7 @@ final class RARKeys {
     }
 
     /// Whether a password was given.
-    var hasPassword: Bool { password != nil }
+    package var hasPassword: Bool { password != nil }
 
     /// The password, or `RARError.passwordRequired`.
     private func requirePassword() throws -> String {
@@ -100,7 +100,7 @@ final class RARKeys {
     /// and a three-byte counter, 262,144 times. The IV takes the last byte of
     /// the running digest every 16,384 rounds, and the key is the first 16
     /// bytes of the final digest with each four-byte word reversed.
-    func rar3KeyAndIV(salt: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
+    package func rar3KeyAndIV(salt: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
         if let known = rar3[salt] { return known }
         let password = try requirePassword()
         try spend(Self.rar3RoundCost)
@@ -144,7 +144,7 @@ final class RARKeys {
     // MARK: RAR 5
 
     /// Which of the three keys RAR 5 derives from one password and salt.
-    enum RAR5Key: UInt8 {
+    package enum RAR5Key: UInt8 {
         /// The AES-256 key for data or headers.
         case cipher = 0
         /// The key of the MAC that hides a member's checksum.
@@ -161,7 +161,7 @@ final class RARKeys {
     ///
     /// - Throws: `damaged(.encryptionRecord)` for an exponent past the limit;
     ///   `passwordRequired` with no password.
-    func rar5Key(_ which: RAR5Key, salt: [UInt8], exponent: Int) throws -> [UInt8] {
+    package func rar5Key(_ which: RAR5Key, salt: [UInt8], exponent: Int) throws -> [UInt8] {
         guard exponent >= 0, exponent <= Self.maxRAR5IterationExponent else {
             throw RARError.damaged(.encryptionRecord)
         }
@@ -190,13 +190,13 @@ final class RARKeys {
 
     /// The size of a RAR 5 password check value: 8 bytes made from the
     /// password, and 4 bytes of those 8's SHA-256.
-    static let checkValueSize = 12
+    package static let checkValueSize = 12
 
     /// The 8 password bytes of a RAR 5 check value, or nil for one that can
     /// judge nothing: its own 4-byte checksum disagrees, so the field is
     /// damaged, or its 8 bytes are all zero, as WinRAR up to 5.21 wrote
     /// them. Such an archive's password is judged by what it opens.
-    static func usablePasswordCheck(_ check: ArraySlice<UInt8>) -> [UInt8]? {
+    package static func usablePasswordCheck(_ check: ArraySlice<UInt8>) -> [UInt8]? {
         let passwordBytes = Array(check.prefix(8))
         guard check.count == checkValueSize, passwordBytes.contains(where: { $0 != 0 }),
               check.suffix(4).elementsEqual(SHA256.hash(data: passwordBytes).prefix(4)) else { return nil }
@@ -208,7 +208,7 @@ final class RARKeys {
     /// bytes by XOR.
     ///
     /// - Throws: `wrongPassword` when it disagrees.
-    func checkRAR5Password(against check: [UInt8], salt: [UInt8], exponent: Int) throws {
+    package func checkRAR5Password(against check: [UInt8], salt: [UInt8], exponent: Int) throws {
         let key = try rar5Key(.passwordCheck, salt: salt, exponent: exponent)
         var folded = [UInt8](repeating: 0, count: 8)
         for (index, byte) in key.enumerated() { folded[index & 7] ^= byte }
@@ -219,9 +219,9 @@ final class RARKeys {
 // MARK: - Cipher and MAC
 
 /// The cipher and MAC steps of RAR's encryption.
-enum RARCrypto {
+package enum RARCrypto {
     /// AES's block size, which encrypted data comes in whole numbers of.
-    static let blockSize = kCCBlockSizeAES128
+    package static let blockSize = kCCBlockSizeAES128
 
     /// `bytes` decrypted with AES in CBC mode, with no padding: AES-128 for
     /// a 16-byte key (RAR 3 and 4), AES-256 for a 32-byte one (RAR 5). Bytes
@@ -232,7 +232,7 @@ enum RARCrypto {
     /// bytes of the piece before as its IV.
     ///
     /// - Throws: `damaged(.encryptionRecord)` for a key or IV of another size.
-    static func decryptCBC(_ bytes: ArraySlice<UInt8>, key: [UInt8], iv: [UInt8]) throws -> [UInt8] {
+    package static func decryptCBC(_ bytes: ArraySlice<UInt8>, key: [UInt8], iv: [UInt8]) throws -> [UInt8] {
         guard key.count == kCCKeySizeAES128 || key.count == kCCKeySizeAES256, iv.count == blockSize else {
             throw RARError.damaged(.encryptionRecord)
         }
@@ -254,7 +254,7 @@ enum RARCrypto {
     /// flag (reader.go's `eofError`): the HMAC-SHA256 of the plain checksum
     /// under the checksum key, which a 4-byte CRC32 then folds to 4 bytes by
     /// XOR and a BLAKE2sp digest keeps whole.
-    static func maskedChecksum(_ checksum: [UInt8], key: [UInt8]) -> [UInt8] {
+    package static func maskedChecksum(_ checksum: [UInt8], key: [UInt8]) -> [UInt8] {
         let mac = Array(HMAC<SHA256>.authenticationCode(for: checksum, using: SymmetricKey(data: key)))
         guard checksum.count == 4 else { return mac }
         var folded = [UInt8](repeating: 0, count: 4)

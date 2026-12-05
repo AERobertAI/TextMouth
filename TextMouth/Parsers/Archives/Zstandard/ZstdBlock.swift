@@ -19,7 +19,7 @@
 /// 3.1.1.5): the last Huffman table, the last FSE table of each sequence
 /// code, and the three repeated offsets; and the literals of the block being
 /// decoded.
-struct ZstdBlockDecoder {
+package struct ZstdBlockDecoder {
     /// The last Huffman table, which a treeless literals section reuses.
     private var huffman: ZstdHuffmanTable?
     /// The last table of each code, which repeat mode reuses.
@@ -33,11 +33,11 @@ struct ZstdBlockDecoder {
     private var literals: [UInt8] = []
 
     /// The bytes the decoder holds between blocks.
-    var memoryInUse: Int { literals.count }
+    package var memoryInUse: Int { literals.count }
 
     /// Forgets the frame before: every frame starts with no table and the
     /// format's first repeated offsets.
-    mutating func startFrame() {
+    package mutating func startFrame() {
         huffman = nil
         literalLengths = nil
         offsets = nil
@@ -49,7 +49,7 @@ struct ZstdBlockDecoder {
     /// - Parameter blockMaximum: the frame's block maximum, which bounds the
     ///   literals.
     /// - Throws: `ZstdError.damaged` for whatever part of the block is.
-    mutating func decode(_ block: UnsafeBufferPointer<UInt8>, blockMaximum: Int, into writer: inout ZstdWindowWriter) throws {
+    package mutating func decode(_ block: UnsafeBufferPointer<UInt8>, blockMaximum: Int, into writer: inout ZstdWindowWriter) throws {
         let (size, literalCount) = try decodeLiterals(block, blockMaximum: blockMaximum)
         try decodeSequences(UnsafeBufferPointer(rebasing: block[size...]), literalCount: literalCount, into: &writer)
     }
@@ -338,7 +338,7 @@ struct ZstdBlockDecoder {
     /// literal length is 0, where the last choice is the most recent offset
     /// less one.
     /// - Throws: `damaged(.offset)` when that choice comes to 0.
-    static func resolveOffset(_ value: Int, literalLength: Int, _ repeated: inout (Int, Int, Int)) throws -> Int {
+    package static func resolveOffset(_ value: Int, literalLength: Int, _ repeated: inout (Int, Int, Int)) throws -> Int {
         if value > 3 {
             repeated = (value - 3, repeated.0, repeated.1)
             return value - 3

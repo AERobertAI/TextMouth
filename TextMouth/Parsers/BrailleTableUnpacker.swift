@@ -30,11 +30,11 @@ import os
 /// The app's own unpacker, `BrailleTableUnpacker.app`, reads the pack in the app and writes into the Caches folder of
 /// `MachineLocalPaths` (under the liblouis version, so a newer release unpacks beside the older, which is then removed). A
 /// test makes an unpacker of its own, over a pack of its own and a folder it makes, and never writes into the app's Caches.
-final class BrailleTableUnpacker: Sendable {
+package final class BrailleTableUnpacker: Sendable {
     /// The pack the tables come from.
-    let pack: BrailleTablePack
+    package let pack: BrailleTablePack
     /// The folder the files are unpacked into: every table and include in one folder, as liblouis reads them.
-    let folder: URL
+    package let folder: URL
     /// What the unpacker remembers of this launch, behind the lock that also makes one unpacking run at a time.
     private struct State: Sendable {
         /// The files whose bytes have been checked, or written, in this launch.
@@ -53,7 +53,7 @@ final class BrailleTableUnpacker: Sendable {
 
     /// An unpacker of `pack` into `folder`. `sweepsOtherVersions` is for the app's own, whose folder is one of the versions in a
     /// folder of its own; `groupDecoded` and `fileHashed` are for tests, which count the work.
-    init(
+    package init(
         pack: BrailleTablePack, folder: URL, sweepsOtherVersions: Bool = false,
         groupDecoded: @escaping @Sendable (Int) -> Void = { _ in },
         fileHashed: @escaping @Sendable (String) -> Void = { _ in }
@@ -68,13 +68,13 @@ final class BrailleTableUnpacker: Sendable {
     // MARK: - The app's unpacker
 
     /// The folder the app unpacks into: `MachineLocalPaths.brailleTables` under the liblouis version of `pack`.
-    static func appFolder(for pack: BrailleTablePack) -> URL {
+    package static func appFolder(for pack: BrailleTablePack) -> URL {
         MachineLocalPaths.brailleTables.appendingPathComponent(pack.liblouisVersion, isDirectory: true)
     }
 
     /// The app's unpacker, made once: the pack in the app (nil when the app has none, or its pack is damaged, which is
     /// logged once) and its folder in the Caches.
-    static let app: BrailleTableUnpacker? = {
+    package static let app: BrailleTableUnpacker? = {
         do {
             guard let pack = try BrailleTablePack.inMainBundle() else {
                 DiagnosticLog.event(.import, "BRAILLE_TABLES_UNAVAILABLE: the app has no BrailleTables.pack")  // l10n: no (a debug log reason, which stays English)
@@ -93,7 +93,7 @@ final class BrailleTableUnpacker: Sendable {
     // MARK: - Unpacking
 
     /// Why a table cannot be unpacked.
-    enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable {
         /// The pack has no such file.
         case unknownFile(String)
         /// The pack, or a file's blob, is damaged, or the folder cannot be written: the sentence says what.
@@ -105,7 +105,7 @@ final class BrailleTableUnpacker: Sendable {
     /// - Throws: `Failure.unknownFile` for a name the pack lacks, and `Failure.unavailable` for a damaged blob or a folder that
     ///   cannot be written, after logging why, once.
     @discardableResult
-    func unpackedFolder(for file: String) throws -> URL {
+    package func unpackedFolder(for file: String) throws -> URL {
         guard let names = pack.closure(of: file) else { throw Failure.unknownFile(file) }
         return try unpacking.withLock { state -> URL in
             // The file being worked on, which a failure names.

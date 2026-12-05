@@ -13,33 +13,33 @@ import Foundation
 /// written. A real book visits each of its words once, so its work stays
 /// near its size. A storyline or inline fragment that names itself again is
 /// damage, not a loop.
-struct KFXWalk {
+package struct KFXWalk {
 
     /// The most nodes one book may have.
-    static let maximumNodes = 1_000_000
+    package static let maximumNodes = 1_000_000
     /// The most work one book may ask for, in the units `spend(_:)` counts.
     /// A real book's is about its size in bytes, at most 64 million.
-    static let maximumWork = 150_000_000
+    package static let maximumWork = 150_000_000
     /// The deepest nesting of nodes followed, and of storylines expanded in
     /// place. A book nests a dozen levels; Ion's own depth cap (two levels
     /// for each node) trips first for a book that nests its nodes deeper.
-    static let maximumDepth = 60
+    package static let maximumDepth = 60
     /// How many units of work pass between two asks whether the import was
     /// cancelled.
     private static let cancellationInterval = 4_096
 
     /// One section as HTML, with what the navigation needs to know of it.
-    struct Section {
-        var html: String
+    package struct Section {
+        package var html: String
         /// The ids of the nodes the navigation targets that this section holds.
-        var targetNodeIDs: Set<Int>
+        package var targetNodeIDs: Set<Int>
         /// The targeted nodes entered before any text of the section was
         /// written: the section's start, which names the chapter.
-        var startNodeIDs: Set<Int>
+        package var startNodeIDs: Set<Int>
         /// Whether the section holds any words at all.
-        var holdsText: Bool
+        package var holdsText: Bool
         /// Whether the first block the section writes is a heading.
-        var startsWithHeading: Bool
+        package var startsWithHeading: Bool
     }
 
     // MARK: State
@@ -71,7 +71,7 @@ struct KFXWalk {
     ///   - headingLevels: The level the headings container gives a node, by id.
     ///   - maximumNodes: The most nodes the walk visits in all; a test gives a small one.
     ///   - maximumWork: The most work the walk does in all; a test gives a small one.
-    init(
+    package init(
         fragments: KFXFragments, targets: KFXTargets = KFXTargets(), headingLevels: [Int: Int] = [:],
         maximumNodes: Int = KFXWalk.maximumNodes, maximumWork: Int = KFXWalk.maximumWork
     ) {
@@ -162,7 +162,7 @@ struct KFXWalk {
     ///   names itself, or when the book holds more nodes or asks for more
     ///   work than it may. `DocumentTooLargeError` when the HTML passes
     ///   `DocumentByteLimit`. `ImportCancelled` when the import is cancelled.
-    mutating func section(named name: String) throws -> Section {
+    package mutating func section(named name: String) throws -> Section {
         guard let section = fragments[KFXSymbol.section, name]?.structValue else {
             throw MOBIError.damaged("a section the reading order names is not in the book")
         }

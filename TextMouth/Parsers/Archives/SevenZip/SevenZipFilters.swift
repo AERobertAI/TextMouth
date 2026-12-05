@@ -7,7 +7,7 @@ import Foundation
 
 /// A filter over a stage's bytes that keeps their count: it rewrites as much
 /// of a buffer as it can decide, and leaves a tail it needs more bytes for.
-protocol SevenZipFilter {
+package protocol SevenZipFilter {
     /// Rewrites the start of `bytes` in place.
     /// - Returns: how many bytes are done; the rest are given again, with
     ///   more after them, or passed on as they are at the stream's end.
@@ -17,7 +17,7 @@ protocol SevenZipFilter {
 /// Undoes BCJ, the x86 filter: the address of each CALL and JMP (E8, E9)
 /// was made absolute, and is made relative again (C/Bra86.c's
 /// `x86_Convert`, decoding).
-struct SevenZipX86Filter: SevenZipFilter {
+package struct SevenZipX86Filter: SevenZipFilter {
     /// For the last three bytes, whether each could have started an address
     /// (`prevMask`).
     private var mask = 0
@@ -26,7 +26,7 @@ struct SevenZipX86Filter: SevenZipFilter {
 
     /// A filter for a stream whose first byte stands at `start`, which an
     /// xz block's filter properties may give (FMT61).
-    init(start: UInt32 = 0) {
+    package init(start: UInt32 = 0) {
         position = start
     }
 
@@ -36,7 +36,7 @@ struct SevenZipX86Filter: SevenZipFilter {
     /// Whether `byte` can be the top byte of an address that was converted.
     private static func isTopByte(_ byte: UInt8) -> Bool { byte == 0 || byte == 0xFF }
 
-    mutating func convert(_ bytes: inout [UInt8]) -> Int {
+    package mutating func convert(_ bytes: inout [UInt8]) -> Int {
         guard bytes.count >= 5 else { return 0 }
         // The address after an instruction of five bytes at the buffer's start.
         let ip = position &+ 5
@@ -94,16 +94,16 @@ struct SevenZipX86Filter: SevenZipFilter {
 
 /// Undoes the ARM filter: the target of each BL (top byte EB) was made
 /// absolute (C/Bra.c's `ARM`, decoding).
-struct SevenZipARMFilter: SevenZipFilter {
+package struct SevenZipARMFilter: SevenZipFilter {
     private var position: UInt32
 
     /// A filter for a stream whose first byte stands at `start`, as the
     /// ARM64 filter's (FMT61).
-    init(start: UInt32 = 0) {
+    package init(start: UInt32 = 0) {
         position = start
     }
 
-    mutating func convert(_ bytes: inout [UInt8]) -> Int {
+    package mutating func convert(_ bytes: inout [UInt8]) -> Int {
         let done = bytes.count & ~3
         for index in stride(from: 0, to: done, by: 4) where bytes[index + 3] == 0xEB {
             let word = bytes.littleEndianWord32(at: index)
@@ -118,16 +118,16 @@ struct SevenZipARMFilter: SevenZipFilter {
 
 /// Undoes the ARM64 filter: the targets of BL, and of ADRP within a
 /// megabyte's reach, were made absolute (C/Bra.c's `ARM64`, decoding).
-struct SevenZipARM64Filter: SevenZipFilter {
+package struct SevenZipARM64Filter: SevenZipFilter {
     private var position: UInt32
 
     /// A filter for a stream whose first byte stands at `start`, which the
     /// coder's properties may give.
-    init(start: UInt32 = 0) {
+    package init(start: UInt32 = 0) {
         position = start
     }
 
-    mutating func convert(_ bytes: inout [UInt8]) -> Int {
+    package mutating func convert(_ bytes: inout [UInt8]) -> Int {
         let done = bytes.count & ~3
         let flag: UInt32 = 1 << 20
         let mask: UInt32 = (1 << 24) - (flag << 1)
@@ -159,17 +159,17 @@ struct SevenZipARM64Filter: SevenZipFilter {
 
 /// Undoes the delta filter: each byte was stored as its difference from the
 /// byte `distance` before it (C/Delta.c's `Delta_Decode`).
-struct SevenZipDeltaFilter: SevenZipFilter {
+package struct SevenZipDeltaFilter: SevenZipFilter {
     /// The last `distance` bytes made, as a ring.
     private var history: [UInt8]
     private var index = 0
 
     /// A filter for the distance the coder's property byte gives, less one.
-    init(property: UInt8) {
+    package init(property: UInt8) {
         history = [UInt8](repeating: 0, count: Int(property) + 1)
     }
 
-    mutating func convert(_ bytes: inout [UInt8]) -> Int {
+    package mutating func convert(_ bytes: inout [UInt8]) -> Int {
         for offset in bytes.indices {
             let byte = history[index] &+ bytes[offset]
             bytes[offset] = byte
@@ -182,7 +182,7 @@ struct SevenZipDeltaFilter: SevenZipFilter {
 }
 
 /// A filter's output.
-final class SevenZipFilterStream: SevenZipStream {
+package final class SevenZipFilterStream: SevenZipStream {
     private let source: any SevenZipStream
     private var filter: any SevenZipFilter
     /// Bytes read and not yet passed on: a tail the filter could not decide.
@@ -190,12 +190,12 @@ final class SevenZipFilterStream: SevenZipStream {
     private var sourceEnded = false
 
     /// `source` with `filter` undone.
-    init(source: any SevenZipStream, filter: any SevenZipFilter) {
+    package init(source: any SevenZipStream, filter: any SevenZipFilter) {
         self.source = source
         self.filter = filter
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         while !sourceEnded {
             let piece = try source.read()
             if piece.isEmpty {
@@ -221,7 +221,7 @@ final class SevenZipFilterStream: SevenZipStream {
 /// addresses of CALLs and of jumps taken out into two streams of their own,
 /// and a range-coded stream of bits that says which E8, E9, and 0F 8x were
 /// converted (C/Bcj2.c's `Bcj2_Decode`).
-final class SevenZipBCJ2Stream: SevenZipStream {
+package final class SevenZipBCJ2Stream: SevenZipStream {
     private var main: SevenZipByteReader
     private var calls: SevenZipByteReader
     private var jumps: SevenZipByteReader
@@ -239,7 +239,7 @@ final class SevenZipBCJ2Stream: SevenZipStream {
     private var left: Int64
 
     /// The four streams joined into `unpackedSize` bytes.
-    init(
+    package init(
         main: any SevenZipStream, calls: any SevenZipStream, jumps: any SevenZipStream, bits: any SevenZipStream,
         unpackedSize: Int64
     ) {
@@ -278,7 +278,7 @@ final class SevenZipBCJ2Stream: SevenZipStream {
         return bit
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         if !started {
             for _ in 0..<5 { code = code << 8 | (try rangeByte()) }
             started = true

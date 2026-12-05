@@ -5,27 +5,27 @@ import Foundation
 /// What the body of a document refers to in its notes parts: the notes a
 /// person who reads the body sees a reference to, and the character styles
 /// those references are written in.
-struct DOCXNoteReferences {
+package struct DOCXNoteReferences {
     /// The `w:id` of each footnote the body refers to, in a run that was read.
-    var footnotes: Set<String> = []
+    package var footnotes: Set<String> = []
     /// The `w:id` of each endnote the body refers to.
-    var endnotes: Set<String> = []
+    package var endnotes: Set<String> = []
     /// The character styles (`w:rStyle`) of the runs that hold a reference: a
     /// note's own number is written in one, and is not a word.
-    var runStyles: Set<String> = []
+    package var runStyles: Set<String> = []
 }
 
 /// Markdown converted from a document's text part.
-struct DOCXConversion {
+package struct DOCXConversion {
     /// The notes the part refers to (empty for a notes part).
-    let references: DOCXNoteReferences
+    package let references: DOCXNoteReferences
     /// The document text: everything read from the part, up to any damage.
-    let markdown: String
+    package let markdown: String
     /// Set when the part broke off or stopped being well-formed after some
     /// of its text had been read. That text is kept in `markdown`; this
     /// describes the damage so callers can report the document as
     /// incomplete. It never becomes part of the text.
-    let diagnostic: DOCXParserError?
+    package let diagnostic: DOCXParserError?
 }
 
 /// Converts the XML content of word/document.xml, or of a notes part
@@ -33,7 +33,7 @@ struct DOCXConversion {
 /// Uses XMLParser (SAX-style) to walk through the document structure,
 /// tracking paragraph styles, run formatting, and list context to emit
 /// properly formatted Markdown.
-class DOCXToMarkdownConverter: DOCXSAXParser {
+package class DOCXToMarkdownConverter: DOCXSAXParser {
     private let styles: DOCXStyles
     private let relationships: [String: String]
 
@@ -296,7 +296,7 @@ class DOCXToMarkdownConverter: DOCXSAXParser {
     /// paragraph of it is a heading, and only the notes `noteIDs` lists are
     /// read. `referenceStyles` are the character styles the body's references
     /// are written in.
-    init(
+    package init(
         data: Data,
         file: String = DOCXParser.Part.document,
         styles: DOCXStyles,
@@ -331,7 +331,7 @@ class DOCXToMarkdownConverter: DOCXSAXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   damaged before any text, and `ImportCancelled` when the import
     ///   running the conversion was cancelled.
-    func convert() throws -> DOCXConversion {
+    package func convert() throws -> DOCXConversion {
         do {
             try parseDocument()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: nil)
@@ -346,7 +346,7 @@ class DOCXToMarkdownConverter: DOCXSAXParser {
 
     // MARK: - XMLParserDelegate
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
@@ -534,7 +534,7 @@ class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package func parser(_ parser: XMLParser, foundCharacters string: String) {
         // Only capture text inside <w:t> elements (handled by element context),
         // and not in a subtree that is skipped, in a hidden run, or in text a
         // tracked change deleted or moved away (its words are read once, where
@@ -550,7 +550,7 @@ class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         endElement(ParserUtilities.stripNamespacePrefix(elementName))
     }

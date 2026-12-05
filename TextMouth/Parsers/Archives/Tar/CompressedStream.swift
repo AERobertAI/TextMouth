@@ -16,7 +16,7 @@ import zlib
 /// One compressed stream, decoded (FMT61): bytes in from its file, bounded
 /// pieces out. Each decoder checks every check its format keeps as it
 /// reaches it, so a stream that ends without an error has passed them all.
-protocol CompressedStream: AnyObject {
+package protocol CompressedStream: AnyObject {
     /// The next decoded bytes, at most `CompressedStreams.chunkSize` of
     /// them: none only at the stream's end, once its checks have passed.
     /// - Throws: `TarError`; `ImportCancelled` when the import running here
@@ -32,11 +32,11 @@ protocol CompressedStream: AnyObject {
 }
 
 extension CompressedStream {
-    var hasUnreadTail: Bool { false }
+    package var hasUnreadTail: Bool { false }
 }
 
 /// The compressions a stream may be in, told by its first bytes.
-enum StreamCompression: Equatable, CaseIterable {
+package enum StreamCompression: Equatable, CaseIterable {
     case gzip
     case bzip2
     case xz
@@ -46,7 +46,7 @@ enum StreamCompression: Equatable, CaseIterable {
     /// ID2 (RFC 1952, 2.3.1), bzip2's "BZh", xz's header magic (xz file
     /// format, 2.1.1.1), and a Zstandard frame's magic number (RFC 8878,
     /// 3.1.1), little-endian.
-    var magic: [UInt8] {
+    package var magic: [UInt8] {
         switch self {
         case .gzip: return [0x1F, 0x8B]
         case .bzip2: return Array("BZh".utf8) // l10n: no (a file's signature)
@@ -56,7 +56,7 @@ enum StreamCompression: Equatable, CaseIterable {
     }
 
     /// The most bytes `init(start:)` looks at.
-    static let signatureLength = 6
+    package static let signatureLength = 6
 
     /// The compression whose stream starts with `start`, a file's first
     /// bytes (`signatureLength` of them when it has that many), or nil. A
@@ -64,7 +64,7 @@ enum StreamCompression: Equatable, CaseIterable {
     /// 3.1.2), or be an early Zstandard's, whose frame the decoder refuses in
     /// words of its own: the decoder tells its magic numbers
     /// (`ZstdDecoder.startsStream`).
-    init?(start: [UInt8]) {
+    package init?(start: [UInt8]) {
         if let found = Self.allCases.first(where: { start.starts(with: $0.magic) }) {
             self = found
         } else if start.count >= 4, ZstdDecoder.startsStream(UInt32(truncatingIfNeeded: start.littleEndian(at: 0, count: 4))) {
@@ -77,7 +77,7 @@ enum StreamCompression: Equatable, CaseIterable {
     /// A decoder of the stream that fills `volume` from its first byte,
     /// whose dictionary or window is held to `limits.memory`, the device's
     /// cap: 1 GB on the Mac and 256 MB on the iPhone.
-    func decoder(of volume: any ArchiveVolume, limits: ArchiveReaderLimits) -> any CompressedStream {
+    package func decoder(of volume: any ArchiveVolume, limits: ArchiveReaderLimits) -> any CompressedStream {
         switch self {
         case .gzip:
             return ConcatenatedStream<GzipInflater>(volume: volume, magic: magic, damage: .gzip)
@@ -92,9 +92,9 @@ enum StreamCompression: Equatable, CaseIterable {
 }
 
 /// What the decoders share.
-enum CompressedStreams {
+package enum CompressedStreams {
     /// The most bytes a decoder gives at once, and reads from its file.
-    static let chunkSize = 1 << 16
+    package static let chunkSize = 1 << 16
 }
 
 // MARK: - Reading a File in Order
@@ -103,39 +103,39 @@ enum CompressedStreams {
 /// not yet taken waits in `window`. The decoders read their framing (an xz
 /// block's header, a gzip member's first bytes) and feed the C libraries
 /// from it.
-struct StreamInput {
+package struct StreamInput {
     /// The file.
-    let volume: any ArchiveVolume
+    package let volume: any ArchiveVolume
     /// The bytes read, of which those from `start` on are not yet taken.
     private var buffer: [UInt8] = []
     private var start = 0
     /// The offset in the file of the first byte not yet taken.
-    private(set) var offset: Int64
+    package private(set) var offset: Int64
 
     /// The bytes of `volume` from `offset` on.
-    init(volume: any ArchiveVolume, offset: Int64 = 0) {
+    package init(volume: any ArchiveVolume, offset: Int64 = 0) {
         self.volume = volume
         self.offset = offset
     }
 
     /// The bytes read and not yet taken.
-    var window: ArraySlice<UInt8> { buffer[start...] }
+    package var window: ArraySlice<UInt8> { buffer[start...] }
 
     /// What `body` makes of the window's bytes, given in place, as a C
     /// library's decoder takes them (zlib's `next_in` is not const).
-    mutating func withWindow<Made>(_ body: (UnsafeMutableRawBufferPointer) -> Made) -> Made {
+    package mutating func withWindow<Made>(_ body: (UnsafeMutableRawBufferPointer) -> Made) -> Made {
         let first = start
         return buffer.withUnsafeMutableBytes { body(UnsafeMutableRawBufferPointer(rebasing: $0[first...])) }
     }
 
     /// Whether every byte of the file has been taken.
-    var isAtEnd: Bool { start == buffer.count && offset >= volume.byteCount }
+    package var isAtEnd: Bool { start == buffer.count && offset >= volume.byteCount }
 
     /// Reads until the window holds at least `count` bytes, or all the file
     /// has left; never more than one more chunk past `count`.
     /// - Throws: `TarError.damaged(.truncatedStream)` when the file cannot
     ///   be read.
-    mutating func fill(_ count: Int) throws {
+    package mutating func fill(_ count: Int) throws {
         while buffer.count - start < count {
             let end = offset + Int64(buffer.count - start)
             guard end < volume.byteCount else { return }
@@ -157,7 +157,7 @@ struct StreamInput {
     }
 
     /// Takes the first `count` bytes of the window, which holds them.
-    mutating func take(_ count: Int) {
+    package mutating func take(_ count: Int) {
         let taken = min(max(count, 0), buffer.count - start)
         start += taken
         offset += Int64(taken)
@@ -165,7 +165,7 @@ struct StreamInput {
 
     /// The next `count` bytes, taken.
     /// - Throws: `damage` when the file ends first.
-    mutating func read(_ count: Int, orElse damage: TarError.Damage = .truncatedStream) throws -> [UInt8] {
+    package mutating func read(_ count: Int, orElse damage: TarError.Damage = .truncatedStream) throws -> [UInt8] {
         try fill(count)
         guard buffer.count - start >= count else { throw TarError.damaged(damage) }
         defer { take(count) }
@@ -173,7 +173,7 @@ struct StreamInput {
     }
 
     /// Moves to `offset` in the file, letting go of the window.
-    mutating func seek(to offset: Int64) {
+    package mutating func seek(to offset: Int64) {
         buffer = []
         start = 0
         self.offset = offset
@@ -181,7 +181,7 @@ struct StreamInput {
 
     /// Whether every byte left in the file is zero; takes them all. A tape's
     /// blocking pads the last block of a compressed file with zeros.
-    mutating func restIsZero() throws -> Bool {
+    package mutating func restIsZero() throws -> Bool {
         while true {
             try fill(1)
             guard !window.isEmpty else { return true }
@@ -199,23 +199,23 @@ struct StreamInput {
 /// (ISIZE) against the member's trailer, refusing a member where either
 /// differs. The decoding itself is `SevenZipInflater`'s, opened with
 /// gzip's framing in place of none.
-struct GzipInflater: SevenZipLibraryDecoder {
-    static let damage = SevenZipError.Damage.deflate
+package struct GzipInflater: SevenZipLibraryDecoder {
+    package static let damage = SevenZipError.Damage.deflate
     /// The inflater, framed as gzip: a window of 15 bits, plus 16.
     private var inflater: SevenZipInflater
 
-    init?() {
+    package init?() {
         guard let inflater = SevenZipInflater(windowBits: MAX_WBITS + 16) else { return nil }
         self.inflater = inflater
     }
 
-    mutating func decode(
+    package mutating func decode(
         _ input: UnsafeMutableRawBufferPointer, into output: UnsafeMutableRawBufferPointer
     ) -> (taken: Int, made: Int, ended: Bool)? {
         inflater.decode(input, into: output)
     }
 
-    mutating func end() {
+    package mutating func end() {
         inflater.end()
     }
 }
@@ -228,7 +228,7 @@ struct GzipInflater: SevenZipLibraryDecoder {
 /// stream, and is reported (`hasUnreadTail`), since it is garbage after a
 /// whole file or the damaged start of a member, which only the reader of
 /// the stream can tell apart.
-final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStream {
+package final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStream {
     private var input: StreamInput
     /// The decoder of the member being read; nil between members.
     private var decoder: Decoder?
@@ -240,10 +240,10 @@ final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStrea
     private var membersRead = 0
     /// Whether the last member was read and nothing follows.
     private var ended = false
-    private(set) var hasUnreadTail = false
+    package private(set) var hasUnreadTail = false
 
     /// The members filling `volume`, each starting with `magic`.
-    init(volume: any ArchiveVolume, magic: [UInt8], damage: TarError.Damage) {
+    package init(volume: any ArchiveVolume, magic: [UInt8], damage: TarError.Damage) {
         input = StreamInput(volume: volume)
         self.magic = magic
         self.damage = damage
@@ -253,7 +253,7 @@ final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStrea
         decoder?.end()
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         var output = [UInt8](repeating: 0, count: CompressedStreams.chunkSize)
         // Each turn takes input, makes output, or ends a member. A member
         // may decode to nothing, so a file of such members gives its reader
@@ -324,7 +324,7 @@ final class ConcatenatedStream<Decoder: SevenZipLibraryDecoder>: CompressedStrea
 /// refuses them, zeros too: unlike gzip and bzip2 files, no Zstandard file
 /// has a tail a reader may judge (`hasUnreadTail` stays false). The decoded
 /// size is bounded by whoever reads the stream (`TarArchive.largestStream`).
-final class ZstandardStream: CompressedStream {
+package final class ZstandardStream: CompressedStream {
     /// The file's bytes, read in order a piece at a time.
     private let packed: SevenZipPackStream
     private var decoder: ZstdDecoder
@@ -333,12 +333,12 @@ final class ZstandardStream: CompressedStream {
 
     /// The Zstandard file that fills `volume`, whose frames' windows may be
     /// `limits.memory` at most.
-    init(volume: any ArchiveVolume, limits: ArchiveReaderLimits) {
+    package init(volume: any ArchiveVolume, limits: ArchiveReaderLimits) {
         packed = SevenZipPackStream(volume: volume, offset: 0, size: volume.byteCount)
         decoder = ZstdDecoder(windowLimit: Int(clamping: limits.memory))
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         if block.isEmpty {
             do {
                 block = try decoder.read(from: packed.read)[...]

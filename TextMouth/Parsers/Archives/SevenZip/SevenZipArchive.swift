@@ -15,17 +15,17 @@ import Foundation
 /// by its index; the members of one folder (a "solid block") are packed as
 /// one stream, so unpacking them in order costs one pass, and any other
 /// order unpacks from the folder's start again.
-final class SevenZipArchive {
+package final class SevenZipArchive {
     /// The six bytes every 7z archive starts with.
-    static let signature: [UInt8] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]
+    package static let signature: [UInt8] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]
     /// The size of the signature header, which every offset counts from.
     private static let signatureHeaderSize: Int64 = 32
 
     /// The members, in the archive's order.
-    let members: [SevenZipMember]
+    package let members: [SevenZipMember]
     /// Whether the archive's header is encrypted, so that even its names
     /// need the password.
-    let headersAreEncrypted: Bool
+    package let headersAreEncrypted: Bool
 
     /// The archive's file.
     private let volume: any ArchiveVolume
@@ -46,7 +46,7 @@ final class SevenZipArchive {
     // MARK: - Opening
 
     /// Opens the archive in the file at `url`, and lists it.
-    convenience init(fileAt url: URL, password: String? = nil) throws {
+    package convenience init(fileAt url: URL, password: String? = nil) throws {
         try self.init(volume: ArchiveFileVolume(url: url), password: password)
     }
 
@@ -56,7 +56,7 @@ final class SevenZipArchive {
     ///   `passwordRequired` or `wrongPasswordOrDamaged` for an encrypted
     ///   header; `damaged`, `truncated`, `unsupported`, or `tooLarge` for a
     ///   header that does not hold together.
-    init(volume: any ArchiveVolume, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
+    package init(volume: any ArchiveVolume, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
         self.volume = volume
         self.limits = limits
         keys = SevenZipKeys(password: password)
@@ -178,7 +178,7 @@ final class SevenZipArchive {
     ///   unpack soundly when the header was not encrypted too;
     ///   `unsupported`, `tooLarge`, `truncated`, or `damaged` otherwise;
     ///   and whatever `sink` throws.
-    func unpack(memberAt index: Int, limit: Int64 = .max, sink: (ArraySlice<UInt8>) throws -> Void) throws {
+    package func unpack(memberAt index: Int, limit: Int64 = .max, sink: (ArraySlice<UInt8>) throws -> Void) throws {
         guard members.indices.contains(index), !members[index].isDirectory else { throw SevenZipError.damaged(.header) }
         let member = members[index]
         // An empty file has no bytes and no folder.
@@ -251,7 +251,7 @@ final class SevenZipArchive {
 
 /// Reads one folder's output from its start: the coders chained as the
 /// folder binds them, each a stage that pulls from the ones before it.
-final class SevenZipFolderReader {
+package final class SevenZipFolderReader {
     /// The folder's last stage.
     private let stream: any SevenZipStream
     /// A piece read and not yet all passed on, and how much of it was.
@@ -292,7 +292,7 @@ final class SevenZipFolderReader {
     ///   here; `tooLarge(.dictionary)` for coders whose memory together
     ///   passes `limits.memory`; `damaged` for coders bound in a
     ///   ring, or properties no stream has.
-    init(
+    package init(
         folder: SevenZipFolder, packedSizes: [Int64], packedOffsets: [Int64], volume: any ArchiveVolume,
         keys: SevenZipKeys, limits: ArchiveReaderLimits
     ) throws {
@@ -385,7 +385,7 @@ final class SevenZipFolderReader {
 
     /// The folder's next bytes, `limit` at most and one at least.
     /// - Throws: `truncated` when the folder's output ends first.
-    func read(upTo limit: Int64) throws -> ArraySlice<UInt8> {
+    package func read(upTo limit: Int64) throws -> ArraySlice<UInt8> {
         if used == piece.count {
             piece = try stream.read()
             used = 0
@@ -402,9 +402,9 @@ final class SevenZipFolderReader {
 /// The keys of one archive, derived from its password and kept by salt and
 /// cost, so a derivation of half a million hash rounds runs once for each
 /// and not once for each folder.
-final class SevenZipKeys {
+package final class SevenZipKeys {
     /// The highest NumCyclesPower accepted: 2^24 rounds; 7-Zip writes 19.
-    static let maxCyclesPower = 24
+    package static let maxCyclesPower = 24
     /// The power that means no hashing at all: the key is the salt and the
     /// password themselves.
     private static let unhashedPower = 0x3F
@@ -412,7 +412,7 @@ final class SevenZipKeys {
     /// the highest power, or 128 at 7-Zip's own. A hostile archive that
     /// names a new salt for each of many folders is refused here instead of
     /// hashing for hours.
-    static let standardRoundBudget: Int64 = 1 << 26
+    package static let standardRoundBudget: Int64 = 1 << 26
 
     /// The password as 7z hashes it, in UTF-16LE; nil when none was given.
     private let password: [UInt8]?
@@ -423,7 +423,7 @@ final class SevenZipKeys {
 
     /// The keys for `password`, which may cost `roundBudget` hash rounds in
     /// all (tests give a small one).
-    init(password: String?, roundBudget: Int64 = SevenZipKeys.standardRoundBudget) {
+    package init(password: String?, roundBudget: Int64 = SevenZipKeys.standardRoundBudget) {
         self.password = password.map { $0.utf16.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] } }
         roundsLeft = roundBudget
     }
@@ -439,7 +439,7 @@ final class SevenZipKeys {
     /// - Throws: `passwordRequired` with no password;
     ///   `damaged(.coderProperties)`; `tooLarge(.keyDerivations)` for a cost
     ///   over the cap, or more hashing than one archive may ask for.
-    func cipher(forProperties properties: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
+    package func cipher(forProperties properties: [UInt8]) throws -> (key: [UInt8], iv: [UInt8]) {
         guard let password else { throw SevenZipError.passwordRequired }
         guard let first = properties.first else { throw SevenZipError.damaged(.coderProperties) }
         let power = Int(first & 0x3F)

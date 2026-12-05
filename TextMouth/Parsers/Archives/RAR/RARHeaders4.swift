@@ -5,7 +5,7 @@ import Foundation
 
 /// Reads the block headers of RAR 1.5 to 4 archives (rardecode's
 /// `archive15`).
-struct RARHeaders4: RARHeaderReader {
+package struct RARHeaders4: RARHeaderReader {
     // Block types.
     private static let archiveBlock: UInt8 = 0x73
     private static let fileBlock: UInt8 = 0x74
@@ -63,9 +63,9 @@ struct RARHeaders4: RARHeaderReader {
 
     /// The archive's keys.
     private let keys: RARKeys
-    private(set) var isSolid = false
-    private(set) var usesOldVolumeNames = false
-    private(set) var headersAreEncrypted = false
+    package private(set) var isSolid = false
+    package private(set) var usesOldVolumeNames = false
+    package private(set) var headersAreEncrypted = false
     /// Whether the archive has more than one volume.
     private var isMultiVolume = false
     /// Whether a member's first block has been read, in any volume.
@@ -74,11 +74,11 @@ struct RARHeaders4: RARHeaderReader {
     private var proof = RARPasswordProof()
 
     /// A reader that decrypts with `keys`.
-    init(keys: RARKeys) {
+    package init(keys: RARKeys) {
         self.keys = keys
     }
 
-    mutating func openVolume(_ cursor: inout RARVolumeCursor) throws -> Int? {
+    package mutating func openVolume(_ cursor: inout RARVolumeCursor) throws -> Int? {
         // Each volume says for itself whether its headers are encrypted.
         headersAreEncrypted = false
         guard let header = try readHeader(&cursor), header.type == Self.archiveBlock else {
@@ -93,7 +93,7 @@ struct RARHeaders4: RARHeaderReader {
         return nil
     }
 
-    mutating func nextBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
+    package mutating func nextBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
         do {
             let block = try nextCheckedBlock(&cursor)
             proof.isProven = true

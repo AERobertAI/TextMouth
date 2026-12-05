@@ -19,7 +19,7 @@ extension IWorkContentReader {
     /// table shows one, and its rows.
     /// - Parameter nameLevel: the heading level of the name, or nil to
     ///   write it as a paragraph.
-    mutating func appendTable(_ info: IWorkMessage, nameLevel: Int?) throws {
+    package mutating func appendTable(_ info: IWorkMessage, nameLevel: Int?) throws {
         // `tableModel` (2); in the model, `base_data_store` (4).
         guard let model = store.message(info.reference(2), of: IWorkType.tableModel),
               let dataStore = model.message(4) else { return }
@@ -56,38 +56,38 @@ extension IWorkContentReader {
     }
 
     /// The parts of one table's data store, looked up once for all its rows.
-    struct TableData {
+    package struct TableData {
         /// How many columns the table has, held to the limit.
-        let columnCount: Int
+        package let columnCount: Int
         /// The hidden rows' and columns' indexes.
-        let hiddenRows: Set<Int>
-        let hiddenColumns: Set<Int>
+        package let hiddenRows: Set<Int>
+        package let hiddenColumns: Set<Int>
         /// The table's strings, by key, each on one line as a cell is.
-        let strings: [UInt64: String]
+        package let strings: [UInt64: String]
         /// The storages of the table's rich texts, by key.
-        let richTexts: [UInt64: UInt64]
+        package let richTexts: [UInt64: UInt64]
         /// The table's number and currency formats, by key.
-        let formats: [UInt64: IWorkMessage]
+        package let formats: [UInt64: IWorkMessage]
         /// One tile of the table: its number, which says where its rows
         /// stand in the table, and the identifier of the object that holds
         /// them.
-        typealias TileEntry = (number: Int, tile: UInt64)
+        package typealias TileEntry = (number: Int, tile: UInt64)
         /// The table's tiles in the table's order, each number once: a
         /// number listed again is not read again. Only named here; a
         /// tile's rows are read when they are wanted (`rows(of:)`).
-        let tiles: [TileEntry]
+        package let tiles: [TileEntry]
         /// How many rows a tile stands for.
         private let tileSize: Int
         /// The most rows one tile may stand for, and the most that are
         /// read from one tile. An old document keeps all of a table's rows
         /// in one tile and states no tile size, and its tables had up to
         /// 65,535 rows.
-        static let maximumRowsOfOneTile = 65_536
+        package static let maximumRowsOfOneTile = 65_536
         /// The reader of the cells' rich texts.
         private let texts: IWorkTexts
 
         /// The data of the table whose model and data store these are.
-        init(model: IWorkMessage, dataStore: IWorkMessage, texts: IWorkTexts) {
+        package init(model: IWorkMessage, dataStore: IWorkMessage, texts: IWorkTexts) {
             let store = texts.store
             self.texts = texts
             // `number_of_columns` (7).
@@ -166,7 +166,7 @@ extension IWorkContentReader {
         /// tile size, plus its `tile_row_index` (1) in the tile. A tile
         /// gives at most `maximumRowsOfOneTile` rows, whatever tile size
         /// the table states: an old document's one tile holds every row.
-        func rows(of entry: TileEntry) -> [(index: Int, info: IWorkMessage)] {
+        package func rows(of entry: TileEntry) -> [(index: Int, info: IWorkMessage)] {
             let (base, overflow) = entry.number.multipliedReportingOverflow(by: tileSize)
             guard !overflow, let tile = texts.store.message(entry.tile, of: IWorkType.tile) else { return [] }
             var rows: [(index: Int, info: IWorkMessage)] = []
@@ -186,7 +186,7 @@ extension IWorkContentReader {
         /// the newer buffer and offsets (6, 7) when the row has them, else
         /// the older (3, 4). With `has_wide_offsets` (8) an offset counts
         /// in units of four bytes.
-        func cells(of info: IWorkMessage, formatter: inout IWorkCellFormatter, labels: IWorkLabels) -> [String] {
+        package func cells(of info: IWorkMessage, formatter: inout IWorkCellFormatter, labels: IWorkLabels) -> [String] {
             var buffer = info.bytes(6) ?? []
             var offsets = info.bytes(7) ?? []
             if buffer.isEmpty {
@@ -253,29 +253,29 @@ extension IWorkContentReader {
 /// the keys those name, a rich text's key (0x200), a string's key (0x10),
 /// a double (0x20), and a date (0x40); its numbers are doubles, and its
 /// formats are not read.
-struct IWorkCellRecord {
+package struct IWorkCellRecord {
     /// What a cell holds, by the type byte both records share.
-    enum Kind {
+    package enum Kind {
         case empty, number, text, date, boolean, duration, richText, currency
     }
 
-    var kind = Kind.empty
+    package var kind = Kind.empty
     /// The cell's number: the decimal of a newer record, the double of an older.
-    var number: Decimal?
+    package var number: Decimal?
     /// The double: a duration's seconds, or a checkbox's state.
-    var double: Double?
+    package var double: Double?
     /// A date, in seconds since the start of 2001.
-    var seconds: Double?
-    var stringKey: UInt64?
-    var richTextKey: UInt64?
+    package var seconds: Double?
+    package var stringKey: UInt64?
+    package var richTextKey: UInt64?
     /// The key of the number's format: the currency format's for a
     /// currency cell, else the number format's.
-    var formatKey: UInt64?
+    package var formatKey: UInt64?
 
     /// The record at the start of `bytes`, which may run on into the next
     /// cell's; nil for one that is cut short or of a version the reader
     /// does not know, which reads as an empty cell.
-    init?(_ bytes: ArraySlice<UInt8>) {
+    package init?(_ bytes: ArraySlice<UInt8>) {
         var cursor = Cursor(bytes: bytes)
         guard bytes.count >= 8, let version = bytes.first else { return nil }
         let typeByte: UInt8
@@ -335,7 +335,7 @@ struct IWorkCellRecord {
 
     /// `double` as a decimal number, or nil for one that is not finite or
     /// is too large or too small to be read (`readableExponents`).
-    static func decimal(ofDouble double: Double) -> Decimal? {
+    package static func decimal(ofDouble double: Double) -> Decimal? {
         guard double.isFinite else { return nil }
         guard double != 0 else { return Decimal(0) }
         let magnitude = abs(double)
@@ -349,7 +349,7 @@ struct IWorkCellRecord {
     /// not-a-number, for the form with a longer coefficient, which no
     /// finite number of 34 digits uses, and for a power of ten outside
     /// `readableExponents`.
-    static func decimal(_ bytes: ArraySlice<UInt8>) -> Decimal? {
+    package static func decimal(_ bytes: ArraySlice<UInt8>) -> Decimal? {
         guard bytes.count == 16 else { return nil }
         let high = bytes[bytes.startIndex + 15]
         let next = bytes[bytes.startIndex + 14]
@@ -415,9 +415,9 @@ struct IWorkCellRecord {
 /// places) or plainly, a date as a long date (with the time when it has
 /// one), and a duration in hours, minutes, and seconds. The file keeps only the values, never
 /// what the app showed.
-struct IWorkCellFormatter {
+package struct IWorkCellFormatter {
     /// The language to write in.
-    let locale: Locale
+    package let locale: Locale
     /// The formatters made so far, by what each is for.
     private var numberFormatters: [String: NumberFormatter] = [:]
     /// The spreadsheet reader's writer of dates, made at the first date.
@@ -427,7 +427,7 @@ struct IWorkCellFormatter {
     private var durationFormatter: DateComponentsFormatter?
 
     /// A writer in `locale`.
-    init(locale: Locale) {
+    package init(locale: Locale) {
         self.locale = locale
     }
 
@@ -437,16 +437,16 @@ struct IWorkCellFormatter {
     /// a formatter for each is a costly thing to make and to keep. With
     /// this limit the formatters are at most a few thousand (a kind, a
     /// count of decimal places, and a currency each).
-    static let currencyLimit = 32
+    package static let currencyLimit = 32
 
     /// How many number formatters are kept now.
-    var formatterCount: Int { numberFormatters.count }
+    package var formatterCount: Int { numberFormatters.count }
 
     /// `code` when it has the form of a currency's code (ISO 4217: three
     /// letters of the Latin alphabet), else nil. The code comes from the
     /// file, and anything else in its place would be written out before
     /// the number as if it were the currency's sign.
-    static func currencyCode(_ code: String?) -> String? {
+    package static func currencyCode(_ code: String?) -> String? {
         guard let code, code.utf8.count == 3,
               code.utf8.allSatisfy({ (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) else { return nil }
         return code
@@ -458,7 +458,7 @@ struct IWorkCellFormatter {
     /// number has. Any other format, and none, writes the number plainly,
     /// to 15 significant digits and without grouping, so that a double's
     /// last binary digits are not read out.
-    mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
+    package mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
         let places = format?.integer(2).flatMap { $0 <= 30 ? Int($0) : nil }
         var currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
@@ -516,7 +516,7 @@ struct IWorkCellFormatter {
     /// space where a locale puts a narrow no-break one before "AM" (a
     /// language's own calendar may be another: Thai's counts the year 2026
     /// as 2569, Persian's as 1405).
-    mutating func date(secondsSince2001 seconds: Double) -> String {
+    package mutating func date(secondsSince2001 seconds: Double) -> String {
         // About 3,000 years either way: anything further is no date.
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
         let hasTime = seconds.truncatingRemainder(dividingBy: 86_400) != 0
@@ -533,7 +533,7 @@ struct IWorkCellFormatter {
 
     /// A duration of `seconds`, as Numbers itself shows one ("1h 30m"): the
     /// short form has no comma, which in a row stands between two cells.
-    mutating func duration(seconds: Double) -> String {
+    package mutating func duration(seconds: Double) -> String {
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
         let formatter: DateComponentsFormatter
         if let made = durationFormatter {

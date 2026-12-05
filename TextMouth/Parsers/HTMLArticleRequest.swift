@@ -5,11 +5,11 @@ import Foundation
 /// its end; nil for a page that is a file of the listener's own. Passed to
 /// the two readers of an HTML book (`BookParser.parse`, the Markdown
 /// cache's `extractCache`); no request reads the whole page.
-struct HTMLArticleRequest: Equatable, Sendable {
+package struct HTMLArticleRequest: Equatable, Sendable {
     /// The address the page was added from, if any.
-    var sourceURL: URL?
+    package var sourceURL: URL?
     /// Whether the search goes on past the most text reader mode searches
     /// on its own (`HTMLReaderMode.longestPageCharacters`), up to the most
     /// it searches when asked (`longestChosenPageCharacters`).
-    var searchesLongPages = false
+    package var searchesLongPages = false
 }

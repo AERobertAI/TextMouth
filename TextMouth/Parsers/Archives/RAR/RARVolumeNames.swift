@@ -6,7 +6,7 @@
 import Foundation
 
 /// How the volumes of a multi-volume archive are named.
-enum RARVolumeNames {
+package enum RARVolumeNames {
     /// The ASCII digits.
     private static let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
 
@@ -15,7 +15,7 @@ enum RARVolumeNames {
     /// the volume's number is the last run of digits, or the run before it
     /// in a name like "book.part1of3.rar", and keeps its width. Nil for a
     /// name with no digits.
-    static func nextNew(after name: String) -> String? {
+    package static func nextNew(after name: String) -> String? {
         let bytes = Array(name.utf8)
         // Every run of digits, as a range of the bytes.
         var runs: [Range<Int>] = []
@@ -50,7 +50,7 @@ enum RARVolumeNames {
     /// The name of the volume after `name` in the older naming, "book.rar"
     /// to "book.r00" to "book.r01" (rardecode's `nextOldVolName`); after
     /// ".r99" comes ".s00". Nil for a name with no extension.
-    static func nextOld(after name: String) -> String? {
+    package static func nextOld(after name: String) -> String? {
         var bytes = Array(name.utf8)
         guard let dot = bytes.lastIndex(of: UInt8(ascii: ".")), dot + 1 < bytes.count else { return nil }
         let first = dot + 1
@@ -72,7 +72,7 @@ enum RARVolumeNames {
     /// `name` with the extension a first volume is counted from (rardecode's
     /// `fixFileExtension`): ".rar" in place of none, or of a self-extracting
     /// archive's ".exe" or ".sfx".
-    static func withArchiveExtension(_ name: String) -> String {
+    package static func withArchiveExtension(_ name: String) -> String {
         let base = (name as NSString).deletingPathExtension
         let pathExtension = (name as NSString).pathExtension.lowercased()
         return ["", "exe", "sfx"].contains(pathExtension) ? base + ".rar" : name
@@ -81,7 +81,7 @@ enum RARVolumeNames {
     /// Whether `name` is plainly a volume after the first: ".r00" and the
     /// like, or ".partN.rar" with N above 1. A set of files imported
     /// together leaves such a file to its first volume.
-    static func isLaterVolume(_ name: String) -> Bool {
+    package static func isLaterVolume(_ name: String) -> Bool {
         let lowered = name.lowercased()
         let pathExtension = Array((lowered as NSString).pathExtension.utf8)
         if pathExtension.count == 3, (UInt8(ascii: "r")...UInt8(ascii: "z")).contains(pathExtension[0]),
@@ -99,7 +99,7 @@ enum RARVolumeNames {
     /// among them, in the same folder: files chosen together are imported
     /// one by one, and a set of volumes is one archive, read from its first.
     /// A later volume chosen without its first stays, to be refused in words.
-    static func droppingLaterVolumes(_ urls: [URL]) -> [URL] {
+    package static func droppingLaterVolumes(_ urls: [URL]) -> [URL] {
         urls.filter { url in
             let name = url.lastPathComponent.lowercased()
             guard isLaterVolume(name) else { return true }
@@ -120,7 +120,7 @@ enum RARVolumeNames {
 /// The volumes of an archive kept as files beside each other: the first is
 /// the file given, and each one after it is looked for under the name that
 /// follows (rardecode's `volumeManager`).
-final class RARFileVolumes: RARVolumeProvider {
+package final class RARFileVolumes: RARVolumeProvider {
     /// The folder the volumes lie in.
     private let directory: URL
     /// The names of the volumes found so far, in order.
@@ -130,15 +130,15 @@ final class RARFileVolumes: RARVolumeProvider {
     private var usesOldNames: Bool?
 
     /// The volumes that start with the file at `first`.
-    init(first: URL) {
+    package init(first: URL) {
         directory = first.deletingLastPathComponent()
         names = [first.lastPathComponent]
     }
 
     /// The files of the volumes opened so far.
-    var urls: [URL] { names.map { directory.appendingPathComponent($0) } }
+    package var urls: [URL] { names.map { directory.appendingPathComponent($0) } }
 
-    func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)? {
+    package func volume(at index: Int, oldNames: Bool) throws -> (any ArchiveVolume)? {
         // Volumes are asked for in order; each name comes from the one before.
         while names.count <= index {
             guard let last = names.last, let next = nextName(after: last, oldNames: oldNames) else { return nil }

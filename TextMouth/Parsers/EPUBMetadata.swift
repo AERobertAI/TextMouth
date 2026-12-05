@@ -1,16 +1,16 @@
 import Foundation
 
 /// Editable and read-only EPUB metadata
-struct EPUBMetadata {
+package struct EPUBMetadata {
     // Editable fields
-    var title: String
-    var author: String
-    var publisher: String
-    var publicationDate: String
+    package var title: String
+    package var author: String
+    package var publisher: String
+    package var publicationDate: String
 
     // Read-only fields
-    var isbn: String
-    var language: String
-    var identifier: String
-    var epubVersion: String
+    package var isbn: String
+    package var language: String
+    package var identifier: String
+    package var epubVersion: String
 }

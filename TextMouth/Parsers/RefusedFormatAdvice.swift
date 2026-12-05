@@ -14,52 +14,52 @@ import Foundation
 /// so it reads the same after one file and after a list of kinds. VoiceOver
 /// speaks it, so it holds no symbols and no letter-by-letter abbreviations
 /// beyond those people say aloud (PDF, EPUB, HTML, CBZ).
-enum RefusedFormatAdvice {
+package enum RefusedFormatAdvice {
     /// Pages documents: for one that cannot be read (an old one without a
     /// PDF of its pages, a package folder, a damaged file).
-    static var pages: String {
+    package static var pages: String {
         // Translators: Advice after the refusal of a Pages document: how to get the book out of Pages.
         InterfaceText.line("refusedFormatAdvice.pages", "Export Pages documents from Pages as Word documents or EPUB books, then import those.")
     }
     /// Keynote presentations that cannot be read, in the same way.
-    static var keynote: String {
+    package static var keynote: String {
         // Translators: Advice after the refusal of a Keynote presentation, which TextMouth reads in no slide format.
         InterfaceText.line("refusedFormatAdvice.keynote", "Export Keynote presentations from Keynote as PDF files, then import those.")
     }
     /// Numbers spreadsheets, for the same reason.
-    static var numbers: String {
+    package static var numbers: String {
         // Translators: Advice after the refusal of a Numbers spreadsheet.
         InterfaceText.line("refusedFormatAdvice.numbers", "Export Numbers spreadsheets from Numbers as PDF files, then import those.")
     }
     /// WordPerfect documents, which no part of macOS reads.
-    static var wordPerfect: String {
+    package static var wordPerfect: String {
         // Translators: Advice after the refusal of a WordPerfect document, which no part of macOS reads. LibreOffice is a program's name.
         InterfaceText.line("refusedFormatAdvice.wordPerfect", "Save WordPerfect documents as Word or HTML files in a program that reads them, such as LibreOffice, then import those.")
     }
     /// Compiled HTML Help files.
-    static var compiledHelp: String {
+    package static var compiledHelp: String {
         // Translators: Advice after the refusal of a Compiled HTML Help file.
         InterfaceText.line("refusedFormatAdvice.compiledHelp", "Convert Compiled HTML Help files to HTML files or PDF files, then import those.")
     }
     /// DjVu scans.
-    static var djVu: String {
+    package static var djVu: String {
         // Translators: Advice after the refusal of a DjVu scan.
         InterfaceText.line("refusedFormatAdvice.djVu", "Convert DjVu documents to PDF files, then import those.")
     }
     /// XPS documents.
-    static var xps: String {
+    package static var xps: String {
         // Translators: Advice after the refusal of an XPS document.
         InterfaceText.line("refusedFormatAdvice.xps", "Convert XPS documents to PDF files, then import those.")
     }
     /// Audio that is locked to a store's own player.
-    static var copyProtected: String {
+    package static var copyProtected: String {
         // Translators: Advice after the refusal of audio that is locked to a store's own player, such as Audible's .aa and .aax files.
         InterfaceText.line("refusedFormatAdvice.copyProtected", "TextMouth cannot open copy-protected files.")
     }
 
     /// Every refused extension (lowercase, no dot) and its sentence. The one
     /// table behind `advice(forExtension:)` and `advice(for:)`.
-    static var sentencesByExtension: [String: String] {
+    package static var sentencesByExtension: [String: String] {
         [
             "wpd": wordPerfect, "wp": wordPerfect,
             "chm": compiledHelp,
@@ -72,7 +72,7 @@ enum RefusedFormatAdvice {
 
     /// The advice for one file's extension, in any capitals and with or
     /// without a leading dot; nil for an extension the table does not know.
-    static func advice(forExtension fileExtension: String) -> String? {
+    package static func advice(forExtension fileExtension: String) -> String? {
         var key = fileExtension.lowercased()
         if key.hasPrefix(".") { key.removeFirst() }
         return sentencesByExtension[key]
@@ -82,7 +82,7 @@ enum RefusedFormatAdvice {
     /// the order the kinds are listed (most files first), joined as sentences;
     /// nil when no kind has advice. Two extensions that share a sentence
     /// (.aa and .aax) say it once.
-    static func advice(for files: NonBookFiles) -> String? {
+    package static func advice(for files: NonBookFiles) -> String? {
         var sentences: [String] = []
         for kind in files.kinds {
             if let sentence = advice(forExtension: kind.fileExtension), !sentences.contains(sentence) {

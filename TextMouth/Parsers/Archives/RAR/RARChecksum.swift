@@ -7,7 +7,7 @@ import Foundation
 import zlib
 
 /// The record an archive keeps of a member's unpacked bytes.
-enum RARChecksum: Equatable {
+package enum RARChecksum: Equatable {
     /// No record: nothing can be checked.
     case none
     /// A CRC32 (RAR 1.5 to 4, and RAR 5 by default).
@@ -17,13 +17,13 @@ enum RARChecksum: Equatable {
 }
 
 /// A CRC32 taken over bytes as they arrive.
-struct ArchiveCRC32 {
+package struct ArchiveCRC32 {
     /// The checksum of the bytes so far.
-    private(set) var value: UInt32 = 0
+    package private(set) var value: UInt32 = 0
 
     /// Adds `bytes`. zlib counts lengths in 32 bits, so a longer run goes in
     /// pieces.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         var rest = bytes
         while !rest.isEmpty {
             let piece = rest.prefix(1 << 30)
@@ -35,7 +35,7 @@ struct ArchiveCRC32 {
     }
 
     /// The CRC32 of `bytes`.
-    static func checksum(_ bytes: ArraySlice<UInt8>) -> UInt32 {
+    package static func checksum(_ bytes: ArraySlice<UInt8>) -> UInt32 {
         var crc = ArchiveCRC32()
         crc.update(bytes)
         return crc.value
@@ -44,7 +44,7 @@ struct ArchiveCRC32 {
 
 /// A member's checksum, of whichever kind its record is, taken over its
 /// unpacked bytes as they arrive and compared at the end.
-struct RARChecksumCheck {
+package struct RARChecksumCheck {
     /// The record to match.
     private let expected: RARChecksum
     /// With RAR 5's MAC flag, the key the record was masked with.
@@ -55,23 +55,23 @@ struct RARChecksumCheck {
     private var blake: RARBlake2sp?
 
     /// A check against `expected`, masked with `maskKey` when given.
-    init(expected: RARChecksum, maskKey: [UInt8]? = nil) {
+    package init(expected: RARChecksum, maskKey: [UInt8]? = nil) {
         self.expected = expected
         self.maskKey = maskKey
         if case .blake2sp = expected { blake = RARBlake2sp() }
     }
 
     /// The CRC32 of the bytes so far, whatever the record's kind.
-    var crc32: UInt32 { crc.value }
+    package var crc32: UInt32 { crc.value }
 
     /// Adds `bytes`.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         crc.update(bytes)
         blake?.update(bytes)
     }
 
     /// Whether the bytes match the record; true when there is none.
-    mutating func matches() -> Bool {
+    package mutating func matches() -> Bool {
         let plain: [UInt8]
         let recorded: [UInt8]
         switch expected {
@@ -219,7 +219,7 @@ private struct Blake2s {
 
 /// BLAKE2sp: eight BLAKE2s leaves that take the input's 64-byte blocks in
 /// turn, and a root that hashes their eight digests.
-struct RARBlake2sp {
+package struct RARBlake2sp {
     /// How many leaves the tree has.
     private static let leafCount = 8
 
@@ -229,10 +229,10 @@ struct RARBlake2sp {
     private var byteCount = 0
 
     /// A hash of no bytes yet.
-    init() {}
+    package init() {}
 
     /// Adds `bytes`.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         var rest = bytes
         while !rest.isEmpty {
             // Up to the end of the current 64-byte block, to its leaf.
@@ -245,7 +245,7 @@ struct RARBlake2sp {
     }
 
     /// The 32-byte digest. The hash is not used again.
-    mutating func finalize() -> [UInt8] {
+    package mutating func finalize() -> [UInt8] {
         var root = Blake2s(nodeOffset: 0, nodeDepth: 1, isLastNode: true)
         for index in leaves.indices {
             root.update(leaves[index].finalize()[...])
@@ -254,7 +254,7 @@ struct RARBlake2sp {
     }
 
     /// The BLAKE2sp digest of `bytes`.
-    static func digest(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
+    package static func digest(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
         var hash = RARBlake2sp()
         hash.update(bytes)
         return hash.finalize()

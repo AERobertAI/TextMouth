@@ -7,7 +7,7 @@ import Foundation
 /// `em` and `strong`, `ul`, `ol`, and `li`, `table`, `tr`, and `td`, every
 /// text escaped, and, when pages are wanted, the empty page-break spans
 /// `TextutilPageBreaks` writes into textutil's.
-enum RTFHTMLWriter {
+package enum RTFHTMLWriter {
 
     /// The HTML document of `document`.
     /// - Parameter includesPages: whether page-break spans are written. They
@@ -19,7 +19,7 @@ enum RTFHTMLWriter {
     ///   and the first slide's own number for a slide deck, whose pages are
     ///   its slides (`SlideBookWriter`) and whose first slide read may not
     ///   be its first.
-    static func html(of document: RTFDocument, includesPages: Bool, firstPageNumber: Int = 1) -> String {
+    package static func html(of document: RTFDocument, includesPages: Bool, firstPageNumber: Int = 1) -> String {
         var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n" // l10n: no (generated markup, not interface text)
         if !document.title.isEmpty {
             output += "<title>\(XMLEscaping.text(document.title))</title>\n"
@@ -63,7 +63,7 @@ enum RTFHTMLWriter {
     }
 
     /// Every paragraph of `blocks`, tables' cells included, in order.
-    static func paragraphs(of blocks: [RTFBlock]) -> [RTFParagraph] {
+    package static func paragraphs(of blocks: [RTFBlock]) -> [RTFParagraph] {
         blocks.flatMap { block -> [RTFParagraph] in
             switch block {
             case .paragraph(let paragraph), .heading(let paragraph, _), .listItem(let paragraph, _, _):

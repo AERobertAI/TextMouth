@@ -20,13 +20,13 @@ import Foundation
 /// more than the window, itself 4 MB at most, in RAR 3 and 4. The caller
 /// keeps the window no larger than the bytes it can be used for, and under
 /// its device's cap.
-final class RARUnpacker {
+package final class RARUnpacker {
     /// The most filters that may run over one stretch, one after another.
     /// RAR 3 may chain a few (a delta under an x86 filter); each one is a
     /// pass over the whole stretch for a record of a few bytes, so the 8,192
     /// filters a queue may hold, all over one stretch of megabytes, would be
     /// hours of work that no byte of output, and so no cancellation, breaks.
-    static let maxFiltersPerStretch = 16
+    package static let maxFiltersPerStretch = 16
 
     /// The decoder for this run's members.
     private let decoder: any RARDecoder
@@ -50,7 +50,7 @@ final class RARUnpacker {
     ///   - budget: the machine commands the archive's filter programs may
     ///     run, shared by all its unpackers (`RARVMBudget`).
     /// - Throws: `unsupported(.compression)` for a version with no decoder.
-    convenience init(
+    package convenience init(
         version: RARDecoderVersion, windowSize: Int, solidArchive: Bool, budget: RARVMBudget = RARVMBudget()
     ) throws {
         self.init(
@@ -60,7 +60,7 @@ final class RARUnpacker {
 
     /// An unpacker around a given decoder, for the factory above and for
     /// tests of one decoder.
-    init(decoder: any RARDecoder, version: RARDecoderVersion, windowSize: Int, solidArchive: Bool) {
+    package init(decoder: any RARDecoder, version: RARDecoderVersion, windowSize: Int, solidArchive: Bool) {
         self.decoder = decoder
         self.version = version
         self.solidArchive = solidArchive
@@ -69,7 +69,7 @@ final class RARUnpacker {
 
     /// Unpacks one member whose packed bytes are given whole, as
     /// `unpack(input:…)` does.
-    func unpack(
+    package func unpack(
         packed: [UInt8],
         version memberVersion: RARDecoderVersion,
         solid: Bool,
@@ -99,7 +99,7 @@ final class RARUnpacker {
     ///   `tooLarge(.member)` past `limit`; `unsupported(.mixedDecoders)`
     ///   for a version this run's decoder does not read; and the decoder's
     ///   own errors.
-    func unpack(
+    package func unpack(
         input: RARPackedInput,
         version memberVersion: RARDecoderVersion,
         solid: Bool,

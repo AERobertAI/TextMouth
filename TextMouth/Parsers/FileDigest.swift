@@ -6,9 +6,9 @@ import Foundation
 /// both, so a read that fails does so as a Swift error, never as the
 /// Objective-C exception FileHandle's legacy readers raise when a disk is
 /// unplugged, a share drops, or a cloud download fails mid-read.
-enum FileDigest {
+package enum FileDigest {
     /// How much of a file one read takes: a mebibyte.
-    static let chunkSize = 1024 * 1024
+    package static let chunkSize = 1024 * 1024
 
     /// The digest of the file at `url` under `Hash`, as lowercase hexadecimal
     /// digits, from the chunks `readChunk` reads from the open file in turn
@@ -16,7 +16,7 @@ enum FileDigest {
     /// - Throws: `ContentFingerprintError.notARegularFile` for a folder (an
     ///   RTFD is one), which is never opened; the error opening the file;
     ///   or the first error `readChunk` throws.
-    static func hex<Hash: HashFunction>(
+    package static func hex<Hash: HashFunction>(
         of url: URL,
         using hash: Hash.Type,
         readingChunksWith readChunk: (FileHandle) throws -> Data?
@@ -40,12 +40,12 @@ enum FileDigest {
     }
 
     /// The digest of the file at `url` under `Hash`, read a mebibyte at a time.
-    static func hex<Hash: HashFunction>(of url: URL, using hash: Hash.Type) throws -> String {
+    package static func hex<Hash: HashFunction>(of url: URL, using hash: Hash.Type) throws -> String {
         try hex(of: url, using: hash, readingChunksWith: { handle in try handle.read(upToCount: chunkSize) })
     }
 
     /// The SHA-256 of the file at `url`, which names its blob in a sync folder.
-    static func sha256(of url: URL) throws -> String {
+    package static func sha256(of url: URL) throws -> String {
         try hex(of: url, using: SHA256.self)
     }
 }

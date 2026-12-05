@@ -18,12 +18,12 @@
 
 /// A Huffman decoding table for literals, indexed by the next `maxBits` bits
 /// of a stream.
-struct ZstdHuffmanTable {
+package struct ZstdHuffmanTable {
     /// The longest code the format allows, in bits.
-    static let maxCodeLength = 11
+    package static let maxCodeLength = 11
 
     /// The longest code's length: the table's index width.
-    let maxBits: Int
+    package let maxBits: Int
     /// For each window of `maxBits` bits, its symbol (the high byte) and the
     /// length of the code it begins with (the low byte).
     private let entries: [UInt16]
@@ -34,7 +34,7 @@ struct ZstdHuffmanTable {
     /// - Throws: `damaged(.huffmanTable)` for a description that runs past
     ///   `end` or whose weights make no code of 11 bits or fewer;
     ///   `damaged(.fseTable)` for FSE-coded weights whose table is damaged.
-    static func read(_ bytes: UnsafeBufferPointer<UInt8>, at position: inout Int, end: Int) throws -> ZstdHuffmanTable {
+    package static func read(_ bytes: UnsafeBufferPointer<UInt8>, at position: inout Int, end: Int) throws -> ZstdHuffmanTable {
         let end = min(end, bytes.count)
         guard position < end else { throw ZstdError.damaged(.huffmanTable) }
         let header = Int(bytes[position])
@@ -99,7 +99,7 @@ struct ZstdHuffmanTable {
     /// - Throws: `damaged(.huffmanTable)` for no weight, a weight over 11, a
     ///   code longer than 11 bits, a sum no single weight completes, or
     ///   fewer than two symbols of weight 1.
-    init(weights given: [UInt8]) throws {
+    package init(weights given: [UInt8]) throws {
         guard given.count <= 255 else { throw ZstdError.damaged(.huffmanTable) }
         var sum = 0
         for weight in given where weight > 0 {
@@ -140,7 +140,7 @@ struct ZstdHuffmanTable {
     /// `output.count` literals, after HUF_decompress_1stream.
     /// - Throws: `damaged(.huffmanStream)` for an empty stream, one with no
     ///   end mark, or one not used exactly by those literals.
-    func decode(_ stream: UnsafeBufferPointer<UInt8>, into output: UnsafeMutableBufferPointer<UInt8>) throws {
+    package func decode(_ stream: UnsafeBufferPointer<UInt8>, into output: UnsafeMutableBufferPointer<UInt8>) throws {
         var bits = try ZstdBackwardBits(stream, damage: .huffmanStream)
         let width = maxBits
         entries.withUnsafeBufferPointer { table in

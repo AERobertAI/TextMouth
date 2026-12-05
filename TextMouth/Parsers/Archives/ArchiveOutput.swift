@@ -7,7 +7,7 @@ import Foundation
 /// copy (`ZipDecryptor`) are written through it, so each writer has one body
 /// whether the result is held for a reader in memory or written beside an
 /// import (FR65).
-protocol ArchiveOutput {
+package protocol ArchiveOutput {
     /// How many bytes have been written.
     var count: Int64 { get }
     /// Appends `bytes`.
@@ -19,13 +19,13 @@ protocol ArchiveOutput {
 }
 
 /// An archive held in memory.
-struct MemoryArchiveOutput: ArchiveOutput {
+package struct MemoryArchiveOutput: ArchiveOutput {
     /// The bytes written.
-    var data = Data()
-    var count: Int64 { Int64(data.count) }
-    mutating func append(_ bytes: ArraySlice<UInt8>) { data.append(contentsOf: bytes) }
-    mutating func append(_ more: Data) { data.append(more) }
-    mutating func truncate(to count: Int64) {
+    package var data = Data()
+    package var count: Int64 { Int64(data.count) }
+    package mutating func append(_ bytes: ArraySlice<UInt8>) { data.append(contentsOf: bytes) }
+    package mutating func append(_ more: Data) { data.append(more) }
+    package mutating func truncate(to count: Int64) {
         // Never past the end, so a count from elsewhere cannot trap.
         let kept = Int(clamping: max(0, min(count, Int64(data.count))))
         data.removeSubrange(kept...)
@@ -33,34 +33,34 @@ struct MemoryArchiveOutput: ArchiveOutput {
 }
 
 /// An archive written to a file, which the caller closes.
-struct FileArchiveOutput: ArchiveOutput {
+package struct FileArchiveOutput: ArchiveOutput {
     /// The file, open for writing.
-    let handle: FileHandle
-    var count: Int64 = 0
+    package let handle: FileHandle
+    package var count: Int64 = 0
 
     /// A new, empty file at `url`, replacing any there, open for writing.
     /// - Throws: the file system's error when it cannot be made.
-    init(creatingFileAt url: URL) throws {
+    package init(creatingFileAt url: URL) throws {
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
         }
         handle = try FileHandle(forWritingTo: url)
     }
 
-    mutating func append(_ bytes: ArraySlice<UInt8>) throws {
+    package mutating func append(_ bytes: ArraySlice<UInt8>) throws {
         try append(Data(bytes))
     }
-    mutating func append(_ data: Data) throws {
+    package mutating func append(_ data: Data) throws {
         try handle.write(contentsOf: data)
         count += Int64(data.count)
     }
-    mutating func truncate(to count: Int64) throws {
+    package mutating func truncate(to count: Int64) throws {
         try handle.truncate(atOffset: UInt64(max(0, count)))
         self.count = max(0, count)
     }
 
     /// Closes the file; a close that fails leaves nothing to do.
-    func close() {
+    package func close() {
         try? handle.close()
     }
 }

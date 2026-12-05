@@ -19,7 +19,7 @@ import Foundation
 ///
 /// One formatter serves one workbook, on one thread: it remembers each
 /// format code it has read.
-final class SheetCellFormatter {
+package final class SheetCellFormatter {
     /// The day the workbook counts dates from.
     private let epoch: SheetEpoch
     /// The locale numbers and dates are written in.
@@ -37,7 +37,7 @@ final class SheetCellFormatter {
     /// clock's date and time, in no time zone, so it is turned into a date
     /// and written back in one and the same zone. `SheetISODate` reads its
     /// dates in it too.
-    static let calendar: Calendar = {
+    package static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
         return calendar
@@ -52,7 +52,7 @@ final class SheetCellFormatter {
 
     /// A formatter for a workbook that counts dates from `epoch`, writing
     /// in `locale` (the interface language's, unless a test gives one).
-    init(epoch: SheetEpoch = .year1900, locale: Locale = InterfaceLanguage.current.locale) {
+    package init(epoch: SheetEpoch = .year1900, locale: Locale = InterfaceLanguage.current.locale) {
         self.epoch = epoch
         self.locale = locale
         decimalSeparator = locale.decimalSeparator ?? "."
@@ -63,7 +63,7 @@ final class SheetCellFormatter {
 
     /// `cell` as text: empty for an empty cell, a text cell's own words, a
     /// number by its format, "true" or "false", and an error's own code.
-    func text(of cell: SheetCell) -> String {
+    package func text(of cell: SheetCell) -> String {
         switch cell {
         case .empty: return ""
         case .text(let text): return text
@@ -74,7 +74,7 @@ final class SheetCellFormatter {
     }
 
     /// The number `value` as the format `formatCode` shows it.
-    func text(of value: Double, formatCode: String) -> String {
+    package func text(of value: Double, formatCode: String) -> String {
         guard value.isFinite else { return "" }
         let format = self.format(for: formatCode)
         let (section, isForNegatives) = format.section(for: value)
@@ -106,7 +106,7 @@ final class SheetCellFormatter {
     /// full, and any other to ten significant digits with no trailing zeros
     /// ("0.1 + 0.2" is "0.3", a third is "0.3333333333"). A number too large
     /// or too small for that is in scientific notation, as Excel shows it.
-    func general(_ value: Double) -> String {
+    package func general(_ value: Double) -> String {
         guard value.isFinite else { return "" }
         if value == 0 { return "0" }
         let magnitude = abs(value)
@@ -123,7 +123,7 @@ final class SheetCellFormatter {
 
     /// The locale whose numbers are plain: digits and a full stop. The
     /// OpenDocument reader writes its clock times in it too.
-    static let posix = Locale(identifier: "en_US_POSIX")
+    package static let posix = Locale(identifier: "en_US_POSIX")
 
     /// `plain`, a number written with a full stop, with the locale's decimal
     /// separator in its place.
@@ -355,7 +355,7 @@ final class SheetCellFormatter {
     /// `date`, a wall clock's date and time held in Greenwich time, written
     /// in the locale with the parts `parts` names: the month by its name,
     /// the year in full, and the time by the locale's own clock.
-    func dateText(_ date: Date, showing parts: SheetNumberFormat.DateParts) -> String {
+    package func dateText(_ date: Date, showing parts: SheetNumberFormat.DateParts) -> String {
         var template = ""
         if parts.weekday { template += "EEEE" }
         if parts.year { template += "y" }

@@ -17,36 +17,36 @@ import Foundation
 /// the text (`TranscriptText`). The text is derived: transcript.json is its
 /// source, content.md its cache, fingerprinted as a text book's cache is
 /// (TODO T07), and either can be written again from the transcript.
-struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
+package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// How the text is written from a transcript and aligned with the audio.
     /// A change to either changes this version, and each transcribed book's
     /// text is then written again from its transcript.json as it opens.
     /// 1.1.0 (October 23, 2026) escapes only what the reader needs, so a
     /// transcript's text reads in an editor as it was heard; every
     /// transcribed book's text is written again once as it opens.
-    static let currentVersion = "1.1.0"
+    package static let currentVersion = "1.1.0"
 
     /// The version of the writing and alignment this index was made by.
-    var version: String
+    package var version: String
     /// The transcript the text was written from, as the book's record notes
     /// it (`BookState.transcript`).
-    var transcript: TranscriptNote
+    package var transcript: TranscriptNote
     /// The transcript.json the text was written from (the source) and the
     /// content.md it was written into (the cache), as each was then.
-    var textCacheFingerprint: TextCacheFingerprint
+    package var textCacheFingerprint: TextCacheFingerprint
     /// Each audio file the transcript describes, with its fingerprint when
     /// it was transcribed: a file whose size or contents differ now has
     /// changed since, and the text no longer describes the book's audio.
-    var audioFiles: [TranscriptAudioFile]
+    package var audioFiles: [TranscriptAudioFile]
     /// The words in the transcript text, as a text book's index counts them.
-    var totalWordCount: Int
+    package var totalWordCount: Int
     /// The transcript text's length in UTF-16 units.
-    var totalCharacterCount: Int
+    package var totalCharacterCount: Int
     /// One entry for each chapter of the audio index, in order.
-    var chapters: [BookContentTranscriptChapterIndex]
+    package var chapters: [BookContentTranscriptChapterIndex]
 
     /// Whether this index was made by the current writing and alignment.
-    var isCurrent: Bool {
+    package var isCurrent: Bool {
         version == Self.currentVersion
     }
 
@@ -55,7 +55,7 @@ struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// came from. A load checks the parsed content.md against it as it
     /// checks a text book's (`BookContentIndex.alignmentFailure`), and the
     /// transcript's text is read with it.
-    var readingIndex: BookContentIndex {
+    package var readingIndex: BookContentIndex {
         BookContentIndex(
             version: BookContentIndex.currentVersion,
             kind: .text,
@@ -76,7 +76,7 @@ struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// own, and place each chapter's sentences in order inside the
     /// chapter's text and time. The reason names the first offending field
     /// and never quotes the book's text.
-    func validationFailure(against audio: BookContentIndex) -> String? {
+    package func validationFailure(against audio: BookContentIndex) -> String? {
         if !isCurrent {
             return "transcript.version \(String(reflecting: version)) is not the current "  // l10n: no (an index's damage reason for the debug log, English by question 3)
                 + String(reflecting: Self.currentVersion)
@@ -96,37 +96,37 @@ struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     }
 
     /// This index's chapter `chapterIndex`, or nil when there is none.
-    func chapter(_ chapterIndex: Int) -> BookContentTranscriptChapterIndex? {
+    package func chapter(_ chapterIndex: Int) -> BookContentTranscriptChapterIndex? {
         chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil
     }
 }
 
 /// One audio file a transcript describes, as the transcript text's index
 /// keeps it: its place in the book and its fingerprint when transcribed.
-struct TranscriptAudioFile: Codable, Hashable, Sendable {
+package struct TranscriptAudioFile: Codable, Hashable, Sendable {
     /// The file's path relative to the book's audio folder, or, for a book
     /// of one file, its name (`TranscriptFile.path`).
-    var path: String
+    package var path: String
     /// The file as it was when transcribed.
-    var fingerprint: FileFingerprint
+    package var fingerprint: FileFingerprint
 }
 
 extension Transcript {
     /// The audio files this transcript describes, with their fingerprints
     /// when they were transcribed.
-    var audioFiles: [TranscriptAudioFile] {
+    package var audioFiles: [TranscriptAudioFile] {
         files.map { TranscriptAudioFile(path: $0.path, fingerprint: $0.fingerprint) }
     }
 }
 
 /// One chapter of a transcribed audiobook's transcript text.
-struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
+package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
     /// The chapter's text as a text book's index records a chapter: its
     /// place in the transcript text, length, words, and headings.
-    var text: BookContentChapterIndex
+    package var text: BookContentChapterIndex
     /// The chapter's sentences, in order, each where it lies in the
     /// chapter's text and when it was heard in the chapter's audio.
-    var sentences: [BookContentSentenceIndex]
+    package var sentences: [BookContentSentenceIndex]
 
     /// Why the sentences cannot be trusted, naming the first offending one
     /// after `field`, or nil when each lies, in order, inside the chapter's
@@ -165,25 +165,25 @@ struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
 /// text, and its start and end in milliseconds from the chapter's start, as
 /// the chapter plays (a segmented chapter's clips one after another), as in
 /// `[1204, 61, 95040, 99300]`.
-struct BookContentSentenceIndex: Hashable, Sendable {
+package struct BookContentSentenceIndex: Hashable, Sendable {
     /// Where the sentence begins in its chapter's text, in UTF-16 units.
-    var characterOffset: Int
+    package var characterOffset: Int
     /// The sentence's length in UTF-16 units.
-    var characterCount: Int
+    package var characterCount: Int
     /// When the sentence begins in the chapter's audio, in milliseconds.
-    var startMilliseconds: Int
+    package var startMilliseconds: Int
     /// When it ends, in milliseconds.
-    var endMilliseconds: Int
+    package var endMilliseconds: Int
 
     /// Where the sentence ends in its chapter's text, in UTF-16 units.
-    var characterEnd: Int {
+    package var characterEnd: Int {
         characterOffset + characterCount
     }
 }
 
 extension BookContentSentenceIndex: Codable {
     /// Reads a sentence as the index writes it: four whole numbers.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
         characterCount = try container.decode(Int.self)
@@ -192,7 +192,7 @@ extension BookContentSentenceIndex: Codable {
     }
 
     /// Writes a sentence as four whole numbers.
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.unkeyedContainer()
         try container.encode(characterOffset)
         try container.encode(characterCount)
@@ -219,15 +219,15 @@ extension BookContentSentenceIndex: Codable {
 /// audio cursor counts `ReaderViewModel.audioCharsPerSecond` characters a
 /// second), which `textOffset(atAudioOffset:inChapter:)` and
 /// `audioOffset(atTextOffset:inChapter:)` convert.
-struct TranscriptText: Sendable {
+package struct TranscriptText: Sendable {
     /// Each chapter's reading text, parsed from content.md, in the order of
     /// the audio's chapters.
-    let chapters: [Chapter]
+    package let chapters: [Chapter]
     /// The transcript text's index, with each chapter's sentences.
-    let index: BookContentTranscriptIndex
+    package let index: BookContentTranscriptIndex
 
     /// The reading text of chapter `chapterIndex`, or nil when there is none.
-    func chapterText(_ chapterIndex: Int) -> String? {
+    package func chapterText(_ chapterIndex: Int) -> String? {
         chapters.indices.contains(chapterIndex) ? chapters[chapterIndex].text : nil
     }
 
@@ -235,7 +235,7 @@ struct TranscriptText: Sendable {
     /// chapter: the last to begin by then, or, past its end in a pause, the
     /// one after it. Nil before the chapter's first sentence, or for a
     /// chapter without sentences.
-    func sentence(atMilliseconds milliseconds: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
+    package func sentence(atMilliseconds milliseconds: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
         guard let sentences = index.chapter(chapterIndex)?.sentences,
               let last = Self.lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
@@ -250,7 +250,7 @@ struct TranscriptText: Sendable {
     /// into the chapter: the start of the sentence heard then
     /// (`sentence(atMilliseconds:inChapter:)`), or the chapter's start
     /// before its first sentence.
-    func textOffset(atChapterTime seconds: TimeInterval, inChapter chapterIndex: Int) -> Int {
+    package func textOffset(atChapterTime seconds: TimeInterval, inChapter chapterIndex: Int) -> Int {
         sentence(atMilliseconds: Transcript.milliseconds(seconds), inChapter: chapterIndex)?.characterOffset ?? 0
     }
 
@@ -259,7 +259,7 @@ struct TranscriptText: Sendable {
     /// of the sentence after it when it lies between sentences, or of the
     /// last sentence's end past every sentence; the chapter's start before
     /// its first sentence.
-    func chapterTime(atTextOffset offset: Int, inChapter chapterIndex: Int) -> TimeInterval {
+    package func chapterTime(atTextOffset offset: Int, inChapter chapterIndex: Int) -> TimeInterval {
         guard let sentences = index.chapter(chapterIndex)?.sentences,
               let holding = Self.lastIndex(in: sentences, where: { $0.characterOffset <= offset }) else {
             return 0
@@ -279,7 +279,7 @@ struct TranscriptText: Sendable {
     /// `ReaderViewModel.audioCharsPerSecond` characters a second: the start
     /// of the sentence heard then (`sentence(atAudioOffset:inChapter:)`),
     /// or the chapter's start before its first sentence.
-    func textOffset(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> Int {
+    package func textOffset(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> Int {
         sentence(atAudioOffset: audioOffset, inChapter: chapterIndex)?.characterOffset ?? 0
     }
 
@@ -289,7 +289,7 @@ struct TranscriptText: Sendable {
     /// (`sentence(atMilliseconds:inChapter:)`). The reader's text is shown
     /// around its start, and Where Am I quotes it, so both name the same
     /// sentence.
-    func sentence(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
+    package func sentence(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
         let seconds = AudioBookParser.time(forCharacterOffset: audioOffset)
         return sentence(atMilliseconds: Transcript.milliseconds(seconds), inChapter: chapterIndex)
     }
@@ -299,7 +299,7 @@ struct TranscriptText: Sendable {
     /// chapter's reading text holds them. Nil before the chapter's first
     /// sentence, for a chapter without sentences or text, and for a
     /// sentence reaching past the end of the text.
-    func sentenceText(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> String? {
+    package func sentenceText(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> String? {
         guard let sentence = sentence(atAudioOffset: audioOffset, inChapter: chapterIndex),
               let text = chapterText(chapterIndex),
               sentence.characterEnd <= text.utf16Length else { return nil }
@@ -311,7 +311,7 @@ struct TranscriptText: Sendable {
     /// The reader's audio cursor in chapter `chapterIndex` for the place
     /// `offset` in its text: the time that place was heard
     /// (`chapterTime(atTextOffset:inChapter:)`), as the audio cursor counts it.
-    func audioOffset(atTextOffset offset: Int, inChapter chapterIndex: Int) -> Int {
+    package func audioOffset(atTextOffset offset: Int, inChapter chapterIndex: Int) -> Int {
         AudioBookParser.characterOffset(forTime: chapterTime(atTextOffset: offset, inChapter: chapterIndex))
     }
 

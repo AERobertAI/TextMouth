@@ -12,7 +12,7 @@ import Foundation
 /// Edition), and what follows the word is the author whichever code was
 /// used. The title and author are then translated with the table the book
 /// is read with, as every block of the book is.
-enum BrailleTitlePage {
+package enum BrailleTitlePage {
     // MARK: Constants
 
     /// The blank cell (U+2800) that parts the words of a row.
@@ -35,11 +35,11 @@ enum BrailleTitlePage {
 
     /// The title and the author of a title page, as braille cells (words
     /// parted by blank cells), before they are translated.
-    struct Names: Equatable {
+    package struct Names: Equatable {
         /// The title; nil when the page names none (it opens with "by").
-        var title: String?
+        package var title: String?
         /// The author after "by"; nil when the page has none.
-        var author: String?
+        package var author: String?
     }
 
     /// What the centered rows of a title page, `lines` (empty strings part
@@ -53,7 +53,7 @@ enum BrailleTitlePage {
     /// the next row when it ends the row, are the author. A page with no "by"
     /// names its first row as the title and no author, when it has at least
     /// three rows (`minRowsOfTitlePage`). A page with no row names nothing.
-    static func names(inRows lines: [String], hasRule: Bool = false) -> Names? {
+    package static func names(inRows lines: [String], hasRule: Bool = false) -> Names? {
         // Only the first two stretches of rows, which is where a title and
         // an author stand, and no more than a handful of rows.
         var rows: [String] = []
@@ -97,7 +97,7 @@ enum BrailleTitlePage {
     }
 
     /// What the first page of `pages` names (`names(inRows:hasRule:)`).
-    static func names(of pages: BrailleFilePages) -> Names? {
+    package static func names(of pages: BrailleFilePages) -> Names? {
         let first = BraillePageAnalyzer.centeredRowsOfFirstPage(of: pages)
         return names(inRows: first.lines, hasRule: first.hasRule)
     }
@@ -135,7 +135,7 @@ enum BrailleTitlePage {
     /// nil for a name the page lacks, or when nothing can be read or
     /// translated: reading a title page never fails an import, which lists
     /// the book under its file's name and an unknown author instead.
-    static func names(ofFileAt url: URL, table: String, fileCode: String?) -> (title: String?, author: String?) {
+    package static func names(ofFileAt url: URL, table: String, fileCode: String?) -> (title: String?, author: String?) {
         let kind = BrailleBookReader.kind(of: url)
         guard kind == .brf,
               let code = BrailleFileCode.code(forStored: fileCode),

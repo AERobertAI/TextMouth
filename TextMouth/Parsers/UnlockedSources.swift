@@ -8,7 +8,7 @@ import ZIPFoundation
 /// The password schemes TextMouth opens (FR41): which kind of protection a
 /// book's own file has, found by looking at the file and never by asking for
 /// the password. DRM is not here: it is refused where each format is read.
-enum ProtectionScheme: String, Sendable, Equatable {
+package enum ProtectionScheme: String, Sendable, Equatable {
     /// A ZIP archive whose entries are encrypted (ZipCrypto or WinZip AES),
     /// and every format inside one: EPUB, DAISY, comic archives, DOCX or
     /// ODT zipped with a password.
@@ -34,7 +34,7 @@ enum ProtectionScheme: String, Sendable, Equatable {
 /// thousands is looked at once. Nothing is stored in a book's record: the
 /// record and `library.json` keep their formats, and an older TextMouth
 /// reads the same files without a surprise.
-enum ProtectionDetector {
+package enum ProtectionDetector {
 
     /// What was found for a file at one size and date. Kept in this Mac's
     /// caches between launches, so a library is looked at once, not at
@@ -113,7 +113,7 @@ enum ProtectionDetector {
     /// (nil when none is kept, which reads as no password until the
     /// background look has made its pass). A file replaced since is
     /// corrected by that pass (and at once by `forget(_:)` for a removal).
-    static func keptScheme(ofFileAt url: URL) -> ProtectionScheme? {
+    package static func keptScheme(ofFileAt url: URL) -> ProtectionScheme? {
         remembered.withLock { $0[url.standardizedFileURL.path] }?.scheme.flatMap(ProtectionScheme.init(rawValue:))
     }
 
@@ -128,7 +128,7 @@ enum ProtectionDetector {
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
     /// for now does not matter here (`UnlockedSources.isUnlocked`).
-    static func scheme(ofFileAt url: URL, format: BookFormat) -> ProtectionScheme? {
+    package static func scheme(ofFileAt url: URL, format: BookFormat) -> ProtectionScheme? {
         guard format == .pdf || zipFormats.contains(format) else { return nil }
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
@@ -171,12 +171,12 @@ enum ProtectionDetector {
     /// plain form is in memory: a look that finds nothing while it is open
     /// (its file only in the cloud, replaced by a sync, or not readable for
     /// a moment) can never let that plain form be written to a file.
-    static func isProtected(fileAt url: URL, format: BookFormat) -> Bool {
+    package static func isProtected(fileAt url: URL, format: BookFormat) -> Bool {
         UnlockedSources.isUnlocked(url) || scheme(ofFileAt: url, format: format) != nil
     }
 
     /// Forgets what was found about the file at `url`, after it was rewritten.
-    static func forget(_ url: URL) {
+    package static func forget(_ url: URL) {
         remembered.withLock { _ = $0.removeValue(forKey: url.standardizedFileURL.path) }
         saveSoon()
     }
@@ -185,7 +185,7 @@ enum ProtectionDetector {
 // MARK: - Unlocked for Now
 
 /// Why a book could not be unlocked.
-enum UnlockFailure: Error, Equatable {
+package enum UnlockFailure: Error, Equatable {
     /// The password does not fit.
     case wrongPassword
     /// The file uses a scheme TextMouth does not open (strong encryption, a
@@ -205,7 +205,7 @@ enum UnlockFailure: Error, Equatable {
 /// and a PDF's password live here in memory, by the book's file path, and
 /// the parsers ask here before they open a file; the last window of a book
 /// to close lets go of it, and nothing was written.
-enum UnlockedSources {
+package enum UnlockedSources {
 
     /// What is held for one book.
     private enum Held {
@@ -232,7 +232,7 @@ enum UnlockedSources {
     /// Opens the protected book at `url` with `password` and holds its plain
     /// form until `release(_:)` has been called as often as this has.
     /// - Throws: `UnlockFailure`.
-    static func unlock(fileAt url: URL, format: BookFormat, password: Secret) throws {
+    package static func unlock(fileAt url: URL, format: BookFormat, password: Secret) throws {
         guard let scheme = ProtectionDetector.scheme(ofFileAt: url, format: format) else {
             // A book that is not protected holds nothing, and needs nothing.
             throw UnlockFailure.notProtected
@@ -300,7 +300,7 @@ enum UnlockedSources {
 
     /// Lets go of one hold on the book at `url`; the last one frees its
     /// plain bytes and wipes a held password.
-    static func release(_ url: URL) {
+    package static func release(_ url: URL) {
         entries.withLock { all in
             let path = key(url)
             guard var entry = all[path] else { return }
@@ -315,7 +315,7 @@ enum UnlockedSources {
     }
 
     /// Whether the book at `url` is unlocked for now.
-    static func isUnlocked(_ url: URL) -> Bool {
+    package static func isUnlocked(_ url: URL) -> Bool {
         entries.withLock { $0[key(url)] != nil }
     }
 
@@ -331,7 +331,7 @@ enum UnlockedSources {
 
     /// The plain archive held for the book at `url`, for rewriting its file
     /// without the password (`ProtectionRemoval`); nil when none is held.
-    static func plainArchiveData(for url: URL) -> Data? { archiveData(for: url) }
+    package static func plainArchiveData(for url: URL) -> Data? { archiveData(for: url) }
 
     /// The ZIP archive at `url`, opened for reading: from memory when the
     /// book is unlocked for now, from the file otherwise. A RAR archive is
@@ -339,7 +339,7 @@ enum UnlockedSources {
     /// FMT58), so every reader of a ZIP reads it.
     /// - Throws: ZIPFoundation's own errors, as `Archive(url:accessMode:)`
     ///   does, and `RARError` for a RAR archive that cannot be read.
-    static func openArchive(at url: URL) throws -> Archive {
+    package static func openArchive(at url: URL) throws -> Archive {
         if let data = archiveData(for: url) {
             return try Archive(data: data, accessMode: .read)
         }
@@ -351,14 +351,14 @@ enum UnlockedSources {
 
     /// The archive at `url` as `Archive.openedForReading(at:)` gives it:
     /// nil when it cannot be opened.
-    static func archiveOpenedForReading(at url: URL) -> Archive? {
+    package static func archiveOpenedForReading(at url: URL) -> Archive? {
         try? openArchive(at: url)
     }
 
     /// Refuses a ZIP archive that holds encrypted files and is not unlocked
     /// for now, with the words that say a password is why (B27).
     /// - Throws: `EncryptedArchiveError`.
-    static func refuseIfLocked(at url: URL) throws {
+    package static func refuseIfLocked(at url: URL) throws {
         guard archiveData(for: url) == nil else { return }
         try EncryptedArchiveGuard.refuseEncrypted(at: url)
         // A protected RAR or 7z archive is refused in its own words (FMT58, FMT60).
@@ -368,7 +368,7 @@ enum UnlockedSources {
     /// The PDF at `url`, opened, and unlocked when the book is unlocked for
     /// now. A locked PDF whose book is not unlocked comes back locked, as
     /// PDFKit gives it, for the caller to refuse.
-    static func openPDF(at url: URL) -> PDFDocument? {
+    package static func openPDF(at url: URL) -> PDFDocument? {
         guard let document = PDFDocument(url: url) else { return nil }
         if document.isLocked,
            case .pdfPassword(let secret)? = entries.withLock({ $0[key(url)]?.held }) {

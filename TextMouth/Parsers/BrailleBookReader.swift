@@ -15,7 +15,7 @@ import Foundation
 /// the emphasis liblouis reads from the braille's indicators. Both reading
 /// paths, the direct parse and the Markdown cache, call
 /// `markdown(of:table:)`, so they read the same text, as both platforms do.
-enum BrailleBookReader {
+package enum BrailleBookReader {
 
     // MARK: - The kind of file
 
@@ -25,7 +25,7 @@ enum BrailleBookReader {
     /// `XMLDocumentSniffer`), and `.brf` for "brf" and anything else. A
     /// braille book's file always has one of these extensions, so the last
     /// case is only a safe answer.
-    static func kind(of url: URL) -> BrailleFileKind {
+    package static func kind(of url: URL) -> BrailleFileKind {
         switch url.pathExtension.lowercased() {
         case "brl": return .brl
         case "pef", "xml": return .pef
@@ -40,7 +40,7 @@ enum BrailleBookReader {
     /// its pieces, and their translations at once, several times the file's
     /// size, so a file past this is refused before it is read (review finding
     /// E5). `BrailleFileError.fileTooLarge` says it in words.
-    static let maximumFileBytes: Int64 = 32 * 1_048_576
+    package static let maximumFileBytes: Int64 = 32 * 1_048_576
 
     /// Refuses the file at `url` when it is larger than `maximumFileBytes`,
     /// by the size the file system gives, before anything is read. A
@@ -67,7 +67,7 @@ enum BrailleBookReader {
     /// - Throws: `BrailleFileError` for a file past the limit, or one that is
     ///   not braille in `code`, and otherwise what the file's reading throws
     ///   (`BrailleFileReader.read(_:as:code:)`).
-    static func requireReadable(_ url: URL, as code: BrailleFileCode) throws {
+    package static func requireReadable(_ url: URL, as code: BrailleFileCode) throws {
         try requireSizeWithinLimit(of: url)
         _ = try BrailleFileReader.read(url, as: kind(of: url), code: code)
     }
@@ -85,7 +85,7 @@ enum BrailleBookReader {
     /// reads the table with (`BrailleTableCatalog.liblouisVersionRead(forTable:)`): this Mac's for a table of VoiceOver's, which
     /// includes a bare value the Mac's pack lacks, and the iPhone's own 3.39.0 for any other table it reads, which includes a
     /// Mac's `mac:` value (FR40). The failure is worded by the platform that reads.
-    static func requireUnchangedTable(_ table: String, recordedVersion recorded: String?) throws {
+    package static func requireUnchangedTable(_ table: String, recordedVersion recorded: String?) throws {
         guard let recorded else { return }
         let read = BrailleTableCatalog.liblouisVersionRead(forTable: table)
         if read.guarded, read.version != recorded {
@@ -173,7 +173,7 @@ enum BrailleBookReader {
     ///   translation that fails, and what the file's reading throws; on the
     ///   iPhone, `PhoneImportRefusal.macBrailleTable` first for one of a
     ///   Mac's own tables.
-    static func markdown(
+    package static func markdown(
         of url: URL, table: String, recordedVersion: String? = nil, fileCode: String? = nil,
         includesPages: Bool = false
     ) throws -> String {
@@ -239,7 +239,7 @@ enum BrailleBookReader {
     /// when the cut matches its layout, nearly every piece holds its
     /// braille page number, and when it does not, few or none do. A BRL has
     /// no pages.
-    static func marksItsPages(_ file: BrailleFilePages, _ structure: BrailleStructure) -> Bool {
+    package static func marksItsPages(_ file: BrailleFilePages, _ structure: BrailleStructure) -> Bool {
         guard file.kind != .brl else { return false }
         if file.marksItsPages { return true }
         let numbered = structure.pages.filter(\.hasBraillePageNumber).count
@@ -251,7 +251,7 @@ enum BrailleBookReader {
     /// underscore, a backslash) is read as written, and its emphasis as
     /// Markdown's (`BrailleEmphasis.markdownStyle`), with delimiters CommonMark
     /// always pairs, so none is ever read aloud (`MarkdownEmphasis`).
-    static func markdownLine(of text: EmphasizedText) -> String {
+    package static func markdownLine(of text: EmphasizedText) -> String {
         MarkdownEmphasis.markdown(text.text, styles: text.emphasis.map(\.markdownStyle))
     }
 
@@ -270,7 +270,7 @@ enum BrailleBookReader {
     ///     as `markdown(of:table:recordedVersion:fileCode:includesPages:)`
     ///     takes them: nil for North American Braille ASCII, and an id this
     ///     TextMouth does not know refuses the reading by name.
-    static func parse(
+    package static func parse(
         url: URL, title: String, table: String, recordedVersion: String? = nil, fileCode: String? = nil
     ) throws -> DocumentContent {
         let text = try markdown(

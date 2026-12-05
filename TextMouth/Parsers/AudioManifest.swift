@@ -11,33 +11,33 @@ import Foundation
 /// `chapters`, as every manifest arranged them before `tracks` existed
 /// (`AudioTrackPlan`); a manifest with `segments`, as the DAISY converter
 /// writes, plays stretches of its files as sections instead.
-struct AudioManifest: Codable {
+package struct AudioManifest: Codable {
     /// Custom title for the audio book
-    var title: String?
+    package var title: String?
     /// Author/artist
-    var author: String?
+    package var author: String?
     /// Map of filename -> chapter title
-    var chapters: [String: String]?
+    package var chapters: [String: String]?
     /// Ordered list of filenames (overrides alphabetical)
-    var order: [String]?
+    package var order: [String]?
     /// Sub-file chapter segments for DAISY and other formats where
     /// chapters are defined as time ranges within audio files rather
     /// than whole-file boundaries. When present, this overrides the
     /// simple one-file-per-chapter model.
-    var segments: [AudioSegment]?
+    package var segments: [AudioSegment]?
     /// The silence, in milliseconds from 0 to 60000, between one track's
     /// end and the next track's start while the book plays on; nil leaves
     /// the default.
-    var pauseBetweenTracksMs: Double?
+    package var pauseBetweenTracksMs: Double?
     /// The book's tracks in the order they play, each with the title its
     /// heading shows and the pause after it, and the group headings over
     /// them. Tracks it leaves out follow, in Finder's order. Nil without
     /// the key.
-    var tracks: [AudioManifestEntry]?
+    package var tracks: [AudioManifestEntry]?
 
     /// The keys of a manifest's object, as manifest.json spells them, in
     /// the order a problem lists them, the ones a person writes first.
-    enum CodingKeys: String, CodingKey, CaseIterable {
+    package enum CodingKeys: String, CodingKey, CaseIterable {
         case title, author, tracks, pauseBetweenTracksMs, order, chapters, segments
     }
 
@@ -46,7 +46,7 @@ struct AudioManifest: Codable {
     /// back to the archive's or folder's name as a missing one does. What
     /// the import (`FileImportService.publishTracks`) and the reading side
     /// (`AudioBookParser`) take; the stored `title` keeps every byte.
-    var bookTitle: String? {
+    package var bookTitle: String? {
         title?.nonBlank
     }
 
@@ -54,20 +54,20 @@ struct AudioManifest: Codable {
     /// none or only blank text, so a blank author reads as
     /// `AuthorPlaceholder.unknownAuthor` as a missing one does. The stored `author`
     /// keeps every byte.
-    var bookAuthor: String? {
+    package var bookAuthor: String? {
         author?.nonBlank
     }
 
     /// The pauses a manifest may give, in milliseconds: none at all, up to
     /// one minute.
-    static let pauseRangeMs: ClosedRange<Double> = 0...60_000
+    package static let pauseRangeMs: ClosedRange<Double> = 0...60_000
 
     /// The silence, in milliseconds, after each track of a book whose
     /// archive has a manifest, when neither the track nor
     /// `pauseBetweenTracksMs` gives one: a quarter of a second. A book
     /// without a manifest plays straight on from track to track, as it
     /// always has, since many audiobooks split a sentence across two tracks.
-    static let defaultPauseBetweenTracksMs: Double = 250
+    package static let defaultPauseBetweenTracksMs: Double = 250
 
     /// The silence, in seconds, after `track`, an entry of `tracks` (nil for
     /// a track the list leaves out, or in a manifest without one), while the
@@ -75,7 +75,7 @@ struct AudioManifest: Codable {
     /// else `pauseBetweenTracksMs`, else the default. It is real time,
     /// whatever the playback speed. A pause outside the range, which only a
     /// manifest changed after its import can hold, is brought within it.
-    func pause(after track: AudioManifestTrack?) -> TimeInterval {
+    package func pause(after track: AudioManifestTrack?) -> TimeInterval {
         let milliseconds = track?.pauseAfterMs ?? pauseBetweenTracksMs ?? Self.defaultPauseBetweenTracksMs
         let range = Self.pauseRangeMs
         let held = milliseconds.isFinite ? min(max(milliseconds, range.lowerBound), range.upperBound) : 0
@@ -87,7 +87,7 @@ struct AudioManifest: Codable {
     /// refuses a manifest that has both (`AudioManifestCheck`); one read
     /// later, imported before `tracks` existed, keeps the arrangement it
     /// was imported with.
-    var arrangesByTracks: Bool {
+    package var arrangesByTracks: Bool {
         tracks != nil && order == nil && chapters == nil
     }
 }
@@ -105,7 +105,7 @@ extension AudioManifest {
     /// whose value is nil, so the manifests the DAISY converter writes are
     /// unchanged. An import checks every key before it reads the book, and
     /// refuses a manifest with any problem (`AudioManifestCheck`).
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         author = try container.decodeIfPresent(String.self, forKey: .author)
@@ -120,7 +120,7 @@ extension AudioManifest {
 // MARK: - The Tracks List
 
 /// One entry of a manifest's `tracks` list: a track, or a group heading.
-enum AudioManifestEntry: Hashable, Sendable {
+package enum AudioManifestEntry: Hashable, Sendable {
     /// A track the book plays.
     case track(AudioManifestTrack)
     /// A group heading: a level-1 heading at the start of the next track,
@@ -128,21 +128,21 @@ enum AudioManifestEntry: Hashable, Sendable {
     case heading(String)
 
     /// The keys of an entry's object, as manifest.json spells them.
-    enum CodingKeys: String, CodingKey, CaseIterable {
+    package enum CodingKeys: String, CodingKey, CaseIterable {
         case file, title, pauseAfterMs, heading
     }
 }
 
 /// A track a manifest's `tracks` list names.
-struct AudioManifestTrack: Hashable, Sendable {
+package struct AudioManifestTrack: Hashable, Sendable {
     /// The track's path from the folder holding the manifest.
-    var file: String
+    package var file: String
     /// The title the track's heading shows; nil (or a blank title) shows
     /// its file's name without the extension.
-    var title: String? = nil
+    package var title: String? = nil
     /// The silence, in milliseconds from 0 to 60000, after the track while
     /// the book plays on; nil takes the manifest's `pauseBetweenTracksMs`.
-    var pauseAfterMs: Double? = nil
+    package var pauseAfterMs: Double? = nil
 }
 
 extension AudioManifestEntry: Codable {
@@ -153,7 +153,7 @@ extension AudioManifestEntry: Codable {
     /// - Throws: a decoding error for an object with both `file` and
     ///   `heading`, or neither, or a value of the wrong kind; the manifest is
     ///   then read without its tracks list.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         if let single = try? decoder.singleValueContainer(), let file = try? single.decode(String.self) {
             self = .track(AudioManifestTrack(file: file))
             return
@@ -181,7 +181,7 @@ extension AudioManifestEntry: Codable {
     /// Write an entry as it is read: a track with nothing but its file as
     /// the file's name, and anything else as an object holding only the
     /// keys that have values.
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         switch self {
         case .heading(let heading):
             var container = encoder.container(keyedBy: CodingKeys.self)
@@ -216,29 +216,29 @@ extension AudioManifestEntry: Codable {
 /// Without the list, `order` and `chapters` arrange the book exactly as
 /// they always have, every heading level 1; without a manifest, the tracks
 /// play in Finder's order, each titled by its file's name.
-struct AudioTrackPlan: Equatable, Sendable {
+package struct AudioTrackPlan: Equatable, Sendable {
     /// One track of the book, in the place it plays.
-    struct Track: Equatable, Sendable {
+    package struct Track: Equatable, Sendable {
         /// The track's path from the folder holding the manifest, or from
         /// the book's audio folder when it has none.
-        let name: String
+        package let name: String
         /// The title its heading shows.
-        let title: String
+        package let title: String
         /// The group heading that begins at this track, a level-1 heading
         /// before the track's own; nil for a track that begins no group.
-        let groupHeading: String?
+        package let groupHeading: String?
         /// The level of the track's own heading: 2 under a group heading, 1
         /// otherwise.
-        let level: Int
+        package let level: Int
         /// The silence, in seconds, after the track while the book plays on
         /// into another (`AudioManifest.pause(after:)`): none without a
         /// manifest. Nothing follows the book's last track, so the pause
         /// after it is never kept (`ChapterPauses.betweenTracks`).
-        let pauseAfter: TimeInterval
+        package let pauseAfter: TimeInterval
     }
 
     /// The tracks, in the order the book plays them.
-    let tracks: [Track]
+    package let tracks: [Track]
 
     /// `names`, the tracks of a book's folder, each spelled as `manifest`
     /// spells it (from the folder holding the manifest), arranged as
@@ -249,7 +249,7 @@ struct AudioTrackPlan: Equatable, Sendable {
     /// after it before the next group heading gives way to that one. An
     /// import refuses every such manifest first (`AudioManifestCheck`);
     /// a manifest changed after the import is still read.
-    init(arranging names: [String], by manifest: AudioManifest?) {
+    package init(arranging names: [String], by manifest: AudioManifest?) {
         guard let manifest, let entries = manifest.tracks, manifest.arrangesByTracks else {
             // As every book was arranged before the tracks list, with the
             // manifest's pause, if it has one, after every track.
@@ -302,7 +302,7 @@ struct AudioTrackPlan: Equatable, Sendable {
     /// The title a track named `name` shows without one of its own: its
     /// file's name without the extension, whatever folder it is in, as
     /// every track without a title has always shown.
-    static func fileTitle(of name: String) -> String {
+    package static func fileTitle(of name: String) -> String {
         ((name as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 }
@@ -323,7 +323,7 @@ extension ChapterPauses {
     /// kept in the index, so a load from the index finds the same pauses.
     /// Reads the manifest from disk: call it off the main thread, as a
     /// book's load does.
-    static func betweenTracks(of index: BookContentIndex, inAudioFolder folder: URL) -> ChapterPauses {
+    package static func betweenTracks(of index: BookContentIndex, inAudioFolder folder: URL) -> ChapterPauses {
         guard index.audioLayout == .multiFile, let found = AudioManifest.read(inAudioFolder: folder) else { return .none }
         // Every chapter plays one track, or the chapters are not tracks.
         let paths = index.chapters.compactMap(\.audioFilePath)
@@ -341,7 +341,7 @@ extension ChapterPauses {
 
 extension AudioManifest {
     /// The name of a manifest's file.
-    static let fileName = "manifest.json"
+    package static let fileName = "manifest.json"
 
     /// The bytes a UTF-8 byte order mark takes at the start of a file.
     private static let utf8ByteOrderMark = Data([0xEF, 0xBB, 0xBF])
@@ -353,7 +353,7 @@ extension AudioManifest {
     /// wrong after it was imported still opens, in Finder's order. An import
     /// checks the manifest before it reads the book, and refuses one that
     /// cannot be read, naming the problem (`AudioManifestCheck`).
-    static func read(inAudioFolder folder: URL) -> FoundAudioManifest? {
+    package static func read(inAudioFolder folder: URL) -> FoundAudioManifest? {
         guard let location = AudioManifestLocation.find(in: folder),
               let data = try? Data(contentsOf: location.url),
               let manifest = try? decoded(from: data) else { return nil }
@@ -365,23 +365,23 @@ extension AudioManifest {
     /// whatever the version of macOS's own JSON reader does with one.
     ///
     /// - Throws: the decoder's error when `data` does not hold a manifest.
-    static func decoded(from data: Data) throws -> AudioManifest {
+    package static func decoded(from data: Data) throws -> AudioManifest {
         try JSONDecoder().decode(AudioManifest.self, from: withoutByteOrderMark(data))
     }
 
     /// `data` without the UTF-8 byte order mark it may start with.
-    static func withoutByteOrderMark(_ data: Data) -> Data {
+    package static func withoutByteOrderMark(_ data: Data) -> Data {
         data.starts(with: utf8ByteOrderMark) ? data.dropFirst(utf8ByteOrderMark.count) : data
     }
 }
 
 /// A manifest found in an audiobook's folder, with where it was found,
 /// which says how its names are spelled.
-struct FoundAudioManifest {
+package struct FoundAudioManifest {
     /// The manifest.
-    let manifest: AudioManifest
+    package let manifest: AudioManifest
     /// Where it lies in the audiobook's folder.
-    let location: AudioManifestLocation
+    package let location: AudioManifestLocation
 }
 
 // MARK: - Where the Manifest Lies
@@ -394,14 +394,14 @@ struct FoundAudioManifest {
 /// none is there, inside the folder's one folder: Finder's Compress command
 /// puts a folder's contents under the folder's name, so a manifest made
 /// beside the tracks lands there.
-struct AudioManifestLocation: Equatable, Sendable {
+package struct AudioManifestLocation: Equatable, Sendable {
     /// The manifest's file.
-    let url: URL
+    package let url: URL
     /// The path from the audiobook's folder to the folder holding the
     /// manifest, ending in a slash: "Radio Dramas/" for a manifest inside a
     /// wrapper folder, or "" for one at the top level. A track the manifest
     /// names lies at this followed by its name.
-    let prefix: String
+    package let prefix: String
 
     /// The manifest of the audiobook folder `folder`: manifest.json at its
     /// top level; or, when there is none there and the top level holds
@@ -410,7 +410,7 @@ struct AudioManifestLocation: Equatable, Sendable {
     /// resource forks of what it compressed, are not counted, as the tracks'
     /// discovery passes over them (`AudioBookParser.audioFiles(in:)`); a
     /// symbolic link is not a folder. Nil when neither place holds one.
-    static func find(in folder: URL) -> AudioManifestLocation? {
+    package static func find(in folder: URL) -> AudioManifestLocation? {
         let topLevel = folder.appendingPathComponent(AudioManifest.fileName)
         if isFile(topLevel) {
             return AudioManifestLocation(url: topLevel, prefix: "")
@@ -426,7 +426,7 @@ struct AudioManifestLocation: Equatable, Sendable {
     /// one folder, where Finder's Compress command would have put one, when
     /// the top level holds only that folder, so the manifest names the
     /// tracks by their own names; otherwise at the top level.
-    static func forNewManifest(in folder: URL) -> AudioManifestLocation {
+    package static func forNewManifest(in folder: URL) -> AudioManifestLocation {
         if let wrapper = onlyVisibleFolder(in: folder) {
             return AudioManifestLocation(
                 url: wrapper.appendingPathComponent(AudioManifest.fileName),
@@ -440,13 +440,13 @@ struct AudioManifestLocation: Equatable, Sendable {
     /// manifest names it: relative to the folder holding the manifest.
     /// Every track lies inside that folder; a path outside it, which none
     /// has, is given as it is.
-    func name(ofTrackAt path: String) -> String {
+    package func name(ofTrackAt path: String) -> String {
         path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
     }
 
     /// The path, relative to the audiobook's folder, of the track the
     /// manifest names `name`.
-    func path(ofTrackNamed name: String) -> String {
+    package func path(ofTrackNamed name: String) -> String {
         prefix + name
     }
 

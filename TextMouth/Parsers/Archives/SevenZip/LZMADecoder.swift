@@ -17,7 +17,7 @@ import Foundation
 /// written, so a stream that declares a large dictionary and unpacks to
 /// little costs little. `decode` returns the bytes it adds, a piece at a
 /// time, so the caller never holds a member whole.
-struct LZMADecoder {
+package struct LZMADecoder {
     // MARK: Layout of the probabilities
 
     private static let stateCount = 12
@@ -86,9 +86,9 @@ struct LZMADecoder {
     /// What is left of a match that reached the end of a piece.
     private var pendingLength = 0
     /// Whether a match waits to be finished, which no chunk may end with.
-    var hasPendingMatch: Bool { pendingLength > 0 }
+    package var hasPendingMatch: Bool { pendingLength > 0 }
     /// Whether the stream's end marker was read.
-    private(set) var reachedEndMarker = false
+    package private(set) var reachedEndMarker = false
 
     private var range: UInt32 = 0
     private var code: UInt32 = 0
@@ -97,7 +97,7 @@ struct LZMADecoder {
 
     /// A decoder whose dictionary holds `windowSize` bytes, for a stream
     /// that declares `dictionarySize`. The caller bounds `windowSize`.
-    init(dictionarySize: Int, windowSize: Int) {
+    package init(dictionarySize: Int, windowSize: Int) {
         self.dictionarySize = max(dictionarySize, 1)
         self.windowSize = max(min(windowSize, self.dictionarySize), 1)
     }
@@ -106,7 +106,7 @@ struct LZMADecoder {
     /// resets the probabilities and the state.
     /// - Parameter isLZMA2: whether LZMA2's rule, `lc + lp <= 4`, holds.
     /// - Throws: `damaged(.coderProperties)` for a byte no stream has.
-    mutating func setProperties(_ byte: UInt8, isLZMA2: Bool = false) throws {
+    package mutating func setProperties(_ byte: UInt8, isLZMA2: Bool = false) throws {
         guard byte < 9 * 5 * 5 else { throw SevenZipError.damaged(.coderProperties) }
         let lc = Int(byte) % 9
         let lp = Int(byte) / 9 % 5
@@ -121,7 +121,7 @@ struct LZMADecoder {
     }
 
     /// Resets the probabilities, the state, and the last distances.
-    mutating func resetState() {
+    package mutating func resetState() {
         for index in probabilities.indices { probabilities[index] = Self.initialProbability }
         state = 0
         rep0 = 0
@@ -132,14 +132,14 @@ struct LZMADecoder {
     }
 
     /// Empties the dictionary: no earlier byte can be copied.
-    mutating func resetDictionary() {
+    package mutating func resetDictionary() {
         filled = 0
         total = 0
     }
 
     /// Starts the range decoder from the stream's first five bytes, the
     /// first of which is always 0.
-    mutating func startRange(from input: inout SevenZipByteReader) throws {
+    package mutating func startRange(from input: inout SevenZipByteReader) throws {
         guard try input.readByte() == 0 else { throw SevenZipError.damaged(.lzma) }
         code = 0
         range = .max
@@ -173,7 +173,7 @@ struct LZMADecoder {
     /// Writes up to `limit` bytes of `input` into the dictionary as they
     /// are, as an uncompressed chunk of LZMA2 has them.
     /// - Returns: the bytes written; fewer than `limit` at the ring's end.
-    mutating func copyUncompressed(upTo limit: Int, from input: inout SevenZipByteReader) throws -> [UInt8] {
+    package mutating func copyUncompressed(upTo limit: Int, from input: inout SevenZipByteReader) throws -> [UInt8] {
         let count = min(limit, windowSize - position)
         let bytes = try input.read(count)
         let start = position
@@ -325,7 +325,7 @@ struct LZMADecoder {
     /// ring's end, or at the end marker, which sets `reachedEndMarker`.
     /// - Throws: `damaged(.lzma)` for a distance past what the dictionary
     ///   holds; `truncated` when the packed bytes run out.
-    mutating func decode(upTo limit: Int, from input: inout SevenZipByteReader) throws -> [UInt8] {
+    package mutating func decode(upTo limit: Int, from input: inout SevenZipByteReader) throws -> [UInt8] {
         let start = position
         let end = min(position + max(limit, 0), windowSize)
         grow(to: end)
@@ -415,9 +415,9 @@ struct LZMADecoder {
 // MARK: - Stages
 
 /// An LZMA coder's output: one stream of a known size, with no chunks.
-final class LZMAStream: SevenZipMemoryHolder {
+package final class LZMAStream: SevenZipMemoryHolder {
     /// The most memory it may hold: its dictionary window.
-    let reservedMemory: Int64
+    package let reservedMemory: Int64
     private var decoder: LZMADecoder
     private var input: SevenZipByteReader
     /// The bytes still to decode.
@@ -429,7 +429,7 @@ final class LZMAStream: SevenZipMemoryHolder {
     ///   and the dictionary size.
     /// - Throws: `damaged(.coderProperties)`; `tooLarge(.dictionary)` for a
     ///   dictionary past `memoryLimit` that the stream is long enough to use.
-    init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
+    package init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
         guard properties.count >= 5 else { throw SevenZipError.damaged(.coderProperties) }
         // A stream may name distances up to 4,096 whatever it declares (C/LzmaDec.c's LZMA_DIC_MIN).
         let declared = max(Int64(properties.littleEndianWord32(at: 1)), 1 << 12)
@@ -444,13 +444,13 @@ final class LZMAStream: SevenZipMemoryHolder {
     /// The ring a stream of `unpackedSize` bytes needs of a dictionary of
     /// `dictionary` bytes: never more than the bytes it can serve.
     /// - Throws: `tooLarge(.dictionary)` past `memoryLimit`.
-    static func windowSize(dictionary: Int64, unpackedSize: Int64, memoryLimit: Int64) throws -> Int {
+    package static func windowSize(dictionary: Int64, unpackedSize: Int64, memoryLimit: Int64) throws -> Int {
         let size = min(dictionary, unpackedSize)
         guard size <= memoryLimit else { throw SevenZipError.tooLarge(.dictionary) }
         return Int(max(size, 1))
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard left > 0 else { return [] }
         if !started {
             try decoder.startRange(from: &input)
@@ -466,9 +466,9 @@ final class LZMAStream: SevenZipMemoryHolder {
 
 /// An LZMA2 coder's output: chunks, each uncompressed or LZMA, that may
 /// reset the dictionary, the state, or the properties (C/Lzma2Dec.c).
-final class LZMA2Stream: SevenZipMemoryHolder {
+package final class LZMA2Stream: SevenZipMemoryHolder {
     /// The most memory it may hold: its dictionary window.
-    let reservedMemory: Int64
+    package let reservedMemory: Int64
     private var decoder: LZMADecoder
     private var input: SevenZipByteReader
     /// The bytes left in the chunk being read.
@@ -482,11 +482,11 @@ final class LZMA2Stream: SevenZipMemoryHolder {
 
     /// How many packed bytes the stage has taken from its source: where an
     /// xz block's LZMA2 data ends, which its header need not say (FMT61).
-    var consumed: Int64 { input.consumed }
+    package var consumed: Int64 { input.consumed }
 
     /// `source` decoded, for a stream of `unpackedSize` bytes.
     /// - Parameter properties: the coder's one byte, the dictionary size.
-    init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
+    package init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
         guard let byte = properties.first, byte <= 40 else { throw SevenZipError.damaged(.coderProperties) }
         let declared: Int64 = byte == 40 ? Int64(UInt32.max) : Int64(2 | (byte & 1)) << Int64(byte / 2 + 11)
         let window = try LZMAStream.windowSize(dictionary: declared, unpackedSize: unpackedSize, memoryLimit: memoryLimit)
@@ -495,7 +495,7 @@ final class LZMA2Stream: SevenZipMemoryHolder {
         input = SevenZipByteReader(source)
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard !ended else { return [] }
         if chunkLeft == 0 {
             try startChunk()

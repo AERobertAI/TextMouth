@@ -10,9 +10,9 @@ import Foundation
 ///
 /// Nothing here is specific to one format: EPUB reports its spine this way,
 /// and DAISY content files or DOCX parts can report through the same type.
-struct ExtractionOmission: Equatable, Sendable {
+package struct ExtractionOmission: Equatable, Sendable {
     /// Why a chapter's text is not in the extracted book.
-    enum Reason: Equatable, Sendable {
+    package enum Reason: Equatable, Sendable {
         /// The package lists the chapter's file, but no file is at that path.
         case missingMember
         /// The file is present, but its data could not be decoded: its
@@ -32,12 +32,12 @@ struct ExtractionOmission: Equatable, Sendable {
 
     /// The chapter's position in the reading order, counting from 1: the
     /// number a reader hears ("chapter 7").
-    var chapterNumber: Int
+    package var chapterNumber: Int
     /// The chapter's file: its path inside the book's package, or, for an
     /// item with no file listed, the name the reading order gives it.
-    var member: String
+    package var member: String
     /// Why the chapter could not be read.
-    var reason: Reason
+    package var reason: Reason
 }
 
 // MARK: - Report
@@ -49,31 +49,31 @@ struct ExtractionOmission: Equatable, Sendable {
 /// A PDF's report also says how each page's text was read (`pdf`): from
 /// its embedded text, by OCR, both, or neither, and where OCR found
 /// nothing or could not run (TODO T09).
-struct ExtractionReport: Equatable, Sendable {
+package struct ExtractionReport: Equatable, Sendable {
     /// Names the book in the report's sentences, completing "is missing
     /// from …" ("this EPUB book"), as `PackageDamage` names the container of
     /// a damaged file.
-    var container: String
+    package var container: String
     /// How many chapters the reading order names, whether or not they could
     /// be read. Resources in the reading order, such as images, are not
     /// chapters and are not counted.
-    var chapterCount: Int
+    package var chapterCount: Int
     /// Chapters that were read but hold no text, such as a cover page. A
     /// blank chapter is not a problem, so it is counted here and never
     /// reported as an omission.
-    var blankChapterCount: Int
+    package var blankChapterCount: Int
     /// The chapters that could not be read, in reading order.
-    var omissions: [ExtractionOmission]
+    package var omissions: [ExtractionOmission]
     /// How each page of a PDF was read, or of a book of pictures, whose
     /// pages text recognition reads as it reads a scanned PDF's (FMT34); nil
     /// for every other format.
-    var pdf: PDFExtractionDiagnostics?
+    package var pdf: PDFExtractionDiagnostics?
 
     /// A report of `chapterCount` chapters, `blankChapterCount` of them
     /// blank, with `omissions` left out, and, for a PDF, how its pages were
     /// read. The defaults describe an extraction with nothing to report, as
     /// formats that do not report yet produce.
-    init(
+    package init(
         container: String = "this book", // l10n: no (a parser's damage reason: inside the report's English chapter problems)
         chapterCount: Int = 0,
         blankChapterCount: Int = 0,
@@ -89,7 +89,7 @@ struct ExtractionReport: Equatable, Sendable {
 
     /// Whether everything the source holds was read: every chapter the
     /// reading order names and, for a PDF, every page that needed OCR.
-    var isComplete: Bool { omissions.isEmpty && (pdf?.isComplete ?? true) }
+    package var isComplete: Bool { omissions.isEmpty && (pdf?.isComplete ?? true) }
 
     /// What could not be read, for a reader to hear: one sentence naming
     /// every chapter left out, its file, and why, for example: "2 of 14
@@ -97,7 +97,7 @@ struct ExtractionReport: Equatable, Sendable {
     /// from this EPUB book; chapter 9 (“OEBPS/ch09.xhtml”) is damaged or
     /// incomplete." For a PDF, the sentence names the pages OCR could not
     /// run on (see `PDFExtractionDiagnostics.problem`).
-    var message: String {
+    package var message: String {
         var sentences: [String] = []
         if !omissions.isEmpty {
             // Each chapter's problem is a parser's damage reason, in English.
@@ -119,7 +119,7 @@ struct ExtractionReport: Equatable, Sendable {
     /// `message` in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34): the log's line of a report that
     /// left chapters out (`MarkdownCacheService`).
-    var logMessage: String {
+    package var logMessage: String {
         var sentences: [String] = []
         if !omissions.isEmpty {
             sentences.append("\(logSummary): \(omissions.map(describe).joined(separator: "; ")).") // l10n: no (debug log)

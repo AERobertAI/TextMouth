@@ -5,9 +5,9 @@ import Foundation
 /// Every failure names its file, so a listener can be told which track to
 /// restore, and keeps AVFoundation's own error, when it gave one, for the
 /// debug log.
-struct AudioPlaybackFailure: Error, Equatable, Sendable {
+package struct AudioPlaybackFailure: Error, Equatable, Sendable {
     /// What went wrong, in the terms a listener is told.
-    enum Reason: Equatable, Sendable {
+    package enum Reason: Equatable, Sendable {
         /// Nothing exists at the file's path.
         case fileMissing
         /// The file cannot be read, or what it holds is not audio that
@@ -29,13 +29,13 @@ struct AudioPlaybackFailure: Error, Equatable, Sendable {
     }
 
     /// What went wrong.
-    let reason: Reason
+    package let reason: Reason
     /// The file that failed, as the player was asked to load it.
-    let url: URL
+    package let url: URL
     /// AVFoundation's description of the failure, when it gave one.
-    let underlyingError: NSError?
+    package let underlyingError: NSError?
 
-    init(reason: Reason, url: URL, underlyingError: Error? = nil) {
+    package init(reason: Reason, url: URL, underlyingError: Error? = nil) {
         self.reason = reason
         self.url = url
         self.underlyingError = underlyingError.map { $0 as NSError }
@@ -43,11 +43,11 @@ struct AudioPlaybackFailure: Error, Equatable, Sendable {
 
     /// The file's name, such as "03.mp3". A listener knows a track by its
     /// name, never by the package path around it.
-    var fileName: String { url.lastPathComponent }
+    package var fileName: String { url.lastPathComponent }
 
     /// What happened to the file, as a clause that can end a longer
     /// sentence: "the file 03.mp3 is missing".
-    var problem: String {
+    package var problem: String {
         let name = fileName
         switch reason {
         case .fileMissing:
@@ -73,7 +73,7 @@ struct AudioPlaybackFailure: Error, Equatable, Sendable {
 
     /// The problem as a sentence in English whatever the interface language,
     /// for the debug log, which stays English: "The file 03.mp3 is missing."
-    var logMessage: String {
+    package var logMessage: String {
         let what: String
         switch reason {
         case .fileMissing: what = "is missing" // l10n: no (debug log)
@@ -88,7 +88,7 @@ struct AudioPlaybackFailure: Error, Equatable, Sendable {
 
     /// The problem as a sentence of its own, to show or speak:
     /// "The file 03.mp3 is missing."
-    var message: String {
+    package var message: String {
         let name = fileName
         switch reason {
         case .fileMissing:
@@ -124,7 +124,7 @@ struct AudioPlaybackFailure: Error, Equatable, Sendable {
     ///   - fileProblem: What `AudioPlaybackService.fileProblem(at:)` finds
     ///     wrong with the file now, or nil when nothing is.
     ///   - itemBecameReady: Whether the item ever reached `.readyToPlay`.
-    static func reasonForPlaybackError(
+    package static func reasonForPlaybackError(
         fileProblem: Reason?,
         itemBecameReady: Bool
     ) -> Reason {

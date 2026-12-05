@@ -19,14 +19,14 @@ import SwiftSoup
 ///   like, which are words or abbreviations) is an instruction only when a
 ///   switch (`\h`, `\* MERGEFORMAT`) or a bookmark name (`_Toc123`) follows
 ///   it: "Turn to PAGE 5" and "the INDEX finger" are prose and stay.
-enum TextutilFieldCodes {
+package enum TextutilFieldCodes {
 
     // MARK: - Entry point
 
     /// Remove every field instruction from the text of `document`, in place.
     /// A paragraph that held an instruction and nothing else disappears;
     /// an empty paragraph that held no instruction is left as it was.
-    static func removeInstructions(from document: Document) throws {
+    package static func removeInstructions(from document: Document) throws {
         // The blocks that lost an instruction, once each, in document order.
         var touched: [Element] = []
         var seen: Set<ObjectIdentifier> = []
@@ -80,7 +80,7 @@ enum TextutilFieldCodes {
 
     /// `text` with every field instruction removed. Equal to `text` when it
     /// holds none.
-    static func strip(_ text: String) -> String {
+    package static func strip(_ text: String) -> String {
         let scalars = Array(text.unicodeScalars)
         var kept = String.UnicodeScalarView()
         var index = 0

@@ -10,7 +10,7 @@ import Foundation
 /// tables follow. The symbols after it are literals, matches (a length and
 /// a distance back), repeats of one of the last four distances, and
 /// filters.
-final class RAR5Decoder: RARDecoder {
+package final class RAR5Decoder: RARDecoder {
     /// The symbols of the main table: 256 literals, the filter and repeat
     /// marks, four recent distances, and 44 length slots.
     private static let mainSymbolCount = 306
@@ -31,7 +31,7 @@ final class RAR5Decoder: RARDecoder {
     /// the window, and a delta filter makes a second copy of it, so without
     /// this cap a stream that names one filter as long as its window would
     /// hold three times the memory the window's own limit allows.
-    static let maxFilterLength = 0x40_0000
+    package static let maxFilterLength = 0x40_0000
 
     /// The member's packed bytes.
     private var bits = RARBitReader([])
@@ -52,13 +52,13 @@ final class RAR5Decoder: RARDecoder {
     /// The length of the last match.
     private var lastLength = 0
 
-    func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         try begin(input: RARPackedInput(bytes: packed), reset: reset, unpackedSize: unpackedSize, version: version)
     }
 
     /// Starts a member, reading its packed bytes a piece at a time as the
     /// symbols need them: a RAR 5 member is never held whole.
-    func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(input: RARPackedInput, reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         bits = RARBitReader(input: input)
         // No block is open: the first symbol read finds its header.
         bits.setBitLimit(0)
@@ -70,7 +70,7 @@ final class RAR5Decoder: RARDecoder {
         }
     }
 
-    func fill(_ window: inout RARWindow) throws {
+    package func fill(_ window: inout RARWindow) throws {
         // The reader is worked on as a local value, and put back on every exit.
         var reader = bits
         defer { bits = reader }

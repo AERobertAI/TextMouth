@@ -21,7 +21,7 @@ import Foundation
 /// throw from: the refusal, its cases, and the braille refusal. Its
 /// sentences (`LocalizedError`) and the audio refusal ask the app's wording
 /// and converters, so they are the app's (`PhoneImportRefusal+App.swift`).
-enum PhoneImportRefusal: Error, Equatable, Sendable {
+package enum PhoneImportRefusal: Error, Equatable, Sendable {
     /// Audio the import converts with Apple's converter on the Mac (Ogg,
     /// Opus, AC-3, AMR, MP2, CAF, and the rest of
     /// `ImportAudioConverter.convertedExtensions` but the formats only FFmpeg
@@ -46,7 +46,7 @@ enum PhoneImportRefusal: Error, Equatable, Sendable {
     /// TextMouth bundles, and nothing for a Mac's table whose file name the pack
     /// has, which the phone reads with its own (FR40,
     /// `BrailleTableCatalog.bundledID(forStored:)`).
-    static func refuseMacBrailleTable(_ table: String) throws {
+    package static func refuseMacBrailleTable(_ table: String) throws {
         let (source, fileName) = BrailleTableSource.parse(table)
         guard source == .mac, BrailleTableCatalog.bundledID(forStored: table) == nil else { return }
         throw PhoneImportRefusal.macBrailleTable(fileName)

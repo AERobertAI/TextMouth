@@ -3,24 +3,24 @@ import Foundation
 // MARK: - Styles
 
 /// Parsed style definitions mapping style IDs to their semantic roles
-struct DOCXStyles {
+package struct DOCXStyles {
     /// Maps style ID -> heading level (1-6), empty if no heading styles found.
     /// A style that says nothing about being a heading takes the level of
     /// the style it is based on (`w:basedOn`), so a custom style based on
     /// "Heading 2" is a level-2 heading too.
-    var headingLevels: [String: Int] = [:]
+    package var headingLevels: [String: Int] = [:]
 
     /// Style IDs that represent bullet list paragraphs
-    var bulletListStyles: Set<String> = []
+    package var bulletListStyles: Set<String> = []
 
     /// Style IDs that represent numbered list paragraphs
-    var numberedListStyles: Set<String> = []
+    package var numberedListStyles: Set<String> = []
 
     /// Style IDs whose paragraphs begin a new page (PG07): the style's own
     /// properties hold `w:pageBreakBefore`, or the style it is based on
     /// (`w:basedOn`) does and it does not turn that off with a `w:val` of
     /// "0", "false", or "off".
-    var pageBreakBeforeStyles: Set<String> = []
+    package var pageBreakBeforeStyles: Set<String> = []
 
     /// What each paragraph style says about hiding its text: `w:vanish` in the
     /// style's own run properties (true, or false for a `w:val` of "0"), or
@@ -29,58 +29,58 @@ struct DOCXStyles {
     /// of another kind is ignored). A style that says nothing is absent. The
     /// value is kept, false included, because Word resets to it
     /// (`DOCXHiding`).
-    var paragraphHiding: [String: Bool] = [:]
+    package var paragraphHiding: [String: Bool] = [:]
 
     /// What each character style says about hiding its text, resolved the same way.
-    var characterHiding: [String: Bool] = [:]
+    package var characterHiding: [String: Bool] = [:]
 
     /// What each table style says about hiding its text (`w:vanish` in the
     /// style's own run properties, not in its conditional formatting),
     /// resolved the same way.
-    var tableHiding: [String: Bool] = [:]
+    package var tableHiding: [String: Bool] = [:]
 
     /// What the document defaults say about hiding text (`w:vanish` in
     /// `w:docDefaults`): nil when they say nothing.
-    var documentDefaultsHiding: Bool?
+    package var documentDefaultsHiding: Bool?
 
     /// Paragraph style IDs that hide their text.
-    var hiddenParagraphStyles: Set<String> { Set(paragraphHiding.filter(\.value).keys) }
+    package var hiddenParagraphStyles: Set<String> { Set(paragraphHiding.filter(\.value).keys) }
 
     /// Character style IDs that hide their text.
-    var hiddenCharacterStyles: Set<String> { Set(characterHiding.filter(\.value).keys) }
+    package var hiddenCharacterStyles: Set<String> { Set(characterHiding.filter(\.value).keys) }
 
     /// Table style IDs that hide their text.
-    var hiddenTableStyles: Set<String> { Set(tableHiding.filter(\.value).keys) }
+    package var hiddenTableStyles: Set<String> { Set(tableHiding.filter(\.value).keys) }
 
     /// Whether the document defaults hide all text.
-    var documentDefaultsHide: Bool { documentDefaultsHiding == true }
+    package var documentDefaultsHide: Bool { documentDefaultsHiding == true }
 
     /// The ID of the default paragraph style (`w:default` on a paragraph
     /// style): the style a paragraph that names none takes. Nil when the
     /// part names none.
-    var defaultParagraphStyle: String?
+    package var defaultParagraphStyle: String?
 
     /// The ID of the default table style (`w:default` on a table style): the
     /// style a table that names none takes. Nil when the part names none.
-    var defaultTableStyle: String?
+    package var defaultTableStyle: String?
 
     /// The font each paragraph style names (`w:rFonts`, its `w:ascii`, else
     /// its `w:hAnsi`, in the style's own run properties), or else the first
     /// style it is based on that names one, through styles of the same kind.
     /// A style that names none is absent.
-    var paragraphFonts: [String: String] = [:]
+    package var paragraphFonts: [String: String] = [:]
 
     /// The font each character style names, resolved the same way.
-    var characterFonts: [String: String] = [:]
+    package var characterFonts: [String: String] = [:]
 
     /// The font the document defaults name (`w:rFonts` in
     /// `w:docDefaults`): nil when they name none.
-    var documentDefaultsFont: String?
+    package var documentDefaultsFont: String?
 
     /// What the font table declares of the fonts (`word/fontTable.xml`),
     /// for reading a symbol in its font (`WordXMLFonts`). Set by the caller
     /// that reads the font table; empty when the package has none.
-    var fonts = WordXMLFonts()
+    package var fonts = WordXMLFonts()
 
     /// The name of the font of a run: the font the run itself names
     /// (`direct`), else its character style's, else its paragraph style's,
@@ -89,7 +89,7 @@ struct DOCXStyles {
     /// when none names one. Table styles are not asked.
     /// - Parameter paragraphStyle: the paragraph's style ID (the default
     ///   paragraph style's when the paragraph names none).
-    func fontName(paragraphStyle: String, characterStyle: String, direct: String?) -> String? {
+    package func fontName(paragraphStyle: String, characterStyle: String, direct: String?) -> String? {
         if let direct { return direct }
         if let font = characterFonts[characterStyle] { return font }
         let style = paragraphStyle.isEmpty ? (defaultParagraphStyle ?? "") : paragraphStyle
@@ -101,9 +101,9 @@ struct DOCXStyles {
 /// symbols: its `w:ascii`, else its `w:hAnsi` (Word stores the characters
 /// of a symbol font, U+F020 to U+F0FF, under either; a font named by a
 /// theme only is none).
-enum DOCXRunFonts {
+package enum DOCXRunFonts {
     /// The font the attributes of a `w:rFonts` name, or nil when they name none.
-    static func name(in attributes: [String: String]) -> String? {
+    package static func name(in attributes: [String: String]) -> String? {
         WordXMLFonts.name(in: attributes, keys: ["w:ascii", "w:hAnsi"])
     }
 }
@@ -111,9 +111,9 @@ enum DOCXRunFonts {
 /// Whether the `w:val` of an on/off property (`w:pageBreakBefore`) turns it
 /// on. A property with no `w:val` is on; "0", "false", and "off" turn it off
 /// (ISO/IEC 29500-1, ST_OnOff), and every other value leaves it on.
-enum DOCXOnOff {
+package enum DOCXOnOff {
     /// The state `value`, the property's `w:val` attribute (nil when absent), gives.
-    static func isOn(_ value: String?) -> Bool {
+    package static func isOn(_ value: String?) -> Bool {
         guard let value else { return true }
         return !["0", "false", "off"].contains(value)
     }
@@ -124,7 +124,7 @@ enum DOCXOnOff {
 /// levels 1 through 6 (the deepest three share level 6), and 9 is body
 /// text. Any other number is not an outline level Word writes, so it is
 /// read as body text too rather than inventing a heading.
-enum DOCXOutlineLevel: Equatable {
+package enum DOCXOutlineLevel: Equatable {
     /// A heading at this level, 1 through 6.
     case heading(Int)
     /// Body text: explicitly not a heading.
@@ -132,13 +132,13 @@ enum DOCXOutlineLevel: Equatable {
 
     /// The outline level the attribute value `value` declares, or nil when
     /// the value is missing or not a whole number, which declares nothing.
-    init?(_ value: String?) {
+    package init?(_ value: String?) {
         guard let value, let outline = Int(value) else { return nil }
         self = (0...8).contains(outline) ? .heading(min(outline + 1, 6)) : .bodyText
     }
 
     /// The heading level, or nil for body text.
-    var headingLevel: Int? {
+    package var headingLevel: Int? {
         if case .heading(let level) = self {
             return level
         }
@@ -147,7 +147,7 @@ enum DOCXOutlineLevel: Equatable {
 }
 
 /// SAX parser for word/styles.xml to identify which style IDs correspond to headings
-class DOCXStylesParser: DOCXSAXParser {
+package class DOCXStylesParser: DOCXSAXParser {
     private var styles = DOCXStyles()
 
     /// What a style's own definition says about being a heading.
@@ -210,7 +210,7 @@ class DOCXStylesParser: DOCXSAXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   truncated or not well-formed. The styles after the damage would be
     ///   missing, silently reading their headings and lists as paragraphs.
-    func parse() throws -> DOCXStyles {
+    package func parse() throws -> DOCXStyles {
         try parseDocument()
         styles.headingLevels = Self.headingLevels(of: declarations)
         styles.pageBreakBeforeStyles = Self.pageBreakBeforeStyles(of: declarations)
@@ -224,7 +224,7 @@ class DOCXStylesParser: DOCXSAXParser {
         return styles
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
@@ -286,7 +286,7 @@ class DOCXStylesParser: DOCXSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         if localName.hasSuffix("Change") {
@@ -480,10 +480,10 @@ class DOCXStylesParser: DOCXSAXParser {
 ///
 /// The notes come from Microsoft's and ECMA's documents alone; nothing here
 /// has been checked in Word itself.
-enum DOCXHiding {
+package enum DOCXHiding {
     /// Whether the text is hidden, given what each level states (nil for a
     /// level that states nothing).
-    static func isHidden(documentDefaults: Bool?, table: Bool?, paragraph: Bool?, character: Bool?, direct: Bool?) -> Bool {
+    package static func isHidden(documentDefaults: Bool?, table: Bool?, paragraph: Bool?, character: Bool?, direct: Bool?) -> Bool {
         if let direct { return direct }
         if documentDefaults == true {
             // A level with no value takes the defaults' value, true.
@@ -504,7 +504,7 @@ enum DOCXHiding {
 /// SAX parser for word/fontTable.xml: the character set each font declares
 /// (`w:charset`), which says whether a code of the font is a picture's or a
 /// character of a code page (`WordSymbolFontEncodings`).
-class DOCXFontTableParser: DOCXSAXParser {
+package class DOCXFontTableParser: DOCXSAXParser {
     private var fonts = WordXMLFonts()
     /// The name of the font being read (`w:font`), nil outside one.
     private var currentFont: String?
@@ -513,12 +513,12 @@ class DOCXFontTableParser: DOCXSAXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   truncated or not well-formed (the caller reads the symbols without
     ///   the sets then).
-    func parse() throws -> WordXMLFonts {
+    package func parse() throws -> WordXMLFonts {
         try parseDocument()
         return fonts
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         switch ParserUtilities.stripNamespacePrefix(elementName) {
@@ -531,7 +531,7 @@ class DOCXFontTableParser: DOCXSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         if ParserUtilities.stripNamespacePrefix(elementName) == "font" { currentFont = nil }
     }

@@ -62,44 +62,44 @@ import Foundation
 /// too short for the oddities to be more than a few, and texts whose
 /// Windows-1252 reading is only a few letters off (Hungarian's "ő" and
 /// "ű", French "œ" and "€" in Latin 9).
-enum TextEncodingGuesser {
+package enum TextEncodingGuesser {
 
     /// A guess: the encoding, and the whole file read in it.
-    struct Guess: Equatable, Sendable {
+    package struct Guess: Equatable, Sendable {
         /// The catalog's entry for the encoding.
-        let entry: TextEncodingCatalog.Entry
+        package let entry: TextEncodingCatalog.Entry
         /// The whole file, read in the encoding.
-        let text: String
+        package let text: String
 
         /// The encoding the file was read in.
-        var encoding: String.Encoding { entry.encoding }
+        package var encoding: String.Encoding { entry.encoding }
         /// The identifier a book records for it (`Book.textEncoding`).
-        var identifier: String { entry.identifier }
+        package var identifier: String { entry.identifier }
     }
 
     // MARK: Limits
 
     /// The most bytes of the file examined: whole lines that hold a byte of
     /// 0x80 or more, taken from the start until this many are gathered.
-    static let sampleLimit = 64 * 1024
+    package static let sampleLimit = 64 * 1024
 
     /// The fewest surprises by which a reading must beat the default.
-    static let minimumGain = 3
+    package static let minimumGain = 3
     /// The smallest share of the default reading's non-ASCII characters its
     /// surprises must be: fewer is a text that merely holds a few oddities.
-    static let minimumDefaultSurpriseShare = 0.03
+    package static let minimumDefaultSurpriseShare = 0.03
     /// The most anomalies and excess uppercase letters a reading may hold,
     /// as a share of its non-ASCII characters (and always at least one).
-    static let maximumDisorderShare = 0.03
+    package static let maximumDisorderShare = 0.03
     /// The share of the bytes examined that may be control characters (other
     /// than white space and escape) before the file is taken for no text.
-    static let maximumControlByteShare = 0.02
+    package static let maximumControlByteShare = 0.02
 
     // MARK: Guessing
 
     /// The guess for `data`, or nil when the Windows-1252 reading stays
     /// (see the type's description).
-    static func guess(_ data: Data) -> Guess? {
+    package static func guess(_ data: Data) -> Guess? {
         guard let sample = examinedBytes(of: data) else { return nil }
         let defaultReading = TextPlausibility(reading: TextFileDecoder.windows1252Text(sample), judging: .windows1252)
 
@@ -151,7 +151,7 @@ enum TextEncodingGuesser {
     /// Foundation's reader lets a truncated escape or a byte above ASCII
     /// through, so it is not trusted to decide that.
     /// - Returns: nil for any other file.
-    static func guessSevenBit(_ data: Data) -> Guess? {
+    package static func guessSevenBit(_ data: Data) -> Guess? {
         guard data.containsByte(0x1B),
               let entry = TextEncodingCatalog.entry(forIdentifier: "iso-2022-jp"),
               TextEncodingByteGrammar.isWellFormedISO2022JP(data, requiringAShift: true),

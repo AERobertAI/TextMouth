@@ -4,7 +4,7 @@ import Foundation
 
 /// One block of what a Keynote, Numbers, or Pages document reads as, in
 /// reading order.
-enum IWorkBlock: Equatable {
+package enum IWorkBlock: Equatable {
     /// A heading at `level`, 1 to 6: a slide's title, a sheet's or a table's
     /// name, a heading of a Pages document.
     case heading(String, level: Int)
@@ -14,7 +14,7 @@ enum IWorkBlock: Equatable {
     case page(Int)
 
     /// How many bytes (UTF-8) of text the block holds.
-    var textBytes: Int {
+    package var textBytes: Int {
         switch self {
         case .heading(let text, _), .paragraph(let text): return text.utf8.count
         case .page: return 0
@@ -27,25 +27,25 @@ enum IWorkBlock: Equatable {
 /// (`IWorkWording.labels`); the reader itself names no interface text, so
 /// that tests give their own. Its functions capture nothing, so one set of
 /// labels may be shared between threads.
-struct IWorkLabels: Sendable {
+package struct IWorkLabels: Sendable {
     /// The heading of slide `number` when it has no title.
-    var slide: @Sendable (Int) -> String
+    package var slide: @Sendable (Int) -> String
     /// A slide's presenter notes, led by a word that says so.
-    var notes: @Sendable (String) -> String
+    package var notes: @Sendable (String) -> String
     /// A picture's description, led by a word that says so.
-    var picture: @Sendable (String) -> String
+    package var picture: @Sendable (String) -> String
     /// The sentence after the last row read of a Pages or Keynote table
     /// with more rows.
-    var tableContinues: String
+    package var tableContinues: String
     /// The sentence after the last row read of a Numbers table with more
     /// rows, given how many rows were read: a Numbers table is a sheet,
     /// and ends as every spreadsheet reader's cut sheet does.
-    var sheetContinues: @Sendable (Int) -> String
+    package var sheetContinues: @Sendable (Int) -> String
     /// A checkbox cell that is ticked, and one that is not.
-    var trueValue: String
-    var falseValue: String
+    package var trueValue: String
+    package var falseValue: String
     /// The language numbers, dates, and durations are written in.
-    var locale: Locale
+    package var locale: Locale
 }
 
 // MARK: - Texts
@@ -53,19 +53,19 @@ struct IWorkLabels: Sendable {
 /// Reads the texts of a document (`TSWP.StorageArchive`) into paragraphs:
 /// the part of the reader that needs only the objects, so that a table
 /// reads its cells' rich texts with it.
-struct IWorkTexts {
+package struct IWorkTexts {
     /// The document's objects.
-    let store: IWorkObjectStore
+    package let store: IWorkObjectStore
     /// The limits in force.
-    let limits: IWorkLimits
+    package let limits: IWorkLimits
 
     /// One paragraph of a text: its words, where it starts (in UTF-16
     /// units, which the attribute tables count in), and the objects
     /// anchored in it.
-    struct Paragraph {
-        var text: String
-        var start: Int
-        var attachments: [UInt64] = []
+    package struct Paragraph {
+        package var text: String
+        package var start: Int
+        package var attachments: [UInt64] = []
     }
 
     /// The pairs of a character index and an object's identifier that the
@@ -73,7 +73,7 @@ struct IWorkTexts {
     /// (`TSWP.ObjectAttributeTable`: entries in field 1, each an index in
     /// field 1 and a reference in field 2), in the table's order of
     /// indexes. An entry without a reference has a nil identifier.
-    func attributeEntries(_ number: Int, of storage: IWorkMessage) -> [(index: Int, object: UInt64?)] {
+    package func attributeEntries(_ number: Int, of storage: IWorkMessage) -> [(index: Int, object: UInt64?)] {
         (storage.message(number)?.messages(1) ?? [])
             .map { entry in (index: Int(clamping: entry.integer(1) ?? 0), object: entry.reference(2)) }
             .sorted { $0.index < $1.index }
@@ -89,7 +89,7 @@ struct IWorkTexts {
     ///   names at that index.
     /// - What a tracked change deleted (field 22) is left out, as the other
     ///   document readers leave it out.
-    func paragraphs(of storage: IWorkMessage) -> [Paragraph] {
+    package func paragraphs(of storage: IWorkMessage) -> [Paragraph] {
         let units = Array(storage.strings(3).joined().utf16.prefix(limits.textUnits))
         guard !units.isEmpty else { return [] }
 
@@ -155,7 +155,7 @@ struct IWorkTexts {
     /// The words of the text `identifier` names, its paragraphs joined by
     /// `separator`, with nothing of what is anchored in it: a slide's
     /// title, a cell's rich text.
-    func plainText(ofStorage identifier: UInt64?, separator: String = " ") -> String {
+    package func plainText(ofStorage identifier: UInt64?, separator: String = " ") -> String {
         guard let storage = store.message(identifier, of: IWorkType.storage) else { return "" }
         return paragraphs(of: storage).map(\.text).filter { !$0.isEmpty }.joined(separator: separator)
     }
@@ -173,23 +173,23 @@ struct IWorkTexts {
 /// know is passed over, so what a later release of the apps adds is not
 /// read and breaks nothing. Nothing here traps on a damaged file: a
 /// reference that leads nowhere reads as nothing.
-struct IWorkContentReader {
+package struct IWorkContentReader {
     /// The document's objects.
-    let store: IWorkObjectStore
+    package let store: IWorkObjectStore
     /// The added words and the language of numbers and dates.
-    let labels: IWorkLabels
+    package let labels: IWorkLabels
     /// The limits in force when the reader was made.
-    let limits: IWorkLimits
+    package let limits: IWorkLimits
     /// The reader of the document's texts.
-    let texts: IWorkTexts
+    package let texts: IWorkTexts
     /// Called between blocks, so that a cancelled import stops reading.
-    let checkCancellation: () throws -> Void
+    package let checkCancellation: () throws -> Void
 
     /// The blocks read so far.
-    private(set) var blocks: [IWorkBlock] = []
+    package private(set) var blocks: [IWorkBlock] = []
     /// The bytes of text (UTF-8) the blocks read so far hold, held to
     /// `IWorkLimits.outputBytes`.
-    private(set) var outputBytes = 0
+    package private(set) var outputBytes = 0
     /// The drawables already read, so that none is read twice (a table
     /// anchored in the text and listed among a page's drawables) and a
     /// group that holds itself ends.
@@ -200,14 +200,14 @@ struct IWorkContentReader {
     /// style that is no heading's.
     private var headingLevels: [UInt64: Int] = [:]
     /// The writer of cells' numbers, dates, and durations.
-    var cellFormatter: IWorkCellFormatter
+    package var cellFormatter: IWorkCellFormatter
     /// The app that wrote the document, set by `read(expecting:)` before
     /// the walk: a cut Numbers table ends with the sheets' sentence, a
     /// Pages or Keynote one with the tables'.
-    var documentKind = IWorkKind.pages
+    package var documentKind = IWorkKind.pages
 
     /// A reader of `store`'s objects.
-    init(store: IWorkObjectStore, labels: IWorkLabels, checkCancellation: @escaping () throws -> Void = {}) {
+    package init(store: IWorkObjectStore, labels: IWorkLabels, checkCancellation: @escaping () throws -> Void = {}) {
         self.store = store
         self.labels = labels
         self.checkCancellation = checkCancellation
@@ -222,7 +222,7 @@ struct IWorkContentReader {
     /// - Throws: `IWorkDamage.tooLarge` past the limit on blocks, on the
     ///   text they hold, or on the work of following references, and what
     ///   `checkCancellation` throws.
-    mutating func append(_ block: IWorkBlock) throws {
+    package mutating func append(_ block: IWorkBlock) throws {
         guard blocks.count < limits.blocks else { throw IWorkDamage.tooLarge }
         try checkWork()
         try checkRoom(forBytes: block.textBytes)
@@ -237,14 +237,14 @@ struct IWorkContentReader {
     /// finds no object, so what was read after it is not the document: the
     /// reading ends here rather than give a part as the whole.
     /// - Throws: `IWorkDamage.tooLarge`.
-    func checkWork() throws {
+    package func checkWork() throws {
         if store.workIsSpent { throw IWorkDamage.tooLarge }
     }
 
     /// Refuses the document when `bytes` more bytes of text would take what
     /// it reads as past `IWorkLimits.outputBytes`.
     /// - Throws: `IWorkDamage.tooLarge`.
-    func checkRoom(forBytes bytes: Int) throws {
+    package func checkRoom(forBytes bytes: Int) throws {
         guard bytes <= limits.outputBytes - outputBytes else { throw IWorkDamage.tooLarge }
     }
 
@@ -257,7 +257,7 @@ struct IWorkContentReader {
     /// - Parameter headings: whether a paragraph in a heading style is a
     ///   heading. Only a Pages document's body has headings: Keynote uses
     ///   the same styles' outline levels for its bullets.
-    mutating func appendText(ofStorage identifier: UInt64?, headings: Bool, depth: Int) throws {
+    package mutating func appendText(ofStorage identifier: UInt64?, headings: Bool, depth: Int) throws {
         guard depth <= limits.nesting, let storage = store.message(identifier, of: IWorkType.storage) else { return }
         // The style in force at each paragraph: the last entry at or before
         // its start that names one (an entry without a reference carries
@@ -359,14 +359,14 @@ struct IWorkContentReader {
     /// The built-in style's name at the end of a style identifier
     /// ("text-12-paragraphstyle-Heading 2" gives "Heading 2"), or nil for
     /// an identifier of another form.
-    static func builtInStyleName(in styleIdentifier: String) -> String? {
+    package static func builtInStyleName(in styleIdentifier: String) -> String? {
         guard let marker = styleIdentifier.range(of: "paragraphstyle-", options: .backwards) else { return nil } // l10n: no (a name inside the file format)
         return String(styleIdentifier[marker.upperBound...])
     }
 
     /// The heading level of the built-in style `name`, 0 for one that is no
     /// heading's.
-    static func headingLevel(ofBuiltInStyle name: String) -> Int {
+    package static func headingLevel(ofBuiltInStyle name: String) -> Int {
         let heading = "Heading" // l10n: no (a name inside the file format)
         switch name {
         case "Title": return 1 // l10n: no (a name inside the file format)
@@ -383,20 +383,20 @@ struct IWorkContentReader {
 
     /// The identifier of the text a shape (`TSWP.ShapeInfoArchive`) holds:
     /// `owned_storage` (4), or the field older files used (2).
-    func storage(ofShape shape: IWorkMessage) -> UInt64? {
+    package func storage(ofShape shape: IWorkMessage) -> UInt64? {
         shape.reference(4) ?? shape.reference(2)
     }
 
     /// Whether the drawable `identifier` names is a Keynote placeholder for
     /// the slide's number (`kind`, 2, is 1), which repeats on every slide
     /// and is not read.
-    func isSlideNumberPlaceholder(_ identifier: UInt64) -> Bool {
+    package func isSlideNumberPlaceholder(_ identifier: UInt64) -> Bool {
         store.message(identifier, of: IWorkType.placeholder)?.integer(2) == 1
     }
 
     /// Marks the drawable `identifier` names as read, so that it is not
     /// read again in its place among a slide's drawables.
-    mutating func markRead(_ identifier: UInt64) {
+    package mutating func markRead(_ identifier: UInt64) {
         readDrawables.insert(identifier)
     }
 
@@ -406,7 +406,7 @@ struct IWorkContentReader {
     /// line, and a comment are not read.
     /// - Parameter tableNameLevel: the heading level a table's name is
     ///   given, or nil to write it as a paragraph.
-    mutating func appendDrawable(_ identifier: UInt64?, depth: Int, tableNameLevel: Int?) throws {
+    package mutating func appendDrawable(_ identifier: UInt64?, depth: Int, tableNameLevel: Int?) throws {
         guard let identifier, depth <= limits.nesting, let object = store.object(identifier),
               readDrawables.insert(identifier).inserted else { return }
         switch object.type {

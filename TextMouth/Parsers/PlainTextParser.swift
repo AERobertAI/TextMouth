@@ -36,10 +36,10 @@ import Foundation
 /// pages are: the direct parse reads none, as DOCX's writes none. A form
 /// feed still ends a line, so the reading text is the same with pages and
 /// without them (`pagedBlocks(in:)`).
-enum PlainTextParser {
+package enum PlainTextParser {
 
     /// One unit of a plain-text book's reading structure.
-    enum Block: Equatable {
+    package enum Block: Equatable {
         /// A line the heading heuristics recognized, read as its label.
         case heading(level: Int, text: String)
         /// Consecutive trimmed body lines, read joined by single spaces.
@@ -49,9 +49,9 @@ enum PlainTextParser {
     /// Where a page that a form feed begins starts (PG13): before line
     /// `line` of block `block`, a paragraph's line, or line 0 of a block,
     /// which is the block's start (a heading's, or a paragraph's first line).
-    struct FormFeedPage: Equatable {
-        var block: Int
-        var line: Int
+    package struct FormFeedPage: Equatable {
+        package var block: Int
+        package var line: Int
     }
 
     /// The paragraph break between blocks, in both the reading text and the
@@ -62,7 +62,7 @@ enum PlainTextParser {
 
     /// Parse plain text into a single chapter. Its text and headings are
     /// exactly those `MarkdownDocParser` reads back from `markdown(text:)`.
-    static func parse(text: String, title: String = "Untitled") -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+    package static func parse(text: String, title: String = "Untitled") -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         let reading = readingContent(of: blocks(in: text))
         let chapter = Chapter(title: title, text: reading.text, headings: reading.headings)
 
@@ -88,7 +88,7 @@ enum PlainTextParser {
     /// - Parameter includesPages: whether page markers are written (PG13);
     ///   false writes what cache format 3.0.7 wrote, as does a text whose
     ///   form feeds begin no page.
-    static func markdown(text: String, includesPages: Bool = true) -> String {
+    package static func markdown(text: String, includesPages: Bool = true) -> String {
         guard includesPages else { return markdown(of: blocks(in: text)) }
         let paged = pagedBlocks(in: text)
         return markdown(of: paged.blocks, pages: paged.pages)
@@ -165,7 +165,7 @@ enum PlainTextParser {
     /// A line shaped like an underline is never a heading itself. Only the
     /// underline directly below a setext heading is dropped as heading syntax;
     /// any other one, like every other line, is read as written.
-    static func blocks(in text: String) -> [Block] {
+    package static func blocks(in text: String) -> [Block] {
         analysis(of: text, findingPages: false).blocks
     }
 
@@ -188,7 +188,7 @@ enum PlainTextParser {
     /// unchanged. Plain text has no size limit, and a text of nothing but
     /// form feeds would otherwise write a page for each, a million pages in
     /// a megabyte, costing half a gigabyte to read.
-    static func pagedBlocks(in text: String) -> (blocks: [Block], pages: [FormFeedPage]) {
+    package static func pagedBlocks(in text: String) -> (blocks: [Block], pages: [FormFeedPage]) {
         analysis(of: text, findingPages: true)
     }
 

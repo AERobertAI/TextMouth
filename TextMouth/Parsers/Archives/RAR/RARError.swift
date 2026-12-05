@@ -7,7 +7,7 @@ import Foundation
 
 /// Why a RAR archive, or one member of it, could not be read. Every RAR file
 /// is treated as hostile: each reader throws one of these and never traps.
-enum RARError: Error, Equatable {
+package enum RARError: Error, Equatable {
     /// The file holds no RAR signature within the part that is searched.
     case notRAR
     /// The archive's bytes contradict the format; `Damage` says where, for
@@ -41,7 +41,7 @@ enum RARError: Error, Equatable {
     case endOfInput
 
     /// Where an archive's bytes contradict the format.
-    enum Damage: String, Equatable {
+    package enum Damage: String, Equatable {
         /// A block header's fields or sizes.
         case header
         /// A block header's own checksum.
@@ -71,7 +71,7 @@ enum RARError: Error, Equatable {
     }
 
     /// What this reader does not read.
-    enum Unsupported: Equatable {
+    package enum Unsupported: Equatable {
         /// The archive format before RAR 1.5 (signature `RE~^`).
         case oldFormat
         /// A compression version with no decoder here; the associated value
@@ -86,7 +86,7 @@ enum RARError: Error, Equatable {
     }
 
     /// A limit an archive may not pass.
-    enum Limit: Equatable {
+    package enum Limit: Equatable {
         /// A block header longer than the format allows.
         case header
         /// A dictionary larger than this device's cap.

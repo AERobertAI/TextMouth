@@ -13,10 +13,10 @@ import os
 /// `AUDIO_METADATA_READER_MISSING` line in the debug log, so an audiobook
 /// read without the app, in a test or a tool, is titled by its file's name
 /// and read as one chapter, and nothing traps.
-enum AudioFileMetadata {
+package enum AudioFileMetadata {
     /// A chapter marker: its title, and where it starts and how long it
     /// lasts, in seconds of the file.
-    typealias Chapter = (title: String, startTime: TimeInterval, duration: TimeInterval)
+    package typealias Chapter = (title: String, startTime: TimeInterval, duration: TimeInterval)
 
     /// The app's reader, once installed (`install(_:)`); nil before.
     private static let installed = OSAllocatedUnfairLock<(any AudioFileMetadataReading)?>(initialState: nil)
@@ -24,31 +24,31 @@ enum AudioFileMetadata {
     /// Sets the reader the parser's every question goes to: the app's
     /// (`AudioPlaybackService.ForParsers`), once, at launch
     /// (`LaunchSeams.install()`).
-    static func install(_ reader: any AudioFileMetadataReading) {
+    package static func install(_ reader: any AudioFileMetadataReading) {
         installed.withLockUnchecked { $0 = reader }
     }
 
     /// The reader installed now, or nil before the app installs one.
-    static var installedReader: (any AudioFileMetadataReading)? {
+    package static var installedReader: (any AudioFileMetadataReading)? {
         installed.withLockUnchecked { $0 }
     }
 
     /// The title and artist the file at `url` names, each nil when it names
     /// none, by the installed reader.
-    static func metadata(of url: URL) async -> (title: String?, artist: String?) {
+    package static func metadata(of url: URL) async -> (title: String?, artist: String?) {
         await metadata(of: url, by: installedReader)
     }
 
     /// The file's chapter markers, in its order, by the installed reader;
     /// none when it has none.
-    static func chapters(of url: URL) async -> [Chapter] {
+    package static func chapters(of url: URL) async -> [Chapter] {
         await chapters(of: url, by: installedReader)
     }
 
     /// `metadata(of:)` by `reader`; with none, no title and no artist, after
     /// one debug log line. The installed reader's way in, and a test's,
     /// which passes its own or none.
-    static func metadata(of url: URL, by reader: (any AudioFileMetadataReading)?) async -> (title: String?, artist: String?) {
+    package static func metadata(of url: URL, by reader: (any AudioFileMetadataReading)?) async -> (title: String?, artist: String?) {
         guard let reader else {
             logMissingReader(asked: "metadata")
             return (title: nil, artist: nil)
@@ -58,7 +58,7 @@ enum AudioFileMetadata {
 
     /// `chapters(of:)` by `reader`; with none, no chapters, after one debug
     /// log line.
-    static func chapters(of url: URL, by reader: (any AudioFileMetadataReading)?) async -> [Chapter] {
+    package static func chapters(of url: URL, by reader: (any AudioFileMetadataReading)?) async -> [Chapter] {
         guard let reader else {
             logMissingReader(asked: "chapters")
             return []
@@ -76,7 +76,7 @@ enum AudioFileMetadata {
 /// What reads an audio file's title, artist, and chapter markers for the
 /// parsers: the app's reader (`AudioPlaybackService.ForParsers`), installed
 /// at launch (`AudioFileMetadata.install(_:)`).
-protocol AudioFileMetadataReading: Sendable {
+package protocol AudioFileMetadataReading: Sendable {
     /// The title and artist the file at `url` names, each nil when it names
     /// none.
     func metadata(of url: URL) async -> (title: String?, artist: String?)

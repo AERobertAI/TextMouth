@@ -5,9 +5,9 @@ import Foundation
 /// How one page of a PDF was read: where its text came from (the text
 /// embedded in the PDF, optical character recognition (OCR) of the page's
 /// images, both, or neither) and what OCR did there (TODO T09).
-struct PDFPageDiagnosis: Equatable, Sendable {
+package struct PDFPageDiagnosis: Equatable, Sendable {
     /// Where the text a page contributed came from.
-    enum TextSource: Equatable, Sendable {
+    package enum TextSource: Equatable, Sendable {
         /// Only text embedded in the PDF.
         case embedded
         /// Only text OCR recognized, as on a scanned page.
@@ -20,7 +20,7 @@ struct PDFPageDiagnosis: Equatable, Sendable {
     }
 
     /// What OCR did on a page.
-    enum Recognition: Equatable, Sendable {
+    package enum Recognition: Equatable, Sendable {
         /// Nothing on the page needed OCR: it has embedded text and no
         /// picture that could hold more.
         case notNeeded
@@ -35,11 +35,11 @@ struct PDFPageDiagnosis: Equatable, Sendable {
     }
 
     /// The page's number, counting from 1: the number a reader hears.
-    var pageNumber: Int
+    package var pageNumber: Int
     /// Where the page's text came from.
-    var source: TextSource
+    package var source: TextSource
     /// What OCR did on the page.
-    var recognition: Recognition
+    package var recognition: Recognition
 }
 
 // MARK: - The Document
@@ -49,9 +49,9 @@ struct PDFPageDiagnosis: Equatable, Sendable {
 /// where a book's text came from, and so an import can warn when text that
 /// appears only in images could not be read. A book of pictures of pages
 /// (FMT34) reports its pages the same way, in sentences of its own.
-struct PDFExtractionDiagnostics: Equatable, Sendable {
+package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// What the pages are, which the sentences name them by.
-    enum Medium: Equatable, Sendable {
+    package enum Medium: Equatable, Sendable {
         /// A PDF's pages, whose text may be embedded as well as pictured.
         case pdf
         /// Pictures of pages, whose every word is in the picture (FMT34).
@@ -59,17 +59,17 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     }
 
     /// Every page, in order.
-    var pages: [PDFPageDiagnosis]
+    package var pages: [PDFPageDiagnosis]
     /// Why OCR could not run at all during this extraction, when a page
     /// needed it and the app could not perform it. Nil when OCR was
     /// available, or when no page needed it.
-    var ocrUnavailableReason: String?
+    package var ocrUnavailableReason: String?
     /// What the pages are: a PDF's unless said otherwise.
-    var medium: Medium
+    package var medium: Medium
 
     /// Diagnostics for `pages` of `medium`, with OCR unavailable for
     /// `ocrUnavailableReason` when one is given.
-    init(pages: [PDFPageDiagnosis] = [], ocrUnavailableReason: String? = nil, medium: Medium = .pdf) {
+    package init(pages: [PDFPageDiagnosis] = [], ocrUnavailableReason: String? = nil, medium: Medium = .pdf) {
         self.pages = pages
         self.ocrUnavailableReason = ocrUnavailableReason
         self.medium = medium
@@ -78,26 +78,26 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     // MARK: Page Lists
 
     /// Pages whose text all came from the PDF's embedded text.
-    var pagesWithEmbeddedTextOnly: [Int] { pageNumbers { $0.source == .embedded } }
+    package var pagesWithEmbeddedTextOnly: [Int] { pageNumbers { $0.source == .embedded } }
     /// Pages whose text all came from OCR.
-    var pagesWithOCRTextOnly: [Int] { pageNumbers { $0.source == .recognized } }
+    package var pagesWithOCRTextOnly: [Int] { pageNumbers { $0.source == .recognized } }
     /// Pages with embedded text and text OCR added from their images.
-    var pagesWithEmbeddedAndOCRText: [Int] { pageNumbers { $0.source == .both } }
+    package var pagesWithEmbeddedAndOCRText: [Int] { pageNumbers { $0.source == .both } }
     /// Pages with no text at all.
-    var pagesWithoutText: [Int] { pageNumbers { $0.source == .none } }
+    package var pagesWithoutText: [Int] { pageNumbers { $0.source == .none } }
     /// Pages where OCR ran but recognized nothing.
-    var pagesWhereOCRFoundNothing: [Int] { pageNumbers { $0.recognition == .foundNothing } }
+    package var pagesWhereOCRFoundNothing: [Int] { pageNumbers { $0.recognition == .foundNothing } }
     /// Pages that needed OCR where it could not run, so text that appears
     /// only in their images is missing.
-    var pagesWhereOCRCouldNotRun: [Int] { pageNumbers { $0.couldNotRunReason != nil } }
+    package var pagesWhereOCRCouldNotRun: [Int] { pageNumbers { $0.couldNotRunReason != nil } }
 
     /// Whether every page was read in full: OCR ran wherever a page needed
     /// it. A page OCR found nothing on was still read.
-    var isComplete: Bool { pagesWhereOCRCouldNotRun.isEmpty }
+    package var isComplete: Bool { pagesWhereOCRCouldNotRun.isEmpty }
 
     /// The first reason OCR could not run on a page, or nil when it ran
     /// wherever it was needed.
-    var firstOCRFailureReason: String? { pages.lazy.compactMap(\.couldNotRunReason).first }
+    package var firstOCRFailureReason: String? { pages.lazy.compactMap(\.couldNotRunReason).first }
 
     // MARK: Sentences
 
@@ -112,7 +112,7 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// Each case is a whole sentence of its own (FR34): "its" or "their"
     /// agrees with how many pages it names, and a page's reason inside the
     /// parentheses is a parser's English.
-    var problem: String? {
+    package var problem: String? {
         let failed = pagesWhereOCRCouldNotRun
         guard !failed.isEmpty else { return nil }
         if medium == .pictures {
@@ -134,7 +134,7 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
 
     /// `problem` in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logProblem: String? {
+    package var logProblem: String? {
         let failed = pagesWhereOCRCouldNotRun
         guard !failed.isEmpty else { return nil }
         let groups = logFailureGroups
@@ -152,7 +152,7 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// example: "Of 12 pages, 9 have embedded text only, 2 have OCR text
     /// only, and 1 has both embedded and OCR text. OCR found no text on page
     /// 4." No screen shows it yet, so it stays English.
-    var summary: String {
+    package var summary: String {
         var sentences = [sourceSentence]
         let empty = pagesWhereOCRFoundNothing
         if !empty.isEmpty {
@@ -193,7 +193,7 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// in order and without repeats, with each run of three or more
     /// consecutive pages said as a range, or "no pages" when there are
     /// none. Page numbers are identifiers, written without digit grouping.
-    static func pagePhrase(_ pageNumbers: [Int]) -> String {
+    package static func pagePhrase(_ pageNumbers: [Int]) -> String {
         let runs = pageRuns(of: pageNumbers)
         guard !runs.isEmpty else {
             // Translators: Names an empty set of a PDF's pages, in a sentence about which pages were read.
@@ -219,7 +219,7 @@ struct PDFExtractionDiagnostics: Equatable, Sendable {
     }
 
     /// `pagePhrase` in English for the debug log (FR34).
-    static func logPagePhrase(_ pageNumbers: [Int]) -> String {
+    package static func logPagePhrase(_ pageNumbers: [Int]) -> String {
         let runs = pageRuns(of: pageNumbers)
         guard !runs.isEmpty else { return "no pages" } // l10n: no (debug log)
         let items = runs.map { run in

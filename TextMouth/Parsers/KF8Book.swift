@@ -25,7 +25,7 @@ import SwiftSoup
 /// `kindle:flow`, is put back where it stood, once for each flow, so the
 /// words in it (its visible `<text>`, its title and description) are read
 /// as they are in the EPUB. Style sheets are not read.
-enum KF8Book {
+package enum KF8Book {
 
     /// One entry of the book's contents, resolved: the place in the text
     /// it names, the part that place is in, and how deep it lies.
@@ -66,7 +66,7 @@ enum KF8Book {
     ///   import running this was cancelled, which is heard between documents.
     ///   A contents or guide that does not read is not an error: the book is
     ///   read without it.
-    static func sections(
+    package static func sections(
         of text: [UInt8], headers: MOBIHeaders, database: MOBIPalmDatabase, bookTitle: String,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> [MOBIBook.Section] {

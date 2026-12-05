@@ -5,7 +5,7 @@ import Foundation
 /// What an import needs of one member of an archive that TextMouth unpacks
 /// with a reader of its own: a RAR archive (FMT58), a 7z one (FMT60), or a
 /// tar archive or a compressed file (FMT61).
-protocol OwnArchiveMember {
+package protocol OwnArchiveMember {
     /// The member's path, with "/" between its parts.
     var name: String { get }
     /// Whether it is a folder, which has no bytes.
@@ -20,12 +20,12 @@ protocol OwnArchiveMember {
 
 extension OwnArchiveMember {
     /// Whether it is a file with bytes to unpack.
-    var isFile: Bool { !isDirectory && !isLink }
+    package var isFile: Bool { !isDirectory && !isLink }
 }
 
 /// What a refusal of such an archive comes to, whatever its format: what
 /// the import does next, and what a password panel says.
-enum OwnArchiveRefusal: Equatable {
+package enum OwnArchiveRefusal: Equatable {
     /// The archive, or the member being read, does not hold together.
     case damaged
     /// A password is needed and none was given.
@@ -45,7 +45,7 @@ enum OwnArchiveRefusal: Equatable {
 
 /// The error of a reader of such archives: each format has its own, with
 /// its own words, and tells an import what it comes to.
-protocol OwnArchiveError: Error {
+package protocol OwnArchiveError: Error {
     /// What the refusal comes to.
     var refusal: OwnArchiveRefusal { get }
     /// The refusals of an archive's stand-in (`ArchiveStandIn`): more members
@@ -59,7 +59,7 @@ protocol OwnArchiveError: Error {
 /// opened. The stand-in, a collection's password and size questions, and
 /// the extraction straight to disk are written once against this, so every
 /// such format takes the same paths.
-protocol OwnArchive: AnyObject {
+package protocol OwnArchive: AnyObject {
     associatedtype Member: OwnArchiveMember
     associatedtype Failure: OwnArchiveError
 
@@ -82,25 +82,25 @@ protocol OwnArchive: AnyObject {
 
 /// The file a password is proven by, and what unpacking it costs, by the
 /// sizes the archive's headers declare.
-struct OwnArchiveProof: Equatable {
+package struct OwnArchiveProof: Equatable {
     /// The file's index among the archive's members.
-    let index: Int
+    package let index: Int
     /// The bytes decoded on the way to it: the files before it in its solid
     /// run (RAR) or folder (7z). `Int64.max` when one of them declares no
     /// size.
-    let bytesBefore: Int64
+    package let bytesBefore: Int64
     /// The file's own size; nil when it declares none, and what `unpack` is
     /// given as its limit holds it.
-    let size: Int64?
+    package let size: Int64?
 
     /// What unpacking the file costs in all; a file of no declared size
     /// counts as the largest.
-    var cost: Int64 { ArchiveInspection.saturatingSum(bytesBefore, size ?? .max) }
+    package var cost: Int64 { ArchiveInspection.saturatingSum(bytesBefore, size ?? .max) }
 
     /// Whichever of `current` and `candidate` costs less, the earlier of two
     /// that cost the same: the one step of every archive's search for its
     /// cheapest proof.
-    static func cheaper(_ current: OwnArchiveProof?, _ candidate: OwnArchiveProof) -> OwnArchiveProof {
+    package static func cheaper(_ current: OwnArchiveProof?, _ candidate: OwnArchiveProof) -> OwnArchiveProof {
         guard let current, current.cost <= candidate.cost else { return candidate }
         return current
     }
@@ -108,16 +108,16 @@ struct OwnArchiveProof: Equatable {
 
 extension OwnArchive {
     /// The index of the file a password is proven by (`cheapestProof`).
-    var quickestProof: Int? { cheapestProof?.index }
+    package var quickestProof: Int? { cheapestProof?.index }
 
     /// Whether any of its files is encrypted.
-    var hasEncryptedFile: Bool { members.contains { $0.isFile && $0.isEncrypted } }
+    package var hasEncryptedFile: Bool { members.contains { $0.isFile && $0.isEncrypted } }
 
     /// The paths of its files.
-    var filePaths: [String] { members.lazy.filter(\.isFile).map(\.name) }
+    package var filePaths: [String] { members.lazy.filter(\.isFile).map(\.name) }
 
     /// What its headers declare, for a budget (`ArchiveInspection`).
-    var inspection: ArchiveInspection { ArchiveInspection(of: self) }
+    package var inspection: ArchiveInspection { ArchiveInspection(of: self) }
 
     /// Proves that the password it was opened with fits, by unpacking the
     /// encrypted file that is quickest to unpack (`cheapestProof`), whose
@@ -134,7 +134,7 @@ extension OwnArchive {
     /// here is asked at every piece.
     /// - Throws: the archive's `memberTooLarge` for a proof past that size;
     ///   `ImportCancelled`; and what `unpack` throws.
-    func provePassword() throws {
+    package func provePassword() throws {
         guard let proof = cheapestProof else { return }
         let largest = OwnArchives.largestProof
         guard proof.bytesBefore <= largest, proof.size ?? 0 <= largest else { throw Failure.memberTooLarge }
@@ -150,14 +150,14 @@ extension OwnArchive {
 // MARK: - Telling and Opening Them
 
 /// The archives TextMouth unpacks with readers of its own.
-enum OwnArchives {
+package enum OwnArchives {
     /// The most bytes a password's proof may unpack on the way to its file,
     /// and again in that file (`OwnArchive.provePassword`): the most any
     /// import may extract, the largest of the budget's limits.
-    static var largestProof: Int64 { ArchiveLimits.current.audioArchiveExpansion }
+    package static var largestProof: Int64 { ArchiveLimits.current.audioArchiveExpansion }
 
     /// The formats.
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         case rar
         case sevenZip
         /// A tar archive, plain or compressed, or one file compressed alone
@@ -173,7 +173,7 @@ enum OwnArchives {
     /// reader opens costs nothing; a self-extracting RAR archive, whose
     /// signature lies behind a program, answers nil here and is found by
     /// `RARArchive.isRAR(fileAt:)`.
-    static func kind(ofFileAt url: URL) -> Kind? {
+    package static func kind(ofFileAt url: URL) -> Kind? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         // Two tar blocks: an empty tar archive's two zero blocks.
@@ -191,7 +191,7 @@ enum OwnArchives {
     /// tar archive by its first bytes, and anything else as a RAR archive,
     /// whose reader also finds a signature behind a self-extracting program.
     /// - Throws: the reader's own error (`RARError`, `SevenZipError`, `TarError`).
-    static func open(at url: URL, password: String? = nil) throws -> any OwnArchive {
+    package static func open(at url: URL, password: String? = nil) throws -> any OwnArchive {
         switch kind(ofFileAt: url) {
         case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
         case .tar: return try TarArchive(fileAt: url)
@@ -202,7 +202,7 @@ enum OwnArchives {
     /// The refusal of the protected archive at `url` that no one can be
     /// asked the password of, in its own format's words. A tar archive
     /// keeps no password, so it is never asked here.
-    static func passwordRequired(forFileAt url: URL) -> any Error {
+    package static func passwordRequired(forFileAt url: URL) -> any Error {
         kind(ofFileAt: url) == .sevenZip ? SevenZipError.passwordRequired : RARError.passwordRequired
     }
 }
@@ -210,13 +210,13 @@ enum OwnArchives {
 // MARK: - RAR
 
 extension RARMember: OwnArchiveMember {
-    var isEncrypted: Bool { encryption != nil }
+    package var isEncrypted: Bool { encryption != nil }
 }
 
 extension RARArchive: OwnArchive {
-    typealias Failure = RARError
+    package typealias Failure = RARError
 
-    var cheapestProof: OwnArchiveProof? { Self.cheapestProof(among: members) }
+    package var cheapestProof: OwnArchiveProof? { Self.cheapestProof(among: members) }
 
     /// The encrypted file among `members` that unpacks with the fewest
     /// bytes, with what it costs, or nil when none can be unpacked. In a
@@ -228,7 +228,7 @@ extension RARArchive: OwnArchive {
     /// pass, linear. A file of no declared size counts as the largest; one
     /// refused or of an unknown compression cannot prove anything and is
     /// passed over.
-    static func cheapestProof(among members: [RARMember]) -> OwnArchiveProof? {
+    package static func cheapestProof(among members: [RARMember]) -> OwnArchiveProof? {
         var cheapest: OwnArchiveProof?
         // The sizes of the compressed files of the current run so far.
         var run: Int64 = 0
@@ -254,7 +254,7 @@ extension RARArchive: OwnArchive {
 }
 
 extension RARError: OwnArchiveError {
-    var refusal: OwnArchiveRefusal {
+    package var refusal: OwnArchiveRefusal {
         switch self {
         case .notRAR, .damaged, .truncated, .checksumMismatch, .endOfInput: return .damaged
         case .passwordRequired: return .passwordRequired
@@ -266,23 +266,23 @@ extension RARError: OwnArchiveError {
         }
     }
 
-    static var tooManyMembers: RARError { .tooLarge(.count) }
-    static var memberTooLarge: RARError { .tooLarge(.member) }
-    static var unusableName: RARError { .damaged(.fileHeader) }
+    package static var tooManyMembers: RARError { .tooLarge(.count) }
+    package static var memberTooLarge: RARError { .tooLarge(.member) }
+    package static var unusableName: RARError { .damaged(.fileHeader) }
 }
 
 // MARK: - 7z
 
 extension SevenZipMember: OwnArchiveMember {
-    var unpackedSize: Int64? { size }
+    package var unpackedSize: Int64? { size }
 }
 
 extension SevenZipArchive: OwnArchive {
-    typealias Failure = SevenZipError
+    package typealias Failure = SevenZipError
 
     /// A folder's files are packed as one stream, so a file costs the
     /// files before it in its folder and its own. One pass, linear.
-    var cheapestProof: OwnArchiveProof? {
+    package var cheapestProof: OwnArchiveProof? {
         var cheapest: OwnArchiveProof?
         for (index, member) in members.enumerated() where member.isFile && member.isEncrypted && member.folder != nil {
             cheapest = .cheaper(cheapest, OwnArchiveProof(index: index, bytesBefore: member.offsetInFolder, size: member.size))
@@ -292,7 +292,7 @@ extension SevenZipArchive: OwnArchive {
 }
 
 extension SevenZipError: OwnArchiveError {
-    var refusal: OwnArchiveRefusal {
+    package var refusal: OwnArchiveRefusal {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch: return .damaged
         case .passwordRequired: return .passwordRequired
@@ -302,29 +302,29 @@ extension SevenZipError: OwnArchiveError {
         }
     }
 
-    static var tooManyMembers: SevenZipError { .tooLarge(.count) }
-    static var memberTooLarge: SevenZipError { .tooLarge(.member) }
-    static var unusableName: SevenZipError { .damaged(.header) }
+    package static var tooManyMembers: SevenZipError { .tooLarge(.count) }
+    package static var memberTooLarge: SevenZipError { .tooLarge(.member) }
+    package static var unusableName: SevenZipError { .damaged(.header) }
 }
 
 // MARK: - tar
 
 extension TarMember: OwnArchiveMember {
-    var isDirectory: Bool { kind == .directory }
-    var isLink: Bool { kind == .link }
-    var unpackedSize: Int64? { kind == .file ? size : 0 }
-    var isEncrypted: Bool { false }
+    package var isDirectory: Bool { kind == .directory }
+    package var isLink: Bool { kind == .link }
+    package var unpackedSize: Int64? { kind == .file ? size : 0 }
+    package var isEncrypted: Bool { false }
 }
 
 extension TarArchive: OwnArchive {
-    typealias Failure = TarError
+    package typealias Failure = TarError
 
     /// tar keeps no passwords, so nothing proves one.
-    var cheapestProof: OwnArchiveProof? { nil }
+    package var cheapestProof: OwnArchiveProof? { nil }
 }
 
 extension TarError: OwnArchiveError {
-    var refusal: OwnArchiveRefusal {
+    package var refusal: OwnArchiveRefusal {
         switch self {
         case .damaged: return .damaged
         case .unsupported: return .unsupported
@@ -332,9 +332,9 @@ extension TarError: OwnArchiveError {
         }
     }
 
-    static var tooManyMembers: TarError { .tooLarge(.count) }
-    static var memberTooLarge: TarError { .tooLarge(.member) }
-    static var unusableName: TarError { .damaged(.header) }
+    package static var tooManyMembers: TarError { .tooLarge(.count) }
+    package static var memberTooLarge: TarError { .tooLarge(.member) }
+    package static var unusableName: TarError { .damaged(.header) }
 }
 
 // MARK: - What a Listener Hears of a 7z Archive
@@ -342,7 +342,7 @@ extension TarError: OwnArchiveError {
 /// `SevenZipError` in words (FMT60). Each kind of refusal has one sentence,
 /// none of which names the file: an import's failure does (`ImportFailure`).
 extension SevenZipError: LocalizedError, LogDescribing {
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch:
             return SevenZipWording.damaged
@@ -363,35 +363,35 @@ extension SevenZipError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, with the detail a sentence
     /// leaves out; it holds no name from inside the archive.
-    var logDescription: String {
+    package var logDescription: String {
         "7z archive: \(self)" // l10n: no (debug log)
     }
 }
 
 /// The sentences of a 7z archive's refusals.
-enum SevenZipWording {
+package enum SevenZipWording {
     /// A 7z archive that does not hold together.
-    static var damaged: String {
+    package static var damaged: String {
         // Translators: Why a 7z archive (or a comic in one) could not be opened: its file is damaged or cut short. 7z is a format's name.
         InterfaceText.line("sevenZip.damaged", "The 7z archive is damaged or incomplete.")
     }
     /// A 7z archive that needs a password, with no one to ask.
-    static var passwordProtected: String {
+    package static var passwordProtected: String {
         // Translators: Why a 7z archive could not be imported: it is protected by a password.
         InterfaceText.line("sevenZip.passwordProtected", "The 7z archive is protected by a password.")
     }
     /// A 7z archive packed by a method this reader does not read, named.
-    static func unsupportedMethod(_ name: String) -> String {
+    package static func unsupportedMethod(_ name: String) -> String {
         // Translators: Why a 7z archive could not be opened. %@ is the technical name of the compression method it was packed with, such as Deflate64 or Zstandard.
         InterfaceText.line("sevenZip.unsupportedMethod", "The 7z archive is packed with \(name), which TextMouth can't read.")
     }
     /// A 7z archive laid out in a way this reader does not read.
-    static var unsupported: String {
+    package static var unsupported: String {
         // Translators: Why a 7z archive could not be opened: it was packed in a way TextMouth does not read.
         InterfaceText.line("sevenZip.unsupported", "The 7z archive is packed in a way TextMouth can't read.")
     }
     /// A 7z archive past what TextMouth holds or unpacks.
-    static var tooLarge: String {
+    package static var tooLarge: String {
         // Translators: Why a 7z archive could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("sevenZip.tooLarge", "The 7z archive is too large for TextMouth to open.")
     }
@@ -406,7 +406,7 @@ enum SevenZipWording {
 /// (`TarError.Unsupported.zstandard`, `SevenZipError.Unsupported.zstandard`).
 /// None names the file: an import's failure does (`ImportFailure`).
 extension ZstdError: LocalizedError, LogDescribing {
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notZstandard, .damaged, .truncated, .checksumMismatch:
             return TarWording.compressedDamaged
@@ -421,21 +421,21 @@ extension ZstdError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, with the detail a sentence
     /// leaves out; it holds nothing from inside the file.
-    var logDescription: String {
+    package var logDescription: String {
         "Zstandard stream: \(self)" // l10n: no (debug log)
     }
 }
 
 /// The sentences of what only Zstandard refuses (FMT62).
-enum ZstdWording {
+package enum ZstdWording {
     /// A frame packed with a dictionary, which no Zstandard file holds.
-    static var needsDictionary: String {
+    package static var needsDictionary: String {
         // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was compressed against a separate dictionary file, which TextMouth does not have.
         InterfaceText.line("zstd.needsDictionary", "The file needs a Zstandard dictionary, which TextMouth doesn't have.")
     }
     /// A frame of a Zstandard before version 0.8, whose format the standard
     /// (RFC 8878) does not describe.
-    static var oldFormat: String {
+    package static var oldFormat: String {
         // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was made by a version of Zstandard from before 2016, whose format TextMouth does not read.
         InterfaceText.line("zstd.oldFormat", "The file is compressed with an early version of Zstandard, which TextMouth can't read.")
     }

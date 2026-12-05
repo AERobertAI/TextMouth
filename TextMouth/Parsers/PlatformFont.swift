@@ -10,10 +10,10 @@
 import AppKit
 
 /// A font: AppKit's, on the Mac.
-typealias PlatformFont = NSFont
+package typealias PlatformFont = NSFont
 #else
 import UIKit
 
 /// A font: UIKit's, on iOS.
-typealias PlatformFont = UIFont
+package typealias PlatformFont = UIFont
 #endif

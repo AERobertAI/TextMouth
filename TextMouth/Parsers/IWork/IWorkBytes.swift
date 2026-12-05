@@ -7,7 +7,7 @@ import Foundation
 /// input: every length in it is checked before a byte is read, and what is
 /// wrong is thrown, never trapped on. `IWorkDocumentReader` turns each into
 /// the sentence a listener is told.
-enum IWorkDamage: Error, Equatable {
+package enum IWorkDamage: Error, Equatable {
     /// The bytes end before what they announce, or announce what cannot be.
     case malformed
     /// The document holds more than the reader takes (`IWorkLimits`).
@@ -20,55 +20,55 @@ enum IWorkDamage: Error, Equatable {
 /// what Apple's apps write (a chunk is 64 KiB; a real document's objects
 /// come to a few megabytes) and low enough that a crafted file cannot take
 /// the device's memory.
-struct IWorkLimits: Equatable, Sendable {
+package struct IWorkLimits: Equatable, Sendable {
     /// The most bytes one Snappy chunk may unpack to.
-    var chunkBytes = 4 << 20
+    package var chunkBytes = 4 << 20
     /// The most bytes all of a document's object files may unpack to.
-    var totalBytes = 128_000_000
+    package var totalBytes = 128_000_000
     /// The most objects a document may hold.
-    var objects = 1_000_000
+    package var objects = 1_000_000
     /// The most fields read from one message; the rest are not read.
-    var fieldsPerMessage = 4_000_000
+    package var fieldsPerMessage = 4_000_000
     /// The most UTF-16 units read from one text.
-    var textUnits = 32_000_000
+    package var textUnits = 32_000_000
     /// How deep a text may hold a shape that holds a text, and a group a group.
-    var nesting = 12
+    package var nesting = 12
     /// The most slides, sheets, and drawables of one slide or sheet that are read.
-    var slides = 10_000
-    var sheets = 1_000
-    var drawables = 20_000
+    package var slides = 10_000
+    package var sheets = 1_000
+    package var drawables = 20_000
     /// The most columns of a table that are read (Numbers allows 1,000).
-    var columns = 1_000
+    package var columns = 1_000
     /// The most rows of one table that are read; a table with more ends with
     /// a sentence that says so (`IWorkLabels.tableContinues` in Pages and
     /// Keynote, `IWorkLabels.sheetContinues` in Numbers).
-    var rows = 100_000
+    package var rows = 100_000
     /// The most tiles of one table that are listed: a table of a million
     /// rows, the most Numbers allows, has 3,907.
-    var tiles = 100_000
+    package var tiles = 100_000
     /// The most blocks one document may give.
-    var blocks = 2_000_000
+    package var blocks = 2_000_000
     /// The most bytes of text (UTF-8) one document may read as: the limit
     /// the other document readers put on a document's own XML
     /// (`ArchiveEntryLimits.standard.text`). Objects may be named any
     /// number of times, so a small file can ask for one long text over and
     /// over; this holds what all of it comes to.
-    var outputBytes = 64_000_000
+    package var outputBytes = 64_000_000
     /// How much following references may cost, in bytes of objects looked
     /// up (`IWorkWorkMeter`): `workFactor` times the document's own
     /// unpacked bytes, and `workFloor` on top, which alone is far more than
     /// a small document needs. A real document looks each object up once
     /// or twice; one whose slides, footnotes, tables, or cells all name
     /// the same large object would be read for hours without this.
-    var workFactor = 8
-    var workFloor = 16_000_000
+    package var workFactor = 8
+    package var workFloor = 16_000_000
 
     /// The documented limits every reading uses.
-    static let standard = IWorkLimits()
+    package static let standard = IWorkLimits()
 
     /// The limits in force: `standard`, unless a test binds smaller ones
     /// with `IWorkLimits.$current.withValue(_:operation:)`.
-    @TaskLocal static var current = IWorkLimits.standard
+    @TaskLocal package static var current = IWorkLimits.standard
 }
 
 // MARK: - Snappy
@@ -77,13 +77,13 @@ struct IWorkLimits: Equatable, Sendable {
 /// `.iwa` file. Written from Snappy's public format description: a varint of
 /// the unpacked length, then elements, each a literal or a copy of bytes
 /// already unpacked.
-enum IWorkSnappy {
+package enum IWorkSnappy {
     /// Unpacks the block `block` onto the end of `output`.
     /// - Parameter limit: the most bytes the block may unpack to.
     /// - Throws: `IWorkDamage.tooLarge` for a block that announces more than
     ///   `limit`, and `.malformed` for one that ends early, copies from
     ///   before its own start, or unpacks to another length than it announced.
-    static func unpack(_ block: ArraySlice<UInt8>, onto output: inout [UInt8], limit: Int) throws {
+    package static func unpack(_ block: ArraySlice<UInt8>, onto output: inout [UInt8], limit: Int) throws {
         var position = block.startIndex
         let end = block.endIndex
         let announced = try IWorkWire.varint(in: block, at: &position)
@@ -162,17 +162,17 @@ enum IWorkSnappy {
 
 /// The protobuf wire format, read without a schema: the reader knows the
 /// numbers of the fields it wants and passes over the rest.
-enum IWorkWire {
+package enum IWorkWire {
     /// One field of a message.
-    struct Field {
+    package struct Field {
         /// The field's number.
-        let number: Int
+        package let number: Int
         /// The field's value.
-        let value: Value
+        package let value: Value
     }
 
     /// A field's value, by its wire type.
-    enum Value {
+    package enum Value {
         /// A varint: an integer, a boolean, or an enumeration.
         case varint(UInt64)
         /// Eight bytes, little-endian: a double or a fixed integer.
@@ -186,7 +186,7 @@ enum IWorkWire {
     /// The varint at `position` in `bytes`, leaving `position` after it.
     /// - Throws: `IWorkDamage.malformed` for one that runs off the end or
     ///   past the ten bytes a 64-bit value takes.
-    static func varint(in bytes: ArraySlice<UInt8>, at position: inout Int) throws -> UInt64 {
+    package static func varint(in bytes: ArraySlice<UInt8>, at position: inout Int) throws -> UInt64 {
         var value: UInt64 = 0
         var shift: UInt64 = 0
         while position < bytes.endIndex {
@@ -206,7 +206,7 @@ enum IWorkWire {
     /// field then finds it or does not, and never fails on a field it had
     /// no use for.
     /// - Parameter limit: the most fields read.
-    static func fields(of bytes: ArraySlice<UInt8>, limit: Int = IWorkLimits.current.fieldsPerMessage) -> [Field] {
+    package static func fields(of bytes: ArraySlice<UInt8>, limit: Int = IWorkLimits.current.fieldsPerMessage) -> [Field] {
         var fields: [Field] = []
         var position = bytes.startIndex
         let end = bytes.endIndex
@@ -246,7 +246,7 @@ enum IWorkWire {
 
     /// The `count` bytes at `position`, which the caller has checked are
     /// there, as a little-endian integer.
-    static func littleEndian(_ bytes: ArraySlice<UInt8>, at position: Int, count: Int) -> UInt64 {
+    package static func littleEndian(_ bytes: ArraySlice<UInt8>, at position: Int, count: Int) -> UInt64 {
         var value: UInt64 = 0
         for index in 0..<count {
             value |= UInt64(bytes[position + index]) << (8 * UInt64(index))
@@ -259,12 +259,12 @@ enum IWorkWire {
 
 /// One protobuf message with its fields read (`IWorkWire.fields(of:)`),
 /// asked by field number.
-struct IWorkMessage {
+package struct IWorkMessage {
     /// The message's fields, in the order the file holds them.
-    let fields: [IWorkWire.Field]
+    package let fields: [IWorkWire.Field]
 
     /// The message `bytes` hold.
-    init(_ bytes: ArraySlice<UInt8>) {
+    package init(_ bytes: ArraySlice<UInt8>) {
         fields = IWorkWire.fields(of: bytes)
     }
 
@@ -274,7 +274,7 @@ struct IWorkMessage {
     }
 
     /// The integer in field `number`: a varint, or a fixed value.
-    func integer(_ number: Int) -> UInt64? {
+    package func integer(_ number: Int) -> UInt64? {
         switch first(number) {
         case .varint(let value)?, .fixed64(let value)?: return value
         case .fixed32(let value)?: return UInt64(value)
@@ -283,24 +283,24 @@ struct IWorkMessage {
     }
 
     /// Whether field `number` is a true boolean; false when it is absent.
-    func flag(_ number: Int) -> Bool {
+    package func flag(_ number: Int) -> Bool {
         (integer(number) ?? 0) != 0
     }
 
     /// The bytes of field `number`: a string's, a message's, or a buffer's.
-    func bytes(_ number: Int) -> ArraySlice<UInt8>? {
+    package func bytes(_ number: Int) -> ArraySlice<UInt8>? {
         if case .bytes(let bytes)? = first(number) { return bytes }
         return nil
     }
 
     /// The string in field `number`; bytes that are not UTF-8 are repaired
     /// as `String(decoding:as:)` repairs them.
-    func string(_ number: Int) -> String? {
+    package func string(_ number: Int) -> String? {
         bytes(number).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// Every string of the repeated field `number`, in order.
-    func strings(_ number: Int) -> [String] {
+    package func strings(_ number: Int) -> [String] {
         fields.compactMap { field in
             if field.number == number, case .bytes(let bytes) = field.value {
                 return String(decoding: bytes, as: UTF8.self)
@@ -310,13 +310,13 @@ struct IWorkMessage {
     }
 
     /// The message in field `number`.
-    func message(_ number: Int) -> IWorkMessage? {
+    package func message(_ number: Int) -> IWorkMessage? {
         bytes(number).map(IWorkMessage.init)
     }
 
     /// The messages of the repeated field `number`, in order, at most
     /// `limit` of them: a caller that wants only so many has no more read.
-    func messages(_ number: Int, limit: Int = .max) -> [IWorkMessage] {
+    package func messages(_ number: Int, limit: Int = .max) -> [IWorkMessage] {
         var messages: [IWorkMessage] = []
         for field in fields where field.number == number {
             guard messages.count < limit else { break }
@@ -327,12 +327,12 @@ struct IWorkMessage {
 
     /// The identifier of the object the reference (`TSP.Reference`) in field
     /// `number` names.
-    func reference(_ number: Int) -> UInt64? {
+    package func reference(_ number: Int) -> UInt64? {
         message(number)?.integer(1)
     }
 
     /// The identifiers the repeated reference field `number` names, in order.
-    func references(_ number: Int) -> [UInt64] {
+    package func references(_ number: Int) -> [UInt64] {
         messages(number).compactMap { $0.integer(1) }
     }
 }

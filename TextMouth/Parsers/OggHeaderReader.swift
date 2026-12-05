@@ -12,43 +12,43 @@ import Foundation
 /// bytes are: every length is checked against what remains of the buffer, and
 /// a page is accepted only if it lies wholly inside the buffer and its CRC
 /// verifies (RFC 3533), so a stray "OggS" in audio data costs nothing.
-enum OggHeaderReader {
+package enum OggHeaderReader {
     /// The codecs this reader recognises.
-    enum Codec: Equatable, Sendable { case vorbis, opus, flac }
+    package enum Codec: Equatable, Sendable { case vorbis, opus, flac }
 
     /// The tags of the stream's comment packet; a field the file does not
     /// carry is empty.
-    struct Tags: Equatable, Sendable {
-        var title = "", artist = "", album = "", genre = "", date = ""
+    package struct Tags: Equatable, Sendable {
+        package var title = "", artist = "", album = "", genre = "", date = ""
         /// The chapters its CHAPTERnnn comments list (FMT17), in their
         /// numbers' order, each with its CHAPTERnnnNAME (empty when it has
         /// none); see `chapters(in:)`.
-        var chapters: [NeroChapterReader.Chapter] = []
+        package var chapters: [NeroChapterReader.Chapter] = []
     }
 
     /// What the reader learns of a file.
-    struct Header: Equatable, Sendable {
+    package struct Header: Equatable, Sendable {
         /// The stream's codec.
-        let codec: Codec
+        package let codec: Codec
         /// The channel count, above 0.
-        let channels: Int
+        package let channels: Int
         /// The sample rate in hertz; for Opus always 48,000 (the decoder's rate).
-        let sampleRate: Double
+        package let sampleRate: Double
         /// The bits in a sample of the source FLAC kept; nil for Vorbis and
         /// Opus, which keep no sample depth.
-        let bitsPerSample: Int?
+        package let bitsPerSample: Int?
         /// The stream's length in seconds: above 0 and at most `maximumDuration`.
-        let duration: TimeInterval
+        package let duration: TimeInterval
         /// The tags, empty when the comment packet is missing or too large.
-        let tags: Tags
+        package let tags: Tags
     }
 
     /// How many bytes are read from the start of a file: its identification
     /// and comment packets.
-    static let headLength = 256 * 1024
+    package static let headLength = 256 * 1024
     /// How many bytes are read from the end of a file: an Ogg page is at
     /// most 65,307 bytes, so this holds at least one whole last page.
-    static let tailLength = 70_000
+    package static let tailLength = 70_000
 
     // MARK: - Limits
 
@@ -75,7 +75,7 @@ enum OggHeaderReader {
     /// The longest stream believed: a year. A granule position that claims more is
     /// corrupt, not audio, and refusing it keeps every later conversion of the
     /// length to whole seconds (`Int(seconds)`) from overflowing and trapping.
-    static let maximumDuration: TimeInterval = 365 * 24 * 3_600
+    package static let maximumDuration: TimeInterval = 365 * 24 * 3_600
 
     // MARK: - CRC
 
@@ -93,7 +93,7 @@ enum OggHeaderReader {
     /// polynomial 0x04C11DB7, initial value 0, no bit reflection and no final
     /// xor, over the whole page with the CRC field (bytes 22 to 25) read as
     /// zero, whatever those bytes hold.
-    static func crc<Bytes: Sequence>(of page: Bytes) -> UInt32 where Bytes.Element == UInt8 {
+    package static func crc<Bytes: Sequence>(of page: Bytes) -> UInt32 where Bytes.Element == UInt8 {
         var value: UInt32 = 0
         for (offset, byte) in page.enumerated() {
             let effective: UInt8 = (22..<26).contains(offset) ? 0 : byte
@@ -107,7 +107,7 @@ enum OggHeaderReader {
     /// The header of the Ogg Vorbis, Opus, or FLAC file at `url`, read from
     /// its first `headLength` and last `tailLength` bytes only; nil when it
     /// is not a regular, readable Ogg file of one of those codecs.
-    static func read(at url: URL) -> Header? {
+    package static func read(at url: URL) -> Header? {
         guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
               values.isRegularFile == true,
               let size = values.fileSize, size > 0,
@@ -128,7 +128,7 @@ enum OggHeaderReader {
     /// last bytes (the two may overlap, and for a short file are both the
     /// whole file); nil when they are not a whole Ogg Vorbis, Opus, or FLAC
     /// stream's start and end. Pure: it reads nothing but the two arrays.
-    static func parse(head: [UInt8], tail: [UInt8]) -> Header? {
+    package static func parse(head: [UInt8], tail: [UInt8]) -> Header? {
         guard let start = streamStart(in: head),
               let granule = lastGranule(in: tail, serial: start.serial) else { return nil }
 
@@ -441,7 +441,7 @@ enum OggHeaderReader {
     /// The offset `startOffset(of:codec:)` finds for the stream at the start
     /// of `head` (0 when it has no stream or the offset cannot be read).
     /// Internal so that tests can assert it.
-    static func streamStartOffset(inHead head: [UInt8]) -> Int64 {
+    package static func streamStartOffset(inHead head: [UInt8]) -> Int64 {
         streamStart(in: head)?.startOffset ?? 0
     }
 
@@ -736,7 +736,7 @@ enum OggHeaderReader {
     /// number's value; a start that is no time leaves its chapter out, and
     /// a name without a start names nothing. In the numbers' order; empty
     /// for a stream with no chapter comments.
-    static func chapters(in values: [String: String]) -> [NeroChapterReader.Chapter] {
+    package static func chapters(in values: [String: String]) -> [NeroChapterReader.Chapter] {
         var starts: [Int: TimeInterval] = [:]
         var names: [Int: String] = [:]
         let prefix = "CHAPTER"
@@ -761,7 +761,7 @@ enum OggHeaderReader {
     /// The seconds a chapter comment's time gives: `HH:MM:SS.mmm`, the hours
     /// in any count of digits, or `MM:SS.mmm`, the fraction of any length or
     /// none; minutes and seconds below 60. Nil for anything else.
-    static func chapterStart(_ text: String) -> TimeInterval? {
+    package static func chapterStart(_ text: String) -> TimeInterval? {
         let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
         guard (2...3).contains(parts.count), let last = parts.last else { return nil }
         /// A whole number of ASCII digits, at most `width` of them.

@@ -31,32 +31,32 @@ import ZIPFoundation
 ///   On this project's development Mac, a 245 GB volume with about 13 GB
 ///   free, that still lets an 8 GB audiobook in while stopping an import
 ///   that would fill the disk.
-struct ArchiveLimits: Sendable {
+package struct ArchiveLimits: Sendable {
     /// The most an import of archives holding audio or other archives may
     /// extract, in bytes.
-    var audioArchiveExpansion: Int64
+    package var audioArchiveExpansion: Int64
     /// The most an import of archives of books without audio may extract,
     /// in bytes.
-    var otherArchiveExpansion: Int64
+    package var otherArchiveExpansion: Int64
     /// The most entries an import may extract.
-    var maximumEntries: Int
+    package var maximumEntries: Int
     /// How many levels of archives inside the archive a batch unpacks.
-    var maximumNestingDepth: Int
+    package var maximumNestingDepth: Int
     /// The bytes an import leaves free on the disk it extracts to.
-    var freeSpaceReserve: Int64
+    package var freeSpaceReserve: Int64
     /// The free bytes on the volume holding a location, or nil when the
     /// system cannot tell; tests supply their own figure.
-    var freeSpace: @Sendable (URL) -> Int64?
+    package var freeSpace: @Sendable (URL) -> Int64?
     /// Whether copying the file at the first location to the second costs
     /// almost no space, because the volume clones the file (APFS shares its
     /// blocks until one side is changed). Imports that copy files whole
     /// (`FileImportService.requireRoom(forCopying:onVolumeOf:)`) count such
     /// a file as empty. A copy that is not known to be a clone counts in
     /// full, so tests that need a full copy supply `false`.
-    var copyIsClone: @Sendable (URL, URL) -> Bool = { _, _ in false }
+    package var copyIsClone: @Sendable (URL, URL) -> Bool = { _, _ in false }
 
     /// The documented limits every import uses.
-    static let standard = ArchiveLimits(
+    package static let standard = ArchiveLimits(
         audioArchiveExpansion: 8_000_000_000,
         otherArchiveExpansion: 2_000_000_000,
         maximumEntries: 10_000,
@@ -69,7 +69,7 @@ struct ArchiveLimits: Sendable {
     /// The limits imports use: `standard`, unless a test binds smaller ones
     /// with `ArchiveLimits.$current.withValue(_:operation:)`, which changes
     /// only the imports that operation runs on its own thread.
-    @TaskLocal static var current = ArchiveLimits.standard
+    @TaskLocal package static var current = ArchiveLimits.standard
 
     /// The free space on the volume holding `location`, or on the volume of
     /// its nearest existing folder when it does not exist yet: the capacity
@@ -77,7 +77,7 @@ struct ArchiveLimits: Sendable {
     /// space it frees on demand, as Apple recommends for work the user asked
     /// for; or the plain available capacity where that is not reported.
     /// Nil when the system reports neither.
-    static func volumeFreeSpace(at location: URL) -> Int64? {
+    package static func volumeFreeSpace(at location: URL) -> Int64? {
         var existing = location.standardizedFileURL
         while !FileManager.default.fileExists(atPath: existing.path) {
             let parent = existing.deletingLastPathComponent()
@@ -98,7 +98,7 @@ struct ArchiveLimits: Sendable {
     /// False when either volume cannot be told, or when the file is still in
     /// the cloud (a copy downloads it in full), so a doubtful copy counts
     /// in full.
-    static func volumeClonesCopy(from source: URL, to destination: URL) -> Bool {
+    package static func volumeClonesCopy(from source: URL, to destination: URL) -> Bool {
         guard !DatalessFiles.isDataless(source),
               VolumeIdentity.areOnSameVolume(source, destination) else { return false }
         let values = try? destination.resourceValues(forKeys: [.volumeSupportsFileCloningKey])
@@ -110,16 +110,16 @@ struct ArchiveLimits: Sendable {
 
 /// What an archive declares about itself in its central directory, read
 /// without extracting anything.
-struct ArchiveInspection: Equatable, Sendable {
+package struct ArchiveInspection: Equatable, Sendable {
     /// How many entries (files, folders, and links) it holds.
-    var entryCount: Int
+    package var entryCount: Int
     /// The total size its entries declare once extracted, in bytes.
-    var declaredSize: Int64
+    package var declaredSize: Int64
     /// Whether it holds an audio file, or another archive, which may.
-    var holdsAudioOrArchives: Bool
+    package var holdsAudioOrArchives: Bool
 
     /// An inspection with exactly these figures.
-    init(entryCount: Int, declaredSize: Int64, holdsAudioOrArchives: Bool) {
+    package init(entryCount: Int, declaredSize: Int64, holdsAudioOrArchives: Bool) {
         self.entryCount = entryCount
         self.declaredSize = declaredSize
         self.holdsAudioOrArchives = holdsAudioOrArchives
@@ -127,7 +127,7 @@ struct ArchiveInspection: Equatable, Sendable {
 
     /// Inspects `archive`. Sizes past what 64 bits can count are counted as
     /// the most they can, which no limit allows.
-    init(of archive: Archive) {
+    package init(of archive: Archive) {
         var entryCount = 0
         var declaredSize: Int64 = 0
         var holdsAudioOrArchives = false
@@ -145,7 +145,7 @@ struct ArchiveInspection: Equatable, Sendable {
     /// member counts as an entry, and its files' declared sizes as the size
     /// (FMT58, FMT60). A file that declares no size counts as none here; its
     /// unpacking is held to the budget as it is written.
-    init<Source: OwnArchive>(of archive: Source) {
+    package init<Source: OwnArchive>(of archive: Source) {
         let files = archive.members.filter(\.isFile)
         self.init(
             entryCount: archive.members.count,
@@ -157,13 +157,13 @@ struct ArchiveInspection: Equatable, Sendable {
     /// The extensions of the archives a batch unpacks when it finds them
     /// inside an archive: ZIP, RAR (FMT58), 7z (FMT60), and tar, plain or
     /// compressed whole (FMT61), Zstandard's .tzst too (FMT62).
-    static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz", "tzst"]
+    package static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz2", "tbz", "txz", "tzst"]
 
     /// Whether the file named `name` is an archive of books, which an import
     /// unpacks as a collection: by `archiveExtensions`, or a compressed file
     /// whose name before its compression's extension is one's
     /// ("books.tar.gz", "books.zip.xz"; FMT61).
-    static func isArchive(named name: String) -> Bool {
+    package static func isArchive(named name: String) -> Bool {
         let fileExtension = (name as NSString).pathExtension.lowercased()
         if archiveExtensions.contains(fileExtension) { return true }
         guard TarArchive.compressionExtensions.contains(fileExtension) else { return false }
@@ -173,7 +173,7 @@ struct ArchiveInspection: Equatable, Sendable {
     /// Whether a batch unpacks the file named `name` when it finds it inside
     /// an archive: an archive of books, or a compressed file of one book
     /// ("book.epub.gz"), whose one file is unpacked as an archive's are.
-    static func isArchiveOrCompressedFile(named name: String) -> Bool {
+    package static func isArchiveOrCompressedFile(named name: String) -> Bool {
         isArchive(named: name) || TarArchive.compressionExtensions.contains((name as NSString).pathExtension.lowercased())
     }
 
@@ -181,7 +181,7 @@ struct ArchiveInspection: Equatable, Sendable {
     /// compressed archive's ("Talks" of "Talks.tar.gz", "Shelf" of
     /// "Shelf.zip.xz"; FMT61), as a stand-in, or an audiobook of tracks, is
     /// named for it.
-    static func baseName(ofArchive url: URL) -> String {
+    package static func baseName(ofArchive url: URL) -> String {
         let name = url.deletingPathExtension()
         guard TarArchive.compressionExtensions.contains(url.pathExtension.lowercased()),
               archiveExtensions.contains(name.pathExtension.lowercased()) else { return name.lastPathComponent }
@@ -191,12 +191,12 @@ struct ArchiveInspection: Equatable, Sendable {
     /// Whether the file at `path` inside an archive is an audio file, or
     /// another archive or a compressed file, which may hold some: either
     /// gives its archive the larger expansion limit.
-    static func holdsAudioOrArchive(atPath path: String) -> Bool {
+    package static func holdsAudioOrArchive(atPath path: String) -> Bool {
         ArchiveEntryLimits.isAudio(path) || isArchiveOrCompressedFile(named: (path as NSString).lastPathComponent)
     }
 
     /// `first` plus `second`, or the largest size when the sum overflows.
-    static func saturatingSum(_ first: Int64, _ second: Int64) -> Int64 {
+    package static func saturatingSum(_ first: Int64, _ second: Int64) -> Int64 {
         let (sum, overflowed) = first.addingReportingOverflow(second)
         return overflowed ? .max : sum
     }
@@ -208,7 +208,7 @@ struct ArchiveInspection: Equatable, Sendable {
 /// description states the figures and the limit, in words VoiceOver reads
 /// as numbers with their units; an import failure puts it after "Extracting
 /// the archive failed: ".
-enum ArchiveBudgetError: LocalizedError, Equatable {
+package enum ArchiveBudgetError: LocalizedError, Equatable {
     /// The archives' declared total, `declared` bytes, exceeds `limit`, the
     /// limit for archives that do or do not hold audio or other archives.
     /// `withNestedArchives` when the total counts archives found inside.
@@ -223,7 +223,7 @@ enum ArchiveBudgetError: LocalizedError, Equatable {
     /// declare, so it stopped: only a damaged or crafted archive does that.
     case extractedPastDeclaredSize(declared: Int64)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         let size = ArchiveFigures.size
         switch self {
         case let .expandsPastLimit(declared, limit, holdsAudioOrArchives, withNestedArchives):
@@ -279,27 +279,27 @@ enum ArchiveBudgetError: LocalizedError, Equatable {
 /// shares one budget among its archive and the archives found inside it.
 ///
 /// Not thread-safe: an import uses its budget on its own thread.
-final class ArchiveBudget {
+package final class ArchiveBudget {
     /// The limits this import is held to.
-    let limits: ArchiveLimits
+    package let limits: ArchiveLimits
     /// The bytes the admitted archives declare: the most extraction may write.
-    private(set) var declaredTotal: Int64 = 0
+    package private(set) var declaredTotal: Int64 = 0
     /// The entries the admitted archives hold.
-    private(set) var entryTotal = 0
+    package private(set) var entryTotal = 0
     /// The bytes extraction has written so far.
-    private(set) var extractedTotal: Int64 = 0
+    package private(set) var extractedTotal: Int64 = 0
     /// Whether any admitted archive holds audio or other archives, which
     /// raises the expansion limit to the audio one.
-    private(set) var holdsAudioOrArchives = false
+    package private(set) var holdsAudioOrArchives = false
     /// How many archives have been admitted.
-    private(set) var admittedArchives = 0
+    package private(set) var admittedArchives = 0
     /// The first refusal raised while entries were read, kept for a caller
     /// whose reader sets read errors aside and carries on, as the DAISY audio
     /// converter does for each audio file it cannot copy.
-    private(set) var violation: Error?
+    package private(set) var violation: Error?
 
     /// A budget holding an import to `limits`: by default the current ones.
-    init(limits: ArchiveLimits = .current) {
+    package init(limits: ArchiveLimits = .current) {
         self.limits = limits
     }
 
@@ -312,7 +312,7 @@ final class ArchiveBudget {
     /// `nestedArchive` names an archive found inside the one imported.
     /// - Throws: `ArchiveBudgetError` naming the figures and the limit; the
     ///   budget is then unchanged.
-    func admit(_ inspection: ArchiveInspection, extractingInto destination: URL, nestedArchive: String? = nil) throws {
+    package func admit(_ inspection: ArchiveInspection, extractingInto destination: URL, nestedArchive: String? = nil) throws {
         let withNestedArchives = admittedArchives > 0
         let entries = entryTotal.addingReportingOverflow(inspection.entryCount)
         let entryCount = entries.overflow ? Int.max : entries.partialValue
@@ -353,7 +353,7 @@ final class ArchiveBudget {
     /// - Throws: `ArchiveBudgetError.extractedPastDeclaredSize`, recorded as
     ///   the budget's violation, once the import has written more than its
     ///   admitted archives declare.
-    func charge(_ bytes: Int64) throws {
+    package func charge(_ bytes: Int64) throws {
         extractedTotal = ArchiveInspection.saturatingSum(extractedTotal, bytes)
         guard extractedTotal <= declaredTotal else {
             throw record(ArchiveBudgetError.extractedPastDeclaredSize(declared: declaredTotal))
@@ -363,7 +363,7 @@ final class ArchiveBudget {
     /// Keeps `error` as the budget's violation unless one is already kept,
     /// and returns it, for the caller to throw.
     @discardableResult
-    func record(_ error: Error) -> Error {
+    package func record(_ error: Error) -> Error {
         if violation == nil {
             violation = error
         }

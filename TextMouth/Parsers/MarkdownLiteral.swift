@@ -19,7 +19,7 @@
 /// Whitespace remains the caller's concern. Markdown strips spaces and tabs
 /// at the ends of a line and treats a line break as structure, so callers
 /// escape single lines already trimmed of surrounding whitespace.
-enum MarkdownLiteral {
+package enum MarkdownLiteral {
 
     /// The text with every character Markdown could interpret made literal.
     ///
@@ -29,7 +29,7 @@ enum MarkdownLiteral {
     /// another scalar's bytes, and U+FEFF is the only scalar whose bytes are
     /// EF BB BF, since EF can only begin a scalar. Every other byte is
     /// copied, so each other scalar is copied whole.
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         var source = text
         return source.withUTF8 { bytes in
             var output: [UInt8] = []
@@ -97,7 +97,7 @@ enum MarkdownLiteral {
     /// `$` `@` `^` `{` `}` `=` `+` `-` `>` `'` or `"` mid-line, quotes and
     /// dashes aside under `smartPunctuation`. Escapes apply per Unicode
     /// scalar, as in `escaped`.
-    static func minimallyEscaped(_ text: String, smartPunctuation: Bool = false) -> String {
+    package static func minimallyEscaped(_ text: String, smartPunctuation: Bool = false) -> String {
         let scalars = Array(text.unicodeScalars)
         var result = String.UnicodeScalarView()
         for index in scalars.indices {
@@ -218,7 +218,7 @@ enum MarkdownLiteral {
     ///
     /// A line that begins with spaces is the caller's concern, as for
     /// `escaped`.
-    static func guardingLineStart(_ line: String) -> String {
+    package static func guardingLineStart(_ line: String) -> String {
         let scalars = Array(line.unicodeScalars)
         guard let first = scalars.first else { return line }
         /// Whether the scalar at `position` is a space or a tab, or none is left.
@@ -292,7 +292,7 @@ enum MarkdownLiteral {
     /// CommonMark's escapable characters: U+0021–U+002F, U+003A–U+0040,
     /// U+005B–U+0060, and U+007B–U+007E. A backslash before any other
     /// character is itself literal text, so nothing else may be escaped.
-    static func isASCIIPunctuation(_ scalar: Unicode.Scalar) -> Bool {
+    package static func isASCIIPunctuation(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x21...0x2F, 0x3A...0x40, 0x5B...0x60, 0x7B...0x7E:
             return true
@@ -306,7 +306,7 @@ enum MarkdownLiteral {
     /// flanking on that side whatever stands on its other side. Both
     /// writers of emphasis keep their delimiters beside such characters:
     /// `HTMLToMarkdownConverter` and `MarkdownEmphasis`.
-    static func isFlankingSafe(_ scalar: Unicode.Scalar) -> Bool {
+    package static func isFlankingSafe(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
              .decimalNumber, .letterNumber, .otherNumber,

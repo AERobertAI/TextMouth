@@ -14,28 +14,28 @@ import Foundation
 /// are never read, decoded, or fetched: the archive is untrusted input, and
 /// nothing it names is followed. WebKit is not used, for the same reason
 /// (it would load the page's resources).
-enum WebArchiveReader {
+package enum WebArchiveReader {
 
     // MARK: Results
 
     /// The main page of an archive: its text, and whether that text is HTML
     /// (a web page) rather than plain text.
-    struct MainPage: Equatable {
-        let text: String
-        let isHTML: Bool
+    package struct MainPage: Equatable {
+        package let text: String
+        package let isHTML: Bool
     }
 
     /// Why an archive's main page cannot be read. Each sentence never names
     /// the file: an import's failure names it before the sentence
     /// (`ImportFailure`).
-    enum Failure: LocalizedError, LogDescribing, Equatable {
+    package enum Failure: LocalizedError, LogDescribing, Equatable {
         /// The file is not a property list holding a main resource with data.
         case notAWebArchive
         /// The main resource is a file of another type (an image, a PDF),
         /// which has no text to read. `mimeType` is as the archive wrote it.
         case notAPage(mimeType: String)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case .notAWebArchive:
                 // Translators: Why a file could not be imported as a web archive (.webarchive, which Safari saves): it does not hold a main page.
@@ -47,7 +47,7 @@ enum WebArchiveReader {
         }
 
         /// The failure in English for the debug log (FR34).
-        var logDescription: String {
+        package var logDescription: String {
             switch self {
             case .notAWebArchive:
                 return "This file is not a web archive TextMouth can read. It may be damaged, or another kind of file." // l10n: no (debug log)
@@ -64,7 +64,7 @@ enum WebArchiveReader {
     /// read and one past the limit is refused before it is read.
     /// - Throws: `FileImportError.noTextToRead`, `DocumentTooLargeError`,
     ///   the file system's error, or what `mainPage(in:fileName:)` throws.
-    static func mainPage(of url: URL) throws -> MainPage {
+    package static func mainPage(of url: URL) throws -> MainPage {
         try mainPage(in: DocumentByteLimit.contents(of: url), fileName: url.lastPathComponent)
     }
 
@@ -72,7 +72,7 @@ enum WebArchiveReader {
     /// is named in a text encoding error.
     /// - Throws: `Failure`, `FileImportError.noTextToRead` for an empty main
     ///   resource, or `TextEncodingError`.
-    static func mainPage(in data: Data, fileName: String) throws -> MainPage {
+    package static func mainPage(in data: Data, fileName: String) throws -> MainPage {
         // Binary and XML property lists read alike; anything else, or a
         // list of another shape, is not an archive.
         guard let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],

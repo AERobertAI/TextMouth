@@ -22,37 +22,37 @@ import Foundation
 /// the sizes their headers declare, nor with the number of members, each of
 /// which costs a hostile archive next to nothing. RAR's six standard
 /// programs run as Swift and draw nothing.
-final class RARVMBudget {
+package final class RARVMBudget {
     /// The commands an archive may run for each byte it unpacks, several
     /// times what the costliest standard program (sound, about 90) takes.
-    static let commandsPerByte = 512
+    package static let commandsPerByte = 512
 
     /// The commands left: one full run before any byte is unpacked.
-    private(set) var commandsLeft = RARVM.commandLimit
+    package private(set) var commandsLeft = RARVM.commandLimit
 
     /// Adds what `count` more unpacked bytes earn: `commandsPerByte` each.
     /// The sum stops at `Int.max`.
-    func earn(forBytes count: Int) {
+    package func earn(forBytes count: Int) {
         let earned = max(count, 0).multipliedReportingOverflow(by: Self.commandsPerByte)
         let total = commandsLeft.addingReportingOverflow(earned.overflow ? Int.max : earned.partialValue)
         commandsLeft = total.overflow ? Int.max : total.partialValue
     }
 
     /// Takes `count` commands off the budget.
-    func spend(_ count: Int) {
+    package func spend(_ count: Int) {
         commandsLeft = max(commandsLeft - max(count, 0), 0)
     }
 }
 
 /// The rule by which RAR's sound predictors learn, in RAR 2.0's sound mode
 /// and in RAR 3's sound filter alike.
-enum RARSoundPredictor {
+package enum RARSoundPredictor {
     /// Makes the one change to a weight that would have predicted the last
     /// 32 samples best, if any change beats none, and starts the count of
     /// errors again. `errors[0]` is the error with no change; after it
     /// come two for each weight, for one less and for one more. A weight
     /// stays within -17...16.
-    static func adapt(_ weights: inout [Int], by errors: inout [Int]) {
+    package static func adapt(_ weights: inout [Int], by errors: inout [Int]) {
         var best = 0
         for candidate in errors.indices.dropFirst() where errors[candidate] < errors[best] { best = candidate }
         for candidate in errors.indices { errors[candidate] = 0 }
@@ -72,9 +72,9 @@ enum RARSoundPredictor {
 /// It is an object because a program keeps data between its runs (how
 /// often it ran, and the global data it left), and the window's queue may
 /// hold several runs of one program at once.
-final class RAR3Filter {
+package final class RAR3Filter {
     /// The six programs RAR 3 and 4 wrote, run without the machine.
-    enum Standard: CaseIterable {
+    package enum Standard: CaseIterable {
         /// x86 call addresses.
         case e8
         /// x86 call and jump addresses.
@@ -90,7 +90,7 @@ final class RAR3Filter {
 
         /// The CRC32 and the length of the program's code, which name it
         /// (rardecode's `standardV3Filters`).
-        var signature: (checksum: UInt32, length: Int) {
+        package var signature: (checksum: UInt32, length: Int) {
             switch self {
             case .e8: return (0xAD57_6887, 53)
             case .e8e9: return (0x3CD7_E57E, 57)
@@ -115,7 +115,7 @@ final class RAR3Filter {
     private var savedGlobal: [UInt8] = []
 
     /// The standard program this is, or nil for one the machine runs.
-    var standard: Standard? {
+    package var standard: Standard? {
         if case .standard(let standard) = kind { return standard }
         return nil
     }
@@ -126,7 +126,7 @@ final class RAR3Filter {
     ///   in the machine, which is how the tests check the machine against
     ///   the programs RAR really wrote.
     /// - Throws: `damaged(.vmProgram)` for code the machine cannot run.
-    init(code: [UInt8], recognizingStandard: Bool = true) throws {
+    package init(code: [UInt8], recognizingStandard: Bool = true) throws {
         let checksum = ArchiveCRC32.checksum(code[...])
         let known = Standard.allCases.first { $0.signature == (checksum, code.count) }
         if let known, recognizingStandard {
@@ -137,7 +137,7 @@ final class RAR3Filter {
     }
 
     /// A filter that runs a standard program, without its code.
-    init(standard: Standard) {
+    package init(standard: Standard) {
         kind = .standard(standard)
     }
 
@@ -153,7 +153,7 @@ final class RAR3Filter {
     /// - Throws: `damaged(.filter)` for a stretch longer than the machine's
     ///   memory holds; `damaged(.vmProgram)` for a program that does not
     ///   end within one run's limit or the budget.
-    func apply(
+    package func apply(
         registers: [UInt32?], global: [UInt8], to bytes: inout [UInt8], position: Int64, budget: RARVMBudget
     ) throws {
         /// A register the stream set, or 0, as rardecode's map reads.

@@ -9,12 +9,12 @@ import Foundation
 
 /// One tar header block (FMT61): ustar's, GNU tar's, or the v7 format's
 /// before them, read field by field with its checksum checked.
-struct TarHeader {
+package struct TarHeader {
     /// The size of every header, and of the blocks a member's bytes fill.
-    static let blockSize = 512
+    package static let blockSize = 512
 
     /// Which header layout the block uses, told by its magic field.
-    enum Format: Equatable {
+    package enum Format: Equatable {
         /// POSIX ustar ("ustar" and a NUL): a name may continue in the prefix field.
         case ustar
         /// GNU tar's ("ustar  " and a NUL): the prefix field holds times
@@ -24,23 +24,23 @@ struct TarHeader {
         case v7
     }
 
-    let format: Format
+    package let format: Format
     /// The member's name: ustar's prefix and name joined, or the name field.
-    let name: String
+    package let name: String
     /// The name a link points at.
-    let linkName: String
+    package let linkName: String
     /// The size its header field gives.
-    let size: Int64
+    package let size: Int64
     /// The type flag, a byte ("0" for a file, "5" for a folder, and so on).
-    let type: UInt8
+    package let type: UInt8
     /// Whether an old GNU sparse member's map goes on in the blocks after
     /// this header (its `isextended` byte).
-    let sparseMapContinues: Bool
+    package let sparseMapContinues: Bool
 
     /// The header in `block`, 512 bytes.
     /// - Throws: `damaged(.header)` for a block whose checksum does not
     ///   match, or a number field that is not one.
-    init(_ block: [UInt8]) throws {
+    package init(_ block: [UInt8]) throws {
         guard block.count == Self.blockSize, Self.checksumMatches(block) else { throw TarError.damaged(.header) }
         let magic = block[257..<265]
         if magic.starts(with: Array("ustar  \0".utf8)) { // l10n: no (a format's magic)
@@ -65,7 +65,7 @@ struct TarHeader {
     /// Whether `block` is a header: whatever its format, every header's
     /// checksum covers it, so only a header's block can match one. A first
     /// block that matches is how a tar archive is told from other files.
-    static func isHeader(_ block: some Collection<UInt8>) -> Bool {
+    package static func isHeader(_ block: some Collection<UInt8>) -> Bool {
         block.count == blockSize && checksumMatches(Array(block))
     }
 
@@ -89,7 +89,7 @@ struct TarHeader {
 
     /// A text field: its bytes up to the first NUL, as UTF-8, or as Latin-1
     /// when they are not UTF-8, as an old archive's names may be.
-    static func text(_ field: ArraySlice<UInt8>) -> String {
+    package static func text(_ field: ArraySlice<UInt8>) -> String {
         let bytes = field.prefix { $0 != 0 }
         return String(bytes: bytes, encoding: .utf8) ?? String(bytes: bytes, encoding: .isoLatin1) ?? ""
     }
@@ -101,7 +101,7 @@ struct TarHeader {
     /// size past 8 GB. No size or checksum is negative.
     /// - Throws: `damaged(.header)` for anything else, a negative number, or
     ///   one past `Int64.max`.
-    static func number(_ field: ArraySlice<UInt8>) throws -> Int64 {
+    package static func number(_ field: ArraySlice<UInt8>) throws -> Int64 {
         guard let first = field.first else { return 0 }
         if first & 0x80 != 0 {
             // Bit 6 of the first byte is the sign.
@@ -132,17 +132,17 @@ struct TarHeader {
 /// tar's long name and long link name. Each overrides the field of the
 /// member's own header it names; a pax global header's records are passed
 /// over, as nothing a reader needs is in them.
-struct TarExtensions {
+package struct TarExtensions {
     /// The member's name, link name, and size, where an extension gives them.
-    var name: String?
-    var linkName: String?
-    var size: Int64?
+    package var name: String?
+    package var linkName: String?
+    package var size: Int64?
     /// Whether a pax record says the member is a GNU sparse file, whose
     /// bytes are a map and pieces rather than the file.
-    var isSparse = false
+    package var isSparse = false
     /// Whether a pax extended header came before the member, so that it is
     /// a pax archive's, whose hard links may carry bytes (POSIX pax).
-    var isPax = false
+    package var isPax = false
 
     /// Takes the records of a pax extended header, `data`, in the format's
     /// form: "length key=value" and a newline, the length counting the
@@ -151,7 +151,7 @@ struct TarExtensions {
     /// override, as the format says.
     /// - Throws: `damaged(.extendedHeader)` for a record that is not one,
     ///   or a size that is not a number.
-    mutating func takePaxRecords(_ data: [UInt8]) throws {
+    package mutating func takePaxRecords(_ data: [UInt8]) throws {
         isPax = true
         var rest = data[...]
         // What follows the last record, padding some writers leave, is NULs.
@@ -198,7 +198,7 @@ struct TarExtensions {
 
     /// Takes a GNU long name's or long link name's data: the name, ended
     /// by a NUL.
-    static func longName(_ data: [UInt8]) throws -> String {
+    package static func longName(_ data: [UInt8]) throws -> String {
         let name = TarHeader.text(data[...])
         guard !name.isEmpty else { throw TarError.damaged(.extendedHeader) }
         return name

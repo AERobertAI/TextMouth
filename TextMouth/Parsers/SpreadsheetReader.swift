@@ -16,7 +16,7 @@ import Foundation
 ///
 /// An Excel 97-2003 workbook (`.xls` and the template `.xlt`, FMT57) is a
 /// compound file, read by `LegacyExcelSheets` into the same writer.
-enum SpreadsheetReader {
+package enum SpreadsheetReader {
 
     /// What a spreadsheet file is, opened far enough to tell.
     private enum Source {
@@ -47,7 +47,7 @@ enum SpreadsheetReader {
     ///   or a ZIP password), `SheetReadError` for a file that is no
     ///   spreadsheet or is damaged, the file system's error for a file that
     ///   cannot be read, and `ImportCancelled` when the import was cancelled.
-    static func extractMarkdown(from url: URL) throws -> String {
+    package static func extractMarkdown(from url: URL) throws -> String {
         let writer = SheetBookWriter()
         switch try source(of: url) {
         case .excel(let package): try XLSXReader.write(package, into: writer)
@@ -62,7 +62,7 @@ enum SpreadsheetReader {
     /// Markdown the cache holds, under the title and author the file names
     /// (its file's name and the unknown author when it names none).
     /// - Throws: As `extractMarkdown(from:)`.
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let markdown = try extractMarkdown(from: url)
         let named = readMetadata(from: url)
         let title = named.title ?? url.deletingPathExtension().lastPathComponent
@@ -74,7 +74,7 @@ enum SpreadsheetReader {
     /// properties, each nil when it names none. Reading them never fails: a
     /// file that cannot be read names nothing, and the reading of its text
     /// gives the refusal.
-    static func readMetadata(from url: URL) -> (title: String?, author: String?) {
+    package static func readMetadata(from url: URL) -> (title: String?, author: String?) {
         switch try? source(of: url) {
         case .excel(let package): return XLSXReader.metadata(of: package)
         case .openDocument(let package): return ODSReader.metadata(of: package)

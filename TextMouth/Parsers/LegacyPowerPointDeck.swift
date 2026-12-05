@@ -8,10 +8,10 @@ import Foundation
 /// pictures in the author's order, and its speaker notes.
 /// `LegacyPowerPointDeck.read(_:)` fills it from the file's bytes; the slide
 /// reader shared with .pptx turns it into the book.
-struct LegacyPowerPointDeck: Equatable, Sendable {
+package struct LegacyPowerPointDeck: Equatable, Sendable {
 
     /// What a text is on its slide.
-    enum TextKind: Equatable, Sendable {
+    package enum TextKind: Equatable, Sendable {
         /// The slide's title.
         case title
         /// A body placeholder: the slide's outline, whose paragraphs have
@@ -26,18 +26,18 @@ struct LegacyPowerPointDeck: Equatable, Sendable {
     }
 
     /// One paragraph that holds words.
-    struct Paragraph: Equatable, Sendable {
+    package struct Paragraph: Equatable, Sendable {
         /// The words, with single spaces.
-        var text: String
+        package var text: String
         /// The indent level, 0 to 4.
-        var level = 0
+        package var level = 0
         /// Whether the paragraph has a bullet, when the file says so on the
         /// slide itself; nil when it follows the master's style.
-        var hasBullet: Bool?
+        package var hasBullet: Bool?
     }
 
     /// One thing on a slide, in the author's order.
-    enum Element: Equatable, Sendable {
+    package enum Element: Equatable, Sendable {
         /// A text box's or a placeholder's paragraphs.
         case text(kind: TextKind, paragraphs: [Paragraph])
         /// A table: its rows from the top, each row's cells from the left.
@@ -48,27 +48,27 @@ struct LegacyPowerPointDeck: Equatable, Sendable {
     }
 
     /// One slide.
-    struct Slide: Equatable, Sendable {
+    package struct Slide: Equatable, Sendable {
         /// The slide's place in the show, counted from 1 with the hidden
         /// slides among them, as the .pptx reader counts.
-        var number: Int
+        package var number: Int
         /// Whether the slide is hidden in the show.
-        var isHidden = false
+        package var isHidden = false
         /// The title placeholder's words, or nil for a slide without them.
-        var title: String?
+        package var title: String?
         /// Everything else on the slide, in order.
-        var elements: [Element] = []
+        package var elements: [Element] = []
         /// The speaker notes.
-        var notes: [Paragraph] = []
+        package var notes: [Paragraph] = []
     }
 
     /// The slides, in the order of the show.
-    var slides: [Slide] = []
+    package var slides: [Slide] = []
 
     // MARK: Limits
 
     /// How deep groups of shapes are followed.
-    static let maximumGroupDepth = 32
+    package static let maximumGroupDepth = 32
 }
 
 // MARK: - Reading
@@ -96,7 +96,7 @@ extension LegacyPowerPointDeck {
     ///   `SlideDeckError.tooManySlides` for one with more slides than any
     ///   slide reader takes (`SlideDeckLimits.maximumSlides`); what
     ///   `checkCancellation` throws.
-    static func read(
+    package static func read(
         _ data: Data, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> LegacyPowerPointDeck {
         try checkCancellation()

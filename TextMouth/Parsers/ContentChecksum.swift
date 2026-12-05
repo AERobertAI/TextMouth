@@ -7,7 +7,7 @@ import Foundation
 /// parsers' package inventories included, so it lives with the parsers,
 /// below the app (FR76); `FileImportService` keeps each name for the app's
 /// callers and tests.
-enum ContentChecksum {
+package enum ContentChecksum {
     /// The checksum of a book's own file, `url`, a book of `format`: the MD5
     /// of its bytes, except for an RTFD, which is a folder, not a file,
     /// whose checksum is that of the regular files anywhere inside it
@@ -15,7 +15,7 @@ enum ContentChecksum {
     /// Internal so a book's fingerprint digests its RTFD with the very same
     /// walk the import used (`FingerprintHasher.md5`), and a package holding
     /// an RTFD is checked by it (`FileImportService.inspectContent`, `reconstructedBook`).
-    static func contentChecksum(of url: URL, format: BookFormat?) throws -> String {
+    package static func contentChecksum(of url: URL, format: BookFormat?) throws -> String {
         guard format == .rtfd, FolderContents.isFolder(url) else { return try md5Hash(of: url) }
         return try folderHash(of: FolderContents.regularFilePaths(in: url), in: url)
     }
@@ -25,7 +25,7 @@ enum ContentChecksum {
     /// folder holding the same files under the same names has the same one.
     /// Internal so a cue sheet's import knows its book the same way
     /// (`FileImportService.importCueSheetWithReport`).
-    static func folderHash(of paths: [String], in folder: URL) throws -> String {
+    package static func folderHash(of paths: [String], in folder: URL) throws -> String {
         var listing = ""
         for path in paths.sortedStably() {
             listing += "\(path)\n\(try md5Hash(of: folder.appendingPathComponent(path)))\n"
@@ -37,7 +37,7 @@ enum ContentChecksum {
     /// mebibyte at a time with `FileHandle.read(upToCount:)`, which throws
     /// a Swift error when a read fails (see
     /// `md5Hash(of:readingChunksWith:)`).
-    static func md5Hash(of url: URL) throws -> String {
+    package static func md5Hash(of url: URL) throws -> String {
         try md5Hash(of: url, readingChunksWith: { handle in try handle.read(upToCount: 1024 * 1024) })
     }
 
@@ -56,7 +56,7 @@ enum ContentChecksum {
     /// - Throws: `ContentFingerprintError.notARegularFile` for a folder (an
     ///   RTFD is one), which is never opened; the error opening the file;
     ///   or the first error `readChunk` throws.
-    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
+    package static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
         // The streaming loop is shared with the sync folder's SHA-256 (`FileDigest`).
         try FileDigest.hex(of: url, using: Insecure.MD5.self, readingChunksWith: readChunk)
     }

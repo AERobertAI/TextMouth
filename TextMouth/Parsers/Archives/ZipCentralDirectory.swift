@@ -6,45 +6,45 @@ import Foundation
 /// TextMouth needs to tell whether the entry is encrypted, and how, without
 /// ZIPFoundation, which hides an encrypted entry altogether (`Entry.init?`
 /// returns nil for one, and its iterator stops there; B27).
-struct ZipDirectoryRecord: Equatable, Sendable {
+package struct ZipDirectoryRecord: Equatable, Sendable {
     /// The entry's path inside the archive.
-    var name: String
+    package var name: String
     /// The version that made the entry, whose high byte says which system
     /// wrote its `externalAttributes` (3 is Unix, where they hold the mode).
-    var versionMadeBy: UInt16
+    package var versionMadeBy: UInt16
     /// The entry's modification time and date, in MS-DOS form. A ZipCrypto
     /// entry's password check byte is the time's high byte when the entry
     /// has a data descriptor.
-    var modTime: UInt16
-    var modDate: UInt16
+    package var modTime: UInt16
+    package var modDate: UInt16
     /// The file attributes of the system that wrote the entry.
-    var externalAttributes: UInt32
+    package var externalAttributes: UInt32
     /// The general purpose bit flag. Bit 0 says the entry is encrypted, bit 6
     /// that it uses PKWARE's strong encryption, bit 13 that the central
     /// directory itself is masked.
-    var flags: UInt16
+    package var flags: UInt16
     /// The compression method; 99 is WinZip AES, whose real method is in the
     /// 0x9901 extra field.
-    var method: UInt16
+    package var method: UInt16
     /// The CRC-32 of the plain bytes (zero for a WinZip AE-2 entry).
-    var checksum: UInt32
+    package var checksum: UInt32
     /// The bytes the entry holds in the archive, encryption's added bytes included.
-    var compressedSize: UInt64
+    package var compressedSize: UInt64
     /// The bytes the entry holds once decrypted and inflated.
-    var uncompressedSize: UInt64
+    package var uncompressedSize: UInt64
     /// Where the entry's local header starts.
-    var localHeaderOffset: UInt64
+    package var localHeaderOffset: UInt64
     /// The central directory's extra field for the entry, as stored.
-    var extra: Data
+    package var extra: Data
 
     /// Whether the entry's data is encrypted (general purpose bit 0).
-    var isEncrypted: Bool { flags & Self.encryptedBit != 0 }
+    package var isEncrypted: Bool { flags & Self.encryptedBit != 0 }
 
     /// Whether the entry is a folder, which holds no data and so is never encrypted in a way that matters.
-    var isFolder: Bool { name.hasSuffix("/") }
+    package var isFolder: Bool { name.hasSuffix("/") }
 
     /// General purpose bit 0.
-    static let encryptedBit: UInt16 = 0x0001
+    package static let encryptedBit: UInt16 = 0x0001
 }
 
 // MARK: - Reading the Central Directory
@@ -54,11 +54,11 @@ struct ZipDirectoryRecord: Equatable, Sendable {
 /// 4.3.14 to 4.3.15 for ZIP64), bounded against hostile files: it never
 /// reads more than `largestDirectory` bytes of directory, trusts no count
 /// beyond what those bytes can hold, and never traps on a short or lying file.
-enum ZipCentralDirectory {
+package enum ZipCentralDirectory {
 
     /// The most bytes of central directory the reader takes: 64 MB holds
     /// about 700,000 entries with ordinary names.
-    static let largestDirectory: UInt64 = 64_000_000
+    package static let largestDirectory: UInt64 = 64_000_000
 
     /// The end-of-central-directory record's signature, "PK\5\6".
     private static let endSignature: UInt32 = 0x0605_4B50
@@ -73,7 +73,7 @@ enum ZipCentralDirectory {
     /// directory lists them, or nil when the file is not a ZIP archive that
     /// can be read this way: too short, no end record, a directory that
     /// reaches outside the file, or a header that does not fit.
-    static func records(ofFileAt url: URL) -> [ZipDirectoryRecord]? {
+    package static func records(ofFileAt url: URL) -> [ZipDirectoryRecord]? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd(), size >= 22 else { return nil }
@@ -173,7 +173,7 @@ enum ZipCentralDirectory {
     }
 
     /// The data of the extra field with `identifier` in `extra`, or nil.
-    static func extraField(_ identifier: UInt16, in extra: Data) -> [UInt8]? {
+    package static func extraField(_ identifier: UInt16, in extra: Data) -> [UInt8]? {
         let bytes = [UInt8](extra)
         var position = 0
         while position + 4 <= bytes.count {
@@ -206,17 +206,17 @@ enum ZipCentralDirectory {
 
 extension Array where Element == UInt8 {
     /// The 16-bit little-endian number at `offset`, which must lie inside the array.
-    func u16(_ offset: Int) -> UInt16 {
+    package func u16(_ offset: Int) -> UInt16 {
         UInt16(self[offset]) | UInt16(self[offset + 1]) << 8
     }
 
     /// The 32-bit little-endian number at `offset`, which must lie inside the array.
-    func u32(_ offset: Int) -> UInt32 {
+    package func u32(_ offset: Int) -> UInt32 {
         UInt32(u16(offset)) | UInt32(u16(offset + 2)) << 16
     }
 
     /// The 64-bit little-endian number at `offset`, which must lie inside the array.
-    func u64(_ offset: Int) -> UInt64 {
+    package func u64(_ offset: Int) -> UInt64 {
         UInt64(u32(offset)) | UInt64(u32(offset + 4)) << 32
     }
 }

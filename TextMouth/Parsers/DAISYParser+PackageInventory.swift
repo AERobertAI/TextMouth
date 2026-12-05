@@ -13,14 +13,14 @@ extension DAISYParser {
 
     /// Whether `name` is a DAISY 2.02 navigation file's name: `ncc.html` or
     /// `ncc.htm`, in any case.
-    static func isNCCFileName(_ name: String) -> Bool {
+    package static func isNCCFileName(_ name: String) -> Bool {
         let lowercased = name.lowercased()
         return lowercased == "ncc.html" || lowercased == "ncc.htm"
     }
 
     /// Whether `name` is the name of a file that stands for a DAISY book:
     /// a package file (`.opf`) or a navigation file (`ncc.html`).
-    static func isPackageEntryName(_ name: String) -> Bool {
+    package static func isPackageEntryName(_ name: String) -> Bool {
         (name as NSString).pathExtension.lowercased() == "opf" || isNCCFileName(name)
             // An NLS BARD braille book's package, which has the form of a
             // DAISY 3 package, stands for its book the same way (FMT56).
@@ -29,7 +29,7 @@ extension DAISYParser {
 
     /// Whether `url` names a file that stands for a DAISY book: its package
     /// file (`.opf`) or its navigation file (`ncc.html`).
-    static func isPackageEntryFile(_ url: URL) -> Bool {
+    package static func isPackageEntryFile(_ url: URL) -> Bool {
         isPackageEntryName(url.lastPathComponent)
     }
 
@@ -43,7 +43,7 @@ extension DAISYParser {
     /// leaves in archives are passed over. Empty when `directory` is not a
     /// directory or holds no book at its top level: a folder whose book lies
     /// in a folder inside it is not itself a book.
-    static func packageEntryPoints(in directory: URL) -> [URL] {
+    package static func packageEntryPoints(in directory: URL) -> [URL] {
         let fileManager = FileManager.default
         guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return [] }
 
@@ -65,7 +65,7 @@ extension DAISYParser {
     /// hidden: a part of it begins with a dot (the `._book.opf` copies macOS
     /// leaves in archives are one), or it lies in the `__MACOSX` folder macOS
     /// adds to the archives it makes. Such a path is never a book's.
-    static func isHiddenPackagePath(_ path: String) -> Bool {
+    package static func isHiddenPackagePath(_ path: String) -> Bool {
         path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "__MACOSX" }
     }
 
@@ -73,7 +73,7 @@ extension DAISYParser {
     /// DAISY book's package or navigation file at their top level: "" for
     /// the archive's own top level. Hidden entries, and the `__MACOSX`
     /// folder macOS adds to the archives it makes, hold no books.
-    static func packageFolders(inArchivePaths paths: [String]) -> Set<String> {
+    package static func packageFolders(inArchivePaths paths: [String]) -> Set<String> {
         var folders = Set<String>()
         for path in paths {
             let components = path.split(separator: "/").map(String.init)
@@ -94,32 +94,32 @@ extension DAISYParser {
 /// first package or navigation file it lists; listing the chosen one first
 /// makes that the book the reader chose, even in a folder holding another
 /// book's package file beside it (TODO I02).
-final class EntryFirstFileProvider: DAISYFileProvider {
+package final class EntryFirstFileProvider: DAISYFileProvider {
     /// The chosen file's path inside the package.
     private let entry: String
     /// The provider that lists and reads the package's files.
     private let inner: DAISYFileProvider
 
     /// Lists `entry` first among the files `inner` provides.
-    init(entry: String, wrapping inner: DAISYFileProvider) {
+    package init(entry: String, wrapping inner: DAISYFileProvider) {
         self.entry = entry
         self.inner = inner
     }
 
     /// Every file `inner` lists, `entry` first when it is among them.
-    func listFiles() -> [String] {
+    package func listFiles() -> [String] {
         let files = inner.listFiles()
         guard files.contains(entry) else { return files }
         return [entry] + files.filter { $0 != entry }
     }
 
     /// The file at `path`, as `inner` reads it.
-    func readFile(at path: String) throws -> Data {
+    package func readFile(at path: String) throws -> Data {
         try inner.readFile(at: path)
     }
 
     /// The size of the file at `path`, as `inner` gives it.
-    func byteCount(of path: String) -> Int64? {
+    package func byteCount(of path: String) -> Int64? {
         inner.byteCount(of: path)
     }
 }
@@ -128,7 +128,7 @@ final class EntryFirstFileProvider: DAISYFileProvider {
 
 /// Why a DAISY book kept as loose files cannot be imported with its files
 /// (TODO I02).
-enum DAISYPackageError: LocalizedError, LogDescribing, Equatable {
+package enum DAISYPackageError: LocalizedError, LogDescribing, Equatable {
     /// A file of the book refers to `reference`, which lies outside the
     /// book's folder, or is a symbolic link leading out of it. `file` is the
     /// referring file's path inside the folder.
@@ -140,7 +140,7 @@ enum DAISYPackageError: LocalizedError, LogDescribing, Equatable {
     /// so the folder names no one book.
     case severalPackages([String])
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .referenceOutsidePackage(reference, file):
             return SentenceWording.joined([
@@ -164,7 +164,7 @@ enum DAISYPackageError: LocalizedError, LogDescribing, Equatable {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case let .referenceOutsidePackage(reference, file):
             return "The file “\(file)” in this DAISY book refers to “\(reference)”, which is outside the book's " // l10n: no (debug log)
@@ -202,31 +202,31 @@ enum DAISYPackageError: LocalizedError, LogDescribing, Equatable {
 /// any damaged file. Hidden files are never part of a book, and neither are
 /// the files TextMouth keeps at the top of its own packages, so the
 /// inventory of a book's copy in the library is the book's own inventory.
-struct DAISYPackageInventory {
+package struct DAISYPackageInventory {
     /// One file of the book.
-    struct File: Equatable {
+    package struct File: Equatable {
         /// Its path inside the book's folder, with "/" between folders.
-        let path: String
+        package let path: String
         /// Where it is read from: inside the folder, with symbolic links
         /// resolved, so a copy is always of the file itself.
-        let source: URL
+        package let source: URL
         /// Its size in bytes.
-        let size: Int
+        package let size: Int
     }
 
     /// The book's folder.
-    let root: URL
+    package let root: URL
     /// The path, inside `root`, of the file that stands for the book (its
     /// OPF or ncc.html), which always lies at the folder's top level.
-    let entryPath: String
+    package let entryPath: String
     /// Every file of the book, the entry file included, ordered by path
     /// (the code-point order of the paths' Unicode NFC forms).
-    let files: [File]
+    package let files: [File]
     /// The paths of files the book refers to that do not exist, in order.
-    let missingPaths: [String]
+    package let missingPaths: [String]
     /// Why the whole folder was taken because the book's files could not
     /// be listed from its references, or nil when they were.
-    let wholeFolderReason: String?
+    package let wholeFolderReason: String?
 
     /// Builds an inventory, putting `files` in path order.
     private init(root: URL, entryPath: String, files: [File], missingPaths: [String], wholeFolderReason: String?) {
@@ -238,16 +238,16 @@ struct DAISYPackageInventory {
     }
 
     /// The file that stands for the book.
-    var entryURL: URL { root.appendingPathComponent(entryPath) }
+    package var entryURL: URL { root.appendingPathComponent(entryPath) }
 
     /// The paths of the book's files, in order.
-    var paths: [String] { files.map(\.path) }
+    package var paths: [String] { files.map(\.path) }
 
     /// The name a book whose files give it no title is listed under, when
     /// its entry file's own name would not do: every DAISY 2.02 navigation
     /// file is named ncc.html, so the book's folder names it instead. Nil
     /// for a package file, whose name already names its book.
-    var untitledName: String? {
+    package var untitledName: String? {
         DAISYParser.isNCCFileName(entryPath) ? root.lastPathComponent : nil
     }
 
@@ -259,7 +259,7 @@ struct DAISYPackageInventory {
     /// for any other item, a DAISY ZIP or a TextMouth package included,
     /// which is imported as the single item it is.
     /// - Throws: as `make(for:)`.
-    static func ofSource(_ source: URL) throws -> DAISYPackageInventory? {
+    package static func ofSource(_ source: URL) throws -> DAISYPackageInventory? {
         guard source.pathExtension.lowercased() != "tmb",
               isDirectory(source) || DAISYParser.isPackageEntryFile(source) else { return nil }
         return try make(for: source)
@@ -273,7 +273,7 @@ struct DAISYPackageInventory {
     ///   the reference and the file making it, for a reference that leads
     ///   out of the book's folder; and the error reading the entry file or
     ///   a file it leads to, when one cannot be read.
-    static func make(for url: URL) throws -> DAISYPackageInventory {
+    package static func make(for url: URL) throws -> DAISYPackageInventory {
         let entry = try entryFile(for: url)
         let root = entry.deletingLastPathComponent()
         let entryPath = entry.lastPathComponent
@@ -344,7 +344,7 @@ struct DAISYPackageInventory {
     /// book, changes it. A file whose bytes change but not its size leaves
     /// it as it was: reading every audio file of a long book would take
     /// minutes.
-    func contentHash() throws -> String {
+    package func contentHash() throws -> String {
         let entryDigest = try ContentChecksum.md5Hash(of: files.first { $0.path == entryPath }?.source ?? entryURL)
         return Self.contentHash(entryDigest: entryDigest, files: files.map { (path: $0.path, size: Int64($0.size)) })
     }
@@ -355,7 +355,7 @@ struct DAISYPackageInventory {
     /// describes it. The one place the checksum is made, so a ZIP of a BARD
     /// braille book (`BardBraillePackage.contentHash()`) is known by the
     /// checksum its folder has (FMT56).
-    static func contentHash(entryDigest: String, files: [(path: String, size: Int64)]) -> String {
+    package static func contentHash(entryDigest: String, files: [(path: String, size: Int64)]) -> String {
         var text = entryDigest
         let ordered = files
             .map { (path: $0.path.precomposedStringWithCanonicalMapping, size: $0.size) }
@@ -372,7 +372,7 @@ struct DAISYPackageInventory {
     /// references can name one file in different letter case, which a
     /// volume that ignores case stores once.
     @discardableResult
-    func copyFiles(into directory: URL) throws -> URL {
+    package func copyFiles(into directory: URL) throws -> URL {
         let fileManager = FileManager.default
         for file in files {
             let destination = directory.appendingPathComponent(file.path)
@@ -399,7 +399,7 @@ struct DAISYPackageInventory {
     ///   `reference` when it climbs above the book's folder, which the
     ///   reader would not, or names a file elsewhere on the computer
     ///   (`file:`).
-    static func packagePath(of reference: String, in file: String) throws -> String? {
+    package static func packagePath(of reference: String, in file: String) throws -> String? {
         let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         if let scheme = urlScheme(of: trimmed) {
             guard scheme == "file" else { return nil }
@@ -441,7 +441,7 @@ struct DAISYPackageInventory {
     /// Whether `path` can be a file of a book: no part of it is hidden, and
     /// it is not one of the files TextMouth keeps at the top of its
     /// packages (its record, text cache, audio cache, and removal marker).
-    static func isBookPath(_ path: String) -> Bool {
+    package static func isBookPath(_ path: String) -> Bool {
         let components = path.split(separator: "/")
         guard let top = components.first, PackageFileNames.isPackageContentName(String(top)) else { return false }
         return !components.contains { $0.hasPrefix(".") }
@@ -450,7 +450,7 @@ struct DAISYPackageInventory {
     /// Whether `first` comes before `second` in the code-point order of
     /// their Unicode NFC forms, the one order a book's files are listed and
     /// hashed in wherever they lie.
-    static func pathPrecedes(_ first: String, _ second: String) -> Bool {
+    package static func pathPrecedes(_ first: String, _ second: String) -> Bool {
         first.precomposedStringWithCanonicalMapping.utf8
             .lexicographicallyPrecedes(second.precomposedStringWithCanonicalMapping.utf8)
     }

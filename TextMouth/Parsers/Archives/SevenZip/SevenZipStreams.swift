@@ -10,7 +10,7 @@ import zlib
 /// One stage of a folder's decoding: packed bytes read from the archive, or
 /// a coder's output. Each stage pulls from the one before it, so a folder is
 /// decoded as its bytes are asked for and never held whole.
-protocol SevenZipStream: AnyObject {
+package protocol SevenZipStream: AnyObject {
     /// The next bytes, in order: any number of them, and none only at the
     /// stream's end.
     func read() throws -> [UInt8]
@@ -18,17 +18,17 @@ protocol SevenZipStream: AnyObject {
 
 /// A stage that holds memory of the size its coder's properties declare:
 /// a dictionary window, or a PPMd model's.
-protocol SevenZipMemoryHolder: SevenZipStream {
+package protocol SevenZipMemoryHolder: SevenZipStream {
     /// The most memory the stage may come to hold.
     var reservedMemory: Int64 { get }
 }
 
 /// How many bytes a stage reads or makes at a time.
-let sevenZipChunkSize = 1 << 16
+package let sevenZipChunkSize = 1 << 16
 
 /// Reads a stage's bytes one at a time, for the decoders that take them so
 /// (the range decoders of LZMA, PPMd, and BCJ2).
-struct SevenZipByteReader: PPMdByteSource {
+package struct SevenZipByteReader: PPMdByteSource {
     /// The stage read from.
     private let source: any SevenZipStream
     /// The piece being read, and the index of its next byte.
@@ -38,17 +38,17 @@ struct SevenZipByteReader: PPMdByteSource {
     private var consumedBefore: Int64 = 0
 
     /// A reader of `source`.
-    init(_ source: any SevenZipStream) {
+    package init(_ source: any SevenZipStream) {
         self.source = source
     }
 
     /// How many bytes have been read.
-    var consumed: Int64 { consumedBefore + Int64(index) }
+    package var consumed: Int64 { consumedBefore + Int64(index) }
 
     /// The next byte.
     /// - Throws: `truncated` at the stream's end.
     @inline(__always)
-    mutating func readByte() throws -> UInt8 {
+    package mutating func readByte() throws -> UInt8 {
         if index < buffer.count {
             let byte = buffer[index]
             index += 1
@@ -59,7 +59,7 @@ struct SevenZipByteReader: PPMdByteSource {
     }
 
     /// The next byte, or nil at the stream's end.
-    mutating func nextByte() throws -> UInt8? {
+    package mutating func nextByte() throws -> UInt8? {
         if index >= buffer.count {
             consumedBefore += Int64(buffer.count)
             index = 0
@@ -73,7 +73,7 @@ struct SevenZipByteReader: PPMdByteSource {
 
     /// The next `count` bytes.
     /// - Throws: `truncated` when the stream ends first.
-    mutating func read(_ count: Int) throws -> [UInt8] {
+    package mutating func read(_ count: Int) throws -> [UInt8] {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(count)
         while bytes.count < count {
@@ -93,19 +93,19 @@ struct SevenZipByteReader: PPMdByteSource {
 // MARK: - Packed bytes
 
 /// One packed stream: a stretch of the archive's file, read a piece at a time.
-final class SevenZipPackStream: SevenZipStream {
+package final class SevenZipPackStream: SevenZipStream {
     private let volume: any ArchiveVolume
     private var offset: Int64
     private var left: Int64
 
     /// The `size` bytes at `offset` of `volume`.
-    init(volume: any ArchiveVolume, offset: Int64, size: Int64) {
+    package init(volume: any ArchiveVolume, offset: Int64, size: Int64) {
         self.volume = volume
         self.offset = offset
         left = size
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard left > 0 else { return [] }
         let piece = try volume.bytes(at: offset, count: Int(min(left, Int64(sevenZipChunkSize))))
         // The file ends inside the stream.
@@ -121,7 +121,7 @@ final class SevenZipPackStream: SevenZipStream {
 /// 7zAES's cipher: AES-256 in CBC mode over whole blocks. What follows the
 /// last whole block is dropped, as the padding of the last block is cut by
 /// the size of the coder after it.
-final class SevenZipAESStream: SevenZipStream {
+package final class SevenZipAESStream: SevenZipStream {
     private let source: any SevenZipStream
     private let key: [UInt8]
     /// The IV of the next bytes: the last encrypted block read.
@@ -130,13 +130,13 @@ final class SevenZipAESStream: SevenZipStream {
     private var carried: [UInt8] = []
 
     /// `source` decrypted with `key` and `iv`.
-    init(source: any SevenZipStream, key: [UInt8], iv: [UInt8]) {
+    package init(source: any SevenZipStream, key: [UInt8], iv: [UInt8]) {
         self.source = source
         self.key = key
         self.iv = iv
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         while true {
             let piece = try source.read()
             guard !piece.isEmpty else { return [] }
@@ -160,7 +160,7 @@ final class SevenZipAESStream: SevenZipStream {
 
 /// A decoder of a C library that takes input and gives output through one
 /// stream record: zlib's `inflate`, and libbz2's `BZ2_bzDecompress`.
-protocol SevenZipLibraryDecoder {
+package protocol SevenZipLibraryDecoder {
     /// What a damaged stream of this kind is reported as.
     static var damage: SevenZipError.Damage { get }
     /// Starts the decoder; nil when the library refuses.
@@ -176,12 +176,12 @@ protocol SevenZipLibraryDecoder {
 }
 
 /// zlib's inflater over a raw Deflate stream.
-struct SevenZipInflater: SevenZipLibraryDecoder {
-    static let damage = SevenZipError.Damage.deflate
+package struct SevenZipInflater: SevenZipLibraryDecoder {
+    package static let damage = SevenZipError.Damage.deflate
     /// zlib's record, at an address that never moves: zlib checks it.
     private let stream: UnsafeMutablePointer<z_stream>
 
-    init?() {
+    package init?() {
         // A window of 15 bits, negative for a stream with no zlib header.
         self.init(windowBits: -MAX_WBITS)
     }
@@ -189,7 +189,7 @@ struct SevenZipInflater: SevenZipLibraryDecoder {
     /// zlib's inflater with `windowBits` of window and framing, as
     /// `inflateInit2` takes them: negative for raw Deflate, as here, and 16
     /// more than the window for gzip's members (`GzipInflater`, FMT61).
-    init?(windowBits: Int32) {
+    package init?(windowBits: Int32) {
         stream = .allocate(capacity: 1)
         stream.initialize(to: z_stream())
         guard inflateInit2_(stream, windowBits, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
@@ -198,7 +198,7 @@ struct SevenZipInflater: SevenZipLibraryDecoder {
         }
     }
 
-    mutating func decode(
+    package mutating func decode(
         _ input: UnsafeMutableRawBufferPointer, into output: UnsafeMutableRawBufferPointer
     ) -> (taken: Int, made: Int, ended: Bool)? {
         stream.pointee.next_in = input.bindMemory(to: Bytef.self).baseAddress
@@ -211,19 +211,19 @@ struct SevenZipInflater: SevenZipLibraryDecoder {
         return (input.count - Int(stream.pointee.avail_in), output.count - Int(stream.pointee.avail_out), status == Z_STREAM_END)
     }
 
-    mutating func end() {
+    package mutating func end() {
         inflateEnd(stream)
         stream.deallocate()
     }
 }
 
 /// libbz2's decoder over a BZip2 stream.
-struct SevenZipBZip2Decoder: SevenZipLibraryDecoder {
-    static let damage = SevenZipError.Damage.bzip2
+package struct SevenZipBZip2Decoder: SevenZipLibraryDecoder {
+    package static let damage = SevenZipError.Damage.bzip2
     /// libbz2's record, at an address that never moves: libbz2 checks it.
     private let stream: UnsafeMutablePointer<bz_stream>
 
-    init?() {
+    package init?() {
         stream = .allocate(capacity: 1)
         stream.initialize(to: bz_stream())
         // Verbosity 0, and the faster algorithm (`small` 0).
@@ -233,7 +233,7 @@ struct SevenZipBZip2Decoder: SevenZipLibraryDecoder {
         }
     }
 
-    mutating func decode(
+    package mutating func decode(
         _ input: UnsafeMutableRawBufferPointer, into output: UnsafeMutableRawBufferPointer
     ) -> (taken: Int, made: Int, ended: Bool)? {
         stream.pointee.next_in = input.bindMemory(to: CChar.self).baseAddress
@@ -245,14 +245,14 @@ struct SevenZipBZip2Decoder: SevenZipLibraryDecoder {
         return (input.count - Int(stream.pointee.avail_in), output.count - Int(stream.pointee.avail_out), status == BZ_STREAM_END)
     }
 
-    mutating func end() {
+    package mutating func end() {
         BZ2_bzDecompressEnd(stream)
         stream.deallocate()
     }
 }
 
 /// A stage decoded by a C library's decoder.
-final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStream {
+package final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStream {
     private let source: any SevenZipStream
     private var decoder: Decoder
     /// The packed piece being decoded, and how much of it is used.
@@ -262,7 +262,7 @@ final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStre
 
     /// `source` decoded.
     /// - Throws: `damaged` when the library cannot start.
-    init(source: any SevenZipStream) throws {
+    package init(source: any SevenZipStream) throws {
         guard let decoder = Decoder() else { throw SevenZipError.damaged(Decoder.damage) }
         self.source = source
         self.decoder = decoder
@@ -272,7 +272,7 @@ final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStre
         decoder.end()
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard !ended else { return [] }
         var output = [UInt8](repeating: 0, count: sevenZipChunkSize)
         // Each turn takes input or makes output, or ends the loop.
@@ -319,10 +319,10 @@ final class SevenZipLibraryStream<Decoder: SevenZipLibraryDecoder>: SevenZipStre
 /// What follows that frame is left unread, as every coder leaves what
 /// follows its declared size: in an encrypted folder it is the zeros that
 /// pad the last AES block (`SevenZipAESStream`).
-final class SevenZipZstdStream: SevenZipMemoryHolder {
+package final class SevenZipZstdStream: SevenZipMemoryHolder {
     /// The most memory it may hold: its window and one block, never more
     /// than the size the coder declares needs, nor than the folder's cap.
-    let reservedMemory: Int64
+    package let reservedMemory: Int64
     private let source: any SevenZipStream
     private var decoder: ZstdDecoder
     /// The bytes still to decode.
@@ -330,7 +330,7 @@ final class SevenZipZstdStream: SevenZipMemoryHolder {
 
     /// `source` decoded to `unpackedSize` bytes, with windows of
     /// `memoryLimit` at most.
-    init(source: any SevenZipStream, unpackedSize: Int64, memoryLimit: Int64) {
+    package init(source: any SevenZipStream, unpackedSize: Int64, memoryLimit: Int64) {
         let size = max(unpackedSize, 0)
         self.source = source
         decoder = ZstdDecoder(windowLimit: Int(clamping: max(memoryLimit, 0)), decodedSize: Int(clamping: size))
@@ -340,7 +340,7 @@ final class SevenZipZstdStream: SevenZipMemoryHolder {
         left = size
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard left > 0 else { return [] }
         do {
             let piece = try decoder.read(from: source.read)

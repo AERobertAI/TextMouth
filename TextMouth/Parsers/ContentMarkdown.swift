@@ -6,7 +6,7 @@ import Foundation
 /// nothing above the parsers (FR76), so the readers, search, and export use it
 /// directly; `MarkdownCacheService`, which writes and loads the file, keeps
 /// each of these names for the app's callers.
-enum ContentMarkdown {
+package enum ContentMarkdown {
     /// The comment prefix used to separate chapters in the cached Markdown file.
     /// Each chapter begins with <!-- chapter: Title --> on its own line.
     private static let chapterMarkerPrefix = "<!-- chapter: "
@@ -14,7 +14,7 @@ enum ContentMarkdown {
 
     /// The line that begins a chapter titled `title` in content.md, as
     /// `splitChapters(_:)` finds it. `title` must be one line.
-    static func chapterMarker(title: String) -> String {
+    package static func chapterMarker(title: String) -> String {
         "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
     }
 
@@ -23,7 +23,7 @@ enum ContentMarkdown {
     /// decodes it, a leading byte-order mark dropped, so a load that needs
     /// the bytes for their digest reads the file once. Bytes that are not
     /// UTF-8 throw the error that reading the file as a string throws.
-    static func cacheText(from bytes: Data, at url: URL) throws -> String {
+    package static func cacheText(from bytes: Data, at url: URL) throws -> String {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
@@ -45,7 +45,7 @@ enum ContentMarkdown {
     /// for fewer words than the book holds. An import does not come here for its
     /// verdict: it refuses the file with the sentence
     /// (`parseMultiChapterMarkdownRefusing`).
-    static func parseMultiChapterMarkdown(
+    package static func parseMultiChapterMarkdown(
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
@@ -63,7 +63,7 @@ enum ContentMarkdown {
     /// but refused, with the sentence the reader is shown, so the write that
     /// follows never happens and no content.md is left behind.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` for the first such chapter.
-    static func parseMultiChapterMarkdownRefusing(
+    package static func parseMultiChapterMarkdownRefusing(
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
@@ -82,7 +82,7 @@ enum ContentMarkdown {
     /// where the refused chapter is (Edit Text): the same parse, but the error
     /// names the chapter.
     /// - Throws: `RefusedChapter` for the first chapter that nests too deeply.
-    static func parseMultiChapterMarkdownNamingRefusal(
+    package static func parseMultiChapterMarkdownNamingRefusal(
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
@@ -98,12 +98,12 @@ enum ContentMarkdown {
     /// A chapter of a cached Markdown file that the reader refused, and why:
     /// what Edit Text needs to say which chapter, by its number (a title is
     /// the book's text, which a log may not hold).
-    struct RefusedChapter: Error {
+    package struct RefusedChapter: Error {
         /// The chapter's number among the file's chapter markers, from 1;
         /// nil for a file with no chapter markers.
-        let number: Int?
+        package let number: Int?
         /// The reader's refusal (`MarkupRefusal.nestedTooDeeply`).
-        let refusal: Error
+        package let refusal: Error
     }
 
     /// What parsing a cached Markdown file gave: the content (a refused
@@ -190,7 +190,7 @@ enum ContentMarkdown {
     }
 
     /// The tag of the line that says a parse kept chapters as written.
-    static let keptRawLogTag = "MARKDOWN_NESTING_KEPT_RAW"
+    package static let keptRawLogTag = "MARKDOWN_NESTING_KEPT_RAW"
 
     /// Record, once for the whole parse, that chapters nested too deeply to be
     /// read were kept as written. The line holds counts only, never the book's
@@ -207,7 +207,7 @@ enum ContentMarkdown {
     /// chapter's title, or `bookTitle` when that is empty or there is no
     /// chapter. Extraction, parsing content.md, and reading a book's cached
     /// reading text (`ReadingTextCache`) all name a book's content this way.
-    static func documentTitle(of chapters: [Chapter], bookTitle: String) -> String {
+    package static func documentTitle(of chapters: [Chapter], bookTitle: String) -> String {
         guard let first = chapters.first, !first.title.isEmpty else { return bookTitle }
         return first.title
     }
@@ -228,7 +228,7 @@ enum ContentMarkdown {
     /// and every section joined again (PERF22: four times as long, and 46 MB
     /// at its peak for a 20 MB book in one chapter, where this split needs
     /// no more than the sections it keeps).
-    static func splitChapters(_ markdown: String) -> [(title: String, content: String)] {
+    package static func splitChapters(_ markdown: String) -> [(title: String, content: String)] {
         var sections: [(title: String, content: String)] = []
         // The title of the section being read, and where its content starts:
         // nil until the first marker.

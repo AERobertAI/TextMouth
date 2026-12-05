@@ -13,19 +13,19 @@ import os
 /// `TEXTUTIL_CONVERTER_MISSING` line in the debug log, so a document read
 /// without the app, in a test or a tool, is refused with the import's own
 /// sentence, and nothing traps.
-enum TextutilConversion {
+package enum TextutilConversion {
     /// The app's converter, once installed (`install(_:)`); nil before.
     private static let installed = OSAllocatedUnfairLock<(any TextutilConverting)?>(initialState: nil)
 
     /// Sets the converter every conversion of the parsers goes through: the
     /// app's (`TextutilConverter.ForParsers`), once, at launch
     /// (`LaunchSeams.install()`).
-    static func install(_ converter: any TextutilConverting) {
+    package static func install(_ converter: any TextutilConverting) {
         installed.withLockUnchecked { $0 = converter }
     }
 
     /// The converter installed now, or nil before the app installs one.
-    static var installedConverter: (any TextutilConverting)? {
+    package static var installedConverter: (any TextutilConverting)? {
         installed.withLockUnchecked { $0 }
     }
 
@@ -36,7 +36,7 @@ enum TextutilConversion {
     ///   `DocumentTooLargeError`, `TextutilConverter.Failure`,
     ///   `ImportCancelled`, or `CancellationError`. Before the app installs
     ///   one, `TextutilConverter.Failure.unreadable(format)`.
-    static func convert(
+    package static func convert(
         _ source: URL,
         as format: TextutilInputFormat,
         to kind: TextutilConverter.Output,
@@ -49,7 +49,7 @@ enum TextutilConversion {
     /// textutil cannot read, after one debug log line that names the format
     /// and what was asked for, never the file. The installed converter's way
     /// in, and a test's, which passes its own or none.
-    static func convert(
+    package static func convert(
         _ source: URL,
         as format: TextutilInputFormat,
         to kind: TextutilConverter.Output,
@@ -67,7 +67,7 @@ enum TextutilConversion {
 /// What runs textutil for the parsers: the app's converter
 /// (`TextutilConverter.ForParsers`), installed at launch
 /// (`TextutilConversion.install(_:)`).
-protocol TextutilConverting: Sendable {
+package protocol TextutilConverting: Sendable {
     /// What textutil writes, as `kind`, from the document at `source`, read
     /// as `format`, with its hidden file in `folder`.
     func convert(

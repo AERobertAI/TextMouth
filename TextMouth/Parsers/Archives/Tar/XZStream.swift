@@ -17,7 +17,7 @@ import Foundation
 /// footer against the header and the index. A block's dictionary is never
 /// larger than the block can use (its declared size, when it declares one),
 /// nor than the device's cap (`ArchiveReaderLimits.memory`).
-final class XZStream: CompressedStream {
+package final class XZStream: CompressedStream {
     /// The six bytes every stream starts with, and the two it ends with.
     private static let footerMagic: [UInt8] = [0x59, 0x5A]
     /// The size of a stream's header, and of its footer.
@@ -49,12 +49,12 @@ final class XZStream: CompressedStream {
     private var blockSizes = XZSHA256()
 
     /// The .xz file that fills `volume`.
-    init(volume: any ArchiveVolume, limits: ArchiveReaderLimits) {
+    package init(volume: any ArchiveVolume, limits: ArchiveReaderLimits) {
         input = StreamInput(volume: volume)
         self.limits = limits
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         while true {
             switch phase {
             case .streamStart(let first):
@@ -393,17 +393,17 @@ private struct XZIndexReader {
 
 /// A block's check over its decoded bytes (3.4), of the kind its stream's
 /// flags name (2.1.1.2).
-struct XZCheck {
+package struct XZCheck {
     /// The kinds of check, by their IDs; the IDs the format reserves are
     /// not read.
-    enum Kind: UInt8 {
+    package enum Kind: UInt8 {
         case none = 0x00
         case crc32 = 0x01
         case crc64 = 0x04
         case sha256 = 0x0A
 
         /// The check's size in bytes.
-        var size: Int {
+        package var size: Int {
             switch self {
             case .none: return 0
             case .crc32: return 4
@@ -413,17 +413,17 @@ struct XZCheck {
         }
     }
 
-    let kind: Kind
+    package let kind: Kind
     private var crc32 = ArchiveCRC32()
     private var crc64 = XZCRC64()
     private var sha256 = XZSHA256()
 
-    init(_ kind: Kind) {
+    package init(_ kind: Kind) {
         self.kind = kind
     }
 
     /// Adds `bytes`.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         switch kind {
         case .none: break
         case .crc32: crc32.update(bytes)
@@ -434,7 +434,7 @@ struct XZCheck {
 
     /// The check of the bytes added, as the block stores it: CRC32 and
     /// CRC64 little-endian, SHA-256 as its digest.
-    mutating func digest() -> [UInt8] {
+    package mutating func digest() -> [UInt8] {
         switch kind {
         case .none: return []
         case .crc32: return (0..<4).map { UInt8(truncatingIfNeeded: crc32.value >> (8 * $0)) }
@@ -445,17 +445,17 @@ struct XZCheck {
 }
 
 /// The CRC64 the format uses (ECMA-182, reflected, as its section 6 gives).
-struct XZCRC64 {
+package struct XZCRC64 {
     /// The table of the reflected polynomial 0xC96C5795D7870F42.
     private static let table: [UInt64] = (0..<256).map { index in
         (0..<8).reduce(UInt64(index)) { crc, _ in crc & 1 == 1 ? (crc >> 1) ^ 0xC96C_5795_D787_0F42 : crc >> 1 }
     }
 
     /// The checksum of the bytes so far.
-    private(set) var value: UInt64 = 0
+    package private(set) var value: UInt64 = 0
 
     /// Adds `bytes`.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         var crc = ~value
         for byte in bytes {
             crc = Self.table[Int(UInt8(truncatingIfNeeded: crc) ^ byte)] ^ (crc >> 8)
@@ -468,15 +468,15 @@ struct XZCRC64 {
 /// check, and the digest of a stream's block sizes its index is compared by
 /// (4.3's hint), which keeps the memory the same however many blocks there
 /// are.
-struct XZSHA256 {
+package struct XZSHA256 {
     private var context = CC_SHA256_CTX()
 
-    init() {
+    package init() {
         CC_SHA256_Init(&context)
     }
 
     /// Adds `bytes`, in pieces CommonCrypto's 32-bit lengths can count.
-    mutating func update(_ bytes: ArraySlice<UInt8>) {
+    package mutating func update(_ bytes: ArraySlice<UInt8>) {
         var rest = bytes
         while !rest.isEmpty {
             let piece = rest.prefix(1 << 30)
@@ -486,7 +486,7 @@ struct XZSHA256 {
     }
 
     /// Adds one block's two sizes, as sixteen little-endian bytes.
-    mutating func update(_ sizes: (unpadded: UInt64, uncompressed: UInt64)) {
+    package mutating func update(_ sizes: (unpadded: UInt64, uncompressed: UInt64)) {
         let bytes = [sizes.unpadded, sizes.uncompressed].flatMap { value in
             (0..<8).map { UInt8(truncatingIfNeeded: value >> UInt64(8 * $0)) }
         }
@@ -494,7 +494,7 @@ struct XZSHA256 {
     }
 
     /// The digest of the bytes added; this one is spent afterwards.
-    mutating func digest() -> [UInt8] {
+    package mutating func digest() -> [UInt8] {
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&digest, &context)
         return digest

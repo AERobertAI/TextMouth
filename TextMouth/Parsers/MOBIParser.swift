@@ -15,15 +15,15 @@ import Foundation
 /// as it is in the EPUB (`KF8Book`). An `.azw` file that holds a KFX book is
 /// read by `KFXParser` from here, with no pages: the same book named `.kfx`
 /// has them (`KFXSetTests` pins this).
-enum MOBIParser {
+package enum MOBIParser {
 
     /// A book read in its chapters: its names and the chapters that hold
     /// text, each with the Markdown the cache writes.
-    struct PreparedBook {
-        var title: String
-        var author: String
-        var language: String?
-        var chapters: [EPUBParser.PreparedChapter]
+    package struct PreparedBook {
+        package var title: String
+        package var author: String
+        package var language: String?
+        package var chapters: [EPUBParser.PreparedChapter]
     }
 
     /// How a section that no contents entry titles, and that has no heading
@@ -34,7 +34,7 @@ enum MOBIParser {
 
     /// Reads the Kindle book at `url` for direct reading.
     /// - Throws: what `prepareBook(url:)` throws.
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let book = try prepareBook(url: url)
         return DocumentContent(
             title: book.title,
@@ -58,7 +58,7 @@ enum MOBIParser {
     ///   reads (copy-protected, compressed in a way not read, or damaged), `DocumentTooLargeError` for one past `DocumentByteLimit`,
     ///   `FileImportError.noTextToRead` for one with no text, and
     ///   `ImportCancelled` when the import running it was cancelled.
-    static func prepareBook(
+    package static func prepareBook(
         url: URL, fallbackTitle: String? = nil, includesPages: Bool = true,
         hybrid: MOBIBook.HybridChoice = MOBIBook.hybridChoice
     ) throws -> PreparedBook {
@@ -92,7 +92,7 @@ enum MOBIParser {
     ///   - includesPages: Whether the pages a section names are written as
     ///     page markers; a MOBI book names none.
     /// - Throws: `FileImportError.noTextToRead` for a book with no words.
-    static func preparedBook(
+    package static func preparedBook(
         sections: [MOBIBook.Section], metadata: MOBIBook.Metadata, fallbackTitle: String,
         includesPages: Bool = false
     ) throws -> PreparedBook {
@@ -129,7 +129,7 @@ enum MOBIParser {
     /// text.
     /// - Throws: `MOBIError.notAKindleBook` and `.damaged` for a file whose
     ///   headers do not read; the file system's error for one that cannot be read.
-    static func readMetadata(url: URL) throws -> MOBIBook.Metadata {
+    package static func readMetadata(url: URL) throws -> MOBIBook.Metadata {
         try refuseProtectedKFX(at: url)
         let file = try mappedContents(of: url)
         // An .azw file holding KFX names itself as KFX does.
@@ -154,7 +154,7 @@ enum MOBIParser {
     /// *text* (`MOBIText.bytes` checks the length the header declares before
     /// it decompresses anything), not to the file. The header's own limits
     /// (record counts, offsets, lengths) stand as they were.
-    static let maximumFileBytes: Int64 = 512 * 1024 * 1024
+    package static let maximumFileBytes: Int64 = 512 * 1024 * 1024
 
     /// How many bytes at the start of a file tell a KFX container from a Palm database
     /// (its type and creator lie at 0x3C, eight bytes).

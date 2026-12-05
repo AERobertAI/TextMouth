@@ -8,7 +8,7 @@ extension TextutilInputFormat {
     /// TextMouth hands to textutil (rich text, rich text with attachments,
     /// Word 97-2003, OpenDocument text, and Word 2003 XML), and nil for
     /// every other format.
-    init?(_ format: BookFormat) {
+    package init?(_ format: BookFormat) {
         switch format {
         case .rtf: self = .rtf
         case .rtfd: self = .rtfd
@@ -31,7 +31,7 @@ extension TextutilInputFormat {
 /// of these functions block while the child runs, so they are called only
 /// where the DOCX reader is called: the import queue, startup maintenance,
 /// Redo Text Extraction, and the reader's background load.
-enum TextutilDocumentReader {
+package enum TextutilDocumentReader {
 
     // MARK: Public entry points
 
@@ -42,7 +42,7 @@ enum TextutilDocumentReader {
     ///   not textutil's (it never happens: the callers switch on the
     ///   format), `PasswordProtectedDocument`, and what
     ///   `TextutilConverter.html(of:as:workingIn:using:)` throws.
-    static func extractMarkdown(from url: URL, bookFormat: BookFormat) throws -> String {
+    package static func extractMarkdown(from url: URL, bookFormat: BookFormat) throws -> String {
         try extract(from: url, bookFormat: bookFormat).markdown
     }
 
@@ -50,15 +50,15 @@ enum TextutilDocumentReader {
     /// and the title and author its own HTML head names, each nil when the
     /// document names none. They come from the one conversion that made the
     /// Markdown, so an import that adopts them converts the document once.
-    struct Extraction: Equatable {
-        var markdown: String
-        var title: String?
-        var author: String?
+    package struct Extraction: Equatable {
+        package var markdown: String
+        package var title: String?
+        package var author: String?
         /// Whether pages were asked for and textutil's run for them failed
         /// or was stopped, so the Markdown has none (PG16): the book's page
         /// reader is then not recorded as done
         /// (`PageReaderVersions.stamp(for:pageRunFailed:previous:)`).
-        var pageRunFailed = false
+        package var pageRunFailed = false
 
         /// `markdown` with the names its document's head holds
         /// (`metadata(in:)`), each nil when empty, and whether the run for
@@ -79,7 +79,7 @@ enum TextutilDocumentReader {
     ///   (`TextutilPageBreaks`), which also keeps the words either side of a
     ///   break apart (B13); false writes what cache format 3.0.7 wrote, from
     ///   one conversion.
-    static func extract(from url: URL, bookFormat: BookFormat, includesPages: Bool = true) throws -> Extraction {
+    package static func extract(from url: URL, bookFormat: BookFormat, includesPages: Bool = true) throws -> Extraction {
         let source = try htmlText(of: url, bookFormat: bookFormat, includesPages: includesPages)
         guard !source.isWebPage else {
             // A web page is converted as an .html file is, and names its
@@ -111,7 +111,7 @@ enum TextutilDocumentReader {
     /// both come from the same HTML. A document that names no title is
     /// titled by its file's name, and one that names no author has an
     /// unknown author.
-    static func parse(url: URL, bookFormat: BookFormat) throws -> DocumentContent {
+    package static func parse(url: URL, bookFormat: BookFormat) throws -> DocumentContent {
         let source = try htmlText(of: url, bookFormat: bookFormat, includesPages: true)
         let fileName = url.deletingPathExtension().lastPathComponent
         if source.isWebPage {
@@ -135,7 +135,7 @@ enum TextutilDocumentReader {
     /// names none. They come from the head of textutil's HTML alone: the
     /// text before `</head>` is parsed, so a large document's body is never
     /// parsed for its title.
-    static func readMetadata(from url: URL, bookFormat: BookFormat) throws -> (title: String, author: String) {
+    package static func readMetadata(from url: URL, bookFormat: BookFormat) throws -> (title: String, author: String) {
         // The names are in the HTML alone: no plain-text run for pages.
         let html = try htmlText(of: url, bookFormat: bookFormat, includesPages: false).html
         return metadata(in: try MarkupGuard.parse(headOf(html)))
@@ -278,7 +278,7 @@ enum TextutilDocumentReader {
     /// the files of another build's textutil in the shared temporary
     /// directory. Like `DocumentByteLimit.current`, it is read on the
     /// caller's thread (`withWorkingFolder(for:_:)`), before any hop.
-    @TaskLocal static var temporaryRoot: URL = FileManager.default.temporaryDirectory
+    @TaskLocal package static var temporaryRoot: URL = FileManager.default.temporaryDirectory
 
     /// Runs `body` with the folder textutil writes its hidden output in.
     /// When the book's file is in a staged package (an import in progress)
@@ -290,7 +290,7 @@ enum TextutilDocumentReader {
     ///
     /// The braille reader (`BrailleBookReader`) uses this too, for the hidden
     /// files the braille helper reads and writes.
-    static func withWorkingFolder<Output>(for url: URL, _ body: (URL) throws -> Output) throws -> Output {
+    package static func withWorkingFolder<Output>(for url: URL, _ body: (URL) throws -> Output) throws -> Output {
         let parent = url.deletingLastPathComponent()
         if PackageFileNames.isStagedPackageName(parent.lastPathComponent) {
             return try body(parent)
@@ -303,7 +303,7 @@ enum TextutilDocumentReader {
     /// outside a staged package, and of work with no file of its own, such
     /// as the check of one of this Mac's braille tables chosen in Settings
     /// (`MacBrailleTableCheck`).
-    static func withTemporaryWorkingFolder<Output>(_ body: (URL) throws -> Output) throws -> Output {
+    package static func withTemporaryWorkingFolder<Output>(_ body: (URL) throws -> Output) throws -> Output {
         let folder = temporaryRoot
             .appendingPathComponent("TextMouth-textutil-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

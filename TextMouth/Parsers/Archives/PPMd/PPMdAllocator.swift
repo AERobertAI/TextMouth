@@ -15,22 +15,22 @@ import Foundation
 
 /// The fixed tables of PPMd variant H's sub-allocator (rardecode's package
 /// `init` in `ppm_model.go`).
-enum RARPPMdTables {
+package enum RARPPMdTables {
     /// The bytes in one unit: one context, or two states.
-    static let unitSize = 12
+    package static let unitSize = 12
     /// The bytes in one state: a symbol, a frequency, and a successor.
-    static let stateSize = 6
+    package static let stateSize = 6
     /// The number of free lists; list `i` holds blocks of `indexToUnits[i]`
     /// units. List 0 is rardecode's unused block of no units.
-    static let indexCount = 39
+    package static let indexCount = 39
     /// The largest block, in units, that a free list holds.
-    static let largestBlockUnits = 128
+    package static let largestBlockUnits = 128
 
     /// The block size, in units, of each free list.
-    static let indexToUnits: [Int] = tables.indexToUnits
+    package static let indexToUnits: [Int] = tables.indexToUnits
     /// The free list that serves a block of this many units (0...128),
     /// rounding up to the next size a list holds.
-    static let unitsToIndex: [Int] = tables.unitsToIndex
+    package static let unitsToIndex: [Int] = tables.unitsToIndex
 
     /// Both allocator tables, built together as rardecode builds them: one
     /// list of no units, four that step by one unit, four by two, four by
@@ -63,18 +63,18 @@ enum RARPPMdTables {
 /// few pages. No offset from the file reaches memory unchecked: an access
 /// outside the heap reads zero, writes nothing, and sets `isDamaged`, which
 /// the model turns into a refusal after the symbol in hand.
-final class RARPPMdHeap {
+package final class RARPPMdHeap {
     /// The heap's size in bytes.
-    let byteCount: Int
+    package let byteCount: Int
     /// The heap's first byte.
     private let base: UnsafeMutableRawPointer
     /// Whether any access fell outside the heap, which only damaged or
     /// hostile data can cause.
-    private(set) var isDamaged = false
+    package private(set) var isDamaged = false
 
     /// A zeroed heap of `byteCount` bytes, or nil when the count is not
     /// positive or the memory is not to be had.
-    init?(byteCount: Int) {
+    package init?(byteCount: Int) {
         guard byteCount > 0, let memory = calloc(byteCount, 1) else { return nil }
         self.byteCount = byteCount
         base = memory
@@ -95,28 +95,28 @@ final class RARPPMdHeap {
 
     /// The byte at `offset`, or 0 outside the heap.
     @inline(__always)
-    func byte(at offset: Int) -> UInt8 {
+    package func byte(at offset: Int) -> UInt8 {
         guard holds(offset, 1) else { return 0 }
         return base.load(fromByteOffset: offset, as: UInt8.self)
     }
 
     /// Stores `value` at `offset`.
     @inline(__always)
-    func setByte(_ value: UInt8, at offset: Int) {
+    package func setByte(_ value: UInt8, at offset: Int) {
         guard holds(offset, 1) else { return }
         base.storeBytes(of: value, toByteOffset: offset, as: UInt8.self)
     }
 
     /// The little-endian 16-bit number at `offset`, or 0 outside the heap.
     @inline(__always)
-    func word(at offset: Int) -> UInt16 {
+    package func word(at offset: Int) -> UInt16 {
         guard holds(offset, 2) else { return 0 }
         return UInt16(littleEndian: base.loadUnaligned(fromByteOffset: offset, as: UInt16.self))
     }
 
     /// Stores `value` at `offset`, little-endian.
     @inline(__always)
-    func setWord(_ value: UInt16, at offset: Int) {
+    package func setWord(_ value: UInt16, at offset: Int) {
         guard holds(offset, 2) else { return }
         base.storeBytes(of: value.littleEndian, toByteOffset: offset, as: UInt16.self)
     }
@@ -124,27 +124,27 @@ final class RARPPMdHeap {
     /// The little-endian signed 32-bit number at `offset`, or 0 outside the
     /// heap.
     @inline(__always)
-    func long(at offset: Int) -> Int {
+    package func long(at offset: Int) -> Int {
         guard holds(offset, 4) else { return 0 }
         return Int(Int32(littleEndian: base.loadUnaligned(fromByteOffset: offset, as: Int32.self)))
     }
 
     /// Stores the low 32 bits of `value` at `offset`, little-endian.
     @inline(__always)
-    func setLong(_ value: Int, at offset: Int) {
+    package func setLong(_ value: Int, at offset: Int) {
         guard holds(offset, 4) else { return }
         base.storeBytes(of: Int32(truncatingIfNeeded: value).littleEndian, toByteOffset: offset, as: Int32.self)
     }
 
     /// Copies `count` bytes from `source` to `destination`; the ranges may
     /// overlap.
-    func move(from source: Int, to destination: Int, count: Int) {
+    package func move(from source: Int, to destination: Int, count: Int) {
         guard holds(source, count), holds(destination, count) else { return }
         memmove(base + destination, base + source, count)
     }
 
     /// Zeroes `count` bytes at `offset`.
-    func clear(at offset: Int, count: Int) {
+    package func clear(at offset: Int, count: Int) {
         guard holds(offset, count) else { return }
         memset(base + offset, 0, count)
     }
@@ -155,10 +155,10 @@ final class RARPPMdHeap {
 /// One PPMd state as a value: a symbol, how often it followed its context,
 /// and its successor (a context when positive, a text position when
 /// negative, nothing when 0).
-struct RARPPMdState {
-    var symbol: UInt8 = 0
-    var frequency: UInt8 = 0
-    var successor = 0
+package struct RARPPMdState {
+    package var symbol: UInt8 = 0
+    package var frequency: UInt8 = 0
+    package var successor = 0
 }
 
 // MARK: - The sub-allocator
@@ -170,9 +170,9 @@ struct RARPPMdState {
 /// rardecode. The first unit is never handed out, so index 0 means "none".
 /// The text the model has decoded grows up from the bottom, single contexts
 /// grow down from the top, and blocks of states are cut from between.
-struct PPMdAllocator {
+package struct PPMdAllocator {
     /// The memory.
-    let heap: RARPPMdHeap
+    package let heap: RARPPMdHeap
     /// The bytes the text area may hold (rardecode's `heap1MaxBytes`).
     private let textCapacity: Int
     /// The heap's size in states.
@@ -192,11 +192,11 @@ struct PPMdAllocator {
     /// The least memory a model works in, and the most this allocator's
     /// 32-bit offsets reach: RAR declares 1 to 256 MB, and 7z (FMT60) any
     /// number of bytes from 2 KB up (7-Zip's `PPMD7_MIN_MEM_SIZE`).
-    static let byteRange = (1 << 11)...(1 << 30)
+    package static let byteRange = (1 << 11)...(1 << 30)
 
     /// An allocator for a model of `megabytes` MB (1...256), as RAR
     /// declares its memory; nil outside that range.
-    init?(megabytes: Int) {
+    package init?(megabytes: Int) {
         guard megabytes >= 1, megabytes <= 256 else { return nil }
         self.init(bytes: megabytes << 20)
     }
@@ -204,7 +204,7 @@ struct PPMdAllocator {
     /// An allocator over a new heap for a model of `bytes` bytes, sized as
     /// rardecode's `subAllocator.init`; nil when the size is out of
     /// `byteRange` or the memory is not to be had.
-    init?(bytes: Int) {
+    package init?(bytes: Int) {
         guard Self.byteRange.contains(bytes) else { return nil }
         let unitSize = RARPPMdTables.unitSize
         // Seven eighths of the memory is units, the rest is text.
@@ -221,7 +221,7 @@ struct PPMdAllocator {
 
     /// Empties the allocator (rardecode's `subAllocator.restart`). The
     /// heap's old bytes stay; nothing reads them before writing them.
-    mutating func restart() {
+    package mutating func restart() {
         let unitSize = RARPPMdTables.unitSize
         // Pad the text's start so no gap lies between its end and the units.
         textLow = unitSize + (unitSize - textCapacity % unitSize)
@@ -236,27 +236,27 @@ struct PPMdAllocator {
 
     /// The symbol of the state at index `state`.
     @inline(__always)
-    func symbol(_ state: Int) -> UInt8 { heap.byte(at: state * 6) }
+    package func symbol(_ state: Int) -> UInt8 { heap.byte(at: state * 6) }
 
     /// Sets the symbol of the state at index `state`.
     @inline(__always)
-    func setSymbol(_ state: Int, _ value: UInt8) { heap.setByte(value, at: state * 6) }
+    package func setSymbol(_ state: Int, _ value: UInt8) { heap.setByte(value, at: state * 6) }
 
     /// The frequency of the state at index `state`.
     @inline(__always)
-    func frequency(_ state: Int) -> UInt8 { heap.byte(at: state * 6 + 1) }
+    package func frequency(_ state: Int) -> UInt8 { heap.byte(at: state * 6 + 1) }
 
     /// Sets the frequency of the state at index `state`.
     @inline(__always)
-    func setFrequency(_ state: Int, _ value: UInt8) { heap.setByte(value, at: state * 6 + 1) }
+    package func setFrequency(_ state: Int, _ value: UInt8) { heap.setByte(value, at: state * 6 + 1) }
 
     /// The successor of the state at index `state`.
     @inline(__always)
-    func successor(_ state: Int) -> Int { heap.long(at: state * 6 + 2) }
+    package func successor(_ state: Int) -> Int { heap.long(at: state * 6 + 2) }
 
     /// Sets the successor of the state at index `state`.
     @inline(__always)
-    func setSuccessor(_ state: Int, _ value: Int) { heap.setLong(value, at: state * 6 + 2) }
+    package func setSuccessor(_ state: Int, _ value: Int) { heap.setLong(value, at: state * 6 + 2) }
 
     /// The 16-bit number a state's symbol and frequency bytes hold together.
     @inline(__always)
@@ -267,26 +267,26 @@ struct PPMdAllocator {
     private func setPair(_ state: Int, _ value: UInt16) { heap.setWord(value, at: state * 6) }
 
     /// The whole state at index `state`.
-    func state(_ state: Int) -> RARPPMdState {
+    package func state(_ state: Int) -> RARPPMdState {
         RARPPMdState(symbol: symbol(state), frequency: frequency(state), successor: successor(state))
     }
 
     /// Stores a whole state at index `state`.
-    func setState(_ state: Int, _ value: RARPPMdState) {
+    package func setState(_ state: Int, _ value: RARPPMdState) {
         setSymbol(state, value.symbol)
         setFrequency(state, value.frequency)
         setSuccessor(state, value.successor)
     }
 
     /// Swaps the states at two indexes.
-    func swapStates(_ first: Int, _ second: Int) {
+    package func swapStates(_ first: Int, _ second: Int) {
         let held = state(first)
         setState(first, state(second))
         setState(second, held)
     }
 
     /// Copies `count` states from index `source` to index `destination`.
-    func moveStates(from source: Int, to destination: Int, count: Int) {
+    package func moveStates(from source: Int, to destination: Int, count: Int) {
         heap.move(from: source * 6, to: destination * 6, count: count * 6)
     }
 
@@ -295,18 +295,18 @@ struct PPMdAllocator {
     /// Appends a decoded byte to the text and returns the successor that
     /// points just past it, or 0 when the text area is full (rardecode's
     /// `pushByte`).
-    mutating func pushByte(_ byte: UInt8) -> Int {
+    package mutating func pushByte(_ byte: UInt8) -> Int {
         heap.setByte(byte, at: textLow)
         textLow += 1
         return textLow >= textHigh ? 0 : -textLow
     }
 
     /// Takes back the last `pushByte`.
-    mutating func popByte() { textLow -= 1 }
+    package mutating func popByte() { textLow -= 1 }
 
     /// The text byte a negative successor points at (rardecode's
     /// `succByte`); a successor that is no text position reads as damage.
-    func textByte(_ successor: Int) -> UInt8 { heap.byte(at: -successor) }
+    package func textByte(_ successor: Int) -> UInt8 { heap.byte(at: -successor) }
 
     // MARK: Free lists
 
@@ -457,7 +457,7 @@ struct PPMdAllocator {
 
     /// A new context holding the one state `state`, with the suffix context
     /// `suffix`; 0 when the memory is spent (rardecode's `newContext`).
-    mutating func newContext(_ state: RARPPMdState, suffix: Int) -> Int {
+    package mutating func newContext(_ state: RARPPMdState, suffix: Int) -> Int {
         var context = 0
         if unitsLow < unitsHigh {
             unitsHigh -= 2
@@ -475,7 +475,7 @@ struct PPMdAllocator {
 
     /// A new context with room for `count` states and no suffix; 0 when the
     /// memory is spent (rardecode's `newContextSize`).
-    mutating func newContext(stateCount count: Int) -> Int {
+    package mutating func newContext(stateCount count: Int) -> Int {
         let context = newContext(RARPPMdState(), suffix: 0)
         guard context != 0 else { return 0 }
         let block = allocateUnits(RARPPMdTables.unitsToIndex[(count + 1) >> 1])
@@ -487,29 +487,29 @@ struct PPMdAllocator {
 
     /// The number of states in a context, 1...256.
     @inline(__always)
-    func stateCount(_ context: Int) -> Int { Int(symbol(context)) + 1 }
+    package func stateCount(_ context: Int) -> Int { Int(symbol(context)) + 1 }
 
     /// Sets the number of states in a context.
     @inline(__always)
-    func setStateCount(_ context: Int, _ count: Int) { setSymbol(context, UInt8(truncatingIfNeeded: count - 1)) }
+    package func setStateCount(_ context: Int, _ count: Int) { setSymbol(context, UInt8(truncatingIfNeeded: count - 1)) }
 
     /// The sum of a context's frequencies and its escape frequency.
     @inline(__always)
-    func summedFrequency(_ context: Int) -> UInt16 { pair(context + 1) }
+    package func summedFrequency(_ context: Int) -> UInt16 { pair(context + 1) }
 
     /// Sets the sum of a context's frequencies.
     @inline(__always)
-    func setSummedFrequency(_ context: Int, _ value: UInt16) { setPair(context + 1, value) }
+    package func setSummedFrequency(_ context: Int, _ value: UInt16) { setPair(context + 1, value) }
 
     /// Adds to the sum of a context's frequencies, wrapping as 16 bits.
     @inline(__always)
-    func addToSummedFrequency(_ context: Int, _ value: UInt16) {
+    package func addToSummedFrequency(_ context: Int, _ value: UInt16) {
         setPair(context + 1, pair(context + 1) &+ value)
     }
 
     /// A context's suffix (the context one symbol shorter), or 0 for none.
     @inline(__always)
-    func suffix(_ context: Int) -> Int { max(successor(context), 0) }
+    package func suffix(_ context: Int) -> Int { max(successor(context), 0) }
 
     /// The state index of a context's block of states.
     @inline(__always)
@@ -521,14 +521,14 @@ struct PPMdAllocator {
 
     /// Where a context's states are: the index of the first, and how many.
     /// A context of one state holds it in its own second state.
-    func states(_ context: Int) -> (first: Int, count: Int) {
+    package func states(_ context: Int) -> (first: Int, count: Int) {
         let count = stateCount(context)
         return count == 1 ? (context + 1, 1) : (statesIndex(context), count)
     }
 
     /// Shrinks a context's `count` states at `first` to `newCount`, and
     /// returns where they now are (rardecode's `shrinkStates`).
-    mutating func shrinkStates(_ context: Int, first: Int, count: Int, to newCount: Int) -> Int {
+    package mutating func shrinkStates(_ context: Int, first: Int, count: Int, to newCount: Int) -> Int {
         let oldIndex = RARPPMdTables.unitsToIndex[min((count + 1) >> 1, RARPPMdTables.largestBlockUnits)]
         let newIndex = RARPPMdTables.unitsToIndex[min((newCount + 1) >> 1, RARPPMdTables.largestBlockUnits)]
         var first = first
@@ -560,7 +560,7 @@ struct PPMdAllocator {
     /// Makes room for one more state in a context and returns where its
     /// states now are, the new last one unwritten; nil when the memory is
     /// spent (rardecode's `expandStates`).
-    mutating func expandStates(_ context: Int) -> (first: Int, count: Int)? {
+    package mutating func expandStates(_ context: Int) -> (first: Int, count: Int)? {
         var (first, count) = states(context)
         guard count < 256 else {
             // No context holds more than 256 symbols.
@@ -592,7 +592,7 @@ struct PPMdAllocator {
 
     /// The index of the state for `symbol` in a context, or of the
     /// context's last state when it has none (rardecode's `findState`).
-    func findState(_ context: Int, symbol wanted: UInt8) -> Int {
+    package func findState(_ context: Int, symbol wanted: UInt8) -> Int {
         let (first, count) = states(context)
         var index = first
         let last = first + count - 1

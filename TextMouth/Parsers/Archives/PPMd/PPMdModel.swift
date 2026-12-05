@@ -12,7 +12,7 @@ import Foundation
 // MARK: - The input
 
 /// Where the range decoder takes its bytes from.
-protocol PPMdByteSource {
+package protocol PPMdByteSource {
     /// The next whole byte of the packed stream; throws when none is left.
     mutating func readByte() throws -> UInt8
 }
@@ -26,7 +26,7 @@ extension RARBitReader: PPMdByteSource {}
 /// The range decoder a PPMd variant H model reads its symbols through. RAR 3
 /// and 4, and 7z (FMT60), use the same model and differ only here, as
 /// 7-Zip's own `IPpmd7_RangeDec` says (C/Ppmd7.h; Igor Pavlov, public domain).
-protocol PPMdRangeDecoder {
+package protocol PPMdRangeDecoder {
     /// Where the code lies within `scale` equal parts of the range.
     mutating func currentCount(scale: UInt32) throws -> UInt32
     /// Narrows the range to the parts `low..<high` of the scale last asked
@@ -41,7 +41,7 @@ protocol PPMdRangeDecoder {
 
 /// RAR's range decoder (rardecode's `rangeCoder`): it narrows a 32-bit
 /// range by each symbol's share of its context's frequencies.
-struct RARRangeDecoder: PPMdRangeDecoder {
+package struct RARRangeDecoder: PPMdRangeDecoder {
     /// The smallest range before more input is shifted in.
     private static let bottom: UInt32 = 1 << 15
     /// Above this, the top byte of the range is settled.
@@ -52,10 +52,10 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     private var range: UInt32 = .max
 
     /// A decoder with nothing read, for a model no block has started.
-    init() {}
+    package init() {}
 
     /// A decoder primed with the stream's first four bytes.
-    init<Source: PPMdByteSource>(from source: inout Source) throws {
+    package init<Source: PPMdByteSource>(from source: inout Source) throws {
         for _ in 0..<4 {
             code = code << 8 | UInt32(try source.readByte())
         }
@@ -63,7 +63,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
 
     /// Where the code lies within `scale` equal parts of the range. A
     /// damaged stream can leave no range to divide, which is refused.
-    mutating func currentCount(scale: UInt32) throws -> UInt32 {
+    package mutating func currentCount(scale: UInt32) throws -> UInt32 {
         guard scale > 0 else { throw RARError.damaged(.ppmModel) }
         range /= scale
         guard range > 0 else { throw RARError.damaged(.ppmModel) }
@@ -73,7 +73,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     /// Narrows the range to the parts `lowCount..<highCount` and shifts in
     /// input until the range is wide enough again (rardecode's `decode` and
     /// `normalize`). The loop ends when the range is wide or the input does.
-    mutating func decode<Source: PPMdByteSource>(
+    package mutating func decode<Source: PPMdByteSource>(
         low lowCount: UInt32, high highCount: UInt32, from source: inout Source
     ) throws {
         low = low &+ range &* lowCount
@@ -90,7 +90,7 @@ struct RARRangeDecoder: PPMdRangeDecoder {
     }
 
     /// A bit, decoded as a symbol of two (rardecode's `decodeBinSymbol`).
-    mutating func decodeZeroBit<Source: PPMdByteSource>(
+    package mutating func decodeZeroBit<Source: PPMdByteSource>(
         zeroCount: UInt32, scale: UInt32, from source: inout Source
     ) throws -> Bool {
         if try currentCount(scale: scale) < zeroCount {
@@ -147,13 +147,13 @@ private struct RARPPMdEscapeEstimate {
 /// A context is a run of preceding bytes; its states are the bytes seen
 /// after it, with frequencies. Decoding tries the longest context and falls
 /// back ("escapes") to shorter ones, then teaches every context it passed.
-struct PPMdModel {
+package struct PPMdModel {
     /// The largest model memory a stream may declare, in megabytes. One
     /// byte declares it, so 256 is also the most the format can say.
-    static let memoryLimitMegabytes = 256
+    package static let memoryLimitMegabytes = 256
     /// The memory of a model no stream has sized yet (rardecode's
     /// `newPPM29Decoder`).
-    static let defaultMegabytes = 1
+    package static let defaultMegabytes = 1
 
     fileprivate static let maxFrequency = 124
     fileprivate static let intBits = 7
@@ -195,9 +195,9 @@ struct PPMdModel {
     /// The memory; nil until a block sizes it or the first byte is asked for.
     private var allocator: PPMdAllocator?
     /// The bytes of memory the model holds now; 0 before any.
-    private(set) var memoryBytes = 0
+    package private(set) var memoryBytes = 0
     /// The megabytes of memory the model holds now; 0 before any.
-    var megabytes: Int { memoryBytes >> 20 }
+    package var megabytes: Int { memoryBytes >> 20 }
     /// The most megabytes this model accepts.
     private let memoryLimit: Int
 
@@ -227,7 +227,7 @@ struct PPMdModel {
     private var unmasked = [Int](repeating: 0, count: 256)
 
     /// A model that accepts streams declaring up to `memoryLimit` megabytes.
-    init(memoryLimitMegabytes memoryLimit: Int = PPMdModel.memoryLimitMegabytes) {
+    package init(memoryLimitMegabytes memoryLimit: Int = PPMdModel.memoryLimitMegabytes) {
         self.memoryLimit = memoryLimit
     }
 
@@ -237,7 +237,7 @@ struct PPMdModel {
     /// a block that resets the model, sizes its memory (rardecode's
     /// `model.init`). A declared memory over the limit is refused before
     /// anything is allocated.
-    mutating func start<Source: PPMdByteSource>(
+    package mutating func start<Source: PPMdByteSource>(
         from source: inout Source, reset: Bool, maxOrder order: Int, megabytes declared: Int
     ) throws {
         coder = try RARRangeDecoder(from: &source)
@@ -251,7 +251,7 @@ struct PPMdModel {
     /// Starts a 7z PPMd stream (FMT60), whose model is this one read
     /// through `coder`, 7z's own range decoder, already primed: sizes the
     /// memory in bytes, as 7z declares it. The caller bounds `memoryBytes`.
-    mutating func start(coder: any PPMdRangeDecoder, maxOrder order: Int, memoryBytes: Int) throws {
+    package mutating func start(coder: any PPMdRangeDecoder, maxOrder order: Int, memoryBytes: Int) throws {
         self.coder = coder
         try prepare(maxOrder: order, memoryBytes: memoryBytes)
     }
@@ -317,7 +317,7 @@ struct PPMdModel {
 
     /// Decodes the next byte (rardecode's `model.ReadByte`). Throws when
     /// the stream ends or cannot be a PPMd stream.
-    mutating func decodeByte<Source: PPMdByteSource>(from source: inout Source) throws -> UInt8 {
+    package mutating func decodeByte<Source: PPMdByteSource>(from source: inout Source) throws -> UInt8 {
         if allocator == nil { try allocate(bytes: Self.defaultMegabytes << 20) }
         // The allocator leaves the model while a byte is decoded, so its
         // heap is never copied; it comes back whatever happens.

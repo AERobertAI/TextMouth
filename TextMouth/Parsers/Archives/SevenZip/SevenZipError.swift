@@ -7,7 +7,7 @@ import Foundation
 
 /// Why a 7z archive, or one member of it, could not be read. Every 7z file
 /// is treated as hostile: each reader throws one of these and never traps.
-enum SevenZipError: Error, Equatable {
+package enum SevenZipError: Error, Equatable {
     /// The file does not start with the 7z signature.
     case notSevenZip
     /// The archive's bytes contradict the format; `Damage` says where, for
@@ -32,7 +32,7 @@ enum SevenZipError: Error, Equatable {
     case tooLarge(Limit)
 
     /// Where an archive's bytes contradict the format.
-    enum Damage: String, Equatable {
+    package enum Damage: String, Equatable {
         /// The 32 bytes every archive starts with, or their checksum.
         case signatureHeader
         /// The header that lists the archive: its fields, sizes, or checksum.
@@ -57,7 +57,7 @@ enum SevenZipError: Error, Equatable {
     }
 
     /// What this reader does not read.
-    enum Unsupported: Equatable {
+    package enum Unsupported: Equatable {
         /// A compression method or filter with no decoder here; the
         /// associated value names it for the listener ("Deflate64").
         case method(String)
@@ -72,7 +72,7 @@ enum SevenZipError: Error, Equatable {
     }
 
     /// A limit an archive may not pass.
-    enum Limit: Equatable {
+    package enum Limit: Equatable {
         /// A header larger than this reader holds.
         case header
         /// A dictionary or model memory larger than this device's cap.
@@ -96,7 +96,7 @@ extension SevenZipError {
     /// Zstandard refuses in its own words. A frame's checksum is a coder's,
     /// so a failed one is damage that ends the folder's stream, unlike the
     /// archive's own CRC32 (`checksumMismatch`).
-    init(zstandard refusal: ZstdError) {
+    package init(zstandard refusal: ZstdError) {
         switch refusal {
         case .notZstandard, .damaged, .checksumMismatch:
             self = .damaged(.zstandard)

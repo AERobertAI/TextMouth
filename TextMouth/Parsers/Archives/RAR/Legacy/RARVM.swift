@@ -12,13 +12,13 @@ import Foundation
 
 /// The machine's operations, numbered as the program's bits number them
 /// (rardecode's `ops` table).
-enum RARVMOperation: Int {
+package enum RARVMOperation: Int {
     case mov, cmp, add, sub, jz, jnz, inc, dec, jmp, xor, and, or, test, js, jns, jb, jbe, ja, jae
     case push, pop, call, ret, not, shl, shr, sar, neg, pusha, popa, pushf, popf
     case movzx, movsx, xchg, mul, div, adc, sbb, print
 
     /// Whether a program may ask for the operation on bytes, not words.
-    var hasByteMode: Bool {
+    package var hasByteMode: Bool {
         switch self {
         case .mov, .cmp, .add, .sub, .inc, .dec, .xor, .and, .or, .test, .not, .shl, .shr, .sar, .neg,
              .xchg, .mul, .div, .adc, .sbb:
@@ -29,7 +29,7 @@ enum RARVMOperation: Int {
     }
 
     /// How many operands the operation takes.
-    var operandCount: Int {
+    package var operandCount: Int {
         switch self {
         case .ret, .pusha, .popa, .pushf, .popf, .print:
             return 0
@@ -41,7 +41,7 @@ enum RARVMOperation: Int {
     }
 
     /// Whether the operand is a command to jump to.
-    var isJump: Bool {
+    package var isJump: Bool {
         switch self {
         case .jz, .jnz, .jmp, .js, .jns, .jb, .jbe, .ja, .jae, .call:
             return true
@@ -52,7 +52,7 @@ enum RARVMOperation: Int {
 }
 
 /// Where a command reads or writes (rardecode's `operand` types).
-enum RARVMOperand: Equatable {
+package enum RARVMOperand: Equatable {
     /// A number in the program itself; writing to it does nothing.
     case immediate(UInt32)
     /// One of the eight registers.
@@ -66,22 +66,22 @@ enum RARVMOperand: Equatable {
 }
 
 /// One command of a program.
-struct RARVMCommand: Equatable {
-    var operation: RARVMOperation
+package struct RARVMCommand: Equatable {
+    package var operation: RARVMOperation
     /// Whether it works on bytes.
-    var byteMode = false
-    var first = RARVMOperand.immediate(0)
-    var second = RARVMOperand.immediate(0)
+    package var byteMode = false
+    package var first = RARVMOperand.immediate(0)
+    package var second = RARVMOperand.immediate(0)
 }
 
 // MARK: - Programs
 
 /// A parsed filter program: its commands, and the data it starts with.
-struct RARVMProgram: Equatable {
+package struct RARVMProgram: Equatable {
     /// The commands, run from the first.
-    var commands: [RARVMCommand] = []
+    package var commands: [RARVMCommand] = []
     /// Bytes placed after the global data before each run.
-    var staticData: [UInt8] = []
+    package var staticData: [UInt8] = []
 
     /// Parses a program's code as an archive stores it (the VM half of
     /// rardecode's `getV3Filter`, and `readCommands`). The first byte is a
@@ -89,7 +89,7 @@ struct RARVMProgram: Equatable {
     ///
     /// - Throws: `damaged(.vmProgram)` for an operation the machine lacks,
     ///   or static data past its room or past the code's end.
-    init(code: [UInt8]) throws {
+    package init(code: [UInt8]) throws {
         var reader = RARBitReader(Array(code.dropFirst()))
         do {
             if try reader.readBits(1) > 0 {
@@ -181,32 +181,32 @@ struct RARVMProgram: Equatable {
 
 /// The machine: eight 32-bit registers, three flags, and 256 KB of memory
 /// (rardecode's `vm`).
-struct RARVM {
+package struct RARVM {
     /// The memory's size; addresses wrap within it.
-    static let memorySize = 0x40000
-    static let addressMask = UInt32(memorySize - 1)
+    package static let memorySize = 0x40000
+    package static let addressMask = UInt32(memorySize - 1)
     /// Where the global data block starts, and its size.
-    static let globalAddress = 0x3C000
-    static let globalSize = 0x2000
+    package static let globalAddress = 0x3C000
+    package static let globalSize = 0x2000
     /// The part of the global block the machine itself fills in.
-    static let fixedGlobalSize = 0x40
+    package static let fixedGlobalSize = 0x40
     /// The most commands one run may execute (rardecode's `maxCommands`).
-    static let commandLimit = 25_000_000
+    package static let commandLimit = 25_000_000
 
     private static let carryFlag: UInt32 = 1
     private static let zeroFlag: UInt32 = 2
     private static let signFlag: UInt32 = 0x8000_0000
 
     /// The registers; the last is the stack pointer.
-    var registers = [UInt32](repeating: 0, count: 8)
+    package var registers = [UInt32](repeating: 0, count: 8)
     private var flags: UInt32 = 0
     /// The memory, with four spare bytes so a word at the last address
     /// stays inside.
-    private(set) var memory: [UInt8]
+    package private(set) var memory: [UInt8]
 
     /// A machine whose memory starts with `input`, cut to the memory's
     /// size, and is zero after it.
-    init(input: [UInt8]) {
+    package init(input: [UInt8]) {
         memory = [UInt8](repeating: 0, count: Self.memorySize + 4)
         let count = min(input.count, Self.memorySize)
         memory.replaceSubrange(0..<count, with: input[0..<count])
@@ -216,18 +216,18 @@ struct RARVM {
     // MARK: Memory
 
     /// The little-endian word at `address`, wrapped into the memory.
-    func word(at address: UInt32) -> UInt32 {
+    package func word(at address: UInt32) -> UInt32 {
         memory.littleEndianWord32(at: Int(address & Self.addressMask))
     }
 
     /// Stores a little-endian word at `address`, wrapped into the memory.
-    mutating func setWord(_ value: UInt32, at address: UInt32) {
+    package mutating func setWord(_ value: UInt32, at address: UInt32) {
         memory.setLittleEndianWord32(value, at: Int(address & Self.addressMask))
     }
 
     /// Copies `bytes` into the memory from index `start`, stopping at
     /// index `end` or the memory's own end, whichever comes first.
-    mutating func store(_ bytes: [UInt8], at start: Int, end: Int) {
+    package mutating func store(_ bytes: [UInt8], at start: Int, end: Int) {
         let limit = min(end, Self.memorySize)
         guard start >= 0, start < limit else { return }
         let count = min(bytes.count, limit - start)
@@ -315,7 +315,7 @@ struct RARVM {
     /// - Throws: `damaged(.vmProgram)` when `commandLimit` commands have
     ///   run and the program has not ended.
     @discardableResult
-    mutating func run(_ commands: [RARVMCommand], commandLimit: Int = RARVM.commandLimit) throws -> Int {
+    package mutating func run(_ commands: [RARVMCommand], commandLimit: Int = RARVM.commandLimit) throws -> Int {
         var counter: UInt32 = 0
         for ran in 0..<max(commandLimit, 0) {
             guard Int(counter) < commands.count else { return ran }

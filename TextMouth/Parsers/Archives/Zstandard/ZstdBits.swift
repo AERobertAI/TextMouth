@@ -19,7 +19,7 @@
 /// Bits asked for past the stream's start read as 0 and are counted, as the
 /// format's decoders count them: a stream is sound only when its last read
 /// ends exactly at its first bit (`isUsedExactly`).
-struct ZstdBackwardBits {
+package struct ZstdBackwardBits {
     /// The stream's bytes.
     private let bytes: UnsafeBufferPointer<UInt8>
     /// The index of the next byte to load: bytes load from the end down, and
@@ -34,7 +34,7 @@ struct ZstdBackwardBits {
     /// A reader of `bytes`, whose last byte holds the end mark.
     /// - Throws: `damaged(damage)` for an empty stream or a last byte of 0,
     ///   which has no end mark.
-    init(_ bytes: UnsafeBufferPointer<UInt8>, damage: ZstdError.Damage) throws {
+    package init(_ bytes: UnsafeBufferPointer<UInt8>, damage: ZstdError.Damage) throws {
         guard let last = bytes.last, last != 0 else { throw ZstdError.damaged(damage) }
         // The end mark is the last byte's highest 1 bit; the bits below it
         // are the first to read.
@@ -46,10 +46,10 @@ struct ZstdBackwardBits {
     }
 
     /// Whether reads have gone past the stream's start.
-    var isOverrun: Bool { count < 0 }
+    package var isOverrun: Bool { count < 0 }
 
     /// Whether every bit has been read, and none past the stream's start.
-    var isUsedExactly: Bool { count == 0 && next < 0 }
+    package var isUsedExactly: Bool { count == 0 && next < 0 }
 
     /// Loads whole bytes below those already loaded, until more than 56 bits
     /// are unread or no byte is left. Stale bits above the unread ones may
@@ -67,7 +67,7 @@ struct ZstdBackwardBits {
     /// - Returns: the bits as a number; past the stream's start, the bits
     ///   left fill its top and 0 fills the rest.
     @inline(__always)
-    mutating func read(_ width: Int) -> Int {
+    package mutating func read(_ width: Int) -> Int {
         let value = peek(width)
         count -= width
         return value
@@ -76,7 +76,7 @@ struct ZstdBackwardBits {
     /// The next `width` bits (0 to 56), as `read` gives them, without reading
     /// them.
     @inline(__always)
-    mutating func peek(_ width: Int) -> Int {
+    package mutating func peek(_ width: Int) -> Int {
         if count < width { refill() }
         let mask = (UInt64(1) << UInt64(width)) &- 1
         if count >= width {
@@ -89,7 +89,7 @@ struct ZstdBackwardBits {
 
     /// Passes over `width` bits that `peek` showed.
     @inline(__always)
-    mutating func skip(_ width: Int) {
+    package mutating func skip(_ width: Int) {
         count -= width
     }
 }

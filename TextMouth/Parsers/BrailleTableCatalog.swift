@@ -19,7 +19,7 @@ import Foundation
 ///   config.json, `Book.brailleTable`, and the removal marker (decision 7).
 ///   A build from before this source reads such a value as a table it does
 ///   not have, and refuses it by name.
-enum BrailleTableSource: Equatable, Hashable, Sendable {
+package enum BrailleTableSource: Equatable, Hashable, Sendable {
     /// Built into TextMouth, in the bundle's tables folder.
     case bundled
     /// One of this Mac's VoiceOver tables, in the Mac's own folder.
@@ -27,17 +27,17 @@ enum BrailleTableSource: Equatable, Hashable, Sendable {
 
     /// The prefix of a Mac table's stored value: the one place it is named
     /// (decision 7).
-    static let macPrefix = "mac:"
+    package static let macPrefix = "mac:"
 
     /// The value stored for this source's table `fileName`: the file name
     /// itself for a bundled table, and `macPrefix` before it for a Mac one.
-    func storedValue(ofFile fileName: String) -> String {
+    package func storedValue(ofFile fileName: String) -> String {
         self == .mac ? Self.macPrefix + fileName : fileName
     }
 
     /// The source and file name `storedValue` names: a Mac table's file name
     /// after `macPrefix`, and otherwise a bundled table's, the whole value.
-    static func parse(_ storedValue: String) -> (source: BrailleTableSource, fileName: String) {
+    package static func parse(_ storedValue: String) -> (source: BrailleTableSource, fileName: String) {
         guard storedValue.hasPrefix(macPrefix) else { return (.bundled, storedValue) }
         return (.mac, String(storedValue.dropFirst(macPrefix.count)))
     }
@@ -49,7 +49,7 @@ enum BrailleTableSource: Equatable, Hashable, Sendable {
     /// value is kept by the setting even when this Mac no longer has the
     /// table, so that an import refuses it by name rather than reading the
     /// book with another table (`BraillePreferences`).
-    static func isMacValue(_ storedValue: String) -> Bool {
+    package static func isMacValue(_ storedValue: String) -> Bool {
         let (source, fileName) = parse(storedValue)
         guard source == .mac, let first = fileName.first, first != "." else { return false }
         return !fileName.contains("/") && !fileName.contains(",")
@@ -57,7 +57,7 @@ enum BrailleTableSource: Equatable, Hashable, Sendable {
 
     /// Whether `value` is a bare table file name, such as "en-nz-g2.ctb" (no prefix, and shaped as the helper's own check
     /// requires, as `isMacValue(_:)` says): a value some platform's tables may have though this one's do not.
-    static func isBareTableName(_ value: String) -> Bool {
+    package static func isBareTableName(_ value: String) -> Bool {
         parse(value).source == .bundled && isMacValue(mac.storedValue(ofFile: value))
     }
 }
@@ -66,7 +66,7 @@ enum BrailleTableSource: Equatable, Hashable, Sendable {
 
 /// How far a braille table contracts words (FMT21), as its `contraction`
 /// metadata says. The cases are in the order a list shows them.
-enum Contraction: String, Sendable, CaseIterable {
+package enum Contraction: String, Sendable, CaseIterable {
     /// Every letter is written out (Grade 1).
     case no
     /// Some contractions are used.
@@ -79,13 +79,13 @@ enum Contraction: String, Sendable, CaseIterable {
     case unstated
 
     /// Where this contraction falls among the cases, for sorting.
-    var rank: Int {
+    package var rank: Int {
         Contraction.allCases.firstIndex(of: self) ?? Contraction.allCases.count
     }
 
     /// The contraction a `contraction` line states: "no", "partial", or
     /// "full", in any case; nil for any other value.
-    static func stated(_ value: String) -> Contraction? {
+    package static func stated(_ value: String) -> Contraction? {
         Contraction(rawValue: value.lowercased()).flatMap { $0 == .unstated ? nil : $0 }
     }
 
@@ -94,7 +94,7 @@ enum Contraction: String, Sendable, CaseIterable {
     /// liblouis's are (the Indian, Catalan, Czech, Polish, and Latvian
     /// ones); a whole grade of 2 or more is contracted; a grade between, such
     /// as 1.5, is partly contracted. Nil for a grade that is no number.
-    init?(grade: String) {
+    package init?(grade: String) {
         guard let value = Double(grade), value.isFinite, value >= 0 else { return nil }
         if value <= 1 {
             self = .no
@@ -107,43 +107,43 @@ enum Contraction: String, Sendable, CaseIterable {
 }
 
 /// A braille table TextMouth offers (FMT21), as its own metadata says.
-struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
+package struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
     /// The table's stored value (`BrailleTableSource`): its file name, such
     /// as "en-ueb-g2.ctb", for a bundled table, and "mac:" before it for one
     /// of this Mac's, such as "mac:fr-bfu-g2.ctb". What the setting and a
     /// book's record keep.
-    let id: String
+    package let id: String
     /// The table's `display-name`, such as "Unified English contracted
     /// braille".
-    let displayName: String
+    package let displayName: String
     /// The table's `index-name`, such as "English, unified, contracted".
-    let indexName: String?
+    package let indexName: String?
     /// The table's language: the first part of its `language` tag, or of the
     /// older `locale` of a table that has no `language`, as liblouis reads
     /// it, such as "en" for "en" and "akk" for "akk-Latn".
-    let language: String
+    package let language: String
     /// The table's `system`, such as "ueb"; empty for a table that names
     /// none, as many of this Mac's tables do.
-    let system: String
+    package let system: String
     /// How far the table contracts words.
-    let contraction: Contraction
+    package let contraction: Contraction
     /// The table's `grade`, such as "2", when it has one.
-    let grade: String?
+    package let grade: String?
     /// The table's region, such as "en-US", when its `region` (or `locale`)
     /// names one other than its language; nil otherwise.
-    let region: String?
+    package let region: String?
     /// Whether the table's metadata says `dots: 6`. Decision 3 offers such a
     /// table on its word; one with no `dots` line is taken only once its
     /// check's sample comes out in six-dot cells (`MacBrailleTableCheck`).
-    let declaresSixDots: Bool
+    package let declaresSixDots: Bool
     /// Whether the table writes braille from print and cannot read it back (liblouis's `direction: forward`; on the Mac, as
     /// the newer release judges it, `BrailleTableCatalog.table(fields:...)`). Such a table is offered for exporting braille
     /// and never for reading a braille file (FR40, the user's decision of November 24, 2026).
-    let isPrintOnly: Bool
+    package let isPrintOnly: Bool
 
     /// A table of these fields; `region` is nil and `declaresSixDots` false
     /// unless given.
-    init(
+    package init(
         id: String,
         displayName: String,
         indexName: String?,
@@ -169,7 +169,7 @@ struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
 
     /// This table under the stored value `id`: what a platform answers when asked for a value it reads with another source's
     /// table of the same file name (FR40), so the value it was asked for is the value it keeps and stores.
-    func withID(_ id: String) -> BrailleTable {
+    package func withID(_ id: String) -> BrailleTable {
         BrailleTable(
             id: id, displayName: displayName, indexName: indexName, language: language, system: system,
             contraction: contraction, grade: grade, region: region, declaresSixDots: declaresSixDots, isPrintOnly: isPrintOnly
@@ -177,7 +177,7 @@ struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
     }
 
     /// This table judged to write braille only (or not), as a wrapper that only includes a print-only table is.
-    func making(printOnly: Bool) -> BrailleTable {
+    package func making(printOnly: Bool) -> BrailleTable {
         BrailleTable(
             id: id, displayName: displayName, indexName: indexName, language: language, system: system,
             contraction: contraction, grade: grade, region: region, declaresSixDots: declaresSixDots, isPrintOnly: printOnly
@@ -185,17 +185,17 @@ struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
     }
 
     /// Where the table comes from, as its stored value says.
-    var source: BrailleTableSource { BrailleTableSource.parse(id).source }
+    package var source: BrailleTableSource { BrailleTableSource.parse(id).source }
 
     /// The table's file name in its source's folder, such as
     /// "fr-bfu-g2.ctb": what the braille helper is given.
-    var fileName: String { BrailleTableSource.parse(id).fileName }
+    package var fileName: String { BrailleTableSource.parse(id).fileName }
 
     /// The contraction in words the listener hears: "Uncontracted
     /// (Grade 1)", "Contracted (Grade 2)", "Partly contracted", or, for a
     /// table that says neither its contraction nor its grade, "As the table
     /// defines". A table with no grade leaves the bracket out.
-    var contractionLabel: String {
+    package var contractionLabel: String {
         switch (contraction, grade) {
         case (.no, let grade?):
             // Translators: How a braille table contracts, for a table of one grade that writes every letter out. %@ is the grade, an identifier such as 1.
@@ -223,37 +223,37 @@ struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
 
 /// A braille code (FMT21): a system in a language, such as Unified
 /// English Braille, with the tables of each contraction it has.
-struct BrailleCode: Equatable, Hashable, Sendable, Identifiable {
+package struct BrailleCode: Equatable, Hashable, Sendable, Identifiable {
     /// "<language>/<name>", such as "en/Unified English Braille": unique,
     /// since a code is the tables of one language that share a name
     /// (`BrailleTableCatalog.codes(of:)`).
-    let id: String
+    package let id: String
     /// The language the code writes, as the Language pop-up lists it: its
     /// tables' language, such as "en", or their region, such as "de-CH",
     /// when that language's tables need their regions told apart.
-    let language: String
+    package let language: String
     /// The system of the code's first table, such as "ueb"; empty when it
     /// names none.
-    let system: String
+    package let system: String
     /// The code's name, such as "Unified English Braille".
-    let name: String
+    package let name: String
     /// The code's tables, in the order no, partial, full.
-    let tables: [BrailleTable]
+    package let tables: [BrailleTable]
 }
 
 // MARK: - A Language
 
 /// A language the Language pop-up offers (October 20, 2026, decision 4),
 /// with its codes.
-struct BrailleLanguage: Equatable, Identifiable, Sendable {
+package struct BrailleLanguage: Equatable, Identifiable, Sendable {
     /// The language as its codes carry it (`BrailleCode.language`), such as
     /// "en", or "de-CH" where regions are needed.
-    let id: String
+    package let id: String
     /// Its name in the user's own language, such as "English" or "German
     /// (Switzerland)".
-    let name: String
+    package let name: String
     /// Its codes, in the order the catalog gives them.
-    let codes: [BrailleCode]
+    package let codes: [BrailleCode]
 }
 
 // MARK: - The Catalog
@@ -270,12 +270,12 @@ struct BrailleLanguage: Equatable, Identifiable, Sendable {
 /// default, and this Mac's own VoiceOver tables, read in place. The same
 /// metadata rules choose the tables of both, and a Mac table is checked by
 /// the helper before it is used (`MacBrailleTableCheck`).
-enum BrailleTableCatalog {
+package enum BrailleTableCatalog {
     // MARK: Metadata
 
     /// The most bytes of a table file read for its header; a header is a
     /// few hundred bytes, so this is far more than any needs.
-    static let maximumHeaderBytes = 65_536
+    package static let maximumHeaderBytes = 65_536
 
     /// The fields in a table's header, as liblouis reads them.
     ///
@@ -286,7 +286,7 @@ enum BrailleTableCatalog {
     /// later line is never read. Keys are lowercased; values are trimmed,
     /// with each run of white space made one space; the first value of a
     /// key wins.
-    static func metadata(fromHeader text: String) -> [String: String] {
+    package static func metadata(fromHeader text: String) -> [String: String] {
         headerFields(of: text).fields
     }
 
@@ -330,12 +330,12 @@ enum BrailleTableCatalog {
 
     /// How many bytes of a table file are read at a time for its header: a
     /// header is a few hundred bytes, so one read nearly always holds it.
-    static let headerChunkBytes = 4_096
+    package static let headerChunkBytes = 4_096
 
     /// The fields in the header of the table file at `url` (UTF-8, with
     /// invalid bytes replaced), from the bytes `headerData(ofTableAt:)`
     /// reads. A file that cannot be read has none.
-    static func metadata(ofTableAt url: URL) -> [String: String] {
+    package static func metadata(ofTableAt url: URL) -> [String: String] {
         headerFields(of: String(decoding: headerData(ofTableAt: url), as: UTF8.self)).fields
     }
 
@@ -343,7 +343,7 @@ enum BrailleTableCatalog {
     /// at a time until they hold the header's end (review R3), the file
     /// ends, or `maximumHeaderBytes` are read: no more of the file than its
     /// header needs. Empty for a file that cannot be read.
-    static func headerData(ofTableAt url: URL) -> Data {
+    package static func headerData(ofTableAt url: URL) -> Data {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return Data() }
         defer { try? handle.close() }
         var data = Data()
@@ -497,14 +497,14 @@ enum BrailleTableCatalog {
     /// The most bytes a table that only includes others is thought to hold:
     /// such a table is a few lines (the Mac's `lt-6dot.tbl` is 260 bytes),
     /// so a longer file is read no further and taken to have rules of its own.
-    static let maximumIncludeOnlyBytes = 4_096
+    package static let maximumIncludeOnlyBytes = 4_096
 
     /// The tables the table file at `url` includes when it does nothing else
     /// (review R6): every line that is neither blank nor a comment is
     /// `include` and a file name, such as "include lt-6dot.utb". Nil for any
     /// other file, for one that cannot be read, and for one longer than
     /// `maximumIncludeOnlyBytes`.
-    static func includeOnlyTargets(ofTableAt url: URL) -> [String]? {
+    package static func includeOnlyTargets(ofTableAt url: URL) -> [String]? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: maximumIncludeOnlyBytes + 1),
@@ -543,7 +543,7 @@ enum BrailleTableCatalog {
     /// does a table that adds rules or includes more than one table, as the
     /// Mac's Ukrainian table with capitals includes its plain Ukrainian
     /// table and the Russian one with capitals.
-    static func tables(in folder: URL, source: BrailleTableSource = .bundled) -> [BrailleTable] {
+    package static func tables(in folder: URL, source: BrailleTableSource = .bundled) -> [BrailleTable] {
         allTables(in: folder, source: source).filter { !$0.isPrintOnly }
     }
 
@@ -553,7 +553,7 @@ enum BrailleTableCatalog {
     ///   never load: Apple left out the LGPL 3 includes of VoiceOver's `is.tbl`, `pt.tbl`, and `sr.tbl`, so Icelandic,
     ///   Portuguese, and Serbian fail to load. A table with rules of its own has its includes unread here (the listing reads
     ///   no more than each file's header and, for a short file, its include lines), so only such wrappers can be found.
-    static func allTables(
+    package static func allTables(
         in folder: URL, source: BrailleTableSource = .bundled, release: BrailleTablePack.ReleaseDirections? = nil,
         requiresIncludes: Bool = false
     ) -> [BrailleTable] {
@@ -584,12 +584,12 @@ enum BrailleTableCatalog {
     /// of the same files, and with the bundled source's stored values: a file's
     /// header fields and its include-only targets come from the index, so
     /// nothing is unpacked and no file is opened.
-    static func tables(in pack: BrailleTablePack) -> [BrailleTable] {
+    package static func tables(in pack: BrailleTablePack) -> [BrailleTable] {
         allTables(in: pack).filter { !$0.isPrintOnly }
     }
 
     /// Every table of `pack`, those that write braille only (`isPrintOnly`) too.
-    static func allTables(in pack: BrailleTablePack) -> [BrailleTable] {
+    package static func allTables(in pack: BrailleTablePack) -> [BrailleTable] {
         let found = pack.names.compactMap { name -> (table: BrailleTable, includeOnly: [String]?)? in
             guard let file = pack.files[name],
                   let table = table(fields: file.fields, fileName: name, source: .bundled)
@@ -620,11 +620,11 @@ enum BrailleTableCatalog {
     /// from its index without unpacking anything, empty when the app has no
     /// usable pack, read once: on the Mac the four English tables, on the
     /// iPhone every table liblouis's release gives and TextMouth ships.
-    static let bundled: [BrailleTable] = bundledAll.filter { !$0.isPrintOnly }
+    package static let bundled: [BrailleTable] = bundledAll.filter { !$0.isPrintOnly }
 
     /// Every table of the app's own pack, those that write braille only too (the iPhone's pack has some; the Mac's, none):
     /// what a stored value is looked up in, and what export offers.
-    static let bundledAll: [BrailleTable] = {
+    package static let bundledAll: [BrailleTable] = {
         guard let unpacker = BrailleTableUnpacker.app else { return [] }
         return allTables(in: unpacker.pack)
     }()
@@ -632,7 +632,7 @@ enum BrailleTableCatalog {
     /// The liblouis TextMouth's braille helper is built from
     /// (`Vendor/liblouis`, `PACKAGE_VERSION` in its config.h), which reads
     /// the tables of both sources. A test keeps the two the same.
-    static let bundledLiblouisVersion = "3.39.0"
+    package static let bundledLiblouisVersion = "3.39.0"
 
     // MARK: This Mac's Tables
 
@@ -642,7 +642,7 @@ enum BrailleTableCatalog {
     /// interface (`AXBrailleTable`) lists none of these tables to TextMouth,
     /// but the files can be read. TextMouth reads them where they are and
     /// never copies, changes, or downloads them.
-    static let macTablesFolder = URL(
+    package static let macTablesFolder = URL(
         fileURLWithPath: "/System/Library/ScreenReader/BrailleTables/LiblouisBrailleTranslator.brailletable"
             + "/Contents/Resources/liblouis/tables",
         isDirectory: true
@@ -650,29 +650,29 @@ enum BrailleTableCatalog {
 
     /// The property list beside the Mac's tables that records their liblouis
     /// version, as `OpenSourceVersion` ("3.34.0" on macOS 26.3).
-    static let macTablesPropertyList = URL(
+    package static let macTablesPropertyList = URL(
         fileURLWithPath: "/System/Library/ScreenReader/BrailleTables/LiblouisBrailleTranslator.brailletable"
             + "/Contents/Resources/LiblouisBrailleTables.plist"
     )
 
     /// What a Mac's folder of tables offers.
-    struct MacTables: Equatable, Sendable {
+    package struct MacTables: Equatable, Sendable {
         /// The tables the metadata rules offer (`tables(in:source:)`), with
         /// the Mac's stored values, before the bundled tables' twins are
         /// left out (`merged(bundled:mac:)`).
-        let tables: [BrailleTable]
+        package let tables: [BrailleTable]
         /// The folder's liblouis version, from its property list, or nil
         /// when the property list does not say.
-        let liblouisVersion: String?
+        package let liblouisVersion: String?
         /// The tables that write braille only, judged as the app's newer release judges them (`isPrintOnly`): offered for
         /// export and not for reading, and kept out of `tables`.
-        var printOnly: [BrailleTable] = []
+        package var printOnly: [BrailleTable] = []
     }
 
     /// The tables of the Mac's folder `folder`, with the version
     /// `propertyList` records; nil when there is no such folder, as on an
     /// older macOS or after Apple moves it.
-    static func macTables(
+    package static func macTables(
         in folder: URL, propertyList: URL, release: BrailleTablePack.ReleaseDirections? = BrailleTableUnpacker.app?.pack.releaseDirections,
         requiresIncludes: Bool = false
     ) -> MacTables? {
@@ -691,7 +691,7 @@ enum BrailleTableCatalog {
     /// the newer liblouis decides, so when VoiceOver's is older than the app's, or unknown, the release's marks are added
     /// to the files' own; when VoiceOver's is newer, VoiceOver's own headers decide and the release is not used (FR40). A
     /// version that is not a number, one that does not begin with a digit, is unknown.
-    static func releaseDirections(
+    package static func releaseDirections(
         judgingMacVersion version: String?, of release: BrailleTablePack.ReleaseDirections?
     ) -> BrailleTablePack.ReleaseDirections? {
         // A version that does not begin with a digit ("unknown", "v3.34.0") is no version we can compare: it is unknown.
@@ -703,7 +703,7 @@ enum BrailleTableCatalog {
 
     /// The liblouis version the property list at `url` records
     /// (`OpenSourceVersion`), or nil when it cannot be read or names none.
-    static func liblouisVersion(inPropertyList url: URL) -> String? {
+    package static func liblouisVersion(inPropertyList url: URL) -> String? {
         let properties = (try? Data(contentsOf: url))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
         return properties?["OpenSourceVersion"] as? String
@@ -714,12 +714,12 @@ enum BrailleTableCatalog {
     /// this Mac's: a test binds it with `$fixtureMacPropertyList
     /// .withValue(_:operation:)` and changes the version under a book
     /// (review R2). Read on the caller's thread.
-    @TaskLocal static var fixtureMacPropertyList: URL?
+    @TaskLocal package static var fixtureMacPropertyList: URL?
 
     /// The liblouis version of this Mac's tables now: the Mac's property
     /// list's, read once with its tables (`mac`), or a test's fixture's;
     /// nil when none says.
-    static func currentMacLiblouisVersion() -> String? {
+    package static func currentMacLiblouisVersion() -> String? {
         if let fixture = fixtureMacPropertyList { return liblouisVersion(inPropertyList: fixture) }
         return mac?.liblouisVersion
     }
@@ -727,7 +727,7 @@ enum BrailleTableCatalog {
     /// The version a book read with `table` keeps (`Book.brailleTableVersion`,
     /// review R2): the liblouis version of this Mac's tables for one of
     /// them, and nil for a bundled table, which changes only with TextMouth.
-    static func versionToRecord(forTable table: String) -> String? {
+    package static func versionToRecord(forTable table: String) -> String? {
         liblouisVersionRead(forTable: table).version
     }
 
@@ -738,7 +738,7 @@ enum BrailleTableCatalog {
     ///
     /// The iPhone has no Mac tables, and so reads none: in a simulator the host Mac's folder is visible at its own path, and
     /// reading it there would offer tables the device never has (the iPhone's pack is what it offers).
-    static let mac: MacTables? = {
+    package static let mac: MacTables? = {
         #if os(macOS)
         return macTables(in: macTablesFolder, propertyList: macTablesPropertyList, requiresIncludes: true)
         #else
@@ -754,27 +754,27 @@ enum BrailleTableCatalog {
     /// tables, the bundled one wins and only it is listed (decision 3).
     /// Making codes leaves out the tables listed with the same words as an
     /// earlier one (`codes(of:)`).
-    static func merged(bundled: [BrailleTable], mac: [BrailleTable]) -> [BrailleTable] {
+    package static func merged(bundled: [BrailleTable], mac: [BrailleTable]) -> [BrailleTable] {
         let bundledFiles = Set(bundled.map(\.fileName))
         return bundled + mac.filter { !bundledFiles.contains($0.fileName) }
     }
 
     /// The codes TextMouth offers, from the bundled tables and this Mac's,
     /// made once, when first needed.
-    static let offeredCodes: [BrailleCode] = codes(of: merged(bundled: bundled, mac: mac?.tables ?? []))
+    package static let offeredCodes: [BrailleCode] = codes(of: merged(bundled: bundled, mac: mac?.tables ?? []))
 
     /// Every table the offered codes list: the whole of what TextMouth
     /// offers, and so the whole of what the setting, config.json, and the
     /// braille helper accept.
-    static let offeredTables: [BrailleTable] = offeredCodes.flatMap(\.tables)
+    package static let offeredTables: [BrailleTable] = offeredCodes.flatMap(\.tables)
 
     /// The codes exporting braille offers: the offered codes' tables and those that write braille only, the bundled ones
     /// (the iPhone's pack's) and this Mac's, which are one more choice in export alone (FR40). Reading a braille file never
     /// offers them.
-    static let exportCodes: [BrailleCode] = codes(of: merged(bundled: bundledAll, mac: (mac?.tables ?? []) + (mac?.printOnly ?? [])))
+    package static let exportCodes: [BrailleCode] = codes(of: merged(bundled: bundledAll, mac: (mac?.tables ?? []) + (mac?.printOnly ?? [])))
 
     /// Every table the export codes list.
-    static let exportTables: [BrailleTable] = exportCodes.flatMap(\.tables)
+    package static let exportTables: [BrailleTable] = exportCodes.flatMap(\.tables)
 
     /// This Mac's tables of every direction.
     private static var macTablesOfEveryDirection: [BrailleTable] { (mac?.tables ?? []) + (mac?.printOnly ?? []) }
@@ -783,7 +783,7 @@ enum BrailleTableCatalog {
     /// name one that only writes braille (FR40), and an export offers them; only the lists of choices for reading
     /// (`offeredCodes`) leave them out. A bundled table is found among the bundled tables alone, so naming one never reads
     /// this Mac's folder.
-    static func table(withID id: String) -> BrailleTable? {
+    package static func table(withID id: String) -> BrailleTable? {
         switch BrailleTableSource.parse(id).source {
         case .bundled:
             if let found = bundledAll.first(where: { $0.id == id }) { return found }
@@ -810,7 +810,7 @@ enum BrailleTableCatalog {
     /// Whether this platform reads the table `stored` names with this Mac's own (VoiceOver's) file: a `mac:` value, and on
     /// the Mac a bare value its own pack lacks and VoiceOver has. Never true on the iPhone, and never reads the Mac's folder
     /// for a bare value the app's pack has.
-    static func readsFromMacFolder(_ stored: String) -> Bool {
+    package static func readsFromMacFolder(_ stored: String) -> Bool {
         #if os(macOS)
         let (source, fileName) = BrailleTableSource.parse(stored)
         if source == .mac { return true }
@@ -823,13 +823,13 @@ enum BrailleTableCatalog {
 
     /// The tables both apps' packs hold, which liblouis reads the same on both platforms (TextMouth's own 3.39.0 files): a
     /// book read with one keeps no liblouis version (`liblouisVersionRead(forTable:)`). A test keeps this the Mac's whole pack.
-    static let tablesOfEveryPack: Set<String> = ["en-ueb-g1.ctb", "en-ueb-g2.ctb", "en-us-g1.ctb", "en_US.tbl"]
+    package static let tablesOfEveryPack: Set<String> = ["en-ueb-g1.ctb", "en-ueb-g2.ctb", "en-us-g1.ctb", "en_US.tbl"]
 
     /// The liblouis version this platform reads `table`, a stored value, with, when a book must keep it, and whether a book
     /// does. `guarded` is false for a table of every pack (nothing to compare), and for a value this platform refuses. The
     /// version is this Mac's (VoiceOver's, nil when it names none) for a table read from this Mac's folder, and TextMouth's
     /// own for any other table the iPhone reads, `mac:` values included (FR40).
-    static func liblouisVersionRead(forTable table: String) -> (guarded: Bool, version: String?) {
+    package static func liblouisVersionRead(forTable table: String) -> (guarded: Bool, version: String?) {
         if readsFromMacFolder(table) { return (true, currentMacLiblouisVersion()) }
         #if os(iOS)
         // A Mac's value, whatever its table, was read with a Mac's liblouis; a bare value is guarded unless both apps carry it.
@@ -848,7 +848,7 @@ enum BrailleTableCatalog {
     /// library shared with a Mac, the bundled table with that file name; nil
     /// when `bundled` has none. A table the pack lacks stays refused, in its
     /// own words (`PhoneImportRefusal.macBrailleTable`).
-    static func bundledID(forStored value: String, among bundled: [BrailleTable] = BrailleTableCatalog.bundledAll) -> String? {
+    package static func bundledID(forStored value: String, among bundled: [BrailleTable] = BrailleTableCatalog.bundledAll) -> String? {
         let fileName = BrailleTableSource.parse(value).fileName
         return bundled.first { $0.fileName == fileName }?.id
     }
@@ -863,7 +863,7 @@ enum BrailleTableCatalog {
     ///   a table the lists hide behind another for its words or its include (`ga.tbl`, `zh_HK.tbl`) is left as it is;
     /// - any other value is its own id.
     /// Never changes what is stored: use it to compare with the lists' ids, never to write a setting or a book.
-    static func listedID(forStored value: String) -> String {
+    package static func listedID(forStored value: String) -> String {
         let (source, fileName) = BrailleTableSource.parse(value)
         // A Mac's value for a table the app's own pack has, such as `mac:en-ueb-g2.ctb`, is that bundled table, the one the
         // lists keep where the two are twins (`merged(bundled:mac:)`), on the iPhone as on the Mac.
@@ -894,7 +894,7 @@ enum BrailleTableCatalog {
     /// - Parameters:
     ///   - folder: VoiceOver's folder, which a test replaces with its own.
     ///   - headerOf: Reads the header fields of a table file; a test replaces it to count the reads.
-    static func storableValue(
+    package static func storableValue(
         _ value: String,
         in folder: URL = macTablesFolder,
         propertyList: URL = macTablesPropertyList,
@@ -933,7 +933,7 @@ enum BrailleTableCatalog {
     ///   runs; the app's reads the offered tables and the export tables, which a bare value's lookup (`table(withID:)`) goes
     ///   through, so the first lookup never makes them on its caller's thread.
     @discardableResult
-    static func loadInBackground(_ load: @escaping @Sendable () -> Void = { _ = offeredTables; _ = exportTables }) -> Task<Void, Never> {
+    package static func loadInBackground(_ load: @escaping @Sendable () -> Void = { _ = offeredTables; _ = exportTables }) -> Task<Void, Never> {
         Task.detached(priority: .utility) {
             load()
         }
@@ -941,7 +941,7 @@ enum BrailleTableCatalog {
 
     /// The table braille is read and written with until one is chosen:
     /// Unified English Braille, contracted (the user's choice, October 17).
-    static let defaultTableID = "en-ueb-g2.ctb"
+    package static let defaultTableID = "en-ueb-g2.ctb"
 
     // MARK: Codes
 
@@ -964,7 +964,7 @@ enum BrailleTableCatalog {
     ///   first is kept: the Mac's `no.tbl` only includes its
     ///   `no-no-g3.ctb`, and its `ga.tbl` its `ga-g2.ctb`, and a listener
     ///   could not tell either pair apart.
-    static func codes(of tables: [BrailleTable]) -> [BrailleCode] {
+    package static func codes(of tables: [BrailleTable]) -> [BrailleCode] {
         let regional = languagesNeedingRegions(in: tables)
         /// The language a table is listed under.
         func language(of table: BrailleTable) -> String {
@@ -1005,7 +1005,7 @@ enum BrailleTableCatalog {
     /// German table for Germany and one for Switzerland. Every other
     /// language is listed once, without a region, whatever regions its
     /// tables name.
-    static func languagesNeedingRegions(in tables: [BrailleTable]) -> Set<String> {
+    package static func languagesNeedingRegions(in tables: [BrailleTable]) -> Set<String> {
         /// What a listener hears of a table in the pop-ups.
         struct Listing: Hashable {
             let language: String
@@ -1021,13 +1021,13 @@ enum BrailleTableCatalog {
     }
 
     /// The codes of the bundled tables.
-    static let bundledCodes = codes(of: bundled)
+    package static let bundledCodes = codes(of: bundled)
 
     /// The code `table` is listed in: among the bundled codes for a bundled
     /// table, so that naming one never reads this Mac's folder, and among
     /// the offered codes for a Mac one. A table that writes braille only is in no code offered for reading, so it is found
     /// among the export codes.
-    static func code(of table: BrailleTable) -> BrailleCode? {
+    package static func code(of table: BrailleTable) -> BrailleCode? {
         let codes = table.isPrintOnly ? exportCodes : (table.source == .bundled ? bundledCodes : offeredCodes)
         return codes.first { $0.tables.contains(table) }
     }
@@ -1035,7 +1035,7 @@ enum BrailleTableCatalog {
     /// A table's code name: a known system's own, else the table's display
     /// name without the words that say how far it contracts, so a table
     /// added later, or one of this Mac's, is named with no change here.
-    static func codeName(of table: BrailleTable) -> String {
+    package static func codeName(of table: BrailleTable) -> String {
         switch table.system {
         // The names of braille codes are their own official names, as liblouis and macOS list them, so they are never translated.
         case "ueb": return "Unified English Braille" // l10n: no (a braille code's own name, as liblouis and macOS list it)
@@ -1066,7 +1066,7 @@ enum BrailleTableCatalog {
     /// (decision 4): English first, then every other language in the
     /// alphabetical order of its name in the user's own language. Each
     /// language keeps its codes' order.
-    static func languages(of codes: [BrailleCode]) -> [BrailleLanguage] {
+    package static func languages(of codes: [BrailleCode]) -> [BrailleLanguage] {
         var order: [String] = []
         var groups: [String: [BrailleCode]] = [:]
         for code in codes {
@@ -1100,7 +1100,7 @@ enum BrailleTableCatalog {
     /// with the language, as "Hebrew, classical, IHBC" does), else by the
     /// words of its `displayName` before "braille", as Munda ("mun") is by
     /// "Munda braille" (review F4), else by its code itself.
-    static func languageName(_ language: String, indexName: String? = nil, displayName: String? = nil) -> String {
+    package static func languageName(_ language: String, indexName: String? = nil, displayName: String? = nil) -> String {
         if let name = InterfaceLanguage.current.locale.localizedString(forIdentifier: language) { return name }
         let fromIndex = indexName?.split(separator: ",").first?.trimmingCharacters(in: .whitespaces)
         let fromDisplay = displayName
@@ -1118,7 +1118,7 @@ enum BrailleTableCatalog {
     /// 2), in French". For a stored value no offered table has, such as a
     /// Mac table a macOS update removed, the value itself. Book Info and
     /// Speak Info use it.
-    static func description(ofTableID stored: String) -> String {
+    package static func description(ofTableID stored: String) -> String {
         // A value the lists spell otherwise is worded as the list's table is, with its language on the Mac (`listedID`).
         let id = listedID(forStored: stored)
         guard let table = table(withID: id) else { return stored }
@@ -1132,7 +1132,7 @@ enum BrailleTableCatalog {
     /// says them, with ", in" and `language` after them when it is given. A
     /// table that says nothing of its contraction is named by its code alone,
     /// as "Italian braille, in Italian".
-    static func description(of table: BrailleTable, language: String?) -> String {
+    package static func description(of table: BrailleTable, language: String?) -> String {
         let label = table.contractionLabel
         var words = codeName(of: table)
         if table.contraction != .unstated {
@@ -1153,7 +1153,7 @@ enum BrailleTableCatalog {
 /// preferences store: the braille table (FMT21), mirrored in config.json as
 /// `brailleTable`, and the braille file characters an import reads a BRF or
 /// BRL file in (braillecodes).
-enum BraillePreferences {
+package enum BraillePreferences {
     /// The table braille files are read and written with, by its stored
     /// value (`BrailleTableSource`): a bundled table's file name, or "mac:"
     /// and the file name of one of this Mac's tables. It reads as the stored
@@ -1164,7 +1164,7 @@ enum BraillePreferences {
     /// name rather than quietly using another table (decision 5); reading
     /// the setting never lists this Mac's folder (at most the one header of a
     /// bare name the pack lacks: `storableValue(_:)`).
-    static let table = StoredPreference<String>(
+    package static let table = StoredPreference<String>(
         key: "brailleTable",
         read: { store, key in
             store.string(forKey: key).flatMap { BrailleTableCatalog.storableValue($0) } ?? BrailleTableCatalog.defaultTableID
@@ -1176,14 +1176,14 @@ enum BraillePreferences {
     /// test (`$tableForImports.withValue("en-ueb-g1.ctb") { ... }`) so it
     /// never writes the real preferences store. Like
     /// `DocumentByteLimit.current`, it is read on the caller's thread.
-    @TaskLocal static var tableForImports: String? = nil
+    @TaskLocal package static var tableForImports: String? = nil
 
     /// The table an import reads or writes braille with: the one a test
     /// bound, else the setting in the runtime's preferences store. That store
     /// is `UserDefaults.standard` in the app and the sandboxed store in hosted
     /// tests, as every other runtime read of a preference uses it, so an
     /// import in a test never reads the user's real setting.
-    static func importTable() -> String {
+    package static func importTable() -> String {
         tableForImports ?? table.read(from: TextMouthRuntime.current.preferences)
     }
 
@@ -1199,7 +1199,7 @@ enum BraillePreferences {
     /// refused by name when unknown, the setting only chooses for books not
     /// yet imported, so an unknown value falls back to the default. A book
     /// keeps the code it was imported with whatever the setting says later.
-    static let fileCode = StoredPreference<String>(
+    package static let fileCode = StoredPreference<String>(
         key: "brailleFileCode",
         read: { store, key in
             store.string(forKey: key).flatMap(BrailleFileCode.importChoice(withID:))?.id ?? BrailleFileCode.defaultCode.id
@@ -1211,14 +1211,14 @@ enum BraillePreferences {
     /// id, bound by a hosted test
     /// (`$fileCodeForImports.withValue("ascii-eurobraille") { ... }`) so it
     /// never writes the real preferences store, as `tableForImports` is.
-    @TaskLocal static var fileCodeForImports: String? = nil
+    @TaskLocal package static var fileCodeForImports: String? = nil
 
     /// The braille file code an import reads a BRF or BRL file in when its
     /// bytes name none for certain, by its id: the one a test bound, else the
     /// setting in the runtime's preferences store, read as `importTable()`
     /// reads the table, so an import in a test never reads the user's real
     /// setting.
-    static func importFileCode() -> String {
+    package static func importFileCode() -> String {
         guard let bound = fileCodeForImports else { return fileCode.read(from: TextMouthRuntime.current.preferences) }
         // A bound id is held to the import's choices as a stored one is:
         // Unicode braille patterns, or an unknown id, reads as the default.
@@ -1230,15 +1230,15 @@ enum BraillePreferences {
     /// Braille, American Edition with that code's table instead
     /// (`BrailleTableGuess`). On unless the listener turns it off in the
     /// Braille tab; it changes only books not yet imported.
-    static let guessesTable = StoredPreference.flag("brailleGuessesTable", default: true)
+    package static let guessesTable = StoredPreference.flag("brailleGuessesTable", default: true)
 
     /// Whether imports guess the table in place of the setting, bound by a
     /// hosted test, as `tableForImports` is.
-    @TaskLocal static var guessesTableForImports: Bool? = nil
+    @TaskLocal package static var guessesTableForImports: Bool? = nil
 
     /// Whether this import guesses the table: the one a test bound, else the
     /// setting in the runtime's preferences store.
-    static func importGuessesTable() -> Bool {
+    package static func importGuessesTable() -> Bool {
         guessesTableForImports ?? guessesTable.read(from: TextMouthRuntime.current.preferences)
     }
 }

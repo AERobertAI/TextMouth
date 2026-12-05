@@ -233,7 +233,7 @@ private struct RAR20Audio {
 // MARK: - The decoder
 
 /// The decoder for RAR 2.0 and 2.6 members (rardecode's `decoder20`).
-final class RAR20Decoder: RARDecoder {
+package final class RAR20Decoder: RARDecoder {
     private var reader = RARBitReader([])
     /// The unpacked bytes the member still has to give.
     private var bytesLeft: Int64 = 0
@@ -248,7 +248,7 @@ final class RAR20Decoder: RARDecoder {
 
     /// Starts a member (rardecode's `decoder20.init`). A member that
     /// continues a solid run keeps the tables and an unfinished block.
-    func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed)
         // The stream has no end marker, so a member with no declared size
         // runs until its packed bytes do.
@@ -264,7 +264,7 @@ final class RAR20Decoder: RARDecoder {
     /// Decodes into the window until it is full or the member's bytes are
     /// out (rardecode's `decoder20.fill`). Every pass of the loop reads
     /// input, so it ends.
-    func fill(_ window: inout RARWindow) throws {
+    package func fill(_ window: inout RARWindow) throws {
         while bytesLeft > 0, !window.isFull {
             if !isInBlock { try readBlockHeader() }
             let (written, blockEnded) = blockIsAudio

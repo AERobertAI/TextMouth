@@ -1,14 +1,14 @@
 import Foundation
 
 /// A single text substitution rule.
-struct SubstitutionRule: Codable, Identifiable, Equatable {
-    let id: UUID
-    var name: String
-    var pattern: String
-    var replacement: String  // Empty string = skip/delete the match
-    var isRegex: Bool
-    var isEnabled: Bool
-    var caseSensitive: Bool
+package struct SubstitutionRule: Codable, Identifiable, Equatable {
+    package let id: UUID
+    package var name: String
+    package var pattern: String
+    package var replacement: String  // Empty string = skip/delete the match
+    package var isRegex: Bool
+    package var isEnabled: Bool
+    package var caseSensitive: Bool
     /// When true (and the rule is plain text, and the pattern contains no
     /// whitespace), the match must not be adjacent to a letter, digit, or
     /// underscore on either side. This is the "Match whole word only"
@@ -17,9 +17,9 @@ struct SubstitutionRule: Codable, Identifiable, Equatable {
     /// OCR'd "|" → "I"), so standard regex `\b` is not sufficient.
     /// The stored value is preserved across edits; whether it actually
     /// affects matching is gated by `isWholeWordEffective`.
-    var wholeWord: Bool
+    package var wholeWord: Bool
 
-    init(
+    package init(
         id: UUID = UUID(),
         name: String = "",
         pattern: String,
@@ -42,7 +42,7 @@ struct SubstitutionRule: Codable, Identifiable, Equatable {
     /// Decode with backward compatibility — older rule files (and the
     /// seeded defaults from previous app versions) don't carry the
     /// `wholeWord` key, so missing means false.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
@@ -62,7 +62,7 @@ struct SubstitutionRule: Codable, Identifiable, Equatable {
     /// - Patterns with internal whitespace are treated as phrases for
     ///   which a single "word" boundary doesn't make sense.
     /// - Empty patterns are skipped at the matcher level anyway.
-    var isWholeWordEffective: Bool {
+    package var isWholeWordEffective: Bool {
         wholeWord
             && !isRegex
             && !pattern.isEmpty

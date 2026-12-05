@@ -2,7 +2,7 @@ import Foundation
 import ZIPFoundation
 import SwiftSoup
 
-enum EPUBParserError: LocalizedError, LogDescribing {
+package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
     case fileNotFound(String)
     case missingContainer
@@ -26,7 +26,7 @@ enum EPUBParserError: LocalizedError, LogDescribing {
     /// names none, every chapter was blank or the spine held no documents.
     case noReadableChapters(ExtractionReport)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .invalidArchive:
             // Translators: Why an EPUB book could not be imported: it could not be opened as a ZIP archive.
@@ -76,7 +76,7 @@ enum EPUBParserError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .invalidArchive: return "The EPUB file could not be opened as a ZIP archive." // l10n: no (debug log)
         case .fileNotFound(let path): return "The EPUB file was not found at: \(path)" // l10n: no (debug log)
@@ -100,28 +100,28 @@ enum EPUBParserError: LocalizedError, LogDescribing {
     }
 }
 
-enum EPUBParser {
+package enum EPUBParser {
 
     /// How sentences about a damaged or incomplete EPUB name the book, as in
     /// "The file “OEBPS/ch07.xhtml” in this EPUB book is damaged …".
-    static let bookNameInMessages = "this EPUB book" // l10n: no (a parser's damage reason: inside ExtractionReport's English chapter problems)
+    package static let bookNameInMessages = "this EPUB book" // l10n: no (a parser's damage reason: inside ExtractionReport's English chapter problems)
 
     /// Where every EPUB keeps its container file, which names the package
     /// document.
-    static let containerPath = "META-INF/container.xml"
+    package static let containerPath = "META-INF/container.xml"
 
     /// An EPUB read in reading order: its package metadata, the chapters that
     /// could be read, and a report of the chapters that could not.
-    struct PreparedBook {
-        var title: String
-        var author: String
-        var chapters: [PreparedChapter]
-        var report: ExtractionReport
+    package struct PreparedBook {
+        package var title: String
+        package var author: String
+        package var chapters: [PreparedChapter]
+        package var report: ExtractionReport
     }
 
     /// Parse the EPUB at `url` for direct reading. Chapters that cannot be
     /// read are left out (see `prepareBook(url:)`).
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let book = try prepareBook(url: url)
         return DocumentContent(
             title: book.title,
@@ -138,7 +138,7 @@ enum EPUBParser {
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document, and
     ///   `.noReadableChapters` when no chapter holds text.
-    static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
+    package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
         // Every document the book holds is looked up, so its archive's
         // entries are read into an index once (PERF20).
         let archive = IndexedArchive(try openArchive(at: url))
@@ -168,7 +168,7 @@ enum EPUBParser {
     ///   first so a missing file is not reported as `.invalidArchive`, which
     ///   is thrown when the file cannot be opened as a ZIP archive, and
     ///   `EncryptedArchiveError` when an entry is protected by a password.
-    static func openArchive(at url: URL) throws -> Archive {
+    package static func openArchive(at url: URL) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw EPUBParserError.fileNotFound(url.path)
         }
@@ -184,7 +184,7 @@ enum EPUBParser {
 
     // MARK: - Metadata
 
-    static func readMetadata(url: URL) throws -> EPUBMetadata {
+    package static func readMetadata(url: URL) throws -> EPUBMetadata {
         let archive = try openArchive(at: url)
         let containerXML = try extractString(archive: archive, path: containerPath)
         let opfPath = try parseContainerForOPFPath(containerXML)
@@ -192,7 +192,7 @@ enum EPUBParser {
         return try parseMetadata(opfXML, file: opfPath)
     }
 
-    static func parseMetadata(_ xml: String, file: String) throws -> EPUBMetadata {
+    package static func parseMetadata(_ xml: String, file: String) throws -> EPUBMetadata {
         try readingXML(xml, file: file) { doc in
             // One walk of the document finds every element asked for below.
             let index = XMLElementIndex(doc)
@@ -253,7 +253,7 @@ enum EPUBParser {
     /// could fail is left once the file has been replaced: a write that
     /// throws has always left the file as it was, and the hash returned
     /// describes the file the caller now has (TODO A09).
-    static func writeMetadata(
+    package static func writeMetadata(
         _ metadata: EPUBMetadata,
         to url: URL,
         replacingWith replacement: ((URL, URL) throws -> Void)? = nil
@@ -409,7 +409,7 @@ enum EPUBParser {
     /// `index` is the walk of `doc`'s elements (`XMLElementIndex`) when the
     /// caller made one for its own use; it is made here when not given, from
     /// `doc` as it stands.
-    static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
+    package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
         let index = index ?? XMLElementIndex(doc)
         let roles = refinedRoles(in: index)
         if let creator = creatorElement(in: doc, refinedRoles: roles, index: index) {
@@ -432,7 +432,7 @@ enum EPUBParser {
     /// names the author. An edit of the author is written into this element
     /// (`updateOPFMetadata`). `refinedRoles` are the roles `doc`'s meta
     /// elements give (`refinedRoles(in:)`), read here when not given.
-    static func creatorElement(
+    package static func creatorElement(
         in doc: XMLDocument, refinedRoles: [String: String]? = nil, index: XMLElementIndex? = nil
     ) -> XMLElement? {
         let index = index ?? XMLElementIndex(doc)
@@ -519,7 +519,7 @@ enum EPUBParser {
     /// - Throws: `EPUBParserError.damagedFile` for a tag with more attributes
     ///   than `XMLInputGuard` allows, XMLDocument's error when `xml` is not
     ///   well-formed, or what `body` throws.
-    static func readingXML<Result>(
+    package static func readingXML<Result>(
         _ xml: String, file: String, _ body: (XMLDocument) throws -> Result
     ) throws -> Result {
         // A tag the XML parser would take too long over is refused as damage
@@ -563,7 +563,7 @@ enum EPUBParser {
 
     // MARK: - Container Parsing (shared with MarkdownCacheService)
 
-    static func parseContainerForOPFPath(_ xml: String) throws -> String {
+    package static func parseContainerForOPFPath(_ xml: String) throws -> String {
         try readingXML(xml, file: containerPath) { doc in
             guard let element = XMLElementIndex(doc).elements(named: "rootfile").first,
                   let fullPath = element.attribute(forName: "full-path")?.stringValue else {
@@ -575,24 +575,24 @@ enum EPUBParser {
 
     // MARK: - OPF Parsing (shared with MarkdownCacheService)
 
-    struct OPFData {
-        var title: String
-        var author: String
-        var manifest: [String: ManifestItem]  // id -> item
-        var spineItemRefs: [String]  // ordered manifest IDs
-        var spineTOCID: String? = nil
-        var guideTOCHrefs: [String] = []
+    package struct OPFData {
+        package var title: String
+        package var author: String
+        package var manifest: [String: ManifestItem]  // id -> item
+        package var spineItemRefs: [String]  // ordered manifest IDs
+        package var spineTOCID: String? = nil
+        package var guideTOCHrefs: [String] = []
     }
 
-    struct ManifestItem {
-        var href: String
-        var mediaType: String
-        var properties: String = ""
+    package struct ManifestItem {
+        package var href: String
+        package var mediaType: String
+        package var properties: String = ""
     }
 
     /// - Parameter file: The package document's path inside the book, which a
     ///   refusal of it names.
-    static func parseOPF(_ xml: String, file: String = "package document") throws -> OPFData { // l10n: no (a stand-in file name inside a parser's damage reason)
+    package static func parseOPF(_ xml: String, file: String = "package document") throws -> OPFData { // l10n: no (a stand-in file name inside a parser's damage reason)
         try readingXML(xml, file: file) { doc in
             // One walk of the document finds every element asked for below.
             let index = XMLElementIndex(doc)
@@ -647,7 +647,7 @@ enum EPUBParser {
     // MARK: - Chapter HTML Parsing
 
     /// Convert one EPUB spine document using the same navigation filtering as full parsing.
-    static func parseChapterHTML(_ html: String) throws -> Chapter {
+    package static func parseChapterHTML(_ html: String) throws -> Chapter {
         // Markdown records heading offsets during extraction, so an earlier
         // body occurrence of the label cannot steal the heading's position.
         let markdown = try HTMLToMarkdownConverter.convert(html, stripDuplicateNavigation: true)
@@ -659,13 +659,13 @@ enum EPUBParser {
     /// The text of the archive member at `path`.
     /// - Throws: `EPUBParserError.missingContainer` or `.invalidOPF` when no
     ///   member is at `path`, and `.damagedFile` when it cannot be decoded.
-    static func extractString(archive: Archive, path: String) throws -> String {
+    package static func extractString(archive: Archive, path: String) throws -> String {
         try extractString(entry: archive.file(at: path), at: path, in: archive)
     }
 
     /// The text of the member at `path` of an archive whose entries are
     /// indexed, found in its index (see `extractString(archive:path:)`).
-    static func extractString(archive: IndexedArchive, path: String) throws -> String {
+    package static func extractString(archive: IndexedArchive, path: String) throws -> String {
         try extractString(entry: archive.file(at: path), at: path, in: archive.archive)
     }
 
@@ -698,7 +698,7 @@ enum EPUBParser {
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
     ///   more than `ArchiveEntryLimits.current` allows.
-    static func text(of entry: Entry, in archive: Archive) throws -> String {
+    package static func text(of entry: Entry, in archive: Archive) throws -> String {
         let data: Data
         let checksum: CRC32
         do {

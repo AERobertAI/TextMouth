@@ -6,12 +6,12 @@ import Foundation
 /// made HTML) the feed holds, read once through the app's HTML readers as
 /// plain text, which VoiceOver and a braille display read, and as Markdown,
 /// which keeps headings, emphasis, lists, and links.
-struct FeedText: Codable, Equatable, Sendable {
+package struct FeedText: Codable, Equatable, Sendable {
     /// The text as HTML: the feed's own markup, or its plain text with each
     /// line break made a break, so an article's book reads it as written.
-    var html: String
+    package var html: String
     /// The text as the HTML reader reads it, without markup.
-    var plainText: String
+    package var plainText: String
     /// The text as Markdown, as the HTML converter writes it.
-    var markdown: String
+    package var markdown: String
 }

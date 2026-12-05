@@ -11,13 +11,13 @@ import Foundation
 /// recursion on a depth the file controls), the depth is capped, the text
 /// is held to a budget, and every number read from the file is checked.
 /// A document that ends before its groups do still yields its text so far.
-struct RTFInterpreter {
+package struct RTFInterpreter {
 
     // MARK: Limits
 
     /// The deepest nesting of groups read. A real document nests a few
     /// dozen; more is a hostile file.
-    static let deepestNesting = 10_000
+    package static let deepestNesting = 10_000
 
     /// The most fonts the font table keeps.
     private static let mostFonts = 100_000
@@ -30,7 +30,7 @@ struct RTFInterpreter {
     /// cancelled: a few thousand, so that the look costs nothing measurable
     /// and Cancel is heard within a few thousandths of a second even on a
     /// file of many megabytes.
-    static let tokensBetweenCancellationChecks = 4_096
+    package static let tokensBetweenCancellationChecks = 4_096
 
     // MARK: State
 
@@ -139,7 +139,7 @@ struct RTFInterpreter {
     ///   - checkCancellation: asked now and then while reading, and throws
     ///     to stop; by default it throws `ImportCancelled` when the import
     ///     running on this thread was cancelled (`ImportCancellation`).
-    init(
+    package init(
         bytes: [UInt8],
         includesPages: Bool,
         limit: Int64,
@@ -155,7 +155,7 @@ struct RTFInterpreter {
     ///   past `deepestNesting`, `DocumentTooLargeError` for text past the
     ///   limit, and `ImportCancelled` when the import was cancelled: the
     ///   reader runs on the import's thread, so it asks as it goes.
-    mutating func read() throws -> RTFDocument {
+    package mutating func read() throws -> RTFDocument {
         // A read that begins cancelled reads nothing.
         try checkCancellation()
         var tokensRead = 0

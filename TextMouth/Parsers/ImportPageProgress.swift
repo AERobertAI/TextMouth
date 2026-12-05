@@ -14,7 +14,7 @@ import Foundation
 /// as `StorageBoundary` keeps how deep the thread is in its work. A reading
 /// outside an import, as a cache rebuild or the reader's own load is, finds
 /// nobody listening and tells nobody.
-enum ImportPageProgress {
+package enum ImportPageProgress {
     /// The key under which the thread keeps whom it tells.
     private static let listenerKey = "TextMouth.ImportPageProgress.listener"
 
@@ -32,7 +32,7 @@ enum ImportPageProgress {
     /// Runs `body` with `report` told, on this thread, of every page a
     /// reader reads inside it, then puts back whoever was told before, so
     /// readings may nest.
-    static func reporting<Value>(
+    package static func reporting<Value>(
         to report: @escaping (_ done: Int, _ total: Int) throws -> Void,
         while body: () throws -> Value
     ) rethrows -> Value {
@@ -47,7 +47,7 @@ enum ImportPageProgress {
     /// `total` pages are read; tells nobody outside an import.
     /// - Throws: what the import's listener throws, as a test's step observer
     ///   may, to stop the import there.
-    static func pagesRead(_ done: Int, of total: Int) throws {
+    package static func pagesRead(_ done: Int, of total: Int) throws {
         guard let listener = Thread.current.threadDictionary[listenerKey] as? Listener else { return }
         try listener.report(done, total)
     }

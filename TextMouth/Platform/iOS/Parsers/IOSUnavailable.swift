@@ -9,7 +9,7 @@ import Foundation
 /// The work the iPhone's own files name has a case of its own, whose sentence
 /// is whole and localized (FR34). `feature(_:)` is the English phrase that
 /// other areas' callers pass until they convert; delete it when none is left.
-enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
+package enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
     /// `feature` names the work in a short English phrase that completes "… is
     /// not available on iPhone yet.", such as "Opening TextMouth again".
     case feature(String)
@@ -22,7 +22,7 @@ enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
 
     /// The sentence a person hears: "Converting this kind of file is not
     /// available on iPhone yet."
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .feature(name):
             // Whole sentences stay English until the callers' areas convert, since a
@@ -41,7 +41,7 @@ enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
     }
 
     /// The error in English for the debug log, which never holds the interface language.
-    var logDescription: String {
+    package var logDescription: String {
         let name: String
         switch self {
         case let .feature(phrase): name = phrase

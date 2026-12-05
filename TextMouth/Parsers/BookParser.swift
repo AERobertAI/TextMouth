@@ -1,7 +1,7 @@
 import Foundation
 
 /// Unified interface for parsing all supported book formats
-enum BookParser {
+package enum BookParser {
 
     /// Parse the book at `url` directly from its source file. HTML,
     /// Markdown, and plain-text sources are decoded by `TextFileDecoder`,
@@ -34,7 +34,7 @@ enum BookParser {
     ///   reader mode (`Book.htmlArticleRequest`, FR67), the request that
     ///   reads its article alone, as the Markdown cache reads it. Nil reads
     ///   the whole page; every other format ignores it.
-    static func parse(
+    package static func parse(
         url: URL,
         format: BookFormat,
         brailleTable: String? = nil,
@@ -131,7 +131,7 @@ extension WebArchiveReader.MainPage {
     /// as it is for no request, and for a page of plain text. Both
     /// readings below start from this, so a direct reading and the cache
     /// hear the same page.
-    func reading(as request: HTMLArticleRequest?) -> WebArchiveReader.MainPage {
+    package func reading(as request: HTMLArticleRequest?) -> WebArchiveReader.MainPage {
         guard isHTML, request != nil else { return self }
         return WebArchiveReader.MainPage(text: HTMLReaderMode.reading(of: text, as: request), isHTML: true)
     }
@@ -140,7 +140,7 @@ extension WebArchiveReader.MainPage {
     /// text page through the plain-text parser, as an `.html` and a `.txt`
     /// file are read. This is the one place the choice between the two is made
     /// for a direct reading; `markdown()` makes it for the cache.
-    func parsed(title: String) throws -> DocumentContent {
+    package func parsed(title: String) throws -> DocumentContent {
         isHTML ? try HTMLParser.parse(html: text, title: title) : PlainTextParser.parse(text: text, title: title)
     }
 
@@ -154,7 +154,7 @@ extension WebArchiveReader.MainPage {
     /// - Parameter includesPages: Whether an HTML page's page-break elements
     ///   become page markers, as `HTMLToMarkdownConverter.convert` does; false
     ///   reads the page as it was read before pages (PG09).
-    func markdown(includesPages: Bool = true) throws -> String {
+    package func markdown(includesPages: Bool = true) throws -> String {
         isHTML
             ? try HTMLToMarkdownConverter.convert(text, stripDuplicateNavigation: true, includesPages: includesPages)
             : PlainTextParser.markdown(text: text, includesPages: false)

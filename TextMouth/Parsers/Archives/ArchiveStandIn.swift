@@ -7,7 +7,7 @@ import ZIPFoundation
 /// `RARError` in words (FMT58). Each kind of refusal has one sentence, none
 /// of which names the file: an import's failure does (`ImportFailure`).
 extension RARError: LocalizedError, LogDescribing {
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notRAR, .damaged, .truncated, .checksumMismatch, .endOfInput:
             return RARWording.damaged
@@ -26,41 +26,41 @@ extension RARError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, with the detail a sentence
     /// leaves out; it holds no name from inside the archive.
-    var logDescription: String {
+    package var logDescription: String {
         "RAR archive: \(self)" // l10n: no (debug log)
     }
 }
 
 /// The sentences of a RAR archive's refusals.
-enum RARWording {
+package enum RARWording {
     /// A RAR archive that does not hold together.
-    static var damaged: String {
+    package static var damaged: String {
         // Translators: Why a RAR archive (or a comic in one) could not be opened: its file is damaged or cut short. RAR is a format's name.
         InterfaceText.line("rar.damaged", "The RAR archive is damaged or incomplete.")
     }
     /// A RAR archive of many books that needs a password, which a batch
     /// import cannot ask for.
-    static var passwordProtected: String {
+    package static var passwordProtected: String {
         // Translators: Why a RAR archive could not be imported: it is protected by a password.
         InterfaceText.line("rar.passwordProtected", "The RAR archive is protected by a password.")
     }
     /// RAR 3 and 4 cannot tell a wrong password from damage.
-    static var wrongPasswordOrDamaged: String {
+    package static var wrongPasswordOrDamaged: String {
         // Translators: Said and shown when a typed password does not open a RAR archive of a kind that cannot tell a wrong password from a damaged file.
         InterfaceText.line("rar.wrongPasswordOrDamaged", "Wrong password, or the archive is damaged.")
     }
     /// A RAR archive packed in a way this reader does not read.
-    static var unsupported: String {
+    package static var unsupported: String {
         // Translators: Why a RAR archive could not be opened: it was packed in a way TextMouth does not read.
         InterfaceText.line("rar.unsupported", "The RAR archive is packed in a way TextMouth can't read.")
     }
     /// A RAR archive past what TextMouth holds or unpacks.
-    static var tooLarge: String {
+    package static var tooLarge: String {
         // Translators: Why a RAR archive could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("rar.tooLarge", "The RAR archive is too large for TextMouth to open.")
     }
     /// A multi-volume RAR archive with a part missing.
-    static var missingVolume: String {
+    package static var missingVolume: String {
         // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.
         InterfaceText.line("rar.missingVolume", "The RAR archive has several parts. Keep them in one folder and import the first.")
     }
@@ -90,12 +90,12 @@ enum RARWording {
 /// (`ZipDecryptor`); any other's is a temporary file, kept for a minute after
 /// its last use so that the reads of one import (a comic's names, then its
 /// pages) unpack it once (`RecentStandIn`).
-enum ArchiveStandIn {
+package enum ArchiveStandIn {
 
     /// The most bytes a stand-in may hold: this writer makes no ZIP64.
-    static let largestArchive: Int64 = 0xFFFF_0000
+    package static let largestArchive: Int64 = 0xFFFF_0000
     /// The most entries a stand-in may hold, for the same reason.
-    static let largestEntryCount = 0xFFFF
+    package static let largestEntryCount = 0xFFFF
 
     // MARK: Asking About a File
 
@@ -103,7 +103,7 @@ enum ArchiveStandIn {
     /// bytes are read, so asking this of every archive a reader opens costs
     /// nothing; a self-extracting RAR archive, whose signature lies behind a
     /// program, answers false here and is found by `RARArchive.isRAR(fileAt:)`.
-    static func isRAR(fileAt url: URL) -> Bool {
+    package static func isRAR(fileAt url: URL) -> Bool {
         OwnArchives.kind(ofFileAt: url) == .rar
     }
 
@@ -111,7 +111,7 @@ enum ArchiveStandIn {
     /// encrypted, or any of its files is. False for a file that is no RAR
     /// archive or cannot be read, and for a tar archive or compressed file
     /// (FMT61), which keeps no password and is not opened to ask.
-    static func isProtected(fileAt url: URL) -> Bool {
+    package static func isProtected(fileAt url: URL) -> Bool {
         guard let kind = OwnArchives.kind(ofFileAt: url), kind != .tar else { return false }
         do {
             return try OwnArchives.open(at: url).hasEncryptedFile
@@ -129,7 +129,7 @@ enum ArchiveStandIn {
     /// - Throws: the archive's own error (`OwnArchiveError`): a wrong
     ///   password when no form of the password opens it, too large past what
     ///   a protected archive may hold in memory (`ZipDecryptor.largestArchive`).
-    static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
+    package static func plainArchive(ofFileAt url: URL, password: Secret) throws -> Data {
         try withEachForm(of: password) { form in
             try plainArchive(of: OwnArchives.open(at: url, password: form))
         }
@@ -147,7 +147,7 @@ enum ArchiveStandIn {
     /// password: a RAR archive's password was composed or not by its writer.
     /// - Throws: `wrongPassword` or `wrongPasswordOrDamaged` when no form
     ///   fits; any other error of `body` at once.
-    static func withEachForm<Made>(of password: Secret, _ body: (String) throws -> Made) throws -> Made {
+    package static func withEachForm<Made>(of password: Secret, _ body: (String) throws -> Made) throws -> Made {
         let typed = password.text
         var forms = [typed]
         for form in [typed.precomposedStringWithCanonicalMapping, typed.decomposedStringWithCanonicalMapping] where !forms.contains(form) {
@@ -170,7 +170,7 @@ enum ArchiveStandIn {
     /// (`largestArchive`, or `limit` in a test). A RAR archive that does not
     /// fit is extracted straight to disk instead (FR66,
     /// `ArchiveExtractor.extract(ownArchive:into:budget:isCancelled:progress:)`).
-    static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
+    package static func fits<Source: OwnArchive>(_ archive: Source, limit: Int64 = largestArchive) -> Bool {
         guard archive.members.count <= largestEntryCount else { return false }
         var total: Int64 = Int64(endRecordSize)
         for member in archive.members {
@@ -187,7 +187,7 @@ enum ArchiveStandIn {
     /// file (`RecentStandIn`), or a new one.
     /// - Throws: `RARError`, among them `passwordRequired` for a protected
     ///   archive; the file system's error when the file cannot be written.
-    static func temporaryArchive(ofFileAt url: URL) throws -> Archive {
+    package static func temporaryArchive(ofFileAt url: URL) throws -> Archive {
         let source = RecentStandIn.Source(of: url)
         if let source, let archive = RecentStandIn.reopen(made: source) { return archive }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("rar-\(UUID().uuidString).zip")
@@ -209,20 +209,20 @@ enum ArchiveStandIn {
     /// then its pages, unpacks the RAR archive once and not twice. Only one
     /// is kept: the next RAR archive's replaces it. An open `Archive` reads
     /// through its own descriptor, so removing the file never disturbs one.
-    enum RecentStandIn {
+    package enum RecentStandIn {
         /// How long the stand-in is kept after its last use.
-        static let keptFor: TimeInterval = 60
+        package static let keptFor: TimeInterval = 60
 
         /// What tells a RAR archive's file from another, or from itself
         /// changed: its path, its file number, its size, and its date.
-        struct Source: Equatable, Sendable {
-            let path: String
-            let fileNumber: Int
-            let size: Int64
-            let modified: Date
+        package struct Source: Equatable, Sendable {
+            package let path: String
+            package let fileNumber: Int
+            package let size: Int64
+            package let modified: Date
 
             /// The file at `url` as it is now; nil when it cannot be read.
-            init?(of url: URL) {
+            package init?(of url: URL) {
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
                       let size = (attributes[.size] as? NSNumber)?.int64Value,
                       let modified = attributes[.modificationDate] as? Date else { return nil }
@@ -245,12 +245,12 @@ enum ArchiveStandIn {
         private static let state = OSAllocatedUnfairLock<(kept: Kept?, made: Int)>(initialState: (nil, 0))
 
         /// How many stand-ins have been kept since launch, for tests.
-        static var madeCount: Int { state.withLock { $0.made } }
+        package static var madeCount: Int { state.withLock { $0.made } }
 
         /// The kept stand-in opened again, when it was made from `source`.
         /// The kept stand-in opened again, when it was made from `source`;
         /// nil when it was not, or another thread has just replaced it.
-        static func reopen(made source: Source) -> Archive? {
+        package static func reopen(made source: Source) -> Archive? {
             let file: URL? = state.withLock { state in
                 guard let kept = state.kept, kept.source == source else { return nil }
                 state.kept?.lastUsed = Date()
@@ -268,7 +268,7 @@ enum ArchiveStandIn {
 
         /// Keeps `file`, the stand-in just made from `source`, in place of the
         /// one kept before, which is removed.
-        static func keep(_ file: URL, madeFrom source: Source) {
+        package static func keep(_ file: URL, madeFrom source: Source) {
             let replaced = state.withLock { state -> URL? in
                 defer { state = (Kept(file: file, source: source, lastUsed: Date()), state.made + 1) }
                 return state.kept?.file
@@ -295,7 +295,7 @@ enum ArchiveStandIn {
     /// it unpacks to, and the space left on the disk (`ArchiveLimits`).
     /// - Throws: `RARError`; `ArchiveBudgetError` past a limit;
     ///   `ImportCancelled` when `isCancelled` says to stop.
-    static func writeStandIn(ofFileAt url: URL, to file: URL, isCancelled: ImportCancellationCheck = { false }) throws {
+    package static func writeStandIn(ofFileAt url: URL, to file: URL, isCancelled: ImportCancellationCheck = { false }) throws {
         try writeStandIn(of: OwnArchives.open(at: url), passwordGiven: false, to: file, isCancelled: isCancelled)
     }
 
@@ -304,7 +304,7 @@ enum ArchiveStandIn {
     /// a batch import keeps, as `writeStandIn(ofFileAt:to:isCancelled:)` does.
     /// - Parameter limit: the most bytes the stand-in may hold, and the most
     ///   that may be unpacked for it (`largestArchive`); tests give less.
-    static func writeStandIn<Source: OwnArchive>(
+    package static func writeStandIn<Source: OwnArchive>(
         of archive: Source, passwordGiven: Bool, to file: URL, limit: Int64 = largestArchive,
         isCancelled: ImportCancellationCheck = { false }
     ) throws {
@@ -330,7 +330,7 @@ enum ArchiveStandIn {
 
     /// The checksum recorded for a file that could not be unpacked: an empty
     /// entry's real CRC32 is 0, so no reader takes the entry as sound.
-    static let failedEntryChecksum: UInt32 = 0xDEAD_DA7A
+    package static let failedEntryChecksum: UInt32 = 0xDEAD_DA7A
 
     /// Writes `archive` as a stored ZIP archive to `output`.
     /// - Parameters:

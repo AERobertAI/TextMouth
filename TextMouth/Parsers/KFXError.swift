@@ -7,7 +7,7 @@ import Foundation
 /// whichever Kindle format the book is in. Every case here is a full
 /// sentence a listener can act on; none names the file, which an import's
 /// failure does (`ImportFailure`).
-enum KFXError: LocalizedError, LogDescribing, Equatable {
+package enum KFXError: LocalizedError, LogDescribing, Equatable {
     /// The file is a Kindle Create package (a ZIP holding a `.kdf` database,
     /// the file Kindle Create and Kindle Previewer write for an author).
     /// TextMouth does not read it; it is a later item.
@@ -20,7 +20,7 @@ enum KFXError: LocalizedError, LogDescribing, Equatable {
     /// that sits beside a Kindle book's main file.
     case partOfABook
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .kindleCreatePackage:
             // Translators: Why a file could not be imported: it is a package that Kindle Create writes for an author, which TextMouth does not read yet. Kindle Create is a program's name.
@@ -36,7 +36,7 @@ enum KFXError: LocalizedError, LogDescribing, Equatable {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .kindleCreatePackage: return "This file is a Kindle Create package, which TextMouth can't read yet." // l10n: no (debug log)
         case .noFlowingText: return "This Kindle book has no flowing text, as in a comic or print replica, so TextMouth can't read it." // l10n: no (debug log)

@@ -12,16 +12,16 @@ import Foundation
 /// a count of days and only the format says it is a date: `formatCode(for:)`
 /// gives the format's code when the file defines it, and the built-in
 /// formats (0 to 49) are the ones .xlsx has under the same numbers.
-struct LegacyExcelWorkbook: Equatable, Sendable {
+package struct LegacyExcelWorkbook: Equatable, Sendable {
 
     /// The layout of the records: Excel 97 to 2003, or Excel 5 and 95.
-    enum Version: Equatable, Sendable {
+    package enum Version: Equatable, Sendable {
         case biff8
         case biff5
     }
 
     /// One cell's value.
-    enum Value: Equatable, Sendable {
+    package enum Value: Equatable, Sendable {
         /// Text: a shared or inline string, or a formula's text result.
         case text(String)
         /// A number, and the number of its number format.
@@ -33,58 +33,58 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
     }
 
     /// A value and the column it is in.
-    struct Cell: Equatable, Sendable {
+    package struct Cell: Equatable, Sendable {
         /// The column, counted from 0 (column A).
-        let column: Int
-        let value: Value
+        package let column: Int
+        package let value: Value
     }
 
     /// One row that holds at least one value.
-    struct Row: Equatable, Sendable {
+    package struct Row: Equatable, Sendable {
         /// The row, counted from 0 (row 1).
-        let index: Int
+        package let index: Int
         /// The row's values, in column order, one to a column.
-        let cells: [Cell]
+        package let cells: [Cell]
     }
 
     /// A block of merged cells; only its top left cell is shown.
-    struct MergedRange: Equatable, Sendable {
-        let rows: ClosedRange<Int>
-        let columns: ClosedRange<Int>
+    package struct MergedRange: Equatable, Sendable {
+        package let rows: ClosedRange<Int>
+        package let columns: ClosedRange<Int>
     }
 
     /// One worksheet. Chart sheets and macro sheets hold no cells and are left out.
-    struct Sheet: Equatable, Sendable {
+    package struct Sheet: Equatable, Sendable {
         /// The sheet's name, as on its tab.
-        var name: String
+        package var name: String
         /// Whether the sheet is hidden (or "very hidden", which only a macro shows).
-        var isHidden: Bool
+        package var isHidden: Bool
         /// The rows that hold values, in order.
-        var rows: [Row] = []
+        package var rows: [Row] = []
         /// The rows that are hidden, filtered out, or collapsed.
-        var hiddenRows: Set<Int> = []
+        package var hiddenRows: Set<Int> = []
         /// The runs of hidden columns.
-        var hiddenColumns: [ClosedRange<Int>] = []
+        package var hiddenColumns: [ClosedRange<Int>] = []
         /// The merged blocks.
-        var mergedRanges: [MergedRange] = []
+        package var mergedRanges: [MergedRange] = []
         /// Whether the reading stopped before the sheet's end, at
         /// `LegacyExcelWorkbook.maximumCells` values in the sheet.
-        var isCutShort = false
+        package var isCutShort = false
     }
 
     /// The layout the file is in.
-    var version: Version
+    package var version: Version
     /// Whether day 0 is January 1, 1904 (workbooks from the old Mac Excel)
     /// and not the last day of 1899.
-    var uses1904Dates = false
+    package var uses1904Dates = false
     /// The number formats the file defines, by number.
-    var formatCodes: [Int: String] = [:]
+    package var formatCodes: [Int: String] = [:]
     /// The worksheets, in the order of their tabs.
-    var sheets: [Sheet] = []
+    package var sheets: [Sheet] = []
 
     /// The code of number format `formatID` when the file defines it, or nil
     /// for a built-in format.
-    func formatCode(for formatID: Int) -> String? {
+    package func formatCode(for formatID: Int) -> String? {
         formatCodes[formatID]
     }
 
@@ -93,23 +93,23 @@ struct LegacyExcelWorkbook: Equatable, Sendable {
     /// The most values read from one sheet. A 64 MB file could hold ten
     /// million, which nobody listens to and no iPhone holds in memory; a
     /// sheet with more is read that far and marked `isCutShort`.
-    static let maximumCells = 2_000_000
+    package static let maximumCells = 2_000_000
     /// The most sheets read from one workbook: the limit every sheet reader
     /// writes to. Excel itself is bounded only by memory, and a real
     /// workbook has a handful.
-    static var maximumSheets: Int { SheetLimits.current.sheets }
+    package static var maximumSheets: Int { SheetLimits.current.sheets }
     /// The last column of a legacy sheet (IV), counted from 0.
-    static let lastColumn = 255
+    package static let lastColumn = 255
     /// The most shared strings kept. An empty string is 3 bytes in the file
     /// and 16 in memory, so a 64 MB file could claim 21 million; no sheet
     /// that is read whole names more than `maximumCells` of them. A cell
     /// that names a string past these is empty.
-    static let maximumSharedStrings = 4_000_000
+    package static let maximumSharedStrings = 4_000_000
     /// The most cell formats kept: a cell names its format in 16 bits.
-    static let maximumCellFormats = 0x1_0000
+    package static let maximumCellFormats = 0x1_0000
     /// The most runs of hidden columns kept from one sheet: a real sheet
     /// has one for each column at most.
-    static let maximumHiddenColumnRuns = lastColumn + 1
+    package static let maximumHiddenColumnRuns = lastColumn + 1
 }
 
 // MARK: - Reading
@@ -136,7 +136,7 @@ extension LegacyExcelWorkbook {
     /// - Throws: `PasswordProtectedDocument` for an encrypted workbook, and
     ///   `OLEDamage` for a file that is not a readable workbook; what
     ///   `checkCancellation` throws.
-    static func read(
+    package static func read(
         _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
         maximumSharedStrings: Int = LegacyExcelWorkbook.maximumSharedStrings,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
@@ -162,7 +162,7 @@ extension LegacyExcelWorkbook {
     /// are a signed integer (bit 1 set) or the high 30 bits of a double,
     /// divided by 100 when bit 0 is set. Excel stores most numbers this
     /// way, in 4 bytes where a double takes 8.
-    static func rkValue(_ rk: Int) -> Double {
+    package static func rkValue(_ rk: Int) -> Double {
         let number: Double
         if rk & 0x02 != 0 {
             // A signed 30-bit integer in the high bits.
@@ -182,7 +182,7 @@ extension LegacyExcelWorkbook {
 /// record is held to the stream's length, every index to its table, each
 /// sheet's values to `maximumCells`, and the records all the sheets walk to
 /// twice the stream's length (`sheetBytesLeft`).
-struct LegacyExcelWorkbookReader {
+package struct LegacyExcelWorkbookReader {
     /// The stream's records; decrypted, once, when the workbook is encrypted
     /// with Excel's own password (`LegacyExcelEncryption`).
     private var stream: BIFFRecordStream
@@ -196,7 +196,7 @@ struct LegacyExcelWorkbookReader {
     /// What the globals say: the layout, the date system, the number
     /// formats, and each worksheet's name and state. The sheets hold no rows
     /// until `sheet(at:)` reads them.
-    private(set) var workbook: LegacyExcelWorkbook
+    package private(set) var workbook: LegacyExcelWorkbook
     /// The offsets of the sheets' records already read: a sheet's records are
     /// read once, however many sheets claim them.
     private var offsetsRead: Set<Int> = []
@@ -256,7 +256,7 @@ struct LegacyExcelWorkbookReader {
     ///   `OLEDamage` when the file is no compound file, has neither stream,
     ///   or its stream does not begin with the globals of a BIFF8 or BIFF5
     ///   workbook; what `checkCancellation` throws.
-    init(
+    package init(
         _ data: Data, maximumCells: Int = LegacyExcelWorkbook.maximumCells,
         maximumSharedStrings: Int = LegacyExcelWorkbook.maximumSharedStrings,
         checkCancellation: @escaping () throws -> Void = { try ImportCancellation.throwIfCancelled() }
@@ -290,7 +290,7 @@ struct LegacyExcelWorkbookReader {
     /// A sheet whose records another sheet already claimed is read as empty.
     /// - Throws: `OLEDamage` when the sheet's records are not where the
     ///   globals say; what `checkCancellation` throws.
-    mutating func sheet(at position: Int) throws -> LegacyExcelWorkbook.Sheet {
+    package mutating func sheet(at position: Int) throws -> LegacyExcelWorkbook.Sheet {
         guard workbook.sheets.indices.contains(position), sheetOffsets.indices.contains(position) else {
             throw OLEDamage(reason: "the workbook has no sheet \(position)")
         }

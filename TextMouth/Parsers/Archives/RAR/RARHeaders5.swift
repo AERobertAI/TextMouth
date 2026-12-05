@@ -6,7 +6,7 @@
 import Foundation
 
 /// Reads the block headers of RAR 5 archives (rardecode's `archive50`).
-struct RARHeaders5: RARHeaderReader {
+package struct RARHeaders5: RARHeaderReader {
     // Block types.
     private static let archiveBlock: UInt64 = 1
     private static let fileBlock: UInt64 = 2
@@ -15,10 +15,10 @@ struct RARHeaders5: RARHeaderReader {
 
     /// The longest header (rardecode's `maxHeaderSize`, from the technical
     /// note).
-    static let maxHeaderSize = 0x20_0000
+    package static let maxHeaderSize = 0x20_0000
     /// The largest dictionary the format can name, 64 GB (rardecode's
     /// `maxDictSize`).
-    static let maxDictionarySize: Int64 = 0x10_0000_0000
+    package static let maxDictionarySize: Int64 = 0x10_0000_0000
     /// The longest salt PBKDF2 is given (rardecode's `maxPbkdf2Salt`); a
     /// record holds 16 bytes.
     private static let saltSize = 16
@@ -41,8 +41,8 @@ struct RARHeaders5: RARHeaderReader {
 
     /// The archive's keys.
     private let keys: RARKeys
-    private(set) var isSolid = false
-    let usesOldVolumeNames = false
+    package private(set) var isSolid = false
+    package let usesOldVolumeNames = false
     /// The key every header after the encryption block is encrypted with.
     private var headerKey: [UInt8]?
     /// Whether the archive has more than one volume.
@@ -51,14 +51,14 @@ struct RARHeaders5: RARHeaderReader {
     /// has proven the password yet.
     private var proof = RARPasswordProof()
 
-    var headersAreEncrypted: Bool { headerKey != nil }
+    package var headersAreEncrypted: Bool { headerKey != nil }
 
     /// A reader that decrypts with `keys`.
-    init(keys: RARKeys) {
+    package init(keys: RARKeys) {
         self.keys = keys
     }
 
-    mutating func openVolume(_ cursor: inout RARVolumeCursor) throws -> Int? {
+    package mutating func openVolume(_ cursor: inout RARVolumeCursor) throws -> Int? {
         // Each volume starts with its own encryption block, if any.
         headerKey = nil
         var header = try readHeader(&cursor)
@@ -74,7 +74,7 @@ struct RARHeaders5: RARHeaderReader {
         return flags & 0x0002 != 0 ? Int(clamping: header.fields.uvarint()) : nil
     }
 
-    mutating func nextBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
+    package mutating func nextBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
         let reader = self
         return try provingPassword { try reader.nextCheckedBlock(&cursor) }
     }

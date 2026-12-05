@@ -3,17 +3,17 @@ import Foundation
 // MARK: - Wording
 
 /// The words a spreadsheet's book and its refusals say.
-enum SheetBookWording {
+package enum SheetBookWording {
     /// The sentence that ends a sheet cut at the row limit, read aloud as
     /// the sheet's last paragraph: the listener hears that the sheet goes on,
     /// rather than taking the last row read for the last row there is.
-    static func rowLimitNotice(rows: Int) -> String {
+    package static func rowLimitNotice(rows: Int) -> String {
         // Translators: A sentence TextMouth adds to the text of a book made from a spreadsheet, read aloud after the last row it read of a very long sheet. %lld is how many rows were read, such as 10,000.
         InterfaceText.line("sheetBookWording.rowLimitNotice", "TextMouth read only the first \(number: rows) rows of this sheet.")
     }
 
     /// The first sentence of the refusal of a workbook that cannot be read.
-    static var unreadable: String {
+    package static var unreadable: String {
         // Translators: First sentence of why a spreadsheet (an Excel or OpenDocument workbook) could not be imported. The next sentence says it may be damaged, or another kind of file.
         InterfaceText.line("sheetBookWording.unreadable", "This file could not be read as a spreadsheet.")
     }
@@ -24,13 +24,13 @@ enum SheetBookWording {
 /// A spreadsheet TextMouth cannot read: not a workbook at all, or one whose
 /// parts are damaged. Its sentence never names the file, which the import's
 /// failure does (`ImportFailure`).
-struct SheetReadError: LocalizedError, LogDescribing, Equatable {
-    var errorDescription: String? {
+package struct SheetReadError: LocalizedError, LogDescribing, Equatable {
+    package var errorDescription: String? {
         SentenceWording.joined([SheetBookWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
     }
 
     /// The failure in English for the debug log (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         "This file could not be read as a spreadsheet. It may be damaged, or another kind of file." // l10n: no (debug log)
     }
 }
@@ -65,9 +65,9 @@ struct SheetReadError: LocalizedError, LogDescribing, Equatable {
 /// order while `wantsMoreRows`, then `endSheet`, for each sheet it reads
 /// (skipping hidden sheets and hidden rows itself), and `finish` for the
 /// Markdown. The rows are never held: each is written as it comes.
-final class SheetBookWriter {
+package final class SheetBookWriter {
     /// What stands between two cells of a row.
-    static let cellSeparator = ", "
+    package static let cellSeparator = ", "
 
     /// The limits rows, cells, and sheets are held to.
     private let limits: SheetLimits
@@ -101,7 +101,7 @@ final class SheetBookWriter {
 
     /// A writer held to `limits` and to `byteLimit` bytes of Markdown (the
     /// limits in force, unless a test gives others).
-    init(
+    package init(
         limits: SheetLimits = .current,
         byteLimit: Int64 = DocumentByteLimit.current,
         namesColumns: Bool = false
@@ -115,12 +115,12 @@ final class SheetBookWriter {
 
     /// Whether another sheet may be begun: false past `SheetLimits.sheets`,
     /// when a reader stops reading the workbook.
-    var wantsMoreSheets: Bool { sheetCount < limits.sheets }
+    package var wantsMoreSheets: Bool { sheetCount < limits.sheets }
 
     /// Begins a sheet named `name`, which becomes its heading; nil for a
     /// file that is one unnamed table. `hiddenColumns` (counted from 0) and
     /// the cells `merges` covers are left out of every row.
-    func beginSheet(named name: String?, hiddenColumns: IndexSet = IndexSet(), merges: SheetMergedRanges = SheetMergedRanges()) {
+    package func beginSheet(named name: String?, hiddenColumns: IndexSet = IndexSet(), merges: SheetMergedRanges = SheetMergedRanges()) {
         endSheet()
         sheetCount += 1
         isInSheet = true
@@ -136,10 +136,10 @@ final class SheetBookWriter {
     /// the limit, when a reader may stop reading the sheet (the notice is
     /// written by `endSheet`). A reader that cannot stop may go on calling
     /// `addRow`, which then writes nothing.
-    var wantsMoreRows: Bool { isInSheet && !isCut }
+    package var wantsMoreRows: Bool { isInSheet && !isCut }
 
     /// Ends the open sheet, with the notice of a sheet that was cut.
-    func endSheet() {
+    package func endSheet() {
         guard isInSheet else { return }
         isInSheet = false
         if isCut {
@@ -149,7 +149,7 @@ final class SheetBookWriter {
 
     /// The book's Markdown: every sheet written so far.
     /// - Throws: `DocumentTooLargeError` when the text passed the byte limit.
-    func finish() throws -> String {
+    package func finish() throws -> String {
         endSheet()
         try checkSize()
         return markdown
@@ -163,7 +163,7 @@ final class SheetBookWriter {
     /// a column given twice keeps its last text.
     /// - Throws: `DocumentTooLargeError` when the text passes the byte
     ///   limit, and `ImportCancelled` when the import was cancelled.
-    func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
+    package func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
         guard wantsMoreRows else { return }
         var row: [String] = []
         for cell in cells where cell.column >= 0 && cell.column < limits.columnsPerRow {
@@ -188,7 +188,7 @@ final class SheetBookWriter {
     /// past `SheetLimits.columnsPerRow` are left out here, the writer's own
     /// limit, whatever the caller already dropped.
     /// - Throws: As `addRow(index:cells:)`.
-    func addRow(_ texts: [String]) throws {
+    package func addRow(_ texts: [String]) throws {
         guard wantsMoreRows else { return }
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
@@ -237,7 +237,7 @@ final class SheetBookWriter {
 
     /// `text` as one line: every run of white space, line breaks, and
     /// control characters is one space, and none begins or ends it.
-    static func singleLine(_ text: String) -> String {
+    package static func singleLine(_ text: String) -> String {
         var line = ""
         var needsSpace = false
         for scalar in text.unicodeScalars {

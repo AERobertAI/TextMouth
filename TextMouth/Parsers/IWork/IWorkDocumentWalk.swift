@@ -14,7 +14,7 @@ extension IWorkContentReader {
     /// - Throws: `IWorkDamage.malformed` for objects that are no document
     ///   of the three apps, `.tooLarge` past a limit, and what
     ///   `checkCancellation` throws.
-    mutating func read(expecting expected: IWorkKind) throws -> (kind: IWorkKind, blocks: [IWorkBlock]) {
+    package mutating func read(expecting expected: IWorkKind) throws -> (kind: IWorkKind, blocks: [IWorkBlock]) {
         // The document is always the object numbered 1.
         guard let root = store.object(1) else { throw IWorkDamage.malformed }
         let document = root.message

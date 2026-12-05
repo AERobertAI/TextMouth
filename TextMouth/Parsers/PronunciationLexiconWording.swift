@@ -5,62 +5,62 @@ import Foundation
 /// type holds them so a test pins every word; VoiceOver speaks all of them,
 /// so none uses a file extension or an abbreviation read letter by letter
 /// (the format is "a pronunciation lexicon file").
-enum PronunciationLexiconWording {
+package enum PronunciationLexiconWording {
     // MARK: - The buttons
 
     /// The title of the Import button.
-    static var importButton: String {
+    package static var importButton: String {
         // Translators: Title of the button in Settings, Text, Substitutions that adds rules from a pronunciation lexicon file.
         InterfaceText.line("pronunciationLexicon.importButton", "Import Rules…")
     }
     /// What VoiceOver reads for the Import button.
-    static var importLabel: String {
+    package static var importLabel: String {
         // Translators: VoiceOver label of the Import Rules button in Settings, Text, Substitutions.
         InterfaceText.line("pronunciationLexicon.importLabel", "Import rules from a pronunciation lexicon file")
     }
     /// The Import button's hint: what it takes and what it leaves.
-    static var importHint: String {
+    package static var importHint: String {
         // Translators: VoiceOver hint of the Import Rules button in Settings, Text, Substitutions: what is added and what is left out.
         InterfaceText.line("pronunciationLexicon.importHint", "Adds the lexicon's entries after your rules; entries with only a phonetic spelling are set aside")
     }
     /// The title of the Export button.
-    static var exportButton: String {
+    package static var exportButton: String {
         // Translators: Title of the button in Settings, Text, Substitutions that saves the rules as a pronunciation lexicon file.
         InterfaceText.line("pronunciationLexicon.exportButton", "Export Rules…")
     }
     /// What VoiceOver reads for the Export button.
-    static var exportLabel: String {
+    package static var exportLabel: String {
         // Translators: VoiceOver label of the Export Rules button in Settings, Text, Substitutions.
         InterfaceText.line("pronunciationLexicon.exportLabel", "Export rules as a pronunciation lexicon file")
     }
     /// The Export button's hint.
-    static var exportHint: String {
+    package static var exportHint: String {
         // Translators: VoiceOver hint of the Export Rules button in Settings, Text, Substitutions: which rules are saved and which are left out.
         InterfaceText.line("pronunciationLexicon.exportHint", "Saves your plain text rules that are on; regular expression rules are left out")
     }
     /// The message of the Open panel Import chooses a file in.
-    static var importPanelMessage: String {
+    package static var importPanelMessage: String {
         // Translators: Message of the Open panel that Import Rules shows, asking for a pronunciation lexicon file.
         InterfaceText.line("pronunciationLexicon.importPanelMessage", "Choose a pronunciation lexicon file to add as rules.")
     }
     /// The message of the Save panel Export names a file in.
-    static var exportPanelMessage: String {
+    package static var exportPanelMessage: String {
         // Translators: Message of the Save panel that Export Rules shows.
         InterfaceText.line("pronunciationLexicon.exportPanelMessage", "Save your rules as a pronunciation lexicon file.")
     }
     /// The name the Save panel offers.
-    static let exportFileName = "Substitution Rules.pls" // l10n: no (file name offered by the Save panel, kept English like every file name TextMouth writes)
+    package static let exportFileName = "Substitution Rules.pls" // l10n: no (file name offered by the Save panel, kept English like every file name TextMouth writes)
 
     // MARK: - Import
 
     /// The title of the alert after an import that added rules or found
     /// everything already there.
-    static var importedTitle: String {
+    package static var importedTitle: String {
         // Translators: Title of the alert after a pronunciation lexicon was imported as substitution rules.
         InterfaceText.line("pronunciationLexicon.importedTitle", "Rules Imported")
     }
     /// The title of the alert after an import that could not read its file.
-    static var importFailedTitle: String {
+    package static var importFailedTitle: String {
         // Translators: Title of the alert when a pronunciation lexicon file could not be imported.
         InterfaceText.line("pronunciationLexicon.importFailedTitle", "Import Failed")
     }
@@ -73,7 +73,7 @@ enum PronunciationLexiconWording {
     /// 2 entries give only a phonetic spelling, which TextMouth cannot use,
     /// so they were set aside." A lexicon past the limit adds "7 entries were
     /// not read, because a lexicon adds at most 5000 rules at a time."
-    static func imported(fileName: String, added: Int, alreadyPresent: Int, setAside: Int, unread: Int = 0) -> String {
+    package static func imported(fileName: String, added: Int, alreadyPresent: Int, setAside: Int, unread: Int = 0) -> String {
         var sentences = [
             added == 0
                 // Translators: A sentence of the alert after a pronunciation lexicon import: nothing was added. %@ is the file's name.
@@ -106,7 +106,7 @@ enum PronunciationLexiconWording {
     }
 
     /// Why a file could not be read as a lexicon.
-    static func importFailure(fileName: String, _ error: PronunciationLexicon.ReadError?) -> String {
+    package static func importFailure(fileName: String, _ error: PronunciationLexicon.ReadError?) -> String {
         switch error {
         case .notXML?:
             // Translators: Message of the alert when a file chosen as a pronunciation lexicon is not valid XML. %@ is the file's name.
@@ -129,12 +129,12 @@ enum PronunciationLexiconWording {
     // MARK: - Export
 
     /// The title of the alert after rules were written.
-    static var exportedTitle: String {
+    package static var exportedTitle: String {
         // Translators: Title of the alert after substitution rules were saved as a pronunciation lexicon.
         InterfaceText.line("pronunciationLexicon.exportedTitle", "Rules Exported")
     }
     /// The title of the alert when no rule can be written, or the file could not be.
-    static var exportFailedTitle: String {
+    package static var exportFailedTitle: String {
         // Translators: Title of the alert when substitution rules could not be saved as a pronunciation lexicon.
         InterfaceText.line("pronunciationLexicon.exportFailedTitle", "Export Failed")
     }
@@ -144,7 +144,7 @@ enum PronunciationLexiconWording {
     ///
     /// "Exported 5 rules to “rules.pls”. 2 rules were left out, because a
     /// regular expression or a rule that is off cannot be written in a lexicon."
-    static func exported(fileName: String, written: Int, leftOut: Int) -> String {
+    package static func exported(fileName: String, written: Int, leftOut: Int) -> String {
         var sentences = [
             // Translators: A sentence of the alert after substitution rules were saved as a pronunciation lexicon. %1$lld is the number of rules written; %2$@ is the file's name.
             InterfaceText.line("pronunciationLexicon.exported.rules", "Exported \(number: written) rules to “\(fileName)”.")
@@ -159,13 +159,13 @@ enum PronunciationLexiconWording {
     }
 
     /// The sentence when no rule can be written at all.
-    static var nothingToExport: String {
+    package static var nothingToExport: String {
         // Translators: Message of the alert when Export Rules finds no rule it can write as a pronunciation lexicon.
         InterfaceText.line("pronunciationLexicon.nothingToExport", "No rules to export: only plain text rules that are on can be written in a lexicon.")
     }
 
     /// The sentence when the file could not be saved.
-    static func exportWriteFailure(fileName: String) -> String {
+    package static func exportWriteFailure(fileName: String) -> String {
         // Translators: Message of the alert when a pronunciation lexicon file could not be saved. %@ is the file's name.
         InterfaceText.line("pronunciationLexicon.exportWriteFailure", "TextMouth could not save “\(fileName)”.")
     }

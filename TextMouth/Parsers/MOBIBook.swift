@@ -14,64 +14,64 @@ import SwiftSoup
 /// It refuses what TextMouth does not read, in this order: a book that is
 /// encrypted or carries DRM (never removed, and checked in both halves of a
 /// hybrid), and a text compressed in a way not read.
-struct MOBIBook {
+package struct MOBIBook {
 
     /// What the book says about itself.
-    struct Metadata: Equatable {
+    package struct Metadata: Equatable {
         /// The title: EXTH 503, else the full name in the header, else the
         /// database name; empty when the book names none.
-        var title: String
+        package var title: String
         /// The authors (EXTH 100) joined with commas; empty when it names none.
-        var author: String
+        package var author: String
         /// The language (EXTH 524), such as "en"; nil when it names none.
-        var language: String?
+        package var language: String?
     }
 
     /// One part of the book's text, as HTML.
-    struct Section {
+    package struct Section {
         /// The title the book's contents gives the part, nil when it gives
         /// none (the part before the first entry, or a part cut at a page
         /// break).
-        var title: String?
+        package var title: String?
         /// The part's HTML: the book's own markup with an anchor
         /// (`<a id="filepos-N"></a>`) at every place it names, and the
         /// Mobipocket tags taken out.
-        var html: String
+        package var html: String
         /// The contents entries that name places in the book, by the id of
         /// their anchor; the converter writes each as a heading annotation.
-        var headingTargets: [String: MarkdownHeadingAnnotation]
+        package var headingTargets: [String: MarkdownHeadingAnnotation]
         /// The pages the book's own page list begins at elements of the
         /// HTML, by the element's id; none for a MOBI book, which has no
         /// print pages, and for a KFX book that has no page list.
-        var pages = HTMLPageTargets()
+        package var pages = HTMLPageTargets()
         /// Whether a chapter that nothing titles takes the book's own title
         /// (a KFX book's only such chapter is its first, or the whole of a
         /// book with no contents and no headings) rather than "Chapter" and
         /// its number, which a MOBI book's does.
-        var untitledTakesBookTitle = false
+        package var untitledTakesBookTitle = false
         /// Whether the converter takes out the text of a navigation list the
         /// section repeats, as it does for an EPUB's documents (a KF8 book's
         /// documents are an EPUB's, a MOBI 6 book's are not).
-        var stripsDuplicateNavigation = false
+        package var stripsDuplicateNavigation = false
         /// For a KF8 book: the number of the document the section is, from 1
         /// in the book's reading order, counting every document as the EPUB
         /// reader counts a spine's. A chapter nothing titles is "Chapter" and
         /// this number. Nil for a section that is numbered by the chapters
         /// that hold text before it, as a MOBI 6 book's is.
-        var documentNumber: Int?
+        package var documentNumber: Int?
         /// Whether the section continues the chapter before it: calibre cut
         /// one document of the EPUB into several, and this is a later piece
         /// of it. Its words are read in the chapter before it, with no heading
         /// of its own (`KF8Book`).
-        var continuesPrevious = false
+        package var continuesPrevious = false
         /// For a section that continues the chapter before it: whether the
         /// cut fell in the middle of a paragraph, so the two halves are read
         /// as one paragraph, with no break between them.
-        var joinsParagraph = false
+        package var joinsParagraph = false
     }
 
     /// Which half of a hybrid file is read.
-    enum HybridChoice: Equatable {
+    package enum HybridChoice: Equatable {
         /// The KF8 half, which keeps the book's structure; the MOBI 6 half
         /// when the KF8 half does not read.
         case kf8
@@ -90,14 +90,14 @@ struct MOBIBook {
     /// gave them (the MOBI 6 half of a calibre hybrid has every heading at
     /// level 1). A KF8 half that fails to read, in any way but protection
     /// and a cancel, leaves the MOBI 6 half.
-    static let hybridChoice = HybridChoice.kf8
+    package static let hybridChoice = HybridChoice.kf8
 
-    var metadata: Metadata
-    var sections: [Section]
+    package var metadata: Metadata
+    package var sections: [Section]
     /// Whether the book's print pages (the page-break elements of its
     /// markup) are written: for a KF8 book, whose documents keep them as an
     /// EPUB's do; a MOBI 6 book has none.
-    private(set) var includesPages = false
+    package private(set) var includesPages = false
 
     // MARK: Opening
 
@@ -108,7 +108,7 @@ struct MOBIBook {
     ///     read stops when it throws. By default it hears the import running
     ///     on this thread being cancelled.
     /// - Throws: see `init(data:hybrid:checkCancellation:)`.
-    init(
+    package init(
         bytes: [UInt8], hybrid: HybridChoice = MOBIBook.hybridChoice,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws {
@@ -122,7 +122,7 @@ struct MOBIBook {
     ///   (see the type's comment for the refusals), `DocumentTooLargeError`
     ///   for a text past `DocumentByteLimit`, `FileImportError.noTextToRead`
     ///   for a book without text, and what `checkCancellation` throws.
-    init(
+    package init(
         data: Data, hybrid: HybridChoice = MOBIBook.hybridChoice,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws {
@@ -204,12 +204,12 @@ struct MOBIBook {
     /// and author. A hybrid file is named as it is read: from its KF8 half
     /// first, and from its MOBI 6 half where that names nothing.
     /// - Throws: `MOBIError` for a file that is not a Kindle book.
-    static func metadata(in bytes: [UInt8], hybrid: HybridChoice = MOBIBook.hybridChoice) throws -> Metadata {
+    package static func metadata(in bytes: [UInt8], hybrid: HybridChoice = MOBIBook.hybridChoice) throws -> Metadata {
         try metadata(in: Data(bytes), hybrid: hybrid)
     }
 
     /// `metadata(in:hybrid:)` for a file that may be mapped into memory.
-    static func metadata(in data: Data, hybrid: HybridChoice = MOBIBook.hybridChoice) throws -> Metadata {
+    package static func metadata(in data: Data, hybrid: HybridChoice = MOBIBook.hybridChoice) throws -> Metadata {
         let database = try MOBIPalmDatabase(data: data)
         let headers = try MOBIHeaders(
             record0: try database.record(0, "Record 0"),

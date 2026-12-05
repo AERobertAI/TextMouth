@@ -14,25 +14,25 @@ import Foundation
 /// the converted file through `afinfo`, in a child process
 /// (`AudioFileInfo.markers`). Opening a file for its markers reads its
 /// chunks, not its samples: no decoder runs.
-enum AudioMarkerList {
+package enum AudioMarkerList {
     /// One marker: its name and its place in sample frames.
-    struct Marker: Equatable, Sendable {
+    package struct Marker: Equatable, Sendable {
         /// Its name; empty when it has none.
-        let name: String
+        package let name: String
         /// Where it is, in sample frames from the file's start.
-        let frame: Double
+        package let frame: Double
     }
 
     /// The extensions (lowercase) of the files whose markers are read and
     /// written here.
-    static let fileExtensions: Set<String> = ["wav", "wave", "aif", "aiff", "caf"]
+    package static let fileExtensions: Set<String> = ["wav", "wave", "aif", "aiff", "caf"]
 
     /// The most markers read from one file.
-    static let maximumMarkers = 10_000
+    package static let maximumMarkers = 10_000
 
     /// Whether `url`'s extension, in any case, names a file whose markers are
     /// read and written here.
-    static func mayHoldMarkers(_ url: URL) -> Bool {
+    package static func mayHoldMarkers(_ url: URL) -> Bool {
         fileExtensions.contains(url.pathExtension.lowercased())
     }
 
@@ -42,7 +42,7 @@ enum AudioMarkerList {
     /// in seconds, titled by its name, in the shape every chapter list read
     /// by hand takes (`NeroChapterReader.Chapter`). Empty when the file has no
     /// markers or cannot be read.
-    static func chapters(at url: URL) -> [NeroChapterReader.Chapter] {
+    package static func chapters(at url: URL) -> [NeroChapterReader.Chapter] {
         guard let read = read(at: url), read.sampleRate > 0 else { return [] }
         return read.markers.map { NeroChapterReader.Chapter(title: $0.name, start: $0.frame / read.sampleRate) }
     }
@@ -50,7 +50,7 @@ enum AudioMarkerList {
     /// The markers of the file at `url`, in the file's order, with its sample
     /// rate, which their frames count in; nil for a file this helper never
     /// opens, or one Core Audio cannot open.
-    static func read(at url: URL) -> (markers: [Marker], sampleRate: Double)? {
+    package static func read(at url: URL) -> (markers: [Marker], sampleRate: Double)? {
         guard mayHoldMarkers(url), !AudioFormatExtensions.isNeverDecodedInApp(url) else { return nil }
         var file: AudioFileID?
         let status = AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) // lint-ok: refused above unless WAVE, AIFF, or TextMouth's own CAF, and never Ogg
@@ -107,7 +107,7 @@ enum AudioMarkerList {
     // MARK: - Writing
 
     /// Why markers could not be written.
-    enum WriteError: Error, Equatable {
+    package enum WriteError: Error, Equatable {
         /// The file is of a kind this helper never opens.
         case notMarkable
         /// Core Audio refused, with its status.
@@ -122,7 +122,7 @@ enum AudioMarkerList {
     /// is written when it is closed.
     /// - Throws: `WriteError.notMarkable` for a file this helper never
     ///   opens; `WriteError.refused` with Core Audio's status otherwise.
-    static func write(_ chapters: [(title: String, start: TimeInterval)], to url: URL) throws {
+    package static func write(_ chapters: [(title: String, start: TimeInterval)], to url: URL) throws {
         guard mayHoldMarkers(url), !AudioFormatExtensions.isNeverDecodedInApp(url) else { throw WriteError.notMarkable }
         var file: AudioFileID?
         let opened = AudioFileOpenURL(url as CFURL, .readWritePermission, 0, &file) // lint-ok: refused above unless WAVE, AIFF, or TextMouth's own CAF, and never Ogg

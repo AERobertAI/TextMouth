@@ -12,39 +12,39 @@ import Foundation
 /// when Foundation's own guess names it (an encoding Foundation names that
 /// is not here is left out, because a reading TextMouth cannot name well is
 /// not worth the risk of a wrong guess).
-enum TextEncodingCatalog {
+package enum TextEncodingCatalog {
 
     /// One encoding of the catalog.
-    struct Entry: Equatable, Sendable {
+    package struct Entry: Equatable, Sendable {
         /// The identifier a book records for the encoding: its IANA name in
         /// lowercase, as Core Foundation spells it ("windows-1251",
         /// "koi8-r", "macintosh", "cp932"). Looked up again on every later
         /// reading of the book, so it never changes.
-        let identifier: String
+        package let identifier: String
         /// The encoding Foundation reads and writes it with.
-        let encoding: String.Encoding
+        package let encoding: String.Encoding
         /// What names it: entries that read alike share one label.
-        let label: Label
+        package let label: Label
         /// What a listener hears: the encoding's name, then the language or
         /// script it is for, such as "Windows-1251 (Cyrillic)".
-        var name: String { label.name }
+        package var name: String { label.name }
         /// Whether the guesser reads every file in this encoding to compare
         /// the readings. The rest are read only when Foundation's guess
         /// names them.
-        let isAlwaysTried: Bool
+        package let isAlwaysTried: Bool
         /// Whether the encoding writes only 7-bit bytes, switching character
         /// sets with escape sequences (ISO-2022-JP). A file in it is valid
         /// UTF-8 as well, so it cannot be told from UTF-8 by its bytes being
         /// invalid, and the decoder looks for it before it takes bytes for
         /// UTF-8 (`TextFileDecoder`), when the policy allows.
-        let isSevenBit: Bool
+        package let isSevenBit: Bool
     }
 
     /// The names of the encodings the catalog holds, one case for each name: Windows' variant of an
     /// encoding and the standard it extends are named alike ("Shift JIS (Japanese)" for CP932 and
     /// Shift_JIS), so they share a case. A case is a stable identity for a name, which
     /// `TextEncodingChoices` compares in place of the localized text.
-    enum Label: Hashable, Sendable {
+    package enum Label: Hashable, Sendable {
         case windows1252
         case macRoman
         case iso885915
@@ -81,7 +81,7 @@ enum TextEncodingCatalog {
 
         /// What a listener hears: the encoding's name, then the language or script it is for, such as
         /// "Windows-1251 (Cyrillic)". Localized as a whole, so a language writes the script its own way.
-        var name: String {
+        package var name: String {
             switch self {
             case .windows1252:
                 // Translators: The name of a text encoding in Book Information's Text Encoding pop-up, its row, and Speak Info: the encoding's standard name, which stays as it is, then the language or script it is for, in parentheses.
@@ -188,7 +188,7 @@ enum TextEncodingCatalog {
 
     /// The identifier of Windows-1252, the encoding every text file is read
     /// in when nothing says otherwise (`TextFileDecoder`'s fallback).
-    static let windows1252Identifier = "windows-1252"
+    package static let windows1252Identifier = "windows-1252"
 
     // MARK: Entries
 
@@ -197,7 +197,7 @@ enum TextEncodingCatalog {
     /// before ISO 8859-2 before Mac Central European, Mac Roman before Mac
     /// Cyrillic). An entry's identifier is Core Foundation's canonical IANA
     /// name for its encoding.
-    static let entries: [Entry] = [
+    package static let entries: [Entry] = [
         // Western European. Windows-1252 is the default reading, here to be
         // named; ISO Latin 1 is read as it is, so it has no entry of its own.
         row("windows-1252", .windows1252),
@@ -257,7 +257,7 @@ enum TextEncodingCatalog {
     /// The entry for `identifier`, in any letter case, or nil for an
     /// identifier the catalog does not know (one a later TextMouth recorded,
     /// or a damaged value).
-    static func entry(forIdentifier identifier: String) -> Entry? {
+    package static func entry(forIdentifier identifier: String) -> Entry? {
         let key = identifier.lowercased()
         return entries.first { $0.identifier == key }
     }
@@ -266,14 +266,14 @@ enum TextEncodingCatalog {
     /// catalog does not hold. Each entry has an encoding of its own (a test
     /// pins it), though Windows' Shift JIS, GBK, Big5, and EUC-KR share a
     /// name with the standard they extend.
-    static func entry(for encoding: String.Encoding) -> Entry? {
+    package static func entry(for encoding: String.Encoding) -> Entry? {
         entries.first { $0.encoding == encoding }
     }
 
     /// What a listener hears for the encoding recorded as `identifier`: the
     /// catalog's name for it, or the identifier itself for one it does not
     /// know, so that nothing recorded is ever left unnamed.
-    static func name(forIdentifier identifier: String) -> String {
+    package static func name(forIdentifier identifier: String) -> String {
         entry(forIdentifier: identifier)?.name ?? identifier
     }
 

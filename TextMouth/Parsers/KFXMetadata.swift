@@ -3,7 +3,7 @@ import Foundation
 /// What a KFX book says about itself: its title, author, and language, and
 /// the marks that tell a book with no flowing text (KFX-FORMAT-NOTES-2026-11-05.md,
 /// parts 6.1 and 10). The marks are read to refuse, never to guess.
-struct KFXMetadata {
+package struct KFXMetadata {
 
     /// The named entries of the book's metadata, by category and key. A key
     /// can repeat (a book with two authors), so each holds a list.
@@ -41,7 +41,7 @@ struct KFXMetadata {
     // MARK: Reading
 
     /// The metadata of the book whose fragments are `fragments`.
-    init(_ fragments: KFXFragments) {
+    package init(_ fragments: KFXFragments) {
         let categories = fragments.singleton(KFXSymbol.bookMetadata)?.structValue?[KFXSymbol.metadataCategories]?.listValue ?? []
         for category in categories {
             guard let members = category.structValue, let name = members[KFXSymbol.categoryName]?.stringValue else { continue }
@@ -66,7 +66,7 @@ struct KFXMetadata {
 
     /// The title, authors, and language, as the Kindle reader reports them.
     /// The authors are as the book spells them, joined with commas.
-    var metadata: MOBIBook.Metadata {
+    package var metadata: MOBIBook.Metadata {
         var authors = entries[Self.titleCategory]?["author"]?.compactMap(\.stringValue) ?? []
         if entries[Self.auditCategory]?["file_creator"]?.compactMap(\.stringValue).first == Self.flippingCreator {
             authors = authors.map(Self.unflipped)
@@ -99,7 +99,7 @@ struct KFXMetadata {
     /// layout, a print replica, a comic, a magazine, a children's book with
     /// panels, a dictionary, or a notebook.
     /// - Parameter fragments: The book's fragments, for the notebook mark.
-    func hasNoFlowingText(in fragments: KFXFragments) -> Bool {
+    package func hasNoFlowingText(in fragments: KFXFragments) -> Bool {
         if fragments.holdsNotebookFields || hasComicPanels { return true }
         for key in Self.noFlowingTextCapabilities {
             if let values = entries[Self.capabilityCategory]?[key], values.contains(where: Self.isSet) { return true }

@@ -13,32 +13,32 @@ import Foundation
 /// loop may be optimized away). A `String` made from it (`text`) lives only
 /// as long as its caller keeps it, and Swift cannot wipe one, so nothing
 /// keeps a password as a `String` longer than a sheet or an unlock needs.
-struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+package struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     /// The password's UTF-8 bytes, as typed.
-    private(set) var bytes: [UInt8]
+    package private(set) var bytes: [UInt8]
 
     /// A secret holding `text`, as typed.
-    init(_ text: String) {
+    package init(_ text: String) {
         bytes = Array(text.utf8)
     }
 
     /// A secret holding exactly `bytes`.
-    init(bytes: [UInt8]) {
+    package init(bytes: [UInt8]) {
         self.bytes = bytes
     }
 
     /// Whether the secret holds nothing (an empty password).
-    var isEmpty: Bool { bytes.isEmpty }
+    package var isEmpty: Bool { bytes.isEmpty }
 
     /// The password as text, for the schemes that take a string (PDFKit's
     /// `unlock(withPassword:)`). Keep it only for the call.
-    var text: String { String(decoding: bytes, as: UTF8.self) }
+    package var text: String { String(decoding: bytes, as: UTF8.self) }
 
     /// Overwrites this value's bytes with zero, and leaves it empty. The
     /// bytes are an array, which copies on write: a copy of the secret made
     /// earlier keeps its own bytes until it is wiped too, so wipe each one
     /// you make. (Swift cannot wipe the storage a copy shares.)
-    mutating func wipe() {
+    package mutating func wipe() {
         bytes.withUnsafeMutableBytes { buffer in
             if let base = buffer.baseAddress, buffer.count > 0 {
                 // memset_s is the one call the compiler may not remove.
@@ -49,10 +49,10 @@ struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringCo
     }
 
     /// What every interpolation prints.
-    var description: String { "redacted" }
+    package var description: String { "redacted" }
 
     /// What a debugger and `dump` print.
-    var debugDescription: String { "Secret(redacted)" }
+    package var debugDescription: String { "Secret(redacted)" }
 }
 
 // MARK: - The Bytes Each Scheme Takes
@@ -62,9 +62,9 @@ struct Secret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringCo
 /// (an accent typed precomposed against decomposed), so a scheme that leaves
 /// the encoding open is tried with each plausible one before the password is
 /// called wrong (the design's "Passwords are bytes").
-enum PasswordEncoding {
+package enum PasswordEncoding {
     /// The families of schemes.
-    enum Scheme {
+    package enum Scheme {
         /// WinZip AES, OpenDocument: UTF-8.
         case utf8
         /// ZipCrypto: the bytes of whatever encoding the writing tool used,
@@ -76,7 +76,7 @@ enum PasswordEncoding {
 
     /// The byte strings to try for `secret` under `scheme`, most likely
     /// first, without repeats.
-    static func candidates(for secret: Secret, scheme: Scheme) -> [[UInt8]] {
+    package static func candidates(for secret: Secret, scheme: Scheme) -> [[UInt8]] {
         let typed = secret.text
         // The two Unicode normalizations: a Mac types precomposed, a file
         // name or another system may have written decomposed.

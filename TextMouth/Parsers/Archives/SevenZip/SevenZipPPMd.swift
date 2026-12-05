@@ -7,7 +7,7 @@ import Foundation
 
 /// 7z's range decoder for PPMd (C/Ppmd7Dec.c): a 32-bit range with no low
 /// bound kept, which takes in a byte whenever the range falls under 2^24.
-struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
+package struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
     private static let topValue: UInt32 = 1 << 24
     private var range: UInt32 = .max
     private var code: UInt32 = 0
@@ -15,13 +15,13 @@ struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
     /// A decoder primed with the stream's first five bytes, the first of
     /// which is always 0.
     /// - Throws: `damaged(.ppmd)` for a start no stream has.
-    init<Source: PPMdByteSource>(from source: inout Source) throws {
+    package init<Source: PPMdByteSource>(from source: inout Source) throws {
         guard try source.readByte() == 0 else { throw SevenZipError.damaged(.ppmd) }
         for _ in 0..<4 { code = code << 8 | UInt32(try source.readByte()) }
         guard code != .max else { throw SevenZipError.damaged(.ppmd) }
     }
 
-    mutating func currentCount(scale: UInt32) throws -> UInt32 {
+    package mutating func currentCount(scale: UInt32) throws -> UInt32 {
         guard scale > 0 else { throw SevenZipError.damaged(.ppmd) }
         range /= scale
         guard range > 0 else { throw SevenZipError.damaged(.ppmd) }
@@ -37,13 +37,13 @@ struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
         }
     }
 
-    mutating func decode<Source: PPMdByteSource>(low: UInt32, high: UInt32, from source: inout Source) throws {
+    package mutating func decode<Source: PPMdByteSource>(low: UInt32, high: UInt32, from source: inout Source) throws {
         code = code &- low &* range
         range = range &* (high &- low)
         try normalize(from: &source)
     }
 
-    mutating func decodeZeroBit<Source: PPMdByteSource>(
+    package mutating func decodeZeroBit<Source: PPMdByteSource>(
         zeroCount: UInt32, scale: UInt32, from source: inout Source
     ) throws -> Bool {
         guard scale > 0 else { throw SevenZipError.damaged(.ppmd) }
@@ -61,9 +61,9 @@ struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
 }
 
 /// A PPMd coder's output.
-final class SevenZipPPMdStream: SevenZipMemoryHolder {
+package final class SevenZipPPMdStream: SevenZipMemoryHolder {
     /// The most memory it may hold: its model's memory.
-    let reservedMemory: Int64
+    package let reservedMemory: Int64
     private var model = PPMdModel()
     private var input: SevenZipByteReader
     /// The model's longest context, and its memory in bytes.
@@ -78,7 +78,7 @@ final class SevenZipPPMdStream: SevenZipMemoryHolder {
     ///   model's memory in bytes.
     /// - Throws: `damaged(.coderProperties)` for an order or a memory no
     ///   stream has; `tooLarge(.dictionary)` for a memory past `memoryLimit`.
-    init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
+    package init(source: any SevenZipStream, properties: [UInt8], unpackedSize: Int64, memoryLimit: Int64) throws {
         guard properties.count >= 5 else { throw SevenZipError.damaged(.coderProperties) }
         order = Int(properties[0])
         let memory = Int64(properties.littleEndianWord32(at: 1))
@@ -95,7 +95,7 @@ final class SevenZipPPMdStream: SevenZipMemoryHolder {
         left = unpackedSize
     }
 
-    func read() throws -> [UInt8] {
+    package func read() throws -> [UInt8] {
         guard left > 0 else { return [] }
         do {
             if !started {

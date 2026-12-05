@@ -5,9 +5,9 @@ import SwiftSoup
 
 /// A summary, content, or description as a feed gives it, before it is read
 /// (FR03).
-struct FeedTextSource: Equatable, Sendable {
+package struct FeedTextSource: Equatable, Sendable {
     /// What kind of text it is.
-    enum Kind: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// HTML: an Atom text construct of type html or xhtml.
         case html
         /// Plain text: an Atom text construct of type text.
@@ -18,9 +18,9 @@ struct FeedTextSource: Equatable, Sendable {
     }
 
     /// The text, as the document holds it once its own escaping is undone.
-    var text: String
+    package var text: String
     /// What kind of text it is.
-    var kind: Kind
+    package var kind: Kind
 }
 
 // MARK: - Reading a Feed's Text
@@ -35,10 +35,10 @@ struct FeedTextSource: Equatable, Sendable {
 /// reader (`MarkdownDocParser`) reads that as the plain text a listener
 /// hears, paragraph by paragraph. Images are read as their alt text and
 /// never fetched; scripts and styles are never read.
-enum FeedTextConverter {
+package enum FeedTextConverter {
     /// The HTML `source` amounts to, or nil when it holds nothing but
     /// whitespace.
-    static func html(for source: FeedTextSource) -> String? {
+    package static func html(for source: FeedTextSource) -> String? {
         let trimmed = source.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         switch source.kind {
@@ -53,13 +53,13 @@ enum FeedTextConverter {
 
     /// `source` read as plain text and Markdown, or nil when it holds
     /// nothing worth reading.
-    static func read(_ source: FeedTextSource) -> FeedText? {
+    package static func read(_ source: FeedTextSource) -> FeedText? {
         html(for: source).flatMap(read(html:))
     }
 
     /// `html` read as plain text and Markdown, or nil when it reads as
     /// nothing, as markup holding only an image without alt text does.
-    static func read(html: String) -> FeedText? {
+    package static func read(html: String) -> FeedText? {
         let markdown = (try? HTMLToMarkdownConverter.convert(html)) ?? ""
         let plainText = ((try? MarkdownDocParser.parseChapter(markdown: markdown))?.text ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -72,7 +72,7 @@ enum FeedTextConverter {
     /// xhtml) loses its markup; any title has its character references
     /// undone, for the RSS titles publishers escape twice ("Q&amp;amp;A"),
     /// while a "<" in plain text stays a character.
-    static func plainLine(_ text: String, isHTML: Bool = false) -> String {
+    package static func plainLine(_ text: String, isHTML: Bool = false) -> String {
         var line = text
         if isHTML {
             // SwiftSoup reads a fragment's text with references undone.
@@ -93,7 +93,7 @@ enum FeedTextConverter {
     /// than plain text that happens to hold a "<": "a < b", "<3", or an
     /// address in angle brackets, "<mail@show.example>", which a reading as
     /// HTML would drop.
-    static func looksLikeHTML(_ text: String) -> Bool {
+    package static func looksLikeHTML(_ text: String) -> Bool {
         if text.range(of: "<!--") != nil || text.range(of: "<!doctype", options: .caseInsensitive) != nil {
             return true
         }
@@ -129,7 +129,7 @@ enum FeedTextConverter {
 
     /// Plain `text` as HTML: its characters escaped, each run of blank lines
     /// a new paragraph, and each other line break a break.
-    static func htmlFromPlainText(_ text: String) -> String {
+    package static func htmlFromPlainText(_ text: String) -> String {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let paragraphs = normalized
             .components(separatedBy: "\n")
@@ -143,7 +143,7 @@ enum FeedTextConverter {
     /// writer (`XMLEscaping.markup(_:)`): it walks scalars, as a parser reads,
     /// so an "&" or "<" with a combining accent after it is escaped too, and
     /// leaves out what XML forbids (a form feed or vertical tab becomes a space).
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         XMLEscaping.markup(text)
     }
 }

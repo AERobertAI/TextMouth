@@ -10,7 +10,7 @@ import Foundation
 /// manifest by hand, with a screen reader, hears what to fix; the import's
 /// alert reads "Could not import “Radio.zip”. Reading its manifest failed:
 /// manifest.json …" (`ImportFailure`).
-enum AudioManifestProblem: LocalizedError, Equatable {
+package enum AudioManifestProblem: LocalizedError, Equatable {
     /// The file could not be read at all, for `reason`.
     case unreadable(reason: String)
     /// The file is rich text, as TextEdit saves a new document, not plain
@@ -66,7 +66,7 @@ enum AudioManifestProblem: LocalizedError, Equatable {
     private static let spelling =
         "Names are written as seen from the manifest's own folder, exactly, with the letters' case and the extension." // l10n: no (a parser's damage reason: the faults of a hand-written manifest.json stay English inside the import's translated failure, question 3)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .unreadable(let reason):
             return "manifest.json could not be read: \(Self.sentence(reason))" // l10n: no (a parser's damage reason: the faults of a hand-written manifest.json stay English inside the import's translated failure, question 3)
@@ -143,7 +143,7 @@ enum AudioManifestProblem: LocalizedError, Equatable {
 
     /// `names` in quotation marks, as a sentence lists them, the first five
     /// and then how many more: "“a.ogg”, “b.ogg”, and 3 more".
-    static func quotedList(_ names: [String]) -> String {
+    package static func quotedList(_ names: [String]) -> String {
         let shown = names.prefix(5).map { "“\($0)”" }
         let more = names.count - shown.count
         return Self.englishList(more > 0 ? shown + ["\(more) more"] : Array(shown))
@@ -158,7 +158,7 @@ enum AudioManifestProblem: LocalizedError, Equatable {
 
     /// `value` as a person writes it: a whole number without a decimal
     /// point, any other as Swift writes it.
-    static func number(_ value: Double) -> String {
+    package static func number(_ value: Double) -> String {
         guard value.isFinite, value == value.rounded(), abs(value) < 1e15 else { return "\(value)" }
         return String(Int64(value))
     }
@@ -185,7 +185,7 @@ enum AudioManifestProblem: LocalizedError, Equatable {
 /// imported reads its manifest leniently ever after
 /// (`AudioManifest.read(inAudioFolder:)`), so a book that opens today still
 /// opens.
-enum AudioManifestCheck {
+package enum AudioManifestCheck {
     /// The manifest at `location` in the audiobook folder `folder`, checked
     /// and read.
     ///
@@ -195,7 +195,7 @@ enum AudioManifestCheck {
     ///   the package's (`AudioBookParser.TrackScan`). The edit passes it
     ///   explicitly.
     /// - Throws: `AudioManifestProblem` for the first problem found.
-    static func checkedManifest(
+    package static func checkedManifest(
         at location: AudioManifestLocation,
         audioFolder folder: URL,
         scan: AudioBookParser.TrackScan = .importing
@@ -250,7 +250,7 @@ enum AudioManifestCheck {
     /// columns from 0 and in bytes, which puts a reader one place early, and
     /// further on a line with letters outside ASCII; it is kept whole when
     /// it gives no place to replace.
-    static func foundationReason(for error: any Error, in data: Data) -> String {
+    package static func foundationReason(for error: any Error, in data: Data) -> String {
         let info = (error as NSError).userInfo
         let words = info[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
         guard let index = info["NSJSONSerializationErrorIndex"] as? Int, (0...data.count).contains(index),
@@ -420,7 +420,7 @@ enum AudioManifestCheck {
     /// What `value`, as JSONSerialization reads it, is, as a problem names
     /// what it found: "text", "a number", "true", "false", "a list", "an
     /// object", or "null".
-    static func kind(of value: Any) -> String {
+    package static func kind(of value: Any) -> String {
         if value is String {
             return "text"
         }
@@ -462,7 +462,7 @@ enum AudioManifestCheck {
     /// The place `path`, a coding path into the manifest, names, as a
     /// problem says it: "startTime in entry 2 of segments"; "its top level"
     /// for the manifest itself.
-    static func place(of path: [any CodingKey]) -> String {
+    package static func place(of path: [any CodingKey]) -> String {
         var places: [String] = []
         var position = 0
         while position < path.count {

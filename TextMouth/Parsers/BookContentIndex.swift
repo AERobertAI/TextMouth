@@ -3,36 +3,36 @@ import Foundation
 /// Persisted, versioned navigation and statistics derived from a book's parsed
 /// content. The full index lives in the package's bookInfo.json; library.json
 /// stores only the version and compact totals already exposed by Book.
-struct BookContentIndex: Codable, Hashable {
+package struct BookContentIndex: Codable, Hashable {
     /// Bump for changes to derived reading text, heading coordinates, metrics, or
     /// the index schema. Existing Markdown can then be reindexed without forcing
     /// another source extraction via MarkdownCacheService.currentCacheVersion.
-    static let currentVersion = "1.0.0"
+    package static let currentVersion = "1.0.0"
 
-    enum Kind: String, Codable, Hashable {
+    package enum Kind: String, Codable, Hashable {
         case text
         case audio
     }
 
-    enum AudioLayout: String, Codable, Hashable {
+    package enum AudioLayout: String, Codable, Hashable {
         case singleFile
         case multiFile
         case segmented
 
         /// Whether every chapter names its own audio file. A single-file book
         /// plays the book's file itself, so its chapters name none.
-        var namesChapterFiles: Bool { self != .singleFile }
+        package var namesChapterFiles: Bool { self != .singleFile }
     }
 
-    var version: String
-    var kind: Kind
-    var format: BookFormat
-    var generatedAt: Date
-    var totalWordCount: Int
-    var totalCharacterCount: Int
-    var totalAudioDuration: TimeInterval?
-    var audioLayout: AudioLayout?
-    var chapters: [BookContentChapterIndex]
+    package var version: String
+    package var kind: Kind
+    package var format: BookFormat
+    package var generatedAt: Date
+    package var totalWordCount: Int
+    package var totalCharacterCount: Int
+    package var totalAudioDuration: TimeInterval?
+    package var audioLayout: AudioLayout?
+    package var chapters: [BookContentChapterIndex]
     /// The fingerprints of the source and content.md a text book's index was
     /// made from, once a cache write or a verified load has recorded them;
     /// nil for audio and for an index made before fingerprints (TODO T07).
@@ -40,18 +40,18 @@ struct BookContentIndex: Codable, Hashable {
     /// them too (`Book.applyContentAnalysis(_:cacheFormatVersion:)`). They
     /// describe the files, not the counts, so adding them leaves
     /// `currentVersion` as it is.
-    var textCacheFingerprint: TextCacheFingerprint? = nil
+    package var textCacheFingerprint: TextCacheFingerprint? = nil
     /// A transcribed audiobook's transcript text, laid over its chapters
     /// (FR05, `BookContentTranscriptIndex`); nil for every other book. It
     /// changes none of the index's own fields, which still describe the
     /// audio, so it leaves `currentVersion` as it is, validation of the
     /// audio leaves it to its own check, and an index without one is
     /// written exactly as before.
-    var transcript: BookContentTranscriptIndex? = nil
+    package var transcript: BookContentTranscriptIndex? = nil
 
-    var isCurrent: Bool { version == Self.currentVersion }
+    package var isCurrent: Bool { version == Self.currentVersion }
 
-    func replacingFormat(_ format: BookFormat) -> BookContentIndex {
+    package func replacingFormat(_ format: BookFormat) -> BookContentIndex {
         var copy = self
         copy.version = Self.currentVersion
         copy.kind = format.isAudio ? .audio : .text
@@ -60,7 +60,7 @@ struct BookContentIndex: Codable, Hashable {
         return copy
     }
 
-    var allHeadings: [Heading] {
+    package var allHeadings: [Heading] {
         chapters.flatMap { chapter in
             chapter.headings.map { stored in
                 Heading(
@@ -73,13 +73,13 @@ struct BookContentIndex: Codable, Hashable {
         }
     }
 
-    func chapterStartOffset(_ chapterIndex: Int) -> Int {
+    package func chapterStartOffset(_ chapterIndex: Int) -> Int {
         guard chapterIndex > 0 else { return 0 }
         guard chapterIndex < chapters.count else { return totalCharacterCount }
         return chapters[chapterIndex].startCharacterOffset
     }
 
-    func location(forGlobalOffset globalOffset: Int) -> (chapterIndex: Int, localOffset: Int) {
+    package func location(forGlobalOffset globalOffset: Int) -> (chapterIndex: Int, localOffset: Int) {
         guard !chapters.isEmpty else { return (0, 0) }
         let clamped = max(0, min(globalOffset, totalCharacterCount))
         if clamped >= totalCharacterCount {
@@ -112,7 +112,7 @@ struct BookContentIndex: Codable, Hashable {
     /// Build the persisted index once, off the main actor, while parsed chapter
     /// strings are already resident. Word splitting never needs to recur in UI
     /// getters after this point.
-    static func build(
+    package static func build(
         from content: DocumentContent,
         format: BookFormat,
         audioFilePaths: [String]? = nil,
@@ -128,7 +128,7 @@ struct BookContentIndex: Codable, Hashable {
         )
     }
 
-    static func build(
+    package static func build(
         fromChapters chapters: [Chapter],
         format: BookFormat,
         audioFilePaths: [String]? = nil,
@@ -227,7 +227,7 @@ struct BookContentIndex: Codable, Hashable {
     /// where validation expects every heading to lie. The builder records
     /// offsets through this and alignment compares through it, so the two
     /// always agree about such a heading.
-    static func indexedHeadingOffset(_ offset: Int, chapterLength: Int) -> Int {
+    package static func indexedHeadingOffset(_ offset: Int, chapterLength: Int) -> Int {
         min(max(0, offset), chapterLength)
     }
 
@@ -235,7 +235,7 @@ struct BookContentIndex: Codable, Hashable {
     /// without re-reading AVAsset duration and chapter metadata on every open.
     /// Each chapter's count decides how many placeholder characters are
     /// allocated, so a persisted index must pass `validationFailure` first.
-    func makeAudioDocumentContent(title: String, author: String) -> DocumentContent? {
+    package func makeAudioDocumentContent(title: String, author: String) -> DocumentContent? {
         guard isCurrent, kind == .audio else { return nil }
         let restoredChapters = chapters.map { stored in
             Chapter(
@@ -265,7 +265,7 @@ struct BookContentIndex: Codable, Hashable {
     /// first clip's, as the parser lists it. All or nothing: if any chapter
     /// names no file the result is nil, because a shorter list would shift
     /// every later chapter onto the file of the chapter before it.
-    func resolvedAudioFilePaths(relativeTo bookURL: URL) -> [String]? {
+    package func resolvedAudioFilePaths(relativeTo bookURL: URL) -> [String]? {
         guard audioLayout?.namesChapterFiles == true else { return nil }
         let relativePaths = chapters.compactMap(\.audioFilePath)
         guard relativePaths.count == chapters.count else { return nil }
@@ -277,7 +277,7 @@ struct BookContentIndex: Codable, Hashable {
     /// clips lacks its timing or file (again all or nothing, so segments
     /// never shift onto the wrong chapter). Each clip ends at its start plus
     /// its length.
-    func restoredAudioSegments() -> [AudioSegment]? {
+    package func restoredAudioSegments() -> [AudioSegment]? {
         guard audioLayout == .segmented else { return nil }
         let restored = chapters.compactMap { chapter -> AudioSegment? in
             guard let audio = chapter.audio, let file = chapter.audioFilePath else { return nil }
@@ -347,22 +347,22 @@ extension BookContentIndex {
     /// at `ReaderViewModel.audioCharsPerSecond` (10) needs 7.2 million
     /// placeholder characters. Twice the larger yardstick leaves room for
     /// any real book while bounding a placeholder allocation near 100 MB.
-    static let maximumCharacterCount = 100_000_000
+    package static let maximumCharacterCount = 100_000_000
 
     /// The heading levels HTML and Markdown define, the only ones parsers
     /// produce.
-    static let headingLevels = 1...6
+    package static let headingLevels = 1...6
 
     /// Largest difference tolerated between `totalAudioDuration` and the sum
     /// of the chapter durations. The builder sums the durations in chapter
     /// order, as validation does, and JSON stores each value exactly, so a
     /// sound index matches to the bit; one millisecond allows for any other
     /// rounding while staying far below anything a listener could notice.
-    static let audioDurationTolerance: TimeInterval = 0.001
+    package static let audioDurationTolerance: TimeInterval = 0.001
 
     /// Whether this index can be trusted for a book of `format`: true exactly
     /// when `validationFailure(for:audioBaseURL:)` finds nothing wrong.
-    func isValid(for format: BookFormat, audioBaseURL: URL?) -> Bool {
+    package func isValid(for format: BookFormat, audioBaseURL: URL?) -> Bool {
         validationFailure(for: format, audioBaseURL: audioBaseURL) == nil
     }
 
@@ -389,7 +389,7 @@ extension BookContentIndex {
     ///   inside the folder once symbolic links are resolved, and is a
     ///   regular file) are skipped, while each path's own form is still
     ///   checked.
-    func validationFailure(for format: BookFormat, audioBaseURL: URL?) -> String? {
+    package func validationFailure(for format: BookFormat, audioBaseURL: URL?) -> String? {
         identityFailure(for: format)
             ?? chapterFailure()
             ?? (kind == .audio ? audioFailure(audioBaseURL: audioBaseURL) : textFailure())
@@ -420,7 +420,7 @@ extension BookContentIndex {
     ///   known to have been measured from these very chapters, as a load
     ///   knows from the fingerprints the index records; every other
     ///   comparison still runs.
-    func alignmentFailure(with chapters: [Chapter], countingWords: Bool = true) -> String? {
+    package func alignmentFailure(with chapters: [Chapter], countingWords: Bool = true) -> String? {
         guard self.chapters.count == chapters.count else {
             return "chapters has \(self.chapters.count) entries, but the reading text has \(chapters.count)" // l10n: no (damage reason: the debug log records it, and it stays English, question 3)
         }
@@ -797,50 +797,50 @@ extension BookContentIndex {
     }
 }
 
-struct BookContentChapterIndex: Codable, Hashable {
-    var chapterIndex: Int
-    var title: String
-    var startCharacterOffset: Int
-    var characterCount: Int
-    var wordCount: Int
-    var headings: [BookContentHeadingIndex]
-    var audio: BookContentAudioChapterIndex?
+package struct BookContentChapterIndex: Codable, Hashable {
+    package var chapterIndex: Int
+    package var title: String
+    package var startCharacterOffset: Int
+    package var characterCount: Int
+    package var wordCount: Int
+    package var headings: [BookContentHeadingIndex]
+    package var audio: BookContentAudioChapterIndex?
 
     /// The audio file this chapter plays, relative to the book's audio
     /// folder, or nil when it names none. An empty path names no file either.
-    var audioFilePath: String? {
+    package var audioFilePath: String? {
         guard let path = audio?.relativeFilePath, !path.isEmpty else { return nil }
         return path
     }
 }
 
-struct BookContentHeadingIndex: Codable, Hashable {
-    var id: String
-    var level: Int
-    var text: String
-    var characterOffset: Int
-    var globalCharacterOffset: Int
+package struct BookContentHeadingIndex: Codable, Hashable {
+    package var id: String
+    package var level: Int
+    package var text: String
+    package var characterOffset: Int
+    package var globalCharacterOffset: Int
 }
 
 /// Where an audio chapter's sound comes from. For a chapter that plays
 /// several clips (a DAISY heading whose narration continues into other
 /// files), `clips` lists them all and the other fields describe the whole
 /// chapter: where it starts and how long it lasts.
-struct BookContentAudioChapterIndex: Codable, Hashable {
+package struct BookContentAudioChapterIndex: Codable, Hashable {
     /// The file the chapter starts in, relative to the book's audio folder:
     /// its first clip's file. Nil for a single-file book, whose chapters
     /// play the book's own file.
-    var relativeFilePath: String?
+    package var relativeFilePath: String?
     /// Where the chapter starts in that file, in seconds.
-    var startTime: TimeInterval
+    package var startTime: TimeInterval
     /// How long the chapter plays, in seconds: its clips' lengths together
     /// for a chapter of several clips.
-    var duration: TimeInterval
+    package var duration: TimeInterval
     /// Every clip the chapter plays, in order, for a chapter of several
     /// clips. Nil for a chapter of one clip, which the fields above
     /// describe, as in every index written before chapters could play
     /// several; such indexes stay current and need no rebuilding.
-    var clips: [BookContentAudioClipIndex]? = nil
+    package var clips: [BookContentAudioClipIndex]? = nil
 }
 
 extension BookContentAudioChapterIndex {
@@ -849,7 +849,7 @@ extension BookContentAudioChapterIndex {
     /// and lasting as long as its clips together. Each clip must have an
     /// end, as `AudioBookParser` gives every clip of such a section; one
     /// without would be recorded as lasting no time.
-    init(severalClipsOf segment: AudioSegment) {
+    package init(severalClipsOf segment: AudioSegment) {
         let clips = segment.clips.map { clip in
             BookContentAudioClipIndex(
                 relativeFilePath: clip.file,
@@ -867,17 +867,17 @@ extension BookContentAudioChapterIndex {
 }
 
 /// One clip of an audio chapter that plays several: a stretch of one file.
-struct BookContentAudioClipIndex: Codable, Hashable {
+package struct BookContentAudioClipIndex: Codable, Hashable {
     /// The clip's file, relative to the book's audio folder.
-    var relativeFilePath: String?
+    package var relativeFilePath: String?
     /// Where the clip starts in its file, in seconds.
-    var startTime: TimeInterval
+    package var startTime: TimeInterval
     /// How long the clip plays, in seconds.
-    var duration: TimeInterval
+    package var duration: TimeInterval
 
     /// The clip's file, or nil when it names none. An empty path names no
     /// file either, as for a chapter's own path.
-    var audioFilePath: String? {
+    package var audioFilePath: String? {
         guard let relativeFilePath, !relativeFilePath.isEmpty else { return nil }
         return relativeFilePath
     }

@@ -29,30 +29,30 @@ private enum RAR29Stop {
 /// The length and distance tables of RAR 2.0 and 2.9 (rardecode's
 /// `lengthBase`, `offsetBase`, and the rest in `decode29_lz.go`). RAR 2.0
 /// uses the first 48 distance slots.
-enum RARLegacyLZTables {
-    static let lengthBase = [
+package enum RARLegacyLZTables {
+    package static let lengthBase = [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224
     ]
-    static let lengthExtraBits = [
+    package static let lengthExtraBits = [
         0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5
     ]
-    static let offsetBase = [
+    package static let offsetBase = [
         0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072,
         4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072, 196608, 262144, 327680,
         393216, 458752, 524288, 589824, 655360, 720896, 786432, 851968, 917504, 983040, 1048576, 1310720,
         1572864, 1835008, 2097152, 2359296, 2621440, 2883584, 3145728, 3407872, 3670016, 3932160
     ]
-    static let offsetExtraBits = [
+    package static let offsetExtraBits = [
         0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14,
         15, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18,
         18, 18
     ]
-    static let shortOffsetBase = [0, 4, 8, 16, 32, 64, 128, 192]
-    static let shortOffsetExtraBits = [2, 2, 3, 4, 5, 6, 6, 6]
+    package static let shortOffsetBase = [0, 4, 8, 16, 32, 64, 128, 192]
+    package static let shortOffsetExtraBits = [2, 2, 3, 4, 5, 6, 6, 6]
 
     /// A table's base value for `symbol` plus the extra bits it calls for,
     /// read from `reader`. A symbol outside the table is damage.
-    static func value(
+    package static func value(
         _ symbol: Int, base: [Int], extraBits: [Int], from reader: inout RARBitReader
     ) throws -> Int {
         guard symbol >= 0, symbol < base.count else { throw RARError.damaged(.compressedData) }
@@ -62,14 +62,14 @@ enum RARLegacyLZTables {
 
     /// Moves a history of four distances down one place and puts
     /// `distance` first.
-    static func remember(_ distance: Int, in history: inout [Int]) {
+    package static func remember(_ distance: Int, in history: inout [Int]) {
         history.removeLast()
         history.insert(distance, at: 0)
     }
 
     /// The extra length a far match carries in both versions: one byte
     /// past 8 KB, and another past 256 KB.
-    static func farMatchBonus(_ distance: Int) -> Int {
+    package static func farMatchBonus(_ distance: Int) -> Int {
         distance >= 0x40000 ? 2 : (distance >= 0x2000 ? 1 : 0)
     }
 
@@ -79,14 +79,14 @@ enum RARLegacyLZTables {
     /// leaves its rest to be written after the window wraps, and RAR 1.5
     /// may owe zeros the same way; while the window is full, the decoder
     /// returns instead, so the unpacker wraps it and asks again.
-    static func memberHasEnded(bytesLeft: Int64, window: RARWindow) -> Bool {
+    package static func memberHasEnded(bytesLeft: Int64, window: RARWindow) -> Bool {
         bytesLeft <= 0 && !window.isFull
     }
 
     /// Reads the length that prefixes a filter's data (the same in LZ and
     /// PPMd blocks): the low three bits of `flags`, or the byte or two
     /// that `next` supplies when those bits say so.
-    static func filterDataLength(flags: UInt8, next: () throws -> UInt8) rethrows -> Int {
+    package static func filterDataLength(flags: UInt8, next: () throws -> UInt8) rethrows -> Int {
         let short = Int(flags & 7) + 1
         switch short {
         case 7:
@@ -333,7 +333,7 @@ private struct RAR29PPM {
 // MARK: - The decoder
 
 /// The decoder for RAR 2.9 members (rardecode's `decoder29`).
-final class RAR29Decoder: RARDecoder {
+package final class RAR29Decoder: RARDecoder {
     /// The longest filter program (rardecode's `maxCodeSize`).
     private static let maxProgramSize = 0x10000
     /// The most programs one stream may define (rardecode's
@@ -345,7 +345,7 @@ final class RAR29Decoder: RARDecoder {
     /// 40 bytes for every 6 bits of its code, so without this cap 1,025
     /// long ones, which PPMd can code in a few kilobytes, would hold
     /// gigabytes. RAR itself never wrote a program of its own.
-    static let maxHeldProgramCode = 4 * maxProgramSize
+    package static let maxHeldProgramCode = 4 * maxProgramSize
 
     private var reader = RARBitReader([])
     /// Whether the current block's header is read.
@@ -376,7 +376,7 @@ final class RAR29Decoder: RARDecoder {
     /// budget, shared by every decoder it makes (`RARVMBudget`).
     private let budget: RARVMBudget
     /// How many commands that is, for the tests.
-    var commandsLeft: Int { budget.commandsLeft }
+    package var commandsLeft: Int { budget.commandsLeft }
 
     private var lz = RAR29LZ()
     private var ppm: RAR29PPM
@@ -386,7 +386,7 @@ final class RAR29Decoder: RARDecoder {
     /// What each program the decoder's members have defined is, in order:
     /// a standard program, or nil for one the machine runs. Each entry
     /// took at least two bytes of input, which bounds the list.
-    private(set) var definedFilters: [RAR3Filter.Standard?] = []
+    package private(set) var definedFilters: [RAR3Filter.Standard?] = []
 
     /// A decoder.
     ///
@@ -398,7 +398,7 @@ final class RAR29Decoder: RARDecoder {
     ///     the machine, for the tests.
     ///   - budget: the machine commands its programs may run, which the
     ///     archive shares among its decoders; a new one by default.
-    init(
+    package init(
         ppmMemoryLimitMegabytes: Int = PPMdModel.memoryLimitMegabytes,
         recognizesStandardFilters: Bool = true,
         budget: RARVMBudget = RARVMBudget()
@@ -413,7 +413,7 @@ final class RAR29Decoder: RARDecoder {
     /// and even an unfinished block. A member starts with no machine
     /// commands of its own: its programs draw on the budget, which its
     /// bytes earn more of as they are decoded (`fill`).
-    func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed)
         memberEnded = false
         if reset {
@@ -430,7 +430,7 @@ final class RAR29Decoder: RARDecoder {
     /// Decodes into the window (rardecode's `decoder29.fill`). Every pass
     /// of the loop reads input or fills the window, so it ends. The bytes
     /// it decodes earn the programs their commands, however the call ends.
-    func fill(_ window: inout RARWindow) throws {
+    package func fill(_ window: inout RARWindow) throws {
         guard !memberEnded else { throw RARError.endOfInput }
         let written = window.writeIndex
         defer { budget.earn(forBytes: window.writeIndex - written) }

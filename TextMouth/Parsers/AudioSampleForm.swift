@@ -24,23 +24,23 @@ import Foundation
 /// 64-bit floats. A 128-bit or an 8-bit float CAF file does not open as audio
 /// at all, so it is refused by the opening, not by its form. Integers of fewer
 /// than 8 bits were not tried, and are not in the table.
-struct AudioSampleForm: Equatable, Sendable {
+package struct AudioSampleForm: Equatable, Sendable {
     /// The bits in one sample, as the file's description gives them.
-    let bits: Int
+    package let bits: Int
     /// Whether the samples are floating-point numbers, not integers.
-    let isFloat: Bool
+    package let isFloat: Bool
 
     /// The depths of integer samples the decoders read.
-    static let decodableIntegerBits = 8...32
+    package static let decodableIntegerBits = 8...32
     /// The depths of floating-point samples the decoders read.
-    static let decodableFloatBits: Set<Int> = [32, 64]
+    package static let decodableFloatBits: Set<Int> = [32, 64]
     /// The deepest sample any file's description is believed to give; a
     /// larger depth is a damaged description, not a form.
-    static let deepestBelievedBits = 64
+    package static let deepestBelievedBits = 64
 
     /// The form of `bits`-bit samples, floating-point or integer, as a test
     /// or a caller that has checked the depth already states it.
-    init(bits: Int, isFloat: Bool) {
+    package init(bits: Int, isFloat: Bool) {
         self.bits = bits
         self.isFloat = isFloat
     }
@@ -52,7 +52,7 @@ struct AudioSampleForm: Equatable, Sendable {
     /// hold `channels` samples of `bits` bits (one channel's, when the
     /// channels are not `interleaved`). A nil `bytesPerFrame` is one the
     /// description does not give, which is believed.
-    init?(bits: Int, isFloat: Bool, bytesPerFrame: Int?, channels: Int, interleaved: Bool = true) {
+    package init?(bits: Int, isFloat: Bool, bytesPerFrame: Int?, channels: Int, interleaved: Bool = true) {
         guard bits > 0, bits <= Self.deepestBelievedBits else { return nil }
         if let bytesPerFrame {
             let bytesPerSample = (bits + 7) / 8
@@ -64,7 +64,7 @@ struct AudioSampleForm: Equatable, Sendable {
     /// The form a stream description gives; nil for anything but linear PCM
     /// (coded audio has no sample depth of its own) and for a description
     /// that names no form (`init(bits:isFloat:bytesPerFrame:channels:interleaved:)`).
-    init?(_ description: AudioStreamBasicDescription) {
+    package init?(_ description: AudioStreamBasicDescription) {
         guard description.mFormatID == kAudioFormatLinearPCM else { return nil }
         self.init(
             bits: Int(description.mBitsPerChannel),
@@ -76,7 +76,7 @@ struct AudioSampleForm: Equatable, Sendable {
     }
 
     /// Whether the decoders read samples of this form.
-    var isDecodable: Bool {
+    package var isDecodable: Bool {
         isFloat ? Self.decodableFloatBits.contains(bits) : Self.decodableIntegerBits.contains(bits)
     }
 }
@@ -85,16 +85,16 @@ struct AudioSampleForm: Equatable, Sendable {
 /// decode (B15). They live here, with the form that is named, so the tests can
 /// name them; the import's sentences for a book's files, a single file, and a
 /// file it converts all come from `refusal(fileName:form:)`.
-enum AudioSampleFormWording {
+package enum AudioSampleFormWording {
     /// What a listener can do about it: the sentence that ends every refusal.
-    static var advice: String {
+    package static var advice: String {
         // Translators: Ends every refusal of an audio file whose samples TextMouth can't decode: what the listener can do about it.
         InterfaceText.line("audioSampleForm.advice", "Convert it to 16-bit or 24-bit integer samples, then import it again.")
     }
 
     /// The form in words a listener knows, as an adjective of "samples":
     /// "64-bit integer", "16-bit floating-point".
-    static func phrase(for form: AudioSampleForm) -> String {
+    package static func phrase(for form: AudioSampleForm) -> String {
         // The bit depth names a form, as an identifier does, so it is
         // written without digit grouping.
         let bits = String(form.bits)
@@ -108,7 +108,7 @@ enum AudioSampleFormWording {
     /// What is wrong with a form no decoder reads, as a clause for a log or a
     /// message that names the problem (`AudioMediaProblem.reason`): never said
     /// to a listener, who hears `refusal(fileName:form:)`.
-    static func clause(for form: AudioSampleForm) -> String {
+    package static func clause(for form: AudioSampleForm) -> String {
         // English like a parser's damage reason: the clause goes into the
         // import's log and a bug report, so it never takes the interface's
         // language from `phrase(for:)`.
@@ -119,7 +119,7 @@ enum AudioSampleFormWording {
     /// The sentence that refuses the file `fileName`, which is not damaged:
     /// "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
     /// Convert it to 16-bit or 24-bit integer samples, then import it again."
-    static func refusal(fileName: String, form: AudioSampleForm) -> String {
+    package static func refusal(fileName: String, form: AudioSampleForm) -> String {
         // Translators: Refuses an audio file whose samples TextMouth can't decode, which is not damaged. %1$@ is the file's name and %2$@ its sample form, such as "64-bit integer".
         let problem = InterfaceText.line("audioSampleForm.refusal", "“\(fileName)” uses \(phrase(for: form)) samples, which TextMouth can't play.")
         return SentenceWording.joined([problem, advice])

@@ -5,13 +5,13 @@ import Foundation
 /// one was not read. `TextFileDecoder` and its errors say them from here,
 /// below the app (FR76); `TextEncodingWording`, with Book Information's
 /// other words of a book's encoding, keeps the names the app calls.
-enum TextDecoderWording {
+package enum TextDecoderWording {
     /// The name a listener hears for `encoding`: the catalog's for one of its
     /// own, "UTF-8", the Unicode encodings with their byte order in words
     /// ("UTF-16 (little-endian)"), and any other by its IANA name
     /// (`TextFileDecoder.name(of:)`), such as an encoding an HTML file
     /// declares that the catalog does not hold.
-    static func name(of encoding: String.Encoding) -> String {
+    package static func name(of encoding: String.Encoding) -> String {
         switch encoding {
         // Translators: Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. The name a listener hears for encoding: the catalog's for one of its own, "UTF-8", the Unicode encodings with their byte order in words ("UTF-16 (little-endian)"), and any other by its IANA name (TextFileDecoder.name(of:)), such as an encoding an HTML file declares that the catalog does not hold. This is the case .utf8.
         case .utf8: return InterfaceText.line("textEncoding.name.utf8", "UTF-8")
@@ -33,7 +33,7 @@ enum TextDecoderWording {
     /// JIS (Japanese): it holds bytes that are not valid in that encoding."
     /// The decoder's error (`TextEncodingError.invalidForChosenEncoding`) and
     /// Book Information's refusal both say it from here.
-    static func notValid(in encoding: String, subject: String) -> String {
+    package static func notValid(in encoding: String, subject: String) -> String {
         // Translators: Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. Why a file chosen to be read in the encoding named encoding was not read: some of its bytes are not valid in it. subject names the file or the book, as the sentence begins: "“Ledger” can't be read as Shift JIS (Japanese): it holds bytes that are not valid in that encoding." The decoder's error (TextEncodingError.invalidForChosenEncoding) and Book Information's refusal both say it from here. Placeholders in order: subject, encoding.
         InterfaceText.line("textEncoding.notValid", "\(subject) can't be read as \(encoding): it holds bytes that are not valid in that encoding.")
     }
@@ -42,7 +42,7 @@ enum TextDecoderWording {
     /// know, recorded as `identifier`, was not read: "The file “Ledger.txt”
     /// is set to be read as “x-cp1999”, a text encoding this version of
     /// TextMouth can't read. Choose another in Book Information."
-    static func unknownChoice(_ identifier: String, subject: String) -> String {
+    package static func unknownChoice(_ identifier: String, subject: String) -> String {
         SentenceWording.joined([
             // Translators: First sentence of why a book set to an unknown text encoding cannot be read. %1$@ names the book, as in “Ledger”, and %2$@ is the encoding's stored identifier.
             InterfaceText.line("textEncoding.unknownChoice.version", "\(subject) is set to be read as “\(identifier)”, a text encoding this version of TextMouth can't read."),

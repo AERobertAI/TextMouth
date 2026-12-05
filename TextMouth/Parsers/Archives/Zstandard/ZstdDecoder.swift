@@ -26,7 +26,7 @@
 ///
 /// After an error the decoder is in no state to go on; the caller stops,
 /// and shows nothing of the frame that failed.
-struct ZstdDecoder {
+package struct ZstdDecoder {
     /// A Zstandard frame's magic number.
     private static let frameMagic: UInt32 = 0xFD2F_B528
     /// A skippable frame's magic number, less its low 4 bits, which are free.
@@ -36,7 +36,7 @@ struct ZstdDecoder {
         0x1EB5_2FFD, 0xFD2F_B522, 0xFD2F_B523, 0xFD2F_B524, 0xFD2F_B525, 0xFD2F_B526, 0xFD2F_B527
     ]
     /// The largest block the format allows: 128 KB.
-    static let maxBlockSize = 1 << 17
+    package static let maxBlockSize = 1 << 17
 
     /// Where the decoder is in the stream.
     private enum Stage {
@@ -54,12 +54,12 @@ struct ZstdDecoder {
 
     /// The largest window, or single-segment frame's content, a frame may
     /// have: the caller's memory cap.
-    let windowLimit: Int
+    package let windowLimit: Int
     /// The size the whole stream decodes to, when the caller knows it: a 7z
     /// coder's declared size (FMT62). No frame then needs a window larger
     /// than it, a stream that decodes past it is damaged, and the stream
     /// ends with the frame that decodes its last byte (`hasReachedKnownEnd`).
-    let decodedSize: Int?
+    package let decodedSize: Int?
 
     /// The bytes the stream has decoded, all its frames', counted only
     /// while `decodedSize` holds it, so the count never passes that size.
@@ -91,7 +91,7 @@ struct ZstdDecoder {
     /// - Parameter decodedSize: the size the stream decodes to, when the
     ///   caller knows it (a 7z coder's); nil for a file read alone, whose
     ///   reader bounds what it takes itself (a tar archive's stream limit).
-    init(windowLimit: Int, decodedSize: Int? = nil) {
+    package init(windowLimit: Int, decodedSize: Int? = nil) {
         self.windowLimit = min(max(windowLimit, 0), Int.max - Self.maxBlockSize)
         self.decodedSize = decodedSize.map { max($0, 0) }
     }
@@ -100,16 +100,16 @@ struct ZstdDecoder {
     /// begins a Zstandard stream (FMT62): a frame, a skippable frame, or a
     /// frame of Zstandard 0.1 to 0.7, which the decoder refuses in words of
     /// its own (`oldFormat`) rather than as a file of another kind.
-    static func startsStream(_ magic: UInt32) -> Bool {
+    package static func startsStream(_ magic: UInt32) -> Bool {
         magic == frameMagic || magic & 0xFFFF_FFF0 == skippableMagic || oldMagics.contains(magic)
     }
 
     /// The bytes the window's buffer holds now.
-    var windowBytes: Int { window.buffer.count }
+    package var windowBytes: Int { window.buffer.count }
 
     /// The bytes the decoder holds now: the window, the literals, and the
     /// input not yet decoded.
-    var memoryInUse: Int { window.buffer.count + blocks.memoryInUse + available }
+    package var memoryInUse: Int { window.buffer.count + blocks.memoryInUse + available }
 
     /// How many bytes of input wait to be decoded.
     private var available: Int { input.count - inputStart }
@@ -121,7 +121,7 @@ struct ZstdDecoder {
     /// stage hands on the zeros that pad its last block, which every coder
     /// after it leaves by its own size. Always false for a stream of no
     /// known size, which ends where its input does.
-    var hasReachedKnownEnd: Bool {
+    package var hasReachedKnownEnd: Bool {
         guard let decodedSize, decoded == decodedSize, header != nil, case .frameStart = stage else { return false }
         return true
     }
@@ -130,7 +130,7 @@ struct ZstdDecoder {
 
     /// Gives the decoder the next piece of the stream. Feed a piece when
     /// `next` returns nil, so what waits stays under one block and a piece.
-    mutating func feed(_ bytes: [UInt8]) {
+    package mutating func feed(_ bytes: [UInt8]) {
         // Decoded bytes are let go once they are as many as those waiting,
         // so each byte is moved at most once more.
         if inputStart > 0 && inputStart >= available {
@@ -143,7 +143,7 @@ struct ZstdDecoder {
     /// The bytes of the next block that decodes to any, or nil when the
     /// decoder needs more input to go on.
     /// - Throws: `ZstdError` for a stream it refuses.
-    mutating func next() throws -> [UInt8]? {
+    package mutating func next() throws -> [UInt8]? {
         while true {
             switch stage {
             case .frameStart:
@@ -217,7 +217,7 @@ struct ZstdDecoder {
     /// - Throws: `truncated` when the input ended inside a frame, or held no
     ///   frame at all. Bytes left over are a frame cut short too, except
     ///   after the end of a stream of known size, where they are not its own.
-    mutating func finish() throws {
+    package mutating func finish() throws {
         guard case .frameStart = stage, available == 0 || hasReachedKnownEnd, sawFrame else { throw ZstdError.truncated }
     }
 
@@ -229,7 +229,7 @@ struct ZstdDecoder {
     ///   at the input's end.
     /// - Throws: `ZstdError` for a stream it refuses; `source`'s errors;
     ///   `ImportCancelled` when the import running here is cancelled.
-    mutating func read(from source: () throws -> [UInt8]) throws -> [UInt8] {
+    package mutating func read(from source: () throws -> [UInt8]) throws -> [UInt8] {
         while true {
             if let piece = try next() { return piece }
             if hasReachedKnownEnd { return [] }
@@ -253,7 +253,7 @@ struct ZstdDecoder {
     ///   - outputLimit: the most bytes the stream may decode to.
     /// - Throws: `ZstdError`, among them `tooLarge(.output)` past
     ///   `outputLimit`.
-    static func decode(_ bytes: [UInt8], windowLimit: Int, outputLimit: Int) throws -> [UInt8] {
+    package static func decode(_ bytes: [UInt8], windowLimit: Int, outputLimit: Int) throws -> [UInt8] {
         var decoder = ZstdDecoder(windowLimit: windowLimit)
         decoder.feed(bytes)
         var output: [UInt8] = []

@@ -19,10 +19,10 @@ import Foundation
 /// is never held whole.
 ///
 /// No call traps, whatever the bytes or the arguments.
-struct RARBitReader {
+package struct RARBitReader {
     /// The most bits one `readBits` call returns: the cache is 64 bits wide
     /// and may hold 7 bits left over from an earlier read.
-    static let maxBitsPerRead = 56
+    package static let maxBitsPerRead = 56
 
     /// The packed bytes in hand: all of them, or the input's latest piece.
     private var bytes: [UInt8]
@@ -40,19 +40,19 @@ struct RARBitReader {
     private var bitsLeft = 0
 
     /// A reader at the start of `bytes`, with no bit limit.
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         self.bytes = bytes
         input = nil
     }
 
     /// A reader at the start of the bytes `input` gives, with no bit limit.
-    init(input: RARPackedInput) {
+    package init(input: RARPackedInput) {
         bytes = []
         self.input = input
     }
 
     /// The bytes not yet loaded into the cache.
-    var unloadedByteCount: Int { bytes.count - position + Int(clamping: input?.remaining ?? 0) }
+    package var unloadedByteCount: Int { bytes.count - position + Int(clamping: input?.remaining ?? 0) }
 
     /// Whether a byte is in hand at `position`, taking the input's next
     /// piece once the ones in hand are used up; false at the input's end.
@@ -67,7 +67,7 @@ struct RARBitReader {
     /// Starts a block of `bitCount` bits (rardecode's `setLimit`): bits left
     /// in the cache are dropped, and reads end with `endOfInput` once the
     /// block's bits are used. A count below zero is an empty block.
-    mutating func setBitLimit(_ bitCount: Int) {
+    package mutating func setBitLimit(_ bitCount: Int) {
         isLimited = true
         bitsLeft = max(bitCount, 0)
         cachedBits = 0
@@ -79,7 +79,7 @@ struct RARBitReader {
     /// - Throws: `endOfInput` when the bytes, or the block's bits, run out;
     ///   `truncated` when a limit is in force and the bytes run out first;
     ///   `damaged(.compressedData)` for a count outside the range.
-    mutating func readBits(_ count: Int) throws -> Int {
+    package mutating func readBits(_ count: Int) throws -> Int {
         guard count >= 0, count <= Self.maxBitsPerRead else {
             throw RARError.damaged(.compressedData)
         }
@@ -107,21 +107,21 @@ struct RARBitReader {
 
     /// Puts the last `count` bits read back, to be read again (rardecode's
     /// `unreadBits`). Only bits of the latest `readBits` call may go back.
-    mutating func unreadBits(_ count: Int) {
+    package mutating func unreadBits(_ count: Int) {
         // Clamped first, so no count can overflow the sum.
         let width = UInt64.bitWidth
         cachedBits = min(cachedBits + min(max(count, 0), width), width)
     }
 
     /// Skips to the next byte boundary (rardecode's `alignByte`).
-    mutating func alignToByte() {
+    package mutating func alignToByte() {
         cachedBits -= cachedBits % 8
     }
 
     /// The next byte (rardecode's `ReadByte`). With the cache empty it comes
     /// straight from the bytes, outside any bit limit, which is how RAR 5
     /// reads the header between two blocks.
-    mutating func readByte() throws -> UInt8 {
+    package mutating func readByte() throws -> UInt8 {
         guard cachedBits == 0 else { return UInt8(truncatingIfNeeded: try readBits(8)) }
         guard try hasByte() else { throw RARError.endOfInput }
         defer { position += 1 }
@@ -130,7 +130,7 @@ struct RARBitReader {
 
     /// The next `count` bytes (rardecode's `Read` under `io.ReadFull`).
     /// Nothing is allocated for a count the input cannot hold.
-    mutating func readBytes(_ count: Int) throws -> [UInt8] {
+    package mutating func readBytes(_ count: Int) throws -> [UInt8] {
         guard count >= 0, count <= unloadedByteCount + cachedBits / 8 else {
             throw RARError.endOfInput
         }
@@ -142,7 +142,7 @@ struct RARBitReader {
 
     /// A 32-bit number in RAR 3's variable-length form (rardecode's
     /// `readUint32`), which its filters' numbers use.
-    mutating func readRAR3UInt32() throws -> UInt32 {
+    package mutating func readRAR3UInt32() throws -> UInt32 {
         let form = try readBits(2)
         guard form == 1 else {
             // Forms 0, 2, and 3 are 4, 16, and 32 bits.
@@ -164,7 +164,7 @@ struct RARBitReader {
 /// them: read from the archive's volumes and decrypted on the way, so that
 /// a member is never held whole only to be decoded (FMT58). A decoder that
 /// needs them whole asks for `whole()`, within the limit the archive set.
-final class RARPackedInput {
+package final class RARPackedInput {
     /// The next piece, or nil once there is none.
     private let nextPiece: () throws -> [UInt8]?
     /// The most bytes `whole()` gathers.
@@ -172,18 +172,18 @@ final class RARPackedInput {
     /// The bytes not yet handed out, as the member's records give them (an
     /// encrypted member's last part of an AES block is counted until the
     /// end, where it is dropped).
-    private(set) var remaining: Int64
+    package private(set) var remaining: Int64
 
     /// The pieces `nextPiece` gives, `count` bytes in all, of which `whole()`
     /// gathers no more than `wholeLimit`.
-    init(count: Int64, wholeLimit: Int64, nextPiece: @escaping () throws -> [UInt8]?) {
+    package init(count: Int64, wholeLimit: Int64, nextPiece: @escaping () throws -> [UInt8]?) {
         remaining = max(0, count)
         self.wholeLimit = wholeLimit
         self.nextPiece = nextPiece
     }
 
     /// `bytes`, as one piece.
-    convenience init(bytes: [UInt8]) {
+    package convenience init(bytes: [UInt8]) {
         var pending: [UInt8]? = bytes
         self.init(count: Int64(bytes.count), wholeLimit: .max) {
             defer { pending = nil }
@@ -192,7 +192,7 @@ final class RARPackedInput {
     }
 
     /// The next piece, never empty, or nil at the end.
-    func next() throws -> [UInt8]? {
+    package func next() throws -> [UInt8]? {
         while let piece = try nextPiece() {
             guard !piece.isEmpty else { continue }
             remaining = max(0, remaining - Int64(piece.count))
@@ -206,7 +206,7 @@ final class RARPackedInput {
     /// its member whole.
     /// - Throws: `tooLarge(.member)` when they are more than the limit, before
     ///   any is read.
-    func whole() throws -> [UInt8] {
+    package func whole() throws -> [UInt8] {
         guard remaining <= wholeLimit else { throw RARError.tooLarge(.member) }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(Int(remaining))

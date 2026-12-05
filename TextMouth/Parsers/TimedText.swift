@@ -11,7 +11,7 @@ import Foundation
 ///
 /// The raw values are kept in transcript.json and bookInfo.json, where a
 /// transcript records where it came from, so they never change.
-enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
+package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// WebVTT (W3C), the format Podcasting 2.0 recommends first: a `WEBVTT`
     /// line, then cues timed `MM:SS.mmm` or `HH:MM:SS.mmm`, whose voice tags
     /// (`<v Ana>`) name who speaks.
@@ -24,7 +24,7 @@ enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     case podcastJSON = "podcast-json"
 
     /// The extension a file of the format takes, lowercased, without its dot.
-    var fileExtension: String {
+    package var fileExtension: String {
         switch self {
         case .webVTT: return "vtt"
         case .subRip: return "srt"
@@ -33,7 +33,7 @@ enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     }
 
     /// The format's name, as the screen shows it and VoiceOver speaks it.
-    var name: String {
+    package var name: String {
         switch self {
         case .webVTT: return "WebVTT"
         case .subRip: return "SubRip"
@@ -46,11 +46,11 @@ enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// track's files are preferred: WebVTT, then SubRip (the charter's
     /// decision 3). A JSON file is never taken for a transcript by its name:
     /// too many other files end in .json.
-    static let cueFileFormats: [TimedTextFormat] = [.webVTT, .subRip]
+    package static let cueFileFormats: [TimedTextFormat] = [.webVTT, .subRip]
 
     /// The format `cueFileFormats` names by `fileExtension`, in any letter
     /// case ("vtt", "SRT"); nil for any other extension.
-    static func cueFileFormat(forExtension fileExtension: String) -> TimedTextFormat? {
+    package static func cueFileFormat(forExtension fileExtension: String) -> TimedTextFormat? {
         let lowered = fileExtension.lowercased()
         return cueFileFormats.first { $0.fileExtension == lowered }
     }
@@ -60,38 +60,38 @@ enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
 
 /// One cue of a timed-text file, as a reader found it: a stretch of the
 /// audio, and the words spoken in it.
-struct TimedTextCue: Equatable, Sendable {
+package struct TimedTextCue: Equatable, Sendable {
     /// When the cue begins, in milliseconds from the start of its audio.
-    var startMilliseconds: Int
+    package var startMilliseconds: Int
     /// When the cue ends, in milliseconds from the start of its audio: never
     /// before `startMilliseconds`.
-    var endMilliseconds: Int
+    package var endMilliseconds: Int
     /// The cue's words as plain text on one line: its markup removed, its
     /// character references decoded, each run of white space one space, and
     /// none at either end. Never blank: a reader passes over a cue whose text
     /// would be.
-    var text: String
+    package var text: String
     /// Who speaks the cue, when the file says: a WebVTT voice (`<v Ana>`), a
     /// JSON segment's speaker. Nil when it names nobody; never blank.
-    var voice: String? = nil
+    package var voice: String? = nil
     /// The voice that speaks last in the cue, when another voice than
     /// `voice` takes over inside it (`<v Ana>Hi.<v Ben>Hello.` ends in Ben's
     /// voice, the text naming him where his tag stood). Nil when the cue
     /// ends in `voice`, or has none. A transcript needs it to name the next
     /// cue's speaker whenever that is not the one who spoke last
     /// (`TimedTextDocument.sentences`); never blank.
-    var lastVoice: String? = nil
+    package var lastVoice: String? = nil
     /// The cue's timed words, each where it lies in `text`, in UTF-16 units,
     /// and when it was spoken, when the file times words, as a Podcasting
     /// 2.0 transcript of one word per segment does; empty when it times none.
     /// They lie in order inside `text` and inside the cue's time, as a
     /// transcript's words must (`Transcript.validationFailure()`).
-    var words: [TranscriptWord] = []
+    package var words: [TranscriptWord] = []
     /// Whether the file's text for the cue was longer than TextMouth keeps
     /// (`TimedTextLimits.maximumCueCharacters`), so `text` is its beginning,
     /// cut where a sentence ends or, failing that, between words. A listener
     /// is told how many cues were cut (`TimedTextDocument.cutCueCount`).
-    var isCutShort = false
+    package var isCutShort = false
 
     /// `raw` as a cue's text (`text`): each run of white space (spaces,
     /// tabs, line breaks, no-break spaces, and the rest of Unicode's white
@@ -101,14 +101,14 @@ struct TimedTextCue: Equatable, Sendable {
     /// Every reader finishes a cue's text, and a speaker's name, with it, so
     /// cues read from any format are spaced alike, and no third-party file
     /// puts a control character into a book's text, its speech, or braille.
-    static func plainText(_ raw: some StringProtocol) -> String {
+    package static func plainText(_ raw: some StringProtocol) -> String {
         finishedText(of: raw, characterLimit: .max).text
     }
 
     /// `raw` as a speaker's name: finished as `plainText(_:)` finishes it and
     /// kept to `TimedTextLimits.maximumVoiceNameCharacters`. Every reader
     /// finishes a voice name with it.
-    static func voiceName(_ raw: some StringProtocol) -> String {
+    package static func voiceName(_ raw: some StringProtocol) -> String {
         finishedText(of: raw, characterLimit: TimedTextLimits.maximumVoiceNameCharacters).text
     }
 
@@ -120,7 +120,7 @@ struct TimedTextCue: Equatable, Sendable {
     /// the text is cut back to where a sentence ends in its second half,
     /// failing that to the last space, failing that at the limit itself.
     /// - Returns: The finished text, and whether it was cut.
-    static func finishedText(of raw: some StringProtocol, characterLimit: Int) -> (text: String, wasCut: Bool) {
+    package static func finishedText(of raw: some StringProtocol, characterLimit: Int) -> (text: String, wasCut: Bool) {
         // Built character by character, a space put in only when a word
         // follows: the same text as splitting at white space and joining,
         // but without an array holding a substring (32 bytes) for each
@@ -189,7 +189,7 @@ struct TimedTextCue: Equatable, Sendable {
     /// closing quotation marks and brackets, is ".", "?", "!", or "…". Both
     /// the Podcasting 2.0 reader, gathering words into sentences, and the cut
     /// of a cue too long to keep use it.
-    static func endsSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
+    package static func endsSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
         guard let last = text.reversed().first(where: { !closingMarks.contains($0) }) else {
             return false
         }
@@ -207,22 +207,22 @@ struct TimedTextCue: Equatable, Sendable {
 // MARK: - A File Read
 
 /// What a timed-text file holds, once read.
-struct TimedTextDocument: Equatable, Sendable {
+package struct TimedTextDocument: Equatable, Sendable {
     /// The file's format.
-    var format: TimedTextFormat
+    package var format: TimedTextFormat
     /// Its cues, in the order they begin; cues that begin together keep the
     /// order the file gives them.
-    var cues: [TimedTextCue]
+    package var cues: [TimedTextCue]
     /// How many of the file's cues were passed over as unusable: a time that
     /// does not read or lies past `TimedTextLimits.maximumCueMilliseconds`
     /// (a Podcasting 2.0 file's, past `Transcript.maximumMilliseconds`), an
     /// end before its start, or text that is nothing but markup and white
     /// space.
-    var skippedCueCount: Int = 0
+    package var skippedCueCount: Int = 0
 
     /// How many of the cues were kept only in part, their text longer than
     /// TextMouth keeps (`TimedTextCue.isCutShort`).
-    var cutCueCount: Int {
+    package var cutCueCount: Int {
         cues.reduce(0) { $0 + ($1.isCutShort ? 1 : 0) }
     }
 
@@ -237,7 +237,7 @@ struct TimedTextDocument: Equatable, Sendable {
     /// (`TimedTextCue.lastVoice`) leaves that voice as the one named last, so
     /// the next cue in the first voice names it again, and one in the second
     /// does not.
-    var sentences: [TranscriptSentence] {
+    package var sentences: [TranscriptSentence] {
         var lastNamed: String?
         return cues.map { cue in
             // The voice speaking at the cue's end is the one named last
@@ -272,7 +272,7 @@ struct TimedTextDocument: Equatable, Sendable {
 /// Why a timed-text file could not be read as a transcript, in words a
 /// listener understands, the same on screen, in VoiceOver, and in braille.
 /// A reason never quotes the file's text, which is the book's.
-enum TimedTextError: LocalizedError, LogDescribing, Equatable {
+package enum TimedTextError: LocalizedError, LogDescribing, Equatable {
     /// The file is larger than TextMouth reads as a transcript: the limit,
     /// in bytes.
     case tooLarge(byteLimit: Int)
@@ -288,7 +288,7 @@ enum TimedTextError: LocalizedError, LogDescribing, Equatable {
     /// The file holds more cues than TextMouth reads: the limit.
     case tooManyCues(limit: Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .tooLarge(let byteLimit):
             // Translators: Error shown when a transcript file chosen to attach is too big. %lld is the size limit in megabytes (MB).
@@ -311,7 +311,7 @@ enum TimedTextError: LocalizedError, LogDescribing, Equatable {
 
     /// The error in English for the debug log. It never quotes the version a
     /// file gives, which is the file's own text.
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .tooLarge(let byteLimit):
             return "The file is larger than the \(byteLimit / 1_048_576) MB TextMouth reads as a transcript."  // l10n: no (debug log)
@@ -332,25 +332,25 @@ enum TimedTextError: LocalizedError, LogDescribing, Equatable {
 /// How much of a timed-text file TextMouth reads, and how far past the end
 /// of the audio its times may run (FMT23, FMT25). A transcript from outside
 /// is third-party data: every size and count read from it is bounded.
-enum TimedTextLimits {
+package enum TimedTextLimits {
     /// The largest transcript file read from this Mac, one the listener
     /// chose or one found beside a track: 20 MB. SubRip captions take about
     /// 80 bytes for every 3 seconds, so 20 MB holds some 200 hours, twice
     /// the longest audio file a transcript may time
     /// (`Transcript.maximumMilliseconds`).
-    static let localFileBytes = 20 * 1_048_576
+    package static let localFileBytes = 20 * 1_048_576
 
     /// The largest transcript fetched with a podcast episode: 5 MB (the
     /// charter's decision 5). A Podcasting 2.0 JSON transcript of one word
     /// per segment, the largest kind, takes about 70 bytes a word, some
     /// 750 KB for an hour of speech, so 5 MB holds six hours or more; a
     /// server sending more is sending something else.
-    static let podcastTranscriptBytes = 5 * 1_048_576
+    package static let podcastTranscriptBytes = 5 * 1_048_576
 
     /// The largest chapters file fetched with a podcast episode: 1 MB (the
     /// charter's decision 5). A chapter with its picture and link takes a
     /// few hundred bytes, so 1 MB holds thousands of chapters.
-    static let podcastChaptersBytes = 1_048_576
+    package static let podcastChaptersBytes = 1_048_576
 
     /// The latest moment a WebVTT or SubRip cue may end at, in milliseconds:
     /// 1,000 hours, a little more than the 999:59:59.999 the timestamp
@@ -361,7 +361,7 @@ enum TimedTextLimits {
     /// afterwards, each time then counted from its file's start, and a
     /// transcript running past the end of the book's audio is refused
     /// (`pastTheEndMarginMilliseconds`). Far from overflow.
-    static let maximumCueMilliseconds = 3_600_000_000
+    package static let maximumCueMilliseconds = 3_600_000_000
 
     /// The most characters one cue's text keeps: 10,000, some 1,700 words,
     /// which is ten times a long caption and more than any sentence a
@@ -369,16 +369,16 @@ enum TimedTextLimits {
     /// a file that is one 20 MB cue cannot make one sentence and paragraph
     /// of that length in a book, which neither the reader's layout, nor
     /// VoiceOver, nor braille is made for.
-    static let maximumCueCharacters = 10_000
+    package static let maximumCueCharacters = 10_000
 
     /// The most characters a speaker's name keeps: 100. A name is put before
     /// the text each time the speaker changes, so a name of megabytes would
     /// be copied into every cue after it.
-    static let maximumVoiceNameCharacters = 100
+    package static let maximumVoiceNameCharacters = 100
 
     /// The most cues a file may hold: 250,000, more than 20 MB of SubRip
     /// holds, and three cues a second for a whole day of audio.
-    static let maximumCues = 250_000
+    package static let maximumCues = 250_000
 
     /// How far past the end of its audio a transcript's last cue may end,
     /// or a chapters file's last chapter begin, in milliseconds, and still
@@ -392,5 +392,5 @@ enum TimedTextLimits {
     /// seconds or more. So a file running up to 5 seconds past the end
     /// differs from the audio only by rounding and padding, and one running
     /// further was made for other audio, and is refused.
-    static let pastTheEndMarginMilliseconds = 5_000
+    package static let pastTheEndMarginMilliseconds = 5_000
 }

@@ -3,7 +3,7 @@ import Foundation
 /// Why an import refused or failed a file, as a listener hears it and as
 /// the debug log records it. The parsers throw it (`noTextToRead`,
 /// `unsupportedFormat`), so it lives with them (FR76).
-enum FileImportError: LocalizedError, LogDescribing {
+package enum FileImportError: LocalizedError, LogDescribing {
     case unsupportedFormat(String)
     case hashingFailed
     case importFailed(String)
@@ -33,7 +33,7 @@ enum FileImportError: LocalizedError, LogDescribing {
     /// only those three kinds (`XMLDocumentSniffer`, FMT04, FMT13, and FMT20).
     case unsupportedXML
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .unsupportedFormat(let ext):
             // A transcript is not a book, but it has a way in: say it. A
@@ -83,7 +83,7 @@ enum FileImportError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .unsupportedFormat(let ext): return "Unsupported file format: .\(ext)" // l10n: no (debug log)
         case .hashingFailed: return "Failed to compute file hash." // l10n: no (debug log)

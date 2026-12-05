@@ -19,9 +19,9 @@ import ZIPFoundation
 /// Nothing is unpacked onto the disk here: each entry is read into memory,
 /// held to `ArchiveEntryLimits`, so an entry's path is only ever a name
 /// that is compared, never a place to write.
-enum IWorkPackage {
+package enum IWorkPackage {
     /// What a file held.
-    enum Contents {
+    package enum Contents {
         /// The objects of a document of 2013 or later.
         case objects(IWorkObjectStore)
         /// A document of iWork '09, with the PDF of its pages when it
@@ -30,7 +30,7 @@ enum IWorkPackage {
     }
 
     /// The most entries of one archive that are looked at.
-    static let maximumEntries = 200_000
+    package static let maximumEntries = 200_000
 
     /// Reads what the document at `url` holds.
     /// - Throws: `PasswordProtectedDocument` for a document with a
@@ -38,7 +38,7 @@ enum IWorkPackage {
     ///   archive, holds neither kind of document, or whose objects are
     ///   damaged, `IWorkDamage.tooLarge` and `DocumentTooLargeError` past a
     ///   limit, and `ImportCancelled`.
-    static func contents(of url: URL) throws -> Contents {
+    package static func contents(of url: URL) throws -> Contents {
         // A ZIP locked with a password of its own is told as one (B27).
         do {
             try UnlockedSources.refuseIfLocked(at: url)

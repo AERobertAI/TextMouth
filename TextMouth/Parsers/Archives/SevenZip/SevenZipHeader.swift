@@ -12,96 +12,96 @@ import Foundation
 /// What a 7z reader refuses to hold or to list, beyond `ArchiveReaderLimits`, which
 /// it shares with the RAR reader (the memory of one dictionary, and the
 /// members of one archive).
-enum SevenZipLimits {
+package enum SevenZipLimits {
     /// The largest header, packed or unpacked: 64 MB lists 100,000 members
     /// with names of several hundred characters each.
-    static let header: Int64 = 64 << 20
+    package static let header: Int64 = 64 << 20
     /// The most coders in one folder; 7-Zip writes four at most.
-    static let coders = 8
+    package static let coders = 8
     /// The most streams one coder takes in: BCJ2's four.
-    static let coderInputs = 4
+    package static let coderInputs = 4
     /// The longest properties of one coder; 7zAES's are the longest, at 34.
-    static let coderProperties = 256
+    package static let coderProperties = 256
     /// How many times a header may be packed inside another.
-    static let headerNesting = 4
+    package static let headerNesting = 4
     /// The most bytes a link's stream may hold: 64 KB, far past the longest
     /// path any system keeps (4,096 bytes on Linux, 1,024 on macOS, 32,767
     /// characters on Windows). A link's bytes are the path it points at. No
     /// import unpacks a link, so no budget counts its size, yet in a solid
     /// folder its bytes are decoded on the way to the files after it: a
     /// "link" of any size would be a stream decoded without a limit.
-    static let linkTarget: Int64 = 1 << 16
+    package static let linkTarget: Int64 = 1 << 16
 }
 
 /// The property IDs of DOC/7zFormat.txt.
-enum SevenZipProperty {
-    static let end: UInt64 = 0x00
-    static let header: UInt64 = 0x01
-    static let archiveProperties: UInt64 = 0x02
-    static let additionalStreamsInfo: UInt64 = 0x03
-    static let mainStreamsInfo: UInt64 = 0x04
-    static let filesInfo: UInt64 = 0x05
-    static let packInfo: UInt64 = 0x06
-    static let unpackInfo: UInt64 = 0x07
-    static let subStreamsInfo: UInt64 = 0x08
-    static let size: UInt64 = 0x09
-    static let crc: UInt64 = 0x0A
-    static let folder: UInt64 = 0x0B
-    static let codersUnpackSize: UInt64 = 0x0C
-    static let numUnpackStream: UInt64 = 0x0D
-    static let emptyStream: UInt64 = 0x0E
-    static let emptyFile: UInt64 = 0x0F
-    static let anti: UInt64 = 0x10
-    static let names: UInt64 = 0x11
-    static let attributes: UInt64 = 0x15
-    static let encodedHeader: UInt64 = 0x17
+package enum SevenZipProperty {
+    package static let end: UInt64 = 0x00
+    package static let header: UInt64 = 0x01
+    package static let archiveProperties: UInt64 = 0x02
+    package static let additionalStreamsInfo: UInt64 = 0x03
+    package static let mainStreamsInfo: UInt64 = 0x04
+    package static let filesInfo: UInt64 = 0x05
+    package static let packInfo: UInt64 = 0x06
+    package static let unpackInfo: UInt64 = 0x07
+    package static let subStreamsInfo: UInt64 = 0x08
+    package static let size: UInt64 = 0x09
+    package static let crc: UInt64 = 0x0A
+    package static let folder: UInt64 = 0x0B
+    package static let codersUnpackSize: UInt64 = 0x0C
+    package static let numUnpackStream: UInt64 = 0x0D
+    package static let emptyStream: UInt64 = 0x0E
+    package static let emptyFile: UInt64 = 0x0F
+    package static let anti: UInt64 = 0x10
+    package static let names: UInt64 = 0x11
+    package static let attributes: UInt64 = 0x15
+    package static let encodedHeader: UInt64 = 0x17
 }
 
 // MARK: - Reading fields
 
 /// A header's bytes, read field by field. Every read checks what is left
 /// and throws `damaged(.header)` instead of trapping.
-struct SevenZipCursor {
+package struct SevenZipCursor {
     private let bytes: [UInt8]
-    private(set) var index = 0
+    package private(set) var index = 0
 
     /// A cursor at the start of `bytes`.
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         self.bytes = bytes
     }
 
     /// The bytes not yet read.
-    var remaining: Int { bytes.count - index }
+    package var remaining: Int { bytes.count - index }
 
     /// The next byte.
-    mutating func byte() throws -> UInt8 {
+    package mutating func byte() throws -> UInt8 {
         guard index < bytes.count else { throw SevenZipError.damaged(.header) }
         defer { index += 1 }
         return bytes[index]
     }
 
     /// The next `count` bytes.
-    mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
+    package mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
         guard count >= 0, count <= remaining else { throw SevenZipError.damaged(.header) }
         defer { index += count }
         return bytes[index..<(index + count)]
     }
 
     /// Passes over `count` bytes.
-    mutating func skip(_ count: UInt64) throws {
+    package mutating func skip(_ count: UInt64) throws {
         guard count <= UInt64(remaining) else { throw SevenZipError.damaged(.header) }
         index += Int(count)
     }
 
     /// Moves to `position`, the end of a property whose size the header
     /// gave; a property read past its own end is damage.
-    mutating func move(toEndAt position: Int) throws {
+    package mutating func move(toEndAt position: Int) throws {
         guard position >= index, position <= bytes.count else { throw SevenZipError.damaged(.header) }
         index = position
     }
 
     /// A little-endian number of `count` bytes, eight at most.
-    mutating func littleEndian(_ count: Int) throws -> UInt64 {
+    package mutating func littleEndian(_ count: Int) throws -> UInt64 {
         let bytes = try take(count)
         return bytes.littleEndian(at: bytes.startIndex, count: bytes.count)
     }
@@ -109,7 +109,7 @@ struct SevenZipCursor {
     /// A number in 7z's own form: the count of leading 1 bits in the first
     /// byte says how many bytes follow, low byte first, and the first
     /// byte's other bits are the highest.
-    mutating func number() throws -> UInt64 {
+    package mutating func number() throws -> UInt64 {
         let first = try byte()
         var mask: UInt8 = 0x80
         var value: UInt64 = 0
@@ -125,31 +125,31 @@ struct SevenZipCursor {
 
     /// A number that counts things, `limit` at most.
     /// - Throws: `tooLarge(.count)` past `limit`.
-    mutating func count(atMost limit: Int) throws -> Int {
+    package mutating func count(atMost limit: Int) throws -> Int {
         let value = try number()
         guard value <= UInt64(limit) else { throw SevenZipError.tooLarge(.count) }
         return Int(value)
     }
 
     /// A number that is a size or an offset in a file.
-    mutating func size() throws -> Int64 {
+    package mutating func size() throws -> Int64 {
         guard let value = Int64(exactly: try number()) else { throw SevenZipError.damaged(.header) }
         return value
     }
 
     /// `count` bits, the highest bit of each byte first.
-    mutating func bits(_ count: Int) throws -> [Bool] {
+    package mutating func bits(_ count: Int) throws -> [Bool] {
         let packed = try take((count + 7) / 8)
         return (0..<count).map { packed[packed.startIndex + $0 / 8] & (0x80 >> UInt8($0 % 8)) != 0 }
     }
 
     /// `count` bits that a first byte may say are all set.
-    mutating func bitsOrAllSet(_ count: Int) throws -> [Bool] {
+    package mutating func bitsOrAllSet(_ count: Int) throws -> [Bool] {
         try byte() != 0 ? [Bool](repeating: true, count: count) : try bits(count)
     }
 
     /// The CRC32s of `count` streams, nil for each that has none.
-    mutating func digests(_ count: Int) throws -> [UInt32?] {
+    package mutating func digests(_ count: Int) throws -> [UInt32?] {
         try bitsOrAllSet(count).map { try $0 ? UInt32(truncatingIfNeeded: littleEndian(4)) : nil }
     }
 }
@@ -157,67 +157,67 @@ struct SevenZipCursor {
 // MARK: - What a header holds
 
 /// One coder of a folder: a decompressor, a filter, or the cipher.
-struct SevenZipCoder: Equatable {
+package struct SevenZipCoder: Equatable {
     /// The method's ID, its bytes read as one big-endian number.
-    var method: UInt64
+    package var method: UInt64
     /// How many streams it takes in.
-    var inputCount = 1
+    package var inputCount = 1
     /// Its properties.
-    var properties: [UInt8] = []
+    package var properties: [UInt8] = []
 }
 
 /// A folder: one chain of coders, whose output is one or more files' bytes
 /// end to end.
-struct SevenZipFolder: Equatable {
+package struct SevenZipFolder: Equatable {
     /// The method ID of 7zAES.
-    static let aesMethod: UInt64 = 0x06F1_0701
+    package static let aesMethod: UInt64 = 0x06F1_0701
 
     /// The coders; each makes one stream.
-    var coders: [SevenZipCoder] = []
+    package var coders: [SevenZipCoder] = []
     /// For each input stream, counted across the coders in order, the coder
     /// whose output it reads; nil for one read from a packed stream.
-    var inputSources: [Int?] = []
+    package var inputSources: [Int?] = []
     /// The input streams read from packed streams, in the packed streams'
     /// order.
-    var packedInputs: [Int] = []
+    package var packedInputs: [Int] = []
     /// The size of each coder's output.
-    var unpackedSizes: [Int64] = []
+    package var unpackedSizes: [Int64] = []
     /// The coder whose output is the folder's.
-    var mainCoder = 0
+    package var mainCoder = 0
     /// The CRC32 of the folder's output, when the header gives one.
-    var checksum: UInt32?
+    package var checksum: UInt32?
     /// The index of the folder's first packed stream.
-    var firstPackedStream = 0
+    package var firstPackedStream = 0
 
     /// The size of the folder's output.
-    var unpackedSize: Int64 { unpackedSizes.indices.contains(mainCoder) ? unpackedSizes[mainCoder] : 0 }
+    package var unpackedSize: Int64 { unpackedSizes.indices.contains(mainCoder) ? unpackedSizes[mainCoder] : 0 }
     /// Whether the folder's bytes are encrypted.
-    var isEncrypted: Bool { coders.contains { $0.method == Self.aesMethod } }
+    package var isEncrypted: Bool { coders.contains { $0.method == Self.aesMethod } }
 }
 
 /// One file's bytes inside a folder's output.
-struct SevenZipSubstream: Equatable {
-    var size: Int64
-    var checksum: UInt32?
+package struct SevenZipSubstream: Equatable {
+    package var size: Int64
+    package var checksum: UInt32?
 }
 
 /// The streams of an archive, or of a packed header: where the packed
 /// bytes lie, the folders that unpack them, and the files in each folder.
-struct SevenZipStreamsInfo: Equatable {
+package struct SevenZipStreamsInfo: Equatable {
     /// The offset of the first packed stream, from the end of the
     /// signature header.
-    var packPosition: Int64 = 0
+    package var packPosition: Int64 = 0
     /// The size of each packed stream; they lie end to end.
-    var packedSizes: [Int64] = []
-    var folders: [SevenZipFolder] = []
+    package var packedSizes: [Int64] = []
+    package var folders: [SevenZipFolder] = []
     /// The files in each folder's output, in order.
-    var substreams: [[SevenZipSubstream]] = []
+    package var substreams: [[SevenZipSubstream]] = []
 
     /// No streams: an archive of folders and empty files.
-    init() {}
+    package init() {}
 
     /// Reads a StreamsInfo up to its end mark.
-    init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
+    package init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         var id = try cursor.number()
         if id == SevenZipProperty.packInfo {
             try readPackInfo(&cursor, limits: limits)
@@ -344,7 +344,7 @@ extension SevenZipFolder {
     /// - Throws: `unsupported(.coderLayout)` for more coders or streams than
     ///   this reader follows, or a coder that makes more than one stream;
     ///   `damaged(.folder)` for bindings that do not make one chain.
-    init(from cursor: inout SevenZipCursor) throws {
+    package init(from cursor: inout SevenZipCursor) throws {
         let coderCount = Int(clamping: try cursor.number())
         guard coderCount >= 1 else { throw SevenZipError.damaged(.folder) }
         guard coderCount <= SevenZipLimits.coders else { throw SevenZipError.unsupported(.coderLayout) }
@@ -404,36 +404,36 @@ extension SevenZipFolder {
 // MARK: - The files
 
 /// One member as the header lists it.
-struct SevenZipMember: Equatable {
+package struct SevenZipMember: Equatable {
     /// The member's path, with "/" between its parts.
-    var name: String
+    package var name: String
     /// Whether it is a folder.
-    var isDirectory = false
+    package var isDirectory = false
     /// Whether it is a symbolic link, which this reader never follows or
     /// unpacks.
-    var isLink = false
+    package var isLink = false
     /// The size of its bytes; 0 for a folder or an empty file.
-    var size: Int64 = 0
+    package var size: Int64 = 0
     /// The archive's CRC32 of its bytes, when it records one.
-    var checksum: UInt32?
+    package var checksum: UInt32?
     /// Where its bytes are: the folder, and the file's place in it; nil
     /// for a member with none.
-    var folder: Int?
-    var substream = 0
+    package var folder: Int?
+    package var substream = 0
     /// The bytes of the files before it in its folder, which are unpacked
     /// on the way to it.
-    var offsetInFolder: Int64 = 0
+    package var offsetInFolder: Int64 = 0
     /// Whether its bytes are encrypted.
-    var isEncrypted = false
+    package var isEncrypted = false
 }
 
 /// What a header lists: the streams, and the members in the archive's order.
-struct SevenZipListing {
-    var streams: SevenZipStreamsInfo?
-    var members: [SevenZipMember] = []
+package struct SevenZipListing {
+    package var streams: SevenZipStreamsInfo?
+    package var members: [SevenZipMember] = []
 
     /// Reads a Header (after its ID) up to its end mark.
-    init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
+    package init(from cursor: inout SevenZipCursor, limits: ArchiveReaderLimits) throws {
         var id = try cursor.number()
         if id == SevenZipProperty.archiveProperties {
             // Each property: a type, a size, and that many bytes.

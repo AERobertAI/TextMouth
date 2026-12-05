@@ -4,14 +4,14 @@ import Foundation
 
 /// One object of a Keynote, Numbers, or Pages document: its type's number
 /// in the app's registry, and its payload, a protobuf message.
-struct IWorkObject {
+package struct IWorkObject {
     /// The type's number, which says what message the payload is.
-    let type: Int
+    package let type: Int
     /// The payload's bytes, a slice of its file's unpacked bytes.
-    let payload: ArraySlice<UInt8>
+    package let payload: ArraySlice<UInt8>
 
     /// The payload, read.
-    var message: IWorkMessage { IWorkMessage(payload) }
+    package var message: IWorkMessage { IWorkMessage(payload) }
 }
 
 // MARK: - The Type Numbers the Reader Knows
@@ -20,45 +20,45 @@ struct IWorkObject {
 /// (research/IWORK-READING-2026-11-28.md lists each with its fields). The
 /// numbers below 100 belong to one app each: 1 is Keynote's document and
 /// Numbers' document, and 2 is Keynote's show and Numbers' sheet.
-enum IWorkType {
+package enum IWorkType {
     /// Pages' document, `TP.DocumentArchive`.
-    static let pagesDocument = 10_000
+    package static let pagesDocument = 10_000
     /// Keynote's and Numbers' document.
-    static let document = 1
+    package static let document = 1
     /// Keynote's show, `KN.ShowArchive`, and Numbers' sheet, `TN.SheetArchive`.
-    static let showOrSheet = 2
+    package static let showOrSheet = 2
     /// `KN.SlideNodeArchive` and `KN.SlideArchive`.
-    static let slideNode = 4
-    static let slide: Set<Int> = [5, 6]
+    package static let slideNode = 4
+    package static let slide: Set<Int> = [5, 6]
     /// `KN.PlaceholderArchive` (7 and 12), a text box with a role.
-    static let placeholder: Set<Int> = [7, 12]
+    package static let placeholder: Set<Int> = [7, 12]
     /// `KN.NoteArchive`.
-    static let note = 15
+    package static let note = 15
     /// `TSWP.StorageArchive`, a text.
-    static let storage: Set<Int> = [2001, 2005]
+    package static let storage: Set<Int> = [2001, 2005]
     /// `TSWP.DrawableAttachmentArchive`, a drawable anchored in a text.
-    static let drawableAttachment = 2003
+    package static let drawableAttachment = 2003
     /// `TSWP.FootnoteReferenceAttachmentArchive`.
-    static let footnoteReference = 2008
+    package static let footnoteReference = 2008
     /// `TSWP.ShapeInfoArchive`, a shape that may hold a text.
-    static let shape = 2011
+    package static let shape = 2011
     /// `TSWP.ParagraphStyleArchive`.
-    static let paragraphStyle = 2022
+    package static let paragraphStyle = 2022
     /// `TSD.ImageArchive` and `TSD.MovieArchive`.
-    static let media: Set<Int> = [3005, 3007]
+    package static let media: Set<Int> = [3005, 3007]
     /// `TSD.GroupArchive`.
-    static let group = 3008
+    package static let group = 3008
     /// `TST.TableInfoArchive`, and `TST.WPTableInfoArchive`, which wraps one.
-    static let table = 6000
-    static let wrappedTable = 6007
+    package static let table = 6000
+    package static let wrappedTable = 6007
     /// `TST.TableModelArchive`, `TST.Tile`, `TST.TableDataList`, its
     /// segment, `TST.HeaderStorageBucket`, and `TST.RichTextPayloadArchive`.
-    static let tableModel = 6001
-    static let tile = 6002
-    static let dataList = 6005
-    static let dataListSegment = 6011
-    static let headerBucket = 6006
-    static let richTextPayload = 6218
+    package static let tableModel = 6001
+    package static let tile = 6002
+    package static let dataList = 6005
+    package static let dataListSegment = 6011
+    package static let headerBucket = 6006
+    package static let richTextPayload = 6218
 }
 
 // MARK: - What Following References Costs
@@ -75,17 +75,17 @@ enum IWorkType {
 ///
 /// A class, so that the copies of a store share one count. A reading runs
 /// on one thread, and the meter is never shared between readings.
-final class IWorkWorkMeter {
+package final class IWorkWorkMeter {
     /// What one lookup costs beyond its object's bytes, so that lookups of
     /// empty objects are counted too.
-    static let lookupCost = 64
+    package static let lookupCost = 64
 
     /// The cost so far.
-    private(set) var spent = 0
+    package private(set) var spent = 0
 
     /// Adds the cost of looking up an object of `bytes` bytes. The sum
     /// stops at the largest integer rather than passing it.
-    func charge(_ bytes: Int) {
+    package func charge(_ bytes: Int) {
         let (sum, overflow) = spent.addingReportingOverflow(max(bytes, 0) + Self.lookupCost)
         spent = overflow ? .max : sum
     }
@@ -101,9 +101,9 @@ final class IWorkWorkMeter {
 /// Unpacked, the file is objects back to back: a varint, the length of an
 /// `ArchiveInfo` message, that message (the object's identifier, and for
 /// each of its payloads a type and a length), and the payloads.
-struct IWorkObjectStore {
+package struct IWorkObjectStore {
     /// The objects, by identifier.
-    private(set) var objects: [UInt64: IWorkObject] = [:]
+    package private(set) var objects: [UInt64: IWorkObject] = [:]
     /// The unpacked bytes taken so far, held to `IWorkLimits.totalBytes`.
     private var unpackedBytes = 0
     /// What looking objects up has cost so far, shared by every copy of
@@ -116,13 +116,13 @@ struct IWorkObjectStore {
     /// Whether looking objects up has cost all it may. From then on no
     /// object is found, and the reader refuses the document as too large
     /// (`IWorkContentReader.checkWork()`).
-    var workIsSpent: Bool { meter.spent > workAllowance }
+    package var workIsSpent: Bool { meter.spent > workAllowance }
 
     /// The object `identifier` names, when the document holds it and the
     /// work allowed is not spent. Each lookup is charged its object's
     /// bytes, which is what reading it costs, so that references that name
     /// one object thousands of times come to an end.
-    func object(_ identifier: UInt64?) -> IWorkObject? {
+    package func object(_ identifier: UInt64?) -> IWorkObject? {
         guard let identifier, let object = objects[identifier] else { return nil }
         meter.charge(object.payload.count)
         return workIsSpent ? nil : object
@@ -131,20 +131,20 @@ struct IWorkObjectStore {
     /// The message of the object `identifier` names, when the document
     /// holds it and it is of one of `types`: a reference does not say what
     /// it leads to, so every step of a walk checks.
-    func message(_ identifier: UInt64?, of types: Set<Int>) -> IWorkMessage? {
+    package func message(_ identifier: UInt64?, of types: Set<Int>) -> IWorkMessage? {
         guard let object = object(identifier), types.contains(object.type) else { return nil }
         return object.message
     }
 
     /// The message of the object `identifier` names when it is of `type`.
-    func message(_ identifier: UInt64?, of type: Int) -> IWorkMessage? {
+    package func message(_ identifier: UInt64?, of type: Int) -> IWorkMessage? {
         message(identifier, of: [type])
     }
 
     /// Adds the objects of one `.iwa` file.
     /// - Throws: `IWorkDamage.malformed` for a file that is not chunks of
     ///   Snappy around objects, and `.tooLarge` past a limit.
-    mutating func add(iwa file: [UInt8]) throws {
+    package mutating func add(iwa file: [UInt8]) throws {
         let limits = IWorkLimits.current
         var unpacked: [UInt8] = []
         var position = 0

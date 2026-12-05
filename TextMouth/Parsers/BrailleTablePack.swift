@@ -1,10 +1,10 @@
 import Foundation
 
 /// A sentence for the debug log saying why a braille table pack, or a table in it, cannot be used.
-struct BrailleTablePackFailure: Error, CustomStringConvertible, Equatable {
-    let description: String
+package struct BrailleTablePackFailure: Error, CustomStringConvertible, Equatable {
+    package let description: String
 
-    init(_ description: String) {
+    package init(_ description: String) {
         self.description = description
     }
 }
@@ -27,42 +27,42 @@ struct BrailleTablePackFailure: Error, CustomStringConvertible, Equatable {
 /// and every include is a file of the pack.
 ///
 /// Foundation and the container only.
-struct BrailleTablePack: Sendable {
+package struct BrailleTablePack: Sendable {
     /// One file of the pack, as the index describes it.
-    struct File: Sendable, Equatable {
+    package struct File: Sendable, Equatable {
         /// The file's name in the tables folder, such as "en-ueb-g2.ctb".
-        let name: String
+        package let name: String
         /// The number of the group blob that holds the file's bytes.
-        let group: Int
+        package let group: Int
         /// Where the file begins in its group's decoded bytes, and how many bytes it has.
-        let offset: Int
-        let length: Int
+        package let offset: Int
+        package let length: Int
         /// The SHA-256 of the file's bytes, in lowercase hexadecimal, which the unpacker checks a kept file against.
-        let sha256: String
+        package let sha256: String
         /// The files the file includes, in the order its `include` lines name them.
-        let includes: [String]
+        package let includes: [String]
         /// The header fields the catalog reads, by lowercase key, for a file that has a `type`; empty for any other.
-        let fields: [String: String]
+        package let fields: [String: String]
         /// The tables the file includes when it does nothing else (`BrailleTableCatalog.includeOnlyTargets(ofTableAt:)`'s
         /// answer for it), or nil.
-        let includeOnly: [String]?
+        package let includeOnly: [String]?
     }
 
     /// Which of the release's literary tables write braille from print only (`direction: forward`), by file name, judged over the whole release though a pack carries some of its files: the Mac, which carries four, judges
     /// VoiceOver's older copies of a table by it whenever the release has a table of that file name: a table the release marks
     /// print-only is print-only on the Mac, and a mark in VoiceOver's own file stands too (`BrailleTableCatalog`).
-    struct ReleaseDirections: Sendable, Equatable {
+    package struct ReleaseDirections: Sendable, Equatable {
         /// The names of the tables that write braille only. The tables that are not marked need no list: nothing reads one.
-        let printOnly: Set<String>
+        package let printOnly: Set<String>
     }
 
     /// The file's name inside an app's resources.
-    static let resourceName = "BrailleTables"  // l10n: no (a resource's file name, never shown)
-    static let resourceExtension = "pack"
+    package static let resourceName = "BrailleTables"  // l10n: no (a resource's file name, never shown)
+    package static let resourceExtension = "pack"
 
     /// What a `BrailleTables.pack` is, for the container: the magic and the version, and the limits that stop a hostile
     /// header. The real pack has under 500 files in under 100 groups, and the biggest group is 3 MB raw.
-    static let format = PackContainer.Format(
+    package static let format = PackContainer.Format(
         magic: Array("TMBT".utf8), version: 1, largestCount: 100_000, largestBlobCount: 4_096, largestRawSize: 64 * 1024 * 1024
     )
 
@@ -78,29 +78,29 @@ struct BrailleTablePack: Sendable {
     /// The container: the mapped bytes and the directory.
     private let container: PackContainer
     /// The liblouis release the tables are from, such as "3.39.0".
-    let liblouisVersion: String
+    package let liblouisVersion: String
     /// The release's directions (`ReleaseDirections`), empty for a pack whose index names none.
-    let releaseDirections: ReleaseDirections
+    package let releaseDirections: ReleaseDirections
     /// Every file, by name.
-    let files: [String: File]
+    package let files: [String: File]
     /// Every file's name, in order.
-    let names: [String]
+    package let names: [String]
 
     // MARK: - Opening
 
     /// The pack in the main bundle, or nil when the bundle has none. Throws when it is there and cannot be used.
-    static func inMainBundle() throws -> BrailleTablePack? {
+    package static func inMainBundle() throws -> BrailleTablePack? {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: resourceExtension) else { return nil }
         return try BrailleTablePack(contentsOf: url)
     }
 
     /// The pack in the file at `url`, mapped rather than read.
-    init(contentsOf url: URL) throws {
+    package init(contentsOf url: URL) throws {
         try self.init(opening: { try PackContainer(contentsOf: url, format: Self.format) })
     }
 
     /// The pack in `data`, whose header, directory, and index are checked here.
-    init(data: Data) throws {
+    package init(data: Data) throws {
         try self.init(opening: { try PackContainer(data: data, format: Self.format) })
     }
 
@@ -166,7 +166,7 @@ struct BrailleTablePack: Sendable {
 
     /// Whether `name` is plain enough to be a file in the tables folder and a part of a path: not empty, at most 255 ASCII
     /// letters, digits, and `_.+-`, and not starting with a dot, so it is never a path, a hidden file, `.`, or `..`.
-    static func isPlainName(_ name: String) -> Bool {
+    package static func isPlainName(_ name: String) -> Bool {
         guard !name.isEmpty, name.utf8.count <= largestNameLength, name.utf8.first != UInt8(ascii: ".") else { return false }
         return name.utf8.allSatisfy { byte in
             (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
@@ -185,7 +185,7 @@ struct BrailleTablePack: Sendable {
     }
 
     /// The name of the blob that holds group `number`.
-    static func groupBlobName(_ number: Int) -> String {
+    package static func groupBlobName(_ number: Int) -> String {
         let digits = String(number)
         // At least three digits, as the builder names them ("g000"); a negative number gives a name no blob has.
         return "g" + String(repeating: "0", count: max(0, 3 - digits.count)) + digits
@@ -243,7 +243,7 @@ struct BrailleTablePack: Sendable {
 
     /// The names `name` reaches by includes, itself first and then each in the order it is first reached: the files a
     /// table needs in one folder to load. Nil when the pack has no file `name`; a loop of includes is walked once.
-    func closure(of name: String) -> [String]? {
+    package func closure(of name: String) -> [String]? {
         guard files[name] != nil else { return nil }
         var order: [String] = []
         var seen: Set<String> = []
@@ -259,7 +259,7 @@ struct BrailleTablePack: Sendable {
     }
 
     /// The decoded bytes of group `number`.
-    func decodedGroup(_ number: Int) throws -> [UInt8] {
+    package func decodedGroup(_ number: Int) throws -> [UInt8] {
         do {
             return try container.decodedBlob(named: Self.groupBlobName(number))
         } catch let failure as PackContainerFailure {
@@ -269,7 +269,7 @@ struct BrailleTablePack: Sendable {
 
     /// The bytes of `file` in `group`, the decoded bytes of its group, or nil when the group is shorter than the file's place
     /// (a group that decoded to its directory's raw size is never).
-    static func bytes(of file: File, in group: [UInt8]) -> Data? {
+    package static func bytes(of file: File, in group: [UInt8]) -> Data? {
         guard file.offset >= 0, file.length >= 0, file.offset <= group.count, file.length <= group.count - file.offset else { return nil }
         return Data(group[file.offset..<(file.offset + file.length)])
     }

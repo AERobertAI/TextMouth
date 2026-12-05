@@ -1,23 +1,23 @@
 import Foundation
 
 /// Represents a parsed document ready for reading
-struct DocumentContent {
-    var title: String
-    var author: String
-    var chapters: [Chapter]
-    let contentIndex: BookContentIndex
+package struct DocumentContent {
+    package var title: String
+    package var author: String
+    package var chapters: [Chapter]
+    package let contentIndex: BookContentIndex
     /// For an audiobook with a transcript (FR05), the transcript's text,
     /// laid over `chapters`, which stay the audio's: what the reader shows
     /// while the book plays its audio. Nil for every other book.
-    var transcript: TranscriptText? = nil
+    package var transcript: TranscriptText? = nil
     /// The book's pages in book order, each break with its chapter's index in
     /// `chapters` (PG01), and a page after a chapter's last word moved to the
     /// next chapter's first (`pageBreaks(of:)`). Built once, here, because the
     /// status row asks for them often; `chapters` is never changed after
     /// `init` (nothing assigns it), so the pages cannot go stale.
-    let pages: BookPages
+    package let pages: BookPages
 
-    init(
+    package init(
         title: String,
         author: String,
         chapters: [Chapter],
@@ -86,7 +86,7 @@ struct DocumentContent {
     /// words" (PG03). With the ranges a book's skipped sections take out, a
     /// page without one has every word in a skipped section, which speech
     /// passes over.
-    func pageHoldsWord(at index: Int, outside excluded: (_ chapterIndex: Int) -> [Range<Int>] = { _ in [] }) -> Bool {
+    package func pageHoldsWord(at index: Int, outside excluded: (_ chapterIndex: Int) -> [Range<Int>] = { _ in [] }) -> Bool {
         guard pages.breaks.indices.contains(index) else { return false }
         let page = pages.breaks[index]
         // The page ends where the next page begins, or at the book's end.
@@ -137,46 +137,46 @@ struct DocumentContent {
         return text[lower..<upper].contains { !$0.isWhitespace }
     }
 
-    var totalWordCount: Int {
+    package var totalWordCount: Int {
         contentIndex.totalWordCount
     }
 
-    var allHeadings: [Heading] {
+    package var allHeadings: [Heading] {
         contentIndex.allHeadings
     }
 
     /// Returns the total character count across all chapters
-    var totalCharacterCount: Int {
+    package var totalCharacterCount: Int {
         contentIndex.totalCharacterCount
     }
 
     /// Cumulative character offset for the start of each chapter.
     /// Returns 0 for chapter 0 or invalid indices.
-    func chapterStartOffset(_ chapterIndex: Int) -> Int {
+    package func chapterStartOffset(_ chapterIndex: Int) -> Int {
         guard chapterIndex > 0 else { return 0 }
         return contentIndex.chapterStartOffset(chapterIndex)
     }
 
     /// Global character offset for a position in (chapter, localOffset)
-    func globalOffset(chapterIndex: Int, localOffset: Int) -> Int {
+    package func globalOffset(chapterIndex: Int, localOffset: Int) -> Int {
         chapterStartOffset(chapterIndex) + localOffset
     }
 
     /// Estimated reading time in seconds at a given WPM
-    func estimatedReadingTime(wpm: Double) -> TimeInterval {
+    package func estimatedReadingTime(wpm: Double) -> TimeInterval {
         guard wpm > 0 else { return 0 }
         return Double(totalWordCount) / wpm * 60.0
     }
 
     /// Estimated time to read from a given global character offset to the end
-    func estimatedTimeRemaining(fromGlobalOffset offset: Int, wpm: Double) -> TimeInterval {
+    package func estimatedTimeRemaining(fromGlobalOffset offset: Int, wpm: Double) -> TimeInterval {
         guard wpm > 0, totalCharacterCount > 0 else { return 0 }
         let remainingFraction = Double(max(totalCharacterCount - offset, 0)) / Double(totalCharacterCount)
         return estimatedReadingTime(wpm: wpm) * remainingFraction
     }
 
     /// Percentage through the book for a given global offset
-    func percentComplete(globalOffset: Int) -> Double {
+    package func percentComplete(globalOffset: Int) -> Double {
         guard totalCharacterCount > 0 else { return 0 }
         return min(Double(globalOffset) / Double(totalCharacterCount) * 100.0, 100.0)
     }
@@ -189,33 +189,33 @@ struct DocumentContent {
     /// Clamps out-of-range inputs: a negative target returns
     /// (0, 0); a target past the end returns the last chapter's last
     /// position. An empty document returns (0, 0).
-    func location(forGlobalOffset globalOffset: Int) -> (chapterIndex: Int, localOffset: Int) {
+    package func location(forGlobalOffset globalOffset: Int) -> (chapterIndex: Int, localOffset: Int) {
         contentIndex.location(forGlobalOffset: globalOffset)
     }
 }
 
-struct Chapter {
-    var title: String
-    var text: String
-    var headings: [Heading]
+package struct Chapter {
+    package var title: String
+    package var text: String
+    package var headings: [Heading]
     /// The pages that begin in this chapter, in reading order, as the parse
     /// found their markers (PG01). Their `chapterIndex` is 0, as the chapter's
     /// headings' is; `DocumentContent.pages` holds the book's, with each
     /// chapter's index.
-    var pages: [PageBreak]
+    package var pages: [PageBreak]
     /// The pictures whose words stand in this chapter's text, in reading
     /// order, as the parse found them: each picture's alternative text, and
     /// who wrote it (`PictureLine`). A picture that reads as nothing is not
     /// among them.
-    var pictures: [PictureLine]
+    package var pictures: [PictureLine]
 
     /// Character ranges for each heading within this chapter's text
-    var headingRanges: [(heading: Heading, range: Range<String.Index>)]
+    package var headingRanges: [(heading: Heading, range: Range<String.Index>)]
 
     /// The number of words in `text`: runs of Characters that are not
     /// whitespace (`Character.isWhitespace`), as
     /// `text.split(whereSeparator: \.isWhitespace).count` counts them.
-    var wordCount: Int {
+    package var wordCount: Int {
         Self.wordCount(of: text)
     }
 
@@ -224,7 +224,7 @@ struct Chapter {
     /// Character whole (PERF21: 64 ms per MB of reading text before): the
     /// Characters are stepped by `String.forEachCharacter(_:)`, which says
     /// which are white space, so the count is the one the split makes.
-    static func wordCount(of text: String) -> Int {
+    package static func wordCount(of text: String) -> Int {
         var count = 0
         var inWord = false
         text.forEachCharacter { isWhitespace in
@@ -238,7 +238,7 @@ struct Chapter {
         return count
     }
 
-    init(
+    package init(
         title: String = "",
         text: String = "",
         headings: [Heading] = [],
@@ -255,16 +255,16 @@ struct Chapter {
     }
 }
 
-struct Heading: Identifiable, Hashable {
+package struct Heading: Identifiable, Hashable {
     /// Stable ID derived from content and position so SwiftUI/VoiceOver rotors
     /// don't see headings as new elements on every recompute.
-    var id: String
-    var level: Int  // 1-6
-    var text: String
-    var chapterIndex: Int
-    var characterOffset: Int  // offset within the chapter text
+    package var id: String
+    package var level: Int  // 1-6
+    package var text: String
+    package var chapterIndex: Int
+    package var characterOffset: Int  // offset within the chapter text
 
-    init(level: Int, text: String, chapterIndex: Int = 0, characterOffset: Int = 0) {
+    package init(level: Int, text: String, chapterIndex: Int = 0, characterOffset: Int = 0) {
         self.level = level
         self.text = text
         self.chapterIndex = chapterIndex
@@ -276,7 +276,7 @@ struct Heading: Identifiable, Hashable {
     /// heading satisfying this contains the position; that single rule decides
     /// the current heading for the headings panel, the reader header, Where
     /// Am I, bookmark labels, and navigation announcements alike.
-    func startsAtOrBefore(chapterIndex: Int, characterOffset: Int) -> Bool {
+    package func startsAtOrBefore(chapterIndex: Int, characterOffset: Int) -> Bool {
         self.chapterIndex < chapterIndex
             || (self.chapterIndex == chapterIndex && self.characterOffset <= characterOffset)
     }
@@ -285,7 +285,7 @@ struct Heading: Identifiable, Hashable {
 extension String {
     /// This string, or nil when it holds only whitespace, so a blank title is
     /// left out of labels instead of being shown or spoken as an empty phrase.
-    var nonBlank: String? {
+    package var nonBlank: String? {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self
     }
 }
@@ -295,21 +295,21 @@ extension String {
 /// (EPUB spine documents, audio files, or one whole text file) whose count
 /// rarely matches the headings a reader navigates, so every user-facing
 /// location counts headings and never content units.
-struct HeadingPosition: Equatable {
+package struct HeadingPosition: Equatable {
     /// The heading containing the position: the last heading that starts at
     /// or before it. Nil when the position precedes the first heading.
-    let heading: Heading?
+    package let heading: Heading?
     /// 1-based number of `heading` within the book's heading list, or nil
     /// when the position precedes the first heading.
-    let number: Int?
+    package let number: Int?
     /// Total number of headings in the book.
-    let count: Int
+    package let count: Int
 
     /// Locate a (content unit, character offset) position within `headings`.
     /// A linear scan keeps the result identical to the headings panel for any
     /// heading order; books hold at most a few thousand headings, so the cost
     /// is negligible even when the reader header re-renders during playback.
-    init(in headings: [Heading], chapterIndex: Int, characterOffset: Int) {
+    package init(in headings: [Heading], chapterIndex: Int, characterOffset: Int) {
         self.init(
             headings: headings,
             containingIndex: headings.lastIndex {
@@ -329,7 +329,7 @@ struct HeadingPosition: Equatable {
     /// The shared position label: "Heading N of M", "Before heading 1 of M"
     /// when the position precedes the first heading, or an empty string for a
     /// book without headings (callers drop empty parts rather than speak them).
-    var label: String {
+    package var label: String {
         guard count > 0 else { return "" }
         guard let number else {
             // Translators: Where the reader is when it precedes the first heading of a book. %lld is the number of headings in the book.
@@ -341,7 +341,7 @@ struct HeadingPosition: Equatable {
 
     /// The containing heading's text, or nil before the first heading or when
     /// that heading's text is blank.
-    var headingText: String? {
+    package var headingText: String? {
         heading?.text.nonBlank
     }
 
@@ -349,7 +349,7 @@ struct HeadingPosition: Equatable {
     /// saying. Normally this is the containing heading's text. Only a book with
     /// no headings at all falls back to its content unit's own title, and even
     /// then not when that title merely repeats the book title.
-    func title(contentTitle: String?, bookTitle: String) -> String? {
+    package func title(contentTitle: String?, bookTitle: String) -> String? {
         guard count == 0 else { return headingText }
         guard let contentTitle = contentTitle?.nonBlank,
               !Self.isSameTitle(contentTitle, bookTitle)
@@ -371,7 +371,7 @@ struct HeadingPosition: Equatable {
 /// `HeadingPosition(in:chapterIndex:characterOffset:)` for the same list,
 /// whatever order the list is in; a position earlier than the previous one
 /// simply restarts the sweep.
-struct HeadingSweep {
+package struct HeadingSweep {
     private let headings: [Heading]
     /// List indices ordered by where each heading starts; ties keep list order.
     private let startOrder: [Int]
@@ -384,7 +384,7 @@ struct HeadingSweep {
     /// The previous position, to detect a move backwards.
     private var previousPosition: (Int, Int)?
 
-    init(headings: [Heading]) {
+    package init(headings: [Heading]) {
         self.headings = headings
         startOrder = headings.indices.sortedStably { lhs, rhs in
             (headings[lhs].chapterIndex, headings[lhs].characterOffset, lhs)
@@ -394,7 +394,7 @@ struct HeadingSweep {
 
     /// Locate the next position, advancing past every heading that starts at
     /// or before it.
-    mutating func position(chapterIndex: Int, characterOffset: Int) -> HeadingPosition {
+    package mutating func position(chapterIndex: Int, characterOffset: Int) -> HeadingPosition {
         if let previousPosition, (chapterIndex, characterOffset) < previousPosition {
             passedCount = 0
             containingIndex = nil
@@ -414,9 +414,9 @@ struct HeadingSweep {
 
 // MARK: - Time Formatting Helper
 
-enum TimeFormatting {
+package enum TimeFormatting {
     /// Format seconds to h:mm:ss or m:ss (for visual display)
-    static func format(_ seconds: TimeInterval) -> String {
+    package static func format(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Shown in place of a time (hours, minutes and seconds) that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.unknownLength", "Unknown")
@@ -432,7 +432,7 @@ enum TimeFormatting {
 
     /// Format seconds as spoken words for VoiceOver (e.g. "1 hour, 3 minutes, 45 seconds").
     /// Omits zero-valued leading fields so "0:54:35" becomes "54 minutes, 35 seconds".
-    static func spoken(_ seconds: TimeInterval) -> String {
+    package static func spoken(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Spoken in place of a length of time that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.spoken", "Unknown duration")
@@ -482,7 +482,7 @@ extension String {
     /// scalar is, as `Character.isWhitespace` decides. Each step starts on a
     /// Character boundary, so `body` is called once for each Character.
     @inline(__always)
-    func forEachCharacter(_ body: (_ isWhitespace: Bool) -> Void) {
+    package func forEachCharacter(_ body: (_ isWhitespace: Bool) -> Void) {
         var storage = self
         storage.makeContiguousUTF8()
         // A second name for the same storage, read inside the closure that

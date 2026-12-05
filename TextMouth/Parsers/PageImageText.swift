@@ -5,16 +5,16 @@ import Foundation
 
 /// What text recognition read on one page of a book of pictures (FMT34),
 /// with the title the page's chapter takes when the book has several pages.
-struct PageImagePageText: Equatable, Sendable {
+package struct PageImagePageText: Equatable, Sendable {
     /// The title of the page's chapter in a book of several pages ("Page 3",
     /// or a ComicInfo.xml's name for it); a book of one page has no chapters.
-    var title: String
+    package var title: String
     /// The page's paragraphs, each the lines it holds in reading order;
     /// empty for a page on which no text was found.
-    var paragraphs: [[String]]
+    package var paragraphs: [[String]]
 
     /// Whether any text was found on the page.
-    var hasText: Bool { !paragraphs.isEmpty }
+    package var hasText: Bool { !paragraphs.isEmpty }
 }
 
 // MARK: - Lines into Paragraphs, Pages into Markdown
@@ -28,24 +28,24 @@ struct PageImagePageText: Equatable, Sendable {
 /// begins where either is seen (`paragraphs(of:)`). Each line is written as
 /// a line of Markdown, so the reader speaks a line break as a space, and a
 /// paragraph break as one.
-enum PageImageText {
+package enum PageImageText {
     /// How far apart two rows must be, measured from the foot of one to the
     /// top of the next, in the page's usual line height, for the second to
     /// begin a paragraph: lines of a paragraph are about a fifth of a line
     /// apart, and a blank line puts more than one line between them.
-    static let paragraphGap: CGFloat = 0.75
+    package static let paragraphGap: CGFloat = 0.75
 
     /// How much further right than its paragraph's lines a line must begin,
     /// as a share of the picture's width, to begin a paragraph of its own
     /// when the line before it ends a sentence: a book's first-line indent is
     /// a few letters wide, more than the drift of a photographed page's
     /// margin from one line to the next.
-    static let paragraphIndent: CGFloat = 0.02
+    package static let paragraphIndent: CGFloat = 0.02
 
     /// How near in height, as a share of the picture's height, two lines
     /// must be to stand on one row, as the reading order judges it
     /// (`VisionTextRecognition`): a menu's dish and its price.
-    static let sameRow: CGFloat = 0.01
+    package static let sameRow: CGFloat = 0.01
 
     /// The characters a line ends a sentence with, for the indent rule: a
     /// period, an exclamation or question mark, a colon, or a closing quote
@@ -59,7 +59,7 @@ enum PageImageText {
     /// more than `paragraphIndent` further right than its paragraph's lines
     /// and the line before it ends a sentence. A line on the same row as the
     /// one before it (`sameRow`) always joins it.
-    static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
+    package static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
         let kept = lines.compactMap { line -> RecognizedTextLine? in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : RecognizedTextLine(text: text, normalizedBounds: line.normalizedBounds)
@@ -122,7 +122,7 @@ enum PageImageText {
     /// plainly there.
     /// - Parameter includesPages: whether page markers are written (PG06);
     ///   false writes the text as it is read without pages.
-    static func markdown(of pages: [PageImagePageText], includesPages: Bool) -> String {
+    package static func markdown(of pages: [PageImagePageText], includesPages: Bool) -> String {
         /// Writes the marker of page `number` (from 1) into `markdown`.
         func writeMarker(_ number: Int, into markdown: inout String) {
             guard includesPages else { return }

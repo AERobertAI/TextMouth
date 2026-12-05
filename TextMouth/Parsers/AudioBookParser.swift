@@ -3,14 +3,14 @@ import Foundation
 /// Parses audio files into DocumentContent for the reader.
 /// For single audio files: extracts chapter markers if available (M4B), otherwise single chapter.
 /// For multi-file audio books (from ZIP): each file becomes a chapter.
-enum AudioBookParser {
+package enum AudioBookParser {
 
     /// For audio books, 10 characters = 1 second of audio.
     /// All time calculations use this constant to convert character offsets
     /// to/from seconds: the placeholders here, the content index's inferred
     /// lengths, and the reader's clock (`ReaderViewModel.audioCharsPerSecond`
     /// names it), so it lives with the parsers, below them all (FR76).
-    static let audioCharsPerSecond: Double = 10.0
+    package static let audioCharsPerSecond: Double = 10.0
 
     /// How many placeholder characters stand for `duration` seconds of
     /// audio: `audioCharsPerSecond` a second, at least 1,
@@ -21,23 +21,23 @@ enum AudioBookParser {
     /// and from about 9.2e17 seconds on), and none builds a placeholder
     /// gigabytes long. A length that is not a finite number above zero
     /// gets 1.
-    static func placeholderLength(for duration: TimeInterval) -> Int {
+    package static func placeholderLength(for duration: TimeInterval) -> Int {
         guard duration.isFinite, duration > 0 else { return 1 }
         let characters = duration * audioCharsPerSecond
         return max(1, Int(min(characters, Double(BookContentIndex.maximumCharacterCount))))
     }
 
-    static func time(forCharacterOffset offset: Int) -> TimeInterval {
+    package static func time(forCharacterOffset offset: Int) -> TimeInterval {
         Double(offset) / audioCharsPerSecond
     }
 
-    static func characterOffset(forTime time: TimeInterval) -> Int {
+    package static func characterOffset(forTime time: TimeInterval) -> Int {
         Int(time * audioCharsPerSecond)
     }
 
     /// Respect an explicit order without repeating a file when a manifest lists
     /// it twice; append unlisted files in Finder-style numeric order.
-    static func orderedFileNames(_ names: [String], manifestOrder: [String]? = nil) -> [String] {
+    package static func orderedFileNames(_ names: [String], manifestOrder: [String]? = nil) -> [String] {
         let alphabetical = names.sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         guard let manifestOrder, !manifestOrder.isEmpty else { return alphabetical }
         let available = Set(names)
@@ -51,7 +51,7 @@ enum AudioBookParser {
     /// the conversion and must find every file the import converts; a
     /// package's scans run after it, so a file of a converted format there is
     /// not one the book plays.
-    enum TrackScan: Equatable {
+    package enum TrackScan: Equatable {
         /// A folder being imported, or the staged copy about to be
         /// converted: every format the import accepts
         /// (`BookFormat.audio.fileExtensions`), those it converts included.
@@ -88,7 +88,7 @@ enum AudioBookParser {
     /// kept as the original take above.
     ///
     /// A CAF of the same name elsewhere (inside a subfolder, say) is a stray.
-    static func isOwnCAF(atPath relativePath: String) -> Bool {
+    package static func isOwnCAF(atPath relativePath: String) -> Bool {
         let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         if parts == [PackageFileNames.originalTakeFileName] { return true }
         guard parts.count == 3,
@@ -108,7 +108,7 @@ enum AudioBookParser {
     ///   conversion or on a package; the default, the import's list, is what
     ///   this function always did, and is only what older callers (and
     ///   tests) that name no scan rely on.
-    static func audioFiles(in directory: URL, scan: TrackScan = .importing) throws -> [URL] {
+    package static func audioFiles(in directory: URL, scan: TrackScan = .importing) throws -> [URL] {
         let extensions = Set(BookFormat.audio.fileExtensions)
         let packageExtensions = BookFormat.packageTrackExtensions
         return try regularFiles(in: directory) { file in
@@ -135,7 +135,7 @@ enum AudioBookParser {
     /// as the folder it leads to (`resolvingALinkedFolder(_:)`).
     /// - Throws: `AudioParseError.noAudioFiles` when the folder cannot be
     ///   walked at all, or the error the walk met.
-    static func regularFiles(in directory: URL, accepting accepts: (URL) -> Bool) throws -> [URL] {
+    package static func regularFiles(in directory: URL, accepting accepts: (URL) -> Bool) throws -> [URL] {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey]
         var enumerationError: Error?
         guard let enumerator = FileManager.default.enumerator(
@@ -172,20 +172,20 @@ enum AudioBookParser {
     /// and `directory` as it is otherwise, its spelling kept (a path through
     /// /var stays one). A link that leads nowhere is returned as it is, and
     /// the enumerator reports it.
-    static func resolvingALinkedFolder(_ directory: URL) -> URL {
+    package static func resolvingALinkedFolder(_ directory: URL) -> URL {
         let isLink = (try? directory.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
         return isLink ? directory.resolvingSymlinksInPath() : directory
     }
 
     /// The path from `directory` of each track `audioFiles(in:scan:)` finds
     /// there, in Finder's order: "Disc 2/03.mp3".
-    static func trackPaths(in directory: URL, scan: TrackScan = .importing) throws -> [String] {
+    package static func trackPaths(in directory: URL, scan: TrackScan = .importing) throws -> [String] {
         try audioFiles(in: directory, scan: scan).map { relativeName(of: $0, in: directory) }
     }
 
     /// Manifest filenames are relative to the audio directory, so tracks with
     /// the same basename on different discs remain distinct.
-    static func relativeName(of file: URL, in directory: URL) -> String {
+    package static func relativeName(of file: URL, in directory: URL) -> String {
         // Foundation may return /private/var for a directory supplied as /var.
         // Compare canonical paths before removing the base-directory prefix.
         let basePath = directory.resolvingSymlinksInPath().path
@@ -194,7 +194,7 @@ enum AudioBookParser {
 
     /// Where the chapters of a book of one audio file came from
     /// (`parseFile(url:prober:fallbackChapters:)`).
-    enum ChapterSource: Equatable, Sendable {
+    package enum ChapterSource: Equatable, Sendable {
         /// The file's own chapter markers, which always win.
         case file
         /// A podcast episode's chapters kept beside the file (FMT25), taken
@@ -215,7 +215,7 @@ enum AudioBookParser {
     ///     audio (FMT25), for a file without chapters of its own.
     /// - Throws: `AudioParseError.unplayableFile` naming the file when it
     ///   cannot be played (see `AudioMediaProbe`).
-    static func parse(
+    package static func parse(
         url: URL,
         prober: AudioMediaProber = .avFoundation,
         fallbackChapters: PodcastChapters? = nil
@@ -228,7 +228,7 @@ enum AudioBookParser {
     /// extension. A list of places read from the file by hand titles the
     /// sound before its first place the same way
     /// (`FileChapterReaders.placedChapters`).
-    static func bookTitle(metadataTitle: String?, of url: URL) -> String {
+    package static func bookTitle(metadataTitle: String?, of url: URL) -> String {
         metadataTitle ?? url.deletingPathExtension().lastPathComponent
     }
 
@@ -246,7 +246,7 @@ enum AudioBookParser {
     ///     audio, for a file without chapters of its own; nil for none.
     /// - Throws: `AudioParseError.unplayableFile` naming the file when it
     ///   cannot be played (see `AudioMediaProbe`).
-    static func parseFile(
+    package static func parseFile(
         url: URL,
         prober: AudioMediaProber = .avFoundation,
         fallbackChapters: PodcastChapters? = nil
@@ -335,7 +335,7 @@ enum AudioBookParser {
     ///   manifest clip with a missing file or impossible times; and, for a
     ///   clip whose times do not fit its file, the section errors
     ///   `boundedSegments(_:fileDurations:)` describes.
-    static func parseDirectory(
+    package static func parseDirectory(
         url: URL,
         prober: AudioMediaProber = .avFoundation
     ) async throws -> (content: DocumentContent, filePaths: [String], segments: [AudioSegment]?) {
@@ -415,7 +415,7 @@ enum AudioBookParser {
     /// level 1, then the track's own heading at its level. Both are at the
     /// chapter's start, the group heading first, which every list of the
     /// book's headings keeps.
-    static func headings(of track: AudioTrackPlan.Track, chapterIndex: Int) -> [Heading] {
+    package static func headings(of track: AudioTrackPlan.Track, chapterIndex: Int) -> [Heading] {
         var headings: [Heading] = []
         if let group = track.groupHeading {
             headings.append(Heading(level: 1, text: group, chapterIndex: chapterIndex, characterOffset: 0))
@@ -508,14 +508,14 @@ enum AudioBookParser {
 
     /// The tag that starts the debug-log line recording sections whose ends
     /// ran past their file's end and were moved back to it.
-    static let clampLogTag = "AUDIO_SEGMENT_CLAMPED"
+    package static let clampLogTag = "AUDIO_SEGMENT_CLAMPED"
 
     /// Seconds any section may end past the measured end of its file.
-    static let endToleranceSeconds: TimeInterval = 1
+    package static let endToleranceSeconds: TimeInterval = 1
 
     /// The share of its file's length a section may end past the file's
     /// end, on top of `endToleranceSeconds`.
-    static let endToleranceFraction = 0.01
+    package static let endToleranceFraction = 0.01
 
     /// How far past the measured end of a file lasting `fileDuration`
     /// seconds a section may claim to end and still be accepted, with its
@@ -540,7 +540,7 @@ enum AudioBookParser {
     /// from a nominal bit rate or sample rate do: 36 seconds over an hour.
     /// An end beyond that is not padding but navigation made for other
     /// audio, such as an end an hour past the end of a ten-minute file.
-    static func endTolerance(forFileLasting fileDuration: TimeInterval) -> TimeInterval {
+    package static func endTolerance(forFileLasting fileDuration: TimeInterval) -> TimeInterval {
         endToleranceSeconds + endToleranceFraction * fileDuration
     }
 
@@ -685,7 +685,7 @@ enum AudioBookParser {
 
 // MARK: - Errors
 
-enum AudioParseError: LocalizedError, Equatable {
+package enum AudioParseError: LocalizedError, Equatable {
     case invalidDuration
     case noAudioFiles
     case unsupportedFormat
@@ -716,19 +716,19 @@ enum AudioParseError: LocalizedError, Equatable {
     /// Whether the error refuses a valid file for the form of its samples
     /// (`AudioMediaProblem.unsupportedSamples`, B15), which no word of damage
     /// may describe.
-    var refusesAValidFile: Bool {
+    package var refusesAValidFile: Bool {
         if case .unplayableFile(_, .unsupportedSamples) = self { return true }
         return false
     }
 
     /// What a listener can do about a section that does not fit its file:
     /// the sentence that ends every such message.
-    static var mismatchAdvice: String {
+    package static var mismatchAdvice: String {
         // Translators: Last sentence of an import failure: a section of a segmented audiobook does not fit the audio file it names, so the book's navigation (its manifest or headings) does not match its audio.
         InterfaceText.line("audioParseError.mismatchAdvice", "The book's navigation does not match its audio; get a fresh copy and import it again.")
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .invalidDuration:
             // Translators: Why an audio book could not be imported: the length of its audio could not be measured.
@@ -775,7 +775,7 @@ extension AudioParseError: LogDescribing {
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34). Times are spoken in English
     /// ("1 hour, 3 minutes") and sections named by their English phrase.
-    var logDescription: String {
+    package var logDescription: String {
         let advice = "The book's navigation does not match its audio; get a fresh copy and import it again." // l10n: no (debug log)
         switch self {
         case .invalidDuration: return "Could not determine audio duration." // l10n: no (debug log)
@@ -816,16 +816,16 @@ extension AudioParseError: LogDescribing {
 /// its heading shows, or, for a heading without a title, by its place
 /// among the book's headings. User-facing text calls sections headings,
 /// never chapters.
-struct AudioSectionName: Equatable, Sendable {
+package struct AudioSectionName: Equatable, Sendable {
     /// The section's title, as the manifest gives it.
-    let title: String
+    package let title: String
     /// The section's place among the book's headings, counting from 1.
-    let number: Int
+    package let number: Int
 
     /// The name as it reads after "the": `heading “Tide Tables”`, or
     /// `untitled heading 3` for a blank title. A title's line breaks become
     /// spaces, so the message stays one line.
-    var phrase: String {
+    package var phrase: String {
         guard !oneLineTitle.isEmpty else {
             // Translators: How an error names a section of an audiobook whose heading has no title, in a sentence such as "The untitled heading 3 starts …". %@ is the heading's place among the book's headings, from 1, an identifier written without digit grouping. A masculine noun phrase in English, without its article, starting with a lowercase letter.
             return InterfaceText.line("audioSectionName.phrase.untitled", "untitled heading \(String(number))")
@@ -835,7 +835,7 @@ struct AudioSectionName: Equatable, Sendable {
     }
 
     /// `phrase` in English for the debug log (FR34).
-    var logPhrase: String {
+    package var logPhrase: String {
         oneLineTitle.isEmpty ? "untitled heading \(number)" : "heading “\(oneLineTitle)”" // l10n: no (debug log)
     }
 

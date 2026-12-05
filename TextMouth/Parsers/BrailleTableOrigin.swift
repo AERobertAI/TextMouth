@@ -11,7 +11,7 @@ import Foundation
 /// before TextMouth could guess, so their rows and records are written
 /// exactly as before. A value this TextMouth cannot read, as a later one's
 /// might be, is nil too.
-enum BrailleTableOrigin: String, Codable, Equatable, Sendable {
+package enum BrailleTableOrigin: String, Codable, Equatable, Sendable {
     /// The import found the book clearly written in English Braille,
     /// American Edition (`BrailleCodeDetector`, `BrailleTableGuess`) and read
     /// it with the bundled contracted EBAE table, not the Braille setting's
@@ -25,14 +25,14 @@ enum BrailleTableOrigin: String, Codable, Equatable, Sendable {
 /// The guess of a braille book's table at import: when the Braille setting
 /// names a contracted UEB table and the book is clearly English Braille,
 /// American Edition, the bundled contracted EBAE table reads it instead.
-enum BrailleTableGuess {
+package enum BrailleTableGuess {
     /// The bundled contracted EBAE table's stored value (`en_US.tbl`).
-    static let ebaeTableID = "en_US.tbl"
+    package static let ebaeTableID = "en_US.tbl"
 
     /// Whether `tableID` is a contracted UEB table, the only table the guess
     /// replaces: an uncontracted UEB table, any other code, and one of this
     /// Mac's tables are the listener's word, left as they are.
-    static func isContractedUEB(_ tableID: String) -> Bool {
+    package static func isContractedUEB(_ tableID: String) -> Bool {
         guard let table = BrailleTableCatalog.table(withID: tableID) else { return false }
         return table.system == "ueb" && table.contraction == .full
     }
@@ -45,7 +45,7 @@ enum BrailleTableGuess {
     /// (`BrailleCodeDetector.isClearlyEBAE`).
     /// When unsure, nothing changes: the setting's table stands, and the
     /// suggestion in Book Information remains.
-    static func table(
+    package static func table(
         forImportedFileAt url: URL,
         fileCode: String?,
         settingTable: String,

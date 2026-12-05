@@ -10,9 +10,9 @@ import Foundation
 /// length of 0 leaves the symbol out. Codes are compared left-aligned in 15
 /// bits. A table built from hostile lengths (too many codes, or too few) is
 /// still safe to read with: a code no symbol answers throws.
-struct RARHuffman {
+package struct RARHuffman {
     /// The longest code, in bits.
-    static let maxCodeLength = 15
+    package static let maxCodeLength = 15
     /// The widest prefix the quick table answers.
     private static let maxQuickBits = 10
 
@@ -32,10 +32,10 @@ struct RARHuffman {
     private var quickSymbol = [UInt16](repeating: 0, count: 1 << RARHuffman.maxQuickBits)
 
     /// An empty table: every read from it throws until `build` is called.
-    init() {}
+    package init() {}
 
     /// A table built from `codeLengths`.
-    init(codeLengths: ArraySlice<UInt8>) {
+    package init(codeLengths: ArraySlice<UInt8>) {
         build(codeLengths: codeLengths)
     }
 
@@ -43,7 +43,7 @@ struct RARHuffman {
     /// `init`). Only the low four bits of a length count, as the format
     /// stores no more. The arithmetic wraps in 16 bits as rardecode's does,
     /// so that a hostile table reads the same in both.
-    mutating func build(codeLengths: ArraySlice<UInt8>) {
+    package mutating func build(codeLengths: ArraySlice<UInt8>) {
         let maxLength = Self.maxCodeLength
         var count = [UInt16](repeating: 0, count: maxLength + 1)
         for length in codeLengths where length & 0x0F != 0 {
@@ -91,7 +91,7 @@ struct RARHuffman {
     ///
     /// - Throws: `damaged(.huffmanCode)` when no symbol has the code read;
     ///   the reader's own errors when the bits run out inside a code.
-    func readSymbol(_ reader: inout RARBitReader) throws -> Int {
+    package func readSymbol(_ reader: inout RARBitReader) throws -> Int {
         let maxLength = Self.maxCodeLength
         var code: UInt16 = 0
         var length = 0
@@ -134,7 +134,7 @@ struct RARHuffman {
 
 /// The code-length table that RAR 3, 4, and 5 store before a block's
 /// symbols: the lengths of the main tables, themselves Huffman coded.
-enum RARCodeLengths {
+package enum RARCodeLengths {
     /// How many symbols the table of code lengths has.
     private static let lengthSymbolCount = 20
 
@@ -145,7 +145,7 @@ enum RARCodeLengths {
     ///   each length read is added to the one already there, modulo 16.
     /// - Throws: `damaged(.lengthTable)` for a repeat with nothing before
     ///   it; the reader's and the Huffman table's own errors.
-    static func read(into lengths: inout [UInt8], from reader: inout RARBitReader, addingToOld: Bool) throws {
+    package static func read(into lengths: inout [UInt8], from reader: inout RARBitReader, addingToOld: Bool) throws {
         // The 20 lengths of the length table itself: 4 bits each, where 15
         // followed by a count above 0 is a run of zeros.
         var lengthLengths = [UInt8](repeating: 0, count: lengthSymbolCount)

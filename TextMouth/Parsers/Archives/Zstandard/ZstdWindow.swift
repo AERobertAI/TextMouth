@@ -24,9 +24,9 @@
 /// past the buffer's capacity, the buffer starts again at index 0; the
 /// stretch written before (`wrapEnd`) is still there for matches, since a
 /// wrap happens only past the window's own size.
-struct ZstdWindow {
+package struct ZstdWindow {
     /// The buffer: grown as needed, never past `capacity`.
-    private(set) var buffer: [UInt8] = []
+    package private(set) var buffer: [UInt8] = []
     /// How far back a match may reach: the frame's window size.
     private var windowSize = 0
     /// The most bytes the buffer holds this frame.
@@ -39,13 +39,13 @@ struct ZstdWindow {
     /// before it has.
     private var wrapEnd = 0
     /// The bytes this frame has decoded.
-    private(set) var produced = 0
+    package private(set) var produced = 0
 
     /// Starts a frame whose matches reach `windowSize` bytes back, and whose
     /// buffer may hold `capacity` bytes. A capacity that holds the whole
     /// frame never wraps; one that does not must be the window plus a block.
     /// A buffer larger than the new capacity is let go.
-    mutating func startFrame(windowSize: Int, capacity: Int, holdsWholeFrame: Bool) {
+    package mutating func startFrame(windowSize: Int, capacity: Int, holdsWholeFrame: Bool) {
         self.windowSize = windowSize
         self.capacity = capacity
         wraps = !holdsWholeFrame
@@ -61,7 +61,7 @@ struct ZstdWindow {
     ///     than the frame's block maximum.
     ///   - overflow: what writing past `maximum` is reported as.
     /// - Returns: where in `buffer` the block's bytes are.
-    mutating func writeBlock(
+    package mutating func writeBlock(
         maximum: Int, overflow: ZstdError.Damage, _ body: (inout ZstdWindowWriter) throws -> Void
     ) throws -> Range<Int> {
         // A wrap leaves the stretch before it in place: the position is past
@@ -95,12 +95,12 @@ struct ZstdWindow {
 
 /// Writes one block into a window's buffer. Each method checks its sizes
 /// and offsets before it touches memory.
-struct ZstdWindowWriter {
+package struct ZstdWindowWriter {
     /// The buffer's first byte; nil only for a buffer of no bytes, which no
     /// method then touches.
     private let base: UnsafeMutablePointer<UInt8>?
     /// The index the next byte goes to.
-    private(set) var position: Int
+    package private(set) var position: Int
     /// The index the block may not reach: never past the buffer's count.
     private let end: Int
     /// The end of the stretch written before the buffer wrapped, or 0.
@@ -116,7 +116,7 @@ struct ZstdWindowWriter {
     private let overflow: ZstdError.Damage
 
     /// A writer from `position` up to `end` of the buffer at `base`.
-    init(
+    package init(
         base: UnsafeMutablePointer<UInt8>?, position: Int, end: Int, wrapEnd: Int,
         windowSize: Int, reachBefore: Int, overflow: ZstdError.Damage
     ) {
@@ -132,7 +132,7 @@ struct ZstdWindowWriter {
 
     /// Copies `bytes`: a raw block, or literals.
     /// - Throws: `damaged(overflow)` past the block's end.
-    mutating func copy(_ bytes: UnsafeBufferPointer<UInt8>) throws {
+    package mutating func copy(_ bytes: UnsafeBufferPointer<UInt8>) throws {
         guard bytes.count <= end - position else { throw ZstdError.damaged(overflow) }
         guard let base, let source = bytes.baseAddress, !bytes.isEmpty else { return }
         (base + position).update(from: source, count: bytes.count)
@@ -141,7 +141,7 @@ struct ZstdWindowWriter {
 
     /// Writes `count` copies of `byte`: an RLE block, or RLE literals.
     /// - Throws: `damaged(overflow)` past the block's end.
-    mutating func fill(_ byte: UInt8, count: Int) throws {
+    package mutating func fill(_ byte: UInt8, count: Int) throws {
         guard count <= end - position else { throw ZstdError.damaged(overflow) }
         guard let base, count > 0 else { return }
         (base + position).update(repeating: byte, count: count)
@@ -153,7 +153,7 @@ struct ZstdWindowWriter {
     /// runs that double, each from bytes already written.
     /// - Throws: `damaged(.offset)` for an offset of 0, or past the window or
     ///   the bytes decoded so far; `damaged(overflow)` past the block's end.
-    mutating func copyMatch(offset: Int, length: Int) throws {
+    package mutating func copyMatch(offset: Int, length: Int) throws {
         guard offset >= 1, offset <= min(windowSize, reachBefore + (position - start)) else {
             throw ZstdError.damaged(.offset)
         }

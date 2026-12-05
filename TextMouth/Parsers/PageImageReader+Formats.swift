@@ -12,7 +12,7 @@ extension PageImageReader {
     /// - Throws: `PageImageError` when the file is no book of pictures
     ///   TextMouth reads, or no text can be found in it; `ImportCancelled`
     ///   when the import reading it is cancelled.
-    static func extract(
+    package static func extract(
         from url: URL,
         format: BookFormat,
         includesPages: Bool = true,
@@ -28,7 +28,7 @@ extension PageImageReader {
     /// made by the cache's own reading of the same Markdown, so the two never
     /// differ. A comic book archive is titled by its ComicInfo.xml when it
     /// names a title, and every other book by its file's name.
-    static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
+    package static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
         let markdown = try extract(from: url, format: format, includesPages: false).markdown
         let names = format == .comic ? PageImageArchive.metadata(ofArchiveAt: url) : nil
         return ContentMarkdown.parseMultiChapterMarkdown(

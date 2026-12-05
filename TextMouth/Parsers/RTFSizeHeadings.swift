@@ -21,7 +21,7 @@ import Foundation
 ///
 /// It is used only when no paragraph is a heading by its style or its
 /// outline level: a document that names its headings keeps exactly those.
-enum RTFSizeHeadings {
+package enum RTFSizeHeadings {
     /// The longest paragraph, in characters, that can be a heading.
     private static let longestHeading = 120
 
@@ -71,7 +71,7 @@ enum RTFSizeHeadings {
 
     /// `blocks` with each paragraph of body text that is a heading by size
     /// or weight made a heading.
-    static func apply(to blocks: [RTFBlock]) -> [RTFBlock] {
+    package static func apply(to blocks: [RTFBlock]) -> [RTFBlock] {
         let body = Census(RTFHTMLWriter.paragraphs(of: blocks))
         guard let bodySize = body.bodySize else { return blocks }
         let boldAllowed = !body.isMostlyBold
@@ -115,7 +115,7 @@ enum RTFSizeHeadings {
     /// of an RTF import before the November 14, 2026 speed-up, H1). The
     /// Characters are stepped by `String.forEachCharacter(_:)`, which reads
     /// only a Character beyond ASCII whole.
-    static func nonWhitespaceCharacterCount(of text: String) -> Int {
+    package static func nonWhitespaceCharacterCount(of text: String) -> Int {
         var count = 0
         text.forEachCharacter { isWhitespace in
             if !isWhitespace { count += 1 }
@@ -140,7 +140,7 @@ enum RTFSizeHeadings {
     /// and splitting the whole text of each cost 4% of an RTF import. When
     /// the beginning is not too long (most of it is white space, which counts
     /// for nothing) the whole text decides, as it always did.
-    static func isHeadingLength(_ paragraph: RTFParagraph) -> Bool {
+    package static func isHeadingLength(_ paragraph: RTFParagraph) -> Bool {
         let beginning = paragraph.plainText(stoppingAfter: beginningBytes)
         // The beginning stops only once it has `beginningBytes` bytes: any
         // shorter is the whole text already.

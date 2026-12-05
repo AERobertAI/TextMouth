@@ -114,7 +114,7 @@ private struct RAR15PlaceTable {
 // MARK: - The decoder
 
 /// The decoder for RAR 1.5 members (rars' `Reader15State`).
-final class RAR15Decoder: RARDecoder {
+package final class RAR15Decoder: RARDecoder {
     /// A distance that names no byte: the history's value before any
     /// match. A copy from it writes zeros.
     private static let noDistance = Int(UInt32.max)
@@ -177,13 +177,13 @@ final class RAR15Decoder: RARDecoder {
     private var lastDistance = RAR15Decoder.noDistance
     private var lastLength = 0
 
-    init() {
+    package init() {
         resetTables()
     }
 
     /// Starts a member (rars' `init_member`). A member that continues a
     /// solid run keeps the tables and averages.
-    func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
+    package func begin(packed: [UInt8], reset: Bool, unpackedSize: Int64, version: RARDecoderVersion) throws {
         reader = RARBitReader(packed + [UInt8](repeating: 0, count: Self.padding))
         bitsLeft = packed.count * 8
         bytesLeft = unpackedSize >= 0 ? unpackedSize : .max
@@ -198,7 +198,7 @@ final class RAR15Decoder: RARDecoder {
     /// Decodes into the window until it is full, the member's bytes are
     /// out, or its packed bits are (rars' `decode_loop_until`). Every step
     /// reads at least one bit, so the loop ends.
-    func fill(_ window: inout RARWindow) throws {
+    package func fill(_ window: inout RARWindow) throws {
         writeOwedZeros(&window)
         while bytesLeft > 0, !window.isFull {
             // A step may read on into the padding, but not start in it.

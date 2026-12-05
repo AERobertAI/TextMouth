@@ -4,7 +4,7 @@ import Foundation
 /// reads it after the file's name and the step that failed ("Could not
 /// import “mix.m3u”. Reading the file failed: …"), so each sentence
 /// stands whole.
-enum PlaylistImportError: LocalizedError, Equatable {
+package enum PlaylistImportError: LocalizedError, Equatable {
     /// The playlist is an HLS stream, a list of pieces of one broadcast
     /// on the web, not of files.
     case streaming
@@ -15,7 +15,7 @@ enum PlaylistImportError: LocalizedError, Equatable {
     case noTrack(skipped: [M3UPlaylist.Skipped])
 
     /// The sentence for the refusal, from `PlaylistImportWording`.
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .streaming:
             return PlaylistImportWording.streaming
@@ -30,36 +30,36 @@ enum PlaylistImportError: LocalizedError, Equatable {
 /// The sentences a playlist import says: its refusals and the notice of the
 /// entries it skipped. One type holds them so the refusal and the notice
 /// list the skipped entries the same way, and a test pins every word.
-enum PlaylistImportWording {
+package enum PlaylistImportWording {
     /// The most skipped entries a sentence names; the rest are counted.
-    static let namedLimit = 10
+    package static let namedLimit = 10
 
     /// What a skipped entry's reason calls a playlist ("outside the
     /// playlist's folder", `M3UPlaylist.SkipReason.words(listedIn:)`); a cue
     /// sheet's names are told as "cue sheet" instead (FMT24).
-    static let playlistKind = "playlist" // l10n: no (inside M3UPlaylist's English skip reasons, which a parser words)
+    package static let playlistKind = "playlist" // l10n: no (inside M3UPlaylist's English skip reasons, which a parser words)
 
     /// The refusal of an HLS stream.
-    static var streaming: String {
+    package static var streaming: String {
         // Translators: Refusal of a playlist that is an HLS stream, a list of pieces of one broadcast on the web. "It" is the playlist. Follows the sentence naming the file.
         InterfaceText.line("playlistImport.streaming", "It is a streaming playlist for web audio, which TextMouth does not import.")
     }
 
     /// The refusal of an XSPF playlist that is no readable XML playlist.
-    static func notReadable(fileName: String) -> String {
+    package static func notReadable(fileName: String) -> String {
         // Translators: Refusal of an XSPF playlist that is not a readable XML playlist. %@ is the playlist's file name.
         InterfaceText.line("playlistImport.notReadable", "The playlist “\(fileName)” is not a complete, valid playlist file.")
     }
 
     /// The refusal of an XSPF playlist that declares XML entities.
-    static func declaresEntities(fileName: String) -> String {
+    package static func declaresEntities(fileName: String) -> String {
         // Translators: Refusal of an XSPF playlist that declares XML entities of its own. %@ is the playlist's file name.
         InterfaceText.line("playlistImport.declaresEntities", "The playlist “\(fileName)” uses XML entities of its own, which TextMouth does not read.")
     }
 
     /// Whether this build has the Text settings tab where a lexicon is
     /// imported: the Mac does, the iPhone does not.
-    static let hasLexiconImport: Bool = {
+    package static let hasLexiconImport: Bool = {
         #if os(macOS)
         return true
         #else
@@ -72,7 +72,7 @@ enum PlaylistImportWording {
     /// the Text settings tab does (`PronunciationLexiconWording.importButton`)
     /// (FMT08); without it (the iPhone, which has no such tab) it ends at
     /// "not a playlist."
-    static func pronunciationLexicon(fileName: String, advising: Bool = hasLexiconImport) -> String {
+    package static func pronunciationLexicon(fileName: String, advising: Bool = hasLexiconImport) -> String {
         // Translators: Refusal of a .pls file that is a pronunciation lexicon, not a playlist. %@ is the file's name.
         let refusal = InterfaceText.line("playlistImport.pronunciationLexicon.notPlaylist", "“\(fileName)” is a pronunciation lexicon, not a playlist.")
         guard advising else { return refusal }
@@ -82,7 +82,7 @@ enum PlaylistImportWording {
     }
 
     /// The refusal of a playlist that lists only web addresses.
-    static var onlyWebAddresses: String {
+    package static var onlyWebAddresses: String {
         // Translators: Refusal of a playlist that lists only web addresses. "It" is the playlist. Follows the sentence naming the file.
         InterfaceText.line("playlistImport.onlyWebAddresses", "It lists only web addresses, and TextMouth imports only files on this Mac.")
     }
@@ -91,7 +91,7 @@ enum PlaylistImportWording {
     /// were skipped, by what became of them. `kind` names the list in a
     /// reason (`M3UPlaylist.SkipReason.words(listedIn:)`): "playlist", or
     /// "cue sheet" for a cue sheet's files (FMT24).
-    static func noTrack(
+    package static func noTrack(
         skipped: [M3UPlaylist.Skipped],
         listedIn kind: String = PlaylistImportWording.playlistKind
     ) -> String {
@@ -106,7 +106,7 @@ enum PlaylistImportWording {
     /// The notice of a playlist that imported with entries left out, naming
     /// the playlist; nil when none was skipped. `kind` names the list in a
     /// reason, as for `noTrack(skipped:listedIn:)`.
-    static func notice(
+    package static func notice(
         playlistName: String,
         skipped: [M3UPlaylist.Skipped],
         listedIn kind: String = PlaylistImportWording.playlistKind
@@ -118,15 +118,15 @@ enum PlaylistImportWording {
 
     /// The most characters one named entry keeps (its location, before the
     /// curly quotes and the reason).
-    static let entryLimit = 60
+    package static let entryLimit = 60
 
     /// The most characters a file name keeps in a shortened entry; a longer
     /// one loses its middle.
-    static let fileNameLimit = 40
+    package static let fileNameLimit = 40
 
     /// The most characters the whole list of named entries spans, so a
     /// playlist of long lines cannot make an alert too long to listen to.
-    static let listLimit = 600
+    package static let listLimit = 600
 
     /// `location` as at most `entryLimit` characters. A longer one keeps its
     /// start and its file name (from its last slash or backslash on), joined by
@@ -134,7 +134,7 @@ enum PlaylistImportWording {
     /// than `fileNameLimit` characters is itself shortened in its middle,
     /// to its first 20 and its last 19 characters around "…". An entry of
     /// `entryLimit` characters or fewer is kept whole.
-    static func shortened(_ location: String) -> String {
+    package static func shortened(_ location: String) -> String {
         guard location.count > entryLimit else { return location }
         // The tail is the last separator and the file name after it; with no
         // separator the whole entry is the file name and has no start.

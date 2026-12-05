@@ -14,25 +14,25 @@
 
 /// An FSE decoding table: for each state, the symbol it stands for, and the
 /// bits to read and the base to add them to for the next state.
-struct ZstdFSETable {
+package struct ZstdFSETable {
     /// One state's row.
-    struct Entry {
+    package struct Entry {
         /// The symbol this state decodes to.
-        let symbol: UInt8
+        package let symbol: UInt8
         /// How many bits the next state reads.
-        let bits: UInt8
+        package let bits: UInt8
         /// What those bits are added to, for the next state.
-        let base: UInt16
+        package let base: UInt16
     }
 
     /// The log2 of the table's size: an initial state reads this many bits.
-    let accuracyLog: Int
+    package let accuracyLog: Int
     /// The rows, one per state; a state is always below `entries.count`.
-    let entries: [Entry]
+    package let entries: [Entry]
 
     /// The table of RLE mode: one state that always decodes to `symbol` and
     /// reads no bits.
-    init(repeating symbol: UInt8) {
+    package init(repeating symbol: UInt8) {
         accuracyLog = 0
         entries = [Entry(symbol: symbol, bits: 0, base: 0)]
     }
@@ -45,7 +45,7 @@ struct ZstdFSETable {
     /// - Parameter counts: each symbol's probability, from symbol 0 on; with
     ///   -1 counting as 1, they must sum to `1 << accuracyLog`.
     /// - Throws: `damaged(.fseTable)` when they do not.
-    init(counts: [Int16], accuracyLog: Int) throws {
+    package init(counts: [Int16], accuracyLog: Int) throws {
         let size = 1 << accuracyLog
         var symbols = [UInt8](repeating: 0, count: size)
         // Each symbol's next rank: it starts at the symbol's count, and a
@@ -99,7 +99,7 @@ struct ZstdFSETable {
     /// - Throws: `damaged(.fseTable)` for an accuracy log or symbol past its
     ///   limit, probabilities that do not sum to the table's size, or a
     ///   description that runs past `end`.
-    static func read(
+    package static func read(
         _ bytes: UnsafeBufferPointer<UInt8>, at position: inout Int, end: Int, maxSymbol: Int, maxAccuracyLog: Int
     ) throws -> ZstdFSETable {
         var bits = ForwardBits(bytes: bytes, bit: position * 8, end: min(end, bytes.count))
@@ -146,14 +146,14 @@ struct ZstdFSETable {
     // MARK: Default distributions
 
     /// The predefined table for literal lengths (accuracy log 6).
-    static let predefinedLiteralLengths = try? ZstdFSETable(counts: [
+    package static let predefinedLiteralLengths = try? ZstdFSETable(counts: [
         4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1,
         2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1,
         -1, -1, -1, -1
     ], accuracyLog: 6)
 
     /// The predefined table for match lengths (accuracy log 6).
-    static let predefinedMatchLengths = try? ZstdFSETable(counts: [
+    package static let predefinedMatchLengths = try? ZstdFSETable(counts: [
         1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1,
@@ -161,7 +161,7 @@ struct ZstdFSETable {
     ], accuracyLog: 6)
 
     /// The predefined table for offset codes (accuracy log 5).
-    static let predefinedOffsets = try? ZstdFSETable(counts: [
+    package static let predefinedOffsets = try? ZstdFSETable(counts: [
         1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1
     ], accuracyLog: 5)

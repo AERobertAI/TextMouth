@@ -12,7 +12,7 @@ import ZIPFoundation
 /// most (a Word file's scan stops at 8 MB). Each answers false for anything
 /// it cannot make sense of: a missing file, a folder, a damaged file. The
 /// reader that follows then fails with its own sentence.
-enum TextutilSourceCheck {
+package enum TextutilSourceCheck {
 
     // MARK: - RTF under another name
 
@@ -22,7 +22,7 @@ enum TextutilSourceCheck {
     /// the name), and `textutil` told `-format doc` refuses them while
     /// `-format rtf` reads them well, so such a file is read as RTF
     /// whatever its extension. Reads at most the first 64 bytes.
-    static func beginsAsRTF(_ url: URL) -> Bool {
+    package static func beginsAsRTF(_ url: URL) -> Bool {
         guard let head = leadingBytes(of: url, count: 64) else { return false }
         return head.dropFirst(firstContentIndex(in: head)).starts(with: Array(#"{\rtf"#.utf8))
     }
@@ -43,7 +43,7 @@ enum TextutilSourceCheck {
     /// TextMouth's own HTML reader, never by `textutil`, so no WebKit runs.
     /// A page in UTF-16 is not recognized. Reads at most `htmlSniffLength`
     /// bytes.
-    static func beginsAsHTML(_ url: URL) -> Bool {
+    package static func beginsAsHTML(_ url: URL) -> Bool {
         guard let head = leadingBytes(of: url, count: htmlSniffLength) else { return false }
         let content = head.dropFirst(firstContentIndex(in: head))
         return ["<!doctype html", "<html"].contains { beginsWith($0, content) } // l10n: no (a file signature, not interface text)
@@ -126,7 +126,7 @@ enum TextutilSourceCheck {
     /// The `WordDocument` stream starts on a 64-byte boundary at least, so
     /// the block is found without parsing the compound file, by
     /// `fibOffset(in:from:)` over the file read in chunks.
-    static func isEncryptedWordDocument(_ url: URL) -> Bool {
+    package static func isEncryptedWordDocument(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         // A multiple of the stream alignment, so a block never straddles
@@ -154,7 +154,7 @@ enum TextutilSourceCheck {
     /// `data` is taken to start on such a boundary, and `start` is the first
     /// offset looked at (512 by default, to pass over the compound file's
     /// header sector).
-    static func fibOffset(in data: Data, from start: Int = 512) -> Int? {
+    package static func fibOffset(in data: Data, from start: Int = 512) -> Int? {
         // The block as far as this check reads it: through `nFibBack`.
         let blockEnd = fibBackOffset + 2
         for offset in stride(from: start, to: data.count, by: streamAlignment) {
@@ -193,7 +193,7 @@ enum TextutilSourceCheck {
     /// encrypted part: its `META-INF/manifest.xml` holds a
     /// `manifest:encryption-data` element for each one. False when the file
     /// is no ZIP, the manifest is missing, too large, or unreadable.
-    static func isEncryptedOpenDocument(_ url: URL) -> Bool {
+    package static func isEncryptedOpenDocument(_ url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
@@ -252,8 +252,8 @@ private final class EncryptionDataFinder: NSObject, XMLParserDelegate {
 /// A document protected by a password, which `textutil` would fail on as on
 /// a damaged one. Its sentence tells the listener what to do; it never
 /// names the file, which the import's failure does (`ImportFailure`).
-struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
-    var errorDescription: String? {
+package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
+    package var errorDescription: String? {
         SentenceWording.joined([
             // Translators: First sentence of why a document could not be imported: it is locked with a password TextMouth does not have.
             InterfaceText.line("passwordProtectedDocument.error.locked", "This document is protected by a password."),
@@ -263,7 +263,7 @@ struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
     }
 
     /// The failure in English for the debug log (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         "This document is protected by a password. Save a copy without the password, then import that copy." // l10n: no (debug log)
     }
 }

@@ -6,7 +6,7 @@
 import Foundation
 
 /// How a member's bytes are packed.
-enum RARCompression: Equatable {
+package enum RARCompression: Equatable {
     /// Stored as they are.
     case stored
     /// Compressed, for the decoder of this version.
@@ -17,7 +17,7 @@ enum RARCompression: Equatable {
 }
 
 /// How a member's data is encrypted.
-enum RAREncryption: Equatable {
+package enum RAREncryption: Equatable {
     /// RAR 3 and 4: AES-128, its key and IV derived from the password and
     /// this 8-byte salt.
     case rar3(salt: [UInt8])
@@ -30,45 +30,45 @@ enum RAREncryption: Equatable {
 }
 
 /// One piece of a member's packed data: where it lies in one volume.
-struct RARDataBlock: Equatable {
+package struct RARDataBlock: Equatable {
     /// The index of the volume.
-    let volume: Int
+    package let volume: Int
     /// The offset of the data in that volume.
-    let offset: Int64
+    package let offset: Int64
     /// The data's size in bytes.
-    let size: Int64
+    package let size: Int64
 }
 
 /// One member of an archive: a file, a folder, or a link.
-struct RARMember: Equatable {
+package struct RARMember: Equatable {
     /// The member's path, with "/" between its parts.
-    var name: String
+    package var name: String
     /// Whether it is a folder, which has no data.
-    var isDirectory = false
+    package var isDirectory = false
     /// Whether it is a link or a reference to another member, which this
     /// reader never follows or unpacks.
-    var isLink = false
+    package var isLink = false
     /// The size its header declares for its unpacked bytes; nil when the
     /// header declares none.
-    var unpackedSize: Int64?
+    package var unpackedSize: Int64?
     /// Whether it continues the compression of the member before it.
-    var isSolid = false
+    package var isSolid = false
     /// How its bytes are packed.
-    var compression = RARCompression.stored
+    package var compression = RARCompression.stored
     /// The dictionary its compression asks for, in bytes.
-    var dictionarySize: Int64 = 0
+    package var dictionarySize: Int64 = 0
     /// The archive's record of its unpacked bytes.
-    var checksum = RARChecksum.none
+    package var checksum = RARChecksum.none
     /// How its data is encrypted; nil when it is not.
-    var encryption: RAREncryption?
+    package var encryption: RAREncryption?
     /// Why it cannot be unpacked, when its header already says so.
-    var refusal: RARError?
+    package var refusal: RARError?
     /// Where its packed data lies, in order.
-    var blocks: [RARDataBlock] = []
+    package var blocks: [RARDataBlock] = []
 
     /// The size of its packed data: the sum of its pieces, or the largest
     /// size when a hostile archive's sum overflows.
-    var packedSize: Int64 {
+    package var packedSize: Int64 {
         blocks.reduce(0) { total, block in
             let (sum, overflowed) = total.addingReportingOverflow(block.size)
             return overflowed ? .max : sum
@@ -76,26 +76,26 @@ struct RARMember: Equatable {
     }
 
     /// Whether it is a file with bytes to unpack.
-    var isFile: Bool { !isDirectory && !isLink }
+    package var isFile: Bool { !isDirectory && !isLink }
 }
 
 // MARK: - What a header reader returns
 
 /// One file block as a header reader found it: the member's fields as this
 /// block's header gives them, and where the block stands in the member.
-struct RARFileBlock {
+package struct RARFileBlock {
     /// The member, as this block's header describes it, with no data blocks.
-    var member: RARMember
+    package var member: RARMember
     /// Whether this is the member's first block.
-    var isFirst: Bool
+    package var isFirst: Bool
     /// Whether this is the member's last block.
-    var isLast: Bool
+    package var isLast: Bool
     /// The size of the packed data that follows the header.
-    var dataSize: Int64
+    package var dataSize: Int64
 }
 
 /// What a header reader found next in a volume.
-enum RARBlock {
+package enum RARBlock {
     /// A file block; the cursor stands at its data.
     case file(RARFileBlock)
     /// The volume's end block; `continues` says another volume follows.
@@ -106,7 +106,7 @@ enum RARBlock {
 
 /// Reads the block headers of one archive format (rardecode's
 /// `archiveBlockReader`): RAR 1.5 to 4, or RAR 5.
-protocol RARHeaderReader {
+package protocol RARHeaderReader {
     /// Whether the archive is solid, known once a volume is opened.
     var isSolid: Bool { get }
     /// Whether the volumes after the first are named `.r00`, `.r01`, and so
@@ -129,15 +129,15 @@ protocol RARHeaderReader {
 /// and 4 hold no check of the password, and RAR 5 may hold none: until one
 /// encrypted header has read soundly, a header that does not is a wrong
 /// password or damage, and the format cannot say which.
-struct RARPasswordProof {
+package struct RARPasswordProof {
     /// Whether the password is proven: by a check value, or by a header
     /// that decrypted to a sound one.
-    var isProven = false
+    package var isProven = false
 
     /// `error` as it is thrown on: a header's damage becomes
     /// `wrongPasswordOrDamaged` while `headersAreEncrypted` and the password
     /// is unproven.
-    func judged(_ error: RARError, headersAreEncrypted: Bool) -> RARError {
+    package func judged(_ error: RARError, headersAreEncrypted: Bool) -> RARError {
         guard headersAreEncrypted, !isProven else { return error }
         switch error {
         case .damaged, .truncated, .tooLarge: return .wrongPasswordOrDamaged
@@ -149,20 +149,20 @@ struct RARPasswordProof {
 /// Reads a header's bytes from a volume: as they are, or, for an archive
 /// with encrypted headers, a whole AES block at a time, decrypted (the use
 /// both readers make of rardecode's `cipherBlockReader`).
-struct RARHeaderSource {
+package struct RARHeaderSource {
     /// The key and the IV, for an encrypted header.
     private var cipher: (key: [UInt8], iv: [UInt8])?
     /// Decrypted bytes not yet read.
     private var decrypted: ArraySlice<UInt8> = []
 
     /// A source of plain bytes, or with `key` and `iv` of decrypted ones.
-    init(key: [UInt8]? = nil, iv: [UInt8] = []) {
+    package init(key: [UInt8]? = nil, iv: [UInt8] = []) {
         cipher = key.map { ($0, iv) }
     }
 
     /// The next `count` bytes of the header at `cursor`.
     /// - Throws: `truncated` when the volume ends first.
-    mutating func read(_ count: Int, from cursor: inout RARVolumeCursor) throws -> [UInt8] {
+    package mutating func read(_ count: Int, from cursor: inout RARVolumeCursor) throws -> [UInt8] {
         guard let (key, iv) = cipher else { return try cursor.read(count) }
         if decrypted.count < count {
             let blockSize = RARCrypto.blockSize

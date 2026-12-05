@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which of Apple's three apps wrote a document.
-enum IWorkKind: Equatable, Sendable {
+package enum IWorkKind: Equatable, Sendable {
     case pages
     case keynote
     case numbers
@@ -12,7 +12,7 @@ enum IWorkKind: Equatable, Sendable {
 extension IWorkKind {
     /// The app whose documents a book of `format` is; nil for every format
     /// that is not one of Apple's three.
-    init?(_ format: BookFormat) {
+    package init?(_ format: BookFormat) {
         switch format {
         case .iworkPages: self = .pages
         case .iworkKeynote: self = .keynote

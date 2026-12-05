@@ -9,7 +9,7 @@ import Foundation
 /// The raw values are the words descriptions.json holds, so a later
 /// TextMouth that knows more kinds never keeps this one from reading a
 /// record (`PictureEvidence.init(from:)` reads an unknown word as `picture`).
-enum PictureKind: String, Codable, Sendable, CaseIterable {
+package enum PictureKind: String, Codable, Sendable, CaseIterable {
     /// A table whose cells were read.
     case table
     /// A chart or a diagram. Vision gives the two the same score (one is the
@@ -32,42 +32,42 @@ enum PictureKind: String, Codable, Sendable, CaseIterable {
 // MARK: - The Parts of the Evidence
 
 /// One thing Vision's classifier says a picture shows, with how sure it is.
-struct PictureLabel: Equatable, Sendable, Codable {
+package struct PictureLabel: Equatable, Sendable, Codable {
     /// The classifier's identifier, as Vision gives it: English, lower case,
     /// with underscores ("adult_cat").
-    var identifier: String
+    package var identifier: String
     /// The classifier's confidence, from 0 to 1.
-    var confidence: Double
+    package var confidence: Double
 
     /// The identifier as words: "adult cat".
-    var words: String {
+    package var words: String {
         identifier.replacingOccurrences(of: "_", with: " ")
     }
 }
 
 /// One table read in a picture: its rows, each a list of its cells' words.
-struct PictureTable: Equatable, Sendable, Codable {
+package struct PictureTable: Equatable, Sendable, Codable {
     /// The rows, the header row first when the table has one.
-    var rows: [[String]]
+    package var rows: [[String]]
 }
 
 /// One QR code or barcode read in a picture.
-struct PictureCode: Equatable, Sendable, Codable {
+package struct PictureCode: Equatable, Sendable, Codable {
     /// The code's symbology, as Vision names it ("VNBarcodeSymbologyQR").
-    var symbology: String
+    package var symbology: String
     /// What the code holds.
-    var payload: String
+    package var payload: String
 
     /// Whether the code is a QR code, which a description names as such;
     /// every other symbology is a barcode.
-    var isQRCode: Bool {
+    package var isQRCode: Bool {
         symbology.localizedCaseInsensitiveContains("QR")
     }
 }
 
 /// A part of the evidence that a description mentions after the picture's
 /// kind and labels, in the order `PictureEvidence.mentionOrder` gives.
-enum PictureFinding: String, Codable, Sendable, CaseIterable {
+package enum PictureFinding: String, Codable, Sendable, CaseIterable {
     /// The tables read in the picture.
     case tables
     /// The text read in the picture.
@@ -87,63 +87,63 @@ enum PictureFinding: String, Codable, Sendable, CaseIterable {
 /// (`PictureEvidence.init(observations:rules:)`) are tested without Vision.
 /// Boxes are fractions of the picture's width and height with the origin at
 /// the bottom left, as Vision reports them.
-struct PictureObservations: Equatable, Sendable {
+package struct PictureObservations: Equatable, Sendable {
     /// One line of text and where it stands.
-    struct TextLine: Equatable, Sendable {
-        var text: String
-        var bounds: CGRect
+    package struct TextLine: Equatable, Sendable {
+        package var text: String
+        package var bounds: CGRect
     }
 
     /// One code and where it stands.
-    struct Code: Equatable, Sendable {
-        var symbology: String
-        var payload: String
-        var bounds: CGRect
+    package struct Code: Equatable, Sendable {
+        package var symbology: String
+        package var payload: String
+        package var bounds: CGRect
     }
 
     /// The classifier's identifiers with their confidences, in any order.
-    var classifications: [PictureLabel] = []
+    package var classifications: [PictureLabel] = []
     /// The lines of text, in reading order.
-    var textLines: [TextLine] = []
+    package var textLines: [TextLine] = []
     /// The tables, each as rows of cells.
-    var tables: [[[String]]] = []
+    package var tables: [[[String]]] = []
     /// The codes, in the order they were found.
-    var codes: [Code] = []
+    package var codes: [Code] = []
     /// The salient regions, the most salient first.
-    var salientRegions: [CGRect] = []
+    package var salientRegions: [CGRect] = []
 }
 
 // MARK: - The Rules
 
 /// The thresholds and limits that turn observations into evidence. They are
 /// values, so a test states the rule it checks.
-struct PictureEvidenceRules: Equatable, Sendable {
+package struct PictureEvidenceRules: Equatable, Sendable {
     /// The least confidence at which a label is kept. Measured on drawn
     /// pictures (research of November 24, 2026): a bicycle scored 0.76 and
     /// was right; a dog scored 0.12 as a squirrel. A wrong label spoken as
     /// fact misleads a reader who cannot check it, so the bar is high.
-    var labelThreshold = 0.6
+    package var labelThreshold = 0.6
     /// The least confidence at which a classification decides the picture's
     /// kind. Lower than a label's, since a kind is a structural claim the
     /// text read in the picture usually bears out: a flow diagram scored
     /// 0.17 as a diagram, and a printed page 0.36 as one.
-    var kindThreshold = 0.15
+    package var kindThreshold = 0.15
     /// The most labels kept, the most confident first.
-    var maximumLabels = 3
+    package var maximumLabels = 3
     /// The most characters of text kept, over all lines.
-    var maximumTextCharacters = 1_500
+    package var maximumTextCharacters = 1_500
     /// The most tables, rows of a table, cells of a row, and characters of a
     /// cell kept.
-    var maximumTables = 2
-    var maximumTableRows = 30
-    var maximumTableColumns = 12
-    var maximumCellCharacters = 80
+    package var maximumTables = 2
+    package var maximumTableRows = 30
+    package var maximumTableColumns = 12
+    package var maximumCellCharacters = 80
     /// The most codes kept, and the most characters of one code's payload.
-    var maximumCodes = 4
-    var maximumCodeCharacters = 200
+    package var maximumCodes = 4
+    package var maximumCodeCharacters = 200
 
     /// The rules TextMouth describes pictures by.
-    static let standard = PictureEvidenceRules()
+    package static let standard = PictureEvidenceRules()
 }
 
 // MARK: - The Evidence
@@ -155,26 +155,26 @@ struct PictureEvidenceRules: Equatable, Sendable {
 /// description written from it alone cannot say more than was found. It is
 /// kept in descriptions.json with each machine description, so a later,
 /// better engine can say what changed.
-struct PictureEvidence: Equatable, Sendable, Codable {
+package struct PictureEvidence: Equatable, Sendable, Codable {
     /// What the picture is.
-    var kind: PictureKind
+    package var kind: PictureKind
     /// What the classifier says it shows, the most confident first; none
     /// below `PictureEvidenceRules.labelThreshold`.
-    var labels: [PictureLabel]
+    package var labels: [PictureLabel]
     /// The lines of text read in it, in reading order. Empty when a table
     /// was read, since the table holds those words.
-    var textLines: [String]
+    package var textLines: [String]
     /// Whether text was left out because it ran past the limit.
-    var textWasCut: Bool
+    package var textWasCut: Bool
     /// The tables read in it.
-    var tables: [PictureTable]
+    package var tables: [PictureTable]
     /// The codes read in it.
-    var codes: [PictureCode]
+    package var codes: [PictureCode]
     /// The findings present, in the order a description mentions them.
-    var mentionOrder: [PictureFinding]
+    package var mentionOrder: [PictureFinding]
 
     /// Evidence of exactly these facts.
-    init(
+    package init(
         kind: PictureKind = .picture,
         labels: [PictureLabel] = [],
         textLines: [String] = [],
@@ -195,7 +195,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// Whether the evidence gives a description nothing to say: a picture of
     /// no known kind, with no label, text, table, or code. Such a picture
     /// reads "Image, no description".
-    var saysNothing: Bool {
+    package var saysNothing: Bool {
         kind == .picture && labels.isEmpty && textLines.isEmpty && tables.isEmpty && codes.isEmpty
     }
 
@@ -208,7 +208,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// Reads evidence leniently, so a record a later TextMouth wrote is
     /// still read: a kind or finding this version does not know becomes
     /// `picture` or is left out, and a missing list is empty.
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let rawKind = try container.decodeIfPresent(String.self, forKey: .kind) ?? ""
         kind = PictureKind(rawValue: rawKind) ?? .picture
@@ -231,19 +231,19 @@ struct PictureEvidence: Equatable, Sendable, Codable {
 
     /// The identifiers of Vision's classifier that say what kind of picture
     /// this is, not what it shows. They decide `kind` and are never labels.
-    enum KindIdentifier {
-        static let chart = "chart"
-        static let diagram = "diagram"
-        static let printedPage = "printed_page"
-        static let screenshot = "screenshot"
-        static let document = "document"
+    package enum KindIdentifier {
+        package static let chart = "chart"
+        package static let diagram = "diagram"
+        package static let printedPage = "printed_page"
+        package static let screenshot = "screenshot"
+        package static let document = "document"
 
         /// All of them.
-        static let all: Set<String> = [chart, diagram, printedPage, screenshot, document]
+        package static let all: Set<String> = [chart, diagram, printedPage, screenshot, document]
     }
 
     /// The evidence `observations` give under `rules`.
-    init(observations: PictureObservations, rules: PictureEvidenceRules = .standard) {
+    package init(observations: PictureObservations, rules: PictureEvidenceRules = .standard) {
         let tables = Self.tables(from: observations.tables, rules: rules)
         // A table holds the words read in it, so its text is not said twice.
         let text = tables.isEmpty
@@ -271,7 +271,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// confidences the one whose identifier sorts first, so the same
     /// observations always give the same labels. At most
     /// `rules.maximumLabels` are kept.
-    static func labels(from classifications: [PictureLabel], rules: PictureEvidenceRules) -> [PictureLabel] {
+    package static func labels(from classifications: [PictureLabel], rules: PictureEvidenceRules) -> [PictureLabel] {
         let kept = classifications
             .filter { $0.confidence.isFinite && $0.confidence >= rules.labelThreshold }
             .filter { !KindIdentifier.all.contains($0.identifier) && !$0.identifier.isEmpty }
@@ -287,7 +287,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// classifier says at or above the kind threshold, a chart or diagram
     /// before a printed page, a screenshot, and a document; else a code,
     /// text, or simply a picture, by what was found in it.
-    static func kind(
+    package static func kind(
         classifications: [PictureLabel], hasTables: Bool, hasText: Bool, hasCodes: Bool,
         rules: PictureEvidenceRules
     ) -> PictureKind {
@@ -314,7 +314,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// left out, until `rules.maximumTextCharacters` are used. The line that
     /// would pass the limit and every line after it are left out, and
     /// `wasCut` says so.
-    static func text(
+    package static func text(
         from lines: [PictureObservations.TextLine], rules: PictureEvidenceRules
     ) -> (lines: [String], wasCut: Bool) {
         var kept: [String] = []
@@ -332,7 +332,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// The tables kept: at most `rules.maximumTables`, each cut to the
     /// rules' rows, columns, and cell length, with rows that hold no word
     /// and tables that hold no row left out.
-    static func tables(from tables: [[[String]]], rules: PictureEvidenceRules) -> [PictureTable] {
+    package static func tables(from tables: [[[String]]], rules: PictureEvidenceRules) -> [PictureTable] {
         let cleaned: [PictureTable] = tables.compactMap { table in
             let rows: [[String]] = table.prefix(max(0, rules.maximumTableRows)).compactMap { row in
                 let cells = row.prefix(max(0, rules.maximumTableColumns)).map { cell in
@@ -348,7 +348,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// The codes kept: those that hold something, each payload on one line
     /// and cut to the rules' length, a code read twice kept once, at most
     /// `rules.maximumCodes`.
-    static func codes(from codes: [PictureObservations.Code], rules: PictureEvidenceRules) -> [PictureCode] {
+    package static func codes(from codes: [PictureObservations.Code], rules: PictureEvidenceRules) -> [PictureCode] {
         var kept: [PictureCode] = []
         for code in codes {
             let payload = String(collapsingWhitespace(code.payload).prefix(max(0, rules.maximumCodeCharacters)))
@@ -366,7 +366,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// each covers, the larger share first, so a QR code that is the
     /// picture's subject is told before small print beside it; with no
     /// salient region, or equal shares, text comes before codes.
-    static func mentionOrder(
+    package static func mentionOrder(
         observations: PictureObservations, hasTables: Bool, hasText: Bool, hasCodes: Bool
     ) -> [PictureFinding] {
         var order: [PictureFinding] = hasTables ? [.tables] : []
@@ -395,7 +395,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
     /// box's overlap with it over the region's area: 0 for an empty region
     /// or no box. Boxes that overlap each other count twice, which is good
     /// enough to tell which finding fills the region.
-    static func share(of region: CGRect, coveredBy boxes: [CGRect]) -> Double {
+    package static func share(of region: CGRect, coveredBy boxes: [CGRect]) -> Double {
         let area = Double(region.width * region.height)
         guard area > 0, area.isFinite else { return 0 }
         let covered = boxes.reduce(0.0) { total, box in
@@ -408,7 +408,7 @@ struct PictureEvidence: Equatable, Sendable, Codable {
 
     /// `text` on one line: each run of whitespace and line breaks as one
     /// space, with none at either end.
-    static func collapsingWhitespace(_ text: String) -> String {
+    package static func collapsingWhitespace(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

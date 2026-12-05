@@ -6,30 +6,30 @@ import Foundation
 /// 2026 such a batch said only that it found no books, and only to
 /// VoiceOver: an archive of 176 Ogg radio dramas, before TextMouth played
 /// Ogg, was extracted, searched, and removed without a word on screen.
-struct NonBookFiles: Equatable, Sendable {
+package struct NonBookFiles: Equatable, Sendable {
     /// How many files have each extension, lowercased, with "" for files
     /// without one.
-    var countsByExtension: [String: Int] = [:]
+    package var countsByExtension: [String: Int] = [:]
 
     /// How many files there are in all.
-    var total: Int { countsByExtension.values.reduce(0, +) }
+    package var total: Int { countsByExtension.values.reduce(0, +) }
 
     /// Each extension with its count, most files first, and in alphabetical
     /// order among extensions with as many, so a message names the same
     /// kinds in the same order every time.
-    var kinds: [(fileExtension: String, count: Int)] {
+    package var kinds: [(fileExtension: String, count: Int)] {
         countsByExtension
             .map { (fileExtension: $0.key, count: $0.value) }
             .sortedStably { $0.count != $1.count ? $0.count > $1.count : $0.fileExtension < $1.fileExtension }
     }
 
     /// Counts the file at `url` by its extension.
-    mutating func add(_ url: URL) {
+    package mutating func add(_ url: URL) {
         countsByExtension[url.pathExtension.lowercased(), default: 0] += 1
     }
 
     /// Adds `other`'s counts to `files`'.
-    static func += (files: inout NonBookFiles, other: NonBookFiles) {
+    package static func += (files: inout NonBookFiles, other: NonBookFiles) {
         files.countsByExtension.merge(other.countsByExtension, uniquingKeysWith: +)
     }
 }
