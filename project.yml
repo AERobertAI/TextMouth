@@ -1287,6 +1287,7 @@ targets:
       - TextMouthProductionTests/WordDocumentTestSupport.swift
       - TextMouthProductionTests/WordLegacyTestSupport.swift
       - TextMouthProductionTests/ZstdTestSupport.swift
+      - TextMouthProductionTests/DamagedFileTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
