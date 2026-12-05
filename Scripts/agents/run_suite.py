@@ -40,6 +40,7 @@ import heavy_lock  # noqa: E402
 
 import github_run  # noqa: E402
 import shard  # noqa: E402
+import test_bundles  # noqa: E402
 import test_command  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -111,13 +112,17 @@ def main():
 
 def judge_log(log):
     """Prints the log's Executed line and returns the exit status its verdict gives:
-    0 when every test passed, 1 when not. Local and remote suites are judged alike."""
+    0 when every test passed, 1 when not. Local and remote suites are judged alike.
+    A run of several test bundles (TL43) prints one Executed line for each and none
+    for the run, so there the line printed adds up the bundles' (test_bundles.py)."""
     with open(log, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 4096))
         tail = handle.read().decode("utf-8", "replace")
     executed = [line.strip() for line in tail.splitlines() if "Executed " in line]
-    print(executed[-1] if executed else "no tests ran", flush=True)
+    lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+    line = test_bundles.run_executed_line(lines, executed[-1] if executed else None)
+    print(line or "no tests ran", flush=True)
     report_retried(log)
     # xcodebuild's own verdict is the last word when it printed one; the log's
     # reading (no host restarted, the last suite passed) must also hold, and
