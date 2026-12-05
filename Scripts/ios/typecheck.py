@@ -20,12 +20,23 @@ makes, so its package links a stand-in of the session's functions
 (FFMPEG_SESSION_STUB), compiled against the session's real header; the real
 session is built by every iPhone build on GitHub.
 
+The modules (FR76): each folder of Scripts/layers/layers.conf whose target
+project.yml has for the platform (TextMouthParsers on the Mac,
+TextMouthParsers_iOS on the iPhone) is a target of the package, named for its
+module, on the modules of every lower line of the conf and on what the app
+links; it leaves out its own folders for the other platform. The app and the
+test targets leave the modules' folders out and depend on them all. Before
+project.yml has a module, the package is the one it always was.
+
 With `--tests` (macOS only) the package also holds the Mac's hosted test target,
 TextMouthProductionTests, built with `swift build --target`, so a test file
 that does not compile is found without xcodebuild. The target's sources are the
 folder of that name plus the files of TextMouthTests/Sources/Tests that
 project.yml lists for it (read from project.yml at the commit, so the two cannot
 drift apart); errors in those files are reported under their repository paths.
+Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
+its folder is a test target too, on the modules alone, built after the hosted one,
+with the hosted support files project.yml lists for it by path.
 It compiles the tests and the app, but links no test bundle and runs nothing.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
@@ -67,6 +78,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import namedtuple
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -91,6 +103,23 @@ RESOLVED = Path("TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Pa
 # The test kit's inventory of the Mac's test classes and its areas, which the tests census reports by.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "test"))
 import testkit  # noqa: E402
+
+# The layering's reader of its conf, which lists the module folders of TextMouth/ from the bottom up (TL43).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "layers"))
+import check_layers  # noqa: E402
+
+# The modules of TextMouth/ (FR76): each folder of the layering's conf can be a static library of its own, named
+# "TextMouth" and the folder's name (TextMouth/Parsers is TextMouthParsers), with "_iOS" after the iPhone's twin; the
+# twins have the same module name (team.md), so the package names a module's target by it on both platforms.
+MODULE_PREFIX = "TextMouth"
+IOS_TWIN_SUFFIX = "_iOS"
+# One module the package builds: its module name, its folder (TextMouth/Parsers), and its line in the conf (0 is the
+# bottom), which says what it may depend on: the modules of every lower line.
+Module = namedtuple("Module", "name folder level")
+# The Mac's host-free test target (TL43), whose tests import the modules and nothing of the app, and the folder of the
+# copy that holds the files project.yml lists for it by path.
+MODULE_TEST_TARGET = testkit.MODULE_TESTS_FOLDER
+MODULE_LISTED_FOLDER = f"{MODULE_TEST_TARGET}/_ListedInProjectYml"
 
 # The hosted test target of project.yml, and the folder of the copy that holds the
 # files project.yml lists for it from TextMouthTests/Sources/Tests (one SwiftPM
@@ -202,6 +231,38 @@ def listed_test_files(repo, commit, target=TEST_TARGET):
     return re.findall(r"^      - (\S+\.swift)\s*$", block.group(1), re.MULTILINE)
 
 
+def project_targets(project_text):
+    """The names of the targets in a project.yml's text: the keys two spaces in under its top-level `targets:`."""
+    section = re.search(r"^targets:\n(.*?)(?=^\S|\Z)", project_text, re.MULTILINE | re.DOTALL)
+    return set(re.findall(r"^  (\w+):", section.group(1), re.MULTILINE)) if section else set()
+
+
+def module_targets(repo, commit, platform):
+    """The modules of TextMouth/ that project.yml at `commit` builds as targets of their own for `platform`, from the
+    bottom up: each folder of the layering's conf whose target project.yml has (see MODULE_PREFIX). Empty at a commit
+    without the conf, or before the modules exist, so the package is then the one it always was."""
+    try:
+        conf = file_at(repo, commit, check_layers.DEFAULT_CONF)
+    except (subprocess.CalledProcessError, OSError):
+        return []
+    targets = project_targets(file_at(repo, commit, "project.yml"))
+    suffix = IOS_TWIN_SUFFIX if platform == "ios" else ""
+    try:
+        layers = check_layers.parse_conf(conf, check_layers.DEFAULT_CONF)
+    except check_layers.SetupError as error:
+        raise RuntimeError(f"the layering's conf at {commit} cannot be read: {error}")
+    return [Module(MODULE_PREFIX + Path(layer.folder).name, layer.folder, layer.level) for layer in layers
+            if MODULE_PREFIX + Path(layer.folder).name + suffix in targets]
+
+
+def has_folder(repo, commit, folder):
+    """Whether `commit` (or the working tree, for WORKTREE) holds the folder `folder`."""
+    if commit == WORKTREE:
+        return (Path(repo) / folder).is_dir()
+    listed = run(["git", "-C", str(repo), "ls-tree", "-d", "--name-only", commit, "--", folder], check=False)
+    return listed.returncode == 0 and listed.stdout.strip() == folder
+
+
 def extract_worktree(repo, paths, src):
     """Copies the files of `repo`'s working tree that match `paths` (git pathspecs) into the folder `src`: the tracked
     files, and the new ones that .gitignore does not hide. A file that is tracked but was deleted on disk is left
@@ -242,11 +303,27 @@ def test_names(kind):
     return TEST_TARGET, LISTED_TESTS_FOLDER, TEST_TARGET
 
 
-def test_targets(kind):
+def test_targets(kind, src=None):
     """The SwiftPM test targets a kind of test set builds, in order: the iPhone's unit target and then its interface-test
-    target for "ios", and the one hosted target for the others. Each is its own `swift build --target`, so that an error in
-    one does not hide the other's."""
-    return [IOS_TEST_TARGET, IOS_UI_TEST_TARGET] if kind == "ios" else [test_names(kind)[0]]
+    target for "ios", and the one hosted target for the others, followed for the Mac's tests by the host-free target when
+    the copy `src` holds its folder. Each is its own `swift build --target`, so that an error in one does not hide the
+    other's."""
+    if kind == "ios":
+        return [IOS_TEST_TARGET, IOS_UI_TEST_TARGET]
+    host_free = kind == "mac" and src is not None and (src / MODULE_TEST_TARGET).is_dir()
+    return [test_names(kind)[0]] + ([MODULE_TEST_TARGET] if host_free else [])
+
+
+def test_folders(repo, commit, kind):
+    """The test folders a kind of test set copies from `commit`, one for each SwiftPM test target, as (the target's folder,
+    the folder in it for the files project.yml lists for the target by path, those files' repository paths): the kind's
+    own target, and for the Mac's tests the host-free one too once the tree has its folder (TL43); that one may list the
+    hosted bundle's support files, so both bundles compile them."""
+    target, listed_folder, project_target = test_names(kind)
+    folders = [(target, listed_folder, listed_test_files(repo, commit, project_target))]
+    if kind == "mac" and has_folder(repo, commit, MODULE_TEST_TARGET):
+        folders.append((MODULE_TEST_TARGET, MODULE_LISTED_FOLDER, listed_test_files(repo, commit, MODULE_TEST_TARGET)))
+    return folders
 
 
 def prepare_sources(repo, commit, src, census, tests=False):
@@ -260,10 +337,11 @@ def prepare_sources(repo, commit, src, census, tests=False):
     extract(repo, commit, ["TextMouth", "Vendor", "TextMouthBraille", "TextMouthFFmpeg"], src)
     kind = test_kind(tests)
     if kind:
-        target, listed_folder, project_target = test_names(kind)
-        listed = listed_test_files(repo, commit, project_target)
-        # The target's own Swift files (the Mac's folder for a Mac or a census; the iPhone's for the iPhone's unit target).
-        extract(repo, commit, [f":(glob){target}/**/*.swift", *listed], src)
+        folders = test_folders(repo, commit, kind)
+        # Each target's own Swift files (the Mac's folder for a Mac or a census; the iPhone's for the iPhone's unit target;
+        # the host-free bundle's), and the files project.yml lists for it by path.
+        extract(repo, commit, [spec for target, _folder, listed in folders
+                               for spec in (f":(glob){target}/**/*.swift", *listed)], src)
         if kind == "census":
             # The census reports by area.
             extract(repo, commit, [testkit.AREAS_CONF], src)
@@ -271,10 +349,11 @@ def prepare_sources(repo, commit, src, census, tests=False):
             # The interface tests: Swift files only (the bundle's book and sample are resources, which a compile does not read).
             extract(repo, commit, [f":(glob){IOS_UI_TEST_TARGET}/**/*.swift"], src)
         # SwiftPM takes one folder per target, so the listed files are copied beside the rest.
-        folder = src / listed_folder
-        folder.mkdir(parents=True)
-        for path in listed:
-            shutil.copy2(src / path, folder / Path(path).name)
+        for _target, listed_folder, listed in folders:
+            folder = src / listed_folder
+            folder.mkdir(parents=True)
+            for path in listed:
+                shutil.copy2(src / path, folder / Path(path).name)
     rewritten = 0
     if kind == "census":
         # A test file that imports AppKit stops the compiler at "no such module", before it type-checks the other files, so
@@ -299,17 +378,65 @@ def prepare_sources(repo, commit, src, census, tests=False):
 
 # The String Catalog (FR34) in TextMouth/: the pack's source, no resource of either app since FR39 phase 8, which a Swift
 # package would report as an unhandled file ("found 1 file(s) which are unhandled"). Only the file is left out, not its
-# folder, since TextMouth/Localization/InterfaceText/ holds Swift sources (FR39).
+# folder, TextMouth/Localization/, which holds Swift sources too (FR39).
 LOCALIZATION_FOLDER = "Localization/Localizable.xcstrings"
 
 
-def excluded_folders(src, platform):
+def excluded_folders(src, platform, modules=()):
     """The folders of TextMouth/ the platform does not compile, as the target's
     exclude list (only those that exist, so SwiftPM does not warn): the Mac's
-    Resources, the other platform's folder, and the String Catalog's."""
+    Resources, the other platform's folder, and the String Catalog's; and the
+    folder of each module (see module_targets), which is a target of its own."""
     other = "macOS" if platform == "ios" else "iOS"
     candidates = ["Resources", LOCALIZATION_FOLDER, f"Platform/{other}"]
-    return [c for c in candidates if (src / "TextMouth" / c).exists()]
+    outermost = [module for module in modules if not any(inside(module.folder, other_module.folder)
+                                                         for other_module in modules)]
+    return ([c for c in candidates if (src / "TextMouth" / c).exists()]
+            + [str(Path(module.folder).relative_to("TextMouth")) for module in outermost])
+
+
+def inside(folder, outer):
+    """Whether the folder `folder` is inside the folder `outer` (and is not `outer` itself)."""
+    return folder.startswith(outer + "/")
+
+
+# What the app's target links of the vendored code and the packages, in its order, each as the package names it; the
+# tests and the modules link it too.
+LINKED_CODE = ['"LAME"', '"ObjCExceptionCatcher"', '"ZIPFoundation"', '"SwiftSoup"',
+               '.product(name: "cmark-gfm", package: "cmark")', '.product(name: "cmark-gfm-extensions", package: "cmark")']
+
+
+def dependency_lines(items):
+    """The lines of a target's `dependencies:` list for `items`, each already as the package names it."""
+    return "".join(f"\n                {item}," for item in items)
+
+
+def module_excludes(src, module, modules, platform):
+    """What `module`'s target leaves out of its folder: each folder in it named for the other platform (a module's own
+    macOS/ or iOS/, team.md), and the folder of each module inside it, with what is in that."""
+    other = "macOS" if platform == "ios" else "iOS"
+    root = src / module.folder
+    inner = [other_module.folder for other_module in modules if inside(other_module.folder, module.folder)]
+    platform_folders = sorted(str(path.relative_to(src)) for path in root.rglob(other) if path.is_dir())
+    kept = [folder for folder in platform_folders if not any(folder == i or inside(folder, i) for i in inner)]
+    return [str(Path(folder).relative_to(module.folder)) for folder in kept + inner]
+
+
+def module_target(src, module, modules, platform, include_flags):
+    """The package's target for `module`: its folder (less module_excludes), compiled with the app's flags, on the
+    modules of every lower line of the layering's conf and on what the app links (LINKED_CODE)."""
+    below = [f'"{other.name}"' for other in modules if other.level < module.level]
+    exclude = ", ".join(f'"{name}"' for name in module_excludes(src, module, modules, platform))
+    return f"""
+        // {module.name}, the module of {module.folder} (FR76), on the modules below it in the layering.
+        .target(
+            name: "{module.name}",
+            dependencies: [{dependency_lines(below + LINKED_CODE)}
+            ],
+            path: "{module.folder}",
+            exclude: [{exclude}],
+            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
+        ),"""
 
 
 def platform_test_flags(platform):
@@ -398,10 +525,11 @@ int tmff_session_formcheck(char *out, size_t capacity) {
 """
 
 
-def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=()):
+def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=(), modules=()):
     """Writes the probe's Package.swift into `src`; with `tests` (see test_kind), it also
     holds the test target. `skipped_tests` are files of the test target's folder (paths inside it) that the
-    package leaves out: the census builds again without the files that did not compile."""
+    package leaves out: the census builds again without the files that did not compile. `modules` (module_targets)
+    are targets of their own, which the app and the tests depend on; without them the package is as it always was."""
     kind = test_kind(tests)
     target, _listed_folder, _project_target = test_names(kind or "mac")
     # Non-Swift files the Mac's folder holds are left out (only those that exist, so SwiftPM does not warn), with the skipped files.
@@ -414,7 +542,9 @@ def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=()
         # failing batch stopped the others, so a build named one file in a hundred.
         extra_flags += ["-whole-module-optimization"]
     flags = "".join(f', "{flag}"' for flag in extra_flags)
-    excludes = ", ".join(f'"{e}"' for e in excluded_folders(src, platform))
+    excludes = ", ".join(f'"{e}"' for e in excluded_folders(src, platform, modules))
+    # The modules' names, as a dependencies list's lines: the app and every test target depend on them all.
+    module_names = dependency_lines(f'"{module.name}"' for module in modules)
     # The braille helper's protocol and the FFmpeg helper's stream are header-only modules, found by their maps,
     # and so is the braille library's interface, whose map is in the folder named after its module there
     # (TextMouthBraille/include/TextMouthBrailleLibrary).
@@ -475,19 +605,23 @@ def write_package(src, pkgs, platform, ios_target, tests=False, skipped_tests=()
         // The tests of the platform: compiled, never run.
         .testTarget(
             name: "{target}",
-            dependencies: [
-                "TextMouth",
-                "LAME",
-                "ObjCExceptionCatcher",
-                "ZIPFoundation",
-                "SwiftSoup",
-                .product(name: "cmark-gfm", package: "cmark"),
-                .product(name: "cmark-gfm-extensions", package: "cmark"),
+            dependencies: [{dependency_lines(['"TextMouth"', *LINKED_CODE])}{module_names}
             ],
             path: "{target}",
             exclude: [{skipped}],
             swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"{flags}])]
         ),""" if kind else ""
+    # The Mac's host-free tests (TL43) link the modules and nothing of the app, as their bundle does. Only the Mac's
+    # tests hold them, and only once their folder is in the copy (prepare_sources).
+    module_test_target = f"""
+        // The Mac's host-free tests: compiled, never run. They import the modules, never the app.
+        .testTarget(
+            name: "{MODULE_TEST_TARGET}",
+            dependencies: [{dependency_lines(LINKED_CODE)}{module_names}
+            ],
+            path: "{MODULE_TEST_TARGET}",
+            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"{flags}])]
+        ),""" if MODULE_TEST_TARGET in test_targets(kind, src) else ""
     # The iPhone's interface tests drive the app from another process, so they link nothing of it: XCTest alone, found as the
     # unit tests find it. Only the iPhone's test kind holds them.
     ui_test_target = f"""
@@ -538,23 +672,17 @@ let package = Package(
             path: "Vendor/ObjCExceptionCatcher",
             publicHeadersPath: "include",
             cSettings: [.unsafeFlags(["-fobjc-arc"])]
-        ),{braille_targets}
+        ),{braille_targets}{"".join(module_target(src, module, modules, platform, include_flags) for module in modules)}
         // The app's sources, as one executable target so that its @main
         // compiles; the braille protocol's header module is found by its map.
         .executableTarget(
             name: "TextMouth",
-            dependencies: [
-                "LAME",
-                "ObjCExceptionCatcher",{braille_dependencies}
-                "ZIPFoundation",
-                "SwiftSoup",
-                .product(name: "cmark-gfm", package: "cmark"),
-                .product(name: "cmark-gfm-extensions", package: "cmark"),
+            dependencies: [{dependency_lines(LINKED_CODE[:2])}{braille_dependencies}{dependency_lines(LINKED_CODE[2:])}{module_names}
             ],
             path: "TextMouth",
             exclude: [{excludes}],
             swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
-        ),{test_target}{ui_test_target}
+        ),{test_target}{module_test_target}{ui_test_target}
     ],
     swiftLanguageModes: [.v6]
 )
@@ -701,13 +829,15 @@ IMPORT = re.compile(r"^[ \t]*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|cla
 KNOWN_MODULES = {"XCTest", "Testing", "TextMouth", "ZIPFoundation", "SwiftSoup", "cmark_gfm", "cmark_gfm_extensions", "LAME", "ObjCExceptionCatcher", "UIKit"}
 
 
-def unavailable_imports(src, sdk, ios_target, say):
+def unavailable_imports(src, sdk, ios_target, say, own_modules=()):
     """The test files that import a module the iPhone SDK lacks, as {file inside the target's folder: [modules]}. One
     missing module stops the compiler before it type-checks any other file, so the census finds them first, by asking the
-    compiler about each distinct module once (a one-line file, `import Module`, type-checked for the iPhone)."""
+    compiler about each distinct module once (a one-line file, `import Module`, type-checked for the iPhone). TextMouth's
+    own modules (`own_modules`, module_targets) are the package's targets, so they are known too."""
+    known = KNOWN_MODULES | {module.name for module in own_modules}
     by_file = {}
     for path in sorted((src / TEST_TARGET).rglob("*.swift")):
-        modules = {m for m in IMPORT.findall(path.read_text(encoding="utf-8", errors="replace")) if m.split(".")[0] not in KNOWN_MODULES}
+        modules = {m for m in IMPORT.findall(path.read_text(encoding="utf-8", errors="replace")) if m.split(".")[0] not in known}
         if modules:
             by_file[str(path.relative_to(src / TEST_TARGET))] = modules
     missing = set()
@@ -964,6 +1094,10 @@ def main(argv):
         prepare_packages(pkgs, pins, say)
         src = work / "src"
         rewritten = prepare_sources(repo, tree, src, args.census, tests)
+        # The modules project.yml builds for this platform, each a target of the package (none before they exist).
+        modules = module_targets(repo, tree, args.platform)
+        if modules:
+            say(f"modules: {', '.join(module.name for module in modules)}")
         sdk = run(["xcrun", "--sdk", "iphoneos" if args.platform == "ios" else "macosx", "--show-sdk-path"]).stdout.strip()
         command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(work / "spm")]
         if args.platform == "ios":
@@ -979,11 +1113,11 @@ def main(argv):
             # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
             # match input source files").
             extra = ["--disable-index-store"] if tests == "census" else []
-            commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests))]
+            commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests), src)]
 
         def build(skipped=()):
             """Writes the package (without the `skipped` test files), builds each target, and returns the logs' text, joined."""
-            write_package(src, pkgs, args.platform, args.ios_target, tests, skipped)
+            write_package(src, pkgs, args.platform, args.ios_target, tests, skipped, modules)
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
@@ -995,7 +1129,7 @@ def main(argv):
 
         out.mkdir(parents=True, exist_ok=True)
         if args.tests_census:
-            unavailable = unavailable_imports(src, sdk, args.ios_target, say)
+            unavailable = unavailable_imports(src, sdk, args.ios_target, say, modules)
             result = run_census(build, src, say, out, unavailable)
             log_text = result.pop("log")
             result["commit"] = commit
@@ -1009,8 +1143,8 @@ def main(argv):
                   + (f"\n\nThe census read {rewritten} AppKit imports as UIKit." if args.census else ""))
         origins = {}
         if tests:
-            _target, listed_folder, project_target = test_names(test_kind(tests))
-            origins = {f"{listed_folder}/{Path(path).name}": path for path in listed_test_files(repo, tree, project_target)}
+            origins = {f"{listed_folder}/{Path(path).name}": path
+                       for _target, listed_folder, listed in test_folders(repo, tree, test_kind(tests)) for path in listed}
         summary, count, _link_failed, succeeded = summarize(log_text, src, header, out, bool(tests), origins, len(commands))
     except BuildStopped:
         # The reason was already printed; the partial build is not summarized.

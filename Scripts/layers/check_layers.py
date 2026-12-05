@@ -31,6 +31,7 @@ How a name is found (lexically, as the FR76 research's dependency map finds it):
     typealias, func, let, or var that is not private or fileprivate;
   * a file names every identifier of its code that does not follow a dot
     (Outer.Inner and .member name members, not top-level declarations);
+  * `extension X` names X, since a module cannot extend a type it cannot see;
   * a name the file declares itself, at any depth, is its own.
 Its blind spots:
   * members added by extensions in other files are not seen: a layer's file
@@ -422,12 +423,18 @@ class Layer:
 
 
 def read_conf(path: Path) -> List[Layer]:
-    """Reads layers.conf: one layer to a line, from the bottom up; a line may hold several folders, separated
-    by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once."""
+    """Reads the layers.conf file at `path` (see parse_conf)."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise SetupError(f"cannot read the layers {path}: {error}")
+    return parse_conf(text, path)
+
+
+def parse_conf(text: str, path) -> List[Layer]:
+    """The layers of a layers.conf's `text`: one layer to a line, from the bottom up; a line may hold several folders,
+    separated by spaces, which are peers. `#` starts a comment. Each folder must be under TextMouth/ and listed once;
+    `path`, the file's name, is for the messages. Scripts/ios/typecheck.py reads a commit's conf with it too."""
     layers: List[Layer] = []
     level = 0
     for number, raw in enumerate(text.splitlines(), 1):
