@@ -93,6 +93,26 @@ package struct TimedTextCue: Equatable, Sendable {
     /// is told how many cues were cut (`TimedTextDocument.cutCueCount`).
     package var isCutShort = false
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        startMilliseconds: Int,
+        endMilliseconds: Int,
+        text: String,
+        voice: String? = nil,
+        lastVoice: String? = nil,
+        words: [TranscriptWord] = [],
+        isCutShort: Bool = false
+    ) {
+        self.startMilliseconds = startMilliseconds
+        self.endMilliseconds = endMilliseconds
+        self.text = text
+        self.voice = voice
+        self.lastVoice = lastVoice
+        self.words = words
+        self.isCutShort = isCutShort
+    }
+
     /// `raw` as a cue's text (`text`): each run of white space (spaces,
     /// tabs, line breaks, no-break spaces, and the rest of Unicode's white
     /// space) one space, and none at either end; and every control character

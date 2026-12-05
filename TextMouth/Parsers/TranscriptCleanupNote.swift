@@ -26,6 +26,16 @@ package struct TranscriptCleanupNote: Codable, Equatable, Sendable {
     /// How many corrections it made.
     package var corrections: Int
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(cleanedAt: Date, rulesVersion: Int, rulesDate: String, rules: String, corrections: Int) {
+        self.cleanedAt = cleanedAt
+        self.rulesVersion = rulesVersion
+        self.rulesDate = rulesDate
+        self.rules = rules
+        self.corrections = corrections
+    }
+
     /// Whose rules they were, when this TextMouth knows the source.
     package var source: TranscriptCleanupRuleSource? {
         TranscriptCleanupRuleSource(rawValue: rules)

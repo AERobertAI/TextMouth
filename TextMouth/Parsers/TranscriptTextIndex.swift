@@ -45,6 +45,26 @@ package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// One entry for each chapter of the audio index, in order.
     package var chapters: [BookContentTranscriptChapterIndex]
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        version: String,
+        transcript: TranscriptNote,
+        textCacheFingerprint: TextCacheFingerprint,
+        audioFiles: [TranscriptAudioFile],
+        totalWordCount: Int,
+        totalCharacterCount: Int,
+        chapters: [BookContentTranscriptChapterIndex]
+    ) {
+        self.version = version
+        self.transcript = transcript
+        self.textCacheFingerprint = textCacheFingerprint
+        self.audioFiles = audioFiles
+        self.totalWordCount = totalWordCount
+        self.totalCharacterCount = totalCharacterCount
+        self.chapters = chapters
+    }
+
     /// Whether this index was made by the current writing and alignment.
     package var isCurrent: Bool {
         version == Self.currentVersion
@@ -128,6 +148,13 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
     /// chapter's text and when it was heard in the chapter's audio.
     package var sentences: [BookContentSentenceIndex]
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(text: BookContentChapterIndex, sentences: [BookContentSentenceIndex]) {
+        self.text = text
+        self.sentences = sentences
+    }
+
     /// Why the sentences cannot be trusted, naming the first offending one
     /// after `field`, or nil when each lies, in order, inside the chapter's
     /// text, and starts no earlier than the one before it.
@@ -174,6 +201,15 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var startMilliseconds: Int
     /// When it ends, in milliseconds.
     package var endMilliseconds: Int
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(characterOffset: Int, characterCount: Int, startMilliseconds: Int, endMilliseconds: Int) {
+        self.characterOffset = characterOffset
+        self.characterCount = characterCount
+        self.startMilliseconds = startMilliseconds
+        self.endMilliseconds = endMilliseconds
+    }
 
     /// Where the sentence ends in its chapter's text, in UTF-16 units.
     package var characterEnd: Int {
@@ -225,6 +261,13 @@ package struct TranscriptText: Sendable {
     package let chapters: [Chapter]
     /// The transcript text's index, with each chapter's sentences.
     package let index: BookContentTranscriptIndex
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(chapters: [Chapter], index: BookContentTranscriptIndex) {
+        self.chapters = chapters
+        self.index = index
+    }
 
     /// The reading text of chapter `chapterIndex`, or nil when there is none.
     package func chapterText(_ chapterIndex: Int) -> String? {

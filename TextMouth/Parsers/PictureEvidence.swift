@@ -39,6 +39,13 @@ package struct PictureLabel: Equatable, Sendable, Codable {
     /// The classifier's confidence, from 0 to 1.
     package var confidence: Double
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(identifier: String, confidence: Double) {
+        self.identifier = identifier
+        self.confidence = confidence
+    }
+
     /// The identifier as words: "adult cat".
     package var words: String {
         identifier.replacingOccurrences(of: "_", with: " ")
@@ -92,6 +99,13 @@ package struct PictureObservations: Equatable, Sendable {
     package struct TextLine: Equatable, Sendable {
         package var text: String
         package var bounds: CGRect
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(text: String, bounds: CGRect) {
+            self.text = text
+            self.bounds = bounds
+        }
     }
 
     /// One code and where it stands.
@@ -99,6 +113,14 @@ package struct PictureObservations: Equatable, Sendable {
         package var symbology: String
         package var payload: String
         package var bounds: CGRect
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(symbology: String, payload: String, bounds: CGRect) {
+            self.symbology = symbology
+            self.payload = payload
+            self.bounds = bounds
+        }
     }
 
     /// The classifier's identifiers with their confidences, in any order.
@@ -111,6 +133,22 @@ package struct PictureObservations: Equatable, Sendable {
     package var codes: [Code] = []
     /// The salient regions, the most salient first.
     package var salientRegions: [CGRect] = []
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        classifications: [PictureLabel] = [],
+        textLines: [TextLine] = [],
+        tables: [[[String]]] = [],
+        codes: [Code] = [],
+        salientRegions: [CGRect] = []
+    ) {
+        self.classifications = classifications
+        self.textLines = textLines
+        self.tables = tables
+        self.codes = codes
+        self.salientRegions = salientRegions
+    }
 }
 
 // MARK: - The Rules

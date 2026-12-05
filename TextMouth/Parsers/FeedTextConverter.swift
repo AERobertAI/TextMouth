@@ -21,6 +21,13 @@ package struct FeedTextSource: Equatable, Sendable {
     package var text: String
     /// What kind of text it is.
     package var kind: Kind
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(text: String, kind: Kind) {
+        self.text = text
+        self.kind = kind
+    }
 }
 
 // MARK: - Reading a Feed's Text

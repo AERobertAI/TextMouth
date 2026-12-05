@@ -23,6 +23,14 @@ package enum AudacityLabels {
         /// Its text; empty when it has none.
         package let text: String
 
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(start: TimeInterval, end: TimeInterval, text: String) {
+            self.start = start
+            self.end = end
+            self.text = text
+        }
+
         /// Whether it marks a point rather than a region.
         package var isPoint: Bool { end == start }
     }

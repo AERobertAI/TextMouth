@@ -17,6 +17,13 @@ package enum CountWording {
         package let singular: String
         /// The words after every other count.
         package let plural: String
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(singular: String, plural: String) {
+            self.singular = singular
+            self.plural = plural
+        }
     }
 
     /// `count` followed by the words for that many: `singular` for exactly

@@ -129,6 +129,15 @@ package struct PictureLine: Equatable, Hashable, Sendable {
     /// picture with the author's own words, which has no marker.
     package var digest: String?
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(characterOffset: Int, length: Int, source: PictureDescriptionSource, digest: String? = nil) {
+        self.characterOffset = characterOffset
+        self.length = length
+        self.source = source
+        self.digest = digest
+    }
+
     /// The words' place, in UTF-16 offsets of the chapter's reading text.
     package var range: Range<Int> {
         characterOffset..<(characterOffset + length)

@@ -134,6 +134,14 @@ package struct TextCacheFingerprint: Codable, Hashable, Sendable, KeepsUnknownKe
     /// know (V04), written back as they were; none in fingerprints taken
     /// here.
     package var unknownKeys = UnknownKeys()
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(source: FileFingerprint, cache: FileFingerprint, unknownKeys: UnknownKeys = UnknownKeys()) {
+        self.source = source
+        self.cache = cache
+        self.unknownKeys = unknownKeys
+    }
 }
 
 // The coding is in an extension, so the struct keeps its memberwise

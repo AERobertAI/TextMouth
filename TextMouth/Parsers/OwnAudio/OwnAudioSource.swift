@@ -91,6 +91,26 @@ package struct OwnAudioStream: Equatable, Sendable {
     /// mask, or nil when the file does not say.
     package var channelMask: UInt32?
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        sampleRate: Int,
+        channels: Int,
+        bitsPerSample: Int,
+        isFloat: Bool = false,
+        isLossless: Bool = true,
+        frames: Int,
+        channelMask: UInt32? = nil
+    ) {
+        self.sampleRate = sampleRate
+        self.channels = channels
+        self.bitsPerSample = bitsPerSample
+        self.isFloat = isFloat
+        self.isLossless = isLossless
+        self.frames = frames
+        self.channelMask = channelMask
+    }
+
     /// How long the stream lasts, in seconds.
     package var duration: TimeInterval {
         sampleRate > 0 ? Double(frames) / Double(sampleRate) : 0

@@ -15,6 +15,24 @@ package struct OwnAudioTags: Equatable, Sendable {
     /// usual home of a whole-CD rip's track list; empty when there is none.
     package var cueSheet = ""
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        title: String = "",
+        artist: String = "",
+        album: String = "",
+        genre: String = "",
+        date: String = "",
+        cueSheet: String = ""
+    ) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.genre = genre
+        self.date = date
+        self.cueSheet = cueSheet
+    }
+
     /// Whether no tag gave anything.
     package var isEmpty: Bool { self == OwnAudioTags() }
 

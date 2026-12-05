@@ -173,6 +173,12 @@ package struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
     /// The app whose document the file is named as.
     package let kind: IWorkKind
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(kind: IWorkKind) {
+        self.kind = kind
+    }
+
     package var errorDescription: String? {
         SentenceWording.joined([IWorkWording.unreadable, IWorkWording.advice(for: kind)])
     }

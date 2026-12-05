@@ -11,6 +11,12 @@ package struct NonBookFiles: Equatable, Sendable {
     /// without one.
     package var countsByExtension: [String: Int] = [:]
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(countsByExtension: [String: Int] = [:]) {
+        self.countsByExtension = countsByExtension
+    }
+
     /// How many files there are in all.
     package var total: Int { countsByExtension.values.reduce(0, +) }
 

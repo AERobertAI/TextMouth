@@ -11,6 +11,12 @@ package struct EncryptedArchiveError: LocalizedError, LogDescribing, Equatable {
     /// The paths of the encrypted entries, in the archive's order.
     package let names: [String]
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(names: [String]) {
+        self.names = names
+    }
+
     /// How many names the sentence quotes before it says there were others.
     package static let namesShown = 3
 

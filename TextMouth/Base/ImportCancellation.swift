@@ -7,7 +7,11 @@ package typealias ImportCancellationCheck = @Sendable () -> Bool
 /// Thrown inside an import when its cancellation check says to stop. A ZIP
 /// batch catches it and reports where it stopped, so it never reaches the
 /// reader as a failure.
-package struct ImportCancelled: Error, Equatable {}
+package struct ImportCancelled: Error, Equatable {
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
+}
 
 /// The cancellation the library's queued imports share (TODO I05):
 /// cancelling it stops each of them at its next check. The library cancels
@@ -20,6 +24,10 @@ package final class ImportCancellation: @unchecked Sendable {
     /// work stuck in a wait (a child process) is stopped at once rather
     /// than at the next check. Removed as the work ends.
     private var handlers: [UUID: @Sendable () -> Void] = [:]
+
+    /// Makes one, as the initializer Swift writes does; written out so that code outside
+    /// this module can call it (FR76).
+    package init() {}
 
     /// The cancellation of the import queue's import running on this thread,
     /// or nil outside one. The queue binds it around each import it runs

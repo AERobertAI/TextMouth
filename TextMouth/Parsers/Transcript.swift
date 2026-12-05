@@ -65,6 +65,30 @@ package struct Transcript: Codable, Equatable, Sendable {
     /// (JSONDecoder passes over keys it does not know).
     package var source: TranscriptSource? = nil
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        version: Int,
+        locale: String,
+        model: TranscriptSpeechModel,
+        app: TranscriptAppBuild,
+        createdAt: Date,
+        files: [TranscriptFile],
+        editedAt: Date? = nil,
+        cleanedUp: TranscriptCleanupNote? = nil,
+        source: TranscriptSource? = nil
+    ) {
+        self.version = version
+        self.locale = locale
+        self.model = model
+        self.app = app
+        self.createdAt = createdAt
+        self.files = files
+        self.editedAt = editedAt
+        self.cleanedUp = cleanedUp
+        self.source = source
+    }
+
     /// What a book's record notes about this transcript (`BookState.transcript`).
     package var note: TranscriptNote {
         TranscriptNote(version: version, locale: locale, createdAt: createdAt, source: source)
@@ -102,6 +126,14 @@ package struct TranscriptSpeechModel: Codable, Equatable, Sendable {
     /// such as "Version 26.3.1 (Build 25D2128)": the system installs and
     /// updates the model, and reports no version of its own for it.
     package var systemVersion: String
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(engine: String, assetStatus: String, systemVersion: String) {
+        self.engine = engine
+        self.assetStatus = assetStatus
+        self.systemVersion = systemVersion
+    }
 }
 
 /// The build of TextMouth that made a transcript (`BuildIdentity`).
@@ -139,6 +171,20 @@ package struct TranscriptFile: Codable, Equatable, Sendable {
     package var durationMilliseconds: Int
     /// The sentences heard in the file, in the order they were spoken.
     package var sentences: [TranscriptSentence]
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        path: String,
+        fingerprint: FileFingerprint,
+        durationMilliseconds: Int,
+        sentences: [TranscriptSentence]
+    ) {
+        self.path = path
+        self.fingerprint = fingerprint
+        self.durationMilliseconds = durationMilliseconds
+        self.sentences = sentences
+    }
 }
 
 /// One sentence of a transcript: its text, when it was spoken in its file,
@@ -156,6 +202,15 @@ package struct TranscriptSentence: Codable, Equatable, Sendable {
     /// The sentence's words, in order, each where it lies in `text` and
     /// when it was spoken. Empty when the recognizer timed none.
     package var words: [TranscriptWord]
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(text: String, startMilliseconds: Int, endMilliseconds: Int, words: [TranscriptWord]) {
+        self.text = text
+        self.startMilliseconds = startMilliseconds
+        self.endMilliseconds = endMilliseconds
+        self.words = words
+    }
 
     /// How many words the sentence holds: its timed words, or, when none
     /// were timed, the runs of its text between spaces.
@@ -197,6 +252,22 @@ package struct TranscriptWord: Equatable, Sendable {
     /// How sure the recognizer was of the word, from 0 to 1, to three
     /// decimal places; nil when it gave no confidence.
     package var confidence: Double?
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        characterOffset: Int,
+        characterCount: Int,
+        startMilliseconds: Int,
+        endMilliseconds: Int,
+        confidence: Double? = nil
+    ) {
+        self.characterOffset = characterOffset
+        self.characterCount = characterCount
+        self.startMilliseconds = startMilliseconds
+        self.endMilliseconds = endMilliseconds
+        self.confidence = confidence
+    }
 }
 
 extension TranscriptWord: Codable {

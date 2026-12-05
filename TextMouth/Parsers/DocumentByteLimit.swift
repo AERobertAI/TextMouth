@@ -82,6 +82,12 @@ package struct DocumentTooLargeError: LocalizedError, LogDescribing, Equatable {
     /// The limit the document passed, in bytes.
     package let limit: Int64
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(limit: Int64) {
+        self.limit = limit
+    }
+
     package var errorDescription: String? {
         // Translators: Why a document could not be imported: it is larger than the most TextMouth reads from one document. %@ is that limit with its unit, such as "64 MB".
         InterfaceText.line("documentTooLargeError.errorDescription", "This document holds more than \(ArchiveFigures.size(limit)), the most TextMouth reads from one document.")

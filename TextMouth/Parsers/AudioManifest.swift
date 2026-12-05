@@ -35,6 +35,26 @@ package struct AudioManifest: Codable {
     /// the key.
     package var tracks: [AudioManifestEntry]?
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        title: String? = nil,
+        author: String? = nil,
+        chapters: [String: String]? = nil,
+        order: [String]? = nil,
+        segments: [AudioSegment]? = nil,
+        pauseBetweenTracksMs: Double? = nil,
+        tracks: [AudioManifestEntry]? = nil
+    ) {
+        self.title = title
+        self.author = author
+        self.chapters = chapters
+        self.order = order
+        self.segments = segments
+        self.pauseBetweenTracksMs = pauseBetweenTracksMs
+        self.tracks = tracks
+    }
+
     /// The keys of a manifest's object, as manifest.json spells them, in
     /// the order a problem lists them, the ones a person writes first.
     package enum CodingKeys: String, CodingKey, CaseIterable {
@@ -143,6 +163,14 @@ package struct AudioManifestTrack: Hashable, Sendable {
     /// The silence, in milliseconds from 0 to 60000, after the track while
     /// the book plays on; nil takes the manifest's `pauseBetweenTracksMs`.
     package var pauseAfterMs: Double? = nil
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(file: String, title: String? = nil, pauseAfterMs: Double? = nil) {
+        self.file = file
+        self.title = title
+        self.pauseAfterMs = pauseAfterMs
+    }
 }
 
 extension AudioManifestEntry: Codable {
@@ -402,6 +430,13 @@ package struct AudioManifestLocation: Equatable, Sendable {
     /// wrapper folder, or "" for one at the top level. A track the manifest
     /// names lies at this followed by its name.
     package let prefix: String
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(url: URL, prefix: String) {
+        self.url = url
+        self.prefix = prefix
+    }
 
     /// The manifest of the audiobook folder `folder`: manifest.json at its
     /// top level; or, when there is none there and the top level holds

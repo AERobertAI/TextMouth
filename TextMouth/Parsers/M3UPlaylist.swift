@@ -224,6 +224,13 @@ extension M3UPlaylist {
     package struct Skipped: Equatable, Sendable {
         package let location: String
         package let reason: SkipReason
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(location: String, reason: SkipReason) {
+            self.location = location
+            self.reason = reason
+        }
     }
 
     /// Why an entry is not a track.

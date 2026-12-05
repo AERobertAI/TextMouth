@@ -49,6 +49,34 @@ package struct BookContentIndex: Codable, Hashable {
     /// written exactly as before.
     package var transcript: BookContentTranscriptIndex? = nil
 
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        version: String,
+        kind: Kind,
+        format: BookFormat,
+        generatedAt: Date,
+        totalWordCount: Int,
+        totalCharacterCount: Int,
+        totalAudioDuration: TimeInterval? = nil,
+        audioLayout: AudioLayout? = nil,
+        chapters: [BookContentChapterIndex],
+        textCacheFingerprint: TextCacheFingerprint? = nil,
+        transcript: BookContentTranscriptIndex? = nil
+    ) {
+        self.version = version
+        self.kind = kind
+        self.format = format
+        self.generatedAt = generatedAt
+        self.totalWordCount = totalWordCount
+        self.totalCharacterCount = totalCharacterCount
+        self.totalAudioDuration = totalAudioDuration
+        self.audioLayout = audioLayout
+        self.chapters = chapters
+        self.textCacheFingerprint = textCacheFingerprint
+        self.transcript = transcript
+    }
+
     package var isCurrent: Bool { version == Self.currentVersion }
 
     package func replacingFormat(_ format: BookFormat) -> BookContentIndex {

@@ -12,4 +12,11 @@ package struct HTMLArticleRequest: Equatable, Sendable {
     /// on its own (`HTMLReaderMode.longestPageCharacters`), up to the most
     /// it searches when asked (`longestChosenPageCharacters`).
     package var searchesLongPages = false
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(sourceURL: URL? = nil, searchesLongPages: Bool = false) {
+        self.sourceURL = sourceURL
+        self.searchesLongPages = searchesLongPages
+    }
 }

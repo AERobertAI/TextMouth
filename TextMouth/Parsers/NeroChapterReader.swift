@@ -18,6 +18,13 @@ package enum NeroChapterReader {
         package let title: String
         /// Where the chapter starts, in seconds from the file's start.
         package let start: TimeInterval
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(title: String, start: TimeInterval) {
+            self.title = title
+            self.start = start
+        }
     }
 
     // MARK: - Limits
