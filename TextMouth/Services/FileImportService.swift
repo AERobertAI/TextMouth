@@ -1451,9 +1451,10 @@ enum FileImportService {
     /// Whether the item at `url` is an RTFD: a folder named .rtfd, the one
     /// kind of folder, besides a folder of audio tracks, that a book's
     /// content can be. A plain file with that name is not (it is read and
-    /// measured as a file), and no other folder is.
+    /// measured as a file), and no other folder is. Asked of
+    /// `FolderContents`, which a file's stamp asks too.
     static func isRTFDFolder(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "rtfd" && isFolder(url)
+        FolderContents.isRTFDFolder(url)
     }
 
     /// `url` as the folder it leads to when it is a symbolic link to a folder,
@@ -1467,31 +1468,19 @@ enum FileImportService {
 
     /// Whether the item at `url` is a folder (a package such as an .rtfd
     /// included). Internal so the cue sheet import tells a sheet's file from
-    /// a folder named like one (`isCueSheetFile(_:)`).
+    /// a folder named like one (`isCueSheetFile(_:)`). Asked of
+    /// `FolderContents`.
     static func isFolder(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        FolderContents.isFolder(url)
     }
 
     /// The paths, inside `folder`, of the regular files anywhere in it, by
-    /// their relative paths. A symbolic link is never followed (the
-    /// enumerator reports it as a link, which is not a regular file), and a
-    /// hidden file or folder (a Finder's .DS_Store) is passed over, so
-    /// browsing a folder in Finder never changes its checksum. Internal so
-    /// an RTFD's stamp measures exactly the files its checksum reads
-    /// (`FileStamp`).
+    /// their relative paths, hidden files and symbolic links passed over
+    /// (`FolderContents.regularFilePaths(in:)`, where an RTFD's stamp,
+    /// `FileStamp`, reads them too, so it measures exactly the files its
+    /// checksum reads).
     static func regularFilePaths(in folder: URL) -> [String] {
-        guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return [] }
-        var paths: [String] = []
-        while let path = walk.nextObject() as? String {
-            if (path as NSString).lastPathComponent.hasPrefix(".") {
-                walk.skipDescendants()
-                continue
-            }
-            if (walk.fileAttributes?[.type] as? FileAttributeType) == .typeRegular {
-                paths.append(path)
-            }
-        }
-        return paths
+        FolderContents.regularFilePaths(in: folder)
     }
 
     /// The DAISY package `source`, a book of `format`, is: for a DAISY book
