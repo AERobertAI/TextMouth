@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// `MarkdownEmphasis` (October 21, 2026): a line of text whose characters

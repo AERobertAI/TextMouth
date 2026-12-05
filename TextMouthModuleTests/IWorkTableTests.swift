@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// How the reader of Keynote, Numbers, and Pages documents reads a table:

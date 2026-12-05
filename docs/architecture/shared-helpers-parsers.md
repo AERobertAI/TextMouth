@@ -169,7 +169,7 @@ The word count of a book's text and the RTF heading census use it, and both give
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
 
 ## PlainTextLines
-<!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/PlainTextLinesTests.swift -->
+<!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
 
 `PlainTextLines.trimmedLines(of:)` (Parsers/PlainTextLines.swift) splits a plain text book into its trimmed lines in one pass over its UTF-8 bytes.
 It makes what `components(separatedBy: .newlines)` and `trimmingCharacters(in: .whitespaces)` made: a line ends at each scalar of `CharacterSet.newlines` (U+000A to U+000D, U+0085, U+2028, and U+2029), each by itself, and the text always has a last line, empty when it ends with a line ending.
@@ -188,7 +188,7 @@ An index is a picture of the tree when it was made, so it is made again after an
 `EPUBXMLIndexTests` keeps the old XPath as the reference and compares the two on 1,000 random packages, the container, an NCX, and a 2,000-deep document.
 
 ## Blank chapters and EPUB types by name
-<!-- id: blank-chapters-epub-types-by-name; keys: holdsOnlyWhitespaceAndPageMarkers, typeAttributeNames, ReadingFlow.typeNames, epub:type, page marker, blank chapter; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouthProductionTests/EPUBBlankChapterTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift -->
+<!-- id: blank-chapters-epub-types-by-name; keys: holdsOnlyWhitespaceAndPageMarkers, typeAttributeNames, ReadingFlow.typeNames, epub:type, page marker, blank chapter; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouthModuleTests/EPUBBlankChapterTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift -->
 
 `EPUBParser.holdsOnlyWhitespaceAndPageMarkers(_:)` says a converted chapter is blank by reading it from its start, skipping white space and page markers, until the first other character.
 A marker is `MarkdownPageMarker.prefix`, one or more characters that are neither "<" nor ">", and `MarkdownPageMarker.suffix`; a chapter with words is judged by its first few characters, and no copy of it is made.

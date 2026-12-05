@@ -1348,22 +1348,22 @@ targets:
       - TextMouthProductionTests/CollectionTestSupport.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
-      - TextMouthProductionTests/DelimitedTextReaderTests.swift
-      - TextMouthProductionTests/DOCXEmphasisTests.swift
-      - TextMouthProductionTests/DOCXHiddenTextTests.swift
+      - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthModuleTests/DOCXEmphasisTests.swift
+      - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
       - TextMouthProductionTests/DOCXNotesTests.swift
-      - TextMouthProductionTests/DOCXPictureAttributeTests.swift
+      - TextMouthModuleTests/DOCXPictureAttributeTests.swift
       - TextMouthProductionTests/DOCXStructureTests.swift
       - TextMouthProductionTests/DOCXTestPackages.swift
-      - TextMouthProductionTests/DOCXTextBoxTests.swift
+      - TextMouthModuleTests/DOCXTextBoxTests.swift
       - TextMouthProductionTests/DamagedFileTestSupport.swift
       - TextMouthProductionTests/DataDirectoryAvailabilityTests.swift
       - TextMouthProductionTests/DataDirectoryCopyTests.swift
       - TextMouthProductionTests/DataDirectoryCreationTests.swift
       - TextMouthProductionTests/DataDirectoryServicesTests.swift
       - TextMouthProductionTests/DeepMarkdown.swift
-      - TextMouthProductionTests/DocumentByteLimitTests.swift
+      - TextMouthModuleTests/DocumentByteLimitTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
@@ -1395,11 +1395,11 @@ targets:
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
-      - TextMouthProductionTests/IWorkBytesTests.swift
+      - TextMouthModuleTests/IWorkBytesTests.swift
       - TextMouthProductionTests/IWorkSampleTests.swift
-      - TextMouthProductionTests/IWorkTableTests.swift
+      - TextMouthModuleTests/IWorkTableTests.swift
       - TextMouthProductionTests/IWorkTestSupport.swift
-      - TextMouthProductionTests/IWorkTextTests.swift
+      - TextMouthModuleTests/IWorkTextTests.swift
       - TextMouthProductionTests/ImportConcurrencyTests.swift
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
@@ -1449,7 +1449,7 @@ targets:
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
-      - TextMouthProductionTests/MarkdownEmphasisTests.swift
+      - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
       - TextMouthModuleTests/MarkdownNestingTests.swift
@@ -1537,8 +1537,8 @@ targets:
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
-      - TextMouthProductionTests/SheetBookWriterTests.swift
-      - TextMouthProductionTests/SheetCellFormatterTests.swift
+      - TextMouthModuleTests/SheetBookWriterTests.swift
+      - TextMouthModuleTests/SheetCellFormatterTests.swift
       - TextMouthProductionTests/SheetHostileReaderTests.swift
       - TextMouthProductionTests/SheetTestPackages.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift

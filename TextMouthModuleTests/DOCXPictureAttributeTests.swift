@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The pictures Word keeps in `o:gfxdata` attributes, which no reader uses and

@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Headings by Size: the Census and the Length Test

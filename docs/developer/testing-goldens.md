@@ -120,7 +120,7 @@ Each downloaded file was fetched into a folder of its own and read by a script r
 The audio samples made on this Mac for the FFmpeg import (`mka/mp3-form-changes.mka` and the folder `ffmpeg-edge`) are in the same list, with the three `Scripts/make-*sample*` scripts that make them, described in [Formats only ffmpeg reads](testing-formats.md#formats-only-ffmpeg-reads).
 
 ## DOCX tests built in code
-<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthProductionTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXNotesTests.swift, TextMouthProductionTests/DOCXTextBoxTests.swift, TextMouthProductionTests/DOCXEmphasisTests.swift, TextMouthProductionTests/DOCXRealFileTests.swift -->
+<!-- id: docx-tests-built-code; keys: DOCXParser, w:vanish, endnotes, text frame; src: TextMouthProductionTests/DOCXTestPackages.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXNotesTests.swift, TextMouthModuleTests/DOCXTextBoxTests.swift, TextMouthModuleTests/DOCXEmphasisTests.swift, TextMouthProductionTests/DOCXRealFileTests.swift -->
 
 The DOCX tests build packages in code (`DOCXTestPackages`) for the cases the samples lack.
 
@@ -178,7 +178,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 `OwnReaderCancellationTests` pins the shared cancellation check, `ImportCancellation.throwIfCancelled()`, in the rich text, DOCX, OpenDocument, Word 2003 XML, and MOBI readers: it ends a read when an import is cancelled and does nothing outside an import.
 
 ## OpenDocument and Word 2003 XML readers
-<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, TextMouthProductionTests/DOCXHiddenTextTests.swift, TextMouthProductionTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
+<!-- id: opendocument-word-2003-xml-readers; keys: ODF, XML bomb, entity expansion, OfficeXMLReader, sync-info-plist, Info.plist; src: TextMouthProductionTests/ODTReaderTests.swift, TextMouthProductionTests/WordMLReaderTests.swift, TextMouthProductionTests/ODTHostileReaderTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, TextMouthModuleTests/DOCXHiddenTextTests.swift, TextMouthModuleTests/DOCXPictureAttributeTests.swift, TextMouthProductionTests/MarkdownPageMarkerTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Parsers/XMLInputGuard.swift, Scripts/ios/sync-info-plist.py -->
 
 The OpenDocument and Word 2003 XML readers have `ODTReaderTests`, `WordMLReaderTests`, `ODTHostileReaderTests`, and `OfficeXMLGuardTests`.
 `OfficeXMLGuardTests` tests the shared XML base: escaping and name scopes are linear in their input, a document type is found in every encoding, a tag of more than 1,024 attributes is refused and one with a very long attribute is not.
@@ -202,7 +202,7 @@ The readers that ask it (the feed, OPML, SMIL, PEF, and ODT manifest reads) have
 A real sample was not added because the one candidate is over the size preference and has no licence file.
 
 ## Import speed-up tests
-<!-- id: import-speed-up-tests; keys: ByteSearchTests, PlainTextLinesTests, differential test, random texts, reference expression, import area; src: TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift, TextMouthProductionTests/PlainTextLinesTests.swift, TextMouthProductionTests/RTFSizeHeadingsTests.swift, TextMouthProductionTests/EPUBBlankChapterTests.swift, TextMouthProductionTests/EPUBXMLIndexTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift, Scripts/test/areas.conf -->
+<!-- id: import-speed-up-tests; keys: ByteSearchTests, PlainTextLinesTests, differential test, random texts, reference expression, import area; src: TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift, TextMouthModuleTests/PlainTextLinesTests.swift, TextMouthModuleTests/RTFSizeHeadingsTests.swift, TextMouthModuleTests/EPUBBlankChapterTests.swift, TextMouthProductionTests/EPUBXMLIndexTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift, Scripts/test/areas.conf -->
 
 Each import speed-up keeps the expression it replaced as a reference, and its tests hold the two to the same answer on named edge cases and on thousands of random inputs; the goldens (`DocumentGoldenTests`, `TextPipelineGoldenTests`) hold the books' output.
 The classes, each placed in an area of `Scripts/test/areas.conf`:
