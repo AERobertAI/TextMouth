@@ -1340,8 +1340,8 @@ targets:
         TEST_HOST: ""
         BUNDLE_LOADER: ""
         # The bzip2 and braille-protocol modules, which `@testable import
-        # TextMouthParsers` may load, as the hosted bundle has them;
-        # cmark-gfm's come with its products, below.
+        # TextMouthArchives` and `TextMouthParsers` may load, as the hosted
+        # bundle has them; cmark-gfm's come with its products, below.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
         # Every object of TextMouth's own modules, loaded whole, as in the
         # apps (TEXTMOUTH_MODULES_LOAD, in the project's settings): with no
@@ -1352,6 +1352,7 @@ targets:
     # TEXTMOUTH_MODULES_LOAD is added here too, so it is built before the link.
     dependencies:
       - target: TextMouthBase
+      - target: TextMouthArchives
       - target: TextMouthParsers
       - target: SwiftSoup
       - package: ZIPFoundation
