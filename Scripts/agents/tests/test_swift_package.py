@@ -1,6 +1,6 @@
 """Tests of Scripts/swift_package.py, and of the test scripts that compile the project's own files with swiftc
-through it: Scripts/test/markup-stack-proof.py. Scripts/l10n/verify_packs.py is tested beside it
-(test_verify_packs.ProbeCommandTests).
+through it: Scripts/test/markup-stack-proof.py and Scripts/test/kf8-fuzz/build-reader.py. Scripts/l10n/verify_packs.py
+is tested beside it (test_verify_packs.ProbeCommandTests).
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
@@ -32,6 +32,7 @@ def load(name, path):
 
 swift_package = load("swift_package", SCRIPTS / "swift_package.py")
 markup_stack_proof = load("markup_stack_proof", SCRIPTS / "test" / "markup-stack-proof.py")
+build_reader = load("build_reader", SCRIPTS / "test" / "kf8-fuzz" / "build-reader.py")
 
 # An import of one of the project's modules, read apart from swift_package's own pattern.
 MODULE_IMPORT = re.compile(r"^(?:@testable )?import (TextMouth\w+)$", re.MULTILINE)
@@ -112,6 +113,18 @@ class SwiftcScriptTests(unittest.TestCase):
             products = markup_stack_proof.PRODUCTS / ("Release" if release else "Debug")
             for module in modules:
                 self.assertIn(str(products / f"lib{module}.a"), command)
+
+    def test_the_kf8_reader_compiles_in_the_package_and_links_what_its_files_import(self):
+        sources = build_reader.sources()
+        self.assertEqual([path for path in sources if not Path(path).exists()], [])
+        modules = imported(sources)
+        # The entry reader reads its limits from TextMouthArchives (M5).
+        self.assertIn("TextMouthArchives", modules)
+        command = build_reader.compile_command("/nowhere/reader", "/nowhere")
+        self.assert_in_the_package(command)
+        for module in modules:
+            self.assertIn(f"{build_reader.PRODUCTS}/lib{module}.a", command)
+        self.assertIn(build_reader.ROOT + "/TextMouth/Parsers/ArchiveEntryReader.swift", command)
 
 
 if __name__ == "__main__":
