@@ -1,25 +1,26 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - DTBook XML → Markdown Converter
 
 /// Markdown converted from one DTBook file.
-struct DTBookConversion {
+package struct DTBookConversion {
     /// The book text: everything read from the file, up to any damage.
-    let markdown: String
+    package let markdown: String
     /// Set when the file broke off or stopped being well-formed after some
     /// of its text had been read. That text is kept in `markdown`; this
     /// describes the damage so callers can report the file as incomplete.
     /// It never becomes part of the text.
-    let diagnostic: DAISYParserError?
+    package let diagnostic: DAISYParserError?
     /// How many pages the book has had up to the end of this file: the pages
     /// the converter was told came before it, and the ones it wrote. The next
     /// file of the book begins its ordinals after this one.
-    let pagesRead: Int
+    package let pagesRead: Int
 }
 
 /// Converts DTBook XML (DAISY 3 text content) to Markdown.
 /// Uses SAX parsing to walk the DTBook element tree and emit Markdown output.
-class DTBookToMarkdownConverter: DAISYSAXParser {
+package class DTBookToMarkdownConverter: DAISYSAXParser {
     private var markdown = ""
     private var elementStack: [String] = []
 
@@ -96,7 +97,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
     /// A book of several files numbers its pages through all of them: `pagesBefore`
     /// is how many pages the files before this one had, so that a page here
     /// with no words is labelled by its place in the whole book, not in this file.
-    init(data: Data, file: String, includesPages: Bool = true, pagesBefore: Int = 0) {
+    package init(data: Data, file: String, includesPages: Bool = true, pagesBefore: Int = 0) {
         self.includesPages = includesPages
         self.pagesRead = pagesBefore
         super.init(data: data, file: file)
@@ -104,7 +105,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// Read `path` from `provider` and prepare to convert it under that name.
     /// - Throws: the provider's error when the file cannot be read.
-    convenience init(path: String, in provider: DAISYFileProvider, includesPages: Bool = true, pagesBefore: Int = 0) throws {
+    package convenience init(path: String, in provider: DAISYFileProvider, includesPages: Bool = true, pagesBefore: Int = 0) throws {
         self.init(data: try provider.readFile(at: path), file: path, includesPages: includesPages, pagesBefore: pagesBefore)
     }
 
@@ -117,7 +118,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
     /// reaches speech, and the damage is returned as the diagnostic.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged before any text.
-    func convert() throws -> DTBookConversion {
+    package func convert() throws -> DTBookConversion {
         do {
             try parseDocument()
             return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: nil, pagesRead: pagesRead)
@@ -130,7 +131,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         if stopIfCancelled(parser) { return }
@@ -278,7 +279,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters foundString: String) {
+    package func parser(_ parser: XMLParser, foundCharacters foundString: String) {
         guard skipDepth == 0 else { return }
         // The parser's strings are bridged from NSString. Appended to a Swift
         // string as they are, text beyond ASCII goes in a scalar at a time
@@ -307,7 +308,7 @@ class DTBookToMarkdownConverter: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         if stopIfCancelled(parser) { return }
         endElement(ParserUtilities.stripNamespacePrefix(elementName).lowercased())

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The bit reader every RAR decoder reads through (FMT58): the order of the
 /// bits, both ways an input ends, and arguments no valid stream gives.

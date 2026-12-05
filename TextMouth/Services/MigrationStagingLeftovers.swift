@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// The hidden copies a data-directory move leaves behind when it cannot
 /// clean up after itself.

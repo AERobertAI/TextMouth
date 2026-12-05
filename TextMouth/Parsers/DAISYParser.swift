@@ -1,11 +1,12 @@
 import Foundation
 import ZIPFoundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Error Types
 
 /// Errors that can occur when parsing a DAISY book
-enum DAISYParserError: LocalizedError, LogDescribing {
+package enum DAISYParserError: LocalizedError, LogDescribing {
     case fileNotFound(String)
     case invalidArchive
     case notDAISYBook
@@ -22,7 +23,7 @@ enum DAISYParserError: LocalizedError, LogDescribing {
     /// through (`XMLInputGuard`). `file` is the file's path inside the package.
     case unsafeXML(file: String, problem: XMLInputGuard.Problem)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .fileNotFound(let path):
             // Translators: Why a DAISY book could not be imported: there is no file at its path. %@ is the path.
@@ -48,7 +49,7 @@ enum DAISYParserError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .fileNotFound(let path): return "DAISY file not found at: \(path)" // l10n: no (debug log)
         case .invalidArchive: return "The DAISY file could not be opened as a ZIP archive." // l10n: no (debug log)
@@ -66,7 +67,7 @@ enum DAISYParserError: LocalizedError, LogDescribing {
 // MARK: - DAISY Version Detection
 
 /// Which version of the DAISY standard this book uses
-enum DAISYVersion {
+package enum DAISYVersion {
     case daisy202   // DAISY 2.02 — ncc.html entry point, XHTML content
     case daisy3     // DAISY 3 (Z39.86-2005) — OPF entry point, DTBook XML content
 }
@@ -74,15 +75,15 @@ enum DAISYVersion {
 // MARK: - Metadata
 
 /// Basic metadata extracted from a DAISY book
-struct DAISYMetadata {
-    var title: String
-    var author: String
+package struct DAISYMetadata {
+    package var title: String
+    package var author: String
 }
 
 // MARK: - File Provider Protocol
 
 /// Abstraction for reading files from either a ZIP archive or a directory
-protocol DAISYFileProvider {
+package protocol DAISYFileProvider {
     /// List all file paths in the package
     func listFiles() -> [String]
     /// Read the contents of a file at the given relative path
@@ -100,12 +101,12 @@ protocol DAISYFileProvider {
 
 extension DAISYFileProvider {
     /// No size is known unless a provider says it.
-    func byteCount(of path: String) -> Int64? { nil }
+    package func byteCount(of path: String) -> Int64? { nil }
 
     /// Copy the file by reading it whole and writing it out: for a provider
     /// whose files are small or already in memory. The archive and folder
     /// providers copy without holding a file whole (PERF24).
-    func copyFile(at path: String, to destination: URL) throws {
+    package func copyFile(at path: String, to destination: URL) throws {
         try readFile(at: path).write(to: destination)
     }
 }
@@ -114,30 +115,30 @@ extension DAISYFileProvider {
 /// calls listFiles() many times (version detection, OPF lookup, metadata, etc.)
 /// and each call enumerates the ZIP archive or filesystem. Caching avoids
 /// redundant I/O.
-class CachingFileProvider: DAISYFileProvider {
+package class CachingFileProvider: DAISYFileProvider {
     private let inner: DAISYFileProvider
     private var cachedFiles: [String]?
 
-    init(wrapping provider: DAISYFileProvider) {
+    package init(wrapping provider: DAISYFileProvider) {
         self.inner = provider
     }
 
-    func listFiles() -> [String] {
+    package func listFiles() -> [String] {
         if let cached = cachedFiles { return cached }
         let files = inner.listFiles()
         cachedFiles = files
         return files
     }
 
-    func readFile(at path: String) throws -> Data {
+    package func readFile(at path: String) throws -> Data {
         try inner.readFile(at: path)
     }
 
-    func copyFile(at path: String, to destination: URL) throws {
+    package func copyFile(at path: String, to destination: URL) throws {
         try inner.copyFile(at: path, to: destination)
     }
 
-    func byteCount(of path: String) -> Int64? {
+    package func byteCount(of path: String) -> Int64? {
         inner.byteCount(of: path)
     }
 }
@@ -146,26 +147,26 @@ class CachingFileProvider: DAISYFileProvider {
 /// `ArchiveEntryReader`, so no file larger than the most TextMouth reads
 /// from one file (audio or text, by its extension) is read into memory
 /// (TODO I05).
-class ArchiveFileProvider: DAISYFileProvider {
-    let archive: Archive
+package class ArchiveFileProvider: DAISYFileProvider {
+    package let archive: Archive
     /// The budget of an import that extracts the book's audio, or nil when
     /// the book is only read. With one, each file is also held to the size
     /// the archive records for it, and every file refused is kept on the
     /// budget: the DAISY audio converter carries on past an audio file it
     /// cannot copy, so the import learns of the refusal from the budget.
-    let budget: ArchiveBudget?
+    package let budget: ArchiveBudget?
     /// The archive's entries by path, read once: a book's every navigation,
     /// SMIL, text, and audio file is looked up by path (PERF20).
     private let index: IndexedArchive
 
     /// A provider of `archive`'s files, read within `budget` when given.
-    init(archive: Archive, budget: ArchiveBudget? = nil) {
+    package init(archive: Archive, budget: ArchiveBudget? = nil) {
         self.archive = archive
         self.budget = budget
         index = IndexedArchive(archive)
     }
 
-    func listFiles() -> [String] {
+    package func listFiles() -> [String] {
         index.entries.compactMap { entry in
             // Skip directories
             guard entry.type == .file else { return nil }
@@ -179,7 +180,7 @@ class ArchiveFileProvider: DAISYFileProvider {
     ///   and `DAISYParserError.malformedXML` naming the file when it holds
     ///   more than `ArchiveEntryLimits.current` allows or, within a budget,
     ///   more than the archive records for it.
-    func readFile(at path: String) throws -> Data {
+    package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
             try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: budget != nil).data
@@ -192,7 +193,7 @@ class ArchiveFileProvider: DAISYFileProvider {
     /// entry found too large partway included, leaves nothing behind.
     /// - Throws: as `readFile(at:)` throws, or the error writing threw
     ///   (never taken for damage in the archive: `WriteFailure`).
-    func copyFile(at path: String, to destination: URL) throws {
+    package func copyFile(at path: String, to destination: URL) throws {
         let entry = try entry(at: path)
         guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
@@ -224,7 +225,7 @@ class ArchiveFileProvider: DAISYFileProvider {
 
     /// The size the archive records for the file at `path` (its entry found
     /// as `readFile(at:)` finds it), or nil for a path it has none for.
-    func byteCount(of path: String) -> Int64? {
+    package func byteCount(of path: String) -> Int64? {
         index.file(at: path).map { Int64($0.uncompressedSize) }
     }
 
@@ -244,9 +245,9 @@ class ArchiveFileProvider: DAISYFileProvider {
     /// A failure to write a file out while it is copied, which `withinBounds`
     /// passes on as it was: the error itself, not ZIP damage. Internal so that
     /// a test can throw one, since a full disk cannot be made in a test.
-    struct WriteFailure: Error {
+    package struct WriteFailure: Error {
         /// The error the write threw.
-        let underlying: Error
+        package let underlying: Error
     }
 
     /// Run `body`, which reads `entry`, naming an entry it finds too large,
@@ -254,7 +255,7 @@ class ArchiveFileProvider: DAISYFileProvider {
     /// keeping that on the budget. ZIPFoundation's own error for the second
     /// is logged as `DAISY_ZIP_ERROR`, not shown. A failed write
     /// (`WriteFailure`) is the error it was.
-    func withinBounds<Value>(of entry: Entry, _ body: () throws -> Value) throws -> Value {
+    package func withinBounds<Value>(of entry: Entry, _ body: () throws -> Value) throws -> Value {
         let reason: String
         do {
             return try body()
@@ -272,10 +273,10 @@ class ArchiveFileProvider: DAISYFileProvider {
 }
 
 /// Reads files from a filesystem directory
-class DirectoryFileProvider: DAISYFileProvider {
-    let baseURL: URL
+package class DirectoryFileProvider: DAISYFileProvider {
+    package let baseURL: URL
 
-    init(baseURL: URL) {
+    package init(baseURL: URL) {
         self.baseURL = baseURL
     }
 
@@ -286,7 +287,7 @@ class DirectoryFileProvider: DAISYFileProvider {
     /// link, as /tmp and /var do: the URLs then start with the link's target
     /// (/private/var/…), and every file was listed under a wrong path, so no
     /// book in such a folder could be read (TODO I02).
-    func listFiles() -> [String] {
+    package func listFiles() -> [String] {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(atPath: baseURL.path) else {
             return []
@@ -306,12 +307,12 @@ class DirectoryFileProvider: DAISYFileProvider {
 
     /// The size of the file at `path`, following a symbolic link to it, as the
     /// file system gives it; nil for a path that is no file.
-    func byteCount(of path: String) -> Int64? {
+    package func byteCount(of path: String) -> Int64? {
         let target = baseURL.appendingPathComponent(path).resolvingSymlinksInPath()
         return (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
-    func readFile(at path: String) throws -> Data {
+    package func readFile(at path: String) throws -> Data {
         let fullURL = baseURL.appendingPathComponent(path)
         guard FileManager.default.fileExists(atPath: fullURL.path) else {
             throw DAISYParserError.missingContent("File not found: \(path)")
@@ -324,7 +325,7 @@ class DirectoryFileProvider: DAISYFileProvider {
     /// reading them, so an audio file costs neither time nor memory to copy
     /// (PERF24). A symbolic link is followed, as reading the file follows it.
     /// - Throws: as `readFile(at:)` throws, or the error copying threw.
-    func copyFile(at path: String, to destination: URL) throws {
+    package func copyFile(at path: String, to destination: URL) throws {
         let fullURL = baseURL.appendingPathComponent(path)
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: fullURL.path, isDirectory: &isFolder) else {
@@ -342,7 +343,7 @@ class DirectoryFileProvider: DAISYFileProvider {
 /// Reads one DTBook file kept on its own (FMT04): the provider lists that
 /// file alone, so nothing beside it in its folder, which is not part of the
 /// book, is ever listed, read, or copied.
-final class SingleFileProvider: DAISYFileProvider {
+package final class SingleFileProvider: DAISYFileProvider {
     /// The DTBook file.
     private let fileURL: URL
 
@@ -351,28 +352,28 @@ final class SingleFileProvider: DAISYFileProvider {
     ///   file system, passes the document byte limit, so a file too large
     ///   is refused in those words rather than taken for no book at all
     ///   (version detection passes over a file it cannot read).
-    init(fileURL: URL) throws {
+    package init(fileURL: URL) throws {
         let size = try fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         try DocumentByteLimit.check(byteCount: Int64(size))
         self.fileURL = fileURL
     }
 
     /// The file's name alone.
-    func listFiles() -> [String] {
+    package func listFiles() -> [String] {
         [fileURL.lastPathComponent]
     }
 
     /// The file's bytes, held to the document byte limit.
     /// - Throws: `DAISYParserError.missingContent` for any other path,
     ///   and the limit's or the file system's error for the file itself.
-    func readFile(at path: String) throws -> Data {
+    package func readFile(at path: String) throws -> Data {
         try requireFile(at: path)
         return try DocumentByteLimit.contents(of: fileURL)
     }
 
     /// Copy the file to `destination`, held to the same bounds as reading it.
     /// - Throws: as `readFile(at:)` throws.
-    func copyFile(at path: String, to destination: URL) throws {
+    package func copyFile(at path: String, to destination: URL) throws {
         try readFile(at: path).write(to: destination)
     }
 
@@ -391,20 +392,20 @@ final class SingleFileProvider: DAISYFileProvider {
 ///
 /// DAISY 3: Reads OPF for metadata, DTBook XML for content, NCX for navigation.
 /// DAISY 2.02: Reads ncc.html for metadata/navigation, content HTML files for text.
-enum DAISYParser {
+package enum DAISYParser {
 
     // MARK: - Public API
 
     /// Parse a DAISY book into DocumentContent for reading/playback.
     /// Accepts a ZIP file, a directory, or an individual .opf/.daisy file.
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let markdown = try extractMarkdown(from: url)
         let metadata = try? readMetadata(from: url)
         // A name the book does not give (empty, as a DTBook on its own
         // leaves one it does not name) falls back like a missing book.
         let title = metadata.flatMap { $0.title.isEmpty ? nil : $0.title }
             ?? url.deletingPathExtension().lastPathComponent
-        let author = metadata.flatMap { $0.author.isEmpty ? nil : $0.author } ?? Book.unknownAuthor
+        let author = metadata.flatMap { $0.author.isEmpty ? nil : $0.author } ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(title: title, author: author, chapters: content.chapters)
@@ -418,7 +419,7 @@ enum DAISYParser {
     ///   DTBook content file that broke off after some of its text was read.
     ///   That text stays in the result; the diagnostic never enters it. The
     ///   default writes the diagnostic to the console and the debug log.
-    static func extractMarkdown(
+    package static func extractMarkdown(
         from url: URL,
         includesPages: Bool = true,
         reportIncompleteContent: (DAISYParserError) -> Void = DAISYParser.logIncompleteContent
@@ -444,12 +445,12 @@ enum DAISYParser {
     /// text was read: one line in the console and in the debug log. The
     /// import layer has no warning channel yet, so the reader is not told;
     /// the recovered words stay readable either way.
-    static func logIncompleteContent(_ diagnostic: DAISYParserError) {
+    package static func logIncompleteContent(_ diagnostic: DAISYParserError) {
         PackageDamage.log(diagnostic, tag: "DAISY_INCOMPLETE_CONTENT")
     }
 
     /// Read metadata (title, author) from a DAISY book
-    static func readMetadata(from url: URL) throws -> DAISYMetadata? {
+    package static func readMetadata(from url: URL) throws -> DAISYMetadata? {
         let provider = try makeFileProvider(from: url)
         guard let version = detectVersion(in: provider) else {
             throw DAISYParserError.notDAISYBook
@@ -470,12 +471,12 @@ enum DAISYParser {
     /// archive with a book at its top level is that book (TODO I02). An
     /// archive holding a TextMouth package is a batch too, in which the
     /// package imports with its record, even when it holds a DAISY book
-    /// (`FileImportService.liesInTMBPackage(_:)`).
-    static func isDAISYZip(url: URL) -> Bool {
+    /// (`PackageFileNames.liesInTMBPackage(_:)`).
+    package static func isDAISYZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
         // Cached, since detection and the count of books both list the archive.
         let provider = CachingFileProvider(wrapping: ArchiveFileProvider(archive: archive))
-        guard !provider.listFiles().contains(where: FileImportService.liesInTMBPackage) else { return false }
+        guard !provider.listFiles().contains(where: PackageFileNames.liesInTMBPackage) else { return false }
         // A DAISY book, or an NLS BARD braille book, whose package has the
         // same form and imports as one book too (FMT56).
         guard detectVersion(in: provider) != nil
@@ -488,7 +489,7 @@ enum DAISYParser {
     /// navigation file at its top level (`packageEntryPoints(in:)`). A
     /// folder of books, each in a folder of its own, is not itself a book,
     /// and neither is a folder whose files merely include one (TODO I02).
-    static func isDAISYDirectory(url: URL) -> Bool {
+    package static func isDAISYDirectory(url: URL) -> Bool {
         !packageEntryPoints(in: url).isEmpty
     }
 
@@ -500,7 +501,7 @@ enum DAISYParser {
     /// Internal, since an NLS BARD braille book's package, which has the form
     /// of a DAISY 3 package, is read through the same providers
     /// (`BardBraillePackage`, FMT56).
-    static func makeFileProvider(from url: URL) throws -> DAISYFileProvider {
+    package static func makeFileProvider(from url: URL) throws -> DAISYFileProvider {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DAISYParserError.fileNotFound(url.path)
         }
@@ -759,7 +760,7 @@ enum DAISYParser {
     /// `includesPages`, each page the NCC lists (PG08) becomes a page marker
     /// in place of the content fragment holding its number, which is then not
     /// read. Internal so tests can drive it with an in-memory package.
-    static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
+    package static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
         guard let nccPath = allFiles.first(where: {
@@ -881,7 +882,7 @@ enum DAISYParser {
     ///     number it is not read and counts as read, so a fragment enclosing
     ///     it leaves its number out too; otherwise it is read as any
     ///     fragment is. A page whose content file cannot be read is dropped.
-    static func extractDAISY202Fragments(
+    package static func extractDAISY202Fragments(
         from references: [String],
         provider: DAISYFileProvider,
         includesPages: Bool = true,
@@ -1078,11 +1079,11 @@ enum DAISYParser {
 /// A page marker of a DAISY 2.02 book (PG08), with the label its NCC entry
 /// gave, which tells whether the content fragment it points at holds a page
 /// number or real text.
-struct DAISY202PageMarker: Equatable {
+package struct DAISY202PageMarker: Equatable {
     /// The NCC entry's words, whitespace collapsed; empty when it had none.
-    let label: String
+    package let label: String
     /// The marker as written in content.md.
-    let markdown: String
+    package let markdown: String
 
     /// Whether `fragmentText` is no more than this page's number: empty, or
     /// the page's own label, the NCC entry's words, once case, spaces, and a
@@ -1093,7 +1094,7 @@ struct DAISY202PageMarker: Equatable {
     /// or "1984" that a page entry points at, a caption such as "Page 12", or
     /// a paragraph a faulty link names. The rule is shared with EPUB's
     /// page-break elements: `MarkdownPageMarker.isNoMoreThanLabel`.
-    func isNumber(in fragmentText: String) -> Bool {
+    package func isNumber(in fragmentText: String) -> Bool {
         MarkdownPageMarker.isNoMoreThanLabel(fragmentText, label: label)
     }
 }

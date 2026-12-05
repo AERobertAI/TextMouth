@@ -5,6 +5,7 @@ import UIKit
 #endif
 import Darwin
 import os
+import TextMouthBase
 
 // MARK: - TextMouth's Memory
 

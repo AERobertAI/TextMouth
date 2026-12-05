@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A library row, a package record, config.json, and every object inside
 /// them keep the keys this TextMouth does not know (V04, `UnknownKeys`): a

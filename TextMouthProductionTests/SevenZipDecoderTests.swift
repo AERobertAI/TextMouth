@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The 7z reader's decoders on their own (FMT60): LZMA and LZMA2 against
 /// streams Python's lzma module wrote (`raw/streams.tsv` gives each one's

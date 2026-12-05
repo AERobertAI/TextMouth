@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - FR02 Library Cloud Test Support
 //

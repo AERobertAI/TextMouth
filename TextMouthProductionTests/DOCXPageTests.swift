@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Where a Word document's pages begin (PG07). A DOCX marks a page in four
 /// ways: a `w:br` of type page, a paragraph that says `w:pageBreakBefore`

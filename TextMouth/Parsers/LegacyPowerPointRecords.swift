@@ -6,41 +6,41 @@ import Foundation
 /// of the PowerPoint Document stream ([MS-PPT] 2.13.24) and, inside a
 /// slide's drawing, those of Office drawings ([MS-ODRAW] 2.2). Every other
 /// record is passed over by its length.
-enum PPTRecordType {
+package enum PPTRecordType {
     // The document and its lists.
-    static let document = 0x03E8
-    static let documentAtom = 0x03E9
-    static let slide = 0x03EE
-    static let slideAtom = 0x03EF
-    static let notes = 0x03F0
-    static let slidePersistAtom = 0x03F3
-    static let slideShowSlideInfoAtom = 0x03F9
-    static let drawing = 0x040C
-    static let placeholderAtom = 0x0BC3
-    static let slideListWithText = 0x0FF0
-    static let userEditAtom = 0x0FF5
-    static let persistDirectoryAtom = 0x1772
+    package static let document = 0x03E8
+    package static let documentAtom = 0x03E9
+    package static let slide = 0x03EE
+    package static let slideAtom = 0x03EF
+    package static let notes = 0x03F0
+    package static let slidePersistAtom = 0x03F3
+    package static let slideShowSlideInfoAtom = 0x03F9
+    package static let drawing = 0x040C
+    package static let placeholderAtom = 0x0BC3
+    package static let slideListWithText = 0x0FF0
+    package static let userEditAtom = 0x0FF5
+    package static let persistDirectoryAtom = 0x1772
 
     // Text.
-    static let outlineTextRefAtom = 0x0F9E
-    static let textHeaderAtom = 0x0F9F
-    static let textCharsAtom = 0x0FA0
-    static let styleTextPropAtom = 0x0FA1
-    static let textBytesAtom = 0x0FA8
+    package static let outlineTextRefAtom = 0x0F9E
+    package static let textHeaderAtom = 0x0F9F
+    package static let textCharsAtom = 0x0FA0
+    package static let styleTextPropAtom = 0x0FA1
+    package static let textBytesAtom = 0x0FA8
     /// The records that put a field (a slide number, a date, a header, a
     /// footer) at one character of the text before them.
-    static let fieldAtoms: Set<Int> = [0x0FD8, 0x0FF7, 0x0FF8, 0x0FF9, 0x0FFA, 0x1015]
+    package static let fieldAtoms: Set<Int> = [0x0FD8, 0x0FF7, 0x0FF8, 0x0FF9, 0x0FFA, 0x1015]
 
     // Office drawings.
-    static let drawingContainer = 0xF002
-    static let groupContainer = 0xF003
-    static let shapeContainer = 0xF004
-    static let shape = 0xF00A
-    static let shapeProperties = 0xF00B
-    static let clientTextbox = 0xF00D
-    static let childAnchor = 0xF00F
-    static let clientData = 0xF011
-    static let tertiaryShapeProperties = 0xF122
+    package static let drawingContainer = 0xF002
+    package static let groupContainer = 0xF003
+    package static let shapeContainer = 0xF004
+    package static let shape = 0xF00A
+    package static let shapeProperties = 0xF00B
+    package static let clientTextbox = 0xF00D
+    package static let childAnchor = 0xF00F
+    package static let clientData = 0xF011
+    package static let tertiaryShapeProperties = 0xF122
 }
 
 // MARK: - One Record
@@ -48,22 +48,22 @@ enum PPTRecordType {
 /// One record of a PowerPoint Document stream or of an Office drawing: both
 /// begin with the same 8-byte header. The data is known to lie inside the
 /// range the record was read from.
-struct PPTRecord: Equatable, Sendable {
+package struct PPTRecord: Equatable, Sendable {
     /// The low 4 bits of the header: 0xF for a container of records.
-    let version: Int
+    package let version: Int
     /// The next 12 bits, whose meaning depends on the record.
-    let instance: Int
+    package let instance: Int
     /// The record's number (`PPTRecordType`).
-    let type: Int
+    package let type: Int
     /// The offset of the record's data, right after its header.
-    let dataOffset: Int
+    package let dataOffset: Int
     /// The length of the data in bytes.
-    let length: Int
+    package let length: Int
 
     /// The data's bytes as a range of the stream.
-    var dataRange: Range<Int> { dataOffset..<dataOffset + length }
+    package var dataRange: Range<Int> { dataOffset..<dataOffset + length }
     /// The offset of the record that follows this one.
-    var nextOffset: Int { dataOffset + length }
+    package var nextOffset: Int { dataOffset + length }
 }
 
 // MARK: - The Stream of Records
@@ -71,18 +71,18 @@ struct PPTRecord: Equatable, Sendable {
 /// A PowerPoint Document stream read record by record with bounds-checked
 /// reads. A header is 2 bytes of version and instance, 2 of record number,
 /// and 4 of data length; a container's data is records again.
-struct PPTRecordStream: Sendable {
+package struct PPTRecordStream: Sendable {
     /// The stream's bytes.
-    let bytes: OLEBytes
+    package let bytes: OLEBytes
 
     /// The length of a record's header.
-    static let headerLength = 8
+    package static let headerLength = 8
 
     /// The record whose header starts at `offset`, which must end with its
     /// data inside `limit` (the end of the container it is in, or of the
     /// stream); nil when fewer bytes than a header are left before `limit`.
     /// - Throws: `OLEDamage` when the record's data runs past `limit`.
-    func record(at offset: Int, limit: Int) throws -> PPTRecord? {
+    package func record(at offset: Int, limit: Int) throws -> PPTRecord? {
         guard offset >= 0, limit <= bytes.count, offset <= limit else {
             throw OLEDamage(reason: "a record at \(offset) is outside its container")
         }
@@ -105,13 +105,13 @@ struct PPTRecordStream: Sendable {
     /// The records are walked, never gathered: a record with no data is 8
     /// bytes in the file and 40 as a `PPTRecord`, so a list of the records
     /// of a 256 MB stream could take more than a gigabyte.
-    func records(in range: Range<Int>) -> PPTRecordSequence {
+    package func records(in range: Range<Int>) -> PPTRecordSequence {
         PPTRecordSequence(stream: self, range: range)
     }
 
     /// The record at `offset` in the whole stream when it has the number
     /// `type`, or nil.
-    func record(at offset: Int, ofType type: Int) -> PPTRecord? {
+    package func record(at offset: Int, ofType type: Int) -> PPTRecord? {
         guard let record = try? self.record(at: offset, limit: bytes.count), record.type == type else { return nil }
         return record
     }
@@ -122,32 +122,32 @@ struct PPTRecordStream: Sendable {
 /// The records that lie one after another in a range of a stream
 /// (`PPTRecordStream.records(in:)`), each read when it is asked for. Walking
 /// the sequence again reads the records again, from the range's start.
-struct PPTRecordSequence: Sequence, Sendable {
+package struct PPTRecordSequence: Sequence, Sendable {
     /// The stream the records are in.
-    let stream: PPTRecordStream
+    package let stream: PPTRecordStream
     /// The range the records lie in.
-    let range: Range<Int>
+    package let range: Range<Int>
 
     /// Reads one record after another until one does not fit the range.
-    struct Iterator: IteratorProtocol {
+    package struct Iterator: IteratorProtocol {
         fileprivate let stream: PPTRecordStream
         fileprivate let end: Int
         /// The offset of the next record's header.
         fileprivate var offset: Int
 
-        mutating func next() -> PPTRecord? {
+        package mutating func next() -> PPTRecord? {
             guard let record = try? stream.record(at: offset, limit: end) else { return nil }
             offset = record.nextOffset
             return record
         }
     }
 
-    func makeIterator() -> Iterator {
+    package func makeIterator() -> Iterator {
         Iterator(stream: stream, end: range.upperBound, offset: range.lowerBound)
     }
 
     /// The first record, or nil when the range holds none.
-    var first: PPTRecord? {
+    package var first: PPTRecord? {
         var iterator = makeIterator()
         return iterator.next()
     }
@@ -171,11 +171,11 @@ struct PPTRecordSequence: Sequence, Sendable {
 /// one another, and reading each would take hours that no cancelling ends;
 /// so the directories read are held to the stream's length together, and
 /// the chain of edits ends at the directory that would pass it.
-struct PPTPersistDirectory: Equatable, Sendable {
+package struct PPTPersistDirectory: Equatable, Sendable {
     /// The offset in the stream of each object, by persist identifier.
-    let offsets: [Int: Int]
+    package let offsets: [Int: Int]
     /// The persist identifier of the document record.
-    let documentIdentifier: Int
+    package let documentIdentifier: Int
 
     /// The most edits followed: a presentation saved "fast" a thousand times
     /// has a thousand, and a loop is caught by the offsets seen.
@@ -191,7 +191,7 @@ struct PPTPersistDirectory: Equatable, Sendable {
     /// the top level of the document stream.
     /// - Throws: `PasswordProtectedDocument` for an encrypted presentation,
     ///   and `OLEDamage` when no edit or no document record can be found.
-    static func read(from stream: PPTRecordStream, currentUser: OLEBytes?) throws -> PPTPersistDirectory {
+    package static func read(from stream: PPTRecordStream, currentUser: OLEBytes?) throws -> PPTPersistDirectory {
         var editOffset: Int?
         if let currentUser, currentUser.count >= 20 {
             // The atom: an 8-byte header, its size, the token, then the offset.

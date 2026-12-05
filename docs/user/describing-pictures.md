@@ -30,7 +30,7 @@ The Book menu item is dimmed for other formats.
 Edit its descriptions by hand instead (see below).
 
 ## What a description says
-<!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only; src: TextMouth/Models/PictureEvidence.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
+<!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
 
 TextMouth first finds facts in the picture: its kind (a chart or diagram, a table, a screenshot, a page, a code), the text in it, the cells of a table, bar codes and QR codes, and what the picture shows.
 A description is made only from those facts.

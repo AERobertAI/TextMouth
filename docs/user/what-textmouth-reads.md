@@ -5,7 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## EPUB files
-<!-- id: epub-files; keys: ZIP member, letter case, XML entity, external entity, title author headings; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/XMLInputGuard.swift -->
+<!-- id: epub-files; keys: ZIP member, letter case, XML entity, external entity, title author headings; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/XMLInputGuard.swift -->
 
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
@@ -210,13 +210,13 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - The content decides, not the extension, as for a Word 97-2003 document.
 
 ## Documents that Apple's textutil tool still reads
-<!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
+<!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
 - On the Mac only, textutil reads a compound-file Word document older than Word 6, which TextMouth's reader does not know the layout of.
 - On iOS such a document is refused, since iOS runs no helper program (see [Adding books](import-progress-and-errors.md)).
 
 ### How textutil is run
-<!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->
+<!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->
 
 - textutil runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in Apple's readers costs that process and never TextMouth or the import.
 - It loads nothing that the document links to and fetches nothing from the network.

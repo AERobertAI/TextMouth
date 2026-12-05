@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Measuring a transcript against the text read aloud (FR05,
 /// `TranscriptAccuracy`), on small invented cases: the words compared, the

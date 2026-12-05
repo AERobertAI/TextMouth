@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How the reader of Keynote, Numbers, and Pages documents reads a text and
 /// walks each kind of document: paragraphs and their breaks, what is

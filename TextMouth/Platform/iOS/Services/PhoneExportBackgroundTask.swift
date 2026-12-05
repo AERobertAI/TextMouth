@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import os
+import TextMouthBase
 
 /// The system's continued processing task of a spoken audio export (FR31, phase 2), new in iOS 26: it keeps TextMouth
 /// running with the screen locked and the sheet closed, and shows the export as a Live Activity the person can cancel.

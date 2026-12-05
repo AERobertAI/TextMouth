@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The metadata readers never hand an Ogg file to AVFoundation (the rule of
 /// October 14, 2026): `AudioPlaybackService.metadataAsset(for:)` is their one

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The Mac's own words for the reader that sit inline in a Mac view or in a
 /// shared function's body, held here for the iPhone's reader (the spec, under

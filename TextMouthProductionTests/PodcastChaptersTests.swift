@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PodcastChapters` reads a podcast episode's chapters file (Podcasting
 /// 2.0, version 1.2.0) into the chapters its table of contents lists, writes

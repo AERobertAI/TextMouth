@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The spreadsheet samples of `TestData/format-samples` (written by
 /// `Scripts/make-sheet-samples.py` and the research of October 17), read by

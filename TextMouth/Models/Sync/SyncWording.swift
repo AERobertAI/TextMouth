@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Every word of syncing the library between devices (FR43): the Sync
 /// section's labels and hints, its refusals, the status line's states, and

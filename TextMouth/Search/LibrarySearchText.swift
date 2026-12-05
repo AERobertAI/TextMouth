@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 
 // This Mac's copy of each book's reading text, kept for Search Library
 // (LIBRARY-SEARCH-RESEARCH-2026-11-13.md, section 2). Parsing content.md

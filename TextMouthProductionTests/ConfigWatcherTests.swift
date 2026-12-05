@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// How config.json and the preferences meet: loading the file, reconciling it
 /// with the preferences at launch, and following edits saved from outside

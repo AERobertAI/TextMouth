@@ -7,18 +7,18 @@ import Foundation
 ///
 /// The window shares the file's storage (arrays copy on write), so a record
 /// is a range, never a copy.
-struct MOBIView {
+package struct MOBIView {
     /// The whole file, shared by every window onto it. A file that is read
     /// from disk is memory-mapped (`Data(contentsOf:options:)` with
     /// `.alwaysMapped`), so a book of a hundred megabytes with its pictures
     /// costs no allocation of that size: only the records read are paged in.
     /// Its first index is 0.
-    let bytes: Data
+    package let bytes: Data
     /// The part of `bytes` this window shows.
-    let range: Range<Int>
+    package let range: Range<Int>
 
     /// A window onto all of `data`.
-    init(_ data: Data) {
+    package init(_ data: Data) {
         // A slice of a larger Data keeps its indexes; a window counts from 0.
         let whole = data.startIndex == 0 ? data : Data(data)
         self.bytes = whole
@@ -26,7 +26,7 @@ struct MOBIView {
     }
 
     /// A window onto all of `bytes`.
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         self.init(Data(bytes))
     }
 
@@ -37,11 +37,11 @@ struct MOBIView {
     }
 
     /// How many bytes the window shows.
-    var count: Int { range.count }
+    package var count: Int { range.count }
 
     /// Throws unless the `length` bytes from `offset` lie inside the window.
     /// - Parameter what: Names the field read, for the error's detail.
-    func require(_ offset: Int, _ length: Int, _ what: String) throws {
+    package func require(_ offset: Int, _ length: Int, _ what: String) throws {
         // Written without adding, so no value from the file can overflow.
         guard offset >= 0, length >= 0, offset <= count, length <= count - offset else {
             throw MOBIError.damaged("\(what) lies outside the book's data")
@@ -49,20 +49,20 @@ struct MOBIView {
     }
 
     /// The byte at `offset`.
-    func uint8(_ offset: Int, _ what: String) throws -> Int {
+    package func uint8(_ offset: Int, _ what: String) throws -> Int {
         try require(offset, 1, what)
         return Int(bytes[range.lowerBound + offset])
     }
 
     /// The big-endian 16-bit number at `offset`.
-    func uint16(_ offset: Int, _ what: String) throws -> Int {
+    package func uint16(_ offset: Int, _ what: String) throws -> Int {
         try require(offset, 2, what)
         let start = range.lowerBound + offset
         return Int(bytes[start]) << 8 | Int(bytes[start + 1])
     }
 
     /// The big-endian 32-bit number at `offset`.
-    func uint32(_ offset: Int, _ what: String) throws -> Int {
+    package func uint32(_ offset: Int, _ what: String) throws -> Int {
         try require(offset, 4, what)
         let start = range.lowerBound + offset
         var value = 0
@@ -71,14 +71,14 @@ struct MOBIView {
     }
 
     /// The `length` bytes at `offset`, as a window.
-    func window(_ offset: Int, _ length: Int, _ what: String) throws -> MOBIView {
+    package func window(_ offset: Int, _ length: Int, _ what: String) throws -> MOBIView {
         try require(offset, length, what)
         let start = range.lowerBound + offset
         return MOBIView(bytes: bytes, range: start..<(start + length))
     }
 
     /// The window from `offset` to its end.
-    func window(from offset: Int, _ what: String) throws -> MOBIView {
+    package func window(from offset: Int, _ what: String) throws -> MOBIView {
         // A zero-length read at `offset` is inside the window exactly when
         // `offset` is, so this refuses an offset past the end.
         try require(offset, 0, what)
@@ -86,17 +86,17 @@ struct MOBIView {
     }
 
     /// The bytes at `offset`, `length` of them, as an array.
-    func slice(_ offset: Int, _ length: Int, _ what: String) throws -> [UInt8] {
+    package func slice(_ offset: Int, _ length: Int, _ what: String) throws -> [UInt8] {
         let part = try window(offset, length, what)
         return Array(bytes[part.range])
     }
 
     /// The window's bytes as an array.
-    var array: [UInt8] { Array(bytes[range]) }
+    package var array: [UInt8] { Array(bytes[range]) }
 
     /// Whether the four bytes at `offset` are the ASCII `tag`, false when
     /// they are not there.
-    func hasTag(_ tag: String, at offset: Int) -> Bool {
+    package func hasTag(_ tag: String, at offset: Int) -> Bool {
         let expected = Array(tag.utf8)
         guard (try? require(offset, expected.count, tag)) != nil else { return false }
         let start = range.lowerBound + offset
@@ -113,29 +113,29 @@ struct MOBIView {
 /// header's field offsets: header name at 0 (32 bytes), type at 60 and
 /// creator at 64 (4 bytes each), record count at 76 (16 bits), and the
 /// records' entries from 78, 8 bytes each, the first 4 the record's offset.
-struct MOBIPalmDatabase {
+package struct MOBIPalmDatabase {
     /// The bytes of the whole file.
-    let file: MOBIView
+    package let file: MOBIView
     /// The database name (bytes 0 to 31, up to the first NUL), which names
     /// the book when it names no title itself.
-    let name: String
+    package let name: String
     /// The four-byte type: `BOOK` for a MOBI book, `TEXt` for a PalmDOC.
-    let type: String
+    package let type: String
     /// The four-byte creator: `MOBI` for a MOBI book, `REAd` for a PalmDOC.
-    let creator: String
+    package let creator: String
     /// Each record's bytes, in order. A record ends where the next begins
     /// and the last at the file's end.
     private let records: [MOBIView]
 
     /// The type and creator of a MOBI book, and of a plain PalmDOC book.
-    static let mobiSignature = (type: "BOOK", creator: "MOBI")
-    static let palmDocSignature = (type: "TEXt", creator: "REAd") // l10n: no (a file-format signature or a parser's damage reason)
+    package static let mobiSignature = (type: "BOOK", creator: "MOBI")
+    package static let palmDocSignature = (type: "TEXt", creator: "REAd") // l10n: no (a file-format signature or a parser's damage reason)
 
     /// The size of the header before the record table.
     private static let headerSize = 78
 
     /// Reads the database in `bytes`.
-    init(bytes: [UInt8]) throws {
+    package init(bytes: [UInt8]) throws {
         try self.init(data: Data(bytes))
     }
 
@@ -144,7 +144,7 @@ struct MOBIPalmDatabase {
     ///   neither of the two a book has, and `.damaged` for a record table
     ///   that does not fit the file or records whose offsets do not ascend
     ///   inside it.
-    init(data: Data) throws {
+    package init(data: Data) throws {
         let file = MOBIView(data)
         guard file.count >= Self.headerSize else { throw MOBIError.notAKindleBook }
         self.file = file
@@ -206,7 +206,7 @@ struct MOBIPalmDatabase {
     /// headers, text, and indexes number their records from the half's own
     /// first record.
     /// - Throws: `MOBIError.damaged` when the book has no record `first`.
-    func starting(atRecord first: Int) throws -> MOBIPalmDatabase {
+    package func starting(atRecord first: Int) throws -> MOBIPalmDatabase {
         guard records.indices.contains(first) else {
             throw MOBIError.damaged("the second part of the book begins at record \(first), and the book has only \(records.count)")
         }
@@ -214,11 +214,11 @@ struct MOBIPalmDatabase {
     }
 
     /// How many records the database holds.
-    var recordCount: Int { records.count }
+    package var recordCount: Int { records.count }
 
     /// Record `index`.
     /// - Throws: `MOBIError.damaged` when the book has no such record.
-    func record(_ index: Int, _ what: String = "A record") throws -> MOBIView {
+    package func record(_ index: Int, _ what: String = "A record") throws -> MOBIView {
         guard records.indices.contains(index) else {
             throw MOBIError.damaged("\(what) is record \(index), and the book has only \(records.count)")
         }

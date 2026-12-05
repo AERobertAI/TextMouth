@@ -1,5 +1,5 @@
 # Every format TextMouth reads, and how well
-<!-- id: formats-list; keys: supported formats, file types, extensions, test levels, quality of support, iPhone; src: TextMouth/Models/Book.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouth/Resources/Info.plist, TestData/format-samples/samples.tsv -->
+<!-- id: formats-list; keys: supported formats, file types, extensions, test levels, quality of support, iPhone; src: TextMouth/Models/Book.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Resources/Info.plist, TestData/format-samples/samples.tsv -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -75,7 +75,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Flat OpenDocument (.fodt) and OpenOffice 1.x (.sxw) files are not read.
 
 ## Presentations, spreadsheets, and iWork
-<!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
+<!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
 
 Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
@@ -184,7 +184,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - Export writes no .docx, OpenDocument, PDF, or Kindle file.
 
 ## What TextMouth refuses
-<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/PhoneImportRefusal.swift; status: incomplete; issues: FMT55 -->
+<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift; status: incomplete; issues: FMT55 -->
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 

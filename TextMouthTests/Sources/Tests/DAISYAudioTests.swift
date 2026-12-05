@@ -2,6 +2,7 @@ import Foundation
 import ZIPFoundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 typealias TestDAISYAudioClip = DAISYAudioClip
 typealias TestAudioManifest = AudioManifest

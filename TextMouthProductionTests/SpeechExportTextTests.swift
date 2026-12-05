@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The text a speech export speaks (FMT43): a book, or a range of its
 /// headings, as the reader speaks it, split into a section for each heading

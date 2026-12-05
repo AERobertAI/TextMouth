@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // PhoneSyncSettingsModel.swift: the decisions of the iPhone's Sync section
 // (FR43, sync-iphone), in plain types the Mac's test host can run, as
@@ -9,22 +10,6 @@ import Foundation
 // is the phone's alone is here: which controls show, the folder picker's scope, and
 // Keep on All Devices. Every state is words, so VoiceOver and a braille display read
 // all of it (rule R9 of research/CLOUD-SYNC-BUILD-PLAN-2026-11-25.md).
-
-// MARK: - Which Device This Is
-
-/// Which kind of device this build runs on, for the sentences that name it
-/// ("this Mac", "this iPhone"): the one platform flag. A test passes the kind it
-/// wants to a function's `isPhone` instead, so both sentences are pinned on the Mac.
-enum ThisDevice {
-    /// Whether this build is the iPhone's.
-    static let isPhone: Bool = {
-        #if os(iOS)
-        return true
-        #else
-        return false
-        #endif
-    }()
-}
 
 // MARK: - The iPhone's Forms of the Sync Lines
 

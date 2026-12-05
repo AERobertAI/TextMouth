@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The experimental transcript cleanup's rules (FR05,
 /// `TranscriptCleanupRuleFile`): TextMouth's own, in the app's bundle,

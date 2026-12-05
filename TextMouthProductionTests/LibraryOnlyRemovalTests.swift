@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Remove from Library Only takes a book out of the library for good while
 /// its package and content file stay on disk for a later re-import (TODO

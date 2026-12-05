@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The Repeated Symbols group of the Text settings: how TextMouth's own
 /// speech reads a run of one symbol, such as a separator line of asterisks.

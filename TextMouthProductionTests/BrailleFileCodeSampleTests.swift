@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every BRF and BRL format sample reads alike in every braille file code
 /// (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md, section 8.7): its

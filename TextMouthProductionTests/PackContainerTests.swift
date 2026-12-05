@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Tests of `PackContainer`, the one reader of the container that `Strings.pack` and `BrailleTables.pack` are written in
 // (FR40). The interface-text tests (InterfaceTextTests) prove it through `Strings.pack`; these read it with a magic and

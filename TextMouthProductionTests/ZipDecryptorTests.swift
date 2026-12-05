@@ -2,6 +2,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A password-protected ZIP is made plain in memory (FR41, phase 1). The
 /// fixtures come from the tools macOS ships, which are independent of

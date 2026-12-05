@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The same book must read the same, whether TextMouth reads its EPUB or its
 /// KFX conversion (FMT52). Each KFX sample here was made by Amazon's Kindle

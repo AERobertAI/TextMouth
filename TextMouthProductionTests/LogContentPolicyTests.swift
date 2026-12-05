@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What diagnostic log lines may say (TODO Q07, `DiagnosticLog`): never the
 /// book's text, labels, or rules, only offsets, lengths, names, and
@@ -502,8 +504,8 @@ final class LogContentPolicyTests: XCTestCase {
         let writingDirectly = callers("TextMouthPaths.appendLog")
 
         XCTAssertEqual(callers("LogWriter.shared.append"), ["TextMouthPaths.swift"], "a line went around TextMouthPaths")
-        XCTAssertTrue(writingDirectly.contains("DiagnosticLog.swift"), "the policy writes through the writer")
-        for file in writingDirectly where file != "DiagnosticLog.swift" {
+        XCTAssertTrue(writingDirectly.contains("DiagnosticLogFileSink.swift"), "the policy writes through the writer")
+        for file in writingDirectly where file != "DiagnosticLogFileSink.swift" {
             XCTFail(
                 "\(file) calls TextMouthPaths.appendLog directly, around the log policy. Replace "
                     + "`TextMouthPaths.appendLog(to: TextMouthPaths.debugLogFile, message: line)` with "

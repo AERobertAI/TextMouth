@@ -2,12 +2,12 @@ import Foundation
 import SwiftSoup
 
 /// Which elements of one HTML document begin the book's pages (PG05).
-struct HTMLPageTargets {
+package struct HTMLPageTargets {
     /// The pages a book's page list names in this document, by the id of the
     /// element each begins at (or the name of a legacy `a` element), looked up
     /// as heading targets are. The page list is the publisher's own, so its
     /// labels are used and the document's page-break elements are not.
-    var markers: [String: MarkdownPageMarker]
+    package var markers: [String: MarkdownPageMarker]
 
     /// The labels of `markers` as the page list spelled them, by the same
     /// ids, before normalization took a leading "Page" off them
@@ -15,7 +15,7 @@ struct HTMLPageTargets {
     /// either form is not read (ST02), so "Page 12" under the list's "Page
     /// 12" stays unread as it always was. An id whose entry gave no label of
     /// its own, and so has its ordinal, is not here.
-    var sourceLabels: [String: String]
+    package var sourceLabels: [String: String]
 
     /// Whether each page-break element is itself a page: true for standalone
     /// HTML and for a book without a page list, false once a page list names
@@ -24,10 +24,10 @@ struct HTMLPageTargets {
     /// only when it is no more than its page's own label (its number, or that
     /// number's twin in the other numbering); any other text is real words and
     /// is read (ST02, `MarkdownPageMarker.isNoMoreThanLabel`).
-    var pageBreaksArePages: Bool
+    package var pageBreaksArePages: Bool
 
     /// Targets naming no page, with every page-break element a page.
-    init(
+    package init(
         markers: [String: MarkdownPageMarker] = [:],
         sourceLabels: [String: String] = [:],
         pageBreaksArePages: Bool = true
@@ -40,12 +40,12 @@ struct HTMLPageTargets {
 
 /// Converts HTML content to Markdown format.
 /// Used during import to create cached Markdown representations of EPUB chapters and HTML files.
-enum HTMLToMarkdownConverter {
+package enum HTMLToMarkdownConverter {
 
     /// Convert an HTML string to Markdown, preserving headings, emphasis, links, and lists.
     /// `pages` says which elements begin the book's pages (see `HTMLPageTargets`);
     /// it is used only while `includesPages` is true.
-    static func convert(
+    package static func convert(
         _ html: String,
         stripDuplicateNavigation: Bool = false,
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
@@ -67,7 +67,7 @@ enum HTMLToMarkdownConverter {
     /// converts that markup, so a reader that has parsed a document for
     /// other reasons need not parse it again. Removing duplicate navigation
     /// changes `document`.
-    static func convert(
+    package static func convert(
         document: Document,
         readingFlow: PublicationSemantics.ReadingFlow,
         stripDuplicateNavigation: Bool = false,
@@ -92,7 +92,7 @@ enum HTMLToMarkdownConverter {
     /// chapter has real heading elements outside nav, so nav-only headings
     /// remain available for sparse documents. `readingFlow` holds the rules
     /// of the document `body` belongs to, when its markup is known.
-    static func removeDuplicateNavigation(
+    package static func removeDuplicateNavigation(
         from body: Element,
         readingFlow: PublicationSemantics.ReadingFlow = .unknownSource
     ) throws {

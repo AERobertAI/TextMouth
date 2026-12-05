@@ -2,6 +2,7 @@ import SwiftSoup
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Golden tests for the text pipeline's performance work (PERF18 to PERF25
 /// in TODO-2026-09-04.md). Each change there makes a reading path faster

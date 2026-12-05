@@ -1,10 +1,10 @@
 # Settings: the Braille tab
-<!-- id: settings-braille-tab; keys: braille settings, braille code, liblouis, BRF, PEF, braille display; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: settings-braille-tab; keys: braille settings, braille code, liblouis, BRF, PEF, braille display; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
 ## Braille tab
-<!-- id: braille-tab; keys: brailleTable, brailleFileCode, UEB, English Braille American Edition, grade 2, contracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
+<!-- id: braille-tab; keys: brailleTable, brailleFileCode, UEB, English Braille American Edition, grade 2, contracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 The Braille tab, between Text and Sounds, chooses the braille code TextMouth reads braille files with and writes braille in (see [What TextMouth reads](reads-daisy-and-braille.md) and [Exporting books](exporting-braille.md)).
 Its one group is headed "Braille", and holds three pop-up buttons, a sentence, and a caption.
@@ -12,7 +12,7 @@ Export's braille options draw the same three pop-ups.
 The iPhone has a Braille section in its Settings instead (see The iPhone's Braille section, below).
 
 ### Language, Braille code, and Contraction
-<!-- id: language-braille-code-contraction; keys: Language pop-up, Braille code pop-up, Contraction pop-up, Grade 1, Grade 2, uncontracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: language-braille-code-contraction; keys: Language pop-up, Braille code pop-up, Contraction pop-up, Grade 1, Grade 2, uncontracted; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 - "Language" comes first.
   Its hint is "The language of the braille code for reading and writing braille."
@@ -27,7 +27,7 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   Choosing another language or code keeps the contraction you had when the new code has it, and otherwise takes its contracted table, or its first.
 
 ### Defaults, and where the chosen table comes from
-<!-- id: defaults-where-chosen-table-comes; keys: default braille table, built into TextMouth, liblouis version, table missing; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Models/BrailleTableOrigin.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: defaults-where-chosen-table-comes; keys: default braille table, built into TextMouth, liblouis version, table missing; src: TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 - Until you choose, the language is English, the code is Unified English Braille, and the contraction is contracted (Grade 2).
   English stays built in and stays the default.
@@ -76,7 +76,7 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   - config.json does not hold this switch.
 
 ### Built-in tables and where the choice is kept
-<!-- id: built-tables-where-choice-kept; keys: en-ueb-g1.ctb, en-ueb-g2.ctb, en_US.tbl, en-us-g1.ctb, brailleTable, BrailleTables.pack; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Packs/BrailleTablePack.swift, Scripts/packs/braille_tables_mac.txt -->
+<!-- id: built-tables-where-choice-kept; keys: en-ueb-g1.ctb, en-ueb-g2.ctb, en_US.tbl, en-us-g1.ctb, brailleTable, BrailleTables.pack; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Parsers/BrailleTablePack.swift, Scripts/packs/braille_tables_mac.txt -->
 
 - Four tables are built into the Mac app: Unified English uncontracted (en-ueb-g1.ctb) and contracted (en-ueb-g2.ctb) braille, and English uncontracted (en-us-g1.ctb) and contracted (en_US.tbl) braille as used in the U.S. The pop-ups offer what the tables say about themselves.
   The iPhone app carries many more, for many languages (see The iPhone's Braille section, below).
@@ -89,7 +89,7 @@ The iPhone has a Braille section in its Settings instead (see The iPhone's Brail
   Each device reads the other's value with its own table of that file name and neither rewrites it: see Braille settings in [Editing settings in config.json](config-json.md).
 
 ### The iPhone's Braille section
-<!-- id: iphone-braille-section; keys: iPhone Settings, Braille code row, braille tables, FR32, FR40, language headings, VoiceOver list; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->
+<!-- id: iphone-braille-section; keys: iPhone Settings, Braille code row, braille tables, FR32, FR40, language headings, VoiceOver list; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->
 
 The iPhone's Settings has a section headed "Braille", after Reading and before Times.
 It holds, in order:
@@ -107,7 +107,7 @@ It holds, in order:
   It does what the Mac's switch does (see Guess the braille code of new books, above).
 
 ### The iPhone's list of braille codes
-<!-- id: iphone-braille-list; keys: Braille code list, language headings, selected row, Cancel, VoiceOver headings rotor; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->
+<!-- id: iphone-braille-list; keys: Braille code list, language headings, selected row, Cancel, VoiceOver headings rotor; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneChoice.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift -->
 
 "Braille code" opens a list under the title "Braille code", with a Cancel button.
 One list holds every table the iPhone reads braille files with, where the Mac has the Language, Braille code, and Contraction pop-ups:
@@ -136,7 +136,7 @@ A table the iPhone's pack lacks is not on the iPhone at all: a book that needs o
 The captions of the Braille section wrap onto as many lines as their words need at any text size.
 
 ## This Mac's braille tables
-<!-- id: this-mac-braille-tables; keys: VoiceOver braille tables, mac: tables, BrailleTables folder, LiblouisBrailleTranslator, 26.3, eight-dot; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Models/BrailleTableOrigin.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
+<!-- id: this-mac-braille-tables; keys: VoiceOver braille tables, mac: tables, BrailleTables folder, LiblouisBrailleTranslator, 26.3, eight-dot; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
 This Mac's braille tables, in the Braille tab and in Export's braille options, are VoiceOver's own, and they add the languages and codes beyond TextMouth's four English tables.
 
@@ -172,7 +172,7 @@ This Mac's braille tables, in the Braille tab and in Export's braille options, a
   Try again."
 
 ## Tables that only write braille
-<!-- id: tables-only-write-braille; keys: print-only, direction forward, export only, Czech, Latvian, Slovenian, Chinese, liblouis 3.39.0; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
+<!-- id: tables-only-write-braille; keys: print-only, direction forward, export only, Czech, Latvian, Slovenian, Chinese, liblouis 3.39.0; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
 Some of liblouis's tables write braille from print and cannot read a braille file back, which reading a braille book needs.
 They are marked "direction: forward" in the table; German, Czech, Latvian, Slovenian, Chinese, Korean, Thai, Vietnamese, Hebrew, and Persian have such tables.

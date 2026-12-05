@@ -3,6 +3,7 @@ import Foundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // MARK: - Opt-in Tests on Real Cloud Drives: Shared Pieces (FR02)
 //

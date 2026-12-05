@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// Wording shared by the recovery sheet and banner, kept in one place so the
 /// two always describe the state the same way.

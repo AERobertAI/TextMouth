@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Real media fixtures exercise archive discovery and the reader's directory
 /// parser together, without starting audio playback or using personal files.

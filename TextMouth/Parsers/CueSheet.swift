@@ -4,7 +4,7 @@ import Foundation
 /// on its own, in words a listener hears. An import's alert reads it after
 /// the file's name and the step that failed ("Could not import “album.cue”.
 /// Reading the file failed: …"), so each sentence stands whole.
-enum CueSheetError: LocalizedError, Equatable {
+package enum CueSheetError: LocalizedError, Equatable {
     /// The sheet's file is larger than `CueSheet.maximumByteCount`.
     case tooLarge(fileName: String)
     /// The sheet places no audio track: none has an `INDEX 01` in a file.
@@ -19,7 +19,7 @@ enum CueSheetError: LocalizedError, Equatable {
     /// The sentence for the refusal, from `CueSheetWording`, or, for the
     /// names skipped, the playlist's words naming the cue sheet's folder
     /// (`PlaylistImportWording.noTrack(skipped:listedIn:)`).
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .tooLarge(fileName):
             return CueSheetWording.tooLarge(fileName: fileName)
@@ -59,71 +59,71 @@ enum CueSheetError: LocalizedError, Equatable {
 /// file it names. This type is the pure part: `parse` reads the text, and
 /// `read(at:)` reads a file into it. Which files the names are, and the
 /// headings the tracks become, are decided elsewhere (`CueSheetArrangement`).
-struct CueSheet: Equatable, Sendable {
+package struct CueSheet: Equatable, Sendable {
     /// An audio track the sheet places: one with an `INDEX 01` line.
-    struct Track: Equatable, Sendable {
+    package struct Track: Equatable, Sendable {
         /// The track's number, as the sheet gives it.
-        let number: Int
+        package let number: Int
         /// The track's title, or nil when it gives none (or only blank text).
-        var title: String?
+        package var title: String?
         /// The track's own performer, or nil when it gives none.
-        var performer: String?
+        package var performer: String?
         /// The file the track begins in, by its place in `files`: the file
         /// named last before the track's `INDEX 01` line.
-        let fileIndex: Int
+        package let fileIndex: Int
         /// Where the track begins in that file, in frames of 1/75 second.
-        let startFrame: Int
+        package let startFrame: Int
 
         /// Where the track begins in its file, in seconds.
-        var startTime: TimeInterval {
+        package var startTime: TimeInterval {
             CueSheet.seconds(ofFrames: startFrame)
         }
     }
 
     /// The sheet's title, from a `TITLE` line before its first track.
-    var title: String?
+    package var title: String?
     /// The sheet's performer, from a `PERFORMER` line before its first track.
-    var performer: String?
+    package var performer: String?
     /// The names its `FILE` lines give, in order, as it spells them, without
     /// their quotation marks. A name may appear twice.
-    var files: [String]
+    package var files: [String]
     /// Its audio tracks with a start, in the sheet's order.
-    var tracks: [Track]
+    package var tracks: [Track]
 
     // MARK: - Limits and Units
 
     /// The extension (lowercase) of a cue sheet's file.
-    static let fileExtension = "cue"
+    package static let fileExtension = "cue"
 
     /// The largest sheet `read(at:)` accepts: 1 MiB. A sheet of a few
     /// hundred tracks is a few kilobytes.
-    static let maximumByteCount = 1_048_576
+    package static let maximumByteCount = 1_048_576
 
     /// The most tracks and files a sheet is read for; later ones are passed
     /// over, so no sheet makes a book of more headings than a long DAISY
     /// book has. A CD holds 99 tracks.
-    static let maximumTracks = 10_000
-    static let maximumFiles = 10_000
+    package static let maximumTracks = 10_000
+    package static let maximumFiles = 10_000
 
     /// The frames a second has in a sheet's times: a CD's 75 sectors.
-    static let framesPerSecond = 75
+    package static let framesPerSecond = 75
 
     /// `frames` CD frames as seconds.
-    static func seconds(ofFrames frames: Int) -> TimeInterval {
+    package static func seconds(ofFrames frames: Int) -> TimeInterval {
         Double(frames) / Double(framesPerSecond)
     }
 
     /// `seconds` as CD frames, to the nearest frame: 0 for a time that is no
     /// finite number above zero, and at most a sheet's longest time (999,999
     /// minutes), so no time can overflow.
-    static func frames(ofSeconds seconds: TimeInterval) -> Int {
+    package static func frames(ofSeconds seconds: TimeInterval) -> Int {
         guard seconds.isFinite, seconds > 0 else { return 0 }
         let longest = Double(999_999 * 60 * framesPerSecond + 59 * framesPerSecond + framesPerSecond - 1)
         return Int(min(seconds * Double(framesPerSecond), longest).rounded())
     }
 
     /// Whether `url` names a cue sheet, by its extension in any case.
-    static func isCueSheet(_ url: URL) -> Bool {
+    package static func isCueSheet(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == fileExtension
     }
 
@@ -158,7 +158,7 @@ struct CueSheet: Equatable, Sendable {
     /// `INDEX 01` before any `FILE` line, or with a time that is not one
     /// (seconds of 60 or more, frames of 75 or more), is passed over, and so
     /// is every `INDEX 01` after a track's first.
-    static func parse(_ contents: String) -> CueSheet {
+    package static func parse(_ contents: String) -> CueSheet {
         var sheet = CueSheet(title: nil, performer: nil, files: [], tracks: [])
         var pending: PendingTrack?
 
@@ -261,7 +261,7 @@ struct CueSheet: Equatable, Sendable {
     /// The frames a sheet's time `MM:SS:FF` spells: minutes in up to six
     /// digits (a long audiobook passes 99), seconds below 60, and frames
     /// below 75; nil for anything else.
-    static func frames(in time: Substring) -> Int? {
+    package static func frames(in time: Substring) -> Int? {
         let parts = time.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 3,
               let minutes = number(in: parts[0], maximumDigits: 6),
@@ -278,7 +278,7 @@ struct CueSheet: Equatable, Sendable {
     /// (as Windows rippers write them) reads with its accents.
     /// - Throws: `CueSheetError.tooLarge` for a larger file, or the error
     ///   reading the file.
-    static func read(at url: URL) throws -> CueSheet {
+    package static func read(at url: URL) throws -> CueSheet {
         guard let text = try SmallTextFile.text(at: url, byteLimit: maximumByteCount) else {
             throw CueSheetError.tooLarge(fileName: url.lastPathComponent)
         }

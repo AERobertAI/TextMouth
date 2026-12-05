@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A filter TextMouth runs itself (FR04), its options checked and turned into
 /// numbers, under ffmpeg's name and with ffmpeg's options, so one chain

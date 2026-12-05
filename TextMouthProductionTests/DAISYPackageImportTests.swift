@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A DAISY book kept as loose files imports with every file it needs, laid
 /// out in its package as in its folder, so it reads in full after its

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Keeps the iPhone app running through the book's silent gaps, and saves the
 /// place when the book stops in the background (spec: "Silent gaps", "Saving").

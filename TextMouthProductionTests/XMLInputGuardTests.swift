@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What `XMLInputGuard` finds in the raw bytes of an XML part before `XMLParser`
 /// reads it: the attributes of a tag counted outside quotes, comments, and CDATA

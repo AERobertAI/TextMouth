@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How sheets become a book (FMT35, FMT36, FMT15): a heading for each sheet,
 /// a paragraph for each row with its cells joined by a comma and a space,

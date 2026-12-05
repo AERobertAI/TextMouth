@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Production-backed ports of the legacy audio metadata and metadata-dialog scenarios.
 final class LegacyAudioMetadataTests: XCTestCase {

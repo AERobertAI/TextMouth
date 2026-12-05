@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The braille file characters a BRF or BRL book's file is read in
 /// (braillecodes), by the code's id, kept in the book's row, its package

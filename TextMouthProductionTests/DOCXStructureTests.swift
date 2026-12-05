@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A Word document keeps its structure in the reading TextMouth makes of it
 /// (TODO T05): list levels are matched by their identity, with their start

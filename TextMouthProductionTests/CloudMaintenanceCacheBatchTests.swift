@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The text cache batch and Redo Text Extraction in a cloud library (FR02):
 /// a book any of whose files the pass reads is in the cloud is left as it

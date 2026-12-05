@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The 7z container (FMT60) on archives made a field at a time
 /// (`SevenZipBuilder`): folders, files, empty files, packed and encrypted

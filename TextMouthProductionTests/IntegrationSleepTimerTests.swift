@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Sleep timer expiry at the real boundary (TODO Q04; repair F17): a reader
 /// window's timer counts down on its own clock, fades the owning reader's

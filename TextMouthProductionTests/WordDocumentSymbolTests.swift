@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Symbols (Insert Symbol) and the code page of each run, in both layouts of the Word reader.
 ///

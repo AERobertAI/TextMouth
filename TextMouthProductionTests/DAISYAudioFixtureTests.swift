@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The DAISY audio books some checkouts keep in TestData, read by
 /// TextMouth's own code: the check the library makes for audio before it

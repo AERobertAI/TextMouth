@@ -3,26 +3,26 @@ import Foundation
 // MARK: - Result types
 
 /// What a braille book's pages hold (FMT20): its blocks, in braille, and each page's numbers.
-struct BrailleStructure: Equatable, Sendable {
+package struct BrailleStructure: Equatable, Sendable {
     /// The headings and paragraphs, in order; each text is braille
     /// cells with one blank cell (U+2800) between words.
-    var blocks: [BrailleBlock]
+    package var blocks: [BrailleBlock]
     /// One entry for each page of the file, in order.
-    var pages: [BraillePageNumbers]
+    package var pages: [BraillePageNumbers]
     /// For a book of several volumes (FMT56), where each volume that has
     /// text begins, in order; empty for any other book, and for one volume.
-    var volumeStarts: [BrailleVolumeStart] = []
+    package var volumeStarts: [BrailleVolumeStart] = []
 }
 
 /// Where one volume of a braille book of several volumes begins: the
 /// volume's number in the book, from 1, and the index in the structure's
 /// blocks of its first block (FMT56). A volume with no text has none.
-struct BrailleVolumeStart: Equatable, Sendable {
-    var number: Int
+package struct BrailleVolumeStart: Equatable, Sendable {
+    package var number: Int
     /// The volume's index in the book's volumes, from 0, which the pages of
     /// the volume name (`BraillePageNumbers.volumeIndex`).
-    var index: Int
-    var blockIndex: Int
+    package var index: Int
+    package var blockIndex: Int
 }
 
 /// The numbers a braille page carries, each braille cells such as "⠼⠁", and
@@ -30,16 +30,16 @@ struct BrailleVolumeStart: Equatable, Sendable {
 /// the page in the reader (PG12, `braillePageLabel`); the print page numbers
 /// are kept beside it, so that naming pages by print page needs no other
 /// reading of the rows (B25, research/BRAILLE-PAGE-NUMBERS-2026-11-30.md).
-struct BraillePageNumbers: Equatable, Sendable {
+package struct BraillePageNumbers: Equatable, Sendable {
     /// The braille page number as the page writes it: at the right of its
     /// last line where the book shows print pages (Braille Formats 2016,
     /// §1.15.1a), and at the right of its first line where it shows none
     /// (NLS Instruction Manual for Braille Transcribing 2009, 17.7a).
-    var braillePageNumber: String?
+    package var braillePageNumber: String?
     /// The print page number at the right of the page's first line (Braille
     /// Formats 2016, §1.11.1), its continuation letter included (§1.11.7);
     /// nil in a book that shows no print pages.
-    var printPageNumber: String?
+    package var printPageNumber: String?
     /// The braille page number of a page that writes none, read as print
     /// ("190", "iv"), where the numbers around it give it one: the side of a
     /// two-sided leaf whose number is left off (Braille Formats 2016,
@@ -48,13 +48,13 @@ struct BraillePageNumbers: Equatable, Sendable {
     /// none can be worked out (`fillImpliedLabels(in:)`), and for a page
     /// whose written number counts pages (`BraillePageCount`); a written
     /// number that reads names its page before this one.
-    var impliedBraillePageLabel: String?
+    package var impliedBraillePageLabel: String?
     /// The number of each print page change line on the page, in order.
-    var printPageChanges: [String] = []
+    package var printPageChanges: [String] = []
     /// The index in `blocks` of the first block with text on this page
     /// (a paragraph continued from the page before counts); for a page
     /// with no text, the index of the next block that has some.
-    var firstBlockIndex: Int
+    package var firstBlockIndex: Int
     /// Where the page begins in that block (PG12): the offset, in cells of
     /// the block's text, of the page's first cell. It is 0 for a page that
     /// begins its first block, and inside the block for a page whose first
@@ -65,18 +65,18 @@ struct BraillePageNumbers: Equatable, Sendable {
     /// A page always begins at the start of a row, and a block's rows are
     /// joined by one blank cell, so inside a block the cell before a page's
     /// first cell is that blank, and the page begins at a word.
-    var firstCellOffset: Int = 0
+    package var firstCellOffset: Int = 0
     /// For a book of several volumes (FMT56), the index of the volume the
     /// page is in, from 0; 0 for any other book. A page with a number and no
     /// text at a volume's end, which begins at the next volume's first block,
     /// still belongs to its own volume by this.
-    var volumeIndex: Int = 0
+    package var volumeIndex: Int = 0
     /// Whether any of the page's rows holds text: belongs to a block, rather
     /// than being blank, a page number, or a print page change line. A page
     /// without, such as the blank back of a two-sided page or the empty page
     /// a form feed leaves at a file's start or end, takes the next page's
     /// place (above), and is a page only when it has a number (PG12).
-    var hasText = false
+    package var hasText = false
 }
 
 // MARK: - Analyzer
@@ -92,12 +92,12 @@ struct BraillePageNumbers: Equatable, Sendable {
 /// input. It works on one page at a time and makes a `String` only for each
 /// finished block and page number, so its memory is the book's cells, the
 /// blocks it returns, and the rows of one page.
-enum BraillePageAnalyzer {
+package enum BraillePageAnalyzer {
     // MARK: Constants
 
     /// The shortest and longest line width the analyzer measures a file as
     /// (and the widths a PEF's `cols` may declare).
-    static let widthRange = 18...80
+    package static let widthRange = 18...80
     /// The most cells a number word (such as ⠼⠁ or ⠏⠼⠁) holds.
     private static let maxNumberWordLength = 8
     /// The fewest blank cells that stand before a page number at the right
@@ -125,9 +125,9 @@ enum BraillePageAnalyzer {
     /// has a letter d or m, as words do.
     private static let frontMatterNumeralLimit = 400
     /// The indent of a level-2 heading's rows: it starts in cell 5.
-    static let cellFiveIndent = 4
+    package static let cellFiveIndent = 4
     /// The indent of a level-3 heading's rows: it starts in cell 7.
-    static let cellSevenIndent = 6
+    package static let cellSevenIndent = 6
 
     // The cells the analyzer looks for, as the bytes of their dots.
 
@@ -157,14 +157,14 @@ enum BraillePageAnalyzer {
     /// - Parameter formatted: false for an unformatted BRL, where every row
     ///   that is not blank is a paragraph, there are no headings, and the
     ///   book has one page with no numbers.
-    static func structure(of pages: [[String]], formatted: Bool) -> BrailleStructure {
+    package static func structure(of pages: [[String]], formatted: Bool) -> BrailleStructure {
         structure(of: BrailleFilePages(kind: formatted ? .brf : .brl, pages: pages))
     }
 
     /// The structure of the book `file` holds. A BRL (`.brl`) is unformatted:
     /// every row that is not blank is a paragraph, there are no headings,
     /// and the book has one page with no numbers.
-    static func structure(of file: BrailleFilePages) -> BrailleStructure {
+    package static func structure(of file: BrailleFilePages) -> BrailleStructure {
         // A book of several volumes (FMT56) is laid out one volume at a
         // time, as each volume is a braille file of its own with its own
         // pages and running heads, so no paragraph runs over from a volume
@@ -221,13 +221,13 @@ enum BraillePageAnalyzer {
 
     /// The line width the file `file` measures as (`Book.measure()`), a
     /// declared width included.
-    static func measuredWidth(of file: BrailleFilePages) -> Int {
+    package static func measuredWidth(of file: BrailleFilePages) -> Int {
         Book(file: file).measure().width
     }
 
     /// The width most of the volumes of `file` measure, each as a file of its
     /// own, the longer where two are as common.
-    static func commonWidth(ofVolumesIn file: BrailleFilePages) -> Int {
+    package static func commonWidth(ofVolumesIn file: BrailleFilePages) -> Int {
         var counts: [Int: Int] = [:]
         for index in file.volumeStarts.indices {
             var volume = file.volume(at: index)
@@ -298,21 +298,21 @@ enum BraillePageAnalyzer {
     ///
     /// The number that ends line 1 is taken off the same way in both; the
     /// tally says which number it is.
-    struct TopLineTally {
+    package struct TopLineTally {
         /// The pages whose first row ends in a page number.
-        var numbered = 0
+        package var numbered = 0
         /// The pages numbered where only a book that shows print pages has a
         /// number: on the last row, at the left of the first, or on a page
         /// change line.
-        var numberedElsewhere = 0
+        package var numberedElsewhere = 0
         /// The numbers of line 1 that follow another of their kind (Arabic
         /// after Arabic, Roman after Roman), and how many of those are as
         /// much greater as there are pages between the two.
-        var neighbours = 0
-        var countingNeighbours = 0
+        package var neighbours = 0
+        package var countingNeighbours = 0
 
         /// Adds the counts of another file of the same book.
-        mutating func add(_ other: TopLineTally) {
+        package mutating func add(_ other: TopLineTally) {
             numbered += other.numbered
             numberedElsewhere += other.numberedElsewhere
             neighbours += other.neighbours
@@ -332,7 +332,7 @@ enum BraillePageAnalyzer {
         /// another kind. And a book that shows print pages numbers every
         /// page, or every second one, on its last line (§1.15.1). A single
         /// numbered page says nothing, and reads as it always has.
-        var countsThePages: Bool {
+        package var countsThePages: Bool {
             countingNeighbours > 0
                 && (neighbours - countingNeighbours) * Self.strayShare <= neighbours
                 && numberedElsewhere * Self.strayShare <= numbered
@@ -355,7 +355,7 @@ enum BraillePageAnalyzer {
     /// (`BrailleTitlePage`). Empty for a BRL, which has no layout, and for a
     /// file with no row on any page that is centered. `hasRule` says whether a
     /// centered rule row stands on the page.
-    static func centeredRowsOfFirstPage(of file: BrailleFilePages) -> (lines: [String], hasRule: Bool) {
+    package static func centeredRowsOfFirstPage(of file: BrailleFilePages) -> (lines: [String], hasRule: Bool) {
         guard file.kind != .brl else { return ([], false) }
         let book = Book(file: file)
         let width = book.measure().width
@@ -1369,12 +1369,12 @@ extension BraillePageNumbers {
     /// none (`impliedBraillePageLabel`). Nil for a page with neither, or
     /// with a number that reading does not know, which the reader labels by
     /// the page's place among the file's pages instead.
-    var braillePageLabel: String? {
+    package var braillePageLabel: String? {
         braillePageNumber.flatMap(Self.printLabel(of:)) ?? impliedBraillePageLabel
     }
 
     /// Whether the page has a braille page number, written or implied.
-    var hasBraillePageNumber: Bool {
+    package var hasBraillePageNumber: Bool {
         braillePageNumber != nil || impliedBraillePageLabel != nil
     }
 
@@ -1405,7 +1405,7 @@ extension BraillePageNumbers {
     ///   was written twice, or that follows one left out (Braille Formats
     ///   2011, §1.14.2; NLS manual 2009, 17.7c and 17.7d): the sign is passed
     ///   over, and the page is named by its number.
-    static func printLabel(of number: String) -> String? {
+    package static func printLabel(of number: String) -> String? {
         if let numeral = romanNumeralLabel(of: number) { return numeral }
         let scalars = number.unicodeScalars
         if let first = scalars.first, first == repetitionSign || first == omissionSign {
@@ -1422,7 +1422,7 @@ extension BraillePageNumbers {
     /// Edition's front matter pages, numbered "in uncapitalized Roman
     /// numerals" (Rule III §16). A word with no sign is not read: it is a
     /// word.
-    static func romanNumeralLabel(of number: String) -> String? {
+    package static func romanNumeralLabel(of number: String) -> String? {
         // The word's cells by their North American Braille ASCII, as
         // `numberLabel(of:)` reads them: ";" is the letter sign, "," the
         // capital sign, and a capital letter that letter's cell.
@@ -1539,7 +1539,7 @@ extension BraillePageNumbers {
     /// is named alone. A gap between two numbers of one kind that do not
     /// agree is a number repeated or left out (§1.15.2): nothing in it is
     /// guessed. The work is linear in the number of pages.
-    static func fillImpliedLabels(in pages: inout [BraillePageNumbers]) {
+    package static func fillImpliedLabels(in pages: inout [BraillePageNumbers]) {
         /// A number a page writes, with the page's index.
         typealias Written = (index: Int, count: BraillePageCount)
         // Each volume's pages, and the numbers they write that count pages.
@@ -1618,9 +1618,9 @@ extension BraillePageNumbers {
 /// A page number as a place among page numbers: its kind, and its value.
 /// Numbers of one kind count on from one another ("iii", "iv"; "p1", "p2";
 /// "12", "13"); numbers of two kinds never do.
-struct BraillePageCount: Equatable, Sendable {
+package struct BraillePageCount: Equatable, Sendable {
     /// The kinds of page number that count pages.
-    enum Kind: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// Arabic digits after the letters `prefix`: none for a text page,
         /// "p" for a front matter page, "t" for a transcriber's page
         /// (Braille Formats 2016, §1.15.1b and c), or a print page's
@@ -1630,11 +1630,11 @@ struct BraillePageCount: Equatable, Sendable {
         case roman(capitals: Bool)
 
         /// The kind of a text page's number: digits alone.
-        static let textPage = Kind.arabic(prefix: "")
+        package static let textPage = Kind.arabic(prefix: "")
     }
 
-    var kind: Kind
-    var value: Int
+    package var kind: Kind
+    package var value: Int
 
     /// The most digits a page number that counts has: no book has a million pages.
     private static let maximumDigits = 6
@@ -1643,7 +1643,7 @@ struct BraillePageCount: Equatable, Sendable {
     /// .printLabel(of:)`): letters and then digits ("12", "p3"), or a Roman
     /// numeral in one case ("iv", "IV"). Nil for any other label ("12a",
     /// "6-12"), which names its page and counts nothing.
-    init?(label: String) {
+    package init?(label: String) {
         let prefix = label.prefix { $0.isASCII && $0.isLetter }
         let digits = label[prefix.endIndex...]
         if digits.isEmpty {
@@ -1659,19 +1659,19 @@ struct BraillePageCount: Equatable, Sendable {
     }
 
     /// A place of `kind` with the value `value`.
-    init(kind: Kind, value: Int) {
+    package init(kind: Kind, value: Int) {
         self.kind = kind
         self.value = value
     }
 
     /// The place `distance` pages on (back, when negative).
-    func advanced(by distance: Int) -> BraillePageCount {
+    package func advanced(by distance: Int) -> BraillePageCount {
         BraillePageCount(kind: kind, value: value + distance)
     }
 
     /// The place's label, as `init(label:)` reads it; nil for a value no
     /// page number writes (under 1, or a Roman numeral past 3999).
-    var label: String? {
+    package var label: String? {
         guard value >= 1 else { return nil }
         switch kind {
         case let .arabic(prefix):
@@ -1697,7 +1697,7 @@ struct BraillePageCount: Equatable, Sendable {
     ///   with every page counted, blank ones too (§E.3.5), the right-hand
     ///   pages are the odd ones; the blank back a volume may end with is
     ///   counted, and may not be in its file.
-    func startsARun(after previousEnd: Int?, twoSided: Bool) -> Bool {
+    package func startsARun(after previousEnd: Int?, twoSided: Bool) -> Bool {
         if value == 1 { return true }
         guard kind == .textPage, let previousEnd else { return false }
         let next = previousEnd + 1

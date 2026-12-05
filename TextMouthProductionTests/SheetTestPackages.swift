@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 // MARK: - Small Spreadsheets Built in the Tests
 

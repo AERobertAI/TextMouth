@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own reader of Word 97-2003 documents (`WordDocumentReader`,
 /// FMT47), tested on the real samples in `TestData/format-samples/doc` and

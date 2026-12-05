@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Tests of `InProcessEngine` (DR34), the iPhone's way of running a C library
 /// inside the app, with plain Swift work standing in for the library: one

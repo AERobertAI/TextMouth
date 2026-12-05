@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// The library index on disk exists but could not be read. While the model
 /// publishes this, the library shown is provisional (rebuilt from the

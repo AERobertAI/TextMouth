@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The snapshots a rebuild of a book's text keeps of its old text and
 /// places (T06's branch D, `PlaceSnapshot`): keeping one and listing what a

@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Shared support for the speech-preparation benchmarks and oracle tests
 // (PERF01, PERF02, PERF05): generated prose, a stopwatch, and the line each

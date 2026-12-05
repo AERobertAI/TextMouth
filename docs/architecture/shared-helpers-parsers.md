@@ -156,14 +156,14 @@ KF8Book and KF8Layout call no SwiftSoup parse of their own, which the policy tes
 KF8 also ends in MOBIParser.preparedBook, where a section that continues the chapter before it (Section.continuesPrevious) is joined to it.
 
 ## ByteSearch and String.forEachCharacter
-<!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthProductionTests/ImportSpeedUpPinTests.swift -->
+<!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthProductionTests/ImportSpeedUpPinTests.swift -->
 
 `ByteSearch.contains(_:in:count:)` (Parsers/ByteSearch.swift) is the C library's `memchr`, and three extensions give its answer the shape a reader needs: `String.containsUTF8Byte(_:)`, `Data.containsByte(_:)`, and `String.splitAtLineFeeds()`.
 Each gives exactly the answer of the plain walk it replaces (`utf8.contains`, `contains`, and `split(separator: "\n", omittingEmptySubsequences: false)`); a string that is not contiguous UTF-8 is walked as before, so the answer never depends on how the text is stored.
 Callers: the text decoders' ESC (0x1B) and carriage return (0x0D) tests, the plain text reader's form feed (0x0C) test, and the DOCX converter's split of each run.
 `splitAtLineFeeds()` relies on a line feed Character being a 0x0A byte that no carriage return precedes, so a string with no 0x0A byte is the one line it is.
 
-`String.forEachCharacter(_:)` (Models/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
+`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
 An ASCII byte followed by another ASCII byte, or by the end, is a whole Character and is judged alone; CR LF is stepped as one; any other Character is read whole from its first byte.
 The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // The report TextMouth shows when the Mac's speech engine refused a passage
 // twice and speech stopped there (B05). The user asked, on October 7, for

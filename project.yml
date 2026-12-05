@@ -52,11 +52,31 @@ packages:
 # only shaped Apple's tables, LOCALIZATION_PREFERS_STRING_CATALOGS and
 # STRINGS_FILE_OUTPUT_ENCODING, left with them: with no catalog in a Resources phase
 # they change nothing.
+#
+# SWIFT_PACKAGE_NAME (Xcode's "Package Access Identifier") puts every target in
+# one Swift package, named TextMouth, so a declaration marked `package` in one of
+# the app's own modules (TextMouthBase, TextMouthParsers) is seen by the apps,
+# the test bundles, and the modules above it, and by nothing outside (SE-0386;
+# FR76, research/CLI-AND-MODULES-2026-12-03.md). Set here, so a target added
+# later is in the package too.
+#
+# TEXTMOUTH_MODULES_LOAD is what each app's OTHER_LDFLAGS adds: every object of
+# TextMouth's own modules, loaded whole (-force_load), so each app holds the
+# code it held when the modules' files were its own. From a static library the
+# linker takes only the objects that define a symbol the app names, and code
+# can need an object it never names: a hosted test, which links against the
+# app (BUNDLE_LOADER), may call a module's code the app never calls, and a
+# dynamic cast (`as? LogDescribing`, an error's LocalizedError, a value's
+# CustomStringConvertible) finds a conformance only in an object that was
+# loaded. Dead stripping still drops what nothing reaches, and keeps the
+# conformance records, as it did before.
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
+    SWIFT_PACKAGE_NAME: TextMouth
+    TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
 # set-version, bump-patch, and bump-minor) changes exactly one
@@ -316,6 +336,36 @@ targetTemplates:
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
           SWIFT_OPTIMIZATION_LEVEL: -Osize
+  # TextMouth's own modules below the apps (FR76, research/CLI-AND-MODULES-2026-12-03.md,
+  # phase 3): TextMouthBase and TextMouthParsers, each a static library built for
+  # each app as SwiftSoup is. A module may name only the modules below it, which
+  # the compiler now holds to. Each target sets its product and module name, the
+  # same on both platforms, so a test file the two test bundles share imports
+  # the same module on each. The apps link the libraries, so what ships is the
+  # same code; the modules' declarations are `package`, seen inside the TextMouth
+  # package (SWIFT_PACKAGE_NAME, above) and nowhere else. Release compiles each as
+  # one module for size, as the apps are, and Scripts/size_settings.py's settings
+  # reach these targets on xcodebuild's command line as they reach the apps'.
+  TextMouthModuleLibrary:
+    type: library.static
+    # No -ObjC in the apps' link for these libraries: the apps load every object
+    # of them whole (TEXTMOUTH_MODULES_LOAD), their NSObject subclasses (the XML
+    # readers' delegates, the preference observer) included.
+    requiresObjCLinking: false
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        # The Clang modules the modules' files import, found as the apps find
+        # them: the system bzip2's (Vendor/CBZip2/include/module.modulemap),
+        # which Base's pack reader and Parsers' bzip2 archives use, and the
+        # braille helper's line protocol
+        # (TextMouthBraille/include/module.modulemap), which Parsers'
+        # BrailleEmphasis.swift reads its values from.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
+      configs:
+        Release:
+          SWIFT_COMPILATION_MODE: wholemodule
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
 
 targets:
   TextMouth:
@@ -335,6 +385,10 @@ targets:
           # The String Catalog is the pack's source, not a resource: neither app compiles it
           # (FR39 phase 8), so Apple's language tables are not in the bundle.
           - "Localization/Localizable.xcstrings"
+          # TextMouth's own modules, which the app links instead (TextMouthModuleLibrary).
+          - "Base/**"
+          - "Parsers/**"
+          - "Phone/Parsers/**"
       # liblouis's braille tables are no resource: the "Pack braille tables" phase
       # (PackBrailleTables) packs the four English tables and what they include
       # into Contents/Resources/BrailleTables.pack, and the app unpacks the ones
@@ -505,6 +559,9 @@ targets:
         # includes too, and the FFmpeg helper's stream
         # (TextMouthFFmpeg/include/module.modulemap), which its C includes too.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        # Every object of TextMouth's own modules, loaded whole
+        # (TEXTMOUTH_MODULES_LOAD, in the project's settings above).
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
       # The Release app, which `make build` packages and `make install`
       # copies, is built to be small. Debug, where the hosted tests run, is
       # left as it is.
@@ -552,6 +609,9 @@ targets:
       - package: ZIPFoundation
       # The HTML and XML parser, vendored (Vendor/SwiftSoup).
       - target: SwiftSoup
+      # TextMouth's own modules (TextMouthModuleLibrary).
+      - target: TextMouthBase
+      - target: TextMouthParsers
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
         product: cmark-gfm
@@ -654,6 +714,80 @@ targets:
       - SwiftSoupLibrary
     platform: iOS
     deploymentTarget: "26.0"
+  # TextMouthBase, for each app (TextMouthModuleLibrary): the strings engine
+  # (InterfaceText), the diagnostic log with its file sink injected, and the
+  # small declarations the layers above share. It names nothing above it.
+  TextMouthBase:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Base
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthBase
+        PRODUCT_MODULE_NAME: TextMouthBase
+  TextMouthBase_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Base
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthBase
+        PRODUCT_MODULE_NAME: TextMouthBase
+  # TextMouthParsers, for each app (TextMouthModuleLibrary): the readers of
+  # every format, the archives (Parsers/Archives), and what they share, over
+  # Base, SwiftSoup, ZIPFoundation, and cmark-gfm. Its folders are
+  # TextMouth/Parsers and TextMouth/Phone/Parsers (the iPhone's refusal, which
+  # stays inside Phone/), and on the iPhone TextMouth/Platform/iOS/Parsers
+  # too (the portable XML tree's names, the font traits, IOSUnavailable). A
+  # static library's packages are built first and imported, not linked into
+  # it (xcodegen leaves `link` off for a static library; an explicit `link:
+  # false` wrote temporary object IDs into the project): the apps link them,
+  # once.
+  TextMouthParsers:
+    templates:
+      - TextMouthModuleLibrary
+    platform: macOS
+    sources:
+      - path: TextMouth/Parsers
+      - path: TextMouth/Phone/Parsers
+    dependencies:
+      - target: TextMouthBase
+      - target: SwiftSoup
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthParsers
+        PRODUCT_MODULE_NAME: TextMouthParsers
+  TextMouthParsers_iOS:
+    templates:
+      - TextMouthModuleLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: TextMouth/Parsers
+      - path: TextMouth/Phone/Parsers
+      - path: TextMouth/Platform/iOS/Parsers
+    dependencies:
+      - target: TextMouthBase_iOS
+      - target: SwiftSoup_iOS
+      - package: ZIPFoundation
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+    settings:
+      base:
+        PRODUCT_NAME: TextMouthParsers
+        PRODUCT_MODULE_NAME: TextMouthParsers
   # The iOS app (phase 0 of the port, IOS-PORT-RESEARCH-2026-11-03.md): the
   # same sources as the Mac app, less TextMouth/Platform/macOS/ and the Mac's
   # resources, with TextMouth/Platform/iOS/ for what only iOS compiles. Its
@@ -677,6 +811,11 @@ targets:
           - "Resources/**"
           # The String Catalog is the pack's source, not a resource (as in the Mac target).
           - "Localization/Localizable.xcstrings"
+          # TextMouth's own modules, which the app links instead (TextMouthModuleLibrary).
+          - "Base/**"
+          - "Parsers/**"
+          - "Phone/Parsers/**"
+          - "Platform/iOS/Parsers/**"
       # liblouis's braille tables are no resource here either: the "Pack braille tables"
       # phase (PackBrailleTables) packs every table TextMouth ships into the app's
       # BrailleTables.pack, and the braille translation reads the ones it needs from the
@@ -851,9 +990,15 @@ targets:
         # TextMouthBraille/include/TextMouthBrailleLibrary, where Clang looks
         # for a module of that name on this path.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        # Every object of TextMouth's own modules, loaded whole, as in the
+        # Mac target (TEXTMOUTH_MODULES_LOAD).
+        OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS
+      # TextMouth's own modules (TextMouthModuleLibrary).
+      - target: TextMouthBase_iOS
+      - target: TextMouthParsers_iOS
       # The Markdown parser and its GitHub extensions (MarkdownTree).
       - package: swift-cmark
         product: cmark-gfm
@@ -1230,6 +1375,7 @@ targets:
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
+      - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift
       - TextMouthProductionTests/LeadingArticlesTests.swift
       - TextMouthProductionTests/LegacyDocumentAndAccessibilityTests.swift

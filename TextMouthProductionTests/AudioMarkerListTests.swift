@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A file's markers as Core Audio keeps them (FMT17, FMT11,
 /// `AudioMarkerList`): the Broadcast Wave sample's two cue points read as

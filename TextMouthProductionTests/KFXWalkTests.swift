@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The walk of the KFX reader (FMT52, layer 3) on books built in code: the
 /// HTML each node becomes, the words the listener hears, and the books it

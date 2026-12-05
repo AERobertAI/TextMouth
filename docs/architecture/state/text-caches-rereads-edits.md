@@ -18,7 +18,7 @@ The layout is ReadingTextCache.formatVersion, 3 since each chapter's pictures (P
   Otherwise the book is parsed; a damaged or mismatched file is logged as READING_TEXT_CACHE_REJECTED and removed. content.md is read only for a digest or a parse.
 
 ## Search Library's search texts
-<!-- id: search-library-search-texts; keys: full-text search, find in library, search index, warm-up, searchable text, disk cache; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/App/BuildIdentity.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/LibrarySearchTextStoreTests.swift, TextMouthProductionTests/LibrarySearchPreparerTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift -->
+<!-- id: search-library-search-texts; keys: full-text search, find in library, search index, warm-up, searchable text, disk cache; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/LibrarySearchTextStoreTests.swift, TextMouthProductionTests/LibrarySearchPreparerTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift -->
 
 Search Library's search texts (libsearch): this Mac's copy of each book's reading text, laid out to be searched; the design, with its measurements, is research/LIBRARY-SEARCH-RESEARCH-2026-11-13.md (in the repository's root).
 - Owner: LibrarySearchTextStore (Search/LibrarySearchText.swift), a struct over MachineLocalPaths.librarySearchText, ~/Library/Caches/com.textmouth.TextMouth/Search Text, one file named `<book ID>.searchtext` for each book with a content.md.
@@ -107,7 +107,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
      It holds no text of the book.
 
 ### Braille file characters and tables
-<!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
+<!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
 
 - Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice (ViewModels/LibraryViewModel+TextEncoding.swift), one of .textEncoding, .brailleFileCode, .brailleTable, and .brailleFileCodeAndTable.
   The .brailleFileCode choice is a BRF or BRL book's file characters.

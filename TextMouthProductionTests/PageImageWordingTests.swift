@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The words of pictures of pages and comic book archives (FMT34), pinned:
 /// each refusal completes "Reading its text failed: ", each page's reason

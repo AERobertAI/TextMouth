@@ -55,7 +55,7 @@ So an import of a file nested too deeply is refused with the guard's sentence be
 Tests: MarkdownNestingTests and MarkdownNestingCacheTests (the import area of Scripts/test/areas.conf).
 
 ## Page markers in content.md
-<!-- id: page-markers-content-md; keys: page break, page label, Go to Page, print page, pagination, comment marker; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownMarkerWriter.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Models/BookPages.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift -->
+<!-- id: page-markers-content-md; keys: page break, page label, Go to Page, print page, pagination, comment marker; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownMarkerWriter.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 Pictures and comic book archives write a marker for every picture and TIFF page (PageImageText, page reader 1.0.0).
 Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment that names a page of the book and adds no reading text, so writing, moving, or deleting one moves no saved place.
@@ -127,7 +127,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   The user's editor may delete, rename, or add one (see [Edited text](text-caches-rereads-edits.md)).
 
 ### How page markers are read
-<!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
+<!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 - How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
@@ -188,7 +188,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   The review that kept the re-read off until PG16 is restated in the comment on launchRereadIsOn; the re-read's tests switch it off with _setLaunchRereadForTesting(_:) to check that the batch then chooses nothing.
 
 ## The content index
-<!-- id: content-index; keys: table of contents, outline, stale index, golden digests, audiobook layout, chapter list; src: TextMouth/Models/BookContentIndex.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
+<!-- id: content-index; keys: table of contents, outline, stale index, golden digests, audiobook layout, chapter list; src: TextMouth/Parsers/BookContentIndex.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
 
 The content index (BookContentIndex): chapter starts and lengths, word counts, headings with their offsets, totals, and, for audiobooks, the media layout and timing, with every clip of a chapter that plays several.
 For a transcribed audiobook it also holds its transcript text's layer (BookContentIndex.transcript; see [Transcripts](package-records-places-and-files.md)).
@@ -210,7 +210,7 @@ For a transcribed audiobook it also holds its transcript text's layer (BookConte
   TextPipelineBefore (TextMouthProductionTests/TextPipelineFixtures.swift) keeps the code each change replaced, for these tests and the benchmarks to compare with.
 
 ## Text cache fingerprints
-<!-- id: text-cache-fingerprints; keys: change detection, mtime, iCloud placeholder, evicted file, file size; src: TextMouth/Models/TextCacheFingerprint.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: text-cache-fingerprints; keys: change detection, mtime, iCloud placeholder, evicted file, file size; src: TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookTextEditing.swift -->
 
 Text cache fingerprints (TextCacheFingerprint): for the source and for content.md, the size, the modification time, and the MD5 digest, as they were when the cache was written.
 Times are kept in nanoseconds but compared to the microsecond (FileStamp.hasSameModificationTime(as:)), since a sync service can give a file back with its time moved by a fraction of a microsecond.

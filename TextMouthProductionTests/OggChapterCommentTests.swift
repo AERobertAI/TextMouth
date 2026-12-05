@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An Ogg file's CHAPTERnnn comments read as its chapters by TextMouth's own
 /// header reader (FMT17, `OggHeaderReader.chapters(in:)`), in Vorbis and Opus

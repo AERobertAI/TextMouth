@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own WavPack reader (`WavPackDecoder` and the WavPack files
 /// beside it): every sample, from WavPack's own encoder in each mode and

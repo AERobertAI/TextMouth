@@ -5,29 +5,29 @@ import Foundation
 /// The text of one text box or placeholder of a legacy PowerPoint slide, as
 /// its records hold it: what kind of text it is, its characters, and what
 /// its style record says of each paragraph.
-struct PPTRawText: Equatable, Sendable {
+package struct PPTRawText: Equatable, Sendable {
     /// The number a TextHeaderAtom gives the text's kind ([MS-PPT] 2.13.33).
-    var typeNumber = PPTRawText.otherType
+    package var typeNumber = PPTRawText.otherType
     /// The characters, as UTF-16 code units.
-    var units: [UInt16] = []
+    package var units: [UInt16] = []
     /// The data of the text's StyleTextPropAtom in the stream, when it has one.
-    var styleRange: Range<Int>?
+    package var styleRange: Range<Int>?
     /// The positions of the characters that stand for a field (a slide
     /// number, a date, a footer): a placeholder character, not text.
-    var fieldPositions: Set<Int> = []
+    package var fieldPositions: Set<Int> = []
 
     /// The kinds of text.
-    static let titleType = 0
-    static let bodyType = 1
-    static let notesType = 2
-    static let otherType = 4
-    static let centerBodyType = 5
-    static let centerTitleType = 6
-    static let halfBodyType = 7
-    static let quarterBodyType = 8
+    package static let titleType = 0
+    package static let bodyType = 1
+    package static let notesType = 2
+    package static let otherType = 4
+    package static let centerBodyType = 5
+    package static let centerTitleType = 6
+    package static let halfBodyType = 7
+    package static let quarterBodyType = 8
 
     /// What the text is on its slide.
-    var kind: LegacyPowerPointDeck.TextKind {
+    package var kind: LegacyPowerPointDeck.TextKind {
         switch typeNumber {
         case Self.titleType, Self.centerTitleType: return .title
         case Self.bodyType, Self.halfBodyType, Self.quarterBodyType: return .body
@@ -43,12 +43,12 @@ struct PPTRawText: Equatable, Sendable {
 /// Reads the text records of a legacy PowerPoint file: the run of records
 /// after a slide's entry in the document's slide list, and the records in a
 /// shape's text box.
-enum PPTTextRecords {
+package enum PPTTextRecords {
 
     /// The most texts read from one run of records. A slide's entry in the
     /// document's list holds 8 at most ([MS-PPT] 2.4.14.5) and a text box
     /// one; a header with no text is 8 bytes in the file and 48 here.
-    static let maximumTexts = 1024
+    package static let maximumTexts = 1024
 
     /// The texts in `records`, in order. A TextHeaderAtom begins a text; the
     /// TextCharsAtom (UTF-16) or TextBytesAtom (one byte a character, the
@@ -59,7 +59,7 @@ enum PPTTextRecords {
     /// No more than `maximumTexts` texts are read, and a field's position is
     /// kept only when it is one of the text's characters, so what is kept
     /// is never more than a few times the records' own bytes.
-    static func texts(in records: some Sequence<PPTRecord>, of stream: PPTRecordStream) -> [PPTRawText] {
+    package static func texts(in records: some Sequence<PPTRecord>, of stream: PPTRecordStream) -> [PPTRawText] {
         var texts: [PPTRawText] = []
         for record in records {
             let bytes = stream.bytes
@@ -99,7 +99,7 @@ enum PPTTextRecords {
     /// placeholder character is left out, and so is any other control
     /// character. Each paragraph takes its level and its bullet from the
     /// text's style record, when that record can be read.
-    static func paragraphs(of text: PPTRawText, in stream: PPTRecordStream) -> [LegacyPowerPointDeck.Paragraph] {
+    package static func paragraphs(of text: PPTRawText, in stream: PPTRecordStream) -> [LegacyPowerPointDeck.Paragraph] {
         let styles = text.styleRange.map { paragraphStyles(in: $0, of: stream.bytes, characterCount: text.units.count + 1) } ?? []
         var paragraphs: [LegacyPowerPointDeck.Paragraph] = []
         var styleIndex = 0

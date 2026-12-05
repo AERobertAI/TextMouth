@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The person's own interface lines in force (FR39 phase 10, steps 3 and 5): `interface_text.json` read once the library is
 /// open, followed through the shared file watcher, applied to the engine, logged, and never written by anything but Edit

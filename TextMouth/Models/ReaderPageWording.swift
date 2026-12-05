@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// What the reader says about a book's pages (PG02, PG03, PG04): what a move
 /// by page announces, Go to Page's field and what it refuses, and the

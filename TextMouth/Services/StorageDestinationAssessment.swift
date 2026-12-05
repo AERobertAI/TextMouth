@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - A Folder Chosen for the Library (FR02)
 
@@ -203,7 +205,7 @@ extension StorageDestinationAssessment {
                 return (.refused(.inTrash), nil)
             }
             let names: [String]
-            switch FolderContents(of: destination.real, listing: probes.listFolder) {
+            switch ChosenFolderPlace(of: destination.real, listing: probes.listFolder) {
             case .notAFolder:
                 return (.refused(.notAFolder), nil)
             case .unreadable(let reason):
@@ -298,7 +300,7 @@ extension StorageDestinationAssessment {
 
 /// What is at a chosen folder's place: one lstat(2), which follows no link
 /// there, an access(2) check of a folder found, and its listing.
-private enum FolderContents {
+private enum ChosenFolderPlace {
     /// Nothing is there.
     case missing
     /// A file, a link, or anything else that is not a folder.

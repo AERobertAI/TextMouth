@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What the review of the KF8 reader (B3 to B5, S1 to S5, and the minor
 /// findings) asked of it, tried on books built in code (`KF8Fixture`): the

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Words of Add from URL…, Reload, and Reader Mode (FR67)
 
@@ -301,12 +303,6 @@ enum HTMLReadingWording {
     static func readingAgainRefusal(bookTitle: String) -> String {
         // Translators: Why a book's text can't be changed now: TextMouth is reading its page again or reloading it from the web. %@ is the book's title.
         InterfaceText.line("htmlReading.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again. Try again when that finishes.")
-    }
-
-    /// The line under an article's title in reader mode: where it came from.
-    static func fromHost(_ host: String) -> String {
-        // Translators: Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.
-        InterfaceText.line("htmlReading.fromHost", "From \(host)")
     }
 
     /// The confirmation's message before a book is read again in another

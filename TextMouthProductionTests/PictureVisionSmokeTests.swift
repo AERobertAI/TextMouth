@@ -1,6 +1,7 @@
 import CoreGraphics
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A smoke test of the Vision evidence reader on pictures drawn by code: a
 /// chart, a table, and a QR code (`DrawnPictures`).

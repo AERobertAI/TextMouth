@@ -90,7 +90,7 @@ final class IOSBranchTests: XCTestCase {
     /// Mac reads, names the Mac user's real home in the Simulator, whose
     /// ~/.TextMouth is the live library.
     func testTheIPhonesHomeIsItsContainer() throws {
-        let source = try Self.source("App/TextMouthRuntime.swift")
+        let source = try Self.source("Base/TextMouthRuntime.swift")
         let body = try Self.text(from: "static var realHomeDirectory: URL {", upTo: "#endif", in: source)
 
         let iOSBranch = try XCTUnwrap(body.range(of: "#if os(iOS)"), "No iOS branch")

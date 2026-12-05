@@ -1,73 +1,74 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Formats
 
 /// The paragraph properties a paragraph of a Word document (any version) names
 /// directly (its PAPX), of those this reader uses.
-struct WordParagraphFormat: Equatable {
+package struct WordParagraphFormat: Equatable {
     /// The paragraph's style index (`istd`).
-    var style = 0
+    package var style = 0
     /// The outline level set on the paragraph itself, 0 to 8, or 9 for body text.
-    var outlineLevel: Int?
+    package var outlineLevel: Int?
     /// Whether the paragraph is in a table.
-    var isInTable = false
+    package var isInTable = false
     /// Whether the paragraph is the mark that ends a row of a table (or of a nested table).
-    var isRowEnd = false
+    package var isRowEnd = false
     /// The depth of the table the paragraph is in: 1 for a table, 2 for a
     /// table in a cell of a table; 0 when the paragraph does not say.
-    var tableDepth = 0
+    package var tableDepth = 0
     /// Whether the paragraph itself says it begins a page (`sprmPFPageBreakBefore`,
     /// on or off), or nil when it says nothing and its style decides.
-    var pageBreakBefore: Bool?
+    package var pageBreakBefore: Bool?
     /// The list instance the paragraph names (`sprmPIlfo`, as the file
     /// stores it: a signed 16-bit number), or nil when it says nothing and
     /// its style decides.
-    var listIndex: Int?
+    package var listIndex: Int?
     /// The paragraph's level in its list (`sprmPIlvl`), or nil as for `listIndex`.
-    var listLevel: Int?
+    package var listLevel: Int?
     /// For a Word 6 or Word 95 paragraph, the `ANLD` that numbers it (its
     /// 52 bytes) and its level (1 to 9, 10 for a simple list), as it names
     /// them; the reader turns them into a list instance and level
     /// (`WordLegacyNumbering`), which `listIndex` and `listLevel` then hold.
-    var legacyNumbering: [UInt8]?
-    var legacyNumberingLevel: Int?
+    package var legacyNumbering: [UInt8]?
+    package var legacyNumberingLevel: Int?
 }
 
 /// The character properties a run of text names directly (its CHPX), of
 /// those this reader uses.
-struct WordCharacterFormat: Equatable {
+package struct WordCharacterFormat: Equatable {
     /// The character style's index, or nil.
-    var style: Int?
+    package var style: Int?
     /// The direct bold property (0, 1, 0x80, or 0x81), or nil.
-    var bold: Int?
+    package var bold: Int?
     /// The direct italic property, valued as `bold` is.
-    var italic: Int?
+    package var italic: Int?
     /// The direct hidden-text property (`sprmCFVanish`), valued as `bold` is.
-    var hidden: Int?
+    package var hidden: Int?
     /// Whether the characters are a style separator (`sprmCFSpecVanish`):
     /// a hidden mark that ends a paragraph in one style where the next
     /// begins in another.
-    var isStyleSeparator = false
+    package var isStyleSeparator = false
     /// Whether the characters are special characters (a picture's anchor).
-    var isSpecial = false
+    package var isSpecial = false
     /// The font size in half-points, or nil.
-    var fontSize: Int?
+    package var fontSize: Int?
     /// Whether the characters are text a tracked change deleted, which the
     /// document no longer holds.
-    var isDeleted = false
+    package var isDeleted = false
     /// The font the run sets itself (an index into the font table), for a Word 6 or
     /// Word 95 document, whose font's character set names the code page of the
     /// run's text (`sprmCFtc`); nil when it says nothing and its styles decide.
-    var fontIndex: Int?
+    package var fontIndex: Int?
     /// The character set the run says its text is in (`sprmCChse`), when it says it differs
     /// from the document's: 256 for the Macintosh's, 0 for Windows'; nil when it says nothing.
-    var characterSet: Int?
+    package var characterSet: Int?
     /// The font and the character (0 to 255 in practice) of a symbol the run holds
     /// (`sprmCSymbol`): the run's text is a placeholder ("(") for it.
-    var symbolFont: Int?
-    var symbolCharacter: Int?
+    package var symbolFont: Int?
+    package var symbolCharacter: Int?
     /// Whether Word 97 stored the symbol's character as U+F0xx (the code plus 0xF000).
-    var symbolIsPrivateUse = false
+    package var symbolIsPrivateUse = false
 }
 
 // MARK: - Runs of Formats
@@ -76,18 +77,18 @@ struct WordCharacterFormat: Equatable {
 /// sorted by where they begin. A reader walks the text once, in order, so a
 /// cursor that only moves forward finds each character's format in constant
 /// time.
-struct WordFormatRuns<Format> {
+package struct WordFormatRuns<Format> {
     /// One run: the characters it covers and their format.
-    struct Run {
-        let range: Range<Int>
-        let format: Format
+    package struct Run {
+        package let range: Range<Int>
+        package let format: Format
     }
 
     /// The runs, sorted by `range.lowerBound`.
-    let runs: [Run]
+    package let runs: [Run]
 
     /// A cursor that answers `format(at:)` for positions that never decrease.
-    struct Cursor {
+    package struct Cursor {
         fileprivate let runs: [Run]
         private var index = 0
 
@@ -97,7 +98,7 @@ struct WordFormatRuns<Format> {
 
         /// The format of the run that covers `position`, or nil when none does.
         /// Positions asked for must not go back.
-        mutating func format(at position: Int) -> Format? {
+        package mutating func format(at position: Int) -> Format? {
             while index < runs.count, runs[index].range.upperBound <= position { index += 1 }
             guard index < runs.count, runs[index].range.lowerBound <= position else { return nil }
             return runs[index].format
@@ -105,7 +106,7 @@ struct WordFormatRuns<Format> {
     }
 
     /// A new cursor at the first run.
-    func cursor() -> Cursor {
+    package func cursor() -> Cursor {
         Cursor(runs: runs)
     }
 }
@@ -124,7 +125,7 @@ struct WordFormatRuns<Format> {
 /// turned into character positions through the piece table.
 ///
 /// Every page, run, and offset is checked against the stream and the page.
-enum WordDocumentProperties {
+package enum WordDocumentProperties {
 
     // MARK: Constants
 
@@ -145,7 +146,7 @@ enum WordDocumentProperties {
     ///     when they do not fit its page (`sprmPHugePapx`, `sprmPTableProps`).
     /// - Throws: `OLEDamage` for a page, run, offset, or style index that does
     ///   not fit.
-    static func paragraphRuns(
+    package static func paragraphRuns(
         binTable: Range<Int>, table: OLEBytes, document: OLEBytes,
         pieces: WordPieceTable, limit: Int, data: OLEBytes? = nil, dialect: WordSprm.Dialect = .modern,
         declaredPageCount: Int = 0, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
@@ -305,7 +306,7 @@ enum WordDocumentProperties {
     /// before `limit`.
     /// - Throws: `OLEDamage` for a page, run, offset, or style index that does
     ///   not fit.
-    static func characterRuns(
+    package static func characterRuns(
         binTable: Range<Int>, table: OLEBytes, document: OLEBytes,
         pieces: WordPieceTable, limit: Int, dialect: WordSprm.Dialect = .modern, declaredPageCount: Int = 0,
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }

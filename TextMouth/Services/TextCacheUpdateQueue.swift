@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Keep ordinary EPUB updates moving on two utility workers without allowing
 /// an entire library to parse at once. Large sources and other parsers run alone

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - The EPUB 3 Writer (FMT28)

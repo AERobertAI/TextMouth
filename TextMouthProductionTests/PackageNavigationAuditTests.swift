@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Package navigation must retain source order and resolve in-package URLs.
 final class PackageNavigationAuditTests: XCTestCase {

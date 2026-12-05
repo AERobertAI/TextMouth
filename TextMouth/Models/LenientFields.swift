@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Decodes the fields of one JSON object that people, or other versions of
 /// TextMouth, may have edited.

@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The audio edit list, the version control of a book's audio (FR04): edits
 /// recorded in order and undone and redone by a cursor, a new edit after an

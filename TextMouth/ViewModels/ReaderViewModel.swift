@@ -7,6 +7,8 @@ import UIKit
 #endif
 import AVFoundation
 import os.log
+import TextMouthBase
+import TextMouthParsers
 
 /// The window of a long chapter's text that the reader shows: where it is
 /// cut (`bounds(in:around:maximumLength:)`) and when it moves
@@ -810,8 +812,9 @@ final class ReaderViewModel: ObservableObject {
     private(set) var hasClosed = false
 
     /// For audio books, 10 characters = 1 second of audio.
-    /// All time calculations use this constant to convert character offsets to/from seconds.
-    nonisolated static let audioCharsPerSecond: Double = 10.0
+    /// All time calculations use this constant to convert character offsets to/from seconds;
+    /// its value is `AudioBookParser.audioCharsPerSecond`, in TextMouthParsers (FR76).
+    nonisolated static let audioCharsPerSecond: Double = AudioBookParser.audioCharsPerSecond
     /// How often playback-driven UI mirrors should refresh while speech is active.
     static let playbackUIRefreshInterval: TimeInterval = 0.12
     /// Library rows need to feel current without rebuilding on every word.

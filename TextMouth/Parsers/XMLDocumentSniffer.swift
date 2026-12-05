@@ -3,7 +3,7 @@ import Foundation
 // MARK: - The Kinds of XML File
 
 /// What a loose XML file is, by the element it begins with (FMT04, FMT13, FMT20).
-enum XMLRootKind: Equatable, Sendable {
+package enum XMLRootKind: Equatable, Sendable {
     /// A DTBook, DAISY 3's XML text: a `dtbook` root in any namespace or none.
     case dtbook
     /// A Word 2003 XML (WordML) document: a `wordDocument` root in Word's
@@ -24,12 +24,12 @@ enum XMLRootKind: Equatable, Sendable {
 /// braille file (read by the braille reader), or any of
 /// the countless other things that are XML (refused by name), and only the
 /// element the file begins with tells which.
-enum XMLDocumentSniffer {
+package enum XMLDocumentSniffer {
     /// The most bytes read from the start of a file to find its root
     /// element. A real DTBook or WordML file names its root within its first
     /// few lines; a file whose prolog (comments, processing instructions,
     /// and a DOCTYPE) is longer than this is `.other`, which is the limit.
-    static let scanLength = 65_536
+    package static let scanLength = 65_536
 
     /// The namespace of Word 2003 XML's `wordDocument` element.
     private static let wordMLNamespace = "http://schemas.microsoft.com/office/word/2003/wordml"
@@ -39,7 +39,7 @@ enum XMLDocumentSniffer {
 
     /// The kind of the file at `url`, from its first `scanLength` bytes.
     /// A missing file, a folder, and a file that cannot be read are `.other`.
-    static func rootKind(ofFileAt url: URL) -> XMLRootKind {
+    package static func rootKind(ofFileAt url: URL) -> XMLRootKind {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
               !isFolder.boolValue,
@@ -57,7 +57,7 @@ enum XMLDocumentSniffer {
     /// `scanLength` bytes are read, so a file longer than that is never
     /// called blank, and a missing file, a folder, and a file that cannot
     /// be read are not blank either.
-    static func holdsNoText(fileAt url: URL) -> Bool {
+    package static func holdsNoText(fileAt url: URL) -> Bool {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
               !isFolder.boolValue,
@@ -80,7 +80,7 @@ enum XMLDocumentSniffer {
 
     /// The kind of an XML document that begins with `prefix`. The prefix may
     /// be cut off anywhere once its root element has started.
-    static func rootKind(of prefix: Data) -> XMLRootKind {
+    package static func rootKind(of prefix: Data) -> XMLRootKind {
         guard !prefix.isEmpty else { return .other }
         // Whatever the caller passes, only the first `scanLength` bytes count.
         let parser = XMLParser(data: prefix.prefix(scanLength))
@@ -104,7 +104,7 @@ enum XMLDocumentSniffer {
     /// The book format a loose .xml file at `url` imports as: `.daisy` for a
     /// DTBook, `.wordml` for a Word 2003 XML document, `.braille` for a
     /// PEF braille file, nil for every other kind.
-    static func bookFormat(ofFileAt url: URL) -> BookFormat? {
+    package static func bookFormat(ofFileAt url: URL) -> BookFormat? {
         switch rootKind(ofFileAt: url) {
         case .dtbook: return .daisy
         case .wordML: return .wordml

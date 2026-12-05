@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Tests of what the Interface Language group says about the person's own lines (FR39 phase 10, step 4): the counts, each
 // ignored line as a sentence with its reason last, each line in use whose English has changed, and the commands' words.

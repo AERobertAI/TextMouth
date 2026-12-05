@@ -25,7 +25,7 @@ A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable fr
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 
 ## Blobs, backup, and fetch
-<!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/FileDigest.swift -->
+<!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift -->
 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
 - each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile;

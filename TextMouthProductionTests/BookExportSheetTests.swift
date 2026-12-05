@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The Export dialog and its command (FR05) as the user meets them: a
 /// checkbox for each kind of item, labelled with its size, the first one

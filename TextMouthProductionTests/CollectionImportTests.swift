@@ -3,6 +3,8 @@ import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Protected and large collections (FR65, FR66): a ZIP or RAR archive of
 /// books or tracks that has a password asks for it once, through

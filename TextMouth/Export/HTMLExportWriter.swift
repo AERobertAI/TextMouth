@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The HTML Writer (FMT18)
 

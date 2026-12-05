@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// What `afinfo`, run in a watched child process, says about an audio file
 /// (FMT09): its container, codec, channels, sample rate, bit depth, and

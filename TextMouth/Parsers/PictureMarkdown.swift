@@ -14,20 +14,20 @@ import Foundation
 ///
 /// The author's own alternative text is never touched: only a picture
 /// whose alternative text is empty takes a description.
-enum PictureMarkdown {
+package enum PictureMarkdown {
     /// One image as the converter writes it.
-    struct Image: Equatable {
+    package struct Image: Equatable {
         /// The image's whole syntax, from `!` to `)`, as UTF-8 offsets into
         /// the Markdown.
-        var range: Range<Int>
+        package var range: Range<Int>
         /// The alternative text as written, escaped; empty for a picture
         /// with none.
-        var alternativeText: String
+        package var alternativeText: String
         /// The source as the book wrote it, its escapes removed.
-        var destination: String
+        package var destination: String
 
         /// Whether the author gave the picture alternative text.
-        var hasAlternativeText: Bool {
+        package var hasAlternativeText: Bool {
             alternativeText.contains { !$0.isWhitespace }
         }
     }
@@ -41,7 +41,7 @@ enum PictureMarkdown {
     /// `>)`. Code is passed over, so a line of code that spells an image
     /// names no picture: a fenced code block from its opening fence to its
     /// closing one, and a code span between its backticks.
-    static func images(in markdown: String) -> [Image] {
+    package static func images(in markdown: String) -> [Image] {
         let bytes = Array(markdown.utf8)
         var found: [Image] = []
         var index = 0
@@ -214,7 +214,7 @@ enum PictureMarkdown {
     /// A picture with the author's alternative text is left exactly as it
     /// is, as is one `description` knows nothing of, so Markdown with no
     /// picture to describe comes back as the same bytes.
-    static func weaving(
+    package static func weaving(
         _ markdown: String, description: (_ destination: String) -> PictureDescription?
     ) -> String {
         let images = images(in: markdown).filter { !$0.hasAlternativeText }

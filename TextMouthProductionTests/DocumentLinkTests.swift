@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A symbolic link to a document is sized and copied as the document it
 /// points to (review item 5): the byte limit measures the target, so a link

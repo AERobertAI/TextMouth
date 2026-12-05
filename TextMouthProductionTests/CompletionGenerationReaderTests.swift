@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader moves on from a chapter once for each time the chapter plays
 /// through, and never skips one (TODO P05). The end its speech or audio

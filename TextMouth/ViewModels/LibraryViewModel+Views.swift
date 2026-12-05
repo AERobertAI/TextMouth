@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Which of the Library's views a window offers and shows (the design of
 /// October 30, 2026, LIBRARY-VIEWS-RESEARCH-2026-10-30.md, section 5).

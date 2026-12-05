@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Random and changed bytes through every byte-level reader of the tar
 /// reader and its compressions (FMT61), Zstandard's too (FMT62), as an

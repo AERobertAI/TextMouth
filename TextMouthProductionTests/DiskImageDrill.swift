@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // The tools of the storage-failure drill (`StorageDrillTests`): small
 // disposable disk images a test can unplug or fill part-way through an

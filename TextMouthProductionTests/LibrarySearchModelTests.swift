@@ -2,6 +2,7 @@ import Foundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Fixtures
 

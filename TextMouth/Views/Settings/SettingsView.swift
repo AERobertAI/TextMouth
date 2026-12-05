@@ -1,5 +1,7 @@
 import SwiftUI
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The Settings window: one tab for each of `SettingsTab`'s cases, in their
 /// order, each shown as `SettingsTabPage` shows it.

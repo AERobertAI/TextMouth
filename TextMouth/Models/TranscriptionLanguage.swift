@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The language transcription uses (FR05), a setting of each user of the
 /// app: a BCP 47 locale identifier such as "en-US", kept in the preferences

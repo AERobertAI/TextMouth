@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The check one of this Mac's braille tables passes before TextMouth uses it
 /// (October 20, 2026, decision 5): six-dot cells with liblouis's escape

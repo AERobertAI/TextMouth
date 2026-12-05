@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // EditedTextTravel.swift: text edited with Edit Text travels with its book (FU26).
 //

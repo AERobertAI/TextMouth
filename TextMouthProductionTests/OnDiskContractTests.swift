@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Pins what 0.2.0 writes to disk: the names that library.json, config.json,
 /// and each package's records are made of, and the versions that say how a

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneReaderModel`: the state its controls read, and the one move path,
 /// over a real reader of a text book held in memory: nothing plays, nothing

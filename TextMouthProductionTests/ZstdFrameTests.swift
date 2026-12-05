@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's Zstandard decoder on frames built by hand (phase 1 of
 /// Zstandard support): every block type, every literals section, and every

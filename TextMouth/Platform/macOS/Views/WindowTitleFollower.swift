@@ -1,4 +1,5 @@
 import AppKit
+import TextMouthBase
 
 /// Sets a window's title again whenever the interface language changes (FR39), for the windows whose title the code sets
 /// once (the Record, Search Library, and audio editor windows, and the quit notice's panel): a SwiftUI window's own

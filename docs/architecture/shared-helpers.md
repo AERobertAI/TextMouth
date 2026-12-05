@@ -40,9 +40,9 @@ ReaderSnapshot and SheetOverOneReader (Views/Reader/ReaderSnapshot.swift): what 
 A view over a playing reader observes a snapshot, never the whole reader.
 
 ## TextCacheFingerprint
-<!-- id: textcachefingerprint; keys: cache validity, stale cache, file size, modification date, Codable; src: TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: textcachefingerprint; keys: cache validity, stale cache, file size, modification date, Codable; src: TextMouth/Parsers/TextCacheFingerprint.swift -->
 
-TextCacheFingerprint (Models/TextCacheFingerprint.swift): what a text cache was written from, checked by size and date before any file is read.
+TextCacheFingerprint (Parsers/TextCacheFingerprint.swift): what a text cache was written from, checked by size and date before any file is read.
 
 ## Chapter marker in content.md
 <!-- id: chapter-marker-content-md; keys: chapter heading, heading line, cache writer, transcript text; src: TextMouth/Services/MarkdownCacheService.swift -->
@@ -86,15 +86,15 @@ A publisher puts soft hyphens inside words to say where a line may break.
   The EPUB samples hold none.
 
 ## TranscriptText
-<!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Models/TranscriptTextIndex.swift -->
+<!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Parsers/TranscriptTextIndex.swift -->
 
-TranscriptText (Models/TranscriptTextIndex.swift): a transcribed audiobook's text with its timing, sentence by sentence: the sentence heard at a time, the place in the text for a time and the time for a place, and so the reader's audio cursor converted both ways.
+TranscriptText (Parsers/TranscriptTextIndex.swift): a transcribed audiobook's text with its timing, sentence by sentence: the sentence heard at a time, the place in the text for a time and the time for a place, and so the reader's audio cursor converted both ways.
 Search in Book, Where Am I?, and anything else that follows the narration in the text should use it rather than converting time again.
 
 ## TranscriptSentence.rewrite
-<!-- id: transcriptsentence-rewrite; keys: edit transcript, word timings, clean up, retime; src: TextMouth/Models/Transcript.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptCleanup.swift -->
+<!-- id: transcriptsentence-rewrite; keys: edit transcript, word timings, clean up, retime; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptCleanup.swift -->
 
-TranscriptSentence.rewrite(as:) (Models/Transcript.swift): a transcript's sentence given new text, keeping its time in the audio and dropping its words' timings, which no longer fit.
+TranscriptSentence.rewrite(as:) (Parsers/Transcript.swift): a transcript's sentence given new text, keeping its time in the audio and dropping its words' timings, which no longer fit.
 An edit in the user's editor (TranscriptEditing.apply) and a cleanup (TranscriptCleanup) both rewrite sentences through it.
 
 ## TranscriptAccuracy
@@ -166,9 +166,9 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/Archives/ArchiveEntryReader.swift, TextMouth/Parsers/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
 
-ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Services/ArchiveBudget.swift, Parsers/ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
+ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Parsers/Archives/ArchiveBudget.swift and ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
 
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
@@ -181,9 +181,9 @@ ImportScratchSpace (Services/ImportScratchSpace.swift): where imports stage pack
 SettingsPolicy (Models/SettingsPolicy.swift): the table of every validated preference.
 
 ## StoredPreference and PreferenceObserver
-<!-- id: storedpreference-preferenceobserver; keys: UserDefaults, preference key, KVO, settings change; src: TextMouth/Models/StoredPreference.swift -->
+<!-- id: storedpreference-preferenceobserver; keys: UserDefaults, preference key, KVO, settings change; src: TextMouth/Base/StoredPreference.swift -->
 
-StoredPreference and PreferenceObserver (Models/StoredPreference.swift): one definition of each preference's key and stored form, and notice of its changes.
+StoredPreference and PreferenceObserver (Base/StoredPreference.swift): one definition of each preference's key and stored form, and notice of its changes.
 
 ## Key names and accessible key display
 <!-- id: key-names-accessible-key-display; keys: keyboard shortcut, key name, spoken shortcut; src: TextMouth/Models/KeyboardShortcut.swift -->
@@ -236,9 +236,9 @@ Every utterance made from a book's text, or quoting a book, as Where Am I? and S
 SpeechMarkupGuard.neutralizedStrictly(_:) silences every bracket, tag-shaped or not, and neutralized(_:strictlyWithin:) does so within a range of a text, for the rest of a chunk the engine refused; neither touches the ampersand.
 
 ## TextMouthRuntime
-<!-- id: textmouthruntime; keys: test isolation, data directory, XCTest, user data; src: TextMouth/App/TextMouthRuntime.swift -->
+<!-- id: textmouthruntime; keys: test isolation, data directory, XCTest, user data; src: TextMouth/Base/TextMouthRuntime.swift -->
 
-TextMouthRuntime (App/TextMouthRuntime.swift): the one switch that keeps hosted tests away from the user's data, and the sandbox it gives each test process instead, deleted when the process is done with it.
+TextMouthRuntime (Base/TextMouthRuntime.swift): the one switch that keeps hosted tests away from the user's data, and the sandbox it gives each test process instead, deleted when the process is done with it.
 
 ## ViewBodyCounter
 <!-- id: viewbodycounter; keys: redraw count, body evaluation, SwiftUI, view invalidation, performance tests; src: TextMouth/Views/ViewBodyCounter.swift -->
@@ -299,9 +299,9 @@ NetworkReachability (Feeds/NetworkReachability.swift): whether this Mac is onlin
 MaintenanceFileAccess (Services/MaintenanceFileAccess.swift): how maintenance asks whether a book's files are in the cloud, and reads them without downloading.
 
 ## DiagnosticLog
-<!-- id: diagnosticlog; keys: logging, privacy, no titles, log level, redaction; src: TextMouth/Services/DiagnosticLog.swift -->
+<!-- id: diagnosticlog; keys: logging, privacy, no titles, log level, redaction; src: TextMouth/Base/DiagnosticLog.swift -->
 
-DiagnosticLog (Services/DiagnosticLog.swift): what a log line may say, and which lines are written.
+DiagnosticLog (Base/DiagnosticLog.swift): what a log line may say, and which lines are written.
 
 ## LogWriter and the log destination
 <!-- id: logwriter-log-destination; keys: rotation, Logs folder, log location, logging setting; src: TextMouth/Services/LogWriter.swift, TextMouth/Services/TextMouthPaths.swift -->
@@ -309,17 +309,17 @@ DiagnosticLog (Services/DiagnosticLog.swift): what a log line may say, and which
 LogWriter and TextMouthPaths.logDestination (Services/LogWriter.swift, Services/TextMouthPaths.swift): the one writer of log files, and the one place that decides each line's folder.
 
 ## BookTextSearch
-<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Search/BookTextSearch.swift, TextMouth/App/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/LibrarySearchText.swift -->
+<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Search/BookTextSearch.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/LibrarySearchText.swift -->
 
 BookTextSearch (Search/BookTextSearch.swift): the one matcher of Search in Book and Search Library (BookTextSearch.Matcher), the one context function (contextSnippet, 30 characters each side), and TextSearchOptions (matchCase, isRegularExpression).
 The matcher is NSString's range(of:options:range:) with .caseInsensitive, or none for Match Case, never .literal, so canonically equivalent spellings match; or an NSRegularExpression, case-insensitive unless case must match.
 Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .withTransparentBounds, .withoutAnchoringBounds]), which the reader uses to check where a library search's match is.
-BuildIdentity.cacheProducer (App/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
+BuildIdentity.cacheProducer (Base/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
 
 ## XMLEscaping
-<!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Services/Export/XMLEscaping.swift -->
+<!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Base/XMLEscaping.swift -->
 
-XMLEscaping (Services/Export/XMLEscaping.swift): the one escaper of XML text.
+XMLEscaping (Base/XMLEscaping.swift): the one escaper of XML text.
 XMLEscaping.text(_:) is for an element's content.
 XMLEscaping.attribute(_:) is for a double-quoted attribute whose line breaks must read back (tab, line feed, and carriage return as character references).
 XMLEscaping.markup(_:) is for markup that an HTML or XML parser reads, in content or in a double-quoted attribute where a tab or line break may stay: it does what text(_:) does, and writes " as &quot;.
@@ -352,9 +352,9 @@ ExportDocumentWalker holds the same limit, through MarkdownTree.read(_:within:in
 Because the count includes lines in code fences and every two columns of indentation, a code line of 129 `>` or of 258 spaces before `- ` blocks an export and an edit too, which is the cost of one limit.
 
 ## AsyncBridge
-<!-- id: asyncbridge; keys: semaphore, timeout, synchronous wait, Task.detached, priority inversion, audio tags; src: TextMouth/Services/AsyncBridge.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/BookContentAnalysisService.swift -->
+<!-- id: asyncbridge; keys: semaphore, timeout, synchronous wait, Task.detached, priority inversion, audio tags; src: TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/BookContentAnalysisService.swift -->
 
-AsyncBridge (Services/AsyncBridge.swift): lets synchronous parsing and analysis wait for async work, such as reading audio through AVFoundation.
+AsyncBridge (Base/AsyncBridge.swift): lets synchronous parsing and analysis wait for async work, such as reading audio through AVFoundation.
 The work runs at the waiter's priority or .medium, whichever is higher (waitPriority(for:)), so no thread waits on work of lower priority (#1581).
 waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - the detached task is cancelled, so work that follows cancellation ends, and work that ignores it finishes on its own and stores its late result where nobody reads it;

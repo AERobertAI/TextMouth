@@ -3,6 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Decoding an untrusted picture for text recognition (FMT34), within the
 /// limits every decode passes: only the common kinds, judged by the bytes;

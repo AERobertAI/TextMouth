@@ -2,6 +2,7 @@ import Combine
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Saving edited EPUB metadata writes the library's copy of the EPUB file
 /// first and publishes only what was saved (TODO A09). After a write that

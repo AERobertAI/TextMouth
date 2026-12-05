@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Every word of the Add to Library button and sheet (FR20): the button's
 /// title, label, and hint, the sheet's heading, and each choice's one-line

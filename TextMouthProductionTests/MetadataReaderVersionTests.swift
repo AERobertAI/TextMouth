@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The metadata reader's version, stamped on the rows it reads for, and the
 /// comparison that tells an older stamp from a newer one.

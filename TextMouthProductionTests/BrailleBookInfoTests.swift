@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information and Speak Info name a braille book's code (FMT21): the
 /// description of the table the book was imported with, such as "Unified

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Tests of the Interface Language picker (FR39): its choices and their words, what a change does and announces, the
 /// Mac's group hosted in a window, a live switch reaching the views and the menu bar, and the iPhone's Settings rows.

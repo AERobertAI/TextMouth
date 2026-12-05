@@ -4,7 +4,7 @@ import Foundation
 
 /// A font size as a style writes it: a length, or a share of the size of
 /// the style it is based on.
-enum ODTFontSize: Equatable {
+package enum ODTFontSize: Equatable {
     /// A size in points.
     case points(Double)
     /// A percentage of the inherited size (`150%` is 1.5).
@@ -13,7 +13,7 @@ enum ODTFontSize: Equatable {
     /// The size in a style's `fo:font-size` (`12pt`, `0.5in`, `1.2cm`,
     /// `10mm`, `16px`, `1pc`, or `120%`), or nil for a value that is none
     /// of these or not a sane size.
-    init?(_ value: String?) {
+    package init?(_ value: String?) {
         guard let text = value?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
         // The units a length can have, with their size in points.
         let units: [(suffix: String, points: Double)] = [
@@ -31,7 +31,7 @@ enum ODTFontSize: Equatable {
     }
 
     /// This size where it is based on `inherited` (a size in points).
-    func applied(to inherited: Double) -> Double {
+    package func applied(to inherited: Double) -> Double {
         switch self {
         case .points(let points): return points
         case .factor(let factor): return min(inherited * factor, 1_000)
@@ -42,32 +42,32 @@ enum ODTFontSize: Equatable {
 /// What one style states, or what a style and the styles it is based on
 /// state together. A property a style leaves unsaid is nil, so it is
 /// inherited.
-struct ODTStyleProperties: Equatable {
+package struct ODTStyleProperties: Equatable {
     /// `style:parent-style-name`: the style this one is based on.
-    var parent: String?
+    package var parent: String?
     /// `style:list-style-name`: the list a paragraph of the style belongs to.
-    var listStyleName: String?
+    package var listStyleName: String?
     /// Whether the style names a master page (`style:master-page-name`), in
     /// which case a paragraph or table of the style begins a page.
-    var hasMasterPage: Bool?
+    package var hasMasterPage: Bool?
     /// `style:default-outline-level`: the heading level of a paragraph of
     /// the style; 0 when the style declares none (an empty value).
-    var outlineLevel: Int?
+    package var outlineLevel: Int?
     /// Bold (`fo:font-weight`).
-    var bold: Bool?
+    package var bold: Bool?
     /// Italic (`fo:font-style`).
-    var italic: Bool?
+    package var italic: Bool?
     /// Hidden text (`text:display`).
-    var hidden: Bool?
+    package var hidden: Bool?
     /// The size of the text (`fo:font-size`).
-    var fontSize: ODTFontSize?
+    package var fontSize: ODTFontSize?
     /// A page break before (`fo:break-before`) and after (`fo:break-after`).
-    var breaksBefore: Bool?
-    var breaksAfter: Bool?
+    package var breaksBefore: Bool?
+    package var breaksAfter: Bool?
 
     /// These properties, with each one `child` states put over them: a
     /// style that is based on this one.
-    func overridden(by child: ODTStyleProperties) -> ODTStyleProperties {
+    package func overridden(by child: ODTStyleProperties) -> ODTStyleProperties {
         var merged = self
         merged.listStyleName = child.listStyleName ?? listStyleName
         merged.hasMasterPage = child.hasMasterPage ?? hasMasterPage
@@ -90,7 +90,7 @@ struct ODTStyleProperties: Equatable {
 }
 
 /// How a level of a list is marked.
-enum ODTListMarker: Equatable {
+package enum ODTListMarker: Equatable {
     /// Numbered (`text:list-level-style-number`).
     case number
     /// Bulleted (`text:list-level-style-bullet` and `-image`).
@@ -106,10 +106,10 @@ enum ODTListMarker: Equatable {
 /// `content.xml`, and the list styles, kept by name. It resolves a style
 /// through `style:parent-style-name`, with a guard against a chain that
 /// loops (a hostile file can name a style as its own ancestor).
-final class ODTStyleSheet {
+package final class ODTStyleSheet {
     /// The most styles a document may define. Real documents define
     /// hundreds; a file that defines more is not a document.
-    static let maximumStyles = 100_000
+    package static let maximumStyles = 100_000
 
     /// The longest chain of parents followed.
     private static let longestChain = 64
@@ -128,32 +128,32 @@ final class ODTStyleSheet {
     /// The styles already resolved, by family and name.
     private var resolved: [String: ODTStyleProperties] = [:]
     /// How many styles and list styles have been added.
-    private(set) var count = 0
+    package private(set) var count = 0
 
     /// Adds a style of `family` named `name` (empty for the family's
     /// default).
-    func add(_ properties: ODTStyleProperties, family: String, name: String) {
+    package func add(_ properties: ODTStyleProperties, family: String, name: String) {
         styles[family, default: [:]][name] = properties
         resolved.removeAll()
         count += 1
     }
 
     /// Adds a list style and the marks of its levels.
-    func addList(named name: String, levels: [Int: ODTListMarker]) {
+    package func addList(named name: String, levels: [Int: ODTListMarker]) {
         lists[name] = levels
         count += 1
     }
 
     /// The mark of `level` (1 is the outermost) of the list style `name`,
     /// or nil when the document defines no such level.
-    func marker(ofList name: String?, level: Int) -> ODTListMarker? {
+    package func marker(ofList name: String?, level: Int) -> ODTListMarker? {
         name.flatMap { lists[$0]?[level] }
     }
 
     /// The properties the style `name` of `family` states with those of
     /// every style it is based on, put over the family's default. Nil `name`
     /// gives the default alone; a name the document does not define does too.
-    func properties(family: String, name: String?) -> ODTStyleProperties {
+    package func properties(family: String, name: String?) -> ODTStyleProperties {
         let key = family + "\u{0}" + (name ?? "")
         if let known = resolved[key] { return known }
         // The chain, the style first, with a guard against loops.
@@ -183,7 +183,7 @@ final class ODTStyleSheet {
 
     /// The size of text in points where no style says: the default
     /// paragraph style's, or 12.
-    var defaultPointSize: Double {
+    package var defaultPointSize: Double {
         properties(family: "paragraph", name: nil).fontSize?.applied(to: Self.defaultPoints) ?? Self.defaultPoints
     }
 }
@@ -194,9 +194,9 @@ final class ODTStyleSheet {
 /// automatic styles of `content.xml`, which come before the body. The
 /// content reader hands it the elements it does not read itself
 /// (`ODTStyleCollector.handles(_:)`).
-final class ODTStyleCollector {
+package final class ODTStyleCollector {
     /// The style sheet the definitions go into.
-    let sheet: ODTStyleSheet
+    package let sheet: ODTStyleSheet
 
     /// The style being defined: its family, its name, and what it says.
     private var style: (family: String, name: String, properties: ODTStyleProperties)?
@@ -204,18 +204,18 @@ final class ODTStyleCollector {
     private var list: (name: String, levels: [Int: ODTListMarker])?
 
     /// A collector that adds the styles it reads to `sheet`.
-    init(sheet: ODTStyleSheet) {
+    package init(sheet: ODTStyleSheet) {
         self.sheet = sheet
     }
 
     /// Whether `name` is a style element that this collector reads.
-    static func handles(_ name: String) -> Bool {
+    package static func handles(_ name: String) -> Bool {
         name.hasPrefix("style:") || name.hasPrefix("text:list-style") || name.hasPrefix("text:list-level-style")
     }
 
     /// An element starts. Whether the sheet outgrew its limit is for the
     /// caller to ask (`ODTStyleSheet.count`).
-    func start(_ name: String, attributes: [String: String]) {
+    package func start(_ name: String, attributes: [String: String]) {
         switch name {
         case "style:style":
             style = (attributes["style:family"] ?? "", attributes["style:name"] ?? "", ODTStyleProperties(
@@ -249,7 +249,7 @@ final class ODTStyleCollector {
     }
 
     /// An element ends.
-    func end(_ name: String) {
+    package func end(_ name: String) {
         switch name {
         case "style:style", "style:default-style":
             if let finished = style { sheet.add(finished.properties, family: finished.family, name: finished.name) }
@@ -298,24 +298,24 @@ final class ODTStyleCollector {
 
 /// Reads the styles of `styles.xml`, or of any part that holds only
 /// style definitions, into a sheet.
-final class ODTStylesReader: ODTXMLReader {
+package final class ODTStylesReader: ODTXMLReader {
     private let collector: ODTStyleCollector
 
     /// Prepares to read `data`, the part at `file`, into `sheet`.
-    init(data: Data, file: String, sheet: ODTStyleSheet) {
+    package init(data: Data, file: String, sheet: ODTStyleSheet) {
         collector = ODTStyleCollector(sheet: sheet)
         super.init(data: data, file: file)
     }
 
     /// A style element starts; the master pages' text is skipped.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         // The master pages' headers and footers hold text, which is not read.
         if name == "style:master-page" || name == "office:master-styles" { return skipSubtree() }
         collector.start(name, attributes: attributes)
     }
 
     /// A style element ends, and the style is added.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         collector.end(name)
         // A style is added where it ends, so this is where the limit is met.
         if collector.sheet.count > ODTStyleSheet.maximumStyles { fail(TextutilConverter.Failure.unreadable(.odt)) }
@@ -326,7 +326,7 @@ final class ODTStylesReader: ODTXMLReader {
 
 extension OfficeRun {
     /// This run with the text properties `properties` state put over it.
-    func applying(_ properties: ODTStyleProperties) -> OfficeRun {
+    package func applying(_ properties: ODTStyleProperties) -> OfficeRun {
         var run = applying(
             bold: properties.bold, italic: properties.italic,
             size: properties.fontSize.map { OfficeRun.halfPoints($0.applied(to: Double(size) / 2)) }

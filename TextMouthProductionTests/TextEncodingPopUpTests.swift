@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information's Text Encoding pop-up (encodingchoice), as the sheet
 /// draws it and VoiceOver meets it: its items, with the encoding the book is
