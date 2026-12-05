@@ -64,7 +64,7 @@ Outside the Reading List, userChangedSort(_:at:) saves only a sort that LibraryS
 Choosing the field shown again returns the sort unchanged (A11), so nothing is saved, and only LibrarySortChange.reverseDirection, the menu's Sort Ascending or Sort Descending, reverses a direction.
 
 ### A book's row in memory
-<!-- id: book-row-memory; keys: copy-on-write, add a field, new field, Book fields, Mirror, memory size; src: TextMouth/Models/Book.swift, TextMouthProductionTests/BookBoxTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthProductionTests/UncheckedConcurrencyPolicyTests.swift -->
+<!-- id: book-row-memory; keys: copy-on-write, add a field, new field, Book fields, Mirror, memory size; src: TextMouth/Models/Book.swift, TextMouthProductionTests/BookBoxTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
 
 A book's row in memory (audit C13): struct Book keeps its whole API, but its stored fields live in one private final class, Book.Storage.
 Every copy of a Book shares that box until one copy is written.
