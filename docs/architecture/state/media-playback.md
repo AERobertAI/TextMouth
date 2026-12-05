@@ -134,7 +134,7 @@ Speech, for text books.
   AudioEngineService's render(_:completion:) runs its job on the engine's renderQueue (the global queue unless a test passes its own), and a job whose engine is gone reports false on the main queue, so SpeechRenderCoordinator's queue, which waits for each report, is never held.
 
 ## Audiobook playback and its failures
-<!-- id: audiobook-playback-failures; keys: audio player, M4B, MP3, chapter end, retry, DAISY, stopped responding; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Models/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/SleepTimerService.swift -->
+<!-- id: audiobook-playback-failures; keys: audio player, M4B, MP3, chapter end, retry, DAISY, stopped responding; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/SleepTimerService.swift -->
 
 Audiobook playback, and its failures.
 
@@ -261,7 +261,7 @@ SoundEffectService plays through SystemSoundEffectPlayer, an actor on its own se
 AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every format the import converts (ImportAudioConverter.isNeverDecodedInApp(_:): a converted extension but TextMouth's own CAF, or a file that begins with OggS), and AVAudioEditorPlayer holds no item for a preview of one (B06, FMT09).
 
 ## Metadata probing of audio files
-<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift -->
+<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift -->
 
 AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:), extractFullMetadata(from:), and getDuration(of:)) open an AVURLAsset to probe a file.
 It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it).

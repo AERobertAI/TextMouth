@@ -107,7 +107,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
      It holds no text of the book.
 
 ### Braille file characters and tables
-<!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
+<!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
 
 - Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice (ViewModels/LibraryViewModel+TextEncoding.swift), one of .textEncoding, .brailleFileCode, .brailleTable, and .brailleFileCodeAndTable.
   The .brailleFileCode choice is a BRF or BRL book's file characters.

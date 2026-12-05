@@ -105,7 +105,7 @@ The silence between one track's end and the next track's start, in milliseconds,
 - The gap you hear is the pause plus about a quarter of a second while the next track starts.
 
 ### The older keys
-<!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio book; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Models/AudioSegment.swift -->
+<!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio book; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
 These still work, though tracks does their work in one place and can't be used with them.
 - order: a list of file names in the order the book plays them.
   Tracks it leaves out play after the listed ones, in Finder's order.

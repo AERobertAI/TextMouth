@@ -22,7 +22,7 @@ MPEG-4, QuickTime, and anything unrecognized go to afinfo, whose codec decides (
 So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
 
 ## Reading a source's audio facts
-<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo, failed Ogg book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
+<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo, failed Ogg book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
 
 ImportAudioConverter reads a source's facts from OggHeaderReader for Ogg (Vorbis, Opus, or FLAC), and from AudioFileInfo for the rest: afinfo -x -r, run by WatchedProcess.runCapturingOutput, gives the container, codec, channels, sample rate, bit depth, length, and whether it names a channel layout.
 No Apple audio API opens the source in TextMouth's process.
@@ -110,7 +110,7 @@ NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom u
 NeroChapterReader.bookChapters(from:fileDuration:) sorts the chapters, drops one at or past the end of the file, and names an untitled one "Chapter N".
 
 ## Chapters in WAVE, AIFF, FLAC, and Ogg files, and in converted ones
-<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Services/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
+<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
 
 Chapters: FileChapterReaders.bookChapters(of:lasting:leadingTitle:) is the one place that picks the reader by a file's kind, when AVFoundation finds no chapter (AudioPlaybackService.extractChapters):
 - a Nero list for an MPEG-4 file (above);
@@ -181,7 +181,7 @@ A file the import converts keeps its chapters through the conversion:
 The formats macOS cannot read (WMA, Matroska, WebM, and the rest) are converted by the FFmpeg built into the app: see [Imports: audio only FFmpeg reads](imports-audio-ffmpeg.md).
 
 ## Playlists
-<!-- id: playlists; keys: playlist import, .m3u, m3u8, folder book, duplicate playlist, skipped entries, Book Imported alert, streaming playlist; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: playlists; keys: playlist import, .m3u, m3u8, folder book, duplicate playlist, skipped entries, Book Imported alert, streaming playlist; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 Playlists (FMT10): importFileWithReport sends an M3U or M3U8 file (M3UPlaylist.isPlaylist, by extension) to importPlaylistWithReport, which builds a folder book through publishTracks as importAudioFolderWithReport does.
 M3UPlaylist.read(at:) takes at most 4 MiB (an .m3u8 as UTF-8, an .m3u through TextFileDecoder) and parse reads #PLAYLIST, #EXTINF, and #EXT-X- lines.
@@ -209,9 +209,9 @@ ImportedBook.notice holds PlaylistImportWording.notice(playlistName:skipped:) (a
 The library presents it under ImportProgressWording.bookImportedTitle ("Book Imported", where a failure's alert says "Error") and does not open the book.
 
 ## OggHeaderReader
-<!-- id: oggheaderreader; keys: Ogg header, granulepos, chained Ogg, multiplexed stream, Ogg tags, Ogg duration, page CRC, cover art; src: TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/AudioPlaybackService.swift -->
+<!-- id: oggheaderreader; keys: Ogg header, granulepos, chained Ogg, multiplexed stream, Ogg tags, Ogg duration, page CRC, cover art; src: TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioPlaybackService.swift -->
 
-OggHeaderReader (Services/OggHeaderReader.swift, REV17a) reads an Ogg file's codec (Vorbis, Opus, or, since FMT09, FLAC), channels, sample rate, bit depth (FLAC), length, and tags from the file's own bytes.
+OggHeaderReader (Parsers/OggHeaderReader.swift, REV17a) reads an Ogg file's codec (Vorbis, Opus, or, since FMT09, FLAC), channels, sample rate, bit depth (FLAC), length, and tags from the file's own bytes.
 Ogg FLAC's first packet (identifyFLAC) is the mapping header, "fLaC", and the STREAMINFO block, which gives the rate, channels, bits a sample, and total samples.
 The length is the last granule position, refused when STREAMINFO's total differs from it by more than a second.
 Its tags are the VORBIS_COMMENT block among the header packets (flacTags).
@@ -300,6 +300,6 @@ The library's one-time conversion of its Ogg books (convertOggBooksOnce), conver
 Also commitTracks discards the converted files (ImportAudioConverter.discard) when it throws.
 
 ## Files of the audio the import converts
-<!-- id: files-audio-import-converts; keys: file list, audio import files; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Resources/Info.plist -->
+<!-- id: files-audio-import-converts; keys: file list, audio import files; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Resources/Info.plist -->
 
 The files are the paths in this section's marker.

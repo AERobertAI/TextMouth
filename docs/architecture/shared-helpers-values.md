@@ -4,9 +4,9 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## AudioSegment and AudioClipChain
-<!-- id: audiosegment-audioclipchain; keys: chapter time, file time, split audio, offset; src: TextMouth/Models/AudioSegment.swift, TextMouth/Services/AudioPlaybackService.swift -->
+<!-- id: audiosegment-audioclipchain; keys: chapter time, file time, split audio, offset; src: TextMouth/Parsers/AudioSegment.swift, TextMouth/Services/AudioPlaybackService.swift -->
 
-AudioSegment and AudioClipChain (Models/AudioSegment.swift, Services/AudioPlaybackService.swift): a segmented chapter's clips, never an empty list, and the one conversion between a time in the chapter and a time in a clip's file.
+AudioSegment and AudioClipChain (Parsers/AudioSegment.swift, Services/AudioPlaybackService.swift): a segmented chapter's clips, never an empty list, and the one conversion between a time in the chapter and a time in a clip's file.
 
 ## TimeLeftEstimate and WorkTiming
 <!-- id: timeleftestimate-worktiming; keys: ETA, time remaining, rounding; src: TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Models/ImportProgressWording.swift -->

@@ -57,7 +57,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - Every count is capped before anything is made for it, and no stream traps: each reader throws a `SevenZipError`.
 
 ## In the app
-<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/RefusedFormatAdvice.swift -->
+<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Parsers/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/RefusedFormatAdvice.swift -->
 
 - `OwnArchive` is what an import needs of an archive TextMouth unpacks itself; RAR, 7z, and tar (see [Imports: tar archives and compressed files](imports-tar.md)) all conform.
   So the stand-in, a collection's one password question, and the large-archive path are written once against it (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).

@@ -226,7 +226,7 @@ Book Info, in a book's context menu, edits a plain text, Markdown, or HTML book'
 Save waits for a title of more than spaces, and drops the spaces typed around the title or the author.
 
 ### The Braille Code row
-<!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 A braille book's sheet, under the heading Book Information, has the same fields and one more row, "Braille Code", after Format, which names the code the book was imported with, such as "Unified English Braille, contracted (Grade 2)".
 VoiceOver reads it as "Braille Code, Unified English Braille, contracted (Grade 2)".

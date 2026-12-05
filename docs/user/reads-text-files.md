@@ -31,7 +31,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
 
 ## RAR archives
-<!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1, Large Archive; src: TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/Archives/RAR/RARArchive.swift -->
+<!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1, Large Archive; src: TextMouth/Parsers/Archives/ArchiveStandIn.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/Archives/RAR/RARArchive.swift -->
 
 TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   RAR 7 archives use RAR 5's format, but none has been tested yet.

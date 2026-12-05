@@ -143,7 +143,7 @@ How books are added is in [Adding books](adding-books.md).
   - On the Mac, a Word document older than Word 6 is unreadable when textutil exits on it, or writes nothing for it, which is what it does when it cannot read a file.
 
 ### Documents on iOS
-<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, not available on iPhone; src: TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift -->
+<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, not available on iPhone; src: TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 - On iOS, which runs no helper program, a Word document older than Word 6 is refused with "Converting this kind of file is not available on iPhone yet."
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
@@ -352,7 +352,7 @@ How books are added is in [Adding books](adding-books.md).
   - For a translation that failed any other way, because the helper is missing, could not start, ended with an error, or wrote output that does not match what it was given: "TextMouth could not translate this braille."
 
 ### Playlists that can't be imported
-<!-- id: playlists-that-cant-be-imported; keys: M3U refused, streaming playlist, HLS, web addresses, 4 MiB; src: TextMouth/Models/PlaylistImportWording.swift, TextMouth/Parsers/M3UPlaylist.swift -->
+<!-- id: playlists-that-cant-be-imported; keys: M3U refused, streaming playlist, HLS, web addresses, 4 MiB; src: TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Parsers/M3UPlaylist.swift -->
 
 - A playlist that can't be imported is refused at the step "Reading the file", as in "Could not import “radio.m3u8”.
   Reading the file failed: It is a streaming playlist for web audio, which TextMouth does not import."

@@ -175,7 +175,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - Remove from Library Only keeps the web address and the Reading choice, so a book added back can still be reloaded.
 
 ## Braille Code
-<!-- id: braille-code; keys: braille table, liblouis, UEB, BRF, BRL, PEF, Grade 2; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/ViewModels/BookRereadChoosing.swift -->
+<!-- id: braille-code; keys: braille table, liblouis, UEB, BRF, BRL, PEF, Grade 2; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BookRereadChoosing.swift -->
 
 Braille Code, in Book Information, is a pop-up button that names the braille code a braille book's text is translated to print with, and reads the book's file again with another when you choose one.
 VoiceOver says its value first, then its label, as in "Unified English Braille, contracted (Grade 2), Braille Code, pop-up button", and its hint is "Choose another braille code to read the book's file again with it."
@@ -187,7 +187,7 @@ It works as the Text Encoding pop-up does, which this page describes above, exce
 Which books have it: any braille book, whatever its file (BRF, BRL, or PEF), except a feed's item, whose sheet keeps the plain Braille Code row.
 
 ### The Braille Code items
-<!-- id: braille-code-items; keys: braille tables, VoiceOver tables, macOS update, Grade 1, Grade 2; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
+<!-- id: braille-code-items; keys: braille tables, VoiceOver tables, macOS update, Grade 1, Grade 2; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
 Its items are the braille codes this TextMouth and this Mac offer, each named as the book's row and Speak Info name it, such as "Unified English Braille, contracted (Grade 2)" or "French braille, contracted (Grade 2), in French", with the book's own selected.
 A book that records no code shows the default one.

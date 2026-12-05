@@ -1,5 +1,5 @@
 # Imports: RAR archives
-<!-- id: imports-rar; keys: FMT58, RAR, .rar, .cbr, comic, rardecode, rars; src: TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift -->
+<!-- id: imports-rar; keys: FMT58, RAR, .rar, .cbr, comic, rardecode, rars; src: TextMouth/Parsers/Archives/RAR/RARArchive.swift, TextMouth/Parsers/Archives/ArchiveStandIn.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth reads RAR archives and .cbr comics, with passwords, on the Mac and on the iPhone, in Swift of its own (FMT58).
@@ -67,7 +67,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
 
 ## In the app: the stand-in
-<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Parsers/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
 
 A 7z archive (see [Imports: 7z archives](imports-7z.md)) and a tar archive or compressed file (see [Imports: tar archives and compressed files](imports-tar.md)) take this path too: the stand-in, the password question, and the large-archive path are written once against `OwnArchive`.
 A tar archive keeps no password, so it is never asked one.

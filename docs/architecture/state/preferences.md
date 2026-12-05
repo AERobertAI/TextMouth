@@ -36,13 +36,13 @@ The preferences store.
   - DiagnosticLog.TraceSwitch: the hidden trace-logging switch, diagnosticTraceLogging.
 
 ### Log, export, and braille preferences
-<!-- id: log-export-braille-preferences; keys: braille table, BRF, log folder, Export button, UEB, brailleTable; src: TextMouth/Models/LogLocation.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Models/BrailleTableOrigin.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Models/Book.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: log-export-braille-preferences; keys: braille table, BRF, log folder, Export button, UEB, brailleTable; src: TextMouth/Models/LogLocation.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Models/Book.swift, TextMouth/Views/Settings/BrailleSettingsView.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
 - The log writer, through LogLocation.preference: where the logs are written, logLocation ("dataDirectory" or "machine"), which it reads for every line.
   Storage settings change it through SettingsViewModel.logLocation, and config.json mirrors it.
 - Export, through BookExportPreferences.showInReaderToolbar: whether reader toolbars show an Export button, under showExportInReaderToolbar.
   Playback settings change it through SettingsViewModel.showExportInReaderToolbar, as Storage settings change logLocation, and config.json mirrors it.
-- Braille, through BraillePreferences.table (Models/BrailleTableCatalog.swift): the braille table braille files are read and written with, by its stored value (BrailleTableSource: a bundled table's file name, or "mac:" and the file name of one of this Mac's tables), under brailleTable.
+- Braille, through BraillePreferences.table (Parsers/BrailleTableCatalog.swift): the braille table braille files are read and written with, by its stored value (BrailleTableSource: a bundled table's file name, or "mac:" and the file name of one of this Mac's tables), under brailleTable.
   It reads as the stored value when that is a table of the app's own pack, a "mac:" name, or, on the Mac, a bare file name of a VoiceOver file whose header makes a table, such as the value an iPhone stores (BrailleTableCatalog.storableValue(_:), which reads that one header and never the folder).
   A table that only writes braille is kept too, and a platform never rewrites a value it reads (see [Braille table pack](braille-table-pack.md#stored-values-on-each-platform)).
   A Mac table is kept even when this Mac no longer has it, so that an import or an export refuses it by name.
