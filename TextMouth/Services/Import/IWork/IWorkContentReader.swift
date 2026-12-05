@@ -22,13 +22,6 @@ enum IWorkBlock: Equatable {
     }
 }
 
-/// Which of Apple's three apps wrote a document.
-enum IWorkKind: Equatable, Sendable {
-    case pages
-    case keynote
-    case numbers
-}
-
 /// The words the reader adds to a document's own, and how it writes
 /// numbers and dates. The app gives its interface's words
 /// (`IWorkWording.labels`); the reader itself names no interface text, so
