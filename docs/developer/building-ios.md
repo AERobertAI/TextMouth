@@ -191,6 +191,7 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   The report gives the app (the files' sizes, counted as `make check` counts the Mac app's), the IPA, an estimate of the App Store download, the 15 biggest files, and the executable by module, from the linker's map.
   A Swift symbol counts for the module its mangled name begins with, any other symbol for the library it was linked from, and a last line holds the bytes in no symbol (headers, link-edit data, padding), so the lines add up to the executable's size.
   Zero-fill symbols (`__bss`, `__common`, `__thread_bss`) take memory but no bytes in the file, so they have a line of their own, outside the split.
+  Under full LTO the map lists each symbol under the bitcode object that defined its name, and what the optimizer made with no such name under its own object, which the report counts as module unknown.
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
 - **On GitHub,** a request with `ios_size` makes `run-ios-build.py` build the device app after the Simulator build, and add `Size:` lines (and `Size detail:` lines) to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
