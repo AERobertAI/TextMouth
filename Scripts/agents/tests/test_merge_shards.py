@@ -165,6 +165,23 @@ class MergeShardsTests(unittest.TestCase):
         _, summary = self.merged(1)
         self.assertIn("Executed 7 tests, with 0 tests skipped and 1 failures", summary)
 
+    def test_a_result_that_the_apps_log_lines_split_is_counted(self):
+        # Train 1205-0306's run.log:74061: the app's log line landed inside the word "passed", which ended on the next
+        # line. Its run.log:41958: three landed inside a test's name, one of them split by the next, and the result
+        # came four lines later. Both tests passed, and the merged line said 15866 tests for 15868.
+        log_line = "2026-12-05 08:45:43.275496+0000 TextMouth[41832:374875] [crashhandler] CrashHandler proxy error\n"
+        cases = "".join(f"Test Case '-[FooTests testNumber{i}]' passed (0.1 seconds).\n" for i in range(3))
+        cases += "Test Case '-[FooTests testWordSplit]' pass" + log_line + "ed (0.003 seconds).\n"
+        cases += ("Test Case '-[FooTests testNameSpl" + log_line + log_line
+                  + "2026-12-05 08:45:43.831769+0000 TextMouth[41832:222024] [crashhandler] Error Dom" + log_line
+                  + "itAndFailed]' failed (0.091 seconds).\n" + "ain=NSCocoaErrorDomain Code=4099\n")
+        # A split "started" line is no result; a result at the end of a log line is kept (only lines with none are cut).
+        cases += "Test Case '-[FooTests testStartedOnly]' sta" + log_line + "rted (Iteration 1 of 3).\n"
+        cases += "2026-12-05 08:45:44.1+0000 TextMouth[41832:1] logTest Case '-[FooTests testAtLogEnd]' passed (0.1 seconds).\n"
+        self.shard(1, PASSING.format(n=3, s=0, t=1.0), log=cases + LOG_PASSED)
+        _, summary = self.merged(1)
+        self.assertIn("Executed 6 tests, with 0 tests skipped and 1 failures", summary)
+
     def test_a_shard_stopped_at_its_time_limit_says_so_in_the_merged_problem(self):
         self.shard(1, "FAILED in 80 minutes\nFAILED: the run was stopped after 80 minutes\nFAILED\n")
         _, summary = self.merged(1)
