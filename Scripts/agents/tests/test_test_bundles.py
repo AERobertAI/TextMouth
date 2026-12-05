@@ -122,6 +122,15 @@ class AnyFailedTests(unittest.TestCase):
         self.assertFalse(test_bundles.any_failed({}))
 
 
+class TheShardTimesTests(unittest.TestCase):
+    """class_times.py, which balances the shards, times the classes of both bundles and never a bundle or a run."""
+
+    def test_each_bundles_classes_are_timed(self):
+        import class_times
+        self.assertEqual(class_times.class_times(bundle_logs.HOSTED_BUNDLE_FAILED),
+                         {"ModuleTests": 0.003, "HostedTests": 0.478})
+
+
 class LogReaderTestCase(unittest.TestCase):
     """Writes a log into a temporary folder for a reader that takes a path."""
 
