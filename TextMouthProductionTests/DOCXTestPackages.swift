@@ -1,5 +1,4 @@
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Small Word Documents Built in the Tests

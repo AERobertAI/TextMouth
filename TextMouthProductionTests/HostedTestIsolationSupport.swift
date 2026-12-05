@@ -1,6 +1,5 @@
 import CryptoKit
 import XCTest
-@testable import TextMouth
 @testable import TextMouthBase
 
 // MARK: - The Machine's Speed

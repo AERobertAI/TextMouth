@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Limits of the Tests
