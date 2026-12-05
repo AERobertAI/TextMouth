@@ -9,11 +9,14 @@ struct TextMouthApp: App {
     @StateObject private var soundEffectService = SoundEffectService()
     @StateObject private var libraryWindowRouter = LibraryWindowRouter.shared
 
-    /// Installs the real cloud services (FR02) before anything else runs.
+    /// Installs the lower modules' seams (FR76) and the real cloud services
+    /// (FR02) before anything else runs.
     /// The app's initializer is the earliest point: SwiftUI creates the
     /// library model above before `applicationWillFinishLaunching`, and the
     /// library's launch checks use the services.
     init() {
+        // The lower modules' seams (FR76), the diagnostic log's files first, before anything logs.
+        LaunchSeams.install()
         // The interface-text engine's problems (a missing or damaged pack, an unknown ID) go to the debug log.
         InterfaceText.reportProblemsToDiagnosticLog()
         CloudServices.installSystemServices()

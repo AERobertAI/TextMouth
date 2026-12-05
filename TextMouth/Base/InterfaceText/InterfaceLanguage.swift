@@ -41,8 +41,11 @@ enum InterfaceLanguage {
     /// What a lookup registers a dependency on, so that a switch runs again every SwiftUI body that looked up a line.
     private static let observation = InterfaceLanguageObservation()
 
-    /// Publishes a switch to the `Commands` structs, which observe it as they observe the front window's kind.
-    @MainActor static let observer = InterfaceLanguageObserver()
+    /// Tells the app's observer of a switch (`InterfaceLanguageObserver`, which the menu bar's `Commands` observe as they
+    /// observe the front window's kind, and which posts `didChange` as well). The observer, an `ObservableObject`, stays
+    /// in the app (FR76), so each app sets this at launch (`LaunchSeams.install()`). Until it is set, as in a test without
+    /// the app, a switch posts `didChange` alone, since nothing else can be observing.
+    @MainActor static var publishHook: (@MainActor () -> Void)?
 
     /// Posted (on the main thread) after the language in use changed. AppKit code that sets a title once observes it
     /// and sets the title again, so every open window is worded again; only an alert or a file panel already open
@@ -87,9 +90,19 @@ enum InterfaceLanguage {
     /// switched.
     private static func publishChange() {
         if Thread.isMainThread {
-            MainActor.assumeIsolated { observer.publish() }
+            MainActor.assumeIsolated { publish() }
         } else {
-            DispatchQueue.main.async { MainActor.assumeIsolated { observer.publish() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { publish() } }
+        }
+    }
+
+    /// Tells the observers now: through the app's hook when it has set one (`publishHook`), which also posts
+    /// `didChange`; by posting `didChange` alone otherwise.
+    @MainActor private static func publish() {
+        if let publishHook {
+            publishHook()
+        } else {
+            NotificationCenter.default.post(name: didChange, object: nil)
         }
     }
 
@@ -276,16 +289,5 @@ final class InterfaceLanguageObservation: Observable, Sendable {
     /// Runs `change` between the "will change" and "did change" of every dependency.
     func swap(_ change: () -> Void) {
         registrar.withMutation(of: self, keyPath: \.revision, change)
-    }
-}
-
-/// Publishes a switch of language to what observes an `ObservableObject`: the menu bar's `Commands`, as they observe the
-/// front window's kind. It also posts `InterfaceLanguage.didChange`.
-@MainActor
-final class InterfaceLanguageObserver: ObservableObject {
-    /// Tells the observers that the language changed.
-    func publish() {
-        objectWillChange.send()
-        NotificationCenter.default.post(name: InterfaceLanguage.didChange, object: nil)
     }
 }

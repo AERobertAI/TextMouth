@@ -2,10 +2,12 @@ import Foundation
 
 /// TextMouth's one policy for its diagnostic logs: what a line may say,
 /// which lines are written, and how many (TODO Q07). Log lines go through
-/// here, to `TextMouthPaths.appendLog` and the log writer beneath it
-/// (`LogWriter`), which writes them without ever blocking or crashing the
-/// app and rotates each file at 2 MB into a single `.previous` generation.
-/// Nothing else calls that writer, as `LogContentPolicyTests` checks.
+/// here, to the sink each app installs at launch (`DiagnosticLogSink`, FR76):
+/// the apps' sink hands them to `TextMouthPaths.appendLog` and the log writer
+/// beneath it (`LogWriter`), which writes them without ever blocking or
+/// crashing the app and rotates each file at 2 MB into a single `.previous`
+/// generation. Nothing else calls that writer, as `LogContentPolicyTests`
+/// checks.
 ///
 /// ## What a line may contain
 ///
@@ -84,7 +86,9 @@ enum DiagnosticLog {
     /// The log files, all in one folder: the data directory's Logs folder,
     /// or this Mac's ~/Library/Logs/TextMouth, as Storage settings choose
     /// and the data directory allows (`TextMouthPaths.logDestination`). Each
-    /// keeps at most two generations: itself and one `.previous`.
+    /// keeps at most two generations: itself and one `.previous`. Where a
+    /// file is now (`url`) is the app's to say, beside its sink
+    /// (`DiagnosticLogFileSink`).
     enum File: String, CaseIterable, Sendable {
         /// The main log: every line that has no log of its own below.
         case debug = "textmouth_debug.log"
@@ -94,11 +98,6 @@ enum DiagnosticLog {
         /// Speech's log: the switches between direct speech and rendered
         /// audio, and how each chunk of direct speech started and finished.
         case speechTransitions = "textmouth_transition.log"
-
-        /// Where the file is now: in the folder lines go to now.
-        var url: URL {
-            TextMouthPaths.logsDir.appendingPathComponent(rawValue)
-        }
     }
 
     // MARK: - Limits
@@ -115,6 +114,27 @@ enum DiagnosticLog {
 
     /// The tag of the line that reports dropped trace lines.
     static let suppressionTag = "TRACE_SUPPRESSED"
+
+    /// The most lines held in memory before a sink is installed
+    /// (`install(sink:)`). Both apps install theirs before they log anything,
+    /// so none is held there; the limit only keeps a process that never
+    /// installs one, such as a test bundle without the app, from holding
+    /// lines without end. A line over it is not kept.
+    static let heldLineLimit = 10_000
+
+    /// The root folder, standing for no data directory: it has no prefix to
+    /// remove (`dataDirectoryPrefixes(of:)`), so every absolute path is named
+    /// by its name alone, as one outside the data directory is.
+    static let noDataDirectory = URL(fileURLWithPath: "/", isDirectory: true)
+
+    // MARK: - The Sink
+
+    /// Sets where the app's lines go (FR76): each app's file sink, once,
+    /// first thing at launch (`LaunchSeams.install()`). A line logged before
+    /// then was held, and is written now, in the order it came.
+    static func install(sink: any DiagnosticLogSink) {
+        Gate.shared.install(sink)
+    }
 
     // MARK: - Writing Lines
 
@@ -148,9 +168,11 @@ enum DiagnosticLog {
 
     /// How a log line names the file or folder at `path`: its path inside the
     /// data directory, or only its name when it lies anywhere else. A relative
-    /// path is already loggable and is returned as it is.
+    /// path is already loggable and is returned as it is. Before the app
+    /// installs its sink no data directory is known, so an absolute path is
+    /// named by its name alone.
     static func loggablePath(_ path: String) -> String {
-        loggablePath(path, dataDirectory: TextMouthPaths.root)
+        loggablePath(path, dataDirectory: Gate.shared.dataDirectory ?? noDataDirectory)
     }
 
     /// How a log line names the file or folder at `url` (see
@@ -378,14 +400,22 @@ extension DiagnosticLog {
 
 extension DiagnosticLog {
 
-    /// Applies the policy to each line and hands what passes to the writer:
+    /// Applies the policy to each line and hands what passes to the sink:
     /// events always, trace lines while tracing is on and their category's
-    /// rate limit allows. The app uses `shared`; tests make their own, with
-    /// their own switch, clock, data directory, and writer.
+    /// rate limit allows. The app uses `shared`, whose sink each app installs
+    /// at launch; tests make their own, with their own switch, clock, data
+    /// directory, and writer.
+    ///
+    /// Until a gate has a sink it holds the lines that pass, at most
+    /// `heldLineLimit` of them, and writes them through the sink once it is
+    /// installed (`install(_:)`), in the order they came. The content rules
+    /// are applied as a line is written, against the sink's data directory,
+    /// so a held line leaves out the same location a line written at once
+    /// does.
     ///
     /// `@unchecked Sendable`: the closures are `@Sendable` constants, and
-    /// the one mutable property, the limiters, is only read or changed while
-    /// holding `lock`.
+    /// the mutable properties (the limiters, the sink, and the held lines)
+    /// are only read or changed while holding `lock`.
     final class Gate: @unchecked Sendable {
         /// The gate the app's log lines pass.
         static let shared = Gate()
@@ -394,10 +424,6 @@ extension DiagnosticLog {
         private let isTracing: @Sendable () -> Bool
         /// The current time, in seconds of a monotonic clock.
         private let now: @Sendable () -> TimeInterval
-        /// The data directory whose location lines leave out.
-        private let dataDirectory: @Sendable () -> URL
-        /// Writes one finished line to one log file.
-        private let write: @Sendable (_ line: String, _ file: File) -> Void
         /// Shows one event line in the console.
         private let echo: @Sendable (_ line: String) -> Void
         /// How many trace lines of a category are written a second.
@@ -405,32 +431,37 @@ extension DiagnosticLog {
         /// The shortest time between two reports of dropped lines.
         let reportInterval: TimeInterval
 
-        /// Guards `limiters`: lines arrive from every thread.
+        /// Guards `limiters`, `sink`, and `held`: lines arrive from every
+        /// thread. Never held while a sink is called, which may log itself.
         private let lock = NSLock()
         /// Each category's rate limit, made at its first trace line.
         private var limiters: [Category: TraceRateLimiter] = [:]
+        /// Where finished lines go; nil until one is installed.
+        private var sink: (any DiagnosticLogSink)?
+        /// The lines that passed before there was a sink, oldest first.
+        private var held: [PendingLine] = []
 
         /// A gate. The defaults are the app's: the trace switch, the system's
-        /// uptime, the current data directory, the shared log writer, and
-        /// standard output.
+        /// uptime, no sink until the app installs its own (`install(_:)`), and
+        /// standard output. A test gives a writer, and the data directory to
+        /// write against (none when nil), and its gate writes at once.
         init(
             isTracing: @escaping @Sendable () -> Bool = { TraceSwitch.isOnInThisProcess },
             now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-            dataDirectory: @escaping @Sendable () -> URL = { TextMouthPaths.root },
+            dataDirectory: (@Sendable () -> URL)? = nil,
             traceLinesPerSecond: Int = DiagnosticLog.traceLinesPerSecond,
             reportInterval: TimeInterval = DiagnosticLog.suppressionReportInterval,
-            write: @escaping @Sendable (_ line: String, _ file: File) -> Void = { line, file in
-                TextMouthPaths.appendLog(to: file, message: line)
-            },
+            write: (@Sendable (_ line: String, _ file: File) -> Void)? = nil,
             echo: @escaping @Sendable (_ line: String) -> Void = { print($0) }
         ) {
             self.isTracing = isTracing
             self.now = now
-            self.dataDirectory = dataDirectory
             self.traceLinesPerSecond = traceLinesPerSecond
             self.reportInterval = reportInterval
-            self.write = write
             self.echo = echo
+            if let write {
+                sink = ClosureSink(directory: dataDirectory ?? { DiagnosticLog.noDataDirectory }, write: write)
+            }
         }
 
         /// Write `message` at `level` to `file`, if the policy lets it
@@ -439,29 +470,119 @@ extension DiagnosticLog {
         func record(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File) {
             switch level {
             case .event:
-                let line = DiagnosticLog.policed(message(), dataDirectory: dataDirectory())
-                write(line, file)
-                echo(line)
+                deliver(PendingLine(mark: "", text: message(), file: file, echoes: true))
             case .trace:
                 guard isTracing() else { return }
                 let admission = admit(category)
                 if let dropped = admission.droppedLines {
                     let firstDropped = Date().addingTimeInterval(-dropped.secondsSinceFirst)
-                    write(
-                        DiagnosticLog.suppressionNote(
-                            dropped,
-                            category: category,
-                            limit: traceLinesPerSecond,
-                            firstDropped: firstDropped
-                        ),
-                        .debug
+                    let note = DiagnosticLog.suppressionNote(
+                        dropped,
+                        category: category,
+                        limit: traceLinesPerSecond,
+                        firstDropped: firstDropped
                     )
+                    deliver(PendingLine(mark: "", text: note, file: .debug, echoes: false))
                 }
                 guard admission.writesLine else { return }
-                let line = DiagnosticLog.policed(message(), dataDirectory: dataDirectory())
-                write("TRACE \(category.rawValue): \(line)", file) // l10n: no (debug log line)
+                let mark = "TRACE \(category.rawValue): " // l10n: no (debug log line)
+                deliver(PendingLine(mark: mark, text: message(), file: file, echoes: false))
             }
         }
+
+        // MARK: Sink
+
+        /// The data directory of the installed sink, or nil before one is
+        /// installed.
+        var dataDirectory: URL? {
+            installedSink?.dataDirectory
+        }
+
+        /// The sink lines go to now, or nil before one is installed.
+        var installedSink: (any DiagnosticLogSink)? {
+            lock.lock()
+            defer { lock.unlock() }
+            return sink
+        }
+
+        /// Makes `sink` where this gate's lines go, after writing through it,
+        /// in the order they came, every line held so far. A line that passes
+        /// meanwhile is held too and written in its turn; the sink takes the
+        /// lines directly once none is left waiting, so the order holds.
+        func install(_ sink: any DiagnosticLogSink) {
+            while true {
+                lock.lock()
+                let waiting = held
+                held = []
+                if waiting.isEmpty {
+                    self.sink = sink
+                }
+                lock.unlock()
+                guard !waiting.isEmpty else { return }
+                for line in waiting {
+                    write(line, through: sink)
+                }
+            }
+        }
+
+        /// A line that passed the policy, on its way to the sink.
+        struct PendingLine: Sendable {
+            /// Written before the text, untouched: a trace line's mark.
+            let mark: String
+            /// The line itself, to which the content rules apply.
+            let text: String
+            /// The log it goes to.
+            let file: File
+            /// Whether it is shown in the console too: events are.
+            let echoes: Bool
+        }
+
+        /// A sink made of a test's closures.
+        private struct ClosureSink: DiagnosticLogSink {
+            /// The data directory to write against.
+            let directory: @Sendable () -> URL
+            /// The writer.
+            let write: @Sendable (_ line: String, _ file: File) -> Void
+
+            var dataDirectory: URL {
+                directory()
+            }
+
+            func append(_ line: String, to file: File) {
+                write(line, file)
+            }
+        }
+
+        /// Writes `line` through the sink, or holds it until one is installed.
+        private func deliver(_ line: PendingLine) {
+            guard let sink = sinkOrHold(line) else { return }
+            write(line, through: sink)
+        }
+
+        /// The installed sink; or nil, having held `line` for the sink to come
+        /// while fewer than `heldLineLimit` lines wait.
+        private func sinkOrHold(_ line: PendingLine) -> (any DiagnosticLogSink)? {
+            lock.lock()
+            defer { lock.unlock() }
+            if let sink { return sink }
+            if held.count < DiagnosticLog.heldLineLimit {
+                held.append(line)
+            }
+            return nil
+        }
+
+        /// Applies the content rules to `line` against `sink`'s data
+        /// directory, writes it, and shows it in the console when it is an
+        /// event. Called without `lock` held.
+        private func write(_ line: PendingLine, through sink: any DiagnosticLogSink) {
+            let finished = line.mark + DiagnosticLog.policed(line.text, dataDirectory: sink.dataDirectory)
+            sink.append(finished, to: line.file)
+            if line.echoes {
+                echo(finished)
+            }
+        }
+
+        // MARK: Rate Limit
 
         /// Ask `category`'s rate limit about one trace line arriving now.
         private func admit(_ category: Category) -> TraceRateLimiter.Admission {

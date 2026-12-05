@@ -502,8 +502,8 @@ final class LogContentPolicyTests: XCTestCase {
         let writingDirectly = callers("TextMouthPaths.appendLog")
 
         XCTAssertEqual(callers("LogWriter.shared.append"), ["TextMouthPaths.swift"], "a line went around TextMouthPaths")
-        XCTAssertTrue(writingDirectly.contains("DiagnosticLog.swift"), "the policy writes through the writer")
-        for file in writingDirectly where file != "DiagnosticLog.swift" {
+        XCTAssertTrue(writingDirectly.contains("DiagnosticLogFileSink.swift"), "the policy writes through the writer")
+        for file in writingDirectly where file != "DiagnosticLogFileSink.swift" {
             XCTFail(
                 "\(file) calls TextMouthPaths.appendLog directly, around the log policy. Replace "
                     + "`TextMouthPaths.appendLog(to: TextMouthPaths.debugLogFile, message: line)` with "
