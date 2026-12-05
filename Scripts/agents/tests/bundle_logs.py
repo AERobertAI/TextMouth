@@ -76,6 +76,14 @@ Test Suite 'Selected tests' failed at 2026-12-04 20:15:42.434.
 \t Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.477 (0.479) seconds
 """
 
+# The host-free bundle, started and stopped inside its first test: no verdict and no Executed line.
+MODULE_STOPPED = """\
+Test Suite 'Selected tests' started at 2026-12-04 20:15:43.020.
+Test Suite 'TextMouthModuleTests.xctest' started at 2026-12-04 20:15:43.020.
+Test Suite 'ModuleTests' started at 2026-12-04 20:15:43.020.
+Test Case '-[TextMouthModuleTests.ModuleTests testOne]' started.
+"""
+
 # What xcodebuild prints after the last bundle, before its verdict.
 CLOSING = """\
 
@@ -91,3 +99,6 @@ HOSTED_BUNDLE_FAILED = MODULE_PASSED + HOSTED_FAILED + CLOSING + "** TEST FAILED
 # The first bundle failed and the last passed, and xcodebuild was stopped before its verdict: the last root suite
 # passed, and only the first bundle's own suite says that the run did not.
 FIRST_FAILED_THEN_STOPPED = MODULE_FAILED + HOSTED_PASSED
+# In the scheme's order, the hosted bundle passed and xcodebuild was stopped inside the host-free bundle: the last root
+# suite verdict is the hosted bundle's, and only the suite still open says that the run never ended.
+HOSTED_PASSED_THEN_MODULE_STOPPED = HOSTED_PASSED + MODULE_STOPPED

@@ -122,6 +122,37 @@ class AnyFailedTests(unittest.TestCase):
         self.assertFalse(test_bundles.any_failed({}))
 
 
+class UnfinishedTests(unittest.TestCase):
+    """A bundle whose suite started more often than it ended is one the log ends inside: its run was stopped."""
+
+    @staticmethod
+    def unfinished(text):
+        """test_bundles.unfinished of a log's text."""
+        return test_bundles.unfinished(text.splitlines())
+
+    def test_a_log_whose_bundles_all_ended_has_none(self):
+        for text in (bundle_logs.BOTH_PASSED, bundle_logs.HOSTED_BUNDLE_FAILED, bundle_logs.FIRST_FAILED_THEN_STOPPED, ""):
+            self.assertEqual(self.unfinished(text), [])
+
+    def test_a_run_stopped_inside_its_last_bundle_names_it(self):
+        self.assertEqual(self.unfinished(bundle_logs.HOSTED_PASSED_THEN_MODULE_STOPPED), ["TextMouthModuleTests"])
+
+    def test_a_shard_stopped_inside_a_bundle_that_a_later_shard_ended_is_found(self):
+        # A log joined from shards holds each shard's log in turn: the bundle started twice and ended once.
+        self.assertEqual(self.unfinished(bundle_logs.MODULE_STOPPED + bundle_logs.MODULE_PASSED), ["TextMouthModuleTests"])
+
+    def test_a_lost_start_line_hides_no_later_bundle(self):
+        # The first launch's start line is lost; its end line must not cancel the second launch's start.
+        lost = bundle_logs.MODULE_PASSED.replace("Test Suite 'TextMouthModuleTests.xctest' started", "Test Suite 'lost' started")
+        self.assertEqual(self.unfinished(lost + bundle_logs.MODULE_STOPPED), ["TextMouthModuleTests"])
+
+    def test_a_suite_line_after_the_apps_own_output_still_counts(self):
+        # The app's log lines can end in the middle of a line, so a suite line may follow some of one.
+        text = bundle_logs.BOTH_PASSED.replace("Test Suite 'TextMouthModuleTests.xctest' passed",
+                                               "2026-12-04 05Test Suite 'TextMouthModuleTests.xctest' passed")
+        self.assertEqual(self.unfinished(text), [])
+
+
 class TheShardTimesTests(unittest.TestCase):
     """class_times.py, which balances the shards, times the classes of both bundles and never a bundle or a run."""
 
