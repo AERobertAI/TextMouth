@@ -61,8 +61,13 @@ ENVIRONMENT = {"MIN_FREE_DISK_GB": "TEXTMOUTH_GUARD_MIN_FREE_DISK_GB",
                "STOP_MEMORY_LEVEL": "TEXTMOUTH_GUARD_STOP_MEMORY_LEVEL"}
 # The running guard looks this often (seconds), asks the child's group to end
 # (SIGTERM), and kills it (SIGKILL) if it is still there after KILL_GRACE_SECONDS.
-POLL_SECONDS = 5
-KILL_GRACE_SECONDS = 10
+# On November 29 swap grew by about 1 GB every 6 seconds once memory ran out, so
+# a job is stopped within about 3 seconds of crossing a line (it was 15: a look
+# every 5 seconds and 10 of grace), costing at most half a gigabyte. A compiler
+# has nothing to save, so a short grace loses nothing; each look is two sysctl
+# reads and one statfs.
+POLL_SECONDS = 1
+KILL_GRACE_SECONDS = 2
 # A running guard stops a job whose readings could not be had this many looks in a row.
 UNKNOWN_LOOKS = 3
 # The exit status of a job stopped to protect the Mac (after 0 ok, 1 failed, 2 setup, 3 lock busy).

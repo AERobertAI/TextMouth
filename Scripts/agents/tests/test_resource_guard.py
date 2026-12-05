@@ -57,6 +57,21 @@ class MeasuredLinesTests(unittest.TestCase):
         self.assertIn(f"falls under {resource_guard.STOP_MEMORY_LEVEL:g} or free disk under {resource_guard.STOP_FREE_DISK_GB:g} GB", docs)
 
 
+class ReactionTimeTests(unittest.TestCase):
+    """The running guard stops a job soon after it crosses a line (TL47)."""
+
+    def test_a_job_is_stopped_within_three_seconds_of_crossing_a_line(self):
+        # The worst case is a look just missed, then the full grace after SIGTERM; SIGKILL acts at once. On November
+        # 29 swap grew by about 1 GB every 6 seconds, so 3 seconds cost at most half a gigabyte.
+        self.assertLessEqual(resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS, 3)
+
+    def test_the_developer_docs_state_the_reaction_time_the_code_has(self):
+        docs = (AGENTS.parent.parent / "docs" / "developer" / "building-ios.md").read_text(encoding="utf-8")
+        self.assertIn("looks every second" if resource_guard.POLL_SECONDS == 1
+                      else f"looks every {resource_guard.POLL_SECONDS:g} seconds", docs)
+        self.assertIn(f"within about {resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS:g} seconds", docs)
+
+
 class ParsingTests(unittest.TestCase):
     """The readings' parsing: a failed read is None, never a number."""
 

@@ -84,7 +84,7 @@ Both lines come from measurements on this 8 GB Mac (TL47).
 - A Debug build of the app and its tests from an empty DerivedData took 2.9 GB of memory and 2.5 GB of disk, and lowered the memory level by 19 points.
 - Each line is its stop line (below), plus the most a job was measured to need, plus a margin.
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
-While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every 5 seconds and stops the job's whole process group when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
+While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every second and stops the job's whole process group, within about 3 seconds, when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
 A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
 A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
 A remote train or suite takes no lock, so neither is held back.
