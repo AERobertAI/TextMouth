@@ -1,5 +1,4 @@
 import Foundation
-@testable import TextMouth
 @testable import TextMouthParsers
 
 /// The shapes of deeply nested Markdown that the tests of the nesting limit

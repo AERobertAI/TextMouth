@@ -1267,6 +1267,26 @@ targets:
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/FormatSampleFiles.swift
+      - TextMouthProductionTests/RunLoopWaiting.swift
+      - TextMouthProductionTests/AudioTestFixtures.swift
+      - TextMouthProductionTests/CompoundFileTestSupport.swift
+      - TextMouthProductionTests/DeepMarkdown.swift
+      - TextMouthProductionTests/MOBIFixture.swift
+      - TextMouthProductionTests/KF8Fixture.swift
+      - TextMouthProductionTests/KFXTestBook.swift
+      - TextMouthProductionTests/LegacyExcelTestSupport.swift
+      - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
+      - TextMouthProductionTests/OwnAudioSampleSupport.swift
+      - TextMouthProductionTests/PDFTestFixtures.swift
+      - TextMouthProductionTests/PageImageTestFixtures.swift
+      - TextMouthProductionTests/PortableXMLCorpus.swift
+      - TextMouthProductionTests/RARTestSupport.swift
+      - TextMouthProductionTests/RARLegacyTestSupport.swift
+      - TextMouthProductionTests/StackProbe.swift
+      - TextMouthProductionTests/TextEncodingFixtures.swift
+      - TextMouthProductionTests/WordDocumentTestSupport.swift
+      - TextMouthProductionTests/WordLegacyTestSupport.swift
+      - TextMouthProductionTests/ZstdTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests

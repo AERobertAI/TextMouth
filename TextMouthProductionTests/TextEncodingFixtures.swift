@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-@testable import TextMouth
 @testable import TextMouthParsers
 
 // MARK: - Text Encoding Fixtures
