@@ -14,10 +14,12 @@ build-train.py and run_suite.py, never needs to know there were shards.
   verdict and TEST SUCCEEDED or TEST FAILED, so the reading of a log's tail (run_suite.py,
   tests_all_passed) judges the whole run and not only the last shard.
 
-Usage: python3 -I -B Scripts/agents/merge_shards.py SHARDS_DIR OUT_DIR EXPECTED [IOS_DIR [IOS_EXPECTED [SIZE_DIR]]]
+Usage: python3 -I -B Scripts/agents/merge_shards.py [--size SIZE_DIR] SHARDS_DIR OUT_DIR EXPECTED [IOS_DIR [IOS_EXPECTED]]
   SHARDS_DIR holds one folder per shard; OUT_DIR is where the four files go; EXPECTED is the number of shards.
   IOS_DIR holds the iPhone job's five files, or one folder ios-results-N for each of IOS_EXPECTED iPhone jobs (merge_ios_shards.py).
-  SIZE_DIR, when the workflow ran the device build in a job of its own, holds that job's ios-size-summary.txt and ios.log (merge_ios_shards.join_size).
+  SIZE_DIR, when the workflow ran its size job, holds what that job uploaded: for the iPhone, ios-size-summary.txt and ios.log
+  (merge_ios_shards.join_size, into the iPhone build's summary), and for the Mac, mac-size-summary.txt and mac-size.log
+  (mac_size.join, into files of their own). Each joins only when the request asked for that size.
 Python 3 standard library only.
 """
 import json
@@ -29,6 +31,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ios_ui_tests  # noqa: E402
+import mac_size  # noqa: E402
 import merge_ios_shards  # noqa: E402
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?"
@@ -156,9 +159,20 @@ def merge_ios_ui(ios_dir, out_dir):
             f"- iOS UI test failures: {len(failures)}", *[f"  - {line}" for line in failures[:IOS_UI_FAILURES_NAMED]]]
 
 
+def join_sizes(size_dir, out_dir, request, iphone_built):
+    """Joins the size job's results in `size_dir` into `out_dir`, each only when `request` asked for it, since a run that
+    did not ask must never say "Size: not measured": the iPhone app's lines ("ios_size", and only when the iPhone build ran,
+    `iphone_built`, whose summary they end) and the Mac app's ("mac_size", in mac-size-summary.txt). Either says "not
+    measured" when the job uploaded nothing for it."""
+    if iphone_built and request.get("ios_size") is True:
+        merge_ios_shards.join_size(size_dir, out_dir)
+    if request.get("mac_size") is True:
+        mac_size.join(size_dir, out_dir)
+
+
 def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=None):
     """Writes the merged four files into `out_dir` (and, with `ios_dir`, the iPhone build's too, see merge_ios; with
-    `size_dir` also the size job's lines, see merge_ios_shards.join_size); returns True when the whole run passed.
+    `size_dir` also the size job's lines, see join_sizes); returns True when the whole run passed.
 
     The shards' folders are `shard-results-N` inside `shards_dir`. When only one shard's artifact matched
     the download, actions/download-artifact puts its files straight into `shards_dir` with no folder of its own
@@ -231,9 +245,8 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
         merge_ios_shards.join(ios_dir, joined, ios_expected)
         ios_dir = joined
     ios_line = [merge_ios(ios_dir, out_dir), *merge_ios_ui(ios_dir, out_dir)] if ios_dir is not None else []
-    # The size lines join only for a request that asked for the size (a run without it must never say "Size: not measured").
-    if size_dir is not None and ios_dir is not None and request.get("ios_size") is True:
-        merge_ios_shards.join_size(size_dir, out_dir)
+    if size_dir is not None:
+        join_sizes(size_dir, out_dir, request, iphone_built=ios_dir is not None)
     (out_dir / "summary.md").write_text(
         "\n".join(["# Test build", "", f"- Verdict: {'PASSED' if passed else 'FAILED'}", f"- {executed}",
                    f"- Shards: {expected}", f"- Left out on the runner: {left_out} tests or classes (Scripts/agents/runner-skips.conf)",
@@ -243,13 +256,26 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
     return passed
 
 
+USAGE = "usage: merge_shards.py [--size SIZE_DIR] SHARDS_DIR OUT_DIR EXPECTED [IOS_DIR [IOS_EXPECTED]]"
+
+
 def main(argv):
-    """Merges and says the verdict; exits 0 when the whole run passed."""
-    if len(argv) not in (3, 4, 5, 6):
-        print("usage: merge_shards.py SHARDS_DIR OUT_DIR EXPECTED [IOS_DIR [IOS_EXPECTED [SIZE_DIR]]]", file=sys.stderr)
+    """Merges and says the verdict; exits 0 when the whole run passed. The size job's folder is given as an option, so
+    that a run without the iPhone build (no IOS_DIR) can still join the Mac app's size."""
+    arguments = list(argv)
+    size_dir = None
+    if "--size" in arguments:
+        at = arguments.index("--size")
+        if at + 1 == len(arguments):
+            print(USAGE, file=sys.stderr)
+            return 2
+        size_dir = arguments[at + 1]
+        del arguments[at:at + 2]
+    if len(arguments) not in (3, 4, 5):
+        print(USAGE, file=sys.stderr)
         return 2
-    passed = merge(argv[0], argv[1], int(argv[2]), argv[3] if len(argv) > 3 else None, int(argv[4]) if len(argv) > 4 else 1,
-                   argv[5] if len(argv) == 6 else None)
+    passed = merge(arguments[0], arguments[1], int(arguments[2]), arguments[3] if len(arguments) > 3 else None,
+                   int(arguments[4]) if len(arguments) > 4 else 1, size_dir)
     print("PASSED" if passed else "FAILED")
     return 0 if passed else 1
 

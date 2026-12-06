@@ -284,7 +284,7 @@ class SizeJobTests(JoinCase):
                 merge_shards.merge(root / "shards", root / "out", 1, root / "ios", 1, root / "size")
                 self.assertNotIn("Size", (root / "out" / "ios-summary.txt").read_text())
 
-    def test_merge_shards_passes_the_size_folder_on_and_the_command_line_takes_it_last(self):
+    def test_merge_shards_passes_the_size_folder_on_and_the_command_line_takes_it_as_an_option(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "shards").mkdir()
@@ -297,11 +297,14 @@ class SizeJobTests(JoinCase):
             shard.mkdir()
             (shard / "request.json").write_text('{"ios_size": true}')
             with contextlib.redirect_stdout(io.StringIO()):
-                merge_shards.main([str(root / "shards"), str(root / "out"), "1", str(root / "ios"), "1", str(root / "size")])
+                merge_shards.main(["--size", str(root / "size"), str(root / "shards"), str(root / "out"), "1",
+                                   str(root / "ios"), "1"])
             lines = (root / "out" / "ios-summary.txt").read_text().splitlines()
             self.assertEqual(merge_ios_shards.size_lines(lines), SIZE_LINES)
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(merge_shards.main(["a", "b", "1", "c", "1", "d", "e"]), 2)
+                # The size folder is no sixth argument any more, and the option needs its folder.
+                self.assertEqual(merge_shards.main(["a", "b", "1", "c", "1", "d"]), 2)
+                self.assertEqual(merge_shards.main(["a", "b", "1", "--size"]), 2)
 
 
 if __name__ == "__main__":
