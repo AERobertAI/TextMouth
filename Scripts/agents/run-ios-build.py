@@ -27,7 +27,9 @@ The workflow runs the device build in a job of its own, beside the iPhone jobs, 
 18 minutes, more than the Simulator build and the tests' set-up together). The iPhone jobs run `--no-size` (the Simulator
 build only), and the size job runs `--size-only`: no Simulator build, only the device build, whose lines go to
 ios-size-summary.txt (the same "Size: " lines, merge_ios_shards.join_size puts them into the joined ios-summary.txt) and
-whose log's last lines go to ios.log. Without either flag one run does both, as before.
+whose log's last lines go to ios.log. Without either flag one run does both, as before. The device build also leaves its
+executable, its link map, and its whole log in the folder ios-files (FILES_FOLDER, keep_files), which the size job uploads
+as the artifact "size-files".
 
 A build that fails to compile is a result, not a failure of this script: it exits 0 whenever it wrote a summary, so
 the run's tests and the iPhone build are judged apart, and the Mac shows the errors by file. It exits 2 only when it
@@ -89,6 +91,10 @@ SIZE_SUMMARY_FILE = merge_ios_shards.SIZE_SUMMARY_FILE
 # The folder of the device build, inside the derived-data folder, and how much of its log goes into ios.log.
 DEVICE_FOLDER = "device"
 SIZE_LOG_LINES_KEPT = 200
+# The folder, inside the output folder, that keeps the device build's own files (keep_files): the executable, its link map,
+# and the build's whole log. The runner deletes them with everything else when the job ends, so the size job uploads this
+# folder, with mac_size.py's FILES_FOLDER, as the artifact "size-files", which lets a size be taken apart on a Mac.
+FILES_FOLDER = "ios-files"
 # What else of a failed device build's log goes into ios.log (`failure_digest`): every line of the tasks of each target
 # its errors name, as many lines as this at most, each cut to the length after it, since a command line runs to thousands
 # of characters. The tail alone can miss why a build failed: train 1130-0109's device build ended with "unable to open
@@ -263,6 +269,26 @@ def load_app_size():
     return module
 
 
+def keep_files(folder, paths):
+    """Copies each of `paths` (None allowed) that is a file into `folder`, made when missing, under its own name, and
+    returns the names copied, in order. The size builds keep their executables, link maps, and logs this way for the size
+    job's upload (FILES_FOLDER, and mac_size.py's). A file that is missing, as after a build that failed before its link,
+    is left out, and one that cannot be copied is named on stderr and left out too: the files are information, and never
+    a reason for a measurement to fail."""
+    kept = []
+    for path in paths:
+        if path is None or not Path(path).is_file():
+            continue
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, Path(folder) / Path(path).name)
+        except OSError as error:
+            print(f"keep_files: {path} not kept: {error}", file=sys.stderr)
+            continue
+        kept.append(Path(path).name)
+    return kept
+
+
 def size_requested(request_path):
     """Whether the request file at `request_path` says "ios_size": true. A missing or unreadable file, or any other
     value, says no, so a run without a request builds only the Simulator app."""
@@ -419,13 +445,17 @@ def device_size_lines(derived_data, out, limit_minutes):
                 joined.write("\n===== the failed device build's first failing Swift compilation, run again by itself "
                              "=====\n" + "\n".join(rerun) + "\n")
     app = Path(derived_data) / "Build" / "Products" / app_size.PRODUCTS_FOLDER / app_size.APP_NAME
+    link_map = app_size.find_link_map(derived_data)
+    # However the build ended, its own files for the size job's upload: the executable (named as the bundle is, as
+    # measure_app finds it) and the link map, when the build got that far, and the whole log.
+    keep_files(out / FILES_FOLDER, [app / app.stem, link_map, log])
     if timed_out:
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build was stopped after {limit_minutes:g} minutes."]
     if status != 0 or not app.is_dir():
         errors = parse_errors(log_text)
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build failed (xcodebuild status {status}, "
                 f"{len(errors)} errors{': ' + errors[0] if errors else ''})."]
-    result = app_size.measure_app(app, want_ipa=True, link_map=app_size.find_link_map(derived_data))
+    result = app_size.measure_app(app, want_ipa=True, link_map=link_map)
     note = " (the first try failed, so the module caches were emptied and it ran once more)" if retried else ""
     return [*app_size.summary_lines(result),
             f"{app_size.SUMMARY_DETAIL_PREFIX}the device build and the measuring took {minutes:.1f} minutes{note}."]
