@@ -15,7 +15,7 @@
 # A local action runs the repository's own code, from the commit being tested, as the workflows' other steps do:
 # it uses no secret and the token of every caller only reads the repository.
 name: Set up Xcode and XcodeGen
-description: Selects Xcode 27.2 and installs XcodeGen 2.45.3 (checked against its published digest).
+description: Selects Xcode 27.2 and installs XcodeGen 2.49.0 (checked against its published digest).
 outputs:
   xcode-version:
     description: The version of Xcode this action selected, such as 27.2, for the workflows' cache keys.
@@ -42,8 +42,8 @@ runs:
     - name: Install XcodeGen
       shell: bash
       env:
-        XCODEGEN_VERSION: "2.45.3"
-        XCODEGEN_SHA256: 0c90f4d28ca57335f9fa78cf5bf6dabfe20a232036dabe36de2eef79cb7c0878
+        XCODEGEN_VERSION: "2.49.0"
+        XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
       run: |
         archive="$RUNNER_TEMP/xcodegen.zip"
         curl --fail --silent --show-error --location --retry 3 --output "$archive" \

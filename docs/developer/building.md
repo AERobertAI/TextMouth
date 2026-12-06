@@ -9,7 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A Mac with macOS 14 or later runs TextMouth.
   Development uses Xcode 27.2 (build 27B52), the version the continuous-integration job selects.
 - XcodeGen generates TextMouth.xcodeproj from project.yml.
-  Install it with `brew install xcodegen`; the development Mac and CI use version 2.45.3.
+  Install it with `brew install xcodegen`; the development Mac and CI use version 2.49.0.
 - `make check` reads the package pins with jq, which macOS 15 and later include as /usr/bin/jq.
 - Xcode builds the iOS app, TextMouthiOS, only once its iOS platform is downloaded: about 10 GB, from Xcode > Settings > Components, or with `xcodebuild -downloadPlatform iOS`.
   Until then `make typecheck-ios` compiles and links the iOS app without it (see [The iOS app](building-ios.md)).
@@ -79,7 +79,7 @@ Run these from the repository root:
 
 - `make generate` regenerates TextMouth.xcodeproj from project.yml.
   Run it after adding or removing a source or test file, and commit the changed project file with that file.
-  XcodeGen 2.45.3 writes the app target's five copy-files phases (liblouis's tables and the licence folders of liblouis, LAME, foliate-js, and SwiftSoup) in a different order on each run, though the order changes nothing in the build.
+  XcodeGen writes the app target's five copy-files phases (liblouis's tables and the licence folders of liblouis, LAME, foliate-js, and SwiftSoup) in a different order on each run, though the order changes nothing in the build.
   So `make generate` runs `Scripts/agents/regenerate-project.py`, which runs xcodegen and then puts the phases back in the order the git index has, when they mean the same thing.
   Only real changes stay: files added, moved, or removed.
   If the phases changed in meaning, or git has no copy of the project to compare with (as in a source archive), it keeps xcodegen's whole project and says so on the console.
