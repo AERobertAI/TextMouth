@@ -12,12 +12,18 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
   ios_shards=N                      and
   ios_matrix={"shard":[1,...,N]}    how many jobs the iPhone app's build and tests are split into (ios_shard_total): the
                                     request's "ios_shards" when it has one, else one for each ios_ui_tests.TARGET_SHARD_SECONDS
-                                    of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard (has_room),
-                                    or interface tests to run (asks_interface_tests), one for each
-                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4).
+                                    of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard and
+                                    no size job (has_room), or interface tests to run (asks_interface_tests), one for each
+                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4);
+  ios_size=true|false               whether the size job measures the iPhone app (the request says "ios_size": true, and
+                                    builds the iPhone app at all);
+  mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
+  size=true|false                   whether the size job runs at all: either of the two. It takes one of the macOS jobs.
 The Mac chose N when it made the request (the "shards" key, from shard.shard_count); this clamps
-it to 1..shard.MAX_SHARDS so that a request cannot ask for more jobs than the workflow allows, to what the iPhone jobs leave of
-the 5 macOS jobs a free account runs at once, and treats a missing or odd value as 1.
+it to 1..shard.MAX_SHARDS so that a request cannot ask for more jobs than the workflow allows, to what the iPhone jobs and the
+size job leave of the 5 macOS jobs a free account runs at once, and treats a missing or odd value as 1. The one plan past the
+5 is a request with interface tests that need 4 iPhone jobs and a size job: the Mac is down to 1 shard, so the size job is a
+sixth macOS job, and one of the six waits for a free slot (see main).
 
 Usage: python3 -I -B Scripts/agents/plan_shards.py REQUEST_FILE >> "$GITHUB_OUTPUT"
 """
@@ -46,10 +52,17 @@ def shard_total(request):
     return max(1, min(shard.MAX_SHARDS, wanted))
 
 
-def has_room(mac_wanted):
-    """Whether macOS slots stand idle for the iPhone jobs: the Mac wants one shard (`mac_wanted`), so 4 iPhone jobs and the
-    Mac's one make the 5 macOS jobs at once."""
-    return mac_wanted == 1
+def has_room(mac_wanted, size=False):
+    """Whether macOS slots stand idle for the iPhone jobs: the Mac wants one shard (`mac_wanted`) and no size job runs
+    (`size` false), so 4 iPhone jobs and the Mac's one make the 5 macOS jobs at once."""
+    return mac_wanted == 1 and not size
+
+
+def sizes_asked(request, ios_on):
+    """(ios_size, mac_size): whether the size job measures the iPhone app, which `request` asks with "ios_size": true and
+    which needs the iPhone app built at all (`ios_on`: the join adds its lines to the iPhone build's summary), and whether
+    it measures the Mac app ("mac_size": true). Only a real true asks, as flag reads it."""
+    return ios_on and flag(request, "ios_size", False) == "true", flag(request, "mac_size", False) == "true"
 
 
 def asks_interface_tests(request, asked=None):
@@ -86,7 +99,7 @@ def flag(request, key, default):
 
 
 def main(argv):
-    """Prints the two output lines for the request file named."""
+    """Prints the output lines (see the module's docstring) for the request file named."""
     if len(argv) != 1:
         print("usage: plan_shards.py REQUEST_FILE", file=sys.stderr)
         return 2
@@ -96,11 +109,16 @@ def main(argv):
         print(f"plan_shards: cannot read the request {argv[0]}: {error}", file=sys.stderr)
         return 2
     request = request if isinstance(request, dict) else {}
+    ios_on = flag(request, "ios", True) == "true"
+    ios_size, mac_size = sizes_asked(request, ios_on)
+    size = ios_size or mac_size
     asked = ios_ui_tests.wanted(request)
-    ios_count = ios_shard_total(request, has_room(shard_total(request)) or asks_interface_tests(request, asked), asked)
-    # The iPhone jobs (when the request builds the iPhone app at all) take their share of the macOS jobs; the Mac tests' shards
-    # take what is left, and at least one.
-    taken = ios_count if flag(request, "ios", True) == "true" else 0
+    ios_count = ios_shard_total(request, has_room(shard_total(request), size) or asks_interface_tests(request, asked), asked)
+    # The iPhone jobs (when the request builds the iPhone app at all) and the size job take their share of the macOS jobs;
+    # the Mac tests' shards take what is left, and at least one. Beside a size job the iPhone jobs get no fourth for room
+    # alone (has_room), but interface tests keep theirs: in three jobs a full suite's interface runs did not fit their step
+    # (see asks_interface_tests). Such a request with a size job is 6 macOS jobs, and one waits for the first to end.
+    taken = (ios_count if ios_on else 0) + (1 if size else 0)
     count = max(1, min(shard_total(request), MACOS_JOBS_AT_ONCE - taken))
     print(f"shards={count}")
     print("matrix=" + json.dumps({"shard": list(range(1, count + 1))}, separators=(",", ":")))
@@ -110,6 +128,9 @@ def main(argv):
     print(f"cold={flag(request, 'cold', False)}")
     print(f"ios_shards={ios_count}")
     print("ios_matrix=" + json.dumps({"shard": list(range(1, ios_count + 1))}, separators=(",", ":")))
+    print(f"ios_size={'true' if ios_size else 'false'}")
+    print(f"mac_size={'true' if mac_size else 'false'}")
+    print(f"size={'true' if size else 'false'}")
     return 0
 
 
