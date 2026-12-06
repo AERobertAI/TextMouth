@@ -36,6 +36,9 @@ LOW_MEMORY = {**FINE, "memory": 12}
 # The lines as the defaults give them, whatever the environment of the test run says.
 DEFAULT_LINES = {"disk": resource_guard.MIN_FREE_DISK_GB, "memory": resource_guard.MIN_MEMORY_LEVEL}
 STOP_LINES = {"disk": resource_guard.STOP_FREE_DISK_GB, "memory": resource_guard.STOP_MEMORY_LEVEL}
+# The developer page that tells people when a heavy job waits and when the running guard stops it; the docs tests
+# below keep its numbers from drifting from the code.
+LOCK_DOCS = AGENTS.parent.parent / "docs" / "developer" / "heavy-work-lock.md"
 
 
 class MeasuredLinesTests(unittest.TestCase):
@@ -50,8 +53,7 @@ class MeasuredLinesTests(unittest.TestCase):
         self.assertGreater(level_room, resource_guard.MEASURED_LEVEL_DROP)
 
     def test_the_developer_docs_state_the_lines_the_code_has(self):
-        # docs/developer/building-ios.md tells people when a heavy job waits; it must not drift from the code.
-        docs = (AGENTS.parent.parent / "docs" / "developer" / "building-ios.md").read_text(encoding="utf-8")
+        docs = LOCK_DOCS.read_text(encoding="utf-8")
         self.assertIn(f"under {resource_guard.MIN_FREE_DISK_GB:g} GB of free disk", docs)
         self.assertIn(f"under {resource_guard.MIN_MEMORY_LEVEL:g}.", docs)
         self.assertIn(f"falls under {resource_guard.STOP_MEMORY_LEVEL:g} or free disk under {resource_guard.STOP_FREE_DISK_GB:g} GB", docs)
@@ -66,7 +68,7 @@ class ReactionTimeTests(unittest.TestCase):
         self.assertLessEqual(resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS, 3)
 
     def test_the_developer_docs_state_the_reaction_time_the_code_has(self):
-        docs = (AGENTS.parent.parent / "docs" / "developer" / "building-ios.md").read_text(encoding="utf-8")
+        docs = LOCK_DOCS.read_text(encoding="utf-8")
         self.assertIn("looks every second" if resource_guard.POLL_SECONDS == 1
                       else f"looks every {resource_guard.POLL_SECONDS:g} seconds", docs)
         self.assertIn(f"within about {resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS:g} seconds", docs)
