@@ -1700,7 +1700,7 @@ enum FileImportService {
         var needed: Int64 = 0
         for source in sources where !limits.copyIsClone(source, destination) {
             let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            needed = ArchiveInspection.saturatingSum(needed, Int64(size))
+            needed = needed.clampedPlus(Int64(size))
         }
         guard available - limits.freeSpaceReserve >= needed else {
             throw CocoaError(.fileWriteOutOfSpace)

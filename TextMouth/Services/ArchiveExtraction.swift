@@ -344,7 +344,7 @@ private final class ProgressReporter {
 
     /// Counts `count` more bytes written.
     func wrote(_ count: Int64) {
-        current.bytesDone = ArchiveInspection.saturatingSum(current.bytesDone, count)
+        current.bytesDone = current.bytesDone.clampedPlus(count)
         tellIfMoved()
     }
 

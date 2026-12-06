@@ -127,14 +127,15 @@ package struct ArchiveInspection: Equatable, Sendable {
     }
 
     /// Inspects `archive`. Sizes past what 64 bits can count are counted as
-    /// the most they can, which no limit allows.
+    /// the most they can, which no limit allows (`clampedPlus`: every size
+    /// here is a count, never negative, so a sum can only overflow upward).
     package init(of archive: Archive) {
         var entryCount = 0
         var declaredSize: Int64 = 0
         var holdsAudioOrArchives = false
         for entry in archive {
             entryCount += 1
-            declaredSize = Self.saturatingSum(declaredSize, Int64(clamping: entry.uncompressedSize))
+            declaredSize = declaredSize.clampedPlus(Int64(clamping: entry.uncompressedSize))
             if !holdsAudioOrArchives, entry.type == .file {
                 holdsAudioOrArchives = Self.holdsAudioOrArchive(atPath: entry.path)
             }
@@ -150,7 +151,7 @@ package struct ArchiveInspection: Equatable, Sendable {
         let files = archive.members.filter(\.isFile)
         self.init(
             entryCount: archive.members.count,
-            declaredSize: files.reduce(Int64(0)) { Self.saturatingSum($0, $1.unpackedSize ?? 0) },
+            declaredSize: files.reduce(Int64(0)) { $0.clampedPlus($1.unpackedSize ?? 0) },
             holdsAudioOrArchives: files.contains { Self.holdsAudioOrArchive(atPath: $0.name) }
         )
     }
@@ -194,12 +195,6 @@ package struct ArchiveInspection: Equatable, Sendable {
     /// gives its archive the larger expansion limit.
     package static func holdsAudioOrArchive(atPath path: String) -> Bool {
         ArchiveEntryLimits.isAudio(path) || isArchiveOrCompressedFile(named: (path as NSString).lastPathComponent)
-    }
-
-    /// `first` plus `second`, or the largest size when the sum overflows.
-    package static func saturatingSum(_ first: Int64, _ second: Int64) -> Int64 {
-        let (sum, overflowed) = first.addingReportingOverflow(second)
-        return overflowed ? .max : sum
     }
 }
 
@@ -325,7 +320,7 @@ package final class ArchiveBudget {
 
         let holdsAudio = holdsAudioOrArchives || inspection.holdsAudioOrArchives
         let limit = holdsAudio ? limits.audioArchiveExpansion : limits.otherArchiveExpansion
-        let declared = ArchiveInspection.saturatingSum(declaredTotal, inspection.declaredSize)
+        let declared = declaredTotal.clampedPlus(inspection.declaredSize)
         guard declared <= limit else {
             throw ArchiveBudgetError.expandsPastLimit(
                 declared: declared, limit: limit, holdsAudioOrArchives: holdsAudio, withNestedArchives: withNestedArchives
@@ -355,7 +350,7 @@ package final class ArchiveBudget {
     ///   the budget's violation, once the import has written more than its
     ///   admitted archives declare.
     package func charge(_ bytes: Int64) throws {
-        extractedTotal = ArchiveInspection.saturatingSum(extractedTotal, bytes)
+        extractedTotal = extractedTotal.clampedPlus(bytes)
         guard extractedTotal <= declaredTotal else {
             throw record(ArchiveBudgetError.extractedPastDeclaredSize(declared: declaredTotal))
         }
