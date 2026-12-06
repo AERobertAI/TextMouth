@@ -109,7 +109,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
   It only calls `.github/workflows/tests.yml`, which holds the jobs and which `check.yml` calls too (so the repository has one way to run its suite on GitHub), and the local action `.github/actions/setup-xcode` holds the toolchain pins once.
   A job:
   - selects Xcode 27.2 on the `xcode-27` image;
-  - installs XcodeGen 2.45.3 (checked against its published digest);
+  - installs XcodeGen 2.49.0 (checked against its published digest);
   - runs `make generate`;
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
 
