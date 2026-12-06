@@ -52,6 +52,7 @@ How a Release build is made smaller, which builds take which settings, how a tra
 - **The build** is `make release SIGN_APP=: EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES`, which `Scripts/agents/mac_size.py` runs: every size setting, Xcode's ad hoc signature only, and the linker's map of the executable (`mac_size.LINK_MAP`).
   The Makefile's `EXTRA_SETTINGS`, empty by default, adds its words to the build rule's `xcodebuild` line, so the app measured is `make release`'s own build, not a copy of its settings.
 - **The measurement** is `Scripts/ios/app-size.py`'s, labeled "Mac app": the app against the 30 and 40 MB limits, its biggest files, and the executable by library.
+  Its first detail names the executable's architectures from its Mach-O header (`mac_size.architectures_line`): arm64 alone as the app ships, or each slice of a universal file with its size, since the link map covers arm64 alone.
   Until `app-size.py` finds an executable inside `Contents/MacOS` (TL44), the split gives the kept symbols' total, not the executable's size.
   A train's `summary.md` prints it as "Mac app size" lines after the iPhone app's, and each agent's result has the headline.
 - **Its files:** the build's executable, its link map, and xcodebuild's whole log go to the run's artifact `size-files` (`mac_size.FILES_FOLDER`), with the iPhone build's when the request asked for both, kept three days.
