@@ -177,7 +177,7 @@ package enum ArchiveStandIn {
         for member in archive.members {
             // Each entry's two headers and descriptor, its name twice, and its bytes.
             let headers = Int64(localHeaderSize + centralHeaderSize + dataDescriptorSize + 2 * member.name.utf8.count + 1)
-            total = ArchiveInspection.saturatingSum(total, ArchiveInspection.saturatingSum(headers, member.unpackedSize ?? 0))
+            total = total.clampedPlus(headers.clampedPlus(member.unpackedSize ?? 0))
             if total > limit { return false }
         }
         return true

@@ -74,17 +74,29 @@ final class ArchiveBudgetTests: XCTestCase {
     // MARK: - Sizes Past 64 Bits
 
     /// Declared sizes add up without trapping (audit U19): a sum past what
-    /// 64 bits can count is the largest size, which no limit allows.
-    func testSaturatingSumPastSixtyFourBitsIsTheLargestSize() {
-        XCTAssertEqual(ArchiveInspection.saturatingSum(.max, 1), .max)
-        XCTAssertEqual(ArchiveInspection.saturatingSum(.max, .max), .max)
+    /// 64 bits can count is the largest size, which no limit allows. The
+    /// archives add sizes with Base's `clampedPlus`, the one saturating add.
+    func testASizeSumPastSixtyFourBitsIsTheLargestSize() {
+        XCTAssertEqual(Int64.max.clampedPlus(1), .max)
+        XCTAssertEqual(Int64.max.clampedPlus(.max), .max)
     }
 
     /// A sum that fits is exact, up to the largest size itself.
-    func testSaturatingSumThatFitsIsExact() {
-        XCTAssertEqual(ArchiveInspection.saturatingSum(0, 0), 0)
-        XCTAssertEqual(ArchiveInspection.saturatingSum(5, 7), 12)
-        XCTAssertEqual(ArchiveInspection.saturatingSum(.max - 1, 1), .max)
+    func testASizeSumThatFitsIsExact() {
+        XCTAssertEqual(Int64(0).clampedPlus(0), 0)
+        XCTAssertEqual(Int64(5).clampedPlus(7), 12)
+        XCTAssertEqual((Int64.max - 1).clampedPlus(1), .max)
+    }
+
+    /// The helper's other directions, for `Int` and `Int64` alike: a sum or
+    /// difference past the smallest value is held there.
+    func testClampedArithmeticHoldsBothEndsForBothWidths() {
+        XCTAssertEqual(Int64.min.clampedPlus(-1), .min)
+        XCTAssertEqual(Int64.min.clampedMinus(1), .min)
+        XCTAssertEqual(Int64.max.clampedMinus(-1), .max)
+        XCTAssertEqual(Int.max.clampedPlus(1), .max)
+        XCTAssertEqual(Int.min.clampedPlus(-1), .min)
+        XCTAssertEqual(Int(10).clampedMinus(4), 6)
     }
 
     /// An archive whose entries each declare 0xFFFFFFFF bytes, the most a

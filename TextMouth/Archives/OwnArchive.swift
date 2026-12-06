@@ -96,7 +96,7 @@ package struct OwnArchiveProof: Equatable {
 
     /// What unpacking the file costs in all; a file of no declared size
     /// counts as the largest.
-    package var cost: Int64 { ArchiveInspection.saturatingSum(bytesBefore, size ?? .max) }
+    package var cost: Int64 { bytesBefore.clampedPlus(size ?? .max) }
 
     /// Whichever of `current` and `candidate` costs less, the earlier of two
     /// that cost the same: the one step of every archive's search for its
@@ -240,7 +240,7 @@ extension RARArchive: OwnArchive {
                 // A file that is not solid starts a run of its own.
                 if !member.isSolid { run = 0 }
                 bytesBefore = run
-                run = ArchiveInspection.saturatingSum(run, member.unpackedSize ?? .max)
+                run = run.clampedPlus(member.unpackedSize ?? .max)
             case .stored:
                 // A stored file is copied out alone, whatever the run.
                 bytesBefore = 0

@@ -5,6 +5,7 @@
 
 import CBZip2
 import Foundation
+import TextMouthBase
 import zlib
 
 /// One stage of a folder's decoding: packed bytes read from the archive, or
@@ -335,7 +336,7 @@ package final class SevenZipZstdStream: SevenZipMemoryHolder {
         self.source = source
         decoder = ZstdDecoder(windowLimit: Int(clamping: max(memoryLimit, 0)), decodedSize: Int(clamping: size))
         // A header may declare any size: the sum saturates.
-        let needed = ArchiveInspection.saturatingSum(size, Int64(ZstdDecoder.maxBlockSize))
+        let needed = size.clampedPlus(Int64(ZstdDecoder.maxBlockSize))
         reservedMemory = max(min(memoryLimit, needed), 0)
         left = size
     }

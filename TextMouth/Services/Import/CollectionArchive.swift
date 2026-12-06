@@ -228,7 +228,7 @@ final class CollectionArchive {
         let records = ZipCentralDirectory.records(ofFileAt: source) ?? []
         return ArchiveInspection(
             entryCount: records.count,
-            declaredSize: records.reduce(Int64(0)) { ArchiveInspection.saturatingSum($0, Int64(clamping: $1.uncompressedSize)) },
+            declaredSize: records.reduce(Int64(0)) { $0.clampedPlus(Int64(clamping: $1.uncompressedSize)) },
             holdsAudioOrArchives: records.contains { !$0.isFolder && ArchiveInspection.holdsAudioOrArchive(atPath: $0.name) }
         )
     }

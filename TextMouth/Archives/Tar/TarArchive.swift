@@ -93,7 +93,7 @@ package final class TarArchive {
     /// budget's limits (`ArchiveLimits`), and a gigabyte for headers, so a
     /// stream built to unpack without end is refused at that size.
     package static var largestStream: Int64 {
-        ArchiveInspection.saturatingSum(ArchiveLimits.current.audioArchiveExpansion, 1 << 30)
+        ArchiveLimits.current.audioArchiveExpansion.clampedPlus(1 << 30)
     }
 
     package let layout: Layout
