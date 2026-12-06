@@ -4,9 +4,10 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## What you need
-<!-- id: what-you-need; keys: prerequisites, requirements, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
+<!-- id: what-you-need; keys: prerequisites, requirements, Apple silicon, ARCHS, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
 
-- A Mac with macOS 14 or later runs TextMouth.
+- A Mac with Apple silicon and macOS 14 or later runs TextMouth.
+  Every Mac target builds for arm64 alone (`ARCHS[sdk=macosx*]` in project.yml), whatever the scheme.
   Development uses Xcode 27.2 (build 27B52), the version the continuous-integration job selects.
 - XcodeGen generates TextMouth.xcodeproj from project.yml.
   Install it with `brew install xcodegen`; the development Mac and CI use version 2.45.3.
