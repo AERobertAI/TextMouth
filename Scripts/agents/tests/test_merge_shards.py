@@ -260,6 +260,18 @@ class MergeShardsTests(unittest.TestCase):
         self.assertIn("- iOS UI test failures: 2", summary)
         self.assertIn("  - FAILED PlaybackUITests.testA at TextMouthiOSUITests/PlaybackUITests.swift:9: no Pause", summary)
         self.assertNotIn("Skipped X.testC", summary, "a skip is not a failure")
+        self.assertIn("- iOS UI tests passed on a later try: 0", summary)
+
+    def test_an_interface_test_that_passed_on_a_second_try_is_listed_on_the_runs_page(self):
+        retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when SpringBoard "
+                   "crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+        self.shard(1, PASSING.format(n=5, s=0, t=1.0))
+        ios = self.ios_results("iOS build: PASSED\nErrors in the app: 0 in 0 files\n")
+        self.ui_results(ios, "iOS UI tests: PASSED\nExecuted 30 tests, with 0 tests skipped and 0 failures (0 unexpected) "
+                             f"in 200.000 (200.000) seconds\n{retried}\n")
+        merge_shards.merge(self.shards, self.out, 1, ios)
+        summary = (self.out / "summary.md").read_text()
+        self.assertIn(f"- iOS UI test failures: 0\n- iOS UI tests passed on a later try: 1\n  - {retried}\n", summary)
 
     UI_BOTH = ("iOS UI tests: FAILED\nExecuted 52 tests, with 0 tests skipped and 1 failures (0 unexpected) in 200.000 (200.000) seconds\n"
                "Unit tests (TextMouthiOSTests): 19 ran, 0 skipped, 1 failed\n"
