@@ -282,30 +282,13 @@ jobs:
         if: ${{ needs.plan.outputs.cold != 'true' }}
         run: python3 -I -B Scripts/agents/restore_mtimes.py build/remote-cache-ios/manifest.json
 
-      # Xcode keeps the iOS platform (the Simulator SDK's contents and runtime) apart from the app. The macos-26 image's
-      # Xcode 26.0.1 listed the iOS SDKs but said "iOS 26.0 is not installed. Please download and install the platform"
-      # (run 42856695469), so the platform is downloaded here, as `xcodebuild -downloadPlatform iOS` does on a Mac. The
-      # xcode-27 image lists iOS 27.0 and 27.2 simulator runtimes as installed (images/macos/xcode-27-arm64-Readme.md of
-      # actions/runner-images), so this should find nothing to fetch; it stays as the safety net until a run shows how
-      # long it takes there. A failed download does not stop the job: the build that follows says what is missing, in
-      # the result the Mac reads.
+      # Xcode keeps the iOS platform apart from the app, so it is downloaded here when the image lacks it
+      # (Scripts/agents/download-ios-platform.sh says how, why a failed download does not stop the job, and that the
+      # xcode-27 image has it: 7 seconds there). The size job calls the same script.
       - name: Download the iOS platform
         continue-on-error: true
         timeout-minutes: 15
-        run: |
-          df -h / | tail -1
-          # The download failed once in six runs with "Unable to connect to simulator." (run 42887766443), so it is
-          # tried up to three times; the simulator service is woken first.
-          for attempt in 1 2 3; do
-            xcrun simctl list > /dev/null 2>&1 || true
-            if xcodebuild -downloadPlatform iOS; then
-              break
-            fi
-            echo "The download of the iOS platform failed (attempt $attempt of 3)."
-            sleep 20
-          done
-          xcodebuild -showsdks | grep -i "ios" || true
-          df -h / | tail -1
+        run: bash Scripts/agents/download-ios-platform.sh
 
       - name: Build the iPhone app and its UI tests
         run: python3 -I -B Scripts/agents/run-ios-build.py --out build/remote-ios

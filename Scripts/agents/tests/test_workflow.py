@@ -433,9 +433,25 @@ class JobsTests(unittest.TestCase):
         ios = self.job("ios")
         self.assertIn("run-ios-build.py", ios)
         self.assertIn("if: ${{ needs.plan.outputs.ios == 'true' }}", ios.split("runs-on:")[0])
-        self.assertNotIn("xcodebuild", ios.replace("xcodebuild -showsdks", "").replace("xcodebuild -downloadPlatform iOS", ""),
-                         "the build command lives in run-ios-build.py")
-        self.assertIn("xcodebuild -downloadPlatform iOS", ios.split("run-ios-build.py")[0], "the platform comes before the build")
+        self.assertNotIn("xcodebuild", ios, "the build command lives in run-ios-build.py, the download's in "
+                                            "download-ios-platform.sh")
+        self.assertIn("download-ios-platform.sh", ios.split("run-ios-build.py")[0], "the platform comes before the build")
+
+    def test_the_download_of_the_platform_is_one_script_and_a_failed_download_never_stops_the_job(self):
+        ios = self.job("ios")
+        step = ios[ios.index("name: Download the iOS platform"):].split("\n      - name:")[0]
+        self.assertIn("run: bash Scripts/agents/download-ios-platform.sh", step)
+        self.assertIn("continue-on-error: true", step)
+        script = (REPO / "Scripts" / "agents" / "download-ios-platform.sh").read_text(encoding="utf-8")
+        self.assertIn("xcodebuild -downloadPlatform iOS", script)
+        self.assertIn("for attempt in 1 2 3", script, "tried up to three times, as the inline step was")
+
+    def test_the_download_script_is_valid_bash_and_executable(self):
+        import os
+        import subprocess
+        path = REPO / "Scripts" / "agents" / "download-ios-platform.sh"
+        self.assertTrue(os.access(path, os.X_OK))
+        self.assertEqual(subprocess.run(["bash", "-n", str(path)], capture_output=True).returncode, 0)
 
     def test_the_request_path_is_the_one_the_mac_pushes(self):
         self.assertIn(github_run.REQUEST_PATH, self.code)
