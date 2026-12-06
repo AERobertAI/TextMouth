@@ -14,7 +14,7 @@ The test takes about 1 second.
 It runs `DocumentGoldenTests` alone with `TEXTMOUTH_UPDATE_GOLDENS=1`, which writes the goldens into the source tree instead of comparing, and then lists the goldens that changed.
 Review the diff of `TestData/golden` and commit it with the change it records; a golden that looks wrong, such as a missing heading or a wrong title, is a bug to report, not a record to commit.
 The two large optional DAISY books are never recorded.
-The script builds, through `run-area.py`, and neither takes the machine-wide heavy-work lock (`Scripts/agents/heavy_lock.py`; see [The heavy-work lock](building-ios.md#the-heavy-work-lock)), which only the build train and the iOS type-checks take for themselves.
+The script builds, through `run-area.py`, and neither takes the machine-wide heavy-work lock (`Scripts/agents/heavy_lock.py`; see [The heavy-work lock](heavy-work-lock.md)), which only the build train and the iOS type-checks take for themselves.
 So run it under the lock: import `heavy_lock.py` by path (`python3 -I` leaves a script's own folder out of `sys.path`) and run the script inside `with held(owner, wait_seconds):`, so that it does not build beside a train or another build.
 
 ## The PDF golden's macOS version
