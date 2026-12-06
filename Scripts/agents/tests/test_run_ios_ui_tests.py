@@ -1789,15 +1789,19 @@ class TheSecondTryTests(unittest.TestCase):
     throwaway repository of RunningTheScriptTests without inheriting its tests."""
 
     request = RunningTheScriptTests.request
-    # TL49's report as the runner wrote it (SpringBoard-2026-12-06-151237.ips), cut to the fields the script reads.
+    # TL49's report as the runner wrote it (SpringBoard-2026-12-06-151237.ips), cut to the fields the script reads: the
+    # header's names, and the crashed thread's queue and its 20 frames, innermost first (it was thread 11 of the report).
     REPORT_NAME = "SpringBoard-2026-12-06-151237.ips"
     HEADER = {"app_name": "SpringBoard", "bundleID": "com.apple.springboard", "timestamp": "2026-12-06 15:12:37.00 +0000"}
     FRAMES = ["_os_log", "_os_log_impl", "?", "-[NSBundle bundleIdentifier]", "-[_NSProgressSubscriber startForCategory:]",
               "+[NSProgress _addSubscriberForCategory:usingPublishingHandler:]",
               "__69-[LSApplicationWorkspace installProgressForBundleID:makeSynchronous:]_block_invoke",
-              "-[LSApplicationProxy installProgress]",
+              "_dispatch_client_callout", "_dispatch_lane_barrier_sync_invoke_and_complete",
+              "-[LSApplicationWorkspace installProgressForBundleID:makeSynchronous:]", "-[LSApplicationProxy installProgress]",
               "__68-[LSApplicationWorkspaceRemoteObserver applicationInstallsDidStart:]_block_invoke.634",
-              "_dispatch_call_block_and_release"]
+              "_dispatch_call_block_and_release", "_dispatch_client_callout", "_dispatch_lane_serial_drain",
+              "_dispatch_lane_invoke", "_dispatch_root_queue_drain_deferred_wlh", "_dispatch_workloop_worker_thread",
+              "_pthread_wqthread", "start_wqthread"]
     # XCTest's failure of a test that ran while SpringBoard crashed, and of one that failed on its own.
     CRASHED = "<unknown>:0: error: -[TextMouthiOSUITests.ReaderUITests {test}] : Critical process SpringBoard crashed in (null)"
     OWN_FAILURE = "/runner/ReaderUITests.swift:12: error: -[TextMouthiOSUITests.ReaderUITests {test}] : XCTAssertTrue failed"
