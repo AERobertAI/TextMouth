@@ -90,9 +90,12 @@ class RunSuiteRemoteTests(RemoteTestCase):
                          "the full suite is every test, dealt out as widely as the workflow allows")
         self.assertEqual(request["requests"], [{"agent": "orchestrator-suite", "head": self.head}])
         self.assertIs(request["ios_size"], True, "the release check also measures the iPhone app")
+        # The gate of every push of main measures the Mac app already; the Mac's build in the size job would make the
+        # release check longer (run_remote's comment says why).
+        self.assertNotIn("mac_size", request, "the release check does not ask for the Mac app's size")
 
     def test_a_merges_gate_leaves_out_the_iphone_apps_size(self):
-        # Every iPhone job makes the device build when the request asks for the size, about 14 minutes apiece.
+        # The size job makes the device build when the request asks for the size: a full suite's sixth macOS job.
         self.gh_runs(results("PASSED\n", SUITE_PASSED))
         status, out, _ = self.run_remote("gate", ios_size=False)
         self.assertEqual(status, 0, out)
