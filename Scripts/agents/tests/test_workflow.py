@@ -597,17 +597,38 @@ class ParsedWorkflowTests(unittest.TestCase):
                                       "--out"), folder, "both scripts write into the folder the upload sends")
         files = [f"{folder}/{name}" for name in (merge_ios_shards.SIZE_SUMMARY_FILE, merge_ios_shards.SIZE_LOG_FILE,
                                                    mac_size.SUMMARY_FILE, mac_size.LOG_FILE)]
-        uploads = uploads_of(self.size)
+        uploads = [step for step in uploads_of(self.size) if step["with"]["name"] == "size-results"]
         self.assertEqual([step["name"] for step in uploads], ["Upload the size results", "Upload the size results again"])
         for step in uploads:
             with self.subTest(step=step["name"]):
-                self.assertEqual(step["with"]["name"], "size-results")
                 self.assertEqual(step["with"]["path"].split(), files)
                 self.assertIs(step["with"]["overwrite"], True)
                 self.assertIs(step["continue-on-error"], True, "neither try may fail the job")
         self.assertEqual(uploads[0]["id"], "upload")
         self.assertEqual(uploads[0]["if"], "always()")
         self.assertEqual(uploads[1]["if"], "${{ always() && steps.upload.outcome == 'failure' }}")
+
+    def test_the_size_job_last_uploads_each_builds_own_files_for_three_days_and_nothing_downloads_them(self):
+        import importlib.util
+        import mac_size
+        spec = importlib.util.spec_from_file_location("files_run_ios_build", test_command.AGENTS / "run-ios-build.py")
+        ios_build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ios_build)
+        folder = run_argument(step_named(self.size, "Build the Mac app as it ships and measure it")["run"], "--out")
+        step = step_named(self.size, "Upload the size builds' files")
+        self.assertIs(self.size["steps"][-1], step, "after the results the trains read, and their retry")
+        self.assertEqual(step["with"]["name"], "size-files")
+        self.assertEqual(step["with"]["path"].split(),
+                         [f"{folder}/{ios_build.FILES_FOLDER}/", f"{folder}/{mac_size.FILES_FOLDER}/"])
+        self.assertEqual(step["with"]["retention-days"], 3)
+        self.assertEqual(step["with"]["if-no-files-found"], "ignore", "a request may ask for one app's size alone")
+        self.assertIs(step["with"]["overwrite"], True)
+        self.assertEqual(step["if"], "always()", "a failed build's log is kept too")
+        self.assertIs(step["continue-on-error"], True, "the files are information: their upload may not fail the job")
+        downloaded = [step["with"].get("name") for job in self.jobs.values() for step in job["steps"]
+                      if step.get("uses", "").startswith("actions/download-artifact@")]
+        self.assertNotIn("size-files", downloaded, "the join does not take them")
+        self.assertNotEqual(github_run.ARTIFACT, "size-files", "nor do the trains")
 
     def test_the_join_takes_the_size_folder_it_downloaded_and_hands_the_macs_files_on(self):
         import mac_size

@@ -76,7 +76,7 @@ IDLE_POLL_SECONDS = 30
 # How long to wait for GitHub to start the run a push caused.
 RUN_APPEARS_SECONDS = 5 * 60
 # How long a run may take from the push to its end. Its jobs have limits of 5 (plan), 100 (each test and iPhone job),
-# 115 (the size job, which measures the apps' size when a request asks: its steps' limits add up to 112) and 10 (collect)
+# 115 (the size job, which measures the apps' size when a request asks: its steps' limits add up to 115) and 10 (collect)
 # minutes, 130 in all if the plan, the longest job and the join each ran to its limit; the runner script stops the tests at
 # 80 minutes, so a run really ends within about 100. This adds a wait of 10 for a runner to the 130 (test_github_run.py
 # checks it against tests.yml). No fixed limit holds the one plan of 6 macOS jobs (plan_shards.py: a full suite with a size

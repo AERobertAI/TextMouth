@@ -10,6 +10,7 @@ import importlib.util
 import io
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -515,6 +516,65 @@ open(os.path.join(app, 'TextMouth'), 'wb').write(b'\\xcf\\xfa\\xed\\xfe' + b'x' 
 open(os.path.join(app, 'Info.plist'), 'wb').write(b'plist' * 100)
 print('** BUILD SUCCEEDED **')
 """
+# A small link map of the device app's shape, which app-size.py reads like a real one.
+DEVICE_LINK_MAP = """\
+# Path: /runner/device/Build/Products/Release-iphoneos/TextMouth.app/TextMouth
+# Arch: arm64
+# Object files:
+[  0] linker synthesized
+[  1] /runner/device/Build/Intermediates.noindex/TextMouth.build/Release-iphoneos/TextMouthiOS.build/App.o
+# Sections:
+# Address\tSize    \tSegment\tSection
+0x100000000\t0x00001000\t__TEXT\t__text
+# Symbols:
+# Address\tSize    \tFile  Name
+0x100000000\t0x00000300\t[  1] _main
+"""
+
+
+class KeepFilesTests(unittest.TestCase):
+    """keep_files: the size builds' own files, copied for the size job to upload as the artifact "size-files"."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_each_file_is_copied_under_its_own_name_and_one_missing_or_none_is_left_out(self):
+        first, second = self.root / "app" / "TextMouth", self.root / "maps" / "map.txt"
+        first.parent.mkdir()
+        second.parent.mkdir()
+        first.write_bytes(b"\xcf\xfa\xed\xfe" + b"x" * 100)
+        second.write_text("map")
+        kept = ios.keep_files(self.root / "out" / "files", [first, None, self.root / "missing", second])
+        self.assertEqual(kept, ["TextMouth", "map.txt"])
+        self.assertEqual((self.root / "out" / "files" / "TextMouth").read_bytes(), first.read_bytes())
+        self.assertEqual((self.root / "out" / "files" / "map.txt").read_text(), "map")
+
+    def test_nothing_to_keep_makes_no_folder(self):
+        self.assertEqual(ios.keep_files(self.root / "files", [None, self.root / "missing"]), [])
+        self.assertFalse((self.root / "files").exists())
+
+    def test_a_folder_given_as_a_file_is_left_out(self):
+        (self.root / "derived").mkdir()
+        self.assertEqual(ios.keep_files(self.root / "files", [self.root / "derived"]), [])
+
+    def test_a_file_that_cannot_be_copied_is_named_on_stderr_and_the_others_are_still_kept(self):
+        (self.root / "one").write_text("1")
+        (self.root / "two").write_text("2")
+        copy = shutil.copyfile
+
+        def fails_for_one(source, destination):
+            """shutil.copyfile, except that copying the file named "one" fails as a full disk would."""
+            if Path(source).name == "one":
+                raise OSError("No space left on device")
+            return copy(source, destination)
+
+        errors = io.StringIO()
+        with mock.patch.object(ios.shutil, "copyfile", fails_for_one), contextlib.redirect_stderr(errors):
+            self.assertEqual(ios.keep_files(self.root / "files", [self.root / "one", self.root / "two"]), ["two"])
+        self.assertIn(f"keep_files: {self.root / 'one'} not kept: No space left on device", errors.getvalue())
+        self.assertEqual((self.root / "files" / "two").read_text(), "2")
 
 
 class SizeTests(unittest.TestCase):
@@ -692,6 +752,30 @@ class SizeTests(unittest.TestCase):
         summary, _, _ = self.run_main('{"ios_size": true}', "print('** BUILD SUCCEEDED **')")
         self.assertIn("Size: not measured: the device build failed (xcodebuild status 0, 0 errors)", summary)
 
+    def test_the_device_builds_executable_link_map_and_whole_log_are_kept_for_the_size_jobs_upload(self):
+        # A link map where app-size.py's find_link_map looks for the device build's, written after the fake app.
+        script = FAKE_DEVICE_BUILD + (
+            "maps = os.path.join(sys.argv[1], 'Build', 'Intermediates.noindex', 'TextMouth.build', 'Release-iphoneos',"
+            " 'TextMouthiOS.build')\n"
+            "os.makedirs(maps)\n"
+            f"open(os.path.join(maps, 'TextMouth-LinkMap-normal-arm64.txt'), 'w').write({DEVICE_LINK_MAP!r})\n")
+        summary, out, device = self.run_main('{"ios_size": true}', script)
+        self.assertIn("Size: iPhone app: ", summary, "measured as before")
+        kept = out / ios.FILES_FOLDER
+        self.assertEqual(sorted(path.name for path in kept.iterdir()),
+                         ["TextMouth", "TextMouth-LinkMap-normal-arm64.txt", "ios-size.log"])
+        app = device / "Build" / "Products" / "Release-iphoneos" / "TextMouth.app"
+        self.assertEqual((kept / "TextMouth").read_bytes(), (app / "TextMouth").read_bytes(), "the executable itself")
+        self.assertEqual((kept / "TextMouth-LinkMap-normal-arm64.txt").read_text(), DEVICE_LINK_MAP)
+        self.assertEqual((kept / "ios-size.log").read_text(), (out / "ios-size.log").read_text(), "the whole log")
+
+    def test_a_device_build_that_fails_keeps_its_whole_log_alone(self):
+        script = "import sys; print('/x/Foo.swift:3:4: error: no slice for arm64'); sys.exit(65)"
+        _, out, _ = self.run_main('{"ios_size": true}', script)
+        kept = out / ios.FILES_FOLDER
+        self.assertEqual([path.name for path in kept.iterdir()], ["ios-size.log"])
+        self.assertIn("no slice for arm64", (kept / "ios-size.log").read_text())
+
 
     def test_on_a_runner_the_failing_swift_compilation_runs_again_by_itself_and_nowhere_else(self):
         script = f"import sys; print({FailureDigestTests.COMPILATION_LOG!r}); sys.exit(65)"
@@ -786,7 +870,8 @@ class SplitSizeTests(unittest.TestCase):
 
     def run_split(self, request, flag, device_script=FAKE_DEVICE_BUILD):
         """Runs main with `flag` for a request file holding `request`; returns (the output folder's files by name, the
-        device build's folder, the number of times the Simulator build was started)."""
+        device build's folder, the number of times the Simulator build was started), and keeps the output folder in
+        self.out."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
@@ -804,8 +889,9 @@ class SplitSizeTests(unittest.TestCase):
                 mock.patch.object(ios, "device_build_command", lambda derived: [sys.executable, "-c", device_script, str(derived)]), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(ios.main(["--out", "out", flag]), 0)
-        out = root / "out"
-        files = {path.name: path.read_text() for path in out.iterdir()}
+        self.out = root / "out"
+        # Its files alone: the folder of the device build's own files (FILES_FOLDER) is read by the tests about it.
+        files = {path.name: path.read_text() for path in self.out.iterdir() if path.is_file()}
         return files, root / "build" / "remote-DerivedData-ios" / "device", len(simulator_runs)
 
     def test_no_size_builds_the_simulator_app_and_never_the_device_app_even_when_asked(self):
@@ -825,6 +911,11 @@ class SplitSizeTests(unittest.TestCase):
         self.assertTrue(all(line.startswith(("Size: ", "Size detail: ")) for line in lines), "nothing but size lines")
         self.assertIn("device build for the app's size", files["ios.log"])
         self.assertTrue(device.is_dir())
+
+    def test_size_only_keeps_the_device_builds_own_files_in_the_output_folder_the_size_job_uploads(self):
+        self.run_split('{"ios_size": true}', "--size-only")
+        # The stand-in build writes no link map, so the executable and the whole log are kept.
+        self.assertEqual(sorted(path.name for path in (self.out / ios.FILES_FOLDER).iterdir()), ["TextMouth", "ios-size.log"])
 
     def test_size_only_without_a_request_for_the_size_writes_an_empty_file_and_builds_nothing(self):
         for request in (None, "{}", '{"ios_size": false}'):

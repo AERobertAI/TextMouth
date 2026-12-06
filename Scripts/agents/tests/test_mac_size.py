@@ -135,6 +135,22 @@ class PathTests(unittest.TestCase):
                          mac_size.DERIVED_DATA / "Build" / "Intermediates.noindex" / f"{project['name']}.build" / "Release"
                          / f"{mac_size.APP_NAME}.build" / f"{product}-LinkMap-normal-arm64.txt")
 
+    def test_the_executable_is_the_app_targets_product_and_the_xcodebuild_log_the_makefiles(self):
+        import yaml  # PyYAML, as above
+        project = yaml.safe_load((REPO / "project.yml").read_text(encoding="utf-8"))
+        product = project["targets"][mac_size.APP_NAME]["settings"]["base"]["PRODUCT_NAME"]
+        self.assertEqual(mac_size.EXECUTABLE, mac_size.APP / "Contents" / "MacOS" / product)
+        with makefile_sandbox() as sandbox:
+            (sandbox / "show.mk").write_text("show-log:\n\t@echo '$(BUILD_LOG)'\n")
+            status, printed = make_in(sandbox, "-f", "Makefile", "-f", "show.mk", "show-log")
+        self.assertEqual(status, 0, printed)
+        self.assertEqual(printed.strip().splitlines()[-1], str(mac_size.XCODEBUILD_LOG))
+
+    def test_the_kept_files_folder_is_the_macs_own(self):
+        ios_build = mac_size.load_ios_build()
+        self.assertNotEqual(mac_size.FILES_FOLDER, ios_build.FILES_FOLDER, "the two builds' files have the same names")
+        self.assertNotIn(mac_size.FILES_FOLDER, (mac_size.SUMMARY_FILE, mac_size.LOG_FILE, mac_size.BUILD_LOG_FILE))
+
     def test_the_files_it_writes_are_the_ones_the_join_reads(self):
         self.assertEqual((mac_size.SUMMARY_FILE, mac_size.LOG_FILE), ("mac-size-summary.txt", "mac-size.log"))
         self.assertNotIn(mac_size.SUMMARY_FILE, (merge_ios_shards.SIZE_SUMMARY_FILE, merge_ios_shards.SIZE_LOG_FILE))
@@ -293,6 +309,26 @@ class MeasuredLinesTests(BuildCase):
                 mock.patch.object(app_size, "measure_app", side_effect=OSError("unreadable")):
             lines = self.measured()
         self.assertEqual(lines, ["Size: not measured: measuring the built Mac app failed: unreadable."])
+
+    def test_the_builds_executable_link_map_and_xcodebuild_log_are_kept_for_the_size_jobs_upload(self):
+        self.builds(BUILDS_THE_APP, str(mac_size.APP), str(mac_size.LINK_MAP), LINK_MAP_TEXT)
+        # The Makefile's build rule writes xcodebuild's log; the stand-in build prints make's own lines alone.
+        log = self.root / mac_size.XCODEBUILD_LOG
+        log.write_text("Ld TextMouth normal (in target 'TextMouth' from project 'TextMouth')\n")
+        self.assertTrue(self.measured()[0].startswith("Size: Mac app: "), "measured as before")
+        kept = self.out / mac_size.FILES_FOLDER
+        self.assertEqual(sorted(path.name for path in kept.iterdir()),
+                         sorted([mac_size.APP_NAME, mac_size.LINK_MAP.name, mac_size.XCODEBUILD_LOG.name]))
+        self.assertEqual((kept / mac_size.APP_NAME).read_bytes(), (self.root / mac_size.EXECUTABLE).read_bytes())
+        self.assertEqual((kept / mac_size.LINK_MAP.name).read_text(), LINK_MAP_TEXT)
+        self.assertEqual((kept / mac_size.XCODEBUILD_LOG.name).read_text(), log.read_text())
+
+    def test_a_failed_build_keeps_xcodebuilds_log_alone(self):
+        self.builds("import sys; print('error: the link failed'); sys.exit(2)")
+        (self.root / mac_size.XCODEBUILD_LOG).write_text("error: the link failed\n")
+        self.assertTrue(self.measured()[0].startswith("Size: not measured: the Mac app's build failed"))
+        self.assertEqual([path.name for path in (self.out / mac_size.FILES_FOLDER).iterdir()],
+                         [mac_size.XCODEBUILD_LOG.name])
 
 
 class MainTests(BuildCase):
