@@ -91,7 +91,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      Each bundle's count is checked on its own, from the sources (`ios_ui_tests.counts_by_bundle`, which reads each folder's Swift files and subfolders as `project.yml` compiles them).
      The methods inside `#if DEBUG` count, and so do tests written with attributes (`@MainActor func testA()`) or in an extension of a test class.
      A Python test fails if any `func test` in either folder is left uncounted, which is how a test class that inherits another test class, not `XCTestCase` or `TextMouthUITestCase` itself, would show up, since the counter recognizes only those two parents.
-     The run's page (`summary.md`), a train's result, and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line followed by how many unit tests and how many interface tests ran, `iOS UI test failures: N`, and each failed test.
+     The run's page (`summary.md`), a train's result, and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone.md#springboards-crash-and-the-second-try).
 
 ### Collecting and reading the results
 <!-- id: run-collect-results; keys: merge_shards, test-build-results, run-summary, artifact, summary.md, Run on GitHub; src: Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py -->
@@ -269,10 +269,10 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py -->
 
 These failed on the runner in some runs and not others, and nobody found the cause.
-Xcode runs a failing test again, up to three tries in all (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
+Xcode runs a failing Mac test again, up to three tries in all (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
 The result lists each test that needed a second try as RETRIED (`test_tries.py` reads them from the log), so one that fails now and then stays visible.
 The ones named in the skip list are left out there, the others are expected now and then in a remote result, and one that appears twice in a row on a quiet change deserves a look on this Mac.
-To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and on the iPhone, with Xcode's retry off so a second try cannot hide a failure (`Scripts/agents/test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and on the iPhone, with no retry, so a second try cannot hide a failure (`Scripts/agents/test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
 
 - Rebalanced shards change which classes share a test host, and that brings out order dependencies that a fixed order hid.
 - **Left out, cause not found:**
