@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -31,8 +32,18 @@ _spec.loader.exec_module(uitests)
 
 def setUpModule():
     """No test waits for the simulator's first minutes: main() would sleep up to SETTLE_MINUTES before an interface run,
-    so every test runs with a wait that returns at once, unless it puts a recording one in its place."""
+    so every test runs with a wait that returns at once, unless it puts a recording one in its place. Nor does any test
+    wait for a crash report, or read this Mac's own: the runner's crash folder is an empty throwaway one, unless a test
+    puts its own in its place (TheSecondTryTests)."""
     patcher = mock.patch.object(uitests, "wait_for_settle", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "wait_for_report", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    crashes = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(crashes.cleanup)
+    patcher = mock.patch.object(uitests, "CRASH_REPORTS", Path(crashes.name))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
 
@@ -1770,6 +1781,284 @@ class ShardedRunTests(unittest.TestCase):
     def test_a_shard_outside_the_count_is_refused(self):
         with mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(uitests.main(["--out", "out", "--shard", "3", "--of", "2"]), 2)
+
+
+class TheSecondTryTests(unittest.TestCase):
+    """The second try for SpringBoard's crash (TL49): which crash reports allow it, how its outcome is read, and main()
+    running it. Reports go to a throwaway folder in place of the runner's own, and nothing waits for one. It borrows the
+    throwaway repository of RunningTheScriptTests without inheriting its tests."""
+
+    request = RunningTheScriptTests.request
+    # TL49's report as the runner wrote it (SpringBoard-2026-12-06-151237.ips), cut to the fields the script reads: the
+    # header's names, and the crashed thread's queue and its 20 frames, innermost first (it was thread 11 of the report).
+    REPORT_NAME = "SpringBoard-2026-12-06-151237.ips"
+    HEADER = {"app_name": "SpringBoard", "bundleID": "com.apple.springboard", "timestamp": "2026-12-06 15:12:37.00 +0000"}
+    FRAMES = ["_os_log", "_os_log_impl", "?", "-[NSBundle bundleIdentifier]", "-[_NSProgressSubscriber startForCategory:]",
+              "+[NSProgress _addSubscriberForCategory:usingPublishingHandler:]",
+              "__69-[LSApplicationWorkspace installProgressForBundleID:makeSynchronous:]_block_invoke",
+              "_dispatch_client_callout", "_dispatch_lane_barrier_sync_invoke_and_complete",
+              "-[LSApplicationWorkspace installProgressForBundleID:makeSynchronous:]", "-[LSApplicationProxy installProgress]",
+              "__68-[LSApplicationWorkspaceRemoteObserver applicationInstallsDidStart:]_block_invoke.634",
+              "_dispatch_call_block_and_release", "_dispatch_client_callout", "_dispatch_lane_serial_drain",
+              "_dispatch_lane_invoke", "_dispatch_root_queue_drain_deferred_wlh", "_dispatch_workloop_worker_thread",
+              "_pthread_wqthread", "start_wqthread"]
+    # XCTest's failure of a test that ran while SpringBoard crashed, and of one that failed on its own.
+    CRASHED = "<unknown>:0: error: -[TextMouthiOSUITests.ReaderUITests {test}] : Critical process SpringBoard crashed in (null)"
+    OWN_FAILURE = "/runner/ReaderUITests.swift:12: error: -[TextMouthiOSUITests.ReaderUITests {test}] : XCTAssertTrue failed"
+
+    def setUp(self):
+        RunningTheScriptTests.setUp(self)
+        # The interface class has two tests, so the counts are checked as on the runner.
+        (self.root / "TextMouthiOSUITests" / "ReaderUITests.swift").write_text(
+            "final class ReaderUITests: TextMouthUITestCase {\n    func testA() {}\n    func testB() {}\n}\n")
+        self.request({"classes": ["ReaderUITests"]})
+        crashes = tempfile.TemporaryDirectory()
+        self.addCleanup(crashes.cleanup)
+        self.crashes = Path(crashes.name)
+        patcher = mock.patch.object(uitests, "CRASH_REPORTS", self.crashes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @classmethod
+    def body(cls, queue="com.apple.launchservices.clientprogress", frames=None):
+        """A report's body whose crashed thread, the second, serves `queue` in `frames` (TL49's by default)."""
+        return {"captureTime": "2026-12-06 15:11:07.5464 +0000",
+                "exception": {"type": "EXC_BAD_ACCESS", "signal": "SIGSEGV"}, "faultingThread": 1,
+                "threads": [{"queue": "com.apple.main-thread", "frames": [{"symbol": "mach_msg2_trap"}]},
+                            {"queue": queue, "frames": [{"symbol": symbol} for symbol in (cls.FRAMES if frames is None else frames)]}]}
+
+    def write_report(self, name=REPORT_NAME, header=None, body=None, text=None):
+        """Writes a crash report into the throwaway crash folder, as the runner would; returns its path."""
+        path = self.crashes / name
+        path.write_text(text if text is not None else json.dumps(header or self.HEADER) + "\n" + json.dumps(body or self.body()))
+        return path
+
+    def log_of(self, *lines):
+        """A log of the given lines, each test of ReaderUITests named by its method."""
+        return "\n".join(lines) + "\n"
+
+    @staticmethod
+    def case(test, outcome):
+        """A test process's result line for ReaderUITests' `test`."""
+        return f"Test Case '-[TextMouthiOSUITests.ReaderUITests {test}]' {outcome} (1.0 seconds)."
+
+    def crashing_run(self, report=None, b_fails=False):
+        """A fake first run in which SpringBoard crashes during testA: `report` is touched, as a report the runner writes
+        during the run (after the job began), and XCTest fails testA with its words. testB passes, or fails on its own."""
+        lines = [f"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' started.", self.CRASHED.format(test="testA"),
+                 self.case("testA", "failed"), f"Test Case '-[TextMouthiOSUITests.ReaderUITests testB]' started."]
+        lines += [self.OWN_FAILURE.format(test="testB"), self.case("testB", "failed")] if b_fails else [self.case("testB", "passed")]
+        lines += ["Failing tests:", "\tReaderUITests.testA()", *(["\tReaderUITests.testB()"] if b_fails else []), "",
+                  "** TEST EXECUTE FAILED **"]
+        touch = f"os.utime({str(report)!r}); " if report else ""
+        return f"import os, sys; {touch}print({chr(10).join(lines)!r}); sys.exit(65)"
+
+    # The second try of testA, passing, or failing on its own.
+    PASSES_AGAIN = ("print(\"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' started.\"); "
+                    "print(\"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' passed (40.0 seconds).\"); "
+                    "print('** TEST EXECUTE SUCCEEDED **')")
+
+    def fails_again(self):
+        """A fake second try in which testA fails on its own."""
+        lines = [self.OWN_FAILURE.format(test="testA"), self.case("testA", "failed"), "Failing tests:",
+                 "\tReaderUITests.testA()", "", "** TEST EXECUTE FAILED **"]
+        return f"import sys; print({chr(10).join(lines)!r}); sys.exit(65)"
+
+    def run_with(self, scripts):
+        """Runs main with the fake xcodebuild runs `scripts` (Python sources, in order: a run asked for beyond them stops
+        the test); returns (the exit status, the summary, the log, each run's (classes named, result bundle's name))."""
+        made = iter([sys.executable, "-c", source] for source in scripts)
+        runs = []
+
+        def command(udid, derived_data, result_bundle, classes, iterations=1, bundles=uitests.BUNDLES):
+            runs.append((list(classes), Path(result_bundle).name))
+            return next(made)
+
+        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "test_command", side_effect=command), contextlib.redirect_stdout(io.StringIO()):
+            status = uitests.main(["--out", "out"])
+        return status, (self.out / "ios-ui-summary.txt").read_text(), (self.out / "ios-ui.log").read_text(), runs
+
+    # The reports.
+
+    def test_tl49s_report_is_its_crash_and_its_line_says_so(self):
+        path = self.write_report()
+        report = uitests.read_crash_report(path)
+        self.assertTrue(uitests.is_install_progress_crash(report))
+        line = uitests.report_line(path, report)
+        self.assertTrue(line.startswith(f"SPRINGBOARD_REPORT {self.REPORT_NAME}: TL49's crash; EXC_BAD_ACCESS (SIGSEGV)"), line)
+        self.assertIn("on com.apple.launchservices.clientprogress: _os_log < _os_log_impl", line)
+
+    def test_another_queue_other_frames_or_another_process_is_not_tl49s_crash(self):
+        main_thread = self.body(queue="com.apple.main-thread")
+        other_frames = self.body(frames=["objc_msgSend", "-[SBHomeScreenViewController viewDidLoad]"])
+        for header, body in ((self.HEADER, main_thread), (self.HEADER, other_frames),
+                             ({"app_name": "backboardd", "bundleID": "com.apple.backboardd"}, self.body())):
+            report = uitests.read_crash_report(self.write_report(header=header, body=body))
+            self.assertFalse(uitests.is_install_progress_crash(report), (header, body["threads"][1]))
+        self.assertIn(": not TL49's crash; ", uitests.report_line(Path("x.ips"), (self.HEADER, main_thread)))
+
+    def test_a_report_still_being_written_does_not_read_and_is_not_the_crash(self):
+        path = self.write_report(text=json.dumps(self.HEADER) + "\n{\"threads\": [")
+        self.assertIsNone(uitests.read_crash_report(path))
+        self.assertFalse(uitests.is_install_progress_crash(None))
+        self.assertIn("not readable as a crash report", uitests.report_line(path, None))
+
+    def test_only_springboard_reports_written_since_the_job_began_count(self):
+        old, new = self.write_report("SpringBoard-old.ips"), self.write_report("SpringBoard-new.ips")
+        self.write_report("backboardd-new.ips")
+        began = time.time()
+        os.utime(old, (began - 600, began - 600))
+        os.utime(new, (began + 5, began + 5))
+        self.assertEqual(uitests.springboard_reports(self.crashes, began), [new])
+        self.assertEqual(uitests.springboard_reports(self.crashes / "missing", began), [], "no folder: no report")
+
+    def test_the_reports_are_waited_for_until_each_is_there_and_reads(self):
+        written = []
+
+        def wait(seconds):
+            """The runner writes the report while the script waits."""
+            written.append(self.write_report())
+
+        with mock.patch.object(uitests, "wait_for_report", wait):
+            reports = uitests.gather_reports(1, time.time() - 60, wait_seconds=60)
+        self.assertEqual(len(written), 1, "it waited once, then found the report")
+        self.assertTrue(uitests.is_install_progress_crash(reports[0][1]))
+        self.assertEqual(uitests.gather_reports(1, time.time() + 60, wait_seconds=30), [], "none came: it stops waiting")
+
+    # Which tests are tried again.
+
+    def test_only_a_test_whose_first_message_is_springboards_crash_counts(self):
+        log = self.log_of(f"Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' started.", self.CRASHED.format(test="testA"),
+                          self.case("testA", "failed"), self.OWN_FAILURE.format(test="testB"), self.CRASHED.format(test="testB"),
+                          self.case("testB", "failed"))
+        self.assertEqual(uitests.springboard_failures(uitests.parse_results(log, self.root)), ["ReaderUITests.testA"],
+                         "testB failed on its own before SpringBoard crashed")
+
+    def test_the_plan_tries_them_again_only_when_every_report_is_tl49s_crash_and_none_is_missing(self):
+        tl49 = (Path(self.REPORT_NAME), (self.HEADER, self.body()))
+        other = (Path("SpringBoard-other.ips"), (self.HEADER, self.body(queue="com.apple.main-thread")))
+        self.assertEqual(uitests.rerun_plan([], [tl49]), ([], ""), "no failure: nothing to try")
+        self.assertEqual(uitests.rerun_plan(["ReaderUITests.testA"], [tl49]), (["ReaderUITests.testA"], ""))
+        tests, why = uitests.rerun_plan(["ReaderUITests.testA"], [tl49, other])
+        self.assertEqual(tests, [])
+        self.assertIn("another way than TL49's crash (SpringBoard-other.ips)", why)
+        tests, why = uitests.rerun_plan(["ReaderUITests.testA", "ReaderUITests.testB"], [tl49])
+        self.assertEqual(tests, [])
+        self.assertIn("2 test(s) failed when SpringBoard crashed, and 1 SpringBoard report(s)", why)
+        self.assertIn("and 0 SpringBoard report(s)", uitests.rerun_plan(["ReaderUITests.testA"], [])[1])
+
+    # Reading the second try.
+
+    def test_a_pass_on_the_second_try_is_retried_and_anything_else_is_one_failure_that_says_what_the_first_try_was(self):
+        first = uitests.parse_results(self.log_of(self.CRASHED.format(test="testA"), self.case("testA", "failed"),
+                                                  self.CRASHED.format(test="testB"), self.case("testB", "failed")), self.root)
+        names, why = ["ReaderUITests.testA", "ReaderUITests.testB"], uitests.first_try_words([self.REPORT_NAME])
+        for second_log, a_line in (
+                (self.log_of(self.case("testA", "passed"), self.case("testB", "passed")), None),
+                (self.log_of(self.OWN_FAILURE.format(test="testA"), self.case("testA", "failed"), self.case("testB", "passed")),
+                 "FAILED ReaderUITests.testA (TextMouthiOSUITests) at /runner/ReaderUITests.swift:12: XCTAssertTrue failed"),
+                (self.log_of(self.case("testA", "skipped"), self.case("testB", "passed")),
+                 "FAILED ReaderUITests.testA (TextMouthiOSUITests) at (no location): skipped"),
+                (self.log_of(self.case("testB", "passed")),
+                 "FAILED ReaderUITests.testA (TextMouthiOSUITests) at (no location): gave no result")):
+            merged = uitests.merge_second_try(first, uitests.parse_results(second_log, self.root), names, why)
+            self.assertEqual(merged["cases"]["ReaderUITests.testB"], "passed")
+            self.assertIn(f"RETRIED ReaderUITests.testB (TextMouthiOSUITests) passed on try 2 of 2: {why}", merged["retried"])
+            if a_line is None:
+                self.assertEqual(merged["failures"], [])
+                self.assertEqual(merged["cases"]["ReaderUITests.testA"], "passed")
+            else:
+                self.assertEqual(merged["failures"], [f"{a_line} (on try 2 of 2; {why})"])
+                self.assertEqual(merged["cases"]["ReaderUITests.testA"], "failed")
+        self.assertEqual(why, f"try 1 failed when SpringBoard crashed in Apple's install-progress code (TL49; {self.REPORT_NAME})")
+
+    def test_the_status_is_cleared_only_when_every_bad_run_failed_by_tests_that_then_passed(self):
+        crashed = self.log_of(self.CRASHED.format(test="testA"), self.case("testA", "failed"))
+        own_error = "** TEST EXECUTE FAILED **\n"
+        passed_again = {"ReaderUITests.testA"}
+        good = uitests.SecondTry(["ReaderUITests.testA"], "w", "", 0, False, 0)
+        status = uitests.status_after_second_try
+        self.assertEqual(status([(0, False), (65, False)], ["", crashed], good, passed_again), 0)
+        self.assertEqual(status([(65, False), (65, False)], [own_error, crashed], good, passed_again), 65,
+                         "the unit run ended badly with no test failed: xcodebuild's own error stays")
+        self.assertEqual(status([(0, False), (65, True)], ["", crashed], good, passed_again), 65, "a run its limit stopped")
+        self.assertEqual(status([(0, False), (65, False)], ["", crashed], good._replace(status=65), passed_again), 65)
+        self.assertEqual(status([(0, False), (65, False)], ["", crashed], good, set()), 65, "the test did not pass again")
+
+    # main() with a second try.
+
+    def test_tl49s_crash_gets_a_second_try_and_its_pass_passes_the_job_with_a_retried_line(self):
+        report = self.write_report()
+        status, summary, log, runs = self.run_with([self.crashing_run(report), self.PASSES_AGAIN])
+        self.assertEqual(status, 0, summary)
+        self.assertTrue(summary.startswith("iOS UI tests: PASSED\nExecuted 2 tests, with 0 tests skipped and 0 failures"), summary)
+        self.assertIn("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when SpringBoard "
+                      f"crashed in Apple's install-progress code (TL49; {self.REPORT_NAME})\n", summary)
+        self.assertNotIn("FAILED ", summary)
+        # The throwaway repository's one class is its whole bundle, which the first run names none of; the second try
+        # names the one test, with a result bundle of its own.
+        self.assertEqual(runs, [([], "ios-ui-result.xcresult"), (["ReaderUITests/testA"], "ios-ui-rerun.xcresult")])
+        self.assertIn(f"SPRINGBOARD_REPORT {self.REPORT_NAME}: TL49's crash", log)
+        self.assertIn("\nRERUN_SPRINGBOARD ReaderUITests.testA: try 1 failed", log)
+
+    def test_a_springboard_crash_of_another_kind_gets_no_second_try_and_says_why(self):
+        report = self.write_report(body=self.body(queue="com.apple.main-thread"))
+        status, summary, log, runs = self.run_with([self.crashing_run(report)])
+        self.assertEqual(status, 1)
+        self.assertEqual(len(runs), 1, "no second run")
+        self.assertIn("FAILED ReaderUITests.testA (TextMouthiOSUITests) at <unknown>:0: Critical process SpringBoard crashed", summary)
+        self.assertIn(f"Reason: SpringBoard crashed in another way than TL49's crash ({self.REPORT_NAME}), so no test was tried "
+                      "again\n", summary)
+        self.assertIn("SECOND_TRY none: ", log)
+
+    def test_a_crash_with_no_report_gets_no_second_try(self):
+        status, summary, _, runs = self.run_with([self.crashing_run()])
+        self.assertEqual((status, len(runs)), (1, 1))
+        self.assertIn("and 0 SpringBoard report(s) showed TL49's crash, so no test was tried again", summary)
+
+    def test_a_report_written_before_the_job_began_is_not_this_jobs(self):
+        report = self.write_report()
+        os.utime(report, (time.time() - 3600, time.time() - 3600))
+        status, summary, _, runs = self.run_with([self.crashing_run()])
+        self.assertEqual((status, len(runs)), (1, 1))
+        self.assertIn("and 0 SpringBoard report(s)", summary)
+
+    def test_a_flaky_hunt_gets_no_second_try_and_says_why(self):
+        self.request({"classes": ["ReaderUITests"], "test_iterations": 5})
+        report = self.write_report()
+        status, summary, log, runs = self.run_with([self.crashing_run(report)])
+        self.assertEqual((status, len(runs)), (1, 1), "no second run")
+        self.assertIn("Reason: the request runs each test 5 times (test_iterations) to count every failure, so no test was "
+                      "tried again\n", summary)
+        self.assertIn("SECOND_TRY none: the request runs each test 5 times", log)
+
+    def test_the_second_try_names_each_test_in_its_bundle(self):
+        with mock.patch.object(uitests, "ROOT", self.root):
+            command = uitests.test_command("U", self.root / "dd", self.out / uitests.RERUN_BUNDLE, ["ReaderUITests/testA"])
+        self.assertIn("-only-testing:TextMouthiOSUITests/ReaderUITests/testA", command)
+        self.assertNotIn("-only-testing:TextMouthiOSTests", command, "the named test alone, not a whole bundle")
+        self.assertNotIn("-retry-tests-on-failure", command, "no Xcode retry on top of the second try")
+
+    def test_a_second_failure_fails_the_job_with_one_line_that_says_what_the_first_try_was(self):
+        report = self.write_report()
+        status, summary, _, _ = self.run_with([self.crashing_run(report), self.fails_again()])
+        self.assertEqual(status, 1)
+        failed = [line for line in summary.splitlines() if line.startswith("FAILED ")]
+        self.assertEqual(failed, ["FAILED ReaderUITests.testA (TextMouthiOSUITests) at /runner/ReaderUITests.swift:12: "
+                                  "XCTAssertTrue failed (on try 2 of 2; try 1 failed when SpringBoard crashed in Apple's "
+                                  f"install-progress code (TL49; {self.REPORT_NAME}))"])
+        self.assertNotIn("RETRIED", summary)
+        self.assertIn("Executed 2 tests, with 0 tests skipped and 1 failures", summary)
+
+    def test_another_tests_own_failure_still_fails_the_job_though_the_crashed_test_passed_again(self):
+        report = self.write_report()
+        status, summary, _, runs = self.run_with([self.crashing_run(report, b_fails=True), self.PASSES_AGAIN])
+        self.assertEqual(status, 1)
+        self.assertEqual(runs[1][0], ["ReaderUITests/testA"], "only the test SpringBoard's crash failed is tried again")
+        self.assertIn("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2", summary)
+        self.assertIn("FAILED ReaderUITests.testB (TextMouthiOSUITests) at /runner/ReaderUITests.swift:12: XCTAssertTrue failed\n",
+                      summary)
 
 
 if __name__ == "__main__":

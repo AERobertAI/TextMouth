@@ -471,6 +471,10 @@ UI_FAILED = ("iOS UI tests: FAILED\nExecuted 30 tests, with 6 tests skipped and 
              "FAILED SearchUITests.testA at TextMouthiOSUITests/SearchUITests.swift:9: no results\n"
              "FAILED ReaderUITests.testB at TextMouthiOSUITests/ReaderUITests.swift:3: wrong\nReason: 2 test(s) failed\n")
 UI_NOT_ASKED = "iOS UI tests: NOT ASKED\nReason: the request does not ask for the interface tests\n"
+# A passing run in which one test passed on its second try, after TL49's SpringBoard crash.
+UI_RETRIED_LINE = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when "
+                   "SpringBoard crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+UI_PASSED_RETRIED = UI_PASSED + UI_RETRIED_LINE + "\n"
 
 
 class InterfaceTestsTests(RemoteTrainCase):
@@ -522,6 +526,24 @@ class InterfaceTestsTests(RemoteTrainCase):
         self.assertIn("- FAILED ReaderUITests.testB at TextMouthiOSUITests/ReaderUITests.swift:3: wrong", summary)
         self.assertIn("- Verdict: FAILED (iPhone tests)", summary, "failed interface tests fail the whole train (TL23)")
         self.assertIn("- Mac suite verdict: PASSED", summary, "the Mac suite's own verdict stays visible")
+
+    def test_an_iphone_test_that_passed_on_a_second_try_is_shown_in_the_summary_and_every_result_and_passes(self):
+        self.branch("alpha", self.FILES, areas=["stats"], classes=["ReaderUITests"])
+        self.branch("beta", {"b.txt": "b"}, areas=["logs"], classes=["BarTests"])
+        self.gh_runs(with_interface_tests(results(PASSING_SUMMARY, PASSING_LOG), UI_PASSED_RETRIED))
+        self.assertEqual(self.run_train(), "ran")
+        summary = (next(train.TRAINS.iterdir()) / "summary.md").read_text()
+        self.assertIn("- Verdict: PASSED", summary, "a pass on the second try passes the train")
+        self.assertIn(f"## iPhone tests passed on a later try\n- {UI_RETRIED_LINE}\n", summary)
+        for agent in ("alpha", "beta"):
+            self.assertIn(f"- iPhone tests passed on a later try: 1\n  - {UI_RETRIED_LINE}", self.result_of(agent))
+
+    def test_a_run_with_no_second_try_says_none_passed_on_one(self):
+        self.branch("alpha", self.FILES, areas=["stats"], classes=["ReaderUITests"])
+        self.gh_runs(with_interface_tests(results(PASSING_SUMMARY, PASSING_LOG), UI_PASSED))
+        self.run_train()
+        self.assertIn("- iPhone tests passed on a later try: 0", self.result_of("alpha"))
+        self.assertNotIn("iPhone tests passed on a later try", (next(train.TRAINS.iterdir()) / "summary.md").read_text())
 
     def test_a_failed_unit_test_is_told_to_the_agent_that_asked_for_its_class_with_both_counts_and_fails_the_whole_train(self):
         unit = ("iOS UI tests: FAILED\nExecuted 52 tests, with 0 tests skipped and 1 failures (0 unexpected) in 9.0 (9.0) seconds\n"
@@ -593,6 +615,10 @@ class InterfaceTestsTests(RemoteTrainCase):
         self.assertEqual(reasons, ["2 test(s) failed"])
         self.assertIsNone(train.remote_ios_ui_result(self.folder / "no-such-folder"))
         self.assertEqual(train.ios_ui_line(None), "")
+        self.assertEqual(train.remote_ios_retried(folder), [], "a summary with no RETRIED line")
+        (folder / "ios-ui-summary.txt").write_text(UI_PASSED_RETRIED)
+        self.assertEqual(train.remote_ios_retried(folder), [UI_RETRIED_LINE])
+        self.assertEqual(train.remote_ios_retried(self.folder / "no-such-folder"), [], "no summary")
 
 
 class WholeTrainVerdictTests(RemoteTrainCase):

@@ -180,6 +180,23 @@ The late run writes `ios-ui-result.xcresult` and the unit run `ios-unit-result.x
 A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
 Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
 
+## SpringBoard's crash and the second try
+<!-- id: springboard-crash-second-try; keys: TL49, RETRIED, Critical process SpringBoard crashed, DiagnosticReports, RERUN_SPRINGBOARD, SPRINGBOARD_REPORT, ios-ui-rerun.xcresult, install progress; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/merge_ios_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py -->
+
+On GitHub the simulator's SpringBoard can crash in Apple's own code for an app install's progress, before TextMouth runs, and XCTest then fails the running test with "Critical process SpringBoard crashed" (TL49).
+No fix is published, so `Scripts/agents/run-ios-ui-tests.py` gives such a test one more run, by name, after all the runs, when all of these hold:
+- the crash is the test's first failure message, so a test that had failed on its own is not tried again;
+- every SpringBoard report the runner wrote in `~/Library/Logs/DiagnosticReports` since the job began shows that crash: the crashed thread on the queue `com.apple.launchservices.clientprogress`, inside `applicationInstallsDidStart:`;
+- there are at least as many reports as such tests (the script waits up to 3 minutes for them: TL49's report came 90 seconds after its crash);
+- no run was stopped at its time limit, and the request has no `test_iterations`, since a flaky hunt counts every failure; and
+- the step still has the time one test run needs.
+
+A pass is a `RETRIED Class.test (Bundle) passed on try 2 of 2: why` line in `ios-ui-summary.txt`, and the job passes when nothing else failed.
+Anything else fails the test as before: a second failure, a skip, or no result is one `FAILED` line that ends with what the first try was.
+The job's status clears only when every run that ended badly failed by tests that then passed, so an error of xcodebuild's own still fails it.
+`ios-ui.log` holds a `SPRINGBOARD_REPORT` line for each report, a `SECOND_TRY none:` line when there was no second try (the summary's `Reason:` says why too), and the second run's output after a `RERUN_SPRINGBOARD` line.
+The second run's result bundle, `ios-ui-rerun.xcresult`, is not uploaded: the workflow keeps only the first runs' bundles.
+
 ## Type-checks and tests
 <!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock, build train; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/PhoneVoiceModelTests.swift -->
 
