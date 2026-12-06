@@ -73,14 +73,13 @@ packages:
 #
 # ARCHS[sdk=macosx*] builds every Mac target for Apple silicon (arm64) alone,
 # as every Mac release has been; the FFmpeg helper's libraries are arm64 alone
-# too (the FFmpegLibrary template). The scheme used to decide it: xcodebuild's
-# own scheme, which every Mac build used until the committed TextMouth scheme
-# (TL43), builds only the run destination's architecture, and a scheme from
-# XcodeGen before 2.47 builds the targets' own (XcodeGen's changelog, #1642),
-# which in Release is every standard one, arm64 and x86_64. That doubled the
-# Mac app, 20.0 MB to 42.5 MB (TL44). The condition names the Mac's SDK alone,
-# so the iPhone's targets keep their own. Swift package targets take no project
-# setting and still compile both in Release, but the app links arm64 alone.
+# too (the FFmpegLibrary template). The scheme used to decide it: the committed
+# TextMouth scheme (TL43), as XcodeGen 2.45.3 wrote it, built each target's own
+# architectures, which in Release are arm64 and x86_64, and that doubled the
+# Mac app, 20.0 MB to 42.5 MB (TL44). XcodeGen 2.47 and later write schemes
+# that build only the run destination's architecture (#1642), as xcodebuild's
+# own scheme does; this setting keeps the Mac on arm64 whatever the scheme.
+# The condition names the Mac's SDK alone, so the iPhone's targets keep their own.
 settings:
   base:
     "ARCHS[sdk=macosx*]": arm64
