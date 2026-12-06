@@ -2020,6 +2020,22 @@ class TheSecondTryTests(unittest.TestCase):
         self.assertEqual((status, len(runs)), (1, 1))
         self.assertIn("and 0 SpringBoard report(s)", summary)
 
+    def test_a_flaky_hunt_gets_no_second_try_and_says_why(self):
+        self.request({"classes": ["ReaderUITests"], "test_iterations": 5})
+        report = self.write_report()
+        status, summary, log, runs = self.run_with([self.crashing_run(report)])
+        self.assertEqual((status, len(runs)), (1, 1), "no second run")
+        self.assertIn("Reason: the request runs each test 5 times (test_iterations) to count every failure, so no test was "
+                      "tried again\n", summary)
+        self.assertIn("SECOND_TRY none: the request runs each test 5 times", log)
+
+    def test_the_second_try_names_each_test_in_its_bundle(self):
+        with mock.patch.object(uitests, "ROOT", self.root):
+            command = uitests.test_command("U", self.root / "dd", self.out / uitests.RERUN_BUNDLE, ["ReaderUITests/testA"])
+        self.assertIn("-only-testing:TextMouthiOSUITests/ReaderUITests/testA", command)
+        self.assertNotIn("-only-testing:TextMouthiOSTests", command, "the named test alone, not a whole bundle")
+        self.assertNotIn("-retry-tests-on-failure", command, "no Xcode retry on top of the second try")
+
     def test_a_second_failure_fails_the_job_with_one_line_that_says_what_the_first_try_was(self):
         report = self.write_report()
         status, summary, _, _ = self.run_with([self.crashing_run(report), self.fails_again()])

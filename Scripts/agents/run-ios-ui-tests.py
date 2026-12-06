@@ -908,18 +908,25 @@ def gather_reports(count, since, wait_seconds):
         waited += REPORT_POLL_SECONDS
 
 
-def try_again(log, out, since, started, udid, derived_data, limit_minutes):
+def try_again(log, out, since, started, udid, derived_data, limit_minutes, iterations=1):
     """The second try for SpringBoard's crash (see the module's comment), after the first runs, whose output `log` holds.
     When tests failed with XCTest's words for SpringBoard's crash, it waits for the job's SpringBoard reports (those
     written since `since`, when the job began) and writes each one's line to the log. When rerun_plan allows it and the
     step has time left (`started` is when the step began, by time.monotonic), it runs those tests once more, each by name,
-    with their output after a RERUN_MARKER line, and no longer than `limit_minutes`. Returns a SecondTry."""
+    with their output after a RERUN_MARKER line, and no longer than `limit_minutes`. A request that runs each test
+    `iterations` times (more than one: a flaky hunt) gets no second try, as it gets no Xcode retry: it counts every
+    failure. Returns a SecondTry."""
     begins = log_size(log)
     text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
     # Most jobs never see SpringBoard crash, and their log is not read a second time.
     failed = springboard_failures(parse_results(text)) if SPRINGBOARD_CRASH in text else []
     if not failed:
         return SecondTry([], "", "", 0, False, begins)
+    if iterations > 1:
+        why_not = (f"the request runs each test {iterations} times (test_iterations) to count every failure, so no test "
+                   f"was tried again")
+        log.write(f"SECOND_TRY none: {why_not}\n")
+        return SecondTry([], "", why_not, 0, False, log_size(log))
 
     def left():
         """The seconds the step has left for a run, its end's grace kept back."""
@@ -1083,7 +1090,8 @@ def main(argv):
         if timed_out:
             second = SecondTry([], "", "", 0, False, log_size(log))
         else:
-            second = try_again(log, out, boot_began, started, udid, ROOT / args.derived_data, args.limit_minutes)
+            second = try_again(log, out, boot_began, started, udid, ROOT / args.derived_data, args.limit_minutes,
+                               iterations=iterations_of(request))
         stop.set()
         sampler.join(timeout=5)
         seconds = time.monotonic() - began
