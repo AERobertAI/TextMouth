@@ -10,8 +10,8 @@ summary_lines, labeled "Mac app": the analysis is app-size.py's alone, never rep
 folder:
 
   mac-size-summary.txt  the lines a train reads: "Size: Mac app: ..." (the headline), then "Size detail: ..." lines (the
-                        biggest files, the executable by library, the minutes), or one "Size: not measured: ..." line
-                        that says why
+                        executable's architectures, the biggest files, the executable by library, the minutes), or one
+                        "Size: not measured: ..." line that says why
   mac-size.log          the build's errors, then its last lines, which the join passes on beside the summary
   mac-build.log         make's whole output, kept on the runner only
   mac-files/            the build's own files, which the size job uploads as the artifact "size-files" (kept three
@@ -61,7 +61,8 @@ XCODEBUILD_LOG = Path("build") / "xcodebuild-Release.log"
 # and the configuration Release (a Mac build's has no platform in its name), for the target TextMouth. Each target writes
 # its own, so the app's two helper tools (TextMouthBraille, TextMouthFFmpeg) leave theirs in their own folders: a single
 # LD_MAP_FILE_PATH given on the command line would be every target's, and the last to link would win. arm64 is the
-# runner's architecture and the Mac app's only one (`file` on an installed build says "Mach-O 64-bit executable arm64").
+# runner's architecture and the Mac app's only one (`file` on an installed build says "Mach-O 64-bit executable arm64");
+# architectures_line checks that in every measurement, since a universal build's other slice is in no link map.
 LINK_MAP = (DERIVED_DATA / "Build" / "Intermediates.noindex" / f"{APP_NAME}.build" / "Release" / f"{APP_NAME}.build"
             / f"{APP_NAME}-LinkMap-normal-arm64.txt")
 # The files this writes into the output folder (see the module's docstring); the join and the trains use the same names.
@@ -86,6 +87,20 @@ KILL_GRACE_SECONDS = 60
 # build's last 200).
 ERRORS_KEPT = 40
 LOG_LINES_KEPT = 200
+# The CPU types a Mach-O header names (<mach/machine.h>'s CPU_TYPE_X86_64 and CPU_TYPE_ARM64), by the names Xcode's ARCHS
+# gives them; any other is named by its number.
+CPU_TYPE_NAMES = {0x01000007: "x86_64", 0x0100000C: "arm64"}
+# The first four bytes of a thin Mach-O file, 32 or 64 bit, and the byte order of its header's numbers (Apple's arm64 and
+# x86_64 files are little-endian). app-size.py's THIN_MACHO_MAGICS are the same four; a test keeps them in step.
+THIN_MACHO_BYTE_ORDERS = {b"\xfe\xed\xfa\xce": "big", b"\xfe\xed\xfa\xcf": "big",
+                          b"\xce\xfa\xed\xfe": "little", b"\xcf\xfa\xed\xfe": "little"}
+# A universal file's header (<mach-o/fat.h>), big-endian: its magic, the number of architectures, then one entry for each,
+# its CPU type first. FAT_MAGIC's entries (fat_arch) are 20 bytes, with the slice's size in bytes 12 to 16; FAT_MAGIC_64's
+# (fat_arch_64), for files past 4 GB, are 32, with the size in bytes 16 to 24. Each magic gives (entry bytes, size bytes).
+FAT_ENTRY_LAYOUTS = {b"\xca\xfe\xba\xbe": (20, slice(12, 16)), b"\xca\xfe\xba\xbf": (32, slice(16, 24))}
+# The most architectures a universal file is taken to have: a Java class file also starts with 0xCAFEBABE, and its next
+# four bytes (its version) are far more. app-size.py's MAX_FAT_ARCHITECTURES, kept in step by a test.
+MAX_FAT_ARCHITECTURES = 16
 
 
 def build_command():
@@ -137,6 +152,51 @@ def load_ios_build():
     return module
 
 
+def cpu_type_name(cpu_type):
+    """The name of the Mach-O CPU type `cpu_type`: CPU_TYPE_NAMES's, or its number, as "CPU type 0x00000012"."""
+    return CPU_TYPE_NAMES.get(cpu_type, f"CPU type 0x{cpu_type:08x}")
+
+
+def executable_architectures(path):
+    """The architectures of the Mach-O file at `path`, in the file's order, as (name, bytes) pairs: one for a thin file,
+    with the whole file's bytes, and one for each slice of a universal file, with the slice's own. Raises ValueError for
+    a file that is neither, or whose universal header is cut short, and OSError for one it cannot read."""
+    with open(path, "rb") as handle:
+        head = handle.read(8)
+        magic = head[:4] if len(head) == 8 else b""
+        if magic in THIN_MACHO_BYTE_ORDERS:
+            # A thin file's CPU type follows its magic, in the magic's byte order.
+            cpu_type = int.from_bytes(head[4:8], THIN_MACHO_BYTE_ORDERS[magic])
+            return [(cpu_type_name(cpu_type), os.fstat(handle.fileno()).st_size)]
+        layout = FAT_ENTRY_LAYOUTS.get(magic)
+        count = int.from_bytes(head[4:8], "big") if layout else 0
+        if not 1 <= count <= MAX_FAT_ARCHITECTURES:
+            raise ValueError(f"{Path(path).name} is not a Mach-O file")
+        entry_bytes, size_bytes = layout
+        table = handle.read(count * entry_bytes)
+    if len(table) < count * entry_bytes:
+        raise ValueError(f"{Path(path).name}'s universal header is cut short")
+    entries = [table[start:start + entry_bytes] for start in range(0, len(table), entry_bytes)]
+    return [(cpu_type_name(int.from_bytes(entry[:4], "big")), int.from_bytes(entry[size_bytes], "big"))
+            for entry in entries]
+
+
+def architectures_line(path, app_size):
+    """The detail line that names the architectures of the executable at `path` (app_size is Scripts/ios/app-size.py,
+    for its prefix and its sizes): one, as the Mac app ships, or each slice of a universal file with its size, since
+    each holds a whole copy of the code and the link map covers arm64 alone; or why they could not be read. It never
+    raises: the line is information, as the whole measurement is."""
+    try:
+        slices = executable_architectures(path)
+    except (OSError, ValueError) as error:
+        return f"{app_size.SUMMARY_DETAIL_PREFIX}the executable's architectures could not be read: {error}."
+    if len(slices) == 1:
+        return f"{app_size.SUMMARY_DETAIL_PREFIX}the executable is for {slices[0][0]} alone."
+    each = ", ".join(f"{name} {app_size.describe(size)}" for name, size in slices)
+    return (f"{app_size.SUMMARY_DETAIL_PREFIX}the executable is universal, a whole copy of the code for each of "
+            f"{len(slices)} architectures: {each}; the link map, and so the executable's split below, covers arm64 alone.")
+
+
 def write_log(path, log_text, errors):
     """Writes mac-size.log: the build's errors (the first ERRORS_KEPT), then its last LOG_LINES_KEPT lines, each part
     under a heading, so that a failure can be read from the uploaded files alone."""
@@ -178,6 +238,8 @@ def measured_lines(out, limit_minutes):
     except (OSError, ValueError) as error:
         return [merge_ios_shards.size_not_measured(f"measuring the built Mac app failed: {error}")]
     lines = app_size.summary_lines(result, label=LABEL)
+    # The architectures come first among the details: a universal build doubles the app, and its link map shows one half.
+    lines.insert(1, architectures_line(ROOT / EXECUTABLE, app_size))
     if not link_map.is_file():
         lines.append(f"{app_size.SUMMARY_DETAIL_PREFIX}the build wrote no link map at {LINK_MAP}, so the executable is "
                      f"not split by library.")

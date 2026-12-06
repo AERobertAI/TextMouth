@@ -179,13 +179,17 @@ LINK_MAP_TEXT = """\
 
 # A stand-in for `make release`, run from the folder that stands for the repository: it prints a line, makes the app at
 # argv[1] (an executable and an Info.plist) and, when argv[2] is not empty, writes the link map's text (argv[3]) there.
+# The executable is a thin arm64 Mach-O file (its magic and CPU type, little-endian, then noise), or the bytes argv[4]
+# gives in hexadecimal.
 BUILDS_THE_APP = """\
 import os, sys
 from pathlib import Path
 print("==> Building TextMouth (Release)...")
 app = Path(sys.argv[1])
 (app / "Contents" / "MacOS").mkdir(parents=True)
-(app / "Contents" / "MacOS" / "TextMouth").write_bytes(b"\\xcf\\xfa\\xed\\xfe" + os.urandom(20_000))
+thin_arm64 = b"\\xcf\\xfa\\xed\\xfe\\x0c\\x00\\x00\\x01" + os.urandom(20_000)
+executable = bytes.fromhex(sys.argv[4]) if len(sys.argv) > 4 else thin_arm64
+(app / "Contents" / "MacOS" / "TextMouth").write_bytes(executable)
 (app / "Contents" / "Info.plist").write_text("<plist/>")
 if sys.argv[2]:
     Path(sys.argv[2]).parent.mkdir(parents=True)
@@ -219,6 +223,96 @@ def gone(pid, seconds=10):
             return True
         time.sleep(0.05)
     return False
+
+
+# Mach-O CPU types (<mach/machine.h>), and a universal file's header as lipo writes it, for the tests below.
+X86_64, ARM64 = 0x01000007, 0x0100000C
+FAT_MAGIC, FAT_MAGIC_64 = b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"
+
+
+def fat_header(slices, magic=FAT_MAGIC):
+    """The header of a universal file holding `slices`, (CPU type, bytes) pairs, in order, as <mach-o/fat.h> lays it out:
+    big-endian, each entry's CPU type, subtype, offset, size, and alignment; 64-bit offsets and sizes, and a reserved
+    word, for FAT_MAGIC_64. The slices themselves are left out: only the header is read."""
+    wide = magic == FAT_MAGIC_64
+    header = magic + len(slices).to_bytes(4, "big")
+    offset = 16_384
+    for cpu_type, size in slices:
+        header += cpu_type.to_bytes(4, "big") + (0).to_bytes(4, "big")
+        header += offset.to_bytes(8 if wide else 4, "big") + size.to_bytes(8 if wide else 4, "big")
+        header += (14).to_bytes(4, "big") + (b"\0" * 4 if wide else b"")
+        offset += size
+    return header
+
+
+class ArchitectureTests(unittest.TestCase):
+    """executable_architectures reads a Mach-O file's header, and architectures_line names what it found."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.app_size = mac_size.load_ios_build().load_app_size()
+
+    def file(self, data):
+        """A file holding `data`, as a Path."""
+        path = self.folder / "TextMouth"
+        path.write_bytes(data)
+        return path
+
+    def test_a_thin_little_endian_file_is_its_one_architecture_with_the_whole_files_bytes(self):
+        path = self.file(b"\xcf\xfa\xed\xfe" + ARM64.to_bytes(4, "little") + bytes(1_000))
+        self.assertEqual(mac_size.executable_architectures(path), [("arm64", 1_008)])
+        path = self.file(b"\xce\xfa\xed\xfe" + X86_64.to_bytes(4, "little"))
+        self.assertEqual(mac_size.executable_architectures(path), [("x86_64", 8)])
+
+    def test_a_thin_big_endian_file_reads_its_cpu_type_big_endian_and_names_an_unknown_one_by_number(self):
+        path = self.file(b"\xfe\xed\xfa\xce" + (0x12).to_bytes(4, "big"))
+        self.assertEqual(mac_size.executable_architectures(path), [("CPU type 0x00000012", 8)])
+
+    def test_a_universal_file_gives_each_slice_in_its_order_with_the_slices_own_bytes(self):
+        # exp/modules' Mac executable of December 5, 2026, which made the app 42.5 MB.
+        path = self.file(fat_header([(X86_64, 22_474_576), (ARM64, 16_157_520)]))
+        self.assertEqual(mac_size.executable_architectures(path), [("x86_64", 22_474_576), ("arm64", 16_157_520)])
+
+    def test_a_64_bit_universal_file_reads_its_wider_entries(self):
+        path = self.file(fat_header([(ARM64, 5_000_000_000), (X86_64, 7)], magic=FAT_MAGIC_64))
+        self.assertEqual(mac_size.executable_architectures(path), [("arm64", 5_000_000_000), ("x86_64", 7)])
+
+    def test_a_file_that_is_not_mach_o_is_refused(self):
+        # A Java class file starts with 0xCAFEBABE too, and its version is far more than a count of architectures.
+        for data in (b"\xca\xfe\xba\xbe\x00\x00\x00\x41" + bytes(4_000), b"#!/bin/sh\necho\n", b"\xcf\xfa\xed", b"",
+                     FAT_MAGIC + bytes(4)):
+            with self.subTest(data=data[:8]), self.assertRaisesRegex(ValueError, "^TextMouth is not a Mach-O file$"):
+                mac_size.executable_architectures(self.file(data))
+
+    def test_a_universal_header_cut_short_is_refused(self):
+        path = self.file(fat_header([(X86_64, 10), (ARM64, 10)])[:-1])
+        with self.assertRaisesRegex(ValueError, "^TextMouth's universal header is cut short$"):
+            mac_size.executable_architectures(path)
+
+    def test_the_magics_and_the_limit_are_app_sizes(self):
+        self.assertEqual(set(mac_size.THIN_MACHO_BYTE_ORDERS), self.app_size.THIN_MACHO_MAGICS)
+        self.assertIn(self.app_size.FAT_MACHO_MAGIC, mac_size.FAT_ENTRY_LAYOUTS)
+        self.assertEqual(mac_size.MAX_FAT_ARCHITECTURES, self.app_size.MAX_FAT_ARCHITECTURES)
+
+    def test_the_line_names_one_architecture(self):
+        path = self.file(b"\xcf\xfa\xed\xfe" + ARM64.to_bytes(4, "little"))
+        self.assertEqual(mac_size.architectures_line(path, self.app_size), "Size detail: the executable is for arm64 alone.")
+
+    def test_the_line_names_each_slice_of_a_universal_file_with_its_size(self):
+        path = self.file(fat_header([(ARM64, 16_157_520), (X86_64, 22_474_576), (0x12, 1_000)]))
+        self.assertEqual(mac_size.architectures_line(path, self.app_size),
+                         "Size detail: the executable is universal, a whole copy of the code for each of 3 architectures: "
+                         "arm64 16.2 MB (16,157,520 bytes), x86_64 22.5 MB (22,474,576 bytes), CPU type 0x00000012 0.0 MB "
+                         "(1,000 bytes); the link map, and so the executable's split below, covers arm64 alone.")
+
+    def test_the_line_says_why_it_could_not_read_them_and_never_raises(self):
+        line = mac_size.architectures_line(self.folder / "missing", self.app_size)
+        self.assertTrue(line.startswith("Size detail: the executable's architectures could not be read: "), line)
+        self.assertIn("No such file or directory", line)
+        self.assertEqual(mac_size.architectures_line(self.file(b"text"), self.app_size),
+                         "Size detail: the executable's architectures could not be read: TextMouth is not a Mach-O file.")
 
 
 class BuildCase(unittest.TestCase):
@@ -261,11 +355,22 @@ class MeasuredLinesTests(BuildCase):
         app, link_map = self.root / mac_size.APP, self.root / mac_size.LINK_MAP
         measure.assert_called_once_with(app, link_map=link_map)
         expected = app_size.summary_lines(app_size.measure_app(app, link_map=link_map), label="Mac app")
+        # The executable's architectures come first among the details (ArchitectureTests reads them).
+        expected.insert(1, "Size detail: the executable is for arm64 alone.")
         self.assertEqual(lines[:-1], expected)
         self.assertTrue(lines[0].startswith("Size: Mac app: "), lines[0])
         self.assertIn("in 2 files, within the 30 MB limit.", lines[0])
         self.assertRegex(lines[-1], r"^Size detail: the Mac app's build and the measuring took \d+\.\d minutes\.$")
         self.assertIn("==> Building TextMouth (Release)...", (self.out / mac_size.BUILD_LOG_FILE).read_text())
+
+    def test_a_universal_executable_is_named_with_each_slice_first_among_the_details(self):
+        universal = fat_header([(X86_64, 22_474_576), (ARM64, 16_157_520)])
+        self.builds(BUILDS_THE_APP, str(mac_size.APP), str(mac_size.LINK_MAP), LINK_MAP_TEXT, universal.hex())
+        lines = self.measured()
+        self.assertTrue(lines[0].startswith("Size: Mac app: "), lines[0])
+        self.assertEqual(lines[1], "Size detail: the executable is universal, a whole copy of the code for each of 2 "
+                                   "architectures: x86_64 22.5 MB (22,474,576 bytes), arm64 16.2 MB (16,157,520 bytes); "
+                                   "the link map, and so the executable's split below, covers arm64 alone.")
 
     def test_an_app_built_without_a_link_map_is_measured_and_the_lines_say_why_it_is_not_split(self):
         self.builds(BUILDS_THE_APP, str(mac_size.APP), "", "")
