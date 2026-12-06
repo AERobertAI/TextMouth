@@ -85,6 +85,17 @@ class JoiningTests(JoinCase):
         self.assertIn(failed, tests)
         self.assertIn("Reason: job 2 of 2: 1 test(s) failed", tests)
 
+    def test_a_test_that_passed_on_a_second_try_is_kept_in_sight_and_the_join_still_passes(self):
+        # run-ios-ui-tests.py's line for TL49's SpringBoard crash: the job passed, and the line must reach the train.
+        retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when SpringBoard "
+                   "crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+        self.job(1, build_summary(), test_summary(extra=[retried]))
+        self.job(2, build_summary(), test_summary())
+        merge_ios_shards.join(self.ios, self.out, 2)
+        tests = self.joined("ios-ui-summary.txt")
+        self.assertTrue(tests.startswith("iOS UI tests: PASSED\n"), tests)
+        self.assertIn(retried + "\n", tests)
+
     def test_a_job_that_reported_nothing_is_named_and_the_others_passing_is_not_a_pass(self):
         self.job(1, build_summary(), test_summary())
         merge_ios_shards.join(self.ios, self.out, 2)
