@@ -14,6 +14,9 @@ folder:
                         that says why
   mac-size.log          the build's errors, then its last lines, which the join passes on beside the summary
   mac-build.log         make's whole output, kept on the runner only
+  mac-files/            the build's own files, which the size job uploads as the artifact "size-files" (kept three
+                        days, never downloaded by the trains): the executable, its link map, and xcodebuild's whole log
+                        (FILES_FOLDER, run-ios-build.py's keep_files), so that a size can be taken apart on a Mac
 
 A build that fails, or that outlives --limit-minutes, gives the one "not measured" line, and the script still exits 0:
 the measurement is information and fails nothing else. It exits 2 when it cannot run: anywhere but on a GitHub Actions
@@ -49,6 +52,10 @@ ROOT = AGENTS.parents[1]
 APP = Path("build") / "TextMouth.app"
 DERIVED_DATA = Path("build") / "DerivedData"
 APP_NAME = "TextMouth"
+# The app's executable, and the whole log of the build's xcodebuild: the Makefile's BUILD_LOG for the configuration Release
+# (a test reads it back). make's own output, mac-build.log, holds only the command and xcodebuild's last lines.
+EXECUTABLE = APP / "Contents" / "MacOS" / APP_NAME
+XCODEBUILD_LOG = Path("build") / "xcodebuild-Release.log"
 # Where Xcode writes the app's link map when LD_GENERATE_MAP_FILE is YES: its default LD_MAP_FILE_PATH,
 # $(TARGET_TEMP_DIR)/$(PRODUCT_NAME)-LinkMap-$(CURRENT_VARIANT)-$(CURRENT_ARCH).txt, in the folder of the project TextMouth
 # and the configuration Release (a Mac build's has no platform in its name), for the target TextMouth. Each target writes
@@ -61,6 +68,8 @@ LINK_MAP = (DERIVED_DATA / "Build" / "Intermediates.noindex" / f"{APP_NAME}.buil
 SUMMARY_FILE = "mac-size-summary.txt"
 LOG_FILE = "mac-size.log"
 BUILD_LOG_FILE = "mac-build.log"
+# The folder, inside the output folder, that keeps the build's own files for the size job's upload (see the docstring).
+FILES_FOLDER = "mac-files"
 # What the lines call the app, beside the iPhone's "iPhone app".
 LABEL = "Mac app"
 # Why there is no size when the script never wrote its result: the line it writes before it starts.
@@ -149,6 +158,9 @@ def measured_lines(out, limit_minutes):
     log_text = (out / BUILD_LOG_FILE).read_text(encoding="utf-8", errors="replace")
     errors = ios_build.parse_errors(log_text, ROOT)
     write_log(out / LOG_FILE, log_text, errors)
+    # However the build ended, its own files for the size job's upload: the executable and the link map, when the build
+    # got that far, and xcodebuild's whole log.
+    ios_build.keep_files(out / FILES_FOLDER, [ROOT / EXECUTABLE, ROOT / LINK_MAP, ROOT / XCODEBUILD_LOG])
     if stopped:
         return [merge_ios_shards.size_not_measured(f"the Mac app's build was stopped after {limit_minutes:g} minutes")]
     if status != 0:
