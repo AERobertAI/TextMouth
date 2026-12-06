@@ -49,23 +49,60 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
     // MARK: - Opening a placeholder
 
-    /// A reader of a placeholder in a library that is not in a cloud folder,
-    /// the fetches `StoreBookStorage` was asked for, and when each was ended.
+    /// The fetches `StoreBookStorage` was asked for, for a placeholder in a
+    /// library that is not in a cloud folder, and when each one's work ended.
     private final class Fetches: @unchecked Sendable {
         private let lock = NSLock()
         private var asked: [UUID] = []
         private var ended = 0
+        /// The most fetches under way at once so far: begun, their work not yet ended.
+        private var mostUnderWay = 0
+        /// The fetches waiting for the test to let them go.
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        /// The number of the last fetch the test let go: every fetch up to it ends without waiting.
+        private var letGoThrough = 0
 
-        /// Notes that a fetch of `bookID` began.
-        func began(_ bookID: UUID) {
+        /// Notes that a fetch of `bookID` began, and returns its number: 1 for the first.
+        @discardableResult
+        func began(_ bookID: UUID) -> Int {
             lock.lock(); defer { lock.unlock() }
             asked.append(bookID)
+            mostUnderWay = max(mostUnderWay, asked.count - ended)
+            return asked.count
         }
 
-        /// Notes that a fetch's stream was ended: cancelled by its reader or finished.
+        /// Notes that a fetch's work ended: it stopped, cancelled or not.
         func endedOne() {
             lock.lock(); defer { lock.unlock() }
             ended += 1
+        }
+
+        /// Lets the fetches begun so far end, waiting or about to wait; a fetch that begins later waits for the next
+        /// call.
+        func letGoOfFetchesUnderWay() { letGo(laterOnesToo: false) }
+
+        /// Lets every fetch end, those under way and any that begins later, so that no task waits on after a test.
+        func letGoOfEveryFetch() { letGo(laterOnesToo: true) }
+
+        /// Resumes the waiting fetches, and lets the fetches begun so far (and with `laterOnesToo`, every later one)
+        /// pass without waiting.
+        private func letGo(laterOnesToo: Bool) {
+            lock.lock()
+            letGoThrough = laterOnesToo ? .max : max(letGoThrough, asked.count)
+            let held = waiting
+            waiting = []
+            lock.unlock()
+            for continuation in held { continuation.resume() }
+        }
+
+        /// Keeps fetch `number`'s `continuation` until the test lets it go, or resumes it at once when it was let go
+        /// already.
+        private func hold(_ number: Int, _ continuation: CheckedContinuation<Void, Never>) {
+            lock.lock()
+            let isLetGo = number <= letGoThrough
+            if !isLetGo { waiting.append(continuation) }
+            lock.unlock()
+            if isLetGo { continuation.resume() }
         }
 
         var askedBooks: [UUID] {
@@ -77,26 +114,85 @@ final class SyncOpenAndRemoveTests: XCTestCase {
             lock.lock(); defer { lock.unlock() }
             return ended
         }
+
+        /// How many fetches were under way at once at most: one when each fetch began only after the one before it
+        /// had ended.
+        var mostAtOnce: Int {
+            lock.lock(); defer { lock.unlock() }
+            return mostUnderWay
+        }
+
+        /// A `StoreBookStorage` fetcher whose work goes on past a cancel, as a fetch from the sync folder finishes
+        /// the file under way: each fetch is recorded as it begins, waits until the test lets it go, cancelled or
+        /// not, then throws `CancellationError` if it was cancelled, or with `bringingTheFiles` brings the book's
+        /// files (`bringFiles(into:)`), and is recorded as ended. The first fetch fulfils the first of `started`,
+        /// the second fetch the second. A fetch past the last fulfils nothing: an expectation fulfilled twice aborts
+        /// the test host, so a fetch too many shows in `askedBooks` instead.
+        func fetcher(
+            fulfilling started: [XCTestExpectation], bringingTheFiles: Bool = false
+        ) -> StoreBookStorage.Fetcher {
+            { package, _ in
+                let number = self.began(package.bookID)
+                if number <= started.count {
+                    started[number - 1].fulfill() // lint-ok: the k-th fetch alone fulfils the k-th expectation, once
+                }
+                // A checked continuation does not end when its task is cancelled: only the test lets it go.
+                await withCheckedContinuation { self.hold(number, $0) }
+                defer { self.endedOne() }
+                try Task.checkCancellation()
+                if bringingTheFiles { try Self.bringFiles(into: package.url) }
+            }
+        }
+
+        /// Leaves the placeholder at `package` as a whole fetch leaves it: its file in place, and its pointer
+        /// listing that file as on this device, so the book's files are no longer away.
+        private static func bringFiles(into package: URL) throws {
+            guard var pointer = StoreFetch.pointer(in: package) else { throw CocoaError(.fileReadNoSuchFile) }
+            let file = package.appendingPathComponent(SyncPlaceholder.defaultContentName)
+            let text = Data("The text the fetch brought.".utf8)
+            try text.write(to: file)
+            let digest = try FileDigest.sha256(of: file)
+            pointer.files = [StorePointer.File(
+                path: file.lastPathComponent, sha256: digest, size: Int64(text.count),
+                modified: StoreFetch.modified(file), onThisDevice: true
+            )]
+            try StoreFetch.write(pointer, in: package)
+        }
+    }
+
+    /// A new record of fetches, whose fetches are all let go as the test
+    /// ends, so that no fetch's task waits on after it.
+    private func makeFetches() -> Fetches {
+        let fetches = Fetches()
+        addTeardownBlock { fetches.letGoOfEveryFetch() }
+        return fetches
+    }
+
+    /// With the first fetch cancelled and a second one asked for, waits half
+    /// a second while the first fetch works on, failing if the second begins
+    /// meanwhile, and then lets the first fetch end.
+    private func letGoOfTheFirstFetchOnceNoSecondBegan(
+        _ fetches: Fetches, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertFalse(
+            waitUntil(timeout: 0.5) { fetches.askedBooks.count > 1 },
+            "the second fetch began while the cancelled one still worked", file: file, line: line
+        )
+        fetches.letGoOfFetchesUnderWay()
     }
 
     /// Opens `book`, a placeholder, in a reader over a `StoreBookStorage`
-    /// whose fetches never finish by themselves, as a fetch from iCloud Drive
-    /// takes its time, and are recorded in `fetches`; each fulfils
-    /// `started` as it begins. The reader's own loading asks (it starts in
-    /// its initializer): no test asks again unless it says so.
+    /// whose fetches end only when the test lets them go and are recorded in
+    /// `fetches`, which fulfils `started` as they begin
+    /// (`Fetches.fetcher(fulfilling:)`). The reader's own loading asks (it
+    /// starts in its initializer): no test asks again unless it says so.
     private func openPlaceholder(
-        _ book: Book, fetches: Fetches, started: XCTestExpectation
+        _ book: Book, fetches: Fetches, started: [XCTestExpectation]
     ) -> ReaderViewModel {
         let storage = StoreBookStorage(
             wrapping: LocalBookStorage(),
             isSyncOn: { true },
-            fetcher: { package in
-                fetches.began(package.bookID)
-                started.fulfill()
-                return AsyncThrowingStream { continuation in
-                    continuation.onTermination = { _ in fetches.endedOne() }
-                }
-            }
+            fetcher: fetches.fetcher(fulfilling: started)
         )
         let states = BookCloudStates()
         states.setSyncIsOn(true)
@@ -120,10 +216,9 @@ final class SyncOpenAndRemoveTests: XCTestCase {
     /// fetches of one book's files would be asked for, and this fails.
     func testAPlaceholderOpenedInALocalLibraryIsFetchedOnce() throws {
         let book = try makePlaceholder("Opened Away")
-        let fetches = Fetches()
+        let fetches = makeFetches()
         let started = expectation(description: "the fetch of the placeholder starts")
-        started.assertForOverFulfill = true
-        let reader = openPlaceholder(book, fetches: fetches, started: started)
+        let reader = openPlaceholder(book, fetches: fetches, started: [started])
         wait(for: [started], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id], "one open asks for one fetch of the one book")
         XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
@@ -131,22 +226,92 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
     /// Were the reader asked to load again while its fetch runs (a retry, a
     /// library change), the first fetch is ended before the second begins:
-    /// two fetches of one book never run at once.
+    /// two fetches of one book never run at once. The reader cancels its
+    /// download and asks for a new one at once; the cancelled fetch goes on
+    /// until its file under way is in, and the storage begins the new fetch
+    /// only once it has stopped (B51).
     func testASecondRequestEndsTheFirstFetchOfTheBook() throws {
         let book = try makePlaceholder("Asked Twice")
-        let fetches = Fetches()
-        let started = expectation(description: "both fetches start")
-        started.expectedFulfillmentCount = 2
-        let reader = openPlaceholder(book, fetches: fetches, started: started)
-        // The opening's own fetch is under way once the reader shows it.
-        let showing = expectation(description: "the reader shows the first download")
-        let watch = reader.$cloudPhase.sink { if $0 != nil { showing.fulfill() } }
-        wait(for: [showing], timeout: 20)
-        watch.cancel()
+        let fetches = makeFetches()
+        let first = expectation(description: "the opening's own fetch begins")
+        let second = expectation(description: "the second fetch begins")
+        let reader = openPlaceholder(book, fetches: fetches, started: [first, second])
+        // The opening's own fetch runs: the reader showing its download is not
+        // enough, since the reader shows it before its task asks for the fetch.
+        wait(for: [first], timeout: 20)
         reader.loadContent()
-        wait(for: [started], timeout: 20)
+        letGoOfTheFirstFetchOnceNoSecondBegan(fetches)
+        wait(for: [second], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id, book.id])
         XCTAssertGreaterThanOrEqual(fetches.endedCount, 1, "the first fetch was ended when the second was asked for")
+        XCTAssertEqual(fetches.mostAtOnce, 1, "the second fetch began while the first one ran")
+    }
+
+    /// A second download of a book, asked for while the first one's fetch
+    /// runs, begins its fetch only once the first fetch has stopped, whatever
+    /// asks for the two (B51). Here the first download is let go only after
+    /// the second is asked for, an order a reader's cancelled download can
+    /// take, and the first fetch works on past the cancel, as a fetch from the
+    /// sync folder finishes its file under way. A storage that waits only for
+    /// the first download's stream, which ends at the cancel, or that fetches
+    /// as soon as it is asked, runs both fetches at once, and this fails.
+    func testASecondDownloadOfABookFetchesOnlyOnceTheFirstFetchHasStopped() throws {
+        let book = try makePlaceholder("Fetched In Turn")
+        let fetches = makeFetches()
+        let first = expectation(description: "the first fetch begins")
+        let second = expectation(description: "the second fetch begins")
+        let storage = StoreBookStorage(
+            wrapping: LocalBookStorage(), isSyncOn: { true }, fetcher: fetches.fetcher(fulfilling: [first, second])
+        )
+        let package = BookPackage(book)
+        let firstDownload = storage.download(package)
+        let firstReading = Task { for try await _ in firstDownload {} }
+        wait(for: [first], timeout: 20)
+
+        let secondDownload = storage.download(package)
+        let secondReading = Task { for try await _ in secondDownload {} }
+        firstReading.cancel()
+        letGoOfTheFirstFetchOnceNoSecondBegan(fetches)
+        wait(for: [second], timeout: 20)
+        secondReading.cancel()
+
+        XCTAssertEqual(fetches.askedBooks, [book.id, book.id])
+        XCTAssertEqual(fetches.mostAtOnce, 1, "the second fetch began while the first one ran")
+    }
+
+    /// A download that waited for the download of the book asked for before
+    /// it fetches nothing once that one has brought the files: the book is
+    /// whole, and the download ends finished (B51). Download Now beside the
+    /// reader's download view gives this order, and so does a reload asked
+    /// during the last file, which the first fetch finishes. A download that
+    /// fetched all the same would read the store's manifest again, and fail
+    /// for a web book, whose first load leaves no pointer; here the second
+    /// fetch is counted, and this fails.
+    func testADownloadThatWaitedFetchesNothingOnceTheOneBeforeItBroughtTheFiles() async throws {
+        let book = try makePlaceholder("Brought Meanwhile")
+        let fetches = makeFetches()
+        let first = expectation(description: "the first fetch begins")
+        let storage = StoreBookStorage(
+            wrapping: LocalBookStorage(), isSyncOn: { true },
+            fetcher: fetches.fetcher(fulfilling: [first], bringingTheFiles: true)
+        )
+        let package = BookPackage(book)
+        let firstDownload = storage.download(package)
+        let firstReading = Task { for try await _ in firstDownload {} }
+        await fulfillment(of: [first], timeout: 20)
+
+        // Asked while the files are still away, so it waits for the first.
+        let secondDownload = storage.download(package)
+        let secondReading = Task { for try await _ in secondDownload {} }
+        // Every fetch is let go, so that a second fetch, were there one,
+        // would end as well, and the test fail rather than wait.
+        fetches.letGoOfEveryFetch()
+        try await firstReading.value
+        try await secondReading.value
+
+        XCTAssertFalse(SyncPlaceholder.filesAreAway(package.url), "the first fetch brought the files")
+        XCTAssertEqual(fetches.askedBooks, [book.id], "the second download fetched a book whose files were here")
+        XCTAssertEqual(storage.state(of: package), .local, "no fetch's state is left on a book that is whole")
     }
 
     // MARK: - A feed item removed by sync

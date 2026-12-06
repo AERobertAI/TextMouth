@@ -78,9 +78,17 @@ The build train waits first in line: while it waits, no other job takes the lock
 
 **Free disk and memory.**
 A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
-So a job that has the lock still waits, within the same wait, while the Mac has under 20 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 25.
+So a job that has the lock still waits, within the same wait, while the Mac has under 10 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 34.
+Both lines come from measurements on this 8 GB Mac (TL47).
+
+- No type-check took more than 1.8 GB of memory or 0.35 GB of disk, the commit of that freeze included.
+  That freeze came from the Mac's state just after it woke, with 3 GB of swap already used.
+- A Debug build of the app and its tests from an empty DerivedData took 2.9 GB of memory and 2.5 GB of disk, and lowered the memory level by 19 points.
+- `make check`'s Release build (`-Osize`, the whole app in one compiler) took 2.7 GB of memory and 1.8 GB of disk, and lowered the memory level by 23 points, from 53 to 30.
+- Each line is its stop line (below), plus the most a job was measured to need, plus a margin.
+
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
-While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every 5 seconds and stops the job's whole process group when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
+While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every second and stops the job's whole process group, within about 3 seconds, when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
 A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
 A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
 A remote train or suite takes no lock, so neither is held back.
@@ -101,7 +109,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
   It only calls `.github/workflows/tests.yml`, which holds the jobs and which `check.yml` calls too (so the repository has one way to run its suite on GitHub), and the local action `.github/actions/setup-xcode` holds the toolchain pins once.
   A job:
   - selects Xcode 27.2 on the `xcode-27` image;
-  - installs XcodeGen 2.45.3 (checked against its published digest);
+  - installs XcodeGen 2.49.0 (checked against its published digest);
   - runs `make generate`;
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
 
@@ -127,7 +135,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   `Scripts/agents/github_run.py` is the Mac's side:
   - it makes the commit with git's plumbing in a temporary index (no checkout is touched);
   - refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`;
-  - waits (up to 125 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
+  - waits (up to 140 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
   - and fails with a sentence naming that run, having pushed nothing, if it is still there then (the train puts its requests back, like any failed push);
   - pushes only `<commit>:refs/heads/TestBuild`;
   - finds the run by its SHA;
@@ -194,11 +202,12 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   Under full LTO the map lists each symbol under the bitcode object that defined its name, and what the optimizer made with no such name under its own object, which the report counts as module unknown.
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
-- **On GitHub,** a request with `ios_size` makes `run-ios-build.py` build the device app after the Simulator build, and add `Size:` lines (and `Size detail:` lines) to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
-  The device build has 15 minutes and whatever the Simulator build left of its 20 (`size_limit`).
-  `build-train.py request --ios-size` sets it, and `run_suite.py --remote` always does.
-  The device build is only run when asked, and took about 7 to 11 minutes of the iPhone job.
-  A device build that fails or runs late says `Size: not measured` and changes nothing else: the Simulator build's verdict stands.
+- **On GitHub,** a request with `ios_size` gives the run its size job ([How a run goes](testing-github.md#how-a-run-goes)), where `run-ios-build.py --size-only` builds the device app alone, with 35 minutes, and writes `Size:` and `Size detail:` lines.
+  The join adds them to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
+  `build-train.py request --ios-size` sets it, and so does `run_suite.py --remote` without `--no-ios-size`.
+  The device build took 12 to 18 minutes; the iPhone jobs build for the Simulator only (`--no-size`).
+  A device build that fails or runs late says `Size: not measured` and changes nothing else.
+  Its executable, link map, and whole log go to the run's artifact `size-files`, kept three days ([The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
 - The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
   That is every setting on GitHub Actions, where the trains measure the iPhone app, and the light ones on a Mac.

@@ -12,7 +12,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
 - **On this Mac:** merging the requests, pushing, waiting, reading the result.
   A remote train takes no heavy-work lock and runs no iOS census (the run builds the iPhone app on GitHub instead).
-  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 125 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
+  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 140 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
   Each push also holds one exclusive lock (`flock` on `textmouth-testbuild-push.lock` in the repository's git common folder, so every worktree shares it) from before its idle check until GitHub lists the run of its own commit, about 90 seconds at most.
   GitHub takes a few seconds to register a run, and a push whose idle check came in that gap found nothing, pushed, and cancelled the first.
   The train loop runs its own copy of the script until it is restarted, so a copy that was started before the lock was merged does not take it.
@@ -40,11 +40,14 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which takes the same test command the train and `run_suite.py` use from `Scripts/agents/test_command.py` and adds a 2-minute limit for any one test and the tests left out.
 
    Each uploads its log and summary as `shard-results-N`.
+4. **Size** (macOS, beside the shards), when the request asks for `ios_size`, `mac_size`, or both: it measures each app asked for as it ships (see [the iPhone app's size](building-ios.md#the-iphone-apps-size) and [the Mac app's size](building-release.md#the-mac-apps-size-on-github)).
+   A measurement that fails is one `Size: not measured:` line, never a failed job.
+   It takes a macOS job from the Mac's shards, and is a full suite's sixth, which waits for a runner.
 
 ### The iPhone job
 <!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
 
-4. **The iPhone app** (macOS, beside the shards).
+5. **The iPhone app** (macOS, beside the shards).
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
    It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
    The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
@@ -93,8 +96,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 ### Collecting and reading the results
 <!-- id: run-collect-results; keys: merge_shards, test-build-results, run-summary, artifact, summary.md, Run on GitHub; src: Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py -->
 
-5. **Collect** (Linux, seconds).
-   `Scripts/agents/merge_shards.py` joins the shards (and the iPhone job's five files) into one `test-build-results` artifact:
+6. **Collect** (Linux, seconds).
+   `Scripts/agents/merge_shards.py` joins the shards (and the iPhone and size jobs' files) into one `test-build-results` artifact:
    - `run-summary.txt` (the form `summarize` reads: the Executed line, each FAILED and ERROR line, a last line of PASSED or FAILED),
    - `run.log` (the shards' logs one after another),
    - `summary.md`,
@@ -102,12 +105,13 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    - `ios-summary.txt`,
    - `ios-errors.txt`,
    - `ios.log`,
-   - `ios-ui-summary.txt`, and
-   - `ios-ui.log`.
+   - `ios-ui-summary.txt`,
+   - `ios-ui.log`, and
+   - `mac-size-summary.txt` and `mac-size.log`.
 
    The run fails if any shard failed or reported nothing.
    The iPhone build never decides that: it is shown beside the verdict.
-6. **The Mac** finds the run by its commit's SHA, waits for it (up to 125 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
+7. **The Mac** finds the run by its commit's SHA, waits for it (up to 140 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
    A lost connection is a missed poll, and the next train collects a run this one could not ([how](testing-tools.md#a-remote-train-and-a-lost-connection)).
    The result file of each agent carries
    - a line "Run on GitHub" with the run's link,
@@ -201,8 +205,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
   The runner has 3 cores (M1) and 7 GB, and a free account runs 5 macOS jobs at once.
 - **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a train of a few classes is 3 to 4 minutes on a warm one.
 - **The full suite:** 12,468 tests took 26.3 minutes from the push to the downloaded results (run 43696270961, no failure): 3 Mac shards of 12.9, 13.8, and 14.9 minutes, and the iPhone job of 25.4.
-  Before the file-time fix below it took 35.8: 4 shards of 12.0 to 14.5, and the iPhone job of 35.3.
-  A train of 3 classes took 8.9 minutes (the Mac 3.6, the iPhone job 7.8), against 13.9 before.
+  A train of 3 classes took 8.9 minutes (the Mac 3.6, the iPhone job 7.8).
   - A machine is ready 2 to 5 seconds after the job is queued, and setup (Xcode, XcodeGen, the cache) takes about 30 seconds.
   - **A cached build compiles only the files whose text changed.**
     `Scripts/agents/restore_mtimes.py` gives every tracked file a modification time taken from its own git blob hash, so the same text has the same time in every run, whichever run built the cached products.
@@ -211,11 +214,11 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
     Putting the time back to one fixed value fails `test_the_same_text_has_the_same_time_whichever_run_it_is_checked_out_in`.
   - The shards are dealt out by the times in `class-times.json` (refreshed: 3 shards of about 574 seconds each, one shard per 600 seconds of tests).
   - **Building once and sharing the products** would not help: a build is now 2 to 3 minutes, and uploading and downloading the products would cost as much.
-- **The iPhone job** (beside the shards): the build takes 3.5 minutes (7.3 before the file-time fix) and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
+- **The iPhone job** (beside the shards): the build takes 3.5 minutes and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
     The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
     `Scripts/agents/ios-class-times.json` held the interface classes' measured times (873 seconds, not 673), with `TARGET_SHARD_SECONDS` at 600, so the full suite stayed two iPhone jobs (it holds Xcode 27.2's now, 3,757 seconds: four jobs, the Mac one).
-    The next full run took 26.2 minutes in all (34.1 before), its iPhone jobs 25.1 and 26.7.
+    The next full run took 26.2 minutes in all, its iPhone jobs 25.1 and 26.7.
   - **The interface tests add the most.**
     A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.
     The 35 interface tests took about 733 seconds, and the unit bundle's 1,979 tests (the Mac's shared test files among them) 71 seconds; the whole step took 17.5 minutes, 2.3 of them the simulator's set-up.

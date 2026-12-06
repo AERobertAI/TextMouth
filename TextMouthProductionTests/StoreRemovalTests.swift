@@ -586,7 +586,7 @@ final class StoreRemovalTests: XCTestCase {
     /// The storage over a synced library: the live storage answers every book, the removal goes through `remover`.
     private func storage(
         isSyncOn: Bool = true, live: FakeBookCloudStorage = FakeBookCloudStorage(location: .local),
-        fetcher: @escaping @Sendable (BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> = { _ in AsyncThrowingStream { $0.finish() } },
+        fetcher: @escaping StoreBookStorage.Fetcher = { _, _ in },
         remover: @escaping @Sendable (BookPackage, Bool) async throws -> Void
     ) -> StoreBookStorage {
         StoreBookStorage(wrapping: live, isSyncOn: { isSyncOn }, fetcher: fetcher, remover: remover)
@@ -654,7 +654,7 @@ final class StoreRemovalTests: XCTestCase {
         _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
         let asked = AskedLog()
         let held = HeldFetch()
-        let storage = storage(fetcher: { _ in held.stream() }, remover: { _, _ in asked.note() })
+        let storage = storage(fetcher: held.fetcher, remover: { _, _ in asked.note() })
         let target = package(world.package)
         var iterator = storage.download(target).makeAsyncIterator()
         _ = try await iterator.next()
@@ -677,17 +677,9 @@ final class StoreRemovalTests: XCTestCase {
         let storage = StoreBookStorage(
             wrapping: FakeBookCloudStorage(location: .local),
             isSyncOn: { true },
-            fetcher: { target in
-                AsyncThrowingStream { continuation in
-                    let task = Task {
-                        do {
-                            try await fetch.fetch(package: target.url) { files, bytes, totalFiles, totalBytes in
-                                continuation.yield(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
-                            }
-                            continuation.finish()
-                        } catch { continuation.finish(throwing: error) }
-                    }
-                    continuation.onTermination = { _ in task.cancel() }
+            fetcher: { target, progress in
+                try await fetch.fetch(package: target.url) { files, bytes, totalFiles, totalBytes in
+                    progress(BookDownloadProgress(completedFiles: files, totalFiles: totalFiles, completedBytes: bytes, totalBytes: totalBytes))
                 }
             },
             remover: { target, mayDownload in _ = try await removal.removeDownload(of: target.url, bookID: target.bookID, mayDownload: mayDownload) }
@@ -725,19 +717,33 @@ private final class AskedLog: @unchecked Sendable {
 /// A fetch that reports one step and then waits to be finished, so a test can act while a book is being fetched.
 private final class HeldFetch: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuation: AsyncThrowingStream<BookDownloadProgress, Error>.Continuation?
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var isFinished = false
 
-    /// A stream that has yielded one step and stays open.
-    func stream() -> AsyncThrowingStream<BookDownloadProgress, Error> {
-        AsyncThrowingStream { continuation in
-            lock.lock(); self.continuation = continuation; lock.unlock()
-            continuation.yield(BookDownloadProgress(completedFiles: 1, totalFiles: 2, completedBytes: 10, totalBytes: 20))
+    /// The fetcher: it reports one step, then waits until `finish()`.
+    var fetcher: StoreBookStorage.Fetcher {
+        { _, progress in
+            progress(BookDownloadProgress(completedFiles: 1, totalFiles: 2, completedBytes: 10, totalBytes: 20))
+            await withCheckedContinuation { self.hold($0) }
         }
     }
 
-    /// Ends the stream.
+    /// Ends the fetch, or lets it end at once if it has yet to wait.
     func finish() {
-        lock.lock(); let held = continuation; lock.unlock()
-        held?.finish()
+        lock.lock()
+        isFinished = true
+        let held = waiting
+        waiting = nil
+        lock.unlock()
+        held?.resume()
+    }
+
+    /// Keeps `continuation` until `finish()`, or resumes it at once after it.
+    private func hold(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        let finished = isFinished
+        if !finished { waiting = continuation }
+        lock.unlock()
+        if finished { continuation.resume() }
     }
 }

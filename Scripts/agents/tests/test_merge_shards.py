@@ -358,5 +358,81 @@ class MergeShardsTests(unittest.TestCase):
         self.assertIn("shard 1 of 2 reported nothing", summary)
 
 
+# The Mac app's lines as the size job's mac_size.py writes them.
+MAC_SIZE_LINES = ["Size: Mac app: 19.4 MB (19,422,458 bytes) in 812 files, within the 30 MB limit.",
+                  "Size detail: 9.9 MB (9,900,000 bytes)  Contents/MacOS/TextMouth",
+                  "Size detail: the Mac app's build and the measuring took 24.2 minutes."]
+
+
+class MacSizeJoinTests(unittest.TestCase):
+    """The size job's Mac lines, joined into the result the Mac downloads beside the shards' (mac_size.join)."""
+
+    def setUp(self):
+        self.fresh_folders()
+
+    def fresh_folders(self):
+        """Points the test at empty folders of a new temporary directory, removed when the test ends."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.shards, self.out, self.size = self.root / "shards", self.root / "out", self.root / "size"
+
+    def run_with(self, request, summary=None, ios=False):
+        """Runs merge_shards' command line for one passing shard whose request is `request`, with the size job's folder
+        (holding `summary` as mac-size-summary.txt, and a log, unless `summary` is None) and, when `ios`, an iPhone build's;
+        returns its exit status."""
+        shard = self.shards / "shard-results-1"
+        shard.mkdir(parents=True)
+        (shard / "run-summary.txt").write_text(PASSING.format(n=5, s=0, t=1.0))
+        (shard / "run.log").write_text(LOG_PASSED)
+        (shard / "request.json").write_text(json.dumps(request))
+        self.size.mkdir()
+        if summary is not None:
+            (self.size / "mac-size-summary.txt").write_text(summary)
+            (self.size / "mac-size.log").write_text("the Mac build's last lines\n")
+        arguments = ["--size", str(self.size), str(self.shards), str(self.out), "1"]
+        if ios:
+            folder = self.root / "ios"
+            folder.mkdir()
+            (folder / "ios-summary.txt").write_text("iOS build: PASSED\nErrors in the app: 0 in 0 files\n")
+            arguments += [str(folder), "1"]
+        with redirect_stdout(io.StringIO()):
+            return merge_shards.main(arguments)
+
+    def joined_lines(self):
+        """The joined mac-size-summary.txt's lines."""
+        return (self.out / "mac-size-summary.txt").read_text().splitlines()
+
+    def test_a_run_that_asked_for_the_macs_size_carries_its_lines_and_log_without_the_iphone_build(self):
+        self.assertEqual(self.run_with({"mac_size": True, "ios": False}, "\n".join(MAC_SIZE_LINES) + "\n"), 0)
+        self.assertEqual(self.joined_lines(), MAC_SIZE_LINES)
+        self.assertEqual((self.out / "mac-size.log").read_text(), "the Mac build's last lines\n")
+        self.assertFalse((self.out / "ios-summary.txt").exists())
+
+    def test_the_macs_lines_stay_apart_from_the_iphones(self):
+        self.run_with({"mac_size": True}, "\n".join(MAC_SIZE_LINES) + "\n", ios=True)
+        self.assertEqual(self.joined_lines(), MAC_SIZE_LINES)
+        self.assertNotIn("Mac app", (self.out / "ios-summary.txt").read_text())
+
+    def test_a_size_job_that_uploaded_nothing_is_one_not_measured_line_and_never_fails_the_run(self):
+        self.assertEqual(self.run_with({"mac_size": True}, summary=None), 0)
+        lines = self.joined_lines()
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("Size: not measured: the size job reported nothing for the Mac app"), lines)
+
+    def test_a_failed_build_comes_through_as_its_one_line(self):
+        failed = "Size: not measured: the Mac app's build failed (make status 2, 1 errors: error: no space left)."
+        self.run_with({"mac_size": True}, failed + "\n")
+        self.assertEqual(self.joined_lines(), [failed])
+
+    def test_a_run_that_did_not_ask_for_the_macs_size_writes_no_mac_size_file(self):
+        for request in ({}, {"mac_size": False}, {"mac_size": "yes"}, {"ios_size": True}):
+            with self.subTest(request=request):
+                self.fresh_folders()
+                self.run_with(request, "\n".join(MAC_SIZE_LINES) + "\n")
+                self.assertFalse((self.out / "mac-size-summary.txt").exists())
+                self.assertFalse((self.out / "mac-size.log").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

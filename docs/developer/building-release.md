@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-How a Release build is made smaller, which builds take which settings, and how the golden tests check the optimizer's output.
+How a Release build is made smaller, which builds take which settings, how a train measures the Mac app on GitHub, and how the golden tests check the optimizer's output.
 
 ## The Release size settings
 <!-- id: release-size-settings; keys: size_settings.py, SIZE_SETTINGS, SWIFT_LTO, LLVM_LTO, GCC_OPTIMIZATION_LEVEL, conditional-runtime-records, internalize-at-link, reflection names; src: Scripts/size_settings.py, Makefile, Scripts/ios/app-size.py, Scripts/agents/tests/test_size_settings.py, TextMouthProductionTests/ReflectionNamesTests.swift, research/SWIFT-SIZE-FLAGS-2026-11-23.md -->
@@ -42,6 +42,27 @@ How a Release build is made smaller, which builds take which settings, and how t
 - **Measure.**
   `make check` prints the Mac app's size and, in its iPhone step, the iPhone app's; `make ios-size` measures the iPhone app alone.
   On a Mac both are the light profile's; the trains' size builds and `make check` on GitHub Actions are full.
+  A train with `--mac-size` measures the Mac app on GitHub with its executable split by library (below).
+
+## The Mac app's size on GitHub
+<!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, not measured, size-files; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py; status: incomplete; issues: TL44 -->
+
+`build-train.py request --mac-size` has the train's run build the Mac app as it ships and measure it, in the size job beside the other jobs ([How a run goes](testing-github.md#how-a-run-goes)).
+
+- **The build** is `make release SIGN_APP=: EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES`, which `Scripts/agents/mac_size.py` runs: every size setting, Xcode's ad hoc signature only, and the linker's map of the executable (`mac_size.LINK_MAP`).
+  The Makefile's `EXTRA_SETTINGS`, empty by default, adds its words to the build rule's `xcodebuild` line, so the app measured is `make release`'s own build, not a copy of its settings.
+- **The measurement** is `Scripts/ios/app-size.py`'s, labeled "Mac app": the app against the 30 and 40 MB limits, its biggest files, and the executable by library.
+  Its first detail names the executable's architectures from its Mach-O header (`mac_size.architectures_line`): arm64 alone as the app ships, or each slice of a universal file with its size, since the link map covers arm64 alone.
+  Until `app-size.py` finds an executable inside `Contents/MacOS` (TL44), the split gives the kept symbols' total, not the executable's size.
+  A train's `summary.md` prints it as "Mac app size" lines after the iPhone app's, and each agent's result has the headline.
+- **Its files:** the build's executable, its link map, and xcodebuild's whole log go to the run's artifact `size-files` (`mac_size.FILES_FOLDER`), with the iPhone build's when the request asked for both, kept three days.
+  `gh run download <run> -n size-files -D <new empty folder>` fetches them for `otool`, `size`, and `nm`; the trains never download them, and on this public repository any signed-in GitHub user can.
+- **Its time** on a runner: the build and the measuring took 23.5 and 15.0 minutes (trains 1205-2054 and 1205-2134); the gate's build of the same app took 20.4 and 29.4 (check.yml runs 46669509096 and 46502553756).
+- **A failed build fails nothing.**
+  A build that fails, or runs past 45 minutes and is stopped, gives one `Size: not measured:` line with the reason, and `mac-size.log` holds its errors and its last 200 lines.
+  A train that asked and got no size back, from a workflow without the size job, says so.
+- **`run_suite.py --remote` does not ask for it.**
+  The gate of every push of main already builds this app and holds it to the limits (`make check`, step 3), and in a full suite the size job is a sixth macOS job, which waits for a runner; the Mac's build would likely make it the run's last job to end.
 
 ## The Release golden tests
 <!-- id: release-golden-tests; keys: release-goldens, Osize, optimizer miscompile, ENABLE_TESTABILITY, GOLDEN_ARGS, lsregister; src: Scripts/test/release-goldens.sh, Scripts/test/run-area.py, Scripts/agents/run_locked.py, Makefile, project.yml, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift -->

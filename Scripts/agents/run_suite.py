@@ -232,9 +232,15 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
         # the runner can deal its classes out: the area "all" is every test of the scheme (11,854 counted in
         # the sources, 11,853 run on the Mac on November 9, 2026), so the shards' classes add up to the suite.
         # It also asks for the iPhone app's size (a device build, measured), since this is the release check, unless
-        # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. In the workflow
-        # on main every iPhone job makes that device build when asked (14.6, 14.4, and 12.7 minutes in the three of run
-        # 45729639701), so a gate without it ends about a quarter of an hour sooner.
+        # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. The size job
+        # makes that device build once (until TL44 every iPhone job made it, 14.6, 14.4, and 12.7 minutes in the three of
+        # run 45729639701). In a full suite the size job is a sixth macOS job, which waits for the first of the other five
+        # to end (plan_shards.py), so a gate without it ends sooner by what the size job runs past the others: not yet
+        # measured.
+        # It never asks for the Mac app's size ("mac_size"). The gate of every push of main (check.yml, make check)
+        # already builds the Mac app as it ships and holds it to the size limits; the Mac's build would add an
+        # estimated 20 to 35 minutes to that waiting sixth job and likely make it the run's last; and splitting the Mac
+        # executable by library is a diagnosis, which a train with --mac-size makes when the size needs one.
         request = {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS, "ios_size": ios_size,
                    "requests": [{"agent": name, "head": commit}]}
         try:

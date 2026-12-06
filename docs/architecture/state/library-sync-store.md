@@ -15,6 +15,7 @@ Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's
 
 So every file-level check reads a placeholder as a book not downloaded, and the cloud machinery is reused:
 - `StoreBookStorage` is a `BookCloudStorage` over the live one: it answers `notDownloaded` for a placeholder and fetches it on `download(_:)`, keeping the state of a fetch under way or failed, which the package's own files can't say.
+- A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, and a download that waited fetches nothing when that fetch brought the files (B51).
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.

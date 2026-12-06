@@ -87,6 +87,14 @@ SMALL_CODE = $(if $(filter Release,$(CONFIG)),SWIFT_OPTIMIZATION_LEVEL=-Osize)
 SIZE_PROFILE = auto
 SIZE_SETTINGS = $(if $(filter Release,$(CONFIG)),$(or $(shell python3 -I -B Scripts/size_settings.py --profile "$(SIZE_PROFILE)"),$(error Scripts/size_settings.py gave no settings for SIZE_PROFILE=$(SIZE_PROFILE))))
 
+# More xcodebuild settings for one build, given on the command line; empty by
+# default, so no other build changes. The size job of a run on GitHub
+# (.github/workflows/tests.yml, Scripts/agents/mac_size.py) builds
+# `make release SIGN_APP=: EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES`, which adds
+# the linker's map of the app's executable: the app it measures is this rule's
+# own build, not a second copy of the xcodebuild line.
+EXTRA_SETTINGS =
+
 # Xcode records the exact Swift package revisions here. The file is committed,
 # so every checkout and CI run builds the same package versions.
 PACKAGE_RESOLVED = $(PROJECT)/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
@@ -249,6 +257,7 @@ build: generate
 		$(NO_COVERAGE) \
 		$(SMALL_CODE) \
 		$(SIZE_SETTINGS) \
+		$(EXTRA_SETTINGS) \
 		CURRENT_PROJECT_VERSION="$(BUILD_NUMBER)" \
 		TEXTMOUTH_GIT_COMMIT="$(GIT_COMMIT)" \
 		TEXTMOUTH_BUILD_DATE="$(BUILD_DATE)" \

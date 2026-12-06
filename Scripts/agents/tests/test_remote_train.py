@@ -357,6 +357,107 @@ SIZE_LINES = ["Size: iPhone app: 20.1 MB (20,123,456 bytes) in 90 files, within 
               "within the 30 MB limit.",
               "Size detail: 9.0 MB (9,000,000 bytes)  TextMouth"]
 
+# The Mac app's lines, as the size job's mac_size.py writes mac-size-summary.txt and the join passes it on: one headline,
+# then details.
+MAC_SIZE_LINES = ["Size: Mac app: 19.4 MB (19,422,458 bytes) in 812 files, within the 30 MB limit.",
+                  "Size detail: 11.2 MB (11,200,000 bytes)  Contents/MacOS/TextMouth",
+                  "Size detail: the Mac app's build and the measuring took 24.2 minutes."]
+
+
+def with_mac_size(download, lines=MAC_SIZE_LINES):
+    """A `gh run download` answer that also holds the Mac app's size and its build's log, as the join uploads them."""
+    return {"files": {**download["files"], "mac-size-summary.txt": "\n".join(lines) + "\n",
+                      "mac-size.log": "the Mac build's last lines\n"}}
+
+
+class MacSizeTests(RemoteTrainCase):
+    """A request with --mac-size: the train's run measures the Mac app, and the result shows it beside the iPhone's."""
+
+    def train_dir(self):
+        """The folder of the one train the test ran."""
+        return next(train.TRAINS.iterdir())
+
+    def test_a_request_for_the_macs_size_asks_the_run_for_it_and_the_results_show_it_beside_the_iphones(self):
+        self.branch("alpha", {"a.txt": "a"}, ios_size=True, mac_size=True)
+        self.branch("beta", {"b.txt": "b"}, classes=["BarTests"])
+        iphone = with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), IOS_PASSED + "\n".join(SIZE_LINES) + "\n")
+        self.gh_runs(with_mac_size(iphone))
+        self.assertEqual(self.run_train(), "ran")
+        train_dir = self.train_dir()
+        command = (train_dir / "command.txt").read_text()
+        self.assertIn('"ios_size": true', command)
+        self.assertIn('"mac_size": true', command, "one request for the size gives the whole train's run the measurement")
+        self.assertEqual((train_dir / "mac-size.log").read_text(), "the Mac build's last lines\n")
+        summary = (train_dir / "summary.md").read_text().splitlines()
+        iphone_at = summary.index("- iPhone app size: iPhone app: 20.1 MB (20,123,456 bytes) in 90 files, within the 30 MB "
+                                  "limit.")
+        mac_at = summary.index("- Mac app size: Mac app: 19.4 MB (19,422,458 bytes) in 812 files, within the 30 MB limit.")
+        self.assertLess(iphone_at, mac_at, "the Mac's lines come after the iPhone's, each under its own label")
+        self.assertEqual(summary[mac_at + 1:mac_at + 3], ["  - 11.2 MB (11,200,000 bytes)  Contents/MacOS/TextMouth",
+                                                          "  - the Mac app's build and the measuring took 24.2 minutes."])
+        for agent in ("alpha", "beta"):
+            result = self.result_of(agent)
+            self.assertIn("- Mac app size: Mac app: 19.4 MB (19,422,458 bytes) in 812 files, within the 30 MB limit.",
+                          result)
+            self.assertEqual(result.count("  - the biggest files and libraries: "), 2, "one pointer for each app")
+            self.assertNotIn("11,200,000", result, "an agent's result keeps to the headlines")
+
+    def test_a_train_that_asked_for_the_macs_size_and_got_none_back_says_it_was_not_measured(self):
+        # Until origin's main has the size job, a train's run has none, and the train must not stay silent about it.
+        self.branch("alpha", {"a.txt": "a"}, mac_size=True)
+        self.gh_runs(with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), IOS_PASSED))
+        self.assertEqual(self.run_train(), "ran")
+        line = f"- Mac app size: {train.MAC_SIZE_NOT_SENT}"
+        self.assertIn(line, (self.train_dir() / "summary.md").read_text().splitlines())
+        result = self.result_of("alpha")
+        self.assertIn(line, result.splitlines())
+        self.assertNotIn("the biggest files and libraries", result, "nothing was measured, so nothing is pointed to")
+
+    def test_a_failed_measurement_comes_through_as_its_one_line(self):
+        self.branch("alpha", {"a.txt": "a"}, mac_size=True)
+        failed = "Size: not measured: the Mac app's build failed (make status 2, 1 errors: error: no space left)."
+        self.gh_runs(with_mac_size(with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), IOS_PASSED), [failed]))
+        self.run_train()
+        self.assertIn("- Mac app size: not measured: the Mac app's build failed (make status 2, 1 errors: error: no space "
+                      "left).", self.result_of("alpha").splitlines())
+
+    def test_a_train_that_nobody_asked_the_macs_size_of_does_not_ask_for_it_or_mention_it(self):
+        self.branch("alpha", {"a.txt": "a"}, ios_size=True)
+        self.gh_runs(with_iphone_build(results(PASSING_SUMMARY, PASSING_LOG), IOS_PASSED + "\n".join(SIZE_LINES) + "\n"))
+        self.run_train()
+        self.assertNotIn("mac_size", (self.train_dir() / "command.txt").read_text())
+        self.assertNotIn("Mac app size", self.result_of("alpha"))
+        self.assertNotIn("Mac app size", (self.train_dir() / "summary.md").read_text())
+
+    def test_a_train_on_this_mac_says_only_github_measures_the_macs_size(self):
+        folder = self.folder / "local-train"
+        folder.mkdir()
+        self.assertEqual(train.mac_size_lines(folder, asked=True, remote=False), ([train.MAC_SIZE_LOCAL], []))
+        self.assertEqual(train.mac_size_lines(folder, asked=False, remote=False), ([], []))
+
+    def test_the_request_command_records_the_macs_size_flag_only_when_given(self):
+        self.git("checkout", "-q", "-b", "alpha", "main")
+        self.git("checkout", "-q", "main")
+        for flag in (False, True):
+            args = SimpleNamespace(agent="alpha", branch="alpha", classes="FooTests", areas="stats", note="", ios_size=False,
+                                   mac_size=flag)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(train.command_request(args), 0)
+            queued = json.loads(sorted(train.QUEUE.glob("*.json"))[-1].read_text())
+            self.assertEqual(queued.get("mac_size"), True if flag else None, f"mac_size={flag}")
+            self.assertNotIn("ios_size", queued)
+
+    def test_the_option_reaches_the_request_and_the_status_names_each_size_asked(self):
+        seen = {}
+        self.patch(train, command_request=lambda args: seen.update(vars(args)) or 0)
+        train.main(["request", "--agent", "a", "--branch", "b", "--mac-size"])
+        self.assertEqual((seen["mac_size"], seen["ios_size"]), (True, False))
+        self.branch("alpha", {"a.txt": "a"}, ios_size=True, mac_size=True)
+        shown = io.StringIO()
+        with redirect_stdout(shown):
+            train.command_status(SimpleNamespace())
+        self.assertIn("areas=stats ios-size mac-size", shown.getvalue())
+
 
 def with_interface_tests(download, summary):
     """A `gh run download` answer that also holds the interface tests' summary and log, as the join uploads them."""

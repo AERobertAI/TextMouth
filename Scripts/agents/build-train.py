@@ -39,7 +39,7 @@ into each build". So agents no longer build on their own:
   queued for the next train and tells the orchestrator who held the lock.
 
 Usage:
-  build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now]
+  build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now] [--ios-size] [--mac-size]
   build-train.py status
   build-train.py run [--base REF] [--remote]
   build-train.py loop [--every MINUTES (default 60)] [--hours HOURS] [--base REF] [--remote [--soon MINUTES]]
@@ -55,7 +55,9 @@ place the train, run_suite.py, and the workflow all take it from. A name in --cl
 Class/testMethod, one test method of a Mac or iPhone class (see unknown_names), to retry one failing
 test; with --now the loop (with --soon) leaves at once, not MINUTES after the request. The run also builds the iPhone
 app and its UI tests for the iOS Simulator (run-ios-build.py), and each agent's result lists the
-errors in the files its branch changes, as the census of a train on this Mac does.
+errors in the files its branch changes, as the census of a train on this Mac does. A request with --ios-size or
+--mac-size gives the whole train's run the size job, which measures that app as it ships; the result shows each
+app's size under its own label.
 
 Paths are absolute, so any worktree's agent can call it. Requests, trains,
 and results live in the main checkout's gitignored build/orchestrator/train/.
@@ -84,6 +86,7 @@ import ios_ui_tests  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test"))
 import testkit  # noqa: E402  (reads the Mac test classes and their methods, as run-area.py does)
 import runner_module_cache  # noqa: E402
+import mac_size  # noqa: E402
 import merge_ios_shards  # noqa: E402
 import repo_paths  # noqa: E402
 import runner_skips  # noqa: E402
@@ -258,6 +261,9 @@ def command_request(args):
     if args.ios_size:
         # Asks the train's run on GitHub to also build the iPhone app for a device and measure it (remote trains only).
         request["ios_size"] = True
+    if getattr(args, "mac_size", False):
+        # Asks the train's run on GitHub to also build the Mac app as it ships and measure it (remote trains only).
+        request["mac_size"] = True
     leaves = NEXT.read_text().strip() if NEXT.exists() else "when the orchestrator next runs one"
     if getattr(args, "now", False):
         # A retry of one failing class or method wants no batching wait; a run that covers areas is worth batching.
@@ -282,9 +288,12 @@ def command_status(_args):
     print(f"waiting requests: {len(waiting)}")
     for path in waiting:
         request = json.loads(path.read_text())
+        # What else the request asks of the train, each as one word after its classes and areas.
+        asks = [word for key, word in (("now", "now"), ("ios_size", "ios-size"), ("mac_size", "mac-size"))
+                if request.get(key)]
         print(f"  {request['agent']}: {request['branch']} ({request['head'][:8]}) "
               f"classes={','.join(request['classes']) or '-'} areas={','.join(request['areas']) or '-'}"
-              + (" now" if request.get("now") else ""))
+              + "".join(f" {word}" for word in asks))
     return 0
 
 
@@ -619,9 +628,10 @@ def remote_run_tests(merged, train_dir):
                "requests": [{"agent": r["agent"], "branch": r["branch"], "head": r["head"]} for r in merged]}
     if interface:
         request["ios_ui_classes"] = interface
-    if any(r.get("ios_size") for r in merged):
-        # One request that asks for the iPhone app's size gives the whole train's run the measurement.
-        request["ios_size"] = True
+    # One request that asks for an app's size gives the whole train's run that measurement.
+    for key in ("ios_size", "mac_size"):
+        if any(r.get(key) for r in merged):
+            request[key] = True
     (train_dir / "command.txt").write_text("remote: " + json.dumps(request) + "\n")
     head = git("rev-parse", "HEAD", cwd=WORKTREE).stdout.strip()
     # A retry of the same train (without a broken branch) downloads beside the first run's.
@@ -639,9 +649,10 @@ def remote_run_tests(merged, train_dir):
                                        f"{result['url']}")
     if not result["downloaded"] or not (folder / "run-summary.txt").exists():
         raise github_run.RemoteFailure(f"the run ended {result['conclusion']} without results: {result['url']}")
-    # The tests' log and summary, the iPhone build's summary, errors, and log, and the interface tests' summary and log.
+    # The tests' log and summary, the iPhone build's summary, errors, and log, the interface tests' summary and log, and the
+    # Mac app's size and its build's log.
     for name in ("run.log", "run-summary.txt", "ios-summary.txt", "ios-errors.txt", "ios.log", "ios-ui-summary.txt",
-                 "ios-ui.log"):
+                 "ios-ui.log", mac_size.SUMMARY_FILE, mac_size.LOG_FILE):
         if (folder / name).exists():
             shutil.copyfile(folder / name, train_dir / name)
     return (train_dir / "run-summary.txt").read_text(encoding="utf-8", errors="replace")
@@ -780,18 +791,42 @@ def remote_ios_result(train_dir):
     return count, errors, IOS_BUILD_LABEL
 
 
-def remote_ios_size_lines(train_dir):
-    """The iPhone app's size a remote train's run measured, read from the ios-summary.txt that remote_run_tests copied
-    into `train_dir`: (the headline lines, the detail lines), each without its "Size: " prefix. Both are empty when the
-    request did not ask for the size, or the run left no summary."""
+def remote_size_lines(path):
+    """The size lines of the summary at `path`, as (the headline lines, the detail lines), each without its "Size: " or
+    "Size detail: " prefix. Both are empty when the file is missing or holds no size line."""
     try:
-        lines = (train_dir / "ios-summary.txt").read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return [], []
     sizes = merge_ios_shards.size_lines(lines)
     return ([line.removeprefix(merge_ios_shards.SIZE_PREFIX) for line in sizes if line.startswith(merge_ios_shards.SIZE_PREFIX)],
             [line.removeprefix(merge_ios_shards.SIZE_DETAIL_PREFIX) for line in sizes
              if line.startswith(merge_ios_shards.SIZE_DETAIL_PREFIX)])
+
+
+def remote_ios_size_lines(train_dir):
+    """The iPhone app's size a remote train's run measured, read from the ios-summary.txt that remote_run_tests copied
+    into `train_dir` (see remote_size_lines). Both lists are empty when the request did not ask for the size, or the run
+    left no summary."""
+    return remote_size_lines(train_dir / "ios-summary.txt")
+
+
+# Why a train that asked for the Mac app's size shows none: on GitHub, a run that sent no Mac size back (its workflow had
+# no size job, as origin's main before the size job reached it, or its join failed); on this Mac, no build of the Mac app
+# as it ships at all (its full link-time optimization is for a runner).
+MAC_SIZE_NOT_SENT = "not measured: the run on GitHub sent back no Mac app's size (a workflow without the size job, or a join that failed)."
+MAC_SIZE_LOCAL = "not measured: only a train on GitHub (--remote) measures the Mac app's size."
+
+
+def mac_size_lines(train_dir, asked, remote):
+    """The Mac app's size for a train's result, as (the headline lines, the detail lines) without their prefixes: what the
+    run measured, read from the mac-size-summary.txt that remote_run_tests copied into `train_dir`; one "not measured"
+    headline when a request `asked` for it and none came back (MAC_SIZE_NOT_SENT for a train on GitHub, `remote`;
+    MAC_SIZE_LOCAL for one on this Mac); and nothing when nobody asked."""
+    headlines, details = remote_size_lines(train_dir / mac_size.SUMMARY_FILE)
+    if headlines or not asked:
+        return headlines, details
+    return [MAC_SIZE_NOT_SENT if remote else MAC_SIZE_LOCAL], []
 
 
 # What the iPhone tests' lines of a train's result call them: the unit tests and the interface tests, which run together.
@@ -983,10 +1018,14 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     interface_line = ios_ui_line(interface)
     if interface_line:
         summary += [interface_line]
-    # The iPhone app's size, when the request asked for it: the headlines, then the details beneath.
+    # Each app's size, when a request asked for it: the headlines, then the details beneath, the iPhone's and then the Mac's,
+    # each under its own label.
     size_headlines, size_details = remote_ios_size_lines(train_dir)
     summary += [f"- iPhone app size: {line}" for line in size_headlines]
     summary += [f"  - {line}" for line in size_details]
+    mac_headlines, mac_details = mac_size_lines(train_dir, any(r.get("mac_size") for r in merged), bool(remote))
+    summary += [f"- Mac app size: {line}" for line in mac_headlines]
+    summary += [f"  - {line}" for line in mac_details]
     summary += [""]
     if errors:
         summary += ["## Compile errors", *[f"- {e}" for e in errors], ""]
@@ -1046,9 +1085,12 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
             if runner_module_cache.stale_cache_only(census[1]):
                 # The board post is what an agent reads first, so it says whose fault the iPhone build's failure is.
                 ios_note += "; the iPhone build failed for the runner's stale module cache, not for your code"
-        if size_headlines:
-            lines += [f"- iPhone app size: {line}" for line in size_headlines]
-            lines += [f"  - the biggest files and libraries: {train_dir / 'summary.md'}"]
+        # Each app's size headlines; the details stay in the train's summary, which a measured size points to.
+        for label, headlines, details in (("iPhone app size", size_headlines, size_details),
+                                          ("Mac app size", mac_headlines, mac_details)):
+            lines += [f"- {label}: {line}" for line in headlines]
+            if details:
+                lines += [f"  - the biggest files and libraries: {train_dir / 'summary.md'}"]
         not_run = runner_skips.not_run_lines(request.get("not_run", []))
         if not_run:
             lines += [*not_run, RUN_ON_THE_MAC]
@@ -1304,7 +1346,8 @@ def main(argv):
     request.add_argument("--areas", default="")
     request.add_argument("--note", default="")
     request.add_argument("--now", action="store_true", help="leave at once, not after the --soon wait (or as soon as the running train ends); other waiting requests ride along. Meant for a retry of ONE failing class or method with no --areas; a run that covers areas should wait and batch (with --areas, one line says the batching was skipped)")
-    request.add_argument("--ios-size", action="store_true", help="have the train's run on GitHub also build the iPhone app for a device (Release, unsigned) and measure it: the app, the IPA, the App Store download, the biggest files, the libraries (about 10 minutes more, once per iPhone job)")
+    request.add_argument("--ios-size", action="store_true", help="have the train's run on GitHub also build the iPhone app for a device (Release, unsigned) and measure it: the app, the IPA, the App Store download, the biggest files, the libraries (12 to 18 minutes, in the size job beside the other jobs)")
+    request.add_argument("--mac-size", action="store_true", help="have the train's run on GitHub also build the Mac app as it ships (make release: every size setting, Xcode's ad hoc signature only, a link map) and measure it: the app, the biggest files, the executable by library (an estimated 20 to 35 minutes, in the size job beside the other jobs)")
     sub.add_parser("status", help="show waiting requests and the next train")
     run = sub.add_parser("run", help="run one train now")
     run.add_argument("--base", default=DEFAULT_BASE)

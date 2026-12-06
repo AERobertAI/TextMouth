@@ -1185,19 +1185,12 @@ struct SyncCenterEnvironment {
 
     // MARK: Fetching a book
 
-    /// A stream that fetches the placeholder `package` from the store, for `StoreBookStorage`.
-    nonisolated static func fetch(_ package: BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task { @MainActor in
-                do {
-                    try await SyncCenter.shared.fetchBook(package) { continuation.yield($0) }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+    /// Fetches the placeholder `package` from the store for `StoreBookStorage`, telling `progress` after each file.
+    /// The fetch runs in the caller's task, and this returns or throws only once it has stopped. Cancelling the task
+    /// stops it at once while it waits for a file to arrive; otherwise only after the file under way
+    /// (`StoreFetch.fetch`): its copy, which gives up at `StoreFetch.perFile`, its check, and its move into the package.
+    nonisolated static func fetch(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
+        try await SyncCenter.shared.fetchBook(package, progress: progress)
     }
 
     /// Removes `package`'s files from this device once the store holds them, proven (FR46), for `StoreBookStorage`.

@@ -66,7 +66,7 @@ Usage:
                [--agent SLUG] [--wait MINUTES] [--jobs N] [--no-lock] [--quiet]
 Exit status: 0 when the build succeeded, 1 when it found errors, 2 for a
 problem setting it up, 3 when the lock stayed busy for the whole wait or the Mac stayed short of
-free disk (under 20 GB) or memory (level under 25) for it, 4 when the build was stopped to protect
+free disk (under 10 GB) or memory (level under 34) for it, 4 when the build was stopped to protect
 the Mac (memory level under 10 or free disk under 5 GB while it ran; see resource_guard.py).
 When the disk is short it prints which of its own work folders under build/typecheck could be
 removed (never results/); it removes nothing itself.
