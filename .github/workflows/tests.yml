@@ -415,13 +415,12 @@ jobs:
     # ("mac_size"), or both. The plan says which in ios_size and mac_size, and whether either in size.
     if: ${{ needs.plan.outputs.size == 'true' }}
     runs-on: xcode-27
-    # Every step has a limit, and these add up to 112 (test_workflow.py adds them): checking out, the request, Xcode and
+    # Every step has a limit, and these add up to 115 (test_workflow.py adds them): checking out, the request, Xcode and
     # the project (10 in all); the platform's download (10); the iPhone app's device build (38: run-ios-build.py's 35, a
     # minute's grace, and the measuring), which took 12 to 18 minutes; the Mac app's build (48: mac_size.py's 45, a
-    # minute's grace, and the measuring); and the two uploads (3 each). The job's limit holds them all, so the uploads run
-    # whichever step was stopped. No Mac app's build has run in this job yet: from the gate's own build of the same app on
-    # this image, every source compiled (20.4 and 29.4 minutes, check.yml runs 46669509096 and 46502553756), it is estimated
-    # at 20 to 35 minutes, and a job that asks for both apps at about 40 to 55.
+    # minute's grace, and the measuring); and the three uploads (3 each). The job's limit holds them all, so the uploads run
+    # whichever step was stopped. The Mac app's build and its measuring took 23.5 and 15.0 minutes (trains 1205-2054 and
+    # 1205-2134, December 5, 2026), so a job that asks for both apps should take about 30 to 50 (an estimate: none has yet).
     timeout-minutes: 115
 
     steps:
@@ -504,6 +503,25 @@ jobs:
             build/remote-size/mac-size.log
           if-no-files-found: ignore
           retention-days: 2
+
+      # The size builds' own files, which the runner deletes when the job ends: each app's executable, its link map, and
+      # its build's whole log (run-ios-build.py's and mac_size.py's FILES_FOLDER), so that a size can be taken apart on a
+      # Mac: `gh run download <run> -n size-files -D <new empty folder>`. The trains never download it, and it is kept three
+      # days. On this public repository any signed-in GitHub user can download it: the apps are built from the public
+      # source and signed by no one. Not tried again: the result the trains read is the size results'.
+      - name: Upload the size builds' files
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: size-files
+          overwrite: true
+          path: |
+            build/remote-size/ios-files/
+            build/remote-size/mac-files/
+          if-no-files-found: ignore
+          retention-days: 3
 
   collect:
     name: join the results
