@@ -1087,5 +1087,22 @@ class RerunSupportedTests(RemoteTestCase):
         self.assertFalse(github_run.rerun_supported(self.repo, self.head))
 
 
+class RunLimitTests(unittest.TestCase):
+    """RUN_LIMIT_MINUTES against the limits of .github/workflows/tests.yml's jobs, which its comment derives it from."""
+
+    # The wait for a runner the limit adds to the jobs' limits, in minutes.
+    RUNNER_WAIT_MINUTES = 10
+
+    def test_a_run_may_take_the_plan_its_longest_job_and_the_join_each_at_its_limit_and_a_wait_for_a_runner(self):
+        import yaml  # PyYAML, which Scripts/ios/check-licenses.py and its tests need too
+        workflow = Path(github_run.__file__).resolve().parents[2] / ".github" / "workflows" / "tests.yml"
+        jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+        plan, join = jobs["plan"]["timeout-minutes"], jobs["collect"]["timeout-minutes"]
+        longest = max(job["timeout-minutes"] for name, job in jobs.items() if name not in ("plan", "collect"))
+        self.assertGreaterEqual(github_run.RUN_LIMIT_MINUTES, plan + longest + join + self.RUNNER_WAIT_MINUTES)
+        self.assertGreaterEqual(github_run.IDLE_WAIT_MINUTES, github_run.RUN_LIMIT_MINUTES,
+                                "a push waits as long as the run in front of it may take")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
 - **On this Mac:** merging the requests, pushing, waiting, reading the result.
   A remote train takes no heavy-work lock and runs no iOS census (the run builds the iPhone app on GitHub instead).
-  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 125 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
+  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 140 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
   Each push also holds one exclusive lock (`flock` on `textmouth-testbuild-push.lock` in the repository's git common folder, so every worktree shares it) from before its idle check until GitHub lists the run of its own commit, about 90 seconds at most.
   GitHub takes a few seconds to register a run, and a push whose idle check came in that gap found nothing, pushed, and cancelled the first.
   The train loop runs its own copy of the script until it is restarted, so a copy that was started before the lock was merged does not take it.
@@ -107,7 +107,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
    The run fails if any shard failed or reported nothing.
    The iPhone build never decides that: it is shown beside the verdict.
-6. **The Mac** finds the run by its commit's SHA, waits for it (up to 125 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
+6. **The Mac** finds the run by its commit's SHA, waits for it (up to 140 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
    A lost connection is a missed poll, and the next train collects a run this one could not ([how](testing-tools.md#a-remote-train-and-a-lost-connection)).
    The result file of each agent carries
    - a line "Run on GitHub" with the run's link,

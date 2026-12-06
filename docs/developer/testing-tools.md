@@ -64,7 +64,7 @@ That watches only the train's own copy of the app.
 A remote train keeps its run when the Mac loses GitHub (a closed lid on battery does), since the run goes on, and may pass, without the Mac:
 
 - **A lost connection is a missed poll.**
-  A poll of `gh run view` that fails after its four tries does not end the wait: it goes on to the run's limit (125 minutes, by a clock that leaves out the Mac's sleep), and says when GitHub was lost and when it was back.
+  A poll of `gh run view` that fails after its four tries does not end the wait: it goes on to the run's limit (140 minutes, by a clock that leaves out the Mac's sleep), and says when GitHub was lost and when it was back.
   The train's `remote.json` then holds `lost_minutes`.
 - **The download tries again.**
   Only gh's own "no artifact" answers mean a run without results; any other failure that survives the tries fails the train, and is never read as a run with no results.

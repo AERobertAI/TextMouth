@@ -135,7 +135,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   `Scripts/agents/github_run.py` is the Mac's side:
   - it makes the commit with git's plumbing in a temporary index (no checkout is touched);
   - refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`;
-  - waits (up to 125 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
+  - waits (up to 140 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
   - and fails with a sentence naming that run, having pushed nothing, if it is still there then (the train puts its requests back, like any failed push);
   - pushes only `<commit>:refs/heads/TestBuild`;
   - finds the run by its SHA;
