@@ -204,6 +204,7 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   `build-train.py request --ios-size` sets it, and so does `run_suite.py --remote` without `--no-ios-size`.
   The device build took 12 to 18 minutes; the iPhone jobs build for the Simulator only (`--no-size`).
   A device build that fails or runs late says `Size: not measured` and changes nothing else.
+  Its executable, link map, and whole log go to the run's artifact `size-files`, kept three days ([The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
 - The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
   That is every setting on GitHub Actions, where the trains measure the iPhone app, and the light ones on a Mac.

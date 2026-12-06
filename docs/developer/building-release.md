@@ -45,7 +45,7 @@ How a Release build is made smaller, which builds take which settings, how a tra
   A train with `--mac-size` measures the Mac app on GitHub with its executable split by library (below).
 
 ## The Mac app's size on GitHub
-<!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, Mac app size, not measured; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py; status: incomplete; issues: TL44 -->
+<!-- id: mac-app-size-github; keys: mac_size, --mac-size, size job, link map, LD_GENERATE_MAP_FILE, EXTRA_SETTINGS, not measured, size-files; src: Scripts/agents/mac_size.py, Makefile, .github/workflows/tests.yml, Scripts/agents/build-train.py, Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/ios/app-size.py; status: incomplete; issues: TL44 -->
 
 `build-train.py request --mac-size` has the train's run build the Mac app as it ships and measure it, in the size job beside the other jobs ([How a run goes](testing-github.md#how-a-run-goes)).
 
@@ -54,7 +54,9 @@ How a Release build is made smaller, which builds take which settings, how a tra
 - **The measurement** is `Scripts/ios/app-size.py`'s, labeled "Mac app": the app against the 30 and 40 MB limits, its biggest files, and the executable by library.
   Until `app-size.py` finds an executable inside `Contents/MacOS` (TL44), the split gives the kept symbols' total, not the executable's size.
   A train's `summary.md` prints it as "Mac app size" lines after the iPhone app's, and each agent's result has the headline.
-- **Its time** on a runner is an estimate, 20 to 35 minutes, from the gate's build of the same app (20.4 and 29.4 minutes in check.yml runs 46669509096 and 46502553756).
+- **Its files:** the build's executable, its link map, and xcodebuild's whole log go to the run's artifact `size-files` (`mac_size.FILES_FOLDER`), with the iPhone build's when the request asked for both, kept three days.
+  `gh run download <run> -n size-files -D <new empty folder>` fetches them for `otool`, `size`, and `nm`; the trains never download them, and on this public repository any signed-in GitHub user can.
+- **Its time** on a runner: the build and the measuring took 23.5 and 15.0 minutes (trains 1205-2054 and 1205-2134); the gate's build of the same app took 20.4 and 29.4 (check.yml runs 46669509096 and 46502553756).
 - **A failed build fails nothing.**
   A build that fails, or runs past 45 minutes and is stopped, gives one `Size: not measured:` line with the reason, and `mac-size.log` holds its errors and its last 200 lines.
   A train that asked and got no size back, from a workflow without the size job, says so.
