@@ -44,7 +44,7 @@ That watches only the train's own copy of the app.
 - A name in `--classes` may be `Class/testMethod`, of a Mac or an iPhone class: a Mac method goes to run-area, an iPhone method to the iPhone job as `-only-testing:<bundle>/Class/testMethod`, and the agent's result counts the failures of its own method.
 - The train checks the test names, methods included, against the merged tree before the run, leaving out and reporting the names it does not know, since run-area.py refuses a whole run for one unknown name, so one agent's typo, or a file name given for a class, never sinks every agent's train.
   A request with names the main branch lacks gets a warning when it is queued.
-- A train takes the machine-wide heavy-work lock before it merges anything, as the type-checks do (see [The heavy-work lock](building-ios.md#the-heavy-work-lock)).
+- A train takes the machine-wide heavy-work lock before it merges anything, as the type-checks do (see [The heavy-work lock](heavy-work-lock.md)).
   It waits for the lock first in line, so no other job takes it first, for up to 50 minutes, and never runs without it: a train that waited in vain leaves its requests queued for the next one and tells the orchestrator who held the lock.
   The requests are taken once the train has the lock, so those made while it waited go with it.
   After its tests it counts the iOS errors in the merged tree, as `make typecheck-ios CENSUS=1` does, and lists those in the files each branch changes.
