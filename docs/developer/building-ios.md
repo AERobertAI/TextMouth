@@ -135,7 +135,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   `Scripts/agents/github_run.py` is the Mac's side:
   - it makes the commit with git's plumbing in a temporary index (no checkout is touched);
   - refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`;
-  - waits (up to 125 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
+  - waits (up to 140 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
   - and fails with a sentence naming that run, having pushed nothing, if it is still there then (the train puts its requests back, like any failed push);
   - pushes only `<commit>:refs/heads/TestBuild`;
   - finds the run by its SHA;
@@ -199,11 +199,11 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   The report gives the app (the files' sizes, counted as `make check` counts the Mac app's), the IPA, an estimate of the App Store download, the 15 biggest files, and each library's share of the executable from the linker's map.
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
-- **On GitHub,** a request with `ios_size` makes `run-ios-build.py` build the device app after the Simulator build, and add `Size:` lines (and `Size detail:` lines) to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
-  The device build has 15 minutes and whatever the Simulator build left of its 20 (`size_limit`).
-  `build-train.py request --ios-size` sets it, and `run_suite.py --remote` always does.
-  The device build is only run when asked, and took about 7 to 11 minutes of the iPhone job.
-  A device build that fails or runs late says `Size: not measured` and changes nothing else: the Simulator build's verdict stands.
+- **On GitHub,** a request with `ios_size` gives the run its size job ([How a run goes](testing-github.md#how-a-run-goes)), where `run-ios-build.py --size-only` builds the device app alone, with 35 minutes, and writes `Size:` and `Size detail:` lines.
+  The join adds them to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
+  `build-train.py request --ios-size` sets it, and so does `run_suite.py --remote` without `--no-ios-size`.
+  The device build took 12 to 18 minutes; the iPhone jobs build for the Simulator only (`--no-size`).
+  A device build that fails or runs late says `Size: not measured` and changes nothing else.
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
 - The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
   That is every setting on GitHub Actions, where the trains measure the iPhone app, and the light ones on a Mac.
