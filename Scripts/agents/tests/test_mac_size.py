@@ -50,10 +50,17 @@ def make_in(sandbox, *arguments):
     return result.returncode, result.stdout + result.stderr
 
 
+# The build's time stamps, fixed on every dry run's command line (which overrides the Makefile's `:=`). The Makefile takes
+# BUILD_NUMBER and BUILD_DATE from `date` to the second, so two dry runs that straddle a second printed different
+# xcodebuild lines, and a test comparing them failed now and then (the tools suite of December 5, 2026).
+FIXED_STAMPS = ("BUILD_NUMBER=20261205000000", "BUILD_DATE=2026-12-05T00:00:00Z")
+
+
 def dry_run(*arguments):
-    """(exit status, what it printed) of `make -n` with `arguments` in a Makefile sandbox."""
+    """(exit status, what it printed) of `make -n` with `arguments` in a Makefile sandbox, with FIXED_STAMPS, so that two
+    dry runs of the same command print the same lines."""
     with makefile_sandbox() as sandbox:
-        return make_in(sandbox, "-n", *arguments)
+        return make_in(sandbox, "-n", *FIXED_STAMPS, *arguments)
 
 
 def xcodebuild_command(printed):
@@ -89,6 +96,8 @@ class ExtraSettingsTests(unittest.TestCase):
                 self.assertEqual(status, 0, printed)
                 self.assertNotIn("LD_GENERATE_MAP_FILE", printed)
                 plain = xcodebuild_command(printed)
+                self.assertIn('CURRENT_PROJECT_VERSION="20261205000000"', plain,
+                              "the stamps are FIXED_STAMPS, or the comparison below depends on the clock")
                 status, printed = dry_run(target, "EXTRA_SETTINGS=")
                 self.assertEqual(xcodebuild_command(printed), plain, "the default is empty")
 
