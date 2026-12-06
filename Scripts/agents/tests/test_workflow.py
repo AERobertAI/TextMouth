@@ -137,20 +137,20 @@ class JobsTests(unittest.TestCase):
             with self.subTest(line=line.strip()):
                 self.assertRegex(line, r"^\s+REQUEST_JSON: \$\{\{", "the request may only be set as an environment value")
 
-    def test_there_are_four_jobs_plan_test_ios_and_collect(self):
+    def test_there_are_five_jobs_plan_test_ios_size_and_collect(self):
         self.assertEqual(re.findall(r"(?m)^  ([a-z]+):\n", self.code.split("\njobs:\n")[1]),
-                         ["plan", "test", "ios", "collect"])
+                         ["plan", "test", "ios", "size", "collect"])
 
-    def test_only_the_test_and_iphone_jobs_use_a_macos_runner_and_the_others_are_cheap_linux_jobs(self):
-        for name in ("test", "ios"):
+    def test_only_the_test_iphone_and_size_jobs_use_a_macos_runner_and_the_others_are_cheap_linux_jobs(self):
+        for name in ("test", "ios", "size"):
             self.assertIn("runs-on: xcode-27", self.job(name), "the runner-images Xcode 27 image (macos-26 has Xcode 26 only)")
         for name in ("plan", "collect"):
             self.assertRegex(self.job(name), r"runs-on: ubuntu-24\.04\n")
-        for name in ("plan", "test", "ios", "collect"):
+        for name in ("plan", "test", "ios", "size", "collect"):
             self.assertRegex(self.job(name), r"timeout-minutes: \d+\n")
 
     def test_the_macos_jobs_set_up_the_pinned_xcode_through_the_one_local_action(self):
-        for name in ("test", "ios"):
+        for name in ("test", "ios", "size"):
             self.assertIn("uses: ./.github/actions/setup-xcode", self.job(name))
         self.assertNotIn("xcodegen.zip", self.code, "the toolchain is pinned in the local action alone")
         self.assertNotIn("XCODE_VERSION", self.code)
@@ -197,21 +197,22 @@ class JobsTests(unittest.TestCase):
         self.assertNotRegex(ios, r"name: ios-[a-z-]+\n", "no job may upload under a name another job uses")
         collect = self.job("collect")
         self.assertIn("pattern: ios-results-*", collect)
-        self.assertRegex(collect, r"merge_shards\.py build/shards build/remote \$\{\{ needs\.plan\.outputs\.shards \}\} "
-                                  r"build/ios \$\{\{ needs\.plan\.outputs\.ios_shards \}\}")
+        self.assertRegex(collect, r"merge_shards\.py --size build/size build/shards build/remote "
+                                  r"\$\{\{ needs\.plan\.outputs\.shards \}\} build/ios \$\{\{ needs\.plan\.outputs\.ios_shards \}\}")
 
     def test_only_the_first_iphone_job_saves_the_build_products(self):
         ios = self.job("ios")
         save = ios[ios.index("Save the build products"):]
         self.assertIn("matrix.shard == 1 &&", save.split("uses:")[0])
 
-    def test_the_join_waits_for_the_shards_and_the_iphone_build_and_runs_whether_they_passed_failed_or_were_stopped(self):
+    def test_the_join_waits_for_the_shards_the_iphone_build_and_the_size_and_runs_whether_they_passed_failed_or_were_stopped(self):
         collect = self.job("collect")
-        self.assertIn("needs: [plan, test, ios]", collect)
+        self.assertIn("needs: [plan, test, ios, size]", collect)
         self.assertRegex(collect, r"if: \$\{\{ always\(\)")
 
     def test_the_results_are_uploaded_even_when_the_tests_fail(self):
-        for name, artifact in (("test", "shard-results-"), ("ios", "ios-results"), ("collect", github_run.ARTIFACT)):
+        for name, artifact in (("test", "shard-results-"), ("ios", "ios-results"), ("size", "size-results"),
+                               ("collect", github_run.ARTIFACT)):
             with self.subTest(job=name):
                 job = self.job(name)
                 step = job[job.index(f"name: {artifact}") - 300:]
@@ -233,19 +234,19 @@ class JobsTests(unittest.TestCase):
     def test_every_upload_overwrites_so_that_a_rerun_of_a_job_can_upload_again(self):
         # github_run.rerun_lost_jobs re-runs the jobs no runner took, and the join after them, in the same run. An upload
         # of a name the first attempt already made fails without `overwrite`, and the join would then hand on the first
-        # attempt's results (github_run.rerun_supported reads the join's step for this). The seven uploads are each shard's
+        # attempt's results (github_run.rerun_supported reads the join's step for this). The nine uploads are each shard's
         # results and failed result bundle, the iPhone job's results and their one retry, its interface tests' and its unit
-        # tests' result bundles, and the join's results.
+        # tests' result bundles, the size job's results and their one retry, and the join's results.
         uploads = re.split(r"(?m)^      - name: ", self.code)
         steps = [step for step in uploads if "uses: actions/upload-artifact@" in step]
-        self.assertGreaterEqual(len(steps), 7)
+        self.assertGreaterEqual(len(steps), 9)
         for step in steps:
             with self.subTest(step=step.split("\n")[0]):
                 self.assertIn("overwrite: true", step)
 
     def test_the_artifact_the_mac_downloads_is_made_by_the_join_alone(self):
-        self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("test"))
-        self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job("ios"))
+        for name in ("test", "ios", "size"):
+            self.assertNotIn(f"name: {github_run.ARTIFACT}\n", self.job(name))
         self.assertIn(f"name: {github_run.ARTIFACT}\n", self.job("collect"))
 
     def test_the_join_has_the_name_github_run_knows_it_by(self):
@@ -294,7 +295,7 @@ class JobsTests(unittest.TestCase):
         for name in ("Did the build finish?", "Save the build products", "Upload the iPhone build's results"):
             step = ios[ios.index(f"name: {name}"):]
             self.assertRegex(step.split("uses:")[0].split("run:")[0], r"if: (\$\{\{ )?(!cancelled\(\)|always\(\))", name)
-        self.assertIn("needs: [plan, test, ios]", self.job("collect"))
+        self.assertIn("needs: [plan, test, ios, size]", self.job("collect"))
         between = ios[ios.index("name: Run the iPhone interface tests"):ios.index("name: Did the build finish?")]
         self.assertNotIn("continue-on-error", between, "a failed interface test must fail the job")
 
@@ -455,6 +456,198 @@ class JobsTests(unittest.TestCase):
 
     def test_the_request_path_is_the_one_the_mac_pushes(self):
         self.assertIn(github_run.REQUEST_PATH, self.code)
+
+
+def strings_in(value):
+    """Every string in a value parsed from YAML (a mapping's keys and values, a list's items), in their order."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for key, item in value.items() for text in strings_in(key) + strings_in(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in strings_in(item)]
+    return []
+
+
+def needs_of(job):
+    """The jobs a parsed job needs, as a list (`needs:` may be one name or a list)."""
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def step_named(job, name):
+    """The parsed step of `job` called `name`."""
+    return next(step for step in job["steps"] if step.get("name") == name)
+
+
+def uploads_of(job):
+    """The parsed steps of `job` that upload an artifact."""
+    return [step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
+
+
+def run_argument(command, option):
+    """The value after `option` in a step's `run` command."""
+    return re.search(rf"{re.escape(option)} (\S+)", command).group(1)
+
+
+class ParsedWorkflowTests(unittest.TestCase):
+    """tests.yml read as YAML (PyYAML, which Scripts/ios/check-licenses.py and its tests need too): the names that every job
+    must spell alike (needs, outputs, step ids, artifacts, and paths), and the size job's limits and conditions."""
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+        cls.jobs = yaml.safe_load(JOBS.read_text(encoding="utf-8"))["jobs"]
+        cls.size = cls.jobs["size"]
+
+    def test_every_job_needs_only_jobs_defined_before_it(self):
+        names = list(self.jobs)
+        for name, job in self.jobs.items():
+            for needed in needs_of(job):
+                with self.subTest(job=name, needs=needed):
+                    self.assertIn(needed, names[:names.index(name)])
+
+    def test_every_needs_expression_names_a_job_it_needs_and_an_output_that_job_declares(self):
+        # GitHub gives a job only its own needs' results and outputs; a misspelt output reads as an empty string, which
+        # would silently skip a job or a step.
+        found = 0
+        for name, job in self.jobs.items():
+            for text in strings_in(job):
+                for needed, output in re.findall(r"needs\.([a-z_]+)\.(?:outputs\.([a-z_]+)|result)", text):
+                    found += 1
+                    with self.subTest(job=name, expression=f"needs.{needed}.{output or 'result'}"):
+                        self.assertIn(needed, needs_of(job))
+                        if output:
+                            self.assertIn(output, self.jobs[needed].get("outputs", {}))
+        self.assertGreater(found, 20, "the expressions were found")
+
+    def test_every_step_expression_names_a_step_of_its_own_job(self):
+        for name, job in self.jobs.items():
+            ids = {step["id"] for step in job["steps"] if "id" in step}
+            for text in strings_in(job["steps"]):
+                for step_id in re.findall(r"steps\.([a-z_-]+)\.(?:outputs|outcome|conclusion)", text):
+                    with self.subTest(job=name, step=step_id):
+                        self.assertIn(step_id, ids)
+
+    def test_the_plans_outputs_are_the_lines_plan_shards_prints_each_under_its_own_name(self):
+        import plan_shards
+        import ios_ui_tests
+        outputs = self.jobs["plan"]["outputs"]
+        for name, value in outputs.items():
+            with self.subTest(output=name):
+                self.assertEqual(value, f"${{{{ steps.plan.outputs.{name} }}}}")
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            request = Path(folder) / "request.json"
+            request.write_text('{"mac_size": true}')
+            printed = io.StringIO()
+            # The request asks for no iPhone test, so the tree's iPhone tests need not be read.
+            with mock.patch.object(ios_ui_tests, "wanted", lambda request: []), \
+                    mock.patch.object(ios_ui_tests, "ui_classes", lambda: []), contextlib.redirect_stdout(printed):
+                self.assertEqual(plan_shards.main([str(request)]), 0)
+        self.assertEqual(sorted(line.split("=", 1)[0] for line in printed.getvalue().splitlines()), sorted(outputs))
+
+    def test_the_join_downloads_only_artifacts_another_job_uploads(self):
+        uploaded = [step["with"]["name"].replace("${{ matrix.shard }}", "*")
+                    for name, job in self.jobs.items() if name != "collect" for step in uploads_of(job)]
+        downloads = [step["with"] for step in self.jobs["collect"]["steps"]
+                     if step.get("uses", "").startswith("actions/download-artifact@")]
+        self.assertEqual(len(downloads), 3, "the shards', the iPhone jobs', and the size job's")
+        for download in downloads:
+            wanted = download.get("name") or download.get("pattern")
+            with self.subTest(download=wanted):
+                self.assertIn(wanted, uploaded)
+
+    def test_the_size_job_runs_when_the_plan_says_so_needs_only_the_plan_and_has_one_job_not_a_matrix(self):
+        self.assertEqual(needs_of(self.size), ["plan"])
+        self.assertEqual(self.size["if"], "${{ needs.plan.outputs.size == 'true' }}")
+        self.assertNotIn("strategy", self.size)
+        self.assertIn("size", needs_of(self.jobs["collect"]), "the join waits for it")
+
+    def test_each_measurement_runs_only_when_its_size_is_asked_and_neither_can_fail_the_job(self):
+        expected = {"Download the iOS platform": "ios_size", "Build the iPhone app for a device and measure it": "ios_size",
+                    "Build the Mac app as it ships and measure it": "mac_size"}
+        for name, output in expected.items():
+            with self.subTest(step=name):
+                step = step_named(self.size, name)
+                self.assertEqual(step["if"], f"${{{{ needs.plan.outputs.{output} == 'true' }}}}")
+                self.assertIs(step["continue-on-error"], True)
+
+    def test_the_size_job_builds_without_a_cache_and_runs_no_test(self):
+        code = job_of(code_of(JOBS), "size")
+        for absent in ("actions/cache", "run-on-runner.py", "run-ios-ui-tests.py", "matrix"):
+            self.assertNotIn(absent, code)
+
+    def test_the_iphone_jobs_build_for_the_simulator_only_and_the_size_job_measures_each_app_once(self):
+        build = step_named(self.jobs["ios"], "Build the iPhone app and its UI tests")["run"]
+        self.assertIn("--no-size", build)
+        iphone = step_named(self.size, "Build the iPhone app for a device and measure it")["run"]
+        self.assertEqual(iphone, "python3 -I -B Scripts/agents/run-ios-build.py --out build/remote-size --size-only")
+        mac = step_named(self.size, "Build the Mac app as it ships and measure it")["run"]
+        self.assertEqual(mac, "python3 -I -B Scripts/agents/mac_size.py --out build/remote-size")
+
+    def test_the_size_jobs_upload_carries_the_files_its_scripts_write_and_the_join_reads(self):
+        import mac_size
+        import merge_ios_shards
+        folder = run_argument(step_named(self.size, "Build the Mac app as it ships and measure it")["run"], "--out")
+        self.assertEqual(run_argument(step_named(self.size, "Build the iPhone app for a device and measure it")["run"],
+                                      "--out"), folder, "both scripts write into the folder the upload sends")
+        files = [f"{folder}/{name}" for name in (merge_ios_shards.SIZE_SUMMARY_FILE, merge_ios_shards.SIZE_LOG_FILE,
+                                                   mac_size.SUMMARY_FILE, mac_size.LOG_FILE)]
+        uploads = uploads_of(self.size)
+        self.assertEqual([step["name"] for step in uploads], ["Upload the size results", "Upload the size results again"])
+        for step in uploads:
+            with self.subTest(step=step["name"]):
+                self.assertEqual(step["with"]["name"], "size-results")
+                self.assertEqual(step["with"]["path"].split(), files)
+                self.assertIs(step["with"]["overwrite"], True)
+                self.assertIs(step["continue-on-error"], True, "neither try may fail the job")
+        self.assertEqual(uploads[0]["id"], "upload")
+        self.assertEqual(uploads[0]["if"], "always()")
+        self.assertEqual(uploads[1]["if"], "${{ always() && steps.upload.outcome == 'failure' }}")
+
+    def test_the_join_takes_the_size_folder_it_downloaded_and_hands_the_macs_files_on(self):
+        import mac_size
+        collect = self.jobs["collect"]
+        download = step_named(collect, "Download the size results")
+        self.assertEqual(download["with"], {"name": "size-results", "path": "build/size"})
+        self.assertEqual(download["if"], "${{ needs.plan.outputs.size == 'true' }}")
+        self.assertIs(download["continue-on-error"], True)
+        join = step_named(collect, "Join the results")["run"]
+        commands = [line.strip() for line in join.splitlines() if "merge_shards.py" in line]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(run_argument(command, "--size"), download["with"]["path"])
+                self.assertIn(" build/remote ", command, "the joined files are in build/remote")
+        self.assertIn("mkdir -p build/shards build/ios build/size", join)
+        paths = step_named(collect, "Upload the results")["with"]["path"].split()
+        for name in (mac_size.SUMMARY_FILE, mac_size.LOG_FILE):
+            self.assertIn(f"build/remote/{name}", paths)
+
+    def test_every_job_has_a_limit_and_every_size_step_too_within_the_jobs(self):
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertIsInstance(job.get("timeout-minutes"), int)
+        limits = [step.get("timeout-minutes") for step in self.size["steps"]]
+        self.assertTrue(all(isinstance(limit, int) and limit > 0 for limit in limits), limits)
+        self.assertLessEqual(sum(limits), self.size["timeout-minutes"],
+                             "the job's limit holds every step's, so that the uploads run whichever step was stopped")
+
+    def test_the_measuring_steps_hold_their_scripts_limits_the_kills_grace_and_the_measuring(self):
+        import importlib.util
+        import mac_size
+        spec = importlib.util.spec_from_file_location("limits_run_ios_build_size", test_command.AGENTS / "run-ios-build.py")
+        ios_build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ios_build)
+        iphone = step_named(self.size, "Build the iPhone app for a device and measure it")["timeout-minutes"]
+        self.assertGreater(iphone, ios_build.SIZE_ONLY_LIMIT_MINUTES + 1, "the build, a minute's grace, and the measuring")
+        mac = step_named(self.size, "Build the Mac app as it ships and measure it")["timeout-minutes"]
+        self.assertGreater(mac, mac_size.LIMIT_MINUTES + mac_size.KILL_GRACE_SECONDS / 60,
+                           "the build, the kill's grace, and the measuring")
 
 
 class GateTests(unittest.TestCase):
