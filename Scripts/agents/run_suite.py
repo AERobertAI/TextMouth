@@ -166,7 +166,8 @@ IOS_FILES_NAMED = 30
 
 def report_interface_tests(folder):
     """Prints what the remote run's iPhone interface tests made (they press Play and type in the iOS Simulator, for a
-    full suite): their verdict and Executed line, then each failed test, named as the Mac's failures are. Prints nothing
+    full suite): their verdict and Executed line, then each failed test, named as the Mac's failures are, and each test
+    that passed only on a second try (its RETRIED line, after TL49's SpringBoard crash). Prints nothing
     when the run made no summary or was not asked for them. Like the iPhone build, it is information: the suite's
     verdict and exit status are the Mac tests'. The details are in ios-ui-summary.txt and ios-ui.log in `folder`."""
     found = _train.remote_ios_ui_result(Path(folder))
@@ -176,6 +177,8 @@ def report_interface_tests(folder):
     print(f"run_suite:{line[1:]}", flush=True)
     for failure in found[2]:
         print(f"run_suite:   {failure}", flush=True)
+    for retried in _train.remote_ios_retried(Path(folder)):
+        print(f"run_suite:   {retried}", flush=True)
 
 
 def report_ios_size(folder):
