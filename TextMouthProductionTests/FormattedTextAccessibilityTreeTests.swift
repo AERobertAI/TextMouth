@@ -41,8 +41,8 @@ final class FormattedTextAccessibilityTreeTests: XCTestCase {
     /// headings' levels, the paragraphs' texts, the figure, and the page
     /// breaks. The line `FORMATTED_AX elements=N` says how much of the tree
     /// this test host shows; with no web area in it, the test fails and says
-    /// so, since on GitHub's runner that decides whether this class can run
-    /// there at all (`Scripts/agents/runner-skips.conf`).
+    /// so. GitHub's runner shows none (train 1207-1453), so the class is left
+    /// out there (`Scripts/agents/runner-skips.conf`).
     func testTheTreeHoldsTheWebAreaItsHeadingsParagraphsAndPageBreaks() async throws {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
