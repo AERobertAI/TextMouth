@@ -35,6 +35,29 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil, block: paragraph).sentence, 7..<18)
         XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: paragraph).sentence, 18..<34)
         XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: 0..<5).sentence, 18..<36)
+        // A block that ends between a carriage return and its line feed, as
+        // the writer cuts Windows line ends, keeps its last unit.
+        XCTAssertEqual(Policy.ranges(in: "One.\r\n\r\nTwo.", at: 1, cached: nil, block: 0..<5).sentence, 0..<5)
+    }
+
+    /// The sentence is sought in its block's text alone. In a chapter with
+    /// none of the reader's sentence marks (Chinese ends a sentence with
+    /// "。"), a search of the whole chapter walked it from end to end each
+    /// time speech reached a new block, on the main thread; in the block it
+    /// costs the block's length.
+    func testTheSentenceIsSoughtInItsBlockAlone() {
+        // 2,000 paragraphs of 300 characters, parted by blank lines.
+        let paragraph = String(repeating: "\u{4E66}", count: 299) + "\u{3002}"
+        let chinese = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
+        let stride = paragraph.utf16.count + 2
+        let started = Date()
+        for index in 0..<2_000 {
+            let block = (index * stride)..<(index * stride + paragraph.utf16.count)
+            let sentence = Policy.ranges(in: chinese, at: block.lowerBound + 7, cached: nil, block: block).sentence
+            if sentence != block { return XCTFail("block \(index): the sentence is \(sentence)") }
+        }
+        let seconds = Date().timeIntervalSince(started)
+        XCTAssertLessThan(seconds, TestMachine.allowed(2), "2,000 blocks took \(seconds) seconds: the search left its block")
     }
 
     /// A place past the text paints nothing, and one on white space after

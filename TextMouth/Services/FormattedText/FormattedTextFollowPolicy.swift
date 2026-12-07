@@ -48,6 +48,10 @@ enum FormattedTextFollowPolicy {
     /// stop, a question mark, or an exclamation mark, so a heading with none
     /// would otherwise run on into the paragraph after it, and the heading
     /// would stay marked as the spoken block while the paragraph is read.
+    /// Only the block's own text is searched, so text that has none of
+    /// those marks for a long way (Chinese, Japanese, Hindi, or Thai, which
+    /// end sentences with marks of their own) costs a block's length, not
+    /// the chapter's, each time speech reaches a new block.
     /// It is found again only when the place has left `cached`'s sentence,
     /// so a tick inside a sentence costs the word alone.
     ///
@@ -67,14 +71,31 @@ enum FormattedTextFollowPolicy {
         let sentence: Range<Int>
         if let cached, cached.sentence.contains(offset) {
             sentence = cached.sentence
-        } else if let found = PhonePassagePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset) {
-            sentence = block.map { $0.contains(offset) ? found.clamped(to: $0) : found } ?? found
+        } else if let found = spokenSentence(in: text, at: offset, block: block) {
+            sentence = found
         } else {
             return .none
         }
         let wordStart = text.snappedWordStart(at: offset)
         let wordLength = SpeechService.wordStarting(at: wordStart, in: text).utf16Length
         return Ranges(sentence: sentence, word: wordStart..<(wordStart + wordLength))
+    }
+
+    /// The sentence at `offset`, sought in `block`'s text alone when the
+    /// block holds the place, which keeps it inside the block; in all of
+    /// `text` otherwise.
+    private static func spokenSentence(in text: String, at offset: Int, block: Range<Int>?) -> Range<Int>? {
+        guard let block = block?.clamped(to: 0..<text.utf16Length), block.contains(offset) else {
+            return PhonePassagePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset)
+        }
+        // The block's units decoded as they are, so the passage is as long
+        // as the block (a block may end between a carriage return and its
+        // line feed, which a Character holds whole).
+        let units = text.utf16
+        let start = units.index(units.startIndex, offsetBy: block.lowerBound)
+        let passage = String(decoding: units[start..<units.index(start, offsetBy: block.count)], as: UTF16.self)
+        return PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: block.lowerBound, place: offset)
+            .map { ($0.lowerBound + block.lowerBound)..<($0.upperBound + block.lowerBound) }
     }
 
     // MARK: - The Window
