@@ -66,14 +66,22 @@ final class FormattedTextHost {
 
     /// Shows `place`, which the test expects to load a page, and waits for
     /// the page to settle. Fails the test, and returns false, when no page
-    /// settles: WebKit did not load in this test host.
+    /// settles (WebKit did not load in this test host) or none could be
+    /// shown (the content rules did not compile, or WebKit failed the load),
+    /// so that the test stops at the cause rather than at the page's state.
     @discardableResult
     func load(_ place: ReaderSpokenPlace, file: StaticString = #filePath, line: UInt = #line) async -> Bool {
         let before = settled.count
         coordinator.show(place)
         let loaded = await wait { self.settled.count > before }
         XCTAssertTrue(loaded, "No formatted page settled: WebKit did not load in this test host", file: file, line: line)
-        return loaded
+        let shown = coordinator.problem != .cannotShow
+        XCTAssertTrue(
+            shown,
+            "No formatted page could be shown: the content rules did not compile, or WebKit failed the load",
+            file: file, line: line
+        )
+        return loaded && shown
     }
 
     /// Takes the web view out of its window and closes the window.
