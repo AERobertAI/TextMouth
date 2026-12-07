@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: mac
-assignee: formats
+assignee: ebrlreader
 created: 2026-10-17
 updated: 2026-12-06
 found-by: the research of 2026-10-17
-branch: research/formats-dec7
+branch: feature/ebraille-reader
 merged:
 reason:
 related: FMT20, FMT21
