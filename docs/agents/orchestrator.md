@@ -15,6 +15,19 @@ The orchestrator itself may run on Opus too; the launches still name the model.
 The usage script's `binding` window can then be a weekly cap scoped to one model, such as "Weekly (Fable)", which Opus work does not count.
 Read only the unscoped windows ("5-hour session", "Weekly (all models)"), watch them with `Scripts/agents/usage-watch-unscoped.py <left%>` as a background task, and say in every launch message that the scoped window does not apply, or an agent following the usage rule stops at once.
 
+## Fable builds, Opus waits
+<!-- id: fable-builds-opus-waits; keys: Fable, handoff note, train wait, prompt cache, checker, Opus, Sonnet; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py -->
+
+When the user asks for a Fable agent to build or review, it hands off before any train wait, so that its prompt cache stays warm (the user's wish).
+- The Fable agent codes until the type-checks are clean, requests a train, writes a handoff note in its report, and stops without waiting.
+  The note gives the branch, its tip, the train request, what to watch, and the known risks.
+- The orchestrator then starts a fresh Opus agent (Sonnet for mechanical work) with the note, to wait for the train, fix its failures, and report.
+- When a train only confirms, with no fix expected, no agent waits: the orchestrator runs `wait-for-result.py` in the background and starts an Opus fixer only if the train fails.
+- A Fable agent stops its own background waits before it reports, or it wakes again on Fable when they end.
+- The reason: a train takes about 50 minutes, often over an hour with the queue, and the prompt cache lasts an hour; resuming a long Fable agent then rereads its whole context at full price (700,000 to 800,000 tokens a resume, as measured).
+- A Fable agent idle for more than an hour is never resumed; a fresh agent starts from its note.
+- Reviews split the same way: a Fable checker reviews and fixes, requests the train, and hands off to an Opus agent that waits.
+
 ## One brief per task
 <!-- id: one-brief-per-task; keys: brief, wave, launch message, origin/main, shared contract, core branch, issuelib assign; src: .claude/skills/issue-library/scripts/issuestore.py -->
 
