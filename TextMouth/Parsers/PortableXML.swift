@@ -20,7 +20,7 @@ import Foundation
 
 /// What the portable tree refuses, beyond the errors it takes over from
 /// `XMLParser`.
-enum PortableXMLError: LocalizedError, Equatable {
+package enum PortableXMLError: LocalizedError, Equatable {
     /// The document nests elements deeper than
     /// `PortableXMLDocument.maximumDepth`.
     case tooDeep
@@ -30,7 +30,7 @@ enum PortableXMLError: LocalizedError, Equatable {
     case unsupportedXPath(String)
 
     /// The sentence a person may read.
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .tooDeep:
             return "The XML document nests elements more than \(PortableXMLDocument.maximumDepth) levels deep." // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
@@ -45,11 +45,11 @@ enum PortableXMLError: LocalizedError, Equatable {
 /// A node of a portable XML tree: a document, an element, an attribute, a
 /// text run, a comment, or a processing instruction. The counterpart of
 /// Foundation's `XMLNode`, read-only, and holding only what the readers use.
-class PortableXMLNode {
+package class PortableXMLNode {
     /// What a node is. The same cases Foundation's `XMLNode.Kind` has that
     /// the portable tree builds; the readers' `switch` statements have a
     /// `default` for the rest.
-    enum Kind {
+    package enum Kind {
         case document
         case element
         case attribute
@@ -59,48 +59,56 @@ class PortableXMLNode {
     }
 
     /// The reading options this tree understands, with Foundation's names.
-    struct Options: OptionSet {
-        let rawValue: Int
+    package struct Options: OptionSet {
+        package let rawValue: Int
+
+        /// The options of these bits. Written out because the initializer
+        /// Swift writes is internal, and OptionSet's `init(rawValue:)` has
+        /// to be as visible as the type.
+        package init(rawValue: Int) {
+            self.rawValue = rawValue
+        }
+
         /// Accepted and always in force: the portable tree never loads an
         /// external entity, whatever the options say.
-        static let nodeLoadExternalEntitiesNever = Options(rawValue: 1 << 0)
+        package static let nodeLoadExternalEntitiesNever = Options(rawValue: 1 << 0)
         /// Read a document that is not well-formed as far as it can be,
         /// as Foundation's tidying does: when the strict reading fails, the
         /// document is read again by a lenient XML reader.
-        static let documentTidyXML = Options(rawValue: 1 << 1)
+        package static let documentTidyXML = Options(rawValue: 1 << 1)
     }
 
     /// What kind of node this is.
-    let kind: Kind
+    package let kind: Kind
     /// Set only while a tree is built (`PortableXMLTreeBuilder`).
     /// The qualified name (`dc:title`) of an element or attribute, or the
     /// target of a processing instruction; nil for the others.
-    var name: String?
+    package var name: String?
     /// The name without its prefix (`title`); nil when `name` is.
-    var localName: String?
+    package var localName: String?
     /// The prefix of the name (`dc`), or an empty string when the name has
     /// none; nil for a node that has no name. As in Foundation.
-    var prefix: String?
+    package var prefix: String?
     /// The namespace the name is in; nil when it is in none. As in
     /// Foundation, an element in a scope that undeclares its default
     /// namespace (`xmlns=""`) has the empty string.
-    var uri: String?
+    package var uri: String?
     /// How deep the node is: 0 for the document, 1 for the root element.
-    var level = 0
+    package var level = 0
     /// The text of a text, comment, or processing instruction node, or the
     /// value of an attribute; empty for a document or an element.
-    internal var content = ""
+    package var content = ""
     /// The nodes inside a document or an element, in document order.
-    internal var childNodes: [PortableXMLNode] = []
+    package var childNodes: [PortableXMLNode] = []
 
     /// A node of `kind` that has no name or content yet.
-    init(kind: Kind) {
+    package init(kind: Kind) {
         self.kind = kind
     }
 
     /// The nodes inside this one, or nil when there are none (Foundation
     /// answers nil too).
-    var children: [PortableXMLNode]? {
+    package var children: [PortableXMLNode]? {
         childNodes.isEmpty ? nil : childNodes
     }
 
@@ -111,7 +119,7 @@ class PortableXMLNode {
     ///
     /// Joined with an explicit stack, not by recursion, so that a deep tree
     /// cannot exhaust the stack.
-    var stringValue: String? {
+    package var stringValue: String? {
         switch kind {
         case .document, .element:
             var text = ""
@@ -132,7 +140,7 @@ class PortableXMLNode {
     /// Replace the nodes inside this one with `children` (nil for none).
     /// The nodes it held are released without recursion, however deep their
     /// own trees are.
-    func setChildren(_ children: [PortableXMLNode]?) {
+    package func setChildren(_ children: [PortableXMLNode]?) {
         var released = childNodes
         childNodes = children ?? []
         Self.release(&released)
@@ -142,7 +150,7 @@ class PortableXMLNode {
     /// subset of `PortableXMLPath` is understood.
     /// - Throws: `PortableXMLError.unsupportedXPath` for any other
     ///   expression, rather than answering that nothing matches.
-    func nodes(forXPath expression: String) throws -> [PortableXMLNode] {
+    package func nodes(forXPath expression: String) throws -> [PortableXMLNode] {
         try PortableXMLPath(expression).evaluate(from: self)
     }
 
@@ -179,12 +187,12 @@ class PortableXMLNode {
 
 /// An element of a portable XML tree. The counterpart of Foundation's
 /// `XMLElement`, without the parts that change a tree.
-class PortableXMLElement: PortableXMLNode {
+package class PortableXMLElement: PortableXMLNode {
     /// The attribute nodes, in the order they were read.
-    internal var attributeNodes: [PortableXMLNode] = []
+    package var attributeNodes: [PortableXMLNode] = []
 
     /// A new element with no name yet.
-    init() {
+    package init() {
         super.init(kind: .element)
     }
 
@@ -197,13 +205,13 @@ class PortableXMLElement: PortableXMLNode {
     /// first and then by name, since `XMLParser` hands them over as an
     /// unordered dictionary; those of an element read by the lenient reader
     /// come in the document's order.
-    var attributes: [PortableXMLNode]? {
+    package var attributes: [PortableXMLNode]? {
         attributeNodes.isEmpty ? nil : attributeNodes
     }
 
     /// The attribute whose qualified name is exactly `name` (`role` finds
     /// only an unprefixed attribute, `opf:role` only that one), or nil.
-    func attribute(forName name: String) -> PortableXMLNode? {
+    package func attribute(forName name: String) -> PortableXMLNode? {
         attributeNodes.first { $0.name == name }
     }
 }
@@ -212,13 +220,13 @@ class PortableXMLElement: PortableXMLNode {
 
 /// A portable XML tree read from a document. The counterpart of
 /// Foundation's `XMLDocument`.
-final class PortableXMLDocument: PortableXMLNode {
+package final class PortableXMLDocument: PortableXMLNode {
     /// How deeply elements may nest. Foundation reads a document nested
     /// thousands of levels deep; a document deeper than this is refused
     /// with `PortableXMLError.tooDeep` instead, since no book, feed, or
     /// subscription list nests that deep and a crafted one could use the
     /// depth to exhaust memory or the stack.
-    static let maximumDepth = 512
+    package static let maximumDepth = 512
 
     /// Read `xmlString`, handed over as its UTF-8 bytes. Both readers honor
     /// the document's XML declaration, as Foundation's `XMLDocument` does: a
@@ -226,7 +234,7 @@ final class PortableXMLDocument: PortableXMLNode {
     /// encoding (`café` under `ISO-8859-1` reads as `cafÃ©` in both trees), or
     /// fail where the encoding cannot be read.
     /// - Throws: The reading's error, as `init(data:options:)` does.
-    convenience init(xmlString: String, options: Options = []) throws {
+    package convenience init(xmlString: String, options: Options = []) throws {
         try self.init(data: Data(xmlString.utf8), options: options)
     }
 
@@ -239,7 +247,7 @@ final class PortableXMLDocument: PortableXMLNode {
     /// - Throws: An `NSXMLParserErrorDomain` error when `data` is empty or
     ///   not well-formed (and, with `.documentTidyXML`, not readable
     ///   leniently either), or `PortableXMLError.tooDeep`.
-    init(data: Data, options: Options = []) throws {
+    package init(data: Data, options: Options = []) throws {
         super.init(kind: .document)
         let tidy = options.contains(.documentTidyXML)
         do {
@@ -256,7 +264,7 @@ final class PortableXMLDocument: PortableXMLNode {
     }
 
     /// The document's root element, or nil when it has none.
-    func rootElement() -> PortableXMLElement? {
+    package func rootElement() -> PortableXMLElement? {
         for node in childNodes {
             if let element = node as? PortableXMLElement { return element }
         }

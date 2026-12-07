@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An Excel 97-2003 workbook as a book's text (FMT57): `LegacyExcelSheets`
 /// feeds the values `LegacyExcelWorkbookReader` reads to the writer and the

@@ -1,6 +1,9 @@
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The temporary reading-text cache (PERF22, `ReadingTextCache`): what it
 /// keeps reads back exactly as it was kept, only under the key it was kept

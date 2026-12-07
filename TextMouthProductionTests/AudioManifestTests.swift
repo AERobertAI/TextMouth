@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The manifest.json an archive of audio tracks can carry: where it is
 /// found, how its names are spelled, and how it is read. Each test lays out

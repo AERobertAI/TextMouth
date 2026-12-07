@@ -10,10 +10,10 @@ import Foundation
 /// each font of the font table can name a character set (`\fcharsetN`)
 /// whose code page applies to the text set in that font. RTF 1.9.1 gives
 /// the numbers.
-enum RTFEncodings {
+package enum RTFEncodings {
     /// Windows-1252, the code page of `\ansi` and the fallback for any code
     /// page this system has no encoding for.
-    static let windows1252 = 1252
+    package static let windows1252 = 1252
 
     /// The code page each `\fcharsetN` of the font table names, for the
     /// character sets that have one of their own. Character set 0 (ANSI) is
@@ -45,13 +45,13 @@ enum RTFEncodings {
 
     /// The code page that character set `charset` names, or nil when it
     /// names none (so the document's code page applies).
-    static func codePage(forCharset charset: Int) -> Int? {
+    package static func codePage(forCharset charset: Int) -> Int? {
         codePageOfCharset[charset]
     }
 
     /// The code page the control word `name` (`ansi`, `mac`, `pc`, or `pca`)
     /// sets for the document, or nil for any other word.
-    static func codePage(forDocumentWord name: String) -> Int? {
+    package static func codePage(forDocumentWord name: String) -> Int? {
         switch name {
         case "ansi": return windows1252
         case "mac": return 10000
@@ -74,14 +74,14 @@ enum RTFEncodings {
     /// Whether code page `codePage` has two-byte characters, whose second
     /// byte can be an ASCII byte, so that a run of bytes must be decoded
     /// whole, ASCII bytes included.
-    static func isMultibyte(codePage: Int) -> Bool {
+    package static func isMultibyte(codePage: Int) -> Bool {
         multibyteCodePages.contains(codePage)
     }
 
     /// The Foundation encoding of Windows code page `codePage`, or nil when
     /// this system knows none (an unknown number in a hostile file).
     /// 65001 is UTF-8 and 1200 UTF-16; CoreFoundation knows the rest.
-    static func encoding(forCodePage codePage: Int) -> String.Encoding? {
+    package static func encoding(forCodePage codePage: Int) -> String.Encoding? {
         switch codePage {
         case 65001: return .utf8
         case 1252: return .windowsCP1252
@@ -102,7 +102,7 @@ enum RTFEncodings {
     /// undefined) is read byte by byte as Windows-1252, and a byte that is
     /// undefined there is read as Latin-1, so no byte is dropped and none
     /// is ever an error. An unknown code page is read as Windows-1252.
-    static func decode(_ bytes: [UInt8], codePage: Int) -> String {
+    package static func decode(_ bytes: [UInt8], codePage: Int) -> String {
         guard !bytes.isEmpty else { return "" }
         let encoding = Self.encoding(forCodePage: codePage) ?? .windowsCP1252
         if let text = String(bytes: bytes, encoding: encoding) { return text }

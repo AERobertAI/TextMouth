@@ -53,14 +53,22 @@ LEFT_OUT = re.compile(r"Left out on the runner: (\d+)")
 # the middle of a line, so a result can follow a time stamp ("2026-11-11 05Test Case '-[...]' passed"), and 3 to 10 of a
 # shard's 3,000 results were lost to an anchored pattern (the review of ci/ios-ui-tests, finding 10). The name is the key.
 TEST_CASE = re.compile(r"Test Case '(-\[[^'\]]*\])' (passed|failed|skipped) \(")
+# One of the app's own log lines, from its time stamp ("2026-12-05 08:45:43.275496+0000 TextMouth[41832:374875] ") to
+# its end of line, holding no test result. Such a line can also land inside a result and split it: train 1205-0306's
+# run.log:74061 read "...' pass<log line>" with "ed (0.003 seconds)." on the next line, and at run.log:41958 three log
+# lines split a test's name, so 2 of its 15,868 results were lost. Cutting these lines out joins each result again. A
+# log line that holds "Test Case '" is kept, since TEST_CASE finds a result that follows the log's text on its line.
+APP_LOG_LINE = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\[\n]+\[\d+:[0-9a-fx]+\] "
+                          r"(?:(?!Test Case ')[^\n])*\n")
 
 
 def case_counts(log):
     """(tests, skipped, failures) counted from the log's own Test Case result lines, or None when it has none.
     The log is the count to trust: after the test host restarts, xcodebuild's closing Executed line counts
     only the last launch (a shard that restarted 29 times said it ran 539 tests when its log held 562 results,
-    and another said 967 of 2,882). Each test counts once, by its name, with its last result."""
-    results = dict(TEST_CASE.findall(log))
+    and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
+    name, with its last result, read once the app's log lines that can split a result are cut out (APP_LOG_LINE)."""
+    results = dict(TEST_CASE.findall(APP_LOG_LINE.sub("", log)))
     if not results:
         return None
     outcomes = list(results.values())

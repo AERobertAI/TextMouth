@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What the readers of OpenDocument and Word 2003 XML refuse before
 /// `XMLParser` sees a part (`XMLInputGuard`), what they do about the

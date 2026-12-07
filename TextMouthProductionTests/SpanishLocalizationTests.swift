@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The Spanish of the pilot's areas (FR35) as the built app carries it: the sleep timer, bookmarks, and the Reading List
 /// are in the app's `Strings.pack`, plural forms included, and a line asked for in Spanish reads its Spanish.

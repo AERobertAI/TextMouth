@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 // The iPhone's audio editor in plain values (FR53, phase E1): the step its
 // time display moves by, what VoiceOver reads of its two UIKit controls, its

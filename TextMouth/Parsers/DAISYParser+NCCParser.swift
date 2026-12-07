@@ -4,30 +4,30 @@ import SwiftSoup
 // MARK: - DAISY 2.02 NCC Parser
 
 /// Parsed NCC (Navigation Control Center) data from a DAISY 2.02 book
-struct DAISY202NCCResult {
-    var title: String = ""
-    var author: String = ""
-    var headings: [NCCHeading] = []
+package struct DAISY202NCCResult {
+    package var title: String = ""
+    package var author: String = ""
+    package var headings: [NCCHeading] = []
     /// The book's printed pages, in document order (PG08).
-    var pages: [NCCPage] = []
+    package var pages: [NCCPage] = []
 }
 
 /// A heading entry from the DAISY 2.02 NCC file
-struct NCCHeading {
-    var level: Int
-    var text: String
-    var href: String
+package struct NCCHeading {
+    package var level: Int
+    package var text: String
+    package var href: String
 }
 
 /// A page entry from the DAISY 2.02 NCC file (PG08): a `span` whose class is
 /// `page-normal`, `page-front`, or `page-special`, holding a link to the
 /// SMIL `par` or `text` that synchronizes the page's number.
-struct NCCPage {
+package struct NCCPage {
     /// The page's name as the NCC gives it, whitespace collapsed; empty when
     /// the entry has no words (the marker then falls back to its ordinal).
-    var label: String
+    package var label: String
     /// The destination of the entry's first link, empty when it has none.
-    var href: String
+    package var href: String
 }
 
 /// Reads a DAISY 2.02 `ncc.html`: Dublin Core metadata from its `<meta>`
@@ -41,11 +41,11 @@ struct NCCPage {
 /// its open elements closed. Truncation always removes the end of a file
 /// first, and with it the closing `</body>` and `</html>` tags, so a file
 /// missing both is reported instead of being read as a shorter book.
-struct DAISY202NCCParser {
+package struct DAISY202NCCParser {
     /// The file's text.
-    let html: String
+    package let html: String
     /// The file's path inside the package, named in errors.
-    let file: String
+    package let file: String
 
     /// Heading tags and the navigation level each one gives.
     private static let headingLevels = ["h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6]
@@ -54,7 +54,7 @@ struct DAISY202NCCParser {
     private static let pageClasses: Set<String> = ["page-normal", "page-front", "page-special"]
 
     /// Prepare to parse `html`, reporting problems under the name `file`.
-    init(html: String, file: String) {
+    package init(html: String, file: String) {
         self.html = html
         self.file = file
     }
@@ -62,7 +62,7 @@ struct DAISY202NCCParser {
     /// Read `path` from `provider` and decode it as UTF-8 when valid, or as
     /// ISO Latin 1, the encoding older NCC files use, when it is not.
     /// - Throws: the provider's error when the file cannot be read.
-    init(path: String, in provider: DAISYFileProvider) throws {
+    package init(path: String, in provider: DAISYFileProvider) throws {
         let data = try provider.readFile(at: path)
         guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             throw DAISYParserError.parseError("Cannot decode \(path)") // l10n: no (a parser's damage reason)
@@ -73,7 +73,7 @@ struct DAISY202NCCParser {
     /// Parse the file's metadata and headings, in document order.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it has
     ///   neither closing tag, since the headings after the cut are missing.
-    func parse() throws -> DAISY202NCCResult {
+    package func parse() throws -> DAISY202NCCResult {
         guard Self.containsDocumentEnd(html) else {
             throw DAISYParserError.malformedXML(
                 file: file,

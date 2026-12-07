@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An open reader keeps up with what the library does to its book from
 /// another window (TODO P10): a metadata edit, a move to another folder, a

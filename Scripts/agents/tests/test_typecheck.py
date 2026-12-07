@@ -224,6 +224,19 @@ class PackageTests(TypecheckTestsCase):
         self.assertIn(f'path: "{typecheck.TEST_TARGET}"', text)
         self.assertIn('"TextMouth",', text.split(".testTarget(")[1], "the test target does not depend on the app")
 
+    def test_swift_cmark_is_built_from_the_vendored_copy_and_is_no_package(self):
+        # Since December 6, 2026 the copy in Vendor/swift-cmark is compiled by two targets of the probe's own, as
+        # project.yml's CMarkGFM target builds it, and the app and the tests link them by name; the Swift package is gone.
+        for tests in (False, True):
+            text = self.package(tests=tests)
+            self.assertNotIn("'cmark'", text)
+            self.assertNotIn("package: \"cmark\"", text)
+            self.assertIn('name: "cmark-gfm",\n            path: "Vendor/swift-cmark/src"', text)
+            self.assertIn('dependencies: ["cmark-gfm"],\n            path: "Vendor/swift-cmark/extensions"', text)
+            # Every target that links the vendored code (the app, and with tests, the test target) names both.
+            self.assertGreaterEqual(text.count('"cmark-gfm-extensions",'), 2 if tests else 1)
+        self.assertEqual([identity for identity, _folder, _name in typecheck.PACKAGES], ["zipfoundation"])
+
     def test_the_iphone_package_names_its_target_its_folder_and_where_xctest_is(self):
         typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests="ios")
         with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):
@@ -254,8 +267,8 @@ class PackageTests(TypecheckTestsCase):
     def test_the_string_catalog_is_not_an_unhandled_resource_of_either_platforms_app(self):
         # The catalog is the pack's source, in no app's resources; SwiftPM warns about every file of a target it does not handle, and a
         # warning about it is a failure of the type-check, so both platforms' app targets leave the catalog file out. Only
-        # the file, not its folder: Localization/InterfaceText/ holds the interface-text engine's Swift sources (FR39),
-        # which the type-check must compile.
+        # the file, not its folder: TextMouth/Localization/ holds Swift sources too (FR39), which the type-check must
+        # compile.
         for platform in ("macos", "ios"):
             typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests=False)
             with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):
@@ -325,6 +338,207 @@ class PackageTests(TypecheckTestsCase):
         self.assertIn("tmff_session_next", declared, "no declaration was read from the header")
         defined = re.findall(r"^[\w][\w \*]*\b(tmff_\w+)\([^;]*\{", typecheck.FFMPEG_SESSION_STUB, flags=re.M)
         self.assertEqual(sorted(defined), sorted(declared))
+
+
+# The layering's conf of a tree with modules (Scripts/layers/layers.conf's form), and the module targets its project.yml
+# has: Base on both platforms, Parsers on the Mac alone, Feeds and Search (peers) on the Mac; Archives has no target.
+MODULES_CONF = "# the layers\nTextMouth/Base\nTextMouth/Archives\nTextMouth/Parsers\nTextMouth/Feeds TextMouth/Search\n"
+MODULE_TARGETS_YML = """\
+  TextMouthBase:
+    type: library.static
+  TextMouthBase_iOS:
+    type: library.static
+  TextMouthParsers:
+    type: library.static
+  TextMouthFeeds:
+    type: library.static
+  TextMouthSearch:
+    type: library.static
+"""
+# A template named like a module, which is no target.
+TEMPLATES_YML = "targetTemplates:\n  TextMouthArchives:\n    type: library.static\n"
+# The Mac's host-free test bundle, which lists a support file of the hosted bundle's folder by path (TL43).
+HOST_FREE_YML = """\
+  TextMouthModuleTests:
+    type: bundle.unit-test
+    sources:
+      - TextMouthModuleTests
+      - TextMouthProductionTests/FirstTests.swift
+    settings:
+      base:
+        TEST_HOST: ""
+"""
+
+
+class ModuleTests(TypecheckTestsCase):
+    """The modules of FR76, each a target of the package once project.yml builds it (TL43)."""
+
+    def add_modules(self, conf=MODULES_CONF, targets=MODULE_TARGETS_YML, host_free=True):
+        """Commits the layering's conf, the module targets in project.yml, a file in each module folder (with the
+        Parsers module's iPhone folder), and, with `host_free`, the Mac's host-free test bundle and its target."""
+        targets += HOST_FREE_YML if host_free else ""
+        files = {"Scripts/layers/layers.conf": conf,
+                 "project.yml": TEMPLATES_YML + PROJECT_YML.replace("targets:\n", "targets:\n" + targets, 1),
+                 "TextMouth/Base/B.swift": "// base\n", "TextMouth/Parsers/P.swift": "// parsers\n",
+                 "TextMouth/Parsers/iOS/PI.swift": "// the iPhone's parsers\n", "TextMouth/Feeds/F.swift": "// feeds\n",
+                 "TextMouth/Search/S.swift": "// search\n"}
+        if host_free:
+            files[f"{typecheck.MODULE_TEST_TARGET}/HostFreeTests.swift"] = "import XCTest\n"
+        for name, text in files.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "modules")
+        self.commit = self.git("rev-parse", "HEAD")
+
+    def package(self, platform="macos", tests=True):
+        """The Package.swift written for the commit's copy, with the modules it builds for `platform`."""
+        typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests=tests)
+        modules = typecheck.module_targets(self.repo, self.commit, platform)
+        with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):
+            typecheck.write_package(self.src, self.folder / "pkgs", platform, "26.0", tests, (), modules)
+        return (self.src / "Package.swift").read_text()
+
+    @staticmethod
+    def block(text, name):
+        """The text of the package's target named `name`, from its name to the end of its swiftSettings."""
+        return text.split(f'name: "{name}"', 1)[1].split("swiftSettings", 1)[0]
+
+    def test_a_tree_without_the_conf_or_the_module_targets_has_no_modules(self):
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [])
+        self.add_modules(targets="")
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [])
+
+    def test_a_module_is_a_folder_of_the_conf_whose_target_the_platform_has(self):
+        self.add_modules()
+        Module = typecheck.Module
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "macos"), [
+            Module("TextMouthBase", ("TextMouth/Base",), 0), Module("TextMouthParsers", ("TextMouth/Parsers",), 2),
+            Module("TextMouthFeeds", ("TextMouth/Feeds",), 3), Module("TextMouthSearch", ("TextMouth/Search",), 3)])
+        # The iPhone's twin carries the suffix and the same module name; a template is no target.
+        self.assertEqual(typecheck.module_targets(self.repo, self.commit, "ios"), [Module("TextMouthBase", ("TextMouth/Base",), 0)])
+
+    def test_the_working_tree_is_read_as_a_commit_is(self):
+        self.add_modules()
+        self.assertEqual(typecheck.module_targets(self.repo, typecheck.WORKTREE, "macos"),
+                         typecheck.module_targets(self.repo, self.commit, "macos"))
+
+    def test_the_app_and_the_tests_leave_the_modules_folders_out_and_depend_on_them(self):
+        self.add_modules()
+        text = self.package()
+        app = self.block(text, "TextMouth")
+        self.assertRegex(app, r'exclude: \[[^\]]*"Base", "Parsers", "Feeds", "Search"\]')
+        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch"):
+            self.assertIn(f'"{name}",', app)
+            self.assertIn(f'"{name}",', self.block(text, typecheck.TEST_TARGET))
+        self.assertIn('path: "TextMouth/Parsers"', self.block(text, "TextMouthParsers"))
+
+    def test_a_module_depends_on_the_modules_of_lower_lines_and_never_on_a_peer(self):
+        self.add_modules()
+        text = self.package()
+        dependencies = {name: re.findall(r'"(TextMouth\w+)",', self.block(text, name))
+                        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch")}
+        self.assertEqual(dependencies, {"TextMouthBase": [], "TextMouthParsers": ["TextMouthBase"],
+                                        "TextMouthFeeds": ["TextMouthBase", "TextMouthParsers"],
+                                        "TextMouthSearch": ["TextMouthBase", "TextMouthParsers"]})
+        self.assertIn('"SwiftSoup",', self.block(text, "TextMouthParsers"), "a module links what the app links")
+
+    def test_a_module_makes_an_interpolation_by_reflection_an_error_and_the_app_and_tests_do_not(self):
+        """The libraries' guard (project.yml's template, `-Werror DeprecatedDeclaration` in Debug): the probe's module
+        targets carry it as Xcode's do, so a library that prints a value by reflection fails the type-check; the app
+        and the tests, which keep their reflection metadata and print by reflection on purpose, do not."""
+        self.add_modules()
+        text = self.package()
+        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch"):
+            target = text.split(f'name: "{name}"', 1)[1].split("),", 1)[0]
+            self.assertIn('"-Werror", "DeprecatedDeclaration"', target, name)
+        self.assertNotIn("DeprecatedDeclaration", text.split('name: "TextMouth",', 1)[1])
+
+    def test_a_module_leaves_out_its_folder_for_the_other_platform(self):
+        self.add_modules()
+        self.assertIn('exclude: ["iOS"]', self.block(self.package("macos"), "TextMouthParsers"))
+        self.assertIn("exclude: []", self.block(self.package("macos"), "TextMouthBase"))
+
+    def test_a_module_inside_another_is_left_out_of_it_with_its_platform_folder(self):
+        conf = "TextMouth/Base\nTextMouth/Parsers\nTextMouth/Parsers/Archives\n"
+        self.add_modules(conf=conf, targets="  TextMouthBase:\n  TextMouthParsers:\n  TextMouthArchives:\n")
+        (self.repo / "TextMouth/Parsers/Archives/iOS").mkdir(parents=True)
+        (self.repo / "TextMouth/Parsers/Archives/A.swift").write_text("// archives\n")
+        (self.repo / "TextMouth/Parsers/Archives/iOS/AI.swift").write_text("// the iPhone's archives\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a module inside a module")
+        self.commit = self.git("rev-parse", "HEAD")
+        text = self.package("macos")
+        self.assertIn('exclude: ["iOS", "Archives"]', self.block(text, "TextMouthParsers"))
+        self.assertIn('exclude: ["iOS"]', self.block(text, "TextMouthArchives"))
+        # The app leaves out the outer folder alone, which holds the inner one.
+        self.assertRegex(self.block(text, "TextMouth"), r'exclude: \[[^\]]*"Base", "Parsers"\]')
+
+    def test_a_module_of_several_folders_takes_those_the_platform_compiles_under_their_parent(self):
+        """modcore's Parsers (#7680): its folder, Phone/Parsers on both builds, and Platform/iOS/Parsers on the iPhone;
+        a joined folder the tree lacks yet is left out, and a module of one folder keeps its folder as its path."""
+        conf = ("TextMouth/Base\nTextMouth/Parsers + TextMouth/Phone/Parsers + TextMouth/Platform/iOS/Parsers"
+                " + TextMouth/Later/Parsers\n")
+        self.add_modules(conf=conf, targets="  TextMouthBase:\n  TextMouthBase_iOS:\n  TextMouthParsers:\n"
+                                            "  TextMouthParsers_iOS:\n")
+        for name in ("TextMouth/Phone/Parsers/R.swift", "TextMouth/Phone/Parsers/iOS/RI.swift",
+                     "TextMouth/Platform/iOS/Parsers/X.swift"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text("// joined to Parsers\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a module of several folders")
+        self.commit = self.git("rev-parse", "HEAD")
+        mac = self.package("macos", tests=False)
+        parsers = self.block(mac, "TextMouthParsers")
+        self.assertIn('path: "TextMouth",', parsers)
+        self.assertIn('exclude: ["Parsers/iOS", "Phone/Parsers/iOS"],', parsers)
+        self.assertIn('sources: ["Parsers", "Phone/Parsers"],', parsers)
+        self.assertIn("the module of TextMouth/Parsers + TextMouth/Phone/Parsers (FR76)", mac)
+        self.assertRegex(self.block(mac, "TextMouth"), r'exclude: \[[^\]]*"Platform/iOS", "Base", "Parsers", "Phone/Parsers"\]')
+        self.assertNotIn("Platform/iOS/Parsers", mac)
+        self.assertNotIn("Later", mac)
+        self.assertNotIn("sources:", self.block(mac, "TextMouthBase"))
+        ios = self.package("ios", tests=False)
+        parsers = self.block(ios, "TextMouthParsers")
+        self.assertIn('path: "TextMouth",', parsers)
+        self.assertIn("exclude: [],", parsers)
+        self.assertIn('sources: ["Parsers", "Phone/Parsers", "Platform/iOS/Parsers"],', parsers)
+        self.assertRegex(self.block(ios, "TextMouth"),
+                         r'exclude: \[[^\]]*"Base", "Parsers", "Phone/Parsers", "Platform/iOS/Parsers"\]')
+
+    def test_the_host_free_tests_are_a_target_on_the_modules_and_never_on_the_app(self):
+        self.add_modules()
+        text = self.package("macos", tests=True)
+        self.assertEqual(typecheck.test_targets("mac", self.src), [typecheck.TEST_TARGET, typecheck.MODULE_TEST_TARGET])
+        host_free = self.block(text, typecheck.MODULE_TEST_TARGET)
+        self.assertNotIn('"TextMouth",', host_free)
+        self.assertIn('"TextMouthParsers",', host_free)
+        self.assertTrue((self.src / typecheck.MODULE_TEST_TARGET / "HostFreeTests.swift").exists())
+        # A hosted support file the bundle lists by path is copied into its folder too, so both bundles compile it.
+        self.assertEqual(typecheck.test_folders(self.repo, self.commit, "mac")[1],
+                         (typecheck.MODULE_TEST_TARGET, typecheck.MODULE_LISTED_FOLDER, ["TextMouthProductionTests/FirstTests.swift"]))
+        self.assertTrue((self.src / typecheck.MODULE_LISTED_FOLDER / "FirstTests.swift").exists())
+        self.assertTrue((self.src / typecheck.TEST_TARGET / "FirstTests.swift").exists())
+
+    def test_the_host_free_tests_wait_for_their_folder_and_for_the_macs_tests(self):
+        self.add_modules(host_free=False)
+        self.assertNotIn(typecheck.MODULE_TEST_TARGET, self.package("macos", tests=True))
+        self.add_modules()
+        for platform, tests in (("macos", False), ("ios", "ios"), ("ios", "census")):
+            self.assertNotIn(typecheck.MODULE_TEST_TARGET, self.package(platform, tests), (platform, tests))
+            self.assertFalse((self.src / typecheck.MODULE_TEST_TARGET).exists(), (platform, tests))
+        # Only the Mac's tests build it, even from a copy that holds its folder (an iPhone test file listed from it).
+        (self.src / typecheck.MODULE_TEST_TARGET).mkdir(exist_ok=True)
+        self.assertEqual(typecheck.test_targets("census", self.src), [typecheck.TEST_TARGET])
+        self.assertEqual(typecheck.test_targets("ios", self.src), [typecheck.IOS_TEST_TARGET, typecheck.IOS_UI_TEST_TARGET])
+
+    def test_a_module_the_tests_import_is_no_module_the_census_asks_the_sdk_about(self):
+        (self.src / typecheck.TEST_TARGET).mkdir(parents=True)
+        (self.src / typecheck.TEST_TARGET / "ATests.swift").write_text(
+            "import XCTest\n@testable import TextMouthParsers\n@testable import TextMouth\n")
+        modules = [typecheck.Module("TextMouthParsers", ("TextMouth/Parsers",), 2)]
+        with mock.patch.object(typecheck.subprocess, "run", side_effect=AssertionError("the SDK was asked")):
+            self.assertEqual(typecheck.unavailable_imports(self.src, "/sdk", "26.0", lambda text: None, modules), {})
 
 
 class SummaryTests(TypecheckTestsCase):
@@ -503,6 +717,34 @@ class MainTests(TypecheckTestsCase):
         errors = (next(typecheck.RESULTS.iterdir()) / "errors.txt").read_text()
         self.assertEqual(errors, "TextMouthiOSUITests/LibraryUITests.swift:9:5: error: cannot find 'nothing' in scope\n")
         self.assertEqual(len(self.commands), 2, "the interface tests were not built after the unit tests")
+
+    def commit_host_free_bundle(self):
+        """Commits the Mac's host-free test bundle (TL43): its folder, and its target, which lists a hosted file by path."""
+        (self.repo / typecheck.MODULE_TEST_TARGET).mkdir()
+        (self.repo / typecheck.MODULE_TEST_TARGET / "HostFreeTests.swift").write_text("import XCTest\n")
+        (self.repo / "project.yml").write_text(PROJECT_YML + HOST_FREE_YML)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the host-free bundle")
+        self.commit = self.git("rev-parse", "HEAD")
+
+    def test_the_macs_tests_build_the_host_free_bundle_second_and_name_its_listed_files_by_their_paths(self):
+        self.commit_host_free_bundle()
+        listed = typecheck.WORK_ROOT / "macos-tests" / "src" / typecheck.MODULE_LISTED_FOLDER / "FirstTests.swift"
+        with self.canned_builds("Build of target: 'TextMouthProductionTests' complete! (1s)\n",
+                                f"{listed}:9:5: error: cannot find 'AppSourceFile' in scope\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 1)
+        self.assertEqual([c[c.index("--target") + 1] for c in self.commands],
+                         [typecheck.TEST_TARGET, typecheck.MODULE_TEST_TARGET])
+        errors = (next(typecheck.RESULTS.iterdir()) / "errors.txt").read_text()
+        self.assertEqual(errors, "TextMouthProductionTests/FirstTests.swift:9:5: error: cannot find 'AppSourceFile' in scope\n")
+
+    def test_the_host_free_bundles_build_must_finish_too(self):
+        self.commit_host_free_bundle()
+        hosted = "Build of target: 'TextMouthProductionTests' complete! (1s)\n"
+        with self.canned_builds(hosted, "Build of target: 'TextMouthModuleTests' complete! (1s)\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 0)
+        with self.canned_builds(hosted, "error: something odd\n"):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 1)
 
     def test_an_interface_test_build_that_never_finishes_fails_the_run(self):
         """A second build that stops with no recognizable error (a package problem) is not a pass."""

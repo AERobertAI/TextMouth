@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Refusing XML That Hurts Before the Parser Reads It
 
@@ -40,18 +41,18 @@ import Foundation
 ///   bytes the guard can see through are allowed (`seesThrough(_:)`). All
 ///   25,163 encoding declarations of 25,642 XML parts in 1,849 real files
 ///   are UTF-8 (in two spellings), windows-1252, or ISO-8859-1.
-enum XMLInputGuard {
+package enum XMLInputGuard {
     /// The most attributes one tag may hold: 1,024, 27 times the most in any
     /// real start tag (38).
-    static let mostAttributesInATag = 1_024
+    package static let mostAttributesInATag = 1_024
 
     /// What a part with a tag of more attributes is refused for, as the
     /// reason that completes "The file is damaged or incomplete: …"
     /// (`PackageDamage.message`).
-    static let tooManyAttributesProblem = "it has a tag with too many attributes for TextMouth to read safely" // l10n: no (a parser's damage reason)
+    package static let tooManyAttributesProblem = "it has a tag with too many attributes for TextMouth to read safely" // l10n: no (a parser's damage reason)
 
     /// What a part is refused for.
-    enum Problem: Equatable, Sendable {
+    package enum Problem: Equatable, Sendable {
         /// A tag holds more than `mostAttributesInATag` attributes.
         case tooManyAttributes
         /// The document type declaration has an internal subset: entities of
@@ -70,7 +71,7 @@ enum XMLInputGuard {
     ///   - file: The part's path inside the package.
     ///   - container: What holds it: a document, an EPUB book, or a DAISY
     ///     book. Any other container is worded as a document.
-    static func refusalSentence(for problem: Problem, file: String, in container: PackageDamage.Container) -> String? {
+    package static func refusalSentence(for problem: Problem, file: String, in container: PackageDamage.Container) -> String? {
         switch problem {
         case .tooManyAttributes:
             return nil
@@ -119,7 +120,7 @@ enum XMLInputGuard {
 
     /// `refusalSentence` in English for the debug log, which stays English
     /// whatever language the interface speaks (FR34).
-    static func logRefusalSentence(for problem: Problem, file: String, in container: PackageDamage.Container) -> String? {
+    package static func logRefusalSentence(for problem: Problem, file: String, in container: PackageDamage.Container) -> String? {
         switch problem {
         case .tooManyAttributes:
             return nil
@@ -136,24 +137,24 @@ enum XMLInputGuard {
 
     /// The characters of a part, whatever its encoding, as ASCII values:
     /// a code unit that is not ASCII reads as `other`, which no markup uses.
-    struct CodeUnits {
+    package struct CodeUnits {
         /// The value of a code unit that is not ASCII.
-        static let other: UInt8 = 0xFF
+        package static let other: UInt8 = 0xFF
 
-        let bytes: UnsafeBufferPointer<UInt8>
+        package let bytes: UnsafeBufferPointer<UInt8>
         /// Bytes per code unit: 1, 2, or 4.
-        let width: Int
+        package let width: Int
         /// Where the ASCII byte of a code unit is: 0 for little-endian or
         /// one byte, `width - 1` for big-endian.
-        let asciiOffset: Int
+        package let asciiOffset: Int
         /// Where the first character is (after a byte-order mark).
-        let start: Int
+        package let start: Int
 
         /// How many code units the part holds.
-        var count: Int { (bytes.count - start) / width }
+        package var count: Int { (bytes.count - start) / width }
 
         /// The ASCII value of code unit `index`, or `other`.
-        func unit(_ index: Int) -> UInt8 {
+        package func unit(_ index: Int) -> UInt8 {
             let base = start + index * width
             guard width > 1 else { return bytes[base] }
             for offset in 0..<width where offset != asciiOffset && bytes[base + offset] != 0 { return Self.other }
@@ -162,7 +163,7 @@ enum XMLInputGuard {
 
         /// The encoding of `bytes` as its first bytes show it (XML 1.0,
         /// appendix F): a byte-order mark, or the `<` of `<?xml` as 0 and 60.
-        init(_ bytes: UnsafeBufferPointer<UInt8>) {
+        package init(_ bytes: UnsafeBufferPointer<UInt8>) {
             self.bytes = bytes
             func at(_ i: Int) -> UInt8 { i < bytes.count ? bytes[i] : 1 }
             var shape = (width: 1, asciiOffset: 0, start: 0)
@@ -191,7 +192,7 @@ enum XMLInputGuard {
         }
 
         /// Whether the code units from `index` are the ASCII text `text`.
-        func matches(_ text: StaticString, at index: Int) -> Bool {
+        package func matches(_ text: StaticString, at index: Int) -> Bool {
             let length = text.utf8CodeUnitCount
             guard index + length <= count else { return false }
             return text.withUTF8Buffer { expected in
@@ -202,7 +203,7 @@ enum XMLInputGuard {
 
         /// The index just after the first `terminator` at or after `index`,
         /// or the end of the part.
-        func skip(to terminator: StaticString, from index: Int) -> Int {
+        package func skip(to terminator: StaticString, from index: Int) -> Int {
             var i = index
             while i < count {
                 if matches(terminator, at: i) { return i + terminator.utf8CodeUnitCount }
@@ -216,7 +217,7 @@ enum XMLInputGuard {
         /// runs to the same quote, or to the end of the part. This is the one
         /// quote-aware scan of the guard and of every reader that finds
         /// attributes with it.
-        func firstIndex(from index: Int, outsideQuotesWhere match: (UInt8) -> Bool) -> Int? {
+        package func firstIndex(from index: Int, outsideQuotesWhere match: (UInt8) -> Bool) -> Int? {
             var i = index
             while i < count {
                 let c = unit(i)
@@ -238,7 +239,7 @@ enum XMLInputGuard {
         /// outside brackets, or the end of the part. Comments inside an
         /// internal subset are not looked for, since a part with a subset is
         /// refused before its tags are counted (`problem(with:)`).
-        func skipDeclaration(from index: Int) -> Int {
+        package func skipDeclaration(from index: Int) -> Int {
             var i = index
             var depth = 0
             while let at = firstIndex(from: i, outsideQuotesWhere: { $0 == UInt8(ascii: "[") || $0 == UInt8(ascii: "]") || $0 == UInt8(ascii: ">") }) {
@@ -260,7 +261,7 @@ enum XMLInputGuard {
     private static let tagsBetweenCancelChecks = 4_096
 
     /// What a visitor of an attribute tells `walkStartTags`.
-    enum ScanAction {
+    package enum ScanAction {
         /// Go on with the tag, after the `=`.
         case proceed
         /// Go on with the tag at this index (after a value the visitor read).
@@ -285,7 +286,7 @@ enum XMLInputGuard {
     ///     true. A caller that passes it must itself refuse to go on with a
     ///     part whose scan was cut short (`problem(throwingWhenCancelled:)`
     ///     and so `PackageSAXParser.parseDocument()` do).
-    static func walkStartTags(
+    package static func walkStartTags(
         in units: CodeUnits,
         begin: (_ nameStart: Int) -> Void,
         attribute: (_ equals: Int, _ nameStart: Int) -> ScanAction,
@@ -370,7 +371,7 @@ enum XMLInputGuard {
 
     /// Whether the part declares a document type: a `<!DOCTYPE` in its
     /// prolog.
-    static func declaresDocumentType(_ data: Data) -> Bool {
+    package static func declaresDocumentType(_ data: Data) -> Bool {
         prolog(of: data).declaresDocumentType
     }
 
@@ -379,7 +380,7 @@ enum XMLInputGuard {
     /// default values of attributes, that the parser expands. An identifier
     /// alone (`<!DOCTYPE dtbook PUBLIC "…" "…">`, which DAISY and NCX files
     /// have) holds none.
-    static func declaresInternalSubset(_ data: Data) -> Bool {
+    package static func declaresInternalSubset(_ data: Data) -> Bool {
         prolog(of: data).hasInternalSubset
     }
 
@@ -422,7 +423,7 @@ enum XMLInputGuard {
     /// allow-list. The Windows code pages 1250 to 1258 and the ISO-8859 sets
     /// (written `ISO-8859-n`, `ISO8859-n`, or `ISO_8859-n`) are taken by their
     /// pattern.
-    static func seesThrough(_ name: String, width: Int?) -> Bool {
+    package static func seesThrough(_ name: String, width: Int?) -> Bool {
         if narrowEncodings.contains(name) { return true }
         if sixteenBitEncodings.contains(name) { return width == nil || width == 2 }
         if thirtyTwoBitEncodings.contains(name) { return width == nil || width == 4 }
@@ -482,7 +483,7 @@ enum XMLInputGuard {
     /// bytes are the UTF-8 of text that was decoded already (an EPUB's
     /// package document), so a declared UTF-16 is a leftover and the shape is
     /// not asked.
-    static func encodingProblem(of data: Data, isDecodedText: Bool = false) -> Problem? {
+    package static func encodingProblem(of data: Data, isDecodedText: Bool = false) -> Problem? {
         data.withUnsafeBytes { raw in
             let units = CodeUnits(raw.bindMemory(to: UInt8.self))
             guard let name = declaredEncoding(of: units) else { return nil }
@@ -501,7 +502,7 @@ enum XMLInputGuard {
     /// With `cancelled`, the scan ends early once it answers true, and then
     /// says only that it found no such tag *so far*: the caller must not
     /// treat the part as checked (`problem(throwingWhenCancelled:)`).
-    static func hasTag(
+    package static func hasTag(
         withMoreAttributesThan limit: Int = mostAttributesInATag,
         in data: Data,
         cancelled: (() -> Bool)? = nil
@@ -530,7 +531,7 @@ enum XMLInputGuard {
 
     /// `problem(with:)` for a document that may declare entities of its own,
     /// as old RSS feeds do: only the encoding and the attributes are asked.
-    static func problemLeavingDefinitions(with data: Data) -> Problem? {
+    package static func problemLeavingDefinitions(with data: Data) -> Problem? {
         if let encoding = encodingProblem(of: data) { return encoding }
         if hasTag(withMoreAttributesThan: mostAttributesInATag, in: data) { return .tooManyAttributes }
         return nil
@@ -538,7 +539,7 @@ enum XMLInputGuard {
 
     /// The reason a feed or OPML reader gives for `problem`, to complete its
     /// own sentence about a damaged file ("The feed is damaged at line 1: …").
-    static func reason(for problem: Problem) -> String {
+    package static func reason(for problem: Problem) -> String {
         switch problem {
         case .tooManyAttributes:
             return tooManyAttributesProblem
@@ -554,7 +555,7 @@ enum XMLInputGuard {
     /// encoding first, since the other checks read the part as ASCII, then the
     /// subset, then the attributes. A document type that only names an
     /// external one (DAISY and NCX files have those) is fine.
-    static func problem(with data: Data, isDecodedText: Bool = false) -> Problem? {
+    package static func problem(with data: Data, isDecodedText: Bool = false) -> Problem? {
         if let encoding = encodingProblem(of: data, isDecodedText: isDecodedText) { return encoding }
         if declaresInternalSubset(data) { return .ownDefinitions }
         if hasTag(withMoreAttributesThan: mostAttributesInATag, in: data) { return .tooManyAttributes }
@@ -567,7 +568,7 @@ enum XMLInputGuard {
     /// for a scan it did not finish, so a caller cannot hand an unchecked part to a parser by forgetting to
     /// ask. A problem found before the cancel is still answered.
     /// - Throws: `ImportCancelled` when the import was cancelled during the scan.
-    static func problem(throwingWhenCancelled data: Data, isDecodedText: Bool = false) throws -> Problem? {
+    package static func problem(throwingWhenCancelled data: Data, isDecodedText: Bool = false) throws -> Problem? {
         if let encoding = encodingProblem(of: data, isDecodedText: isDecodedText) { return encoding }
         if declaresInternalSubset(data) { return .ownDefinitions }
         var stoppedByCancel = false

@@ -64,7 +64,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the same in both apps, with no helper process and no textutil.
 
 ### The format
-<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
+<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
 
 The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)", extensions mobi, prc, azw, and azw3) is written into library.json and bookInfo.json and never changed.
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.

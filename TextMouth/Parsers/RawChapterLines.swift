@@ -40,10 +40,10 @@ import Foundation
 /// then gives it the words that are there in the shorter text: it can land on
 /// other words. No offset map is kept for it; a chapter nested past the limit
 /// is rare, and such a place in one is rarer.
-enum RawChapterLines {
+package enum RawChapterLines {
 
     /// One piece of a paragraph, in the order it is written.
-    enum Piece {
+    package enum Piece {
         /// Words, with the escapes of content.md undone; may hold line feeds
         /// between the paragraph's lines.
         case words(String)
@@ -52,13 +52,13 @@ enum RawChapterLines {
     }
 
     /// One block of lines.
-    struct Paragraph {
+    package struct Paragraph {
         /// The markers that begin the block, before any word: each names a
         /// place between blocks, as the markers that lead an HTML block do.
-        var leadingMarkers: [MarkdownMarker]
+        package var leadingMarkers: [MarkdownMarker]
         /// The rest, which begins with words when there are any; neighbouring
         /// words are one piece, and the block's ends are trimmed.
-        var pieces: [Piece]
+        package var pieces: [Piece]
     }
 
     // MARK: Paragraphs
@@ -69,7 +69,7 @@ enum RawChapterLines {
     /// the words, so no offset moves for it; a line with nothing but spaces and tabs
     /// is blank and ends a paragraph, and a paragraph with no words or markers
     /// is none.
-    static func paragraphs(of content: String) -> [Paragraph] {
+    package static func paragraphs(of content: String) -> [Paragraph] {
         var paragraphs: [Paragraph] = []
         // The pieces of each line of the paragraph being read.
         var lines: [[Piece]] = []
@@ -101,7 +101,7 @@ enum RawChapterLines {
     /// This is the one reading of a raw chapter's words: the export's walk
     /// (`ExportDocumentWalker`) keeps the same paragraphs, with their markers
     /// as places, and the reader and Plain Text export take these words.
-    static func readingText(of content: String) -> String {
+    package static func readingText(of content: String) -> String {
         paragraphs(of: content).compactMap { paragraph in
             // Markers carry no words; the pieces' words, in order, are the paragraph.
             let words = paragraph.pieces.reduce(into: "") { text, piece in
@@ -114,7 +114,7 @@ enum RawChapterLines {
     /// The pieces of one line, already trimmed of the spaces and tabs at its
     /// ends: its words, unescaped, and its markers, in order, with the white
     /// space a marker leaves at the line's ends trimmed too.
-    static func pieces(ofLine line: String) -> [Piece] {
+    package static func pieces(ofLine line: String) -> [Piece] {
         let scalars = Array(line.unicodeScalars)
         var pieces: [Piece] = []
         // Where the words not yet made a piece begin.
@@ -147,7 +147,7 @@ enum RawChapterLines {
     /// `text` with each backslash before an ASCII punctuation mark dropped, and
     /// `&#xFEFF;` made U+FEFF: what `MarkdownLiteral.escaped` wrote, undone.
     /// One pass; a backslash before anything else is a backslash.
-    static func unescaped(_ text: String) -> String {
+    package static func unescaped(_ text: String) -> String {
         unescapedScalars(Array(text.unicodeScalars))
     }
 
@@ -234,7 +234,7 @@ enum RawChapterLines {
     /// in place to one string and flushed at each marker, so a paragraph of
     /// thousands of lines is joined in one pass, not copied once for every
     /// line (internal, so a test can time it alone).
-    static func joiningNeighbouringWords(_ pieces: [Piece]) -> [Piece] {
+    package static func joiningNeighbouringWords(_ pieces: [Piece]) -> [Piece] {
         var joined: [Piece] = []
         var pendingWords: String?
         for piece in pieces {

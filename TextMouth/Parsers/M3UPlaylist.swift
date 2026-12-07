@@ -1,7 +1,8 @@
 import Foundation
+import TextMouthBase
 
 /// What can go wrong reading a playlist file, in words a listener hears.
-enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {
+package enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {
     /// The playlist file is larger than `M3UPlaylist.maximumByteCount`.
     case tooLarge(fileName: String)
     /// An XSPF playlist that is not XML, is cut off, or is some other XML
@@ -15,7 +16,7 @@ enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {
     case pronunciationLexicon(fileName: String)
 
     /// The file name in curly quotation marks, then what is wrong.
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .tooLarge(fileName):
             // Translators: Why a playlist file could not be imported: it is larger than the most TextMouth reads. %@ is the playlist's file name.
@@ -32,7 +33,7 @@ enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34). The playlist's wording sentences
     /// are the interface's, so a log names the problem and the file only.
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case let .tooLarge(fileName): return "The playlist “\(fileName)” is too large to read." // l10n: no (debug log)
         case let .notReadable(fileName): return "The playlist “\(fileName)” is not readable as a playlist." // l10n: no (debug log)
@@ -51,34 +52,34 @@ enum M3UPlaylistError: LocalizedError, LogDescribing, Equatable {
 /// TextMouth is not sandboxed, so a playlist could name any file the user can
 /// read. Only files inside the playlist's own folder are used, and every
 /// entry skipped is named with its reason. A web address is never fetched.
-struct M3UPlaylist: Equatable, Sendable {
+package struct M3UPlaylist: Equatable, Sendable {
 
     /// One listed location, as the playlist spells it.
-    struct Entry: Equatable, Sendable {
+    package struct Entry: Equatable, Sendable {
         /// The line's text, trimmed.
-        let location: String
+        package let location: String
         /// The title the entry's `#EXTINF` line gave it, if any.
-        let title: String?
+        package let title: String?
         /// The entry's line in the playlist, counting from 1.
-        let line: Int
+        package let line: Int
     }
 
     /// The playlist's name, from `#PLAYLIST:`.
-    var title: String?
+    package var title: String?
     /// The listed locations, in order.
-    var entries: [Entry]
+    package var entries: [Entry]
     /// Whether the file is an HLS stream (any `#EXT-X-` line) rather than a
     /// list of files.
-    var isStreaming: Bool
+    package var isStreaming: Bool
 
     /// The extensions (lowercase) of playlist files: M3U, M3U8, PLS, and XSPF.
-    static let fileExtensions: Set<String> = ["m3u", "m3u8", "pls", "xspf"]
+    package static let fileExtensions: Set<String> = ["m3u", "m3u8", "pls", "xspf"]
 
     /// The largest playlist file `read` accepts: 4 MiB.
-    static let maximumByteCount = 4 * 1024 * 1024
+    package static let maximumByteCount = 4 * 1024 * 1024
 
     /// Whether `url` names a playlist, by its extension in any case.
-    static func isPlaylist(_ url: URL) -> Bool {
+    package static func isPlaylist(_ url: URL) -> Bool {
         fileExtensions.contains(url.pathExtension.lowercased())
     }
 
@@ -98,7 +99,7 @@ struct M3UPlaylist: Equatable, Sendable {
     /// the playlist; `#EXTINF:` gives the next entry its title; a line starting
     /// `#EXT-X-` marks a stream; any other `#` line is a comment; every other
     /// line is an entry.
-    static func parse(_ text: String) -> M3UPlaylist {
+    package static func parse(_ text: String) -> M3UPlaylist {
         var playlist = M3UPlaylist(title: nil, entries: [], isStreaming: false)
         // The title the last #EXTINF gave, held until an entry takes it.
         var pendingTitle: String?
@@ -167,7 +168,7 @@ struct M3UPlaylist: Equatable, Sendable {
     /// Windows-1252 or Latin 1 by its fallback, and an .m3u8 as UTF-8.
     /// - Throws: `M3UPlaylistError.tooLarge` for a larger file, or the error
     ///   reading the file.
-    static func read(at url: URL) throws -> M3UPlaylist {
+    package static func read(at url: URL) throws -> M3UPlaylist {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         // One byte past the limit is enough to know the file is too large,
@@ -211,27 +212,34 @@ struct M3UPlaylist: Equatable, Sendable {
 extension M3UPlaylist {
 
     /// An audio file the playlist lists, found inside its folder.
-    struct Track: Equatable, Sendable {
+    package struct Track: Equatable, Sendable {
         /// The file, with symbolic links resolved.
-        let url: URL
+        package let url: URL
         /// The file's path relative to the playlist's folder (`more/tone4.wav`).
-        let path: String
+        package let path: String
         /// The title the playlist gave the entry, if any.
-        let title: String?
+        package let title: String?
     }
 
     /// An entry not used, as the playlist spells it, and why.
-    struct Skipped: Equatable, Sendable {
-        let location: String
-        let reason: SkipReason
+    package struct Skipped: Equatable, Sendable {
+        package let location: String
+        package let reason: SkipReason
+
+        /// Makes one from each stored property, as the initializer Swift writes does; written
+        /// out so that code outside this module can call it (FR76).
+        package init(location: String, reason: SkipReason) {
+            self.location = location
+            self.reason = reason
+        }
     }
 
     /// Why an entry is not a track.
-    enum SkipReason: Equatable, Sendable {
+    package enum SkipReason: Equatable, Sendable {
         case webAddress, outsideFolder, missing, folder, notAudio, hidden, notOrdinaryFile, listedBefore
 
         /// The reason as a sentence part a listener hears after the entry's name.
-        var words: String {
+        package var words: String {
             words(listedIn: PlaylistImportWording.playlistKind)
         }
 
@@ -239,7 +247,7 @@ extension M3UPlaylist {
         /// an entry of a list of `kind` ("playlist", or "cue sheet" for the
         /// files a cue sheet names, FMT24): an entry outside the folder is
         /// outside that list's own.
-        func words(listedIn kind: String) -> String {
+        package func words(listedIn kind: String) -> String {
             switch self {
             case .webAddress: return "a web address" // l10n: no (a parser's damage reason: a skipped entry's reason)
             case .outsideFolder: return "outside the \(kind)'s folder" // l10n: no (a parser's damage reason: a skipped entry's reason)
@@ -254,9 +262,9 @@ extension M3UPlaylist {
     }
 
     /// The tracks found and the entries skipped, each in playlist order.
-    struct Resolution: Equatable, Sendable {
-        var tracks: [Track]
-        var skipped: [Skipped]
+    package struct Resolution: Equatable, Sendable {
+        package var tracks: [Track]
+        package var skipped: [Skipped]
     }
 
     /// What an entry's location names, before the disk is asked.
@@ -270,7 +278,7 @@ extension M3UPlaylist {
     }
 
     /// Whether the playlist lists web addresses and nothing else.
-    var listsOnlyWebAddresses: Bool {
+    package var listsOnlyWebAddresses: Bool {
         !entries.isEmpty && entries.allSatisfy {
             if case .webAddress = Self.location(of: $0.location) { return true }
             return false
@@ -285,7 +293,7 @@ extension M3UPlaylist {
     /// a folder; a file that is not audio; a file that is hidden, or in a
     /// hidden folder; anything but an ordinary file (a FIFO, a socket, a
     /// device); a file an earlier track already is.
-    func resolve(inFolder folder: URL, fileManager: FileManager = .default) -> Resolution {
+    package func resolve(inFolder folder: URL, fileManager: FileManager = .default) -> Resolution {
         var resolution = Resolution(tracks: [], skipped: [])
         let resolvedFolder = ResolvedFolder(folder)
         // Canonical paths of the tracks so far, in Unicode NFC.

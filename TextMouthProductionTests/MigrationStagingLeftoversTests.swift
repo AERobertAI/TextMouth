@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The journal of a data-directory move's staging folders and the sweep that
 /// removes what an interrupted move left (the storage drill's finding: a

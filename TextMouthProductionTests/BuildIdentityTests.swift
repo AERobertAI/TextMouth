@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 final class BuildIdentityTests: XCTestCase {
     func testIdentityReadsEveryEmbeddedBuildField() {

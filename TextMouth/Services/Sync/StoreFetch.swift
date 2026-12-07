@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - Fetching a Book From the Store (FR43, section 6)
 

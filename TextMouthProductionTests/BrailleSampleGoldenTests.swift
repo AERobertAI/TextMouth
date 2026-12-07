@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every BRF and BRL format sample reads, byte for byte, as it read before
 /// braille files had a choice of character code (braillecodes,

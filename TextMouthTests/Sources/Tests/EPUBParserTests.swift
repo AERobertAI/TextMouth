@@ -3,6 +3,7 @@ import SwiftSoup
 import ZIPFoundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 private func extractStringFromArchive(_ archive: Archive, path: String) throws -> String {
     try EPUBParser.extractString(archive: archive, path: path)

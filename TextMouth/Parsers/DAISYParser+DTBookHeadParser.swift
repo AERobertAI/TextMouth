@@ -11,7 +11,7 @@ import Foundation
 /// `doctitle`. The author is the first `meta` named `dc:Creator`, else the
 /// text of the first `docauthor`. White space is collapsed and trimmed, and
 /// a name the file does not give is empty.
-class DAISYDTBookHeadParser: DAISYSAXParser {
+package class DAISYDTBookHeadParser: DAISYSAXParser {
     /// What the file says, from its `head` and from its front matter.
     private var metaTitle = ""
     private var metaCreator = ""
@@ -30,7 +30,7 @@ class DAISYDTBookHeadParser: DAISYSAXParser {
     /// Parse the file for its title and author.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   truncated or not well-formed.
-    func parse() throws -> DAISYMetadata {
+    package func parse() throws -> DAISYMetadata {
         try parseDocument()
         return DAISYMetadata(
             title: metaTitle.isEmpty ? docTitle : metaTitle,
@@ -40,7 +40,7 @@ class DAISYDTBookHeadParser: DAISYSAXParser {
 
     /// Note the head, a meta element inside it, or the start of a
     /// `doctitle` or `docauthor` whose text is still wanted.
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let name = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
@@ -65,12 +65,12 @@ class DAISYDTBookHeadParser: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package func parser(_ parser: XMLParser, foundCharacters string: String) {
         if collecting != nil { collectedText += string }
     }
 
     /// Close the head, or finish the doctitle or docauthor being collected.
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         if let element = collecting {
             if collectingDepth > 0 {

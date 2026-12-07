@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Tests for `BrailleFileCode` and `SevenBitBrailleTable` (braillecodes): the
 /// catalog of the ways a BRF or BRL file writes braille cells as characters.

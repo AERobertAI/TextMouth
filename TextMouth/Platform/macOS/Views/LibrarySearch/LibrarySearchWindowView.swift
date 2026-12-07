@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthSearch
 
 /// What the Search Library window shows (LIBRARY-SEARCH-RESEARCH-2026-11-13.md,
 /// section 6): a search field, the Match Case and Regular Expression

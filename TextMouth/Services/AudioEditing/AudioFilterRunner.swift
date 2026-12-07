@@ -1,4 +1,5 @@
 import AVFoundation
+import TextMouthBase
 
 /// Runs TextMouth's own filters on audio files (FR04): every filter a pass
 /// from one file of 32-bit float samples to another, a chunk at a time, so

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A talking book's heading levels and each section's name clip (FMT63, D1):
 /// what the DAISY converter keeps of a book's h1 to h6 or navigation depth,

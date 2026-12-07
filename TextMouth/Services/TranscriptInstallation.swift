@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// What saving a transcript into its book did (`TranscriptStore.install`).
 struct TranscriptInstallation: Sendable {

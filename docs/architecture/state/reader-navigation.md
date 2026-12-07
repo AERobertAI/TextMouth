@@ -35,7 +35,7 @@ Autoplay requests: Continue to Next Book.
   A Library window that refuses an open while the library moves or the data directory is unavailable drops both kinds of request for the book (ReaderOpenRefusal.dropRequests(for:), from ContentView's two refusals).
 
 ## Library search requests
-<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Services/TextSearch/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
+<!-- id: library-search-requests; keys: Search Library, search result jump, open at match, LibrarySearchJumpRequest, claim, VoiceOver announcement; src: TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/ReaderRequestStore.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchJumpTests.swift -->
 
 Library search requests (libsearch): the move to a match that Search Library opened.
 
@@ -208,7 +208,7 @@ It then listens again for the end of the play under way, as the play of its trac
 A reader still loading keeps the edit until its load ends.
 
 ## Search in Book on transcribed audiobooks
-<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Models/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Models/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
+<!-- id: search-book-transcribed-audiobooks; keys: Find in book, transcript search, BookSearchModel, timed result, Go Back, canSearchText, search sheet; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchResult.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Parsers/DocumentContent.swift, TextMouthProductionTests/TranscriptSearchTests.swift, Scripts/test/areas.conf -->
 
 Search in Book on a transcribed audiobook, and Go Back (FR05): what the search reads, how a result is timed and chosen, and the jump's way back.
 
@@ -216,7 +216,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   ReaderViewModel.canSearchText says whether there is a text to search: a text book that has loaded, or an audiobook whose content holds a transcript's text (any other audiobook has only spacing that counts time).
   ReaderViewModel.searchCorpus copies what a search reads, so that it can run off the main actor.
   That is a text book's chapters with its headings, or the transcript's chapter texts, named by the audio chapters' titles alone, since an audiobook's headings count audio time.
-  A transcript's corpus comes with a BookSearchTiming (Views/Reader/BookSearchView.swift: where each audio chapter begins, forTranscript(_:audioChapters:), and TranscriptText.chapterTime(atTextOffset:inChapter:)).
+  A transcript's corpus comes with a BookSearchTiming (Models/BookSearchTiming.swift: where each audio chapter begins, forTranscript(_:audioChapters:), and TranscriptText.chapterTime(atTextOffset:inChapter:)).
   So each BookSearchResult of a transcript carries the time it is heard (time, and timedLabel for its row and its rotor entry).
   ReaderViewModel.transcriptWithheld (a TranscriptTextWithheld) is why a book that has a transcript shows none of its text.
   It is set by the load (TranscriptTextLoader.Load.withheld, or editHeld when readContent holds a text edit for an audiobook) and cleared by showTranscript(_:).
@@ -235,7 +235,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
 - Shared with the iPhone's Search in Book (0.4.4; the phone's side is in [The two apps and the platform folders](../platforms-phone-interface.md)), with the Mac's behavior unchanged:
   - The Mac's sheet hands a chosen result to goToSearchResult(chapterIndex:characterOffset:inTranscript:) (ReaderView.swift, searchSheet), which chooses between navigateToTranscriptSearchResult for a transcript and navigateToSearchResult for any other book.
     It is the one place that decides, so the phone's sheet moves the same way.
-  - BookSearchWording (Views/Reader/BookSearchView.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.
+  - BookSearchWording (Search/BookSearchWording.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.
   - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:offersTranscription:) and announceNoTextToSearch(hasTranscript:offersTranscription:) take offersTranscription, true by default.
     The Mac passes nothing and says what it said.
     With false, no sentence names Transcribe Audio or tells the listener to transcribe again: "TITLE has no transcript to search." and the stale transcript's reason alone.

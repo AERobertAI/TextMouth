@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words of the iPhone app's frame: its first screen, its bare reader, and
 /// the app-wide alert. Each is the Mac's word, which sits inside a Mac view, or

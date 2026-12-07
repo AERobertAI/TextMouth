@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Word templates (.dotx), macro-enabled documents (.docm), and
 /// macro-enabled templates (.dotm) are the same Office Open XML package as

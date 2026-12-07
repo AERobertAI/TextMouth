@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Hosted-test adapter: every legacy substitution scenario is routed through
 /// the dependency-injected production service instead of the historical copy.

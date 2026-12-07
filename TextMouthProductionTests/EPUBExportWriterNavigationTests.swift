@@ -1,6 +1,9 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The EPUB writer's contents, summary, direction, languages, and pages: the
 /// things a review of the first version found it said wrongly or not at all.

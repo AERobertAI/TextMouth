@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the phone's Settings screen that the Mac doesn't have, as the
 /// iPhone interface spec gives them (under "Settings" and "One vocabulary"),

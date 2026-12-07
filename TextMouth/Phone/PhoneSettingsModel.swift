@@ -1,5 +1,7 @@
 import AVFoundation
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // The decisions of the phone's Settings screen, in plain types the Mac's test
 // host can run (the iPhone interface spec, under "Settings"): what the screen

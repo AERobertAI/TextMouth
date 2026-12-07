@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Holds a reader window's sleep timer for the window's content, without
 /// observing it: it publishes nothing. A `@StateObject` timer would subscribe

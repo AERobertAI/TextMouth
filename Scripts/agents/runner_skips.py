@@ -15,6 +15,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shard  # noqa: E402  (the path above must be set first)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test"))
+import testkit  # noqa: E402  (each class's test bundle)
 
 # The skips file, beside this script.
 SKIPS_FILE = Path(__file__).resolve().parent / "runner-skips.conf"
@@ -49,9 +51,12 @@ def read_skips(path=SKIPS_FILE):
     return skips
 
 
-def skip_arguments(skips):
-    """The xcodebuild arguments that leave `skips` out: -skip-testing for each test or class."""
-    return [f"-skip-testing:TextMouthProductionTests/{owner}" + (f"/{test}" if test else "") for owner, test, _ in skips]
+def skip_arguments(skips, inventory=None):
+    """The xcodebuild arguments that leave `skips` out: -skip-testing for each test or class, under the class's own
+    bundle, which `inventory` (testkit.mac_test_classes) knows; a class it lacks is the hosted bundle's. xcodebuild
+    ignores a -skip-testing under the wrong bundle without a word (measured with Xcode 27.2, TL43)."""
+    return [f"-skip-testing:{testkit.bundle_of(owner, inventory)}/{owner}" + (f"/{test}" if test else "")
+            for owner, test, _ in skips]
 
 
 def selected_skips(request, skips):

@@ -1,4 +1,7 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthFeeds
+import TextMouthParsers
 import UniformTypeIdentifiers
 
 // MARK: - Adding From a Web Address (FR67)

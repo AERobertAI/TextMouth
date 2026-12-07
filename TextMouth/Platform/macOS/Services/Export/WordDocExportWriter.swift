@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import TextMouthBase
+import TextMouthExport
 
 // MARK: - The Word 97-2003 Writer (FMT19)
 

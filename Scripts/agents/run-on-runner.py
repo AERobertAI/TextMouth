@@ -64,6 +64,8 @@ import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import test_command  # noqa: E402
 from runner_skips import (BadSkipLine, SKIPS_FILE, read_skips, selected_skips, skip_arguments)  # noqa: E402,F401
+sys.path.insert(0, str(AGENTS.parent / "test"))
+import testkit  # noqa: E402  (the Mac's test classes and the xcodebuild command)
 
 # The repository's root, where the commands run.
 ROOT = AGENTS.parents[1]
@@ -162,9 +164,12 @@ def iteration_arguments(request):
 
 def runner_arguments(request, skips):
     """Every extra xcodebuild argument the runner adds: the time limit, the clones of the test host a hand-sent request
-    asks for, the repeats a hand-sent request asks for, and the tests left out."""
+    asks for, the repeats a hand-sent request asks for, and the tests left out, each under its class's bundle (the
+    tree's test classes are read only when something is left out)."""
+    chosen = selected_skips(request, skips)
+    inventory = testkit.mac_test_classes(ROOT) if chosen else None
     return (time_limit_arguments(request) + parallel_arguments(request) + iteration_arguments(request)
-            + skip_arguments(selected_skips(request, skips)))
+            + skip_arguments(chosen, inventory))
 
 
 def read_request(path):
@@ -328,8 +333,6 @@ def run_tests(train, request, out, limit_minutes):
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):
         # A request sent by hand asks for the build to be timed apart first (runner_diagnose.py); the tests then find it built.
-        sys.path.insert(0, str(ROOT / "Scripts" / "test"))
-        import testkit
         runner_diagnose.diagnose(ROOT, derived, testkit.build_command(
             ROOT, [], str(derived), jobs=RUNNER_JOBS, use_slot=False, action="build-for-testing"), out)
     # The system settings the tests assume (Keyboard navigation on), written on a GitHub runner only.

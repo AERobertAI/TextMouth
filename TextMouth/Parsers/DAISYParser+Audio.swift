@@ -1,13 +1,14 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Audio SMIL Parser
 
 /// An audio clip extracted from a DAISY SMIL file
-struct DAISYAudioClip {
-    var file: String        // audio filename (relative path)
-    var startTime: Double   // seconds
-    var endTime: Double     // seconds; 0 when the SMIL gives no end (play to the end of the file)
-    var parID: String       // ID of the parent <par> element (for fragment lookup)
+package struct DAISYAudioClip {
+    package var file: String        // audio filename (relative path)
+    package var startTime: Double   // seconds
+    package var endTime: Double     // seconds; 0 when the SMIL gives no end (play to the end of the file)
+    package var parID: String       // ID of the parent <par> element (for fragment lookup)
 }
 
 extension DAISYAudioClip {
@@ -37,8 +38,8 @@ extension DAISYAudioClip {
 /// and every element with an ID records where playback reaches it among the
 /// clips, so a navigation reference to any element, a `par`, a `seq`, or
 /// the `text` inside a `par`, finds where its audio starts.
-class DAISYAudioSMILParser: DAISYSAXParser {
-    private(set) var audioClips: [DAISYAudioClip] = []
+package class DAISYAudioSMILParser: DAISYSAXParser {
+    package private(set) var audioClips: [DAISYAudioClip] = []
 
     /// ID of the nearest enclosing <par> (or <seq>) element, used to tag clips
     private var currentParID: String = ""
@@ -58,14 +59,14 @@ class DAISYAudioSMILParser: DAISYSAXParser {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   truncated or not well-formed; segment timing drawn from a partial
     ///   clip list would cut chapters short.
-    func parse() throws -> [DAISYAudioClip] {
+    package func parse() throws -> [DAISYAudioClip] {
         try parseDocument()
         return audioClips
     }
 
     /// Find the first audio clip whose parID matches the given SMIL fragment ID.
     /// Returns nil if no match (caller should fall back to first clip).
-    func clip(forFragment fragmentID: String) -> DAISYAudioClip? {
+    package func clip(forFragment fragmentID: String) -> DAISYAudioClip? {
         guard !fragmentID.isEmpty else { return nil }
         return audioClips.first(where: { $0.parID == fragmentID })
     }
@@ -75,12 +76,12 @@ class DAISYAudioSMILParser: DAISYSAXParser {
     /// plays when it lies directly in one, or the first clip after it when
     /// it plays none, which is `audioClips.count` when no clip in this file
     /// follows it. Nil for an empty ID or one no element has.
-    func clipPosition(forFragment fragmentID: String) -> Int? {
+    package func clipPosition(forFragment fragmentID: String) -> Int? {
         guard !fragmentID.isEmpty else { return nil }
         return clipPositionsByID[fragmentID]
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
@@ -112,7 +113,7 @@ class DAISYAudioSMILParser: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         _ = openElements.popLast()
     }
@@ -132,7 +133,7 @@ class DAISYAudioSMILParser: DAISYSAXParser {
     ///   "1h"; a number alone is in seconds.
     /// Kept as a pure internal operation so timing syntax can be regression
     /// tested without constructing XML that obscures which value was parsed.
-    nonisolated static func parseTime(_ timeStr: String) -> Double {
+    package nonisolated static func parseTime(_ timeStr: String) -> Double {
         var cleaned = timeStr.trimmingCharacters(in: .whitespaces)
 
         // Strip DAISY 2.02 "npt=" prefix
@@ -185,28 +186,28 @@ class DAISYAudioSMILParser: DAISYSAXParser {
 
 /// A heading in a DAISY book's navigation (an NCX navPoint or an NCC
 /// heading), and where its audio starts: a fragment of a SMIL file.
-struct DAISYNavigationReference: Equatable {
+package struct DAISYNavigationReference: Equatable {
     /// The heading's title; empty for a label that is audio alone.
-    let title: String
+    package let title: String
     /// The SMIL file's path inside the package.
-    let smilPath: String
+    package let smilPath: String
     /// The ID of the element in that file where the heading starts; empty
     /// for the start of the file.
-    let fragment: String
+    package let fragment: String
     /// The heading's level, 1 for the top (an NCC's `h1`, an NCX's
     /// outermost `navPoint`), as the book's navigation gives it.
-    let level: Int
+    package let level: Int
     /// The audio of the heading's navigation label, which speaks its name
     /// (DAISY 3, Z39.86-2005 §8.5: "the audio presentation of the same
     /// information"), its file a path inside the package; nil when the
     /// label is text alone, as an NCC heading always is.
-    let labelAudio: DAISYPlaybackSequence.Clip?
+    package let labelAudio: DAISYPlaybackSequence.Clip?
 
     /// The reference to `target`, as the navigation file `navigationFile`
     /// writes it, made by the heading `title` at `level`. A `labelAudio`
     /// clip's file is named as `navigationFile` writes it, and is resolved
     /// from there.
-    init(
+    package init(
         title: String,
         target: String,
         in navigationFile: String,
@@ -232,25 +233,25 @@ struct DAISYNavigationReference: Equatable {
 /// heading's section is the clips from where it starts up to where the
 /// next heading starts, wherever those lie: playback runs on across `par`
 /// and `seq` boundaries, audio files, and SMIL files alike.
-struct DAISYPlaybackSequence {
+package struct DAISYPlaybackSequence {
     /// One clip of the sequence.
-    struct Clip: Equatable {
+    package struct Clip: Equatable {
         /// The audio file's path inside the package.
-        var audioPath: String
+        package var audioPath: String
         /// Where the clip starts in its file, in seconds.
-        var startTime: Double
+        package var startTime: Double
         /// Where the clip ends in its file, in seconds; 0 plays to the end
         /// of the file.
-        var endTime: Double
+        package var endTime: Double
 
         /// Whether the clip plays anything: it plays to its file's end, or
         /// ends after it starts. A SMIL file can hold a clip of no length,
         /// as for an element read in no time.
-        var playsSomething: Bool { endTime == 0 || endTime > startTime }
+        package var playsSomething: Bool { endTime == 0 || endTime > startTime }
     }
 
     /// The clips, in the order the book plays them.
-    let clips: [Clip]
+    package let clips: [Clip]
     /// Where each SMIL file's clips begin in `clips`, by the file's path.
     private let firstClipOfFile: [String: Int]
     /// The parsed SMIL files, by path.
@@ -259,7 +260,7 @@ struct DAISYPlaybackSequence {
     /// The sequence of the SMIL files at `paths`, in that order, from their
     /// parses in `parsedFiles`. A path without a parse holds no clips and
     /// is passed over; a path listed again adds nothing more.
-    init(playing paths: [String], parsedFiles: [String: DAISYAudioSMILParser]) {
+    package init(playing paths: [String], parsedFiles: [String: DAISYAudioSMILParser]) {
         var clips: [Clip] = []
         var firstClipOfFile: [String: Int] = [:]
         for path in paths where firstClipOfFile[path] == nil {
@@ -282,7 +283,7 @@ struct DAISYPlaybackSequence {
     /// or, when the fragment names nothing in its SMIL file, at that file's
     /// first clip, as the converter has always fallen back. Nil when the
     /// reference's SMIL file is not in the sequence.
-    func position(of reference: DAISYNavigationReference) -> Int? {
+    package func position(of reference: DAISYNavigationReference) -> Int? {
         guard let first = firstClipOfFile[reference.smilPath],
               let parsed = parsedFiles[reference.smilPath] else { return nil }
         return first + (parsed.clipPosition(forFragment: reference.fragment) ?? 0)
@@ -290,7 +291,7 @@ struct DAISYPlaybackSequence {
 
     /// What a reference of the book's navigation makes in its audio
     /// (`placements(for:)`).
-    enum Placement: Equatable {
+    package enum Placement: Equatable {
         /// A section: the clips from where the reference starts up to (not
         /// including) where the next reference in playback order starts, or
         /// to the end of the book.
@@ -310,7 +311,7 @@ struct DAISYPlaybackSequence {
     /// when it is the last reference in navigation order to start at its
     /// place; the section it opens, when a later one starts there too; or
     /// nothing, when no audio follows its start.
-    func placements(for references: [DAISYNavigationReference]) -> [Placement] {
+    package func placements(for references: [DAISYNavigationReference]) -> [Placement] {
         let positions = references.map(position(of:))
         // Every place a section starts, in playback order, with where the
         // section starting there ends: where the next one starts.
@@ -340,12 +341,12 @@ struct DAISYPlaybackSequence {
 /// segments derived from the NCC/NCX heading structure and SMIL timing.
 /// Each heading's segment holds every clip the heading plays, in order, up
 /// to the next heading, however many audio files they lie in.
-enum DAISYAudioConverter {
+package enum DAISYAudioConverter {
 
     /// Convert a DAISY audio ZIP into a TextMouth audio book directory.
     /// Extracts audio files and creates a manifest.json with segments.
     /// Returns the path to the audio directory within the .tmb package.
-    static func convertToAudioBook(
+    package static func convertToAudioBook(
         from provider: DAISYFileProvider,
         version: DAISYVersion,
         toDirectory audioDir: URL
@@ -359,7 +360,7 @@ enum DAISYAudioConverter {
     }
 
     /// Detect whether a DAISY package has audio content
-    static func hasAudio(in provider: DAISYFileProvider) -> Bool {
+    package static func hasAudio(in provider: DAISYFileProvider) -> Bool {
         let audioExtensions: Set<String> = ["mp3", "wav", "aac", "m4a", "ogg"]
         return provider.listFiles().contains { path in
             let ext = (path as NSString).pathExtension.lowercased()
@@ -481,7 +482,7 @@ enum DAISYAudioConverter {
     ///   a heading starts in, so files no heading names play in their place;
     ///   otherwise, or when empty, the headings' own order is used.
     /// - Throws: `DAISYParserError.malformedXML` for a damaged SMIL file.
-    static func sectionSegments(
+    package static func sectionSegments(
         for references: [DAISYNavigationReference],
         readingOrder: [String],
         provider: DAISYFileProvider,
@@ -612,14 +613,14 @@ enum DAISYAudioConverter {
     /// "npt=64.065s"). Fifty milliseconds is shorter than any syllable, so
     /// joining clips this close changes nothing a listener can hear, while
     /// playing them apart would add a seam between every phrase.
-    static let continuityTolerance: TimeInterval = 0.05
+    package static let continuityTolerance: TimeInterval = 0.05
 
     /// `clips` with each run of clips that continue one another in the same
     /// file, within `continuityTolerance`, joined into one clip, so a
     /// section plays each stretch of a file in one go rather than phrase by
     /// phrase. A clip that plays to the end of its file continues into
     /// nothing.
-    static func joiningContinuousClips(_ clips: [DAISYPlaybackSequence.Clip]) -> [DAISYPlaybackSequence.Clip] {
+    package static func joiningContinuousClips(_ clips: [DAISYPlaybackSequence.Clip]) -> [DAISYPlaybackSequence.Clip] {
         var joined: [DAISYPlaybackSequence.Clip] = []
         for clip in clips {
             if var last = joined.last,
@@ -655,7 +656,7 @@ enum DAISYAudioConverter {
 
     /// Resolve a clip reference exactly as manifest construction does. Internal
     /// visibility lets parser regression tests cover basename collisions.
-    static func resolvedAudioPath(for clip: DAISYAudioClip, smilPath: String) -> String {
+    package static func resolvedAudioPath(for clip: DAISYAudioClip, smilPath: String) -> String {
         ParserUtilities.resolvedPackagePath(
             clip.file,
             relativeTo: smilPath,

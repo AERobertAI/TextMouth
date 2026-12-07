@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Tracks folder navigation history for a library window, providing
 /// Finder-style back/forward navigation (Cmd+[ / Cmd+]).

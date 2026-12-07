@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An audiobook's media is checked before its sections are trusted (TODO
 /// I04). Every file is real audio written by `AudioTestFixtures`, in a folder

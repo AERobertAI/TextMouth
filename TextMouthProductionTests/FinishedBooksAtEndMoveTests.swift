@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The one-time move of the books Books Finished counts to their ends
 /// (TODO P07; the user, October 10, 2026, question 16: "yes"): each counted

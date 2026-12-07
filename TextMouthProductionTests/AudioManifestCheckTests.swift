@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The checks an import makes of an audiobook archive's manifest.json
 /// (`AudioManifestCheck`): every problem stops the import with a sentence

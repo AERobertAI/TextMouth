@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book's picture descriptions and their file: what descriptions.json
 /// holds and how it is written, what makes a record unusable, how a damaged

@@ -8,14 +8,14 @@ import SwiftSoup
 /// The vocabulary follows EPUB 3.3 §7 (the navigation document, including §7.5
 /// on the `hidden` attribute), the EPUB 3 Structural Semantics Vocabulary for
 /// `epub:type`, and the DPUB-ARIA `role` values.
-enum PublicationSemantics {
+package enum PublicationSemantics {
     /// Sectioning elements that can hold a table of contents, a page list, or
     /// landmarks. Checking the tag first keeps attribute scans off the hot path,
     /// because reading-text conversion consults these rules for every element.
     private static let navigationContainerTags: Set<String> = ["nav", "section", "div", "article"]
 
     /// Whether `element` is a sectioning element that may carry navigation semantics.
-    static func isNavigationContainer(_ element: Element) -> Bool {
+    package static func isNavigationContainer(_ element: Element) -> Bool {
         navigationContainerTags.contains(element.tagName().lowercased())
     }
 
@@ -29,12 +29,12 @@ enum PublicationSemantics {
     /// reads no other attribute and builds no list (the November 14, 2026
     /// speed-up, H6). Nil, as for an element of unknown markup, looks through
     /// all the element's attributes for one whose name ends in ":type".
-    static func hasEPUBType(_ token: String, _ element: Element) -> Bool {
+    package static func hasEPUBType(_ token: String, _ element: Element) -> Bool {
         hasEPUBType(token, element, typeNames: nil)
     }
 
     /// `hasEPUBType(_:_:)` for an element whose document's names are known.
-    static func hasEPUBType(_ token: String, _ element: Element, typeNames: [String]?) -> Bool {
+    package static func hasEPUBType(_ token: String, _ element: Element, typeNames: [String]?) -> Bool {
         if let typeNames {
             return typeNames.contains { containsToken(token, in: (try? element.attr($0)) ?? "") }
         }
@@ -44,14 +44,14 @@ enum PublicationSemantics {
     }
 
     /// Whether the ARIA `role` attribute lists `token`.
-    static func hasRole(_ token: String, _ element: Element) -> Bool {
+    package static func hasRole(_ token: String, _ element: Element) -> Bool {
         containsToken(token, in: (try? element.attr("role")) ?? "")
     }
 
     /// A table of contents: EPUB 3 `toc` or DPUB-ARIA `doc-toc` on a sectioning
     /// element. A landmarks link typed `toc` only points at a TOC, so inline
     /// elements never qualify.
-    static func isTableOfContents(_ element: Element) -> Bool {
+    package static func isTableOfContents(_ element: Element) -> Bool {
         isNavigationContainer(element) && !isSupplementaryNavigation(element)
             && (hasEPUBType("toc", element) || hasRole("doc-toc", element))
     }
@@ -59,13 +59,13 @@ enum PublicationSemantics {
     /// A page list (PG05): the navigation container EPUB 3 types `page-list`
     /// (or DPUB-ARIA gives the `doc-pagelist` role), whose links name the
     /// places where the print book's pages begin.
-    static func isPageList(_ element: Element) -> Bool {
+    package static func isPageList(_ element: Element) -> Bool {
         isPageList(element, typeNames: nil)
     }
 
     /// `isPageList(_:)` for an element of a document whose `:type` attribute
     /// names are known (see `hasEPUBType(_:_:typeNames:)`).
-    static func isPageList(_ element: Element, typeNames: [String]?) -> Bool {
+    package static func isPageList(_ element: Element, typeNames: [String]?) -> Bool {
         isNavigationContainer(element)
             && (hasEPUBType("page-list", element, typeNames: typeNames) || hasRole("doc-pagelist", element))
     }
@@ -73,13 +73,13 @@ enum PublicationSemantics {
     /// A page break (PG05): any element EPUB 3 types `pagebreak` (or DPUB-ARIA
     /// gives the `doc-pagebreak` role) to mark where a print page begins. Its
     /// own text is usually the page's number.
-    static func isPageBreak(_ element: Element) -> Bool {
+    package static func isPageBreak(_ element: Element) -> Bool {
         isPageBreak(element, typeNames: nil)
     }
 
     /// `isPageBreak(_:)` for an element of a document whose `:type` attribute
     /// names are known (see `hasEPUBType(_:_:typeNames:)`).
-    static func isPageBreak(_ element: Element, typeNames: [String]?) -> Bool {
+    package static func isPageBreak(_ element: Element, typeNames: [String]?) -> Bool {
         hasEPUBType("pagebreak", element, typeNames: typeNames) || hasRole("doc-pagebreak", element)
     }
 
@@ -87,13 +87,13 @@ enum PublicationSemantics {
     /// They are navigation aids, never chapter headings or words to read aloud.
     /// `doc-landmarks` is not a registered DPUB-ARIA role; it is accepted
     /// defensively alongside the registered `doc-pagelist`.
-    static func isSupplementaryNavigation(_ element: Element) -> Bool {
+    package static func isSupplementaryNavigation(_ element: Element) -> Bool {
         isSupplementaryNavigation(element, typeNames: nil)
     }
 
     /// `isSupplementaryNavigation(_:)` for an element of a document whose
     /// `:type` attribute names are known (see `hasEPUBType(_:_:typeNames:)`).
-    static func isSupplementaryNavigation(_ element: Element, typeNames: [String]?) -> Bool {
+    package static func isSupplementaryNavigation(_ element: Element, typeNames: [String]?) -> Bool {
         guard isNavigationContainer(element) else { return false }
         return isPageList(element, typeNames: typeNames) || hasEPUBType("landmarks", element, typeNames: typeNames)
             || hasRole("doc-landmarks", element)
@@ -101,13 +101,13 @@ enum PublicationSemantics {
 
     /// The HTML `hidden` attribute, with any value, removes an element from the
     /// rendered content flow. SwiftSoup matches attribute names case-insensitively.
-    static func isHidden(_ element: Element) -> Bool {
+    package static func isHidden(_ element: Element) -> Bool {
         element.hasAttr("hidden")
     }
 
     /// Hidden elements, page lists, and landmarks contribute no words, headings,
     /// or navigation destinations to a book's reading text.
-    static func isExcludedFromReadingFlow(_ element: Element) -> Bool {
+    package static func isExcludedFromReadingFlow(_ element: Element) -> Bool {
         isHidden(element) || isSupplementaryNavigation(element)
     }
 
@@ -120,23 +120,23 @@ enum PublicationSemantics {
     /// which once took nearly half of a typical EPUB's extraction, though
     /// few books hide anything (PERF19). Each answer is exactly the one the
     /// static rules give: the check is skipped only where it must be false.
-    struct ReadingFlow {
+    package struct ReadingFlow {
         /// Whether an element of the document may carry `hidden`.
-        let mayHideElements: Bool
+        package let mayHideElements: Bool
 
         /// Whether an element of the document may be a page break (PG05):
         /// the markup spells "pagebreak", as both the `epub:type` and the
         /// `role` vocabulary do, so a document without the word needs no
         /// per-element page-break check.
-        let mayHoldPageBreaks: Bool
+        package let mayHoldPageBreaks: Bool
 
         /// The names of the attributes of the document that end in ":type"
         /// (`PublicationSemantics.typeAttributeNames(in:)`), which its
         /// elements are asked for by name; nil when they are not known.
-        let typeNames: [String]?
+        package let typeNames: [String]?
 
         /// The rules for a document parsed from the markup `source`.
-        init(source: String) {
+        package init(source: String) {
             mayHideElements = PublicationSemantics.mayCarryHiddenAttribute(source)
             mayHoldPageBreaks = PublicationSemantics.mayCarryPageBreak(source)
             typeNames = PublicationSemantics.typeAttributeNames(in: source)
@@ -144,7 +144,7 @@ enum PublicationSemantics {
 
         /// The rules for elements whose markup is not known, which check
         /// every element.
-        static let unknownSource = ReadingFlow(mayHideElements: true, mayHoldPageBreaks: true, typeNames: nil)
+        package static let unknownSource = ReadingFlow(mayHideElements: true, mayHoldPageBreaks: true, typeNames: nil)
 
         /// Rules that check `hidden` only when `mayHideElements`, page
         /// breaks only when `mayHoldPageBreaks`, and the types by name when
@@ -156,18 +156,18 @@ enum PublicationSemantics {
         }
 
         /// `PublicationSemantics.isHidden(_:)`, for an element of this document.
-        func isHidden(_ element: Element) -> Bool {
+        package func isHidden(_ element: Element) -> Bool {
             mayHideElements && PublicationSemantics.isHidden(element)
         }
 
         /// `PublicationSemantics.isExcludedFromReadingFlow(_:)`, for an
         /// element of this document.
-        func excludes(_ element: Element) -> Bool {
+        package func excludes(_ element: Element) -> Bool {
             isHidden(element) || PublicationSemantics.isSupplementaryNavigation(element, typeNames: typeNames)
         }
 
         /// `PublicationSemantics.isPageBreak(_:)`, for an element of this document.
-        func isPageBreak(_ element: Element) -> Bool {
+        package func isPageBreak(_ element: Element) -> Bool {
             PublicationSemantics.isPageBreak(element, typeNames: typeNames)
         }
     }
@@ -190,7 +190,7 @@ enum PublicationSemantics {
     /// the "abs:" prefix SwiftSoup reads as a request for an absolute address.
     /// No ":type" at all gives an empty list: no element has such an
     /// attribute, and none need be asked.
-    static func typeAttributeNames(in source: String) -> [String]? {
+    package static func typeAttributeNames(in source: String) -> [String]? {
         var found: [String] = []
         // The source's bytes, in place when it is stored as UTF-8.
         var contiguous = source
@@ -260,7 +260,7 @@ enum PublicationSemantics {
     /// the HTML tokenizer decodes no character reference in a name and folds
     /// only ASCII capitals to lower case, and SwiftSoup compares names the
     /// same way, so markup without those letters holds no hidden element.
-    static func mayCarryHiddenAttribute(_ source: String) -> Bool {
+    package static func mayCarryHiddenAttribute(_ source: String) -> Bool {
         mayContain(source, word: Array("hidden".utf8))
     }
 
@@ -268,7 +268,7 @@ enum PublicationSemantics {
     /// (PG05): whether it holds the letters "pagebreak", in any mix of
     /// capitals. Both `epub:type="pagebreak"` and `role="doc-pagebreak"`
     /// spell the word out in a token compared without regard to case.
-    static func mayCarryPageBreak(_ source: String) -> Bool {
+    package static func mayCarryPageBreak(_ source: String) -> Bool {
         mayContain(source, word: Array("pagebreak".utf8))
     }
 

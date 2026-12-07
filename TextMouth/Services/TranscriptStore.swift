@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Reads and writes a transcribed audiobook's transcript, transcript.json
 /// in its package (FR05, `Transcript`).

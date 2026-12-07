@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The fingerprints a text cache records of its source and content.md, and
 /// the rules for comparing them with the files (TODO T07): stamps first,

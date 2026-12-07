@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Rendering edits (FR04), on generated audio whose samples say where they
 /// came from (the research prototype's method, `AudioTestFixtures.writeIdentityRamp`):

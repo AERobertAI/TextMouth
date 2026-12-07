@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The braille file characters setting (braillecodes,
 /// BRAILLE-CODES-RESEARCH-2026-10-25.md, section 8.3) in the settings model

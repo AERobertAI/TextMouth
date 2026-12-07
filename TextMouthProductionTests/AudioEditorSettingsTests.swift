@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The audio editor's settings (FR04): Storage settings' Audio Editing
 /// group gains "Preview filters before applying" and "Play half a second

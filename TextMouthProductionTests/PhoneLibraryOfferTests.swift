@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// `PhoneLibraryOffer`: which commands a Library row has, in the spec's order,
 /// under the Mac's names.

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// What an import of a pronunciation lexicon did to the rules (FMT08).
 struct LexiconImportReport: Equatable {

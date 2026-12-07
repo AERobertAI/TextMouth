@@ -9,10 +9,10 @@ import Foundation
 /// It refuses what TextMouth does not read, before any text is walked: a
 /// container that holds no text of its own, and a book with no flowing text
 /// (a comic, a print replica, a magazine, a notebook, or only pictures).
-struct KFXBook {
+package struct KFXBook {
 
-    var metadata: MOBIBook.Metadata
-    var sections: [MOBIBook.Section]
+    package var metadata: MOBIBook.Metadata
+    package var sections: [MOBIBook.Section]
 
     // MARK: Opening
 
@@ -28,7 +28,7 @@ struct KFXBook {
     ///   described above, `MOBIError.damaged` for one that stops short or
     ///   names what it lacks, `DocumentTooLargeError` for one whose text
     ///   passes `DocumentByteLimit`, `ImportCancelled`.
-    init(containers: [KFXContainer], sidecars: [KFXContainer] = [], includesPages: Bool = true) throws {
+    package init(containers: [KFXContainer], sidecars: [KFXContainer] = [], includesPages: Bool = true) throws {
         let fragments = KFXFragments(try Self.decoded(containers, sidecars: sidecars))
         let marks = KFXMetadata(fragments)
         metadata = marks.metadata
@@ -63,14 +63,14 @@ struct KFXBook {
     /// multiple of their size (a real book's work is about its size, each
     /// text counted once), never less than a floor that small books fit
     /// under, never more than the walk's own limit.
-    static func workLimit(forBytes bytes: Int) -> Int {
+    package static func workLimit(forBytes bytes: Int) -> Int {
         let product = bytes.multipliedReportingOverflow(by: workPerByte)
         return product.overflow ? KFXWalk.maximumWork : min(KFXWalk.maximumWork, max(workFloor, product.partialValue))
     }
 
     /// The floor and the multiple of `workLimit(forBytes:)`.
-    static let workFloor = 200_000
-    static let workPerByte = 16
+    package static let workFloor = 200_000
+    package static let workPerByte = 16
 
     /// The fragments of the containers: the main ones strictly, the sidecars
     /// each by itself, leaving out one that does not decode.
@@ -105,7 +105,7 @@ struct KFXBook {
     /// Reads the single container in `bytes`.
     /// - Throws: As `init(containers:includesPages:)`, and what
     ///   `KFXContainer.init(bytes:)` throws.
-    init(bytes: [UInt8], includesPages: Bool = true) throws {
+    package init(bytes: [UInt8], includesPages: Bool = true) throws {
         try self.init(containers: [KFXContainer(bytes: bytes)], includesPages: includesPages)
     }
 
@@ -190,7 +190,7 @@ struct KFXBook {
     /// its text. A book that has no flowing text, or whose text is in
     /// another container of its set, still names its title and author.
     /// - Throws: `MOBIError.damaged` for a container that does not read.
-    static func metadata(of containers: [KFXContainer], sidecars: [KFXContainer] = []) throws -> MOBIBook.Metadata {
+    package static func metadata(of containers: [KFXContainer], sidecars: [KFXContainer] = []) throws -> MOBIBook.Metadata {
         KFXMetadata(KFXFragments(try decoded(containers, sidecars: sidecars))).metadata
     }
 

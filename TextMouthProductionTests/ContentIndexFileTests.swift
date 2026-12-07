@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A package keeps its content index in a file of its own, contentIndex.json,
 /// beside bookInfo.json (PERF15), so the save a reader makes every 30

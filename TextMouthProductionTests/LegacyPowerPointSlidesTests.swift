@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A PowerPoint 97-2003 file as a book (FMT57): `LegacyPowerPointSlides`
 /// makes the slide model the .pptx reader makes, `SlideDeckReader` takes a

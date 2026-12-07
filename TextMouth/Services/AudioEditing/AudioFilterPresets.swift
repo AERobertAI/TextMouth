@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 
 /// A named filter chain the editor offers (FR04): one of TextMouth's premade
 /// presets, edited or not, or one the user made, in ffmpeg's syntax

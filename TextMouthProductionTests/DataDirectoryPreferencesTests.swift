@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Where this Mac keeps its library (FR02): choosing a custom data directory
 /// records its path, a bookmark of the folder, and the identity of the

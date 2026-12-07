@@ -33,7 +33,8 @@ How a Release build is made smaller, which builds take which settings, how a tra
 - **Reflection names stay.**
   The script sets no `SWIFT_REFLECTION_METADATA_LEVEL`, since `without-names` would make `"\(error)"` and `String(describing:)` show only a type's name, and debug-log lines and problem reports print errors and cases that way.
   The three places that store or log a case's name write it out anyway (`PhoneImportQuestion.Choice.id`, `AudioEditError.caseName`, `RecordingCaptureError`'s description), and `ReflectionNamesTests` pins them.
-  The level `none` is rejected in the study: SwiftUI finds a view's dynamic properties through reflection.
+  The level `none` is rejected in the study for the apps: SwiftUI finds a view's dynamic properties through reflection.
+  The six libraries hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
   - For good, delete its entry from `SETTINGS` or `FRONTEND_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
@@ -65,7 +66,7 @@ How a Release build is made smaller, which builds take which settings, how a tra
   The gate of every push of main already builds this app and holds it to the limits (`make check`, step 3), and in a full suite the size job is a sixth macOS job, which waits for a runner; the Mac's build would likely make it the run's last job to end.
 
 ## The Release golden tests
-<!-- id: release-golden-tests; keys: release-goldens, Osize, optimizer miscompile, ENABLE_TESTABILITY, GOLDEN_ARGS, lsregister; src: Scripts/test/release-goldens.sh, Scripts/test/run-area.py, Scripts/agents/run_locked.py, Makefile, project.yml, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift -->
+<!-- id: release-golden-tests; keys: release-goldens, Osize, optimizer miscompile, ENABLE_TESTABILITY, GOLDEN_ARGS, lsregister; src: Scripts/test/release-goldens.sh, Scripts/test/run-area.py, Scripts/agents/run_locked.py, Makefile, project.yml, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift -->
 
 The ordinary suite tests a Debug build, and the Release app is compiled with `-Osize`, so an optimizer miscompile could change what a reader makes of a book without any test noticing.
 `make release-goldens` (`Scripts/test/release-goldens.sh`) closes that gap.

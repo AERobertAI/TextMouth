@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Cue sheets give audiobooks a heading per track (FMT24): a sheet chosen on
 /// its own imports the files it names, as a playlist does, and the sheets in

@@ -1,6 +1,8 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Edit Text in Default Editor (FR05): a text book's content.md opens in
 /// the user's own editor, explained the first time, and what the user

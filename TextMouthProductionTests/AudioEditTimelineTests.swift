@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The edit timeline (FR04): how each edit rearranges the stretches of sound,
 /// to the sample, how times round to samples, which edits are refused and

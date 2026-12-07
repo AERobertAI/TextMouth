@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Accessibility
+import TextMouthBase
 
 /// The accessibility identifier placed on the SwiftUI element that should
 /// receive VoiceOver focus. VoiceOverFocus searches the accessibility tree

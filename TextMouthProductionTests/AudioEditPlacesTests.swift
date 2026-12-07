@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book's bookmarks and saved reading position follow the sound when a
 /// save of edited audio changes its file (FR04): the route from the file

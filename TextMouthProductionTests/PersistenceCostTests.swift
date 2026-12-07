@@ -1,6 +1,8 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Measures what the library's persistence costs at the moments the
 /// performance review of October 3 named (PERF13 to PERF17): a reading

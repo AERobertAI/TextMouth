@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The content decides, not the extension (review item 3 of the audiofmt
 /// team): what a file holds, told from its first bytes

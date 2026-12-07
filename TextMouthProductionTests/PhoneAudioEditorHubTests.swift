@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The iPhone's audio editor as the app holds it (FR53, phase E1): Edit
 /// Audio… through the launcher's shared steps and the phone's own services;

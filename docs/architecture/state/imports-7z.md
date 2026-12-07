@@ -1,5 +1,5 @@
 # Imports: 7z archives
-<!-- id: imports-7z; keys: FMT60, 7z, .7z, .cb7, comic, LZMA SDK, SevenZipArchive; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Import/OwnArchive.swift -->
+<!-- id: imports-7z; keys: FMT60, 7z, .7z, .cb7, comic, LZMA SDK, SevenZipArchive; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/OwnArchive.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 TextMouth reads 7z archives and .cb7 comics, with passwords, on the Mac and on the iPhone, in Swift of its own (FMT60).
@@ -7,7 +7,7 @@ It follows 7-Zip's LZMA SDK (see [Third-party code](../../developer/third-party-
 Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, the decoders, the samples in `TestData/format-samples/7z`, hostile bytes, and the imports.
 
 ## The container and its coders
-<!-- id: sevenzip-container-coders; keys: SevenZipHeader, SevenZipFolderReader, folder, coder, packed header, encoded header, CRC32, solid; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/SevenZipStreams.swift, TextMouth/Parsers/SevenZip/SevenZipError.swift -->
+<!-- id: sevenzip-container-coders; keys: SevenZipHeader, SevenZipFolderReader, folder, coder, packed header, encoded header, CRC32, solid; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Archives/SevenZip/SevenZipStreams.swift, TextMouth/Archives/SevenZip/SevenZipError.swift -->
 
 - `SevenZipArchive` opens an archive by reading its header and none of the data, and unpacks a member on request.
   A header packed inside another (up to 4 deep) is unpacked first, and a header that is encrypted needs the password to open.
@@ -21,7 +21,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   Names are the same in every language (`// l10n: no`).
 
 ## The Zstandard coder
-<!-- id: sevenzip-zstd-coder; keys: 04F71101, 7-Zip-zstd, SevenZipZstdStream, ZstdDecoder, decodedSize, AES padding, reservedMemory, FMT62; src: TextMouth/Parsers/SevenZip/SevenZipStreams.swift, TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/SevenZip/SevenZipError.swift -->
+<!-- id: sevenzip-zstd-coder; keys: 04F71101, 7-Zip-zstd, SevenZipZstdStream, ZstdDecoder, decodedSize, AES padding, reservedMemory, FMT62; src: TextMouth/Archives/SevenZip/SevenZipStreams.swift, TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Archives/SevenZip/SevenZipError.swift -->
 
 - Method `04 F7 11 01` is the 7-Zip-zstd fork's (listed in 7-Zip's `DOC/Methods.txt` and read by libarchive's 7-Zip reader); `SevenZipZstdStream` decodes it with TextMouth's own decoder (see [Imports: Zstandard](imports-zstd.md)).
   The coder's properties, the zstd version and level that packed it, are not needed to decode and are not read.
@@ -33,7 +33,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - Refusals are `SevenZipError`s: damage or a failed frame checksum is `damaged(.zstandard)`, which a password is judged by, a cut stream is `truncated`, and a dictionary or an old format is `unsupported(.zstandard)`.
 
 ## Passwords
-<!-- id: sevenzip-passwords; keys: 7zAES, SevenZipKeys, NumCyclesPower, key derivation, UTF-16LE, standardRoundBudget, wrongPasswordOrDamaged; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Services/Protection/Secret.swift -->
+<!-- id: sevenzip-passwords; keys: 7zAES, SevenZipKeys, NumCyclesPower, key derivation, UTF-16LE, standardRoundBudget, wrongPasswordOrDamaged; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/Secret.swift -->
 
 - 7zAES's key is SHA-256 over the salt, the password in UTF-16LE, and a counter, run 2 to the NumCyclesPower times; the hash and AES-CBC are CommonCrypto's.
   7-Zip writes power 19.
@@ -47,7 +47,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - The reader takes the password as typed and hashes it in UTF-16LE (`Secret.Scheme.utf16LittleEndian` names 7z among its users); the unlock flow is in [Password-protected books](protected-books.md).
 
 ## Limits
-<!-- id: sevenzip-limits; keys: SevenZipLimits, ArchiveReaderLimits, 1 GB, 256 MB, dictionary, memory budget, header 64 MB; src: TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/RAR/RARArchive.swift -->
+<!-- id: sevenzip-limits; keys: SevenZipLimits, ArchiveReaderLimits, 1 GB, 256 MB, dictionary, memory budget, header 64 MB; src: TextMouth/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/RAR/RARArchive.swift -->
 
 - The memory cap is the archive memory caps' (`ArchiveReaderLimits.standard`): 1 GB on the Mac and 256 MB on the iPhone, 100,000 members.
   One budget covers all the coders of a folder: each stage takes its dictionary or model from what the folder has left, and past it the folder is `tooLarge(.dictionary)`.
@@ -57,7 +57,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - Every count is capped before anything is made for it, and no stream traps: each reader throws a `SevenZipError`.
 
 ## In the app
-<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Services/Import/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/Import/ArchiveStandIn.swift, TextMouth/Services/Protection/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Models/RefusedFormatAdvice.swift -->
+<!-- id: sevenzip-in-the-app; keys: OwnArchive, OwnArchives, stand-in, large-archive path, .cb7, Remove the password, SevenZipWording; src: TextMouth/Archives/OwnArchive.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/RefusedFormatAdvice.swift -->
 
 - `OwnArchive` is what an import needs of an archive TextMouth unpacks itself; RAR, 7z, and tar (see [Imports: tar archives and compressed files](imports-tar.md)) all conform.
   So the stand-in, a collection's one password question, and the large-archive path are written once against it (see [RAR archives](imports-rar.md#in-the-app-the-stand-in) and [Protected and large collections](protected-books.md#protected-and-large-collections)).

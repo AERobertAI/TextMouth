@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Fixtures shared by the config.json test classes (`ConfigSyncTests` and
 // `ConfigWatcherTests`), and the settings model of a test's own that the

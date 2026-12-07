@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A saved place's anchor (T06): the text just before the place and just
 /// after it, up to 64 UTF-16 units each and cut on composed-character

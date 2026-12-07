@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // SyncSpaceWording.swift: the words of saving space on a device that syncs
 // (FR45 and FR46): Remove Download for a synced library, the setting "Books on

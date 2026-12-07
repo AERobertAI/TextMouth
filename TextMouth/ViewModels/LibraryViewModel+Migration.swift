@@ -1,6 +1,8 @@
 import SwiftUI
 import Darwin
 import os
+import TextMouthBase
+import TextMouthParsers
 
 /// Long parser batches can leave gigabytes of freed Swift/Foundation storage
 /// resident or compressed inside malloc's per-process regions. Give malloc a

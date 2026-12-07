@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The record of a book kept inside its .tmb package: its metadata, reading
 /// state, bookmarks, and content index.

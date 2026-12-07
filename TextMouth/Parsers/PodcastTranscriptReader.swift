@@ -19,16 +19,16 @@ import Foundation
 /// is passed over and counted, never guessed at; the cues are capped; and no
 /// link or other field of the file is followed or kept. Nothing here logs,
 /// so no transcript's words can reach the log.
-enum PodcastTranscriptReader {
+package enum PodcastTranscriptReader {
     /// The longest silence, in milliseconds, between two words of one
     /// sentence: a word that starts this long or longer after the word
     /// before it ends begins another sentence.
-    static let wordGapMilliseconds = 1_000
+    package static let wordGapMilliseconds = 1_000
 
     /// The most words one sentence gathers: a sentence of this many ends
     /// there, so a feed whose words never end a sentence still gives cues
     /// short enough to move among.
-    static let maximumWordsPerSentence = 60
+    package static let maximumWordsPerSentence = 60
 
     /// The transcript `data` holds: its usable segments in the order they
     /// begin, each run of one speaker's words gathered into a sentence.
@@ -42,7 +42,7 @@ enum PodcastTranscriptReader {
     ///   `.unsupportedVersion` for a major version other than 1;
     ///   `.tooManyCues` as soon as the cues pass `maximumCues`; and
     ///   `.noCues` when no segment can be used.
-    static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
+    package static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
         guard let file = FeedJSON.object(in: data) else {
             throw TimedTextError.notTimedText(.podcastJSON)
         }
@@ -259,11 +259,11 @@ enum PodcastTranscriptReader {
 /// read with alike. Each reader takes its file's object with
 /// `FeedJSON.object(in:)`, reads its version, times, and text here, and
 /// throws its own errors.
-enum PodcastingJSON {
+package enum PodcastingJSON {
     /// How many characters of a version TextMouth does not read are kept in
     /// the error that names it: the version is the file's own text, and the
     /// error is logged.
-    static let versionCharacterLimit = 20
+    package static let versionCharacterLimit = 20
 
     /// The version `file` gives when TextMouth does not read it, cut to its
     /// first `versionCharacterLimit` characters; nil when TextMouth reads
@@ -272,7 +272,7 @@ enum PodcastingJSON {
     /// "1.2.0", or "1" alone); a later one may have changed what the fields
     /// mean. A file that gives no version, or one that is not text, is read
     /// as version 1.
-    static func unsupportedVersion(of file: [String: Any]) -> String? {
+    package static func unsupportedVersion(of file: [String: Any]) -> String? {
         guard let version = file["version"] as? String else {
             return nil
         }
@@ -286,7 +286,7 @@ enum PodcastingJSON {
     /// `Transcript.maximumMilliseconds`. Nil for anything else: no value,
     /// true or false, text that is no number, "nan", "inf", or a time past
     /// the maximum.
-    static func milliseconds(_ value: Any?) -> Int? {
+    package static func milliseconds(_ value: Any?) -> Int? {
         guard let seconds = FeedJSON.number(value), seconds >= 0 else {
             return nil
         }
@@ -297,14 +297,14 @@ enum PodcastingJSON {
     /// `value` finished as a cue's text is (`TimedTextCue.plainText`) when it
     /// is text, which may leave it empty; nil when it is not text. Used for a
     /// chapter's title, which no limit holds to.
-    static func plainText(_ value: Any?) -> String? {
+    package static func plainText(_ value: Any?) -> String? {
         (value as? String).map { TimedTextCue.plainText($0) }
     }
 
     /// `value` as a cue's text, finished and kept to
     /// `TimedTextLimits.maximumCueCharacters` (`TimedTextCue.finishedText`),
     /// with whether it was cut; nil when it is not text.
-    static func cueText(_ value: Any?) -> (text: String, wasCut: Bool)? {
+    package static func cueText(_ value: Any?) -> (text: String, wasCut: Bool)? {
         (value as? String).map {
             TimedTextCue.finishedText(of: $0, characterLimit: TimedTextLimits.maximumCueCharacters)
         }
@@ -312,7 +312,7 @@ enum PodcastingJSON {
 
     /// `value` as a speaker's name (`TimedTextCue.voiceName`) when it is
     /// text, which may leave it empty; nil when it is not text.
-    static func voiceName(_ value: Any?) -> String? {
+    package static func voiceName(_ value: Any?) -> String? {
         (value as? String).map { TimedTextCue.voiceName($0) }
     }
 
@@ -320,7 +320,7 @@ enum PodcastingJSON {
     /// keeping the order the file gives them. Ties are broken by each item's
     /// place in the file, as `NeroChapterReader` breaks them, so the order
     /// never rests on how the standard library's sort treats equal items.
-    static func sortedByStart<Item>(_ items: [Item], start: (Item) -> Int) -> [Item] {
+    package static func sortedByStart<Item>(_ items: [Item], start: (Item) -> Int) -> [Item] {
         items.enumerated()
             .sortedStably { first, second in
                 let (firstStart, secondStart) = (start(first.element), start(second.element))

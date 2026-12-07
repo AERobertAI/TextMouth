@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Text Encoding Pop-up's Options (encodingchoice)
 

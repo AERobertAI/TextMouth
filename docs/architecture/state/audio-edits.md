@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## The edit history
-<!-- id: edit-history; keys: undo history, non-destructive editing, edit list, layout version, audioEdits folder, set-aside chapters, takes, Revert to Original; src: TextMouth/Models/AudioEdit.swift, TextMouth/Models/AudioEditList.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/AudioEditing/AudioEditError.swift, TextMouth/Models/BookOrigin.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/SavedFile.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
+<!-- id: edit-history; keys: undo history, non-destructive editing, edit list, layout version, audioEdits folder, set-aside chapters, takes, Revert to Original; src: TextMouth/Models/AudioEdit.swift, TextMouth/Models/AudioEditList.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/AudioEditing/AudioEditError.swift, TextMouth/Models/BookOrigin.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
 
 The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a recording's original take until its first edit.
 
@@ -116,7 +116,7 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
   README.md's Third-party code is its notice.
 
 ## Markers in WAVE, AIFF, and CAF files, and label files
-<!-- id: wave-aiff-caf-markers-labels; keys: AudioMarkerList, holdsChapterMarkers, keepsBookChapters, AUDIO_MARKERS_NOT_WRITTEN, chapterMarkersLeftOut, Audacity labels, FMT11, FMT06; src: TextMouth/Services/AudioMarkerList.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Parsers/AudacityLabels.swift -->
+<!-- id: wave-aiff-caf-markers-labels; keys: AudioMarkerList, holdsChapterMarkers, keepsBookChapters, AUDIO_MARKERS_NOT_WRITTEN, chapterMarkersLeftOut, Audacity labels, FMT11, FMT06; src: TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Parsers/AudacityLabels.swift -->
 
 - AudioEditRenderer.render writes a render's chapters into an MPEG-4 file's chapter track and an MP3's chapter frames as it writes.
   Once the audio is written it writes them into a WAVE, AIFF, or CAF file's marker list (writeMarkers, AudioMarkerList.write, FMT11).

@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The Library tab of Settings (the design of October 30, 2026,
 /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md, section 7): the Library window's

@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// Criteria for matching duplicate books. Checked criteria combine, so none
 /// is offered that two others make together: Same Title checked with Same

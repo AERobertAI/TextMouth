@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// An RTFD is a folder, not a file, and three places measured a book's file
 /// as a regular file: the text cache's fingerprint, the launch's check of

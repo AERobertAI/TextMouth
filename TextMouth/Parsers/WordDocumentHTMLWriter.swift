@@ -38,7 +38,7 @@ import Foundation
 ///
 /// Everything it keeps is in strings; there is no recursion, and nothing the
 /// file says is used as a size or an index here.
-struct WordHTMLWriter {
+package struct WordHTMLWriter {
 
     // MARK: Inputs
 
@@ -65,7 +65,7 @@ struct WordHTMLWriter {
     /// A document with more page breaks than this reader numbers has no
     /// pages (`TextutilPageBreaks.maximumPages`); the writer says so by
     /// throwing this, and the caller writes the document again without pages.
-    struct PageLimitExceeded: Error {}
+    package struct PageLimitExceeded: Error {}
 
     /// The most nested fields the writer follows.
     private static let maximumFieldDepth = 10_000
@@ -132,7 +132,7 @@ struct WordHTMLWriter {
     /// How many page breaks have been met.
     private var pageBreakCount = 0
     /// Whether a letter or digit has been written.
-    private(set) var wroteCountedCharacter = false
+    package private(set) var wroteCountedCharacter = false
 
     // Fields. Each entry is true while the field is in its instruction part.
     private var fields: [Bool] = []
@@ -164,7 +164,7 @@ struct WordHTMLWriter {
     ///   - numbersAreWords: whether a list's numbers are written as words
     ///     (`WordDocumentReader.speaksListNumbers`).
     ///   - fonts: the document's fonts, for its symbols.
-    init(
+    package init(
         styles: WordStyleSheet, sections: WordSections, includesPages: Bool, outputLimit: Int,
         paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordFormatRuns<WordCharacterFormat>,
         lists: WordListTables = .none, numbersAreWords: Bool = false, fonts: WordFontTable = .none
@@ -186,7 +186,7 @@ struct WordHTMLWriter {
     /// Positions must not go back.
     /// - Throws: `PageLimitExceeded` or `DocumentTooLargeError`, as described
     ///   there.
-    mutating func add(position: Int, unit: UInt16) throws {
+    package mutating func add(position: Int, unit: UInt16) throws {
         lastPosition = position
         // A surrogate pair is one character; a half on its own is damage,
         // read as the replacement character.
@@ -733,7 +733,7 @@ struct WordHTMLWriter {
     /// themselves ([MS-DOC] Determining Level Number). Only the main story
     /// has pages, and the guess at headings is made from it alone.
     /// - Parameter isMain: whether it is the main story.
-    mutating func beginStory(isMain: Bool) throws {
+    package mutating func beginStory(isMain: Bool) throws {
         try endOpenParagraph(at: lastPosition)
         closeTable()
         closeLists()
@@ -760,7 +760,7 @@ struct WordHTMLWriter {
     /// Ends the text, writing any paragraph no mark ended and closing any
     /// table, and returns the body of the document: with page 1 at its
     /// start when pages are asked for and the text holds a letter or digit.
-    mutating func finish(endingAt position: Int) throws -> String {
+    package mutating func finish(endingAt position: Int) throws -> String {
         try endOpenParagraph(at: position)
         closeTable()
         closeLists()
@@ -800,7 +800,7 @@ struct WordHTMLWriter {
     }
 
     /// `text` escaped for HTML text and attribute values.
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         var result = ""
         for scalar in text.unicodeScalars {
             if scalar == "\"" { result += "&quot;" } else { append(scalar, to: &result) }

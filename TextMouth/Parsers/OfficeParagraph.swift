@@ -5,17 +5,17 @@ import Foundation
 /// The look of the text being read: the emphasis and the size (in half
 /// points, as the rich-text blocks keep it) that `RTFSizeHeadings` and the
 /// HTML writer use.
-struct OfficeRun: Equatable {
-    var bold = false
-    var italic = false
-    var size = 24
+package struct OfficeRun: Equatable {
+    package var bold = false
+    package var italic = false
+    package var size = 24
     /// Whether the text is hidden (a paragraph style hides its text, and a
     /// span can show it again): hidden text is not kept.
-    var hidden = false
+    package var hidden = false
 
     /// This run with the properties given put over it; a nil one is
     /// inherited. `size` is in half points.
-    func applying(bold: Bool?, italic: Bool?, size: Int?) -> OfficeRun {
+    package func applying(bold: Bool?, italic: Bool?, size: Int?) -> OfficeRun {
         var run = self
         if let bold { run.bold = bold }
         if let italic { run.italic = italic }
@@ -26,10 +26,10 @@ struct OfficeRun: Equatable {
     /// The size of the text of a description (a picture's alt text): no real
     /// text has it, so that the guess at headings by size can leave such a
     /// paragraph out of its census and out of its candidates.
-    static let descriptionSize = -1
+    package static let descriptionSize = -1
 
     /// `points` as half points, held to a sane range.
-    static func halfPoints(_ points: Double) -> Int {
+    package static func halfPoints(_ points: Double) -> Int {
         min(max(Int((points * 2).rounded()), 1), 2_000)
     }
 }
@@ -37,7 +37,7 @@ struct OfficeRun: Equatable {
 /// One piece of an open paragraph, kept until the paragraph is finished,
 /// because a paragraph can turn out to be hidden after its words are read
 /// (`text:hidden-paragraph` comes after the text it hides).
-enum OfficePiece {
+package enum OfficePiece {
     /// Words, in the look they were read in.
     case text(String, OfficeRun)
     /// `text:line-break`.
@@ -53,7 +53,7 @@ enum OfficePiece {
 /// A block that waits for the paragraph around it to be written: what is
 /// anchored in a paragraph (a text box, a shape, a picture's description) is
 /// read right after the paragraph, so that its sentence stays whole.
-enum OfficeDeferred {
+package enum OfficeDeferred {
     /// A paragraph that ended inside the paragraph.
     case paragraph(OfficeOpenParagraph)
     /// A table begins, with whether its style begins a page before and after it.
@@ -69,50 +69,50 @@ enum OfficeDeferred {
 /// A paragraph or heading whose end has not been read yet. The readers of
 /// OpenDocument text (FMT27) and Word 2003 XML (FMT53) both keep their
 /// paragraphs here.
-struct OfficeOpenParagraph {
+package struct OfficeOpenParagraph {
     /// What the paragraph becomes when it ends.
-    var kind: RTFBlockBuilder.Kind
+    package var kind: RTFBlockBuilder.Kind
     /// Whether the paragraph begins a page after it ends
     /// (`fo:break-after`).
-    var startsPageAfter = false
+    package var startsPageAfter = false
     /// How many `text:hidden-paragraph` fields the paragraph holds that are
     /// hiding it and that are not: it is hidden when it holds some and all
     /// of them hide it.
-    var hidingFields = 0
-    var shownFields = 0
+    package var hidingFields = 0
+    package var shownFields = 0
     /// Whether a style hides the paragraph's text: it is then dropped unless
     /// a span shows some of its words again.
-    var isHiddenByStyle = false
+    package var isHiddenByStyle = false
 
     /// Whether the paragraph's fields hide it altogether.
-    var isHidden: Bool { hidingFields > 0 && shownFields == 0 }
+    package var isHidden: Bool { hidingFields > 0 && shownFields == 0 }
 
     /// Whether the paragraph held hidden text, which was left out: a paragraph
     /// that then holds no words begins no page.
-    var hasHiddenText = false
+    package var hasHiddenText = false
 
     /// What has been read of the paragraph since it began, or since its
     /// pieces were last written out.
-    var pieces: [OfficePiece] = []
+    package var pieces: [OfficePiece] = []
     /// The notes whose references are in the paragraph, in order. They are
     /// read (after the main text) only if the paragraph is, so a note in
     /// hidden text is not read.
-    var notes: [OfficeFlow] = []
+    package var notes: [OfficeFlow] = []
     /// What is anchored in the paragraph (the paragraphs and tables of text
     /// boxes and shapes, and pictures' descriptions), finished and waiting:
     /// written right after the paragraph, so its sentence stays whole, and
     /// not at all if it is hidden.
-    var deferred: [OfficeDeferred] = []
+    package var deferred: [OfficeDeferred] = []
 
     /// Whether the pieces hold a character other than white space.
-    var hasWords: Bool {
+    package var hasWords: Bool {
         pieces.contains { piece in
             if case .text(let words, _) = piece { return words.unicodeScalars.contains { !$0.properties.isWhitespace } }
             return false
         }
     }
     /// The look of the text now, and the looks of the spans around it.
-    private(set) var run: OfficeRun
+    package private(set) var run: OfficeRun
     private var enclosingRuns: [OfficeRun] = []
     /// Whether the text so far ends in white space (or is empty), so that
     /// the next white space of the markup collapses into it: OpenDocument
@@ -120,7 +120,7 @@ struct OfficeOpenParagraph {
     /// the start of a paragraph or after a line break.
     private var followsSpace = true
 
-    init(kind: RTFBlockBuilder.Kind, run: OfficeRun) {
+    package init(kind: RTFBlockBuilder.Kind, run: OfficeRun) {
         self.kind = kind
         self.run = run
     }
@@ -128,13 +128,13 @@ struct OfficeOpenParagraph {
     // MARK: Looks
 
     /// Begins a span or link whose text has the look `run`.
-    mutating func beginSpan(_ run: OfficeRun) {
+    package mutating func beginSpan(_ run: OfficeRun) {
         enclosingRuns.append(self.run)
         self.run = run
     }
 
     /// Ends the span or link begun last.
-    mutating func endSpan() {
+    package mutating func endSpan() {
         if let enclosing = enclosingRuns.popLast() { run = enclosing }
     }
 
@@ -144,7 +144,7 @@ struct OfficeOpenParagraph {
     /// OpenDocument reads it.
     /// - Returns: the number of bytes of text added.
     @discardableResult
-    mutating func addCharacters(_ characters: String) -> Int {
+    package mutating func addCharacters(_ characters: String) -> Int {
         // Hidden text is not kept, and does not change the spacing around it.
         guard !run.hidden else { return 0 }
         var text = ""
@@ -172,7 +172,7 @@ struct OfficeOpenParagraph {
 
     /// Adds words that stand as they are (`text:s`, `text:tab`): they do
     /// not collapse, and white space after them is not dropped.
-    mutating func addExplicit(_ text: String) {
+    package mutating func addExplicit(_ text: String) {
         add(Self.spoken(text))
         followsSpace = false
     }
@@ -184,7 +184,7 @@ struct OfficeOpenParagraph {
 
     /// `text` as it is heard: no soft hyphens, which show only where a line
     /// breaks and would join or split a word, and no-break spaces as spaces.
-    static func spoken(_ text: String) -> String {
+    package static func spoken(_ text: String) -> String {
         guard text.unicodeScalars.contains(where: { $0 == softHyphen || $0 == noBreakSpace || $0 == narrowNoBreakSpace }) else {
             return text
         }
@@ -196,7 +196,7 @@ struct OfficeOpenParagraph {
     }
 
     /// `text:line-break`.
-    mutating func addLineBreak() {
+    package mutating func addLineBreak() {
         guard !run.hidden else { return }
         pieces.append(.lineBreak)
         followsSpace = true
@@ -207,7 +207,7 @@ struct OfficeOpenParagraph {
     /// apart with a space, so that the marker, which is no white space,
     /// joins nothing. The layout's own break (`soft`) adds no space: it
     /// falls between words, and not inside one.
-    mutating func addPageStart(soft: Bool = false) {
+    package mutating func addPageStart(soft: Bool = false) {
         if !soft, case .text(let before, _)? = pieces.last, let last = before.unicodeScalars.last,
            !last.properties.isWhitespace {
             add(" ")
@@ -222,7 +222,7 @@ struct OfficeOpenParagraph {
     /// paragraph as it is and returns false. A dash or an asterisk and a
     /// space are words, not a bullet: the tab is what shows a mark.
     /// - Parameter bullets: the characters that are bullets.
-    mutating func removeLeadingBullet(from bullets: Set<Character>) -> Bool {
+    package mutating func removeLeadingBullet(from bullets: Set<Character>) -> Bool {
         guard case .text(let first, let look)? = pieces.first else { return false }
         var rest = Substring(first).drop(while: { $0.isWhitespace })
         guard let bullet = rest.first, bullets.contains(bullet) else { return false }
@@ -257,46 +257,46 @@ struct OfficeOpenParagraph {
 /// One open list of an OpenDocument document (`text:list`): the list style
 /// its items are marked by, and whether the next paragraph is the first of
 /// an item.
-struct OfficeOpenList {
+package struct OfficeOpenList {
     /// The list style by name, from the list or the one around it.
-    var styleName: String?
+    package var styleName: String?
     /// For the lists of OpenDocument 1.1 (`text:ordered-list` and
     /// `text:unordered-list`), which say what they are: true for a numbered
     /// list. Nil for a list whose style says.
-    var isNumbered: Bool?
+    package var isNumbered: Bool?
     /// Whether a list item has begun and its first paragraph has not. Only
     /// that paragraph is the item's; the item's others are paragraphs of
     /// the text.
-    var awaitsFirstParagraph = false
+    package var awaitsFirstParagraph = false
 }
 
 /// Where paragraphs are being collected: the main text, or the notes that
 /// follow it. Each has its own builder, so a note in the middle of a
 /// paragraph does not break the paragraph.
-final class OfficeFlow {
+package final class OfficeFlow {
     /// Builds the blocks: it gathers the words, places the pages, groups
     /// the cells of a table, and keeps the budget (`RTFBlockBuilder`).
-    var builder: RTFBlockBuilder
+    package var builder: RTFBlockBuilder
     /// How many tables are open: a table inside a cell is read into the
     /// cell around it.
-    var tableDepth = 0
+    package var tableDepth = 0
     /// Whether each open table's style ends its page (`fo:break-after`).
-    var tablesStartPageAfter: [Bool] = []
+    package var tablesStartPageAfter: [Bool] = []
     /// The paragraphs of the cell open, if a file repeats the cell, to be
     /// read again for each repeat.
-    var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
+    package var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
     /// The notes of the paragraphs written in this flow, in file order: the
     /// notes of a note follow it.
-    var committedNotes: [OfficeFlow] = []
+    package var committedNotes: [OfficeFlow] = []
     /// The lists open, outermost first, and the lists open outside each
     /// text box that is open (a text box starts lists of its own).
-    var lists: [OfficeOpenList] = []
-    var listsOutsideTextBoxes: [[OfficeOpenList]] = []
+    package var lists: [OfficeOpenList] = []
+    package var listsOutsideTextBoxes: [[OfficeOpenList]] = []
     /// The paragraphs open, outermost first: a text box in a paragraph
     /// holds paragraphs of its own.
-    var paragraphs: [OfficeOpenParagraph] = []
+    package var paragraphs: [OfficeOpenParagraph] = []
 
-    init(includesPages: Bool, limit: Int64) {
+    package init(includesPages: Bool, limit: Int64) {
         builder = RTFBlockBuilder(includesPages: includesPages, limit: limit)
     }
 }

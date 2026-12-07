@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// A .tmb package offered for import, identified before anything is copied:
 /// by its bookInfo.json, validated against its content, or, when Remove from
@@ -528,32 +529,9 @@ extension FileImportService {
         return package.appendingPathComponent(name)
     }
 
-    /// Whether the entry `name` in a package can be the book's own content:
-    /// anything that is not hidden and is not one of the files TextMouth
-    /// keeps beside the content (bookInfo.json and the content index beside
-    /// it, the content.md text cache and the copies Edit Text keeps of it, a
-    /// recording's origin record and its original take (`BookOrigin`), the
-    /// audio edit history's folder (`AudioEditPackage`), an audiobook's
-    /// transcript and the copies kept of an unusable one
-    /// (`TextMouthPaths.isTranscriptFile`), a podcast episode's chapters
-    /// (`TextMouthPaths.podcastChaptersFileName`), the book's picture
-    /// descriptions and the copies kept of them
-    /// (`TextMouthPaths.isPictureDescriptionsFile`), the cachedAudio folder,
-    /// and the removal marker).
+    /// `PackageFileNames.isPackageContentName(_:)`.
     static func isPackageContentName(_ name: String) -> Bool {
-        !name.hasPrefix(".")
-            && name != TextMouthPaths.bookInfoFileName
-            && name != TextMouthPaths.contentIndexFileName
-            && name != TextMouthPaths.contentMarkdownFileName
-            && name != BookOrigin.fileName
-            && name != BookOrigin.originalTakeFileName
-            && name != AudioEditPackage.folderName
-            && name != TextMouthPaths.cachedAudioFolderName
-            && name != TextMouthPaths.removedFromLibraryMarkerName
-            && name != TextMouthPaths.podcastChaptersFileName
-            && !TextMouthPaths.isKeptTextCopy(name)
-            && !TextMouthPaths.isTranscriptFile(name)
-            && !TextMouthPaths.isPictureDescriptionsFile(name)
+        PackageFileNames.isPackageContentName(name)
     }
 
     /// The checksum a book rebuilt from its content is known by: the MD5 of

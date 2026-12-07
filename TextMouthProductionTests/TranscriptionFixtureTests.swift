@@ -2,6 +2,7 @@ import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Transcription with this Mac's own recognizer (FR05), on the DAISY audio
 /// books some checkouts keep in TestData: a person reading Fire Safety and

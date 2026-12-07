@@ -4,13 +4,13 @@ import ZIPFoundation
 
 extension EPUBParser {
     /// Both the direct reader and cache writer consume this same extraction.
-    struct PreparedChapter {
-        var markdown: String
-        var chapter: Chapter
+    package struct PreparedChapter {
+        package var markdown: String
+        package var chapter: Chapter
         /// The path, inside the book's archive, of the document the chapter
         /// was read from, which its pictures' sources are relative to
         /// (`EPUBPictures`); empty for a chapter of a book that is no EPUB.
-        var path = ""
+        package var path = ""
     }
 
     /// An archive-relative destination retains its fragment and hierarchy so
@@ -154,7 +154,7 @@ extension EPUBParser {
     /// what cache format 3.0.7 made.
     /// - Throws: `EPUBParserError.noReadableChapters` with the report when
     ///   no chapter holds text, since an empty book is not a reading.
-    static func preparedChapters(
+    package static func preparedChapters(
         archive: IndexedArchive,
         opfPath: String,
         opfData: OPFData,
@@ -588,7 +588,7 @@ extension EPUBParser {
     /// the first ">" after the prefix, which must be preceded by the rest of
     /// the suffix and at least one character before that. A "<" before the
     /// ">" means no marker begins there, and its text is read.
-    static func holdsOnlyWhitespaceAndPageMarkers(_ markdown: String) -> Bool {
+    package static func holdsOnlyWhitespaceAndPageMarkers(_ markdown: String) -> Bool {
         let scalars = markdown.unicodeScalars
         var position = scalars.startIndex
         while position < scalars.endIndex {

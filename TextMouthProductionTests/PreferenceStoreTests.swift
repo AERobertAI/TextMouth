@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The preferences store's building blocks (TODO C04): a preference defined
 /// once, with its owner, and the observer through which owners and the

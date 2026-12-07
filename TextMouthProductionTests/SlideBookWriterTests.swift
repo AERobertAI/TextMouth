@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What a listener hears of a slide deck (FMT33, FMT36): the book
 /// `SlideBookWriter` makes of the slide model, whichever reader filled it.

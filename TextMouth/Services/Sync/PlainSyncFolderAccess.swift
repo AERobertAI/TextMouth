@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthFeeds
 
 // MARK: - Reaching the Sync Folder on the Mac (FR43)
 

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// What the iPhone adds to the feed reader (FR53, phase F1): the hub that opens
 /// the Add Feed sheet once the Add to Library sheet has closed and hands a row's

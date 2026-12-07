@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// The formats TextMouth's own audio readers read, at import
 /// (`OwnAudioConverter`, through `ImportAudioConverter`): each is known by

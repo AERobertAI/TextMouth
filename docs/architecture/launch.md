@@ -3,10 +3,18 @@
 
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
+## The libraries' seams
+<!-- id: launch-library-seams; keys: LaunchSeams, install, diagnostic log sink, first thing at launch, InterfaceText problems; src: TextMouth/App/LaunchSeams.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
+
+Both apps call `LaunchSeams.install()` first, before anything logs: TextMouthApp's initializer on the Mac, `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
+It gives each library what only the app can do ([The libraries](libraries.md#what-stays-in-the-apps-and-the-seams)), and `InterfaceText.reportProblemsToDiagnosticLog()` follows it.
+A line logged before the log's sink is installed is held in memory and written when it is.
+Each app installs Search Library's file access, `LibrarySearchFiles.install`, in the same launch code.
+
 ## Cloud services at app start
 <!-- id: cloud-services-at-app-start; keys: iCloud, startup order, app init; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
 
-TextMouthApp's initializer installs the real cloud services (CloudServices.installSystemServices) before anything else runs: SwiftUI creates LibraryViewModel before applicationWillFinishLaunching, and the library's launch check uses them.
+TextMouthApp's initializer installs the real cloud services (CloudServices.installSystemServices) right after the seams: SwiftUI creates LibraryViewModel before applicationWillFinishLaunching, and the library's launch check uses them.
 
 ## The router before any window
 <!-- id: router-before-any-window; keys: Finder open, open file, first window, LibraryWindowRouter; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/LibraryWindowRouter.swift -->
@@ -79,7 +87,7 @@ A protected book (see [Password-protected books](state/protected-books.md)) is s
 Before the metadata refresh, it takes the edits of audiobooks' manifests made while TextMouth was closed or on another Mac (takeOutsideManifestEdits, FR18), one book at a time on a utility queue, leaving books whose files are in the cloud as they are.
 
 ## Search Library preparation
-<!-- id: search-library-preparation; keys: search index, Low Power Mode, background priority, text search; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Services/TextSearch/LibrarySearchPreparer.swift -->
+<!-- id: search-library-preparation; keys: search index, Low Power Mode, background priority, text search; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Search/LibrarySearchPreparer.swift -->
 
 When every pass that rebuilds books' texts has ended, LibraryViewModel.startupMaintenanceDidEnd() starts Search Library's background preparation (LibrarySearchPreparation.shared.libraryIsReady(books:moves:); see [Search Library's search texts](state/text-caches-rereads-edits.md)).
 It is a pass that makes the search text of each book that has none or whose text changed, two books at a time at background priority, held back while the data directory moves, and not run in Low Power Mode or in a process hosting tests.
@@ -120,7 +128,7 @@ A config.json with no "default…" entry and no object is in the old form, and i
 While the data directory is unavailable, ConfigService reads, writes, and watches nothing, and it reconciles the file once the library is back.
 
 ## Memory guard and converter sweep
-<!-- id: memory-guard-converter-sweep; keys: afconvert, textutil, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: memory-guard-converter-sweep; keys: afconvert, textutil, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 applicationDidFinishLaunching:
 - tells of a quit to protect the Mac (PlaybackMemoryGuard.tellOfAQuitToProtectTheMac);

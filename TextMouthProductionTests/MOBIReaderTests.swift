@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own reader of Kindle (MOBI 6) books (FMT42), against the real
 /// files in `TestData/format-samples/mobi` (Project Gutenberg's and one made

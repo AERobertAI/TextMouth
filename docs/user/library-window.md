@@ -226,7 +226,7 @@ Book Info, in a book's context menu, edits a plain text, Markdown, or HTML book'
 Save waits for a title of more than spaces, and drops the spaces typed around the title or the author.
 
 ### The Braille Code row
-<!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/BrailleTableCatalog.swift -->
+<!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 A braille book's sheet, under the heading Book Information, has the same fields and one more row, "Braille Code", after Format, which names the code the book was imported with, such as "Unified English Braille, contracted (Grade 2)".
 VoiceOver reads it as "Braille Code, Unified English Braille, contracted (Grade 2)".
@@ -257,7 +257,7 @@ A transcribed audiobook's also offer Clean Up Transcript (Experimental)… and D
 A feed's episode, whose audio can't be edited, offers no Edit Audio….
 
 ## Exporting from the Library window
-<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
 
 File menu, Export… exports the books selected in the Library window, and a book's context menu (VO-Shift-M) has Export… too, or Export 3 Books… for a selection of three (see [Exporting books](exporting-books.md)); with no book selected, VoiceOver says "No books are selected."
 With neither a Library window nor a book's window in front, as when only Settings is open, File menu, Export… says so instead: "No Library window or book is open, so there is nothing to export." or "Switch to a Library or book window, then choose Export again."
@@ -265,7 +265,7 @@ A text book's context menu, and a transcribed audiobook's, also has Edit Text in
 These commands aren't among the row's actions in VoiceOver's Actions menu.
 
 ## The summary line
-<!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Models/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
+<!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Base/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
 A summary line gives each location's book count and its listening time remaining at the current speed, and, in a library in the cloud, how many of its books are in the cloud and how many are kept on this Mac.
 The count never counts a feed's episodes and articles as books: where the Feeds section lists feeds, it names them beside the books, as in "743 books, 2 feeds", or "2 feeds" where there is no book.

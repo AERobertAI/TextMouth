@@ -1,6 +1,7 @@
 import CoreGraphics
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How a picture's recognized lines become its page's paragraphs, and a
 /// book's pages its content.md (FMT34): a chapter for each page with text in

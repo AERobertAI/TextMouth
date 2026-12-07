@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Reads and writes a book's audio edit history (FR04, `AudioEditHistory`):
 /// edits.json in the package's audioEdits folder (`AudioEditPackage`).

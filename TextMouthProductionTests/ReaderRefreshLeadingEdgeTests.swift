@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The reader refreshes its display of the cursor on the leading edge (the
 /// audit's C6, November 13, 2026): a change that comes a whole refresh

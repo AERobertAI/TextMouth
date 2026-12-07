@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
 // with every bound checked, the errors a reader ends in, what a reader says
@@ -13,7 +14,7 @@ import Foundation
 // file holds. A damaged or crafted file ends in an `OwnAudioError`.
 
 /// Why one of TextMouth's own audio readers gave a file up.
-enum OwnAudioError: Error, Equatable, Sendable {
+package enum OwnAudioError: Error, Equatable, Sendable {
     /// The bytes are not of the format the reader reads.
     case notThisFormat
     /// The file is of the format, in a form the reader refuses; `reason`
@@ -31,18 +32,18 @@ enum OwnAudioError: Error, Equatable, Sendable {
 
 /// The words a listener hears about a file one of the readers refuses. Each
 /// reason finishes "… because <reason>."
-enum OwnAudioWording {
+package enum OwnAudioWording {
     /// A True Audio file locked with a password (format 2).
-    static let ttaPassword = "it is locked with a password" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let ttaPassword = "it is locked with a password" // l10n: no (a parser's damage reason: finishes "because …", question 3)
     /// A True Audio file of floating-point samples or another unknown form.
-    static let ttaForm = "it is a kind of True Audio file TextMouth does not know" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let ttaForm = "it is a kind of True Audio file TextMouth does not know" // l10n: no (a parser's damage reason: finishes "because …", question 3)
     /// A True Audio file whose channels, bit depth, or sample rate no
     /// encoder writes.
-    static let ttaShape = "its channels, bit depth, or sample rate are outside what True Audio allows" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let ttaShape = "its channels, bit depth, or sample rate are outside what True Audio allows" // l10n: no (a parser's damage reason: finishes "because …", question 3)
 
     /// The sentence for a file named `fileName` given up with `error`. The
     /// reason inside "because …" is a parser's English (question 3).
-    static func sentence(for error: OwnAudioError, fileName: String) -> String {
+    package static func sentence(for error: OwnAudioError, fileName: String) -> String {
         switch error {
         case .notThisFormat:
             // Translators: Why an audio file could not be converted at import: its bytes are not of the format its extension names. %@ is the file's name.
@@ -64,7 +65,7 @@ enum OwnAudioWording {
 
     /// The name of the correction file of the hybrid WavPack file named
     /// `fileName`: the same name ending in .wvc.
-    static func companionName(of fileName: String) -> String {
+    package static func companionName(of fileName: String) -> String {
         let stem = (fileName as NSString).deletingPathExtension
         guard let ending = OwnAudioFormat.wavPack.companionExtension else { return fileName }
         return (stem as NSString).appendingPathExtension(ending) ?? fileName
@@ -72,34 +73,54 @@ enum OwnAudioWording {
 }
 
 /// What a reader says of the audio in a file, from its header alone.
-struct OwnAudioStream: Equatable, Sendable {
+package struct OwnAudioStream: Equatable, Sendable {
     /// The sample rate in hertz, above 0.
-    let sampleRate: Int
+    package let sampleRate: Int
     /// The channel count, above 0.
-    let channels: Int
+    package let channels: Int
     /// The bits in a sample, from 1 to 32.
-    let bitsPerSample: Int
+    package let bitsPerSample: Int
     /// Whether a sample is a 32-bit floating-point number, handed over as
     /// its bit pattern.
-    var isFloat = false
+    package var isFloat = false
     /// Whether decoding gives the encoder's input back exactly. False only
     /// for a WavPack hybrid file read without its correction file.
-    var isLossless = true
+    package var isLossless = true
     /// How many frames (one sample of every channel) the file holds.
-    let frames: Int
+    package let frames: Int
     /// Which loudspeaker each channel is, as the bits of a WAVE channel
     /// mask, or nil when the file does not say.
-    var channelMask: UInt32?
+    package var channelMask: UInt32?
+
+    /// Makes one from each stored property, as the initializer Swift writes does; written
+    /// out so that code outside this module can call it (FR76).
+    package init(
+        sampleRate: Int,
+        channels: Int,
+        bitsPerSample: Int,
+        isFloat: Bool = false,
+        isLossless: Bool = true,
+        frames: Int,
+        channelMask: UInt32? = nil
+    ) {
+        self.sampleRate = sampleRate
+        self.channels = channels
+        self.bitsPerSample = bitsPerSample
+        self.isFloat = isFloat
+        self.isLossless = isLossless
+        self.frames = frames
+        self.channelMask = channelMask
+    }
 
     /// How long the stream lasts, in seconds.
-    var duration: TimeInterval {
+    package var duration: TimeInterval {
         sampleRate > 0 ? Double(frames) / Double(sampleRate) : 0
     }
 }
 
 /// One of TextMouth's own audio readers, opened on a file: it hands the
 /// audio over block by block, so memory stays small whatever the length.
-protocol OwnAudioDecoder {
+package protocol OwnAudioDecoder {
     /// What the header says of the audio.
     var stream: OwnAudioStream { get }
 
@@ -115,18 +136,18 @@ protocol OwnAudioDecoder {
 /// a file on disk, read with `pread(2)` and never mapped (a mapped file
 /// that shrinks under the reader ends the process), or bytes in memory,
 /// which the tests and the fuzzers use.
-final class OwnAudioBytes {
+package final class OwnAudioBytes {
     /// The file's descriptor, or -1 for bytes in memory.
     private let descriptor: Int32
     /// The bytes in memory, empty for a file on disk.
     private let memory: [UInt8]
     /// How many bytes there are.
-    let count: Int
+    package let count: Int
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
     /// checked with `fstat`, so a FIFO or a device is never waited on.
-    init?(path: String) {
+    package init?(path: String) {
         let opened = open(path, O_RDONLY | O_NONBLOCK)
         guard opened >= 0 else { return nil }
         var status = stat()
@@ -140,7 +161,7 @@ final class OwnAudioBytes {
     }
 
     /// Bytes already in memory.
-    init(_ bytes: [UInt8]) {
+    package init(_ bytes: [UInt8]) {
         descriptor = -1
         memory = bytes
         count = bytes.count
@@ -153,7 +174,7 @@ final class OwnAudioBytes {
     /// Exactly `length` bytes starting at `offset`.
     /// - Throws: `OwnAudioError.truncated` when the file does not hold them
     ///   all, or the read fails.
-    func read(at offset: Int, count length: Int) throws -> [UInt8] {
+    package func read(at offset: Int, count length: Int) throws -> [UInt8] {
         guard offset >= 0, length >= 0, offset <= count, length <= count - offset else {
             throw OwnAudioError.truncated
         }
@@ -176,7 +197,7 @@ final class OwnAudioBytes {
 
     /// Up to `length` bytes starting at `offset`: fewer when the file ends
     /// sooner, and none when `offset` is outside it or the read fails.
-    func readUpTo(at offset: Int, count length: Int) -> [UInt8] {
+    package func readUpTo(at offset: Int, count length: Int) -> [UInt8] {
         guard offset >= 0, offset < count, length > 0 else { return [] }
         return (try? read(at: offset, count: min(length, count - offset))) ?? []
     }
@@ -184,22 +205,22 @@ final class OwnAudioBytes {
 
 /// Little-endian numbers read from bytes, with the bounds checked: a field
 /// that is not wholly inside the bytes reads as nil.
-enum OwnAudioLittleEndian {
+package enum OwnAudioLittleEndian {
     /// The unsigned 16-bit number at `offset`.
-    static func uint16(_ bytes: [UInt8], _ offset: Int) -> UInt16? {
+    package static func uint16(_ bytes: [UInt8], _ offset: Int) -> UInt16? {
         guard offset >= 0, bytes.count >= 2, offset <= bytes.count - 2 else { return nil }
         return UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
     }
 
     /// The unsigned 32-bit number at `offset`.
-    static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
+    package static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
         guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else { return nil }
         return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
             | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
     }
 
     /// Whether `bytes` holds the ASCII text `text` at `offset`.
-    static func holds(_ bytes: [UInt8], _ text: String, at offset: Int) -> Bool {
+    package static func holds(_ bytes: [UInt8], _ text: String, at offset: Int) -> Bool {
         let wanted = Array(text.utf8)
         guard offset >= 0, bytes.count >= wanted.count, offset <= bytes.count - wanted.count else { return false }
         return bytes[offset..<offset + wanted.count].elementsEqual(wanted)
@@ -208,7 +229,7 @@ enum OwnAudioLittleEndian {
 
 /// The standard CRC-32 (polynomial 0xEDB88320), which True Audio and
 /// Monkey's Audio put after their headers and frames.
-enum OwnAudioCRC32 {
+package enum OwnAudioCRC32 {
     /// The 256 values a byte steps the checksum by.
     private static let table: [UInt32] = (0..<256).map { index in
         var value = UInt32(index)
@@ -217,7 +238,7 @@ enum OwnAudioCRC32 {
     }
 
     /// The checksum of `bytes[range]`; the range must lie inside the bytes.
-    static func checksum(_ bytes: [UInt8], in range: Range<Int>) -> UInt32 {
+    package static func checksum(_ bytes: [UInt8], in range: Range<Int>) -> UInt32 {
         var crc: UInt32 = 0xFFFF_FFFF
         table.withUnsafeBufferPointer { table in
             bytes.withUnsafeBufferPointer { bytes in
@@ -229,11 +250,11 @@ enum OwnAudioCRC32 {
 }
 
 /// The ID3v2 tag some files carry ahead of their audio.
-enum OwnAudioLeadingTag {
+package enum OwnAudioLeadingTag {
     /// The length in bytes of an ID3v2 tag that starts `head`, the first
     /// bytes of a file, or 0 when it starts with none: the ten-byte header,
     /// the size its four 7-bit bytes give, and a footer when flagged.
-    static func id3v2Length(in head: [UInt8]) -> Int {
+    package static func id3v2Length(in head: [UInt8]) -> Int {
         guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }

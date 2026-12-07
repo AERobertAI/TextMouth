@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Damaged braille on both platforms (DR34): random cells and random print
 /// through the translator with each bundled table, and the braille samples

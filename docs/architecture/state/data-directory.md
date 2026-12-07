@@ -197,7 +197,7 @@ The session lease: this Mac's note, in a library another Mac can open, that it h
   A file whose name begins with this Mac's ID, as a sync service's conflict copy of this Mac's own lease does (`<Mac ID> 2.json`), never counts as another Mac, and ages out as any lease does.
 
 ## Files several Macs write
-<!-- id: files-several-macs-write; keys: multi-Mac, conflict copy, stand-in, dataless, unsaved notice, crash safety; src: TextMouth/Services/SavedFile.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouthProductionTests/MultiMacCrashSafetyTests.swift -->
+<!-- id: files-several-macs-write; keys: multi-Mac, conflict copy, stand-in, dataless, unsaved notice, crash safety; src: TextMouth/Services/SavedFile+App.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouthProductionTests/MultiMacCrashSafetyTests.swift -->
 
 Files several Macs write: reading_stats.json and substitutions.json, which TextMouth reads whole and replaces whole, and which another Mac sharing a library in the cloud writes too.
 
@@ -231,7 +231,7 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
   It checks that the code reading each may log a line, warn of another Mac, show the recovery sheet or the Library Not Available screen, or leave a row as it is, but never crashes, hangs the main thread, or deletes anything.
 
 ## This Mac's own folders
-<!-- id: this-mac-own-folders; keys: Application Support, Caches, machine-local, scratch folders, not synced; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/App/TextMouthRuntime.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Services/Feeds/FeedStore.swift -->
+<!-- id: this-mac-own-folders; keys: Application Support, Caches, machine-local, scratch folders, not synced; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 This Mac's own folders.
 

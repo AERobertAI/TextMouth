@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every import converts its Ogg audio to AAC before anything reads it as a
 /// book or plays it (B06, item 2): a ZIP of tracks, a folder of tracks, and

@@ -4,10 +4,10 @@ import Foundation
 /// and page markers, PG01) into the Markdown a converter is building, so
 /// every converter places them alike and none can delete a paragraph's words
 /// from speech.
-enum MarkdownMarkerWriter {
+package enum MarkdownMarkerWriter {
 
     /// Where the next output lands in the Markdown being built.
-    enum LinePosition: Equatable {
+    package enum LinePosition: Equatable {
         /// After visible content on the current line.
         case withinLine
         /// At the start of a line that continues a paragraph (after a line
@@ -31,7 +31,7 @@ enum MarkdownMarkerWriter {
     /// Classify the end of `markdown` from its last two lines only, so the cost
     /// does not grow with the chapter. Spaces and tabs are indentation, not
     /// content, as in CommonMark. Scalars keep "\r\n" from hiding a newline.
-    static func linePosition(of markdown: String) -> LinePosition {
+    package static func linePosition(of markdown: String) -> LinePosition {
         placement(atEndOf: markdown).position
     }
 
@@ -82,7 +82,7 @@ enum MarkdownMarkerWriter {
     ///     paragraph's text before its list marker): the marker is placed as
     ///     described above.
     ///   - markdown: The Markdown being built.
-    static func write(
+    package static func write(
         _ marker: String,
         inline: Bool,
         keepingWordsApart: Bool = false,
@@ -99,7 +99,7 @@ enum MarkdownMarkerWriter {
     /// writes (`write(_:inline:keepingWordsApart:continuationAtMargin:remembering:into:)`):
     /// where the last marker went, when it went at the end of the line before
     /// a blank last line, and the Markdown's length after it.
-    struct RunMemo {
+    package struct RunMemo {
         /// The Markdown's length in UTF-8 bytes right after the write that made
         /// this memo; -1 when there is nothing to remember.
         fileprivate var length = -1
@@ -111,7 +111,7 @@ enum MarkdownMarkerWriter {
         fileprivate var keepingWordsApart = false
 
         /// A memo with nothing remembered: the first marker is placed from the line.
-        init() {}
+        package init() {}
     }
 
     /// `write(_:inline:keepingWordsApart:continuationAtMargin:into:)` for a
@@ -129,7 +129,7 @@ enum MarkdownMarkerWriter {
     /// So the marker is inserted there, and the memo moves on. Anything
     /// written since (the Markdown's length is not the memo's) or any other
     /// kind of write is placed from the line, as ever, and forgets the memo.
-    static func write(
+    package static func write(
         _ marker: String,
         inline: Bool,
         keepingWordsApart: Bool = false,
@@ -211,7 +211,7 @@ enum MarkdownMarkerWriter {
 
     /// Ensure `markdown` ends with a blank line (two newlines), unless it is
     /// empty or already does.
-    static func ensureBlankLine(_ markdown: inout String) {
+    package static func ensureBlankLine(_ markdown: inout String) {
         if markdown.isEmpty { return }
         if !markdown.hasSuffix("\n\n") {
             if markdown.hasSuffix("\n") {

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Helpers for tests of what a book does as it ends (`EndBehaviorMatrixTests`,
 // `IntegrationSleepTimerTests`): a reader of a text book whose speech is held

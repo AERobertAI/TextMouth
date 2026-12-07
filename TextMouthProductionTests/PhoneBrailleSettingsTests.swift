@@ -1,6 +1,8 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 // The iPhone's Braille section of Settings (FR32): what its rows say and what its list of tables offers, as plain decisions
 // the Mac's test host runs (`PhoneSettingsModel`); the screen itself is tested on the iPhone (BrailleSettingsUITests).

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Coming back the next day (spec: "Coming back the next day"): at the app's
 /// first activation, the book open when it last ended is opened again, paused at

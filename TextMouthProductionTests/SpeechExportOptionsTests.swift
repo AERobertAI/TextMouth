@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The spoken audio options of the Export dialog (FMT43): every word they
 /// show or speak, the state behind them, and the view that draws them.

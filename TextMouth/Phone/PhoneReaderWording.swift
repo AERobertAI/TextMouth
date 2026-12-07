@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words the iPhone's reader needs that the Mac doesn't have, each as the
 /// spec gives it ("One vocabulary", under "New words, in one place", and the

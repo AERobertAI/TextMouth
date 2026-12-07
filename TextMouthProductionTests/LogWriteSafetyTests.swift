@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Diagnostic logging must never crash the app, however the disk behaves, and
 /// must never grow without bound (TODO Q07). Every test writes only inside a

@@ -1,4 +1,5 @@
 import AppKit
+import TextMouthBase
 
 /// What Edit Text (FR05, `BookTextEditor`) and Edit Manifest (FR17,
 /// `BookManifestEditor`) share: a file of a book's package opened in the

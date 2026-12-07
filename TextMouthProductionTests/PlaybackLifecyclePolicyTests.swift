@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 @MainActor
 final class PlaybackLifecyclePolicyTests: XCTestCase {

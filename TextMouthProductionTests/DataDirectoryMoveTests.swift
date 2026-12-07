@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Moving the data directory, as Move Library Here and Reset to Default do,
 /// runs off the main actor with its progress shown and a Cancel (FR02). It
