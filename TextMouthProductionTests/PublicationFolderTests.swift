@@ -250,6 +250,31 @@ final class PublicationFolderTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
     }
 
+    /// An import's Cancel stops the checksum and the packing at their next
+    /// file (`ImportCancellation`), so a large folder's import ends when the
+    /// person cancels it, not once every byte has been read and packed. An
+    /// import not cancelled reads and packs the same folder.
+    func testCancelStopsTheChecksumAndThePacking() throws {
+        let folder = try writeFolder(Fixtures.epub())
+        let publication = try XCTUnwrap(PublicationFolder.detect(at: folder))
+        let cancelled = ImportCancellation()
+        cancelled.cancel()
+
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancelled) {
+            try PublicationFolder.contentHash(of: folder)
+        }) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancelled) {
+            try publication.pack(folder, into: sources.appendingPathComponent("cancelled.epub"))
+        }) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+
+        XCTAssertNoThrow(try PublicationFolder.contentHash(of: folder))
+        XCTAssertNoThrow(try publication.pack(folder, into: sources.appendingPathComponent("packed.epub")))
+    }
+
     /// A folder with no `mimetype` packs without one, and the packed file is
     /// named by the folder: with the kind's extension unless it has it.
     func testAFolderWithoutAMimetypePacksWithoutOneAndIsNamedByTheFolder() throws {

@@ -2021,8 +2021,14 @@ enum FileImportService {
     /// folder holding the same files under the same names has the same one.
     /// Internal so a cue sheet's import knows its book the same way
     /// (`importCueSheetWithReport`).
-    static func folderHash(of paths: [String], in folder: URL) throws -> String {
-        folderHash(ofDigests: try paths.map { (path: $0, digest: try md5Hash(of: folder.appendingPathComponent($0))) })
+    /// - Parameter beforeEachFile: run before each file is read; an error it
+    ///   throws, such as an import's Cancel (`ImportCancellation`), ends the
+    ///   reading there.
+    static func folderHash(of paths: [String], in folder: URL, beforeEachFile: () throws -> Void = {}) throws -> String {
+        folderHash(ofDigests: try paths.map { path in
+            try beforeEachFile()
+            return (path: path, digest: try md5Hash(of: folder.appendingPathComponent(path)))
+        })
     }
 
     /// The checksum `folderHash(of:in:)` makes, from `files` already read:

@@ -180,8 +180,14 @@ struct PublicationFolder: Equatable, Sendable {
     /// The checksum the book is known by: the folder's own, from the MD5 of
     /// each regular file and its path (`FileImportService.folderHash(of:in:)`),
     /// so importing the same folder again, from wherever it is, is a duplicate.
+    /// Every byte is read, so an import's Cancel stops the reading at the
+    /// next file (`ImportCancellation`): a folder may hold gigabytes.
+    /// - Throws: `ImportCancelled` once the import is cancelled, or the
+    ///   error reading a file.
     static func contentHash(of folder: URL) throws -> String {
-        try FileImportService.folderHash(of: filePaths(in: folder), in: folder)
+        try FileImportService.folderHash(
+            of: filePaths(in: folder), in: folder, beforeEachFile: ImportCancellation.throwIfCancelled
+        )
     }
 
     /// The checksum of the book whose packed file, in its package, is `file`:
@@ -231,16 +237,18 @@ struct PublicationFolder: Equatable, Sendable {
     /// OpenDocument require), then every other file, compressed, in name
     /// order. The files are those the checksum reads (`filePaths(in:)`): no
     /// symbolic link is followed and no hidden file but an Office package's
-    /// `_rels/.rels` is packed. The folder is only read.
-    /// - Throws: ZIPFoundation's errors, or a file that cannot be read.
+    /// `_rels/.rels` is packed. The folder is only read. An import's Cancel
+    /// stops the packing at the next file (`ImportCancellation`).
+    /// - Throws: `ImportCancelled` once the import is cancelled, ZIPFoundation's
+    ///   errors, or a file that cannot be read.
     func pack(_ folder: URL, into file: URL) throws {
         let archive = try Archive(url: file, accessMode: .create)
         let paths = Self.filePaths(in: folder)
-        if paths.contains(Self.mimetypeName) {
-            try archive.addEntry(with: Self.mimetypeName, relativeTo: folder, compressionMethod: .none)
-        }
-        for path in paths.filter({ $0 != Self.mimetypeName }).sortedStably() {
-            try archive.addEntry(with: path, relativeTo: folder, compressionMethod: .deflate)
+        let ordered = paths.filter { $0 == Self.mimetypeName } + paths.filter { $0 != Self.mimetypeName }.sortedStably()
+        for path in ordered {
+            try ImportCancellation.throwIfCancelled()
+            let compression: CompressionMethod = path == Self.mimetypeName ? .none : .deflate
+            try archive.addEntry(with: path, relativeTo: folder, compressionMethod: compression)
         }
     }
 
