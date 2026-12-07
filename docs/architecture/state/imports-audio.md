@@ -51,7 +51,7 @@ The form is looked at only after the decode has failed, and only for linear PCM,
 The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
 AudioMediaProblem.sentence(file:container:original:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
-  Convert it to 16-bit or 24-bit integer samples, then import it again."
+  Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
 FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
 
 ## Audio of more than two channels
