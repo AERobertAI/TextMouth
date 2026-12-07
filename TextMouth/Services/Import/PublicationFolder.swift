@@ -225,6 +225,16 @@ struct PublicationFolder: Equatable, Sendable {
         FileImportService.regularFilePaths(in: folder, keepsHidden: keepsHidden)
     }
 
+    /// The bytes of the files that make the book (`filePaths(in:)`), by the
+    /// sizes the file system records: about what its packed file takes on
+    /// the disk, which the import asks for before it packs.
+    static func byteCount(of folder: URL) -> Int64 {
+        filePaths(in: folder).reduce(Int64(0)) { total, path in
+            let size = (try? folder.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return ArchiveInspection.saturatingSum(total, Int64(size))
+        }
+    }
+
     /// Whether the hidden file at `path`, relative to the folder, is part of
     /// the book: an Office Open XML package's `_rels/.rels`, hidden by its
     /// name, names the book's main part, so a copy without it is no book.

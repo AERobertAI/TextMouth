@@ -176,6 +176,33 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(after, before)
     }
 
+    /// A folder too big for the disk is refused before anything is packed,
+    /// in the words of a full disk, and nothing is left behind: no working
+    /// copy, no package. With room for its files, the same folder imports.
+    func testAFolderTooBigForTheDiskIsRefusedBeforeItIsPacked() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        let bytes = try ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"].reduce(Int64(0)) { total, path in
+            total + Int64(try XCTUnwrap(folder.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey]).fileSize))
+        }
+        let parent = ArchiveExtractionDirectory.defaultParent
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? [])
+
+        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes - 1)) {
+            try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
+        }) { error in
+            let failure = error as? ImportFailure
+            XCTAssertEqual(failure?.step, .copying)
+            XCTAssertEqual(failure?.reason, "Copying it into the library failed: There isn’t enough free space on the disk.")
+        }
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertEqual(Set((try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []), before)
+
+        let book = try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes)) {
+            try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+        }
+        XCTAssertEqual(book.format, .epub)
+    }
+
     // MARK: - The Book's Own Package
 
     /// The package an unpacked book was imported into checks out against its

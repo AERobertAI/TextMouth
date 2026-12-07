@@ -1388,10 +1388,11 @@ enum FileImportService {
     /// known by the folder's own checksum (`PublicationFolder.contentHash(of:)`),
     /// so the same folder imported again is found a duplicate. The folder is
     /// only read: it is never changed, and never offered for deletion.
-    /// - Throws: an `ImportFailure` naming the folder at reading it (a file
-    ///   that cannot be read, or a disk with no room for the packed file),
-    ///   or what the packed file's import throws, such as the format's own
-    ///   sentence about a damaged book.
+    /// - Throws: an `ImportFailure` naming the folder: at reading it, for a
+    ///   file that cannot be read; at copying it, for a disk without room
+    ///   for the packed file or a packing that fails; or what the packed
+    ///   file's import throws, such as the format's own sentence about a
+    ///   damaged book. `ImportCancelled` when the import is cancelled.
     private static func importPublicationFolder(
         _ publication: PublicationFolder, at folder: URL, toFolder folderPath: String, observer: ImportStepObserver?
     ) throws -> ImportedBook {
@@ -1400,9 +1401,17 @@ enum FileImportService {
         let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let checksum = try PublicationFolder.contentHash(of: folder)
+            // Packing writes the book's file, which a failure names as copying
+            // it into the library.
+            try run.begin(.copying)
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
+            // The packed file is written in full, never cloned, on the
+            // library's disk: a folder too big for it is refused before a
+            // byte is written, in the words of a full disk, as a folder of
+            // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
+            try requireRoom(forWriting: PublicationFolder.byteCount(of: folder), onVolumeOf: directory.directory)
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
             try publication.pack(folder, into: packed)
             return (packed, checksum)
@@ -1890,13 +1899,23 @@ enum FileImportService {
     /// room its copy will not take.
     private static func requireRoom(forCopying sources: [URL], onVolumeOf destination: URL) throws {
         let limits = ArchiveLimits.current
-        guard let available = limits.freeSpace(destination) else { return }
         var needed: Int64 = 0
         for source in sources where !limits.copyIsClone(source, destination) {
             let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             needed = ArchiveInspection.saturatingSum(needed, Int64(size))
         }
-        guard available - limits.freeSpaceReserve >= needed else {
+        try requireRoom(forWriting: needed, onVolumeOf: destination)
+    }
+
+    /// Throws `CocoaError.fileWriteOutOfSpace` unless the disk holding
+    /// `destination` keeps the reserve (`ArchiveLimits.freeSpaceReserve`)
+    /// free once `bytes` more are written on it, with the current limits, as
+    /// `requireRoom(forCopying:onVolumeOf:)` asks for a copy; a disk whose
+    /// free space the system cannot tell is not checked.
+    private static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
+        let limits = ArchiveLimits.current
+        guard let available = limits.freeSpace(destination) else { return }
+        guard available - limits.freeSpaceReserve >= bytes else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
     }
