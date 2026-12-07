@@ -277,6 +277,13 @@ enum BookFormat: String, Codable, CaseIterable {
         }
     }
 
+    /// Whether a book of this format can be a folder when it is imported,
+    /// without being unpacked first: a DAISY book or an NLS BARD braille book
+    /// kept as loose files, and an RTFD. Every other format's source is one
+    /// file; a folder only named like one holds no book of that format
+    /// (`PublicationFolder` finds the folders that do, FR79).
+    var canBeKeptAsFolder: Bool { self == .daisy || self == .braille || self == .rtfd }
+
     /// Whether a book of this format is a Pages, Keynote, or Numbers
     /// document, read by `IWorkDocumentReader`.
     var isIWork: Bool { IWorkKind(self) != nil }
@@ -387,6 +394,14 @@ enum BookFormat: String, Codable, CaseIterable {
         }
         if ext != "tmb", ext != "zip", BardBraillePackage.isPackage(at: url) {
             return .braille
+        }
+        // A book kept unpacked in a folder (an EPUB, a Word or OpenDocument
+        // file) is the format it unzips from, told by its marker files
+        // (FR79), before the DAISY check below can take its package
+        // document for a DAISY book's. An eBraille folder, recognized but
+        // not yet read, is no format yet.
+        if let publication = PublicationFolder.detect(at: url) {
+            return publication.bookFormat
         }
         // Check if a ZIP file is actually a DAISY package
         if ext == "zip" && DAISYParser.isDAISYZip(url: url) {

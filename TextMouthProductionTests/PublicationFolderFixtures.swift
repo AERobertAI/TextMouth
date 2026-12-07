@@ -9,7 +9,7 @@ enum PublicationFolderFixtures {
 
     /// The one sentence of the fixture EPUB's chapter, which the imported
     /// book's text must hold.
-    static let epubSentence = "Check the bilge pump before you leave the mooring."
+    static let epubSentence = "Check the bilge pump before you leave the mooring"
 
     /// The container an EPUB names its package document in, at `packagePath`.
     static func epubContainer(packagePath: String) -> String {
@@ -59,7 +59,7 @@ enum PublicationFolderFixtures {
     }
 
     /// The sentence of the fixture Word document.
-    static let wordSentence = "Rinse the salt from the winches after every crossing."
+    static let wordSentence = "Rinse the salt from the winches after every crossing"
 
     /// An unzipped Word document: its content types, its relationships
     /// naming `word/document.xml`, and that part.
@@ -96,7 +96,7 @@ enum PublicationFolderFixtures {
     }
 
     /// The sentence of the fixture OpenDocument text file.
-    static let textSentence = "Oil the hinges of the chart table lid twice a season."
+    static let textSentence = "Oil the hinges of the chart table lid twice a season"
 
     /// The files of an unzipped OpenDocument file of `mediaType` whose
     /// content part is `content`.
