@@ -119,32 +119,61 @@ final class EBrailleTableChoiceTests: XCTestCase {
     /// the share of a text of it is far above the line, where the same text
     /// uncontracted has none: the two facts the guess rests on, asked of liblouis
     /// with both English codes' tables (the design measured 14.8% in a real
-    /// book). The text is invented.
+    /// book). The texts are invented.
+    ///
+    /// The second text pairs the words ("and the", "of the", "for the", "with
+    /// the"), which English Braille, American Edition writes unspaced and Unified
+    /// English Braille spaces. BANA's The ABCs of UEB, 3.5(b): "by and for the
+    /// people" is ⠴⠯⠿⠮ ⠏ in EBAE and ⠃⠽ ⠯ ⠿ ⠮ ⠏ in UEB. ICEB's Rules of Unified
+    /// English Braille (third edition, 2024), 10.3.1, page 119: "with a knowledge
+    /// of and respect for the rules" is ⠾ ⠁ ⠅ ⠷ ⠯ ⠗⠑⠎⠏⠑⠉⠞ ⠿ ⠮ ⠗⠥⠇⠑⠎. Counting
+    /// only a lone sign, EBAE's pairs measured no share at all (train 1207-0026);
+    /// a word made of the signs alone counts.
     func testContractedEnglishWritesTheFiveWordsAsOneCellEach() throws {
         let folder = try makeSandboxDirectory("EBrailleSigns")
-        // No two of the five words stand side by side: English Braille, American
-        // Edition runs such words together, and the test of a lone sign asks for none.
-        let text = "The barrels and ledgers were counted, the harbour office saw a cousin with lamps, for pay, of course."
-        for (contracted, uncontracted) in [(ueb2, ueb1), (BrailleTableGuess.ebaeTableID, "en-us-g1.ctb")] {
+        let spaced = "The barrels and ledgers were counted, the harbour office saw a cousin with lamps, for pay, of course."
+        let paired = "The barrels and the ledger of the harbour office were counted for the cousin with the lamp."
+        /// The words of `cells` made of two or more of the signs alone: the
+        /// pairs a table wrote unspaced.
+        func pairs(in cells: String) -> Int {
+            cells.unicodeScalars.split(separator: BrailleCells.blank)
+                .filter { $0.count > 1 && $0.allSatisfy(EBrailleTableChoice.wordSigns.contains) }.count
+        }
+        for (contracted, uncontracted, writesPairs) in [(ueb2, ueb1, false), (BrailleTableGuess.ebaeTableID, "en-us-g1.ctb", true)] {
             let words = try BrailleTranslator.translate(
                 ["the", "and", "for", "of", "with"], table: contracted, direction: .printToBraille, workingIn: folder
             )
             XCTAssertEqual(words.count, 5, contracted)
             for word in words {
                 XCTAssertEqual(word.unicodeScalars.count, 1, "\(contracted): \(word)")
-                XCTAssertTrue(EBrailleTableChoice.wordSigns.contains(word.unicodeScalars.first!), "\(contracted): \(word)")
+                XCTAssertTrue(word.unicodeScalars.first.map(EBrailleTableChoice.wordSigns.contains) ?? false, "\(contracted): \(word)")
             }
-            XCTAssertEqual(Set(words.map { $0.unicodeScalars.first! }), EBrailleTableChoice.wordSigns, contracted)
+            XCTAssertEqual(Set(words.compactMap(\.unicodeScalars.first)), EBrailleTableChoice.wordSigns, contracted)
 
-            let contractedCells = try BrailleTranslator.translate([text], table: contracted, direction: .printToBraille, workingIn: folder)[0]
-            let plainCells = try BrailleTranslator.translate([text], table: uncontracted, direction: .printToBraille, workingIn: folder)[0]
-            XCTAssertGreaterThan(
-                EBrailleTableChoice.contractedShare(of: [.paragraph(text: contractedCells)]), EBrailleTableChoice.contractedShareLine,
-                "\(contracted): \(BrailleCells.spaced(contractedCells)) (an ASCII space in it: \(contractedCells.contains(" ")))"
-            )
-            XCTAssertLessThanOrEqual(
-                EBrailleTableChoice.contractedShare(of: [.paragraph(text: plainCells)]), EBrailleTableChoice.contractedShareLine, uncontracted
-            )
+            let contractedCells = try BrailleTranslator.translate([spaced, paired], table: contracted, direction: .printToBraille, workingIn: folder)
+            let plainCells = try BrailleTranslator.translate([spaced, paired], table: uncontracted, direction: .printToBraille, workingIn: folder)
+            XCTAssertEqual(contractedCells.count, 2, contracted)
+            XCTAssertEqual(plainCells.count, 2, uncontracted)
+            for cells in contractedCells {
+                XCTAssertGreaterThan(
+                    EBrailleTableChoice.contractedShare(of: [.paragraph(text: cells)]), EBrailleTableChoice.contractedShareLine,
+                    "\(contracted): \(BrailleCells.spaced(cells)) (an ASCII space in it: \(cells.contains(" ")))"
+                )
+            }
+            for cells in plainCells {
+                XCTAssertLessThanOrEqual(
+                    EBrailleTableChoice.contractedShare(of: [.paragraph(text: cells)]), EBrailleTableChoice.contractedShareLine,
+                    "\(uncontracted): \(BrailleCells.spaced(cells))"
+                )
+            }
+            // The paired text is the case the share must read: EBAE runs the pairs
+            // together (four, measured), UEB writes every sign alone.
+            let pairedCells = contractedCells.last ?? ""
+            if writesPairs {
+                XCTAssertGreaterThan(pairs(in: pairedCells), 0, "\(contracted) spaced the pairs: \(BrailleCells.spaced(pairedCells))")
+            } else {
+                XCTAssertEqual(pairs(in: pairedCells), 0, "\(contracted) joined a pair: \(BrailleCells.spaced(pairedCells))")
+            }
         }
     }
 
