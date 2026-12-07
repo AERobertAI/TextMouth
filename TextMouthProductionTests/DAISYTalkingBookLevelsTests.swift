@@ -113,8 +113,9 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
 
     /// An NCX's nesting gives the sections' levels, and a label's audio is
     /// the section's name clip, whether the label also has text or is audio
-    /// alone; a label of text alone has none. The label audio's files are
-    /// copied beside the book's other audio, though no section plays them.
+    /// alone; a label of text alone is named by its section's first clip,
+    /// as an NCC heading is. The label audio's files are copied beside the
+    /// book's other audio, though no section plays them.
     func testDAISY3NestingAndLabelAudioGiveLevelsAndNameClips() throws {
         let ncx = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -150,7 +151,7 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         XCTAssertEqual(segments.map(\.nameClip), [
             AudioClip(file: "n1.mp3", startTime: 0, endTime: 2.5),
             AudioClip(file: "n2.mp3", startTime: 1, endTime: 3),
-            nil
+            AudioClip(file: "a.mp3", startTime: 20, endTime: 30)
         ])
         XCTAssertEqual(
             try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path).sorted(),
@@ -158,10 +159,11 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         )
     }
 
-    /// A label whose audio file the package lacks gives no name clip, so a
-    /// clip the manifest names is always a file the book holds; the section
-    /// keeps its text name.
-    func testALabelsMissingAudioFileGivesNoNameClip() throws {
+    /// A label whose audio file the package lacks gives no name clip of its
+    /// own, so a clip the manifest names is always a file the book holds:
+    /// the section is named by its first clip instead, and keeps its text
+    /// name.
+    func testALabelsMissingAudioFileLeavesTheFirstClip() throws {
         let ncx = """
         <?xml version="1.0" encoding="UTF-8"?>
         <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
@@ -180,22 +182,25 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         )
 
         XCTAssertEqual(manifest.segments?.map(\.title), ["Opening"])
-        XCTAssertEqual(manifest.segments?.map(\.nameClip), [nil])
+        XCTAssertEqual(manifest.segments?.map(\.nameClip), [AudioClip(file: "a.mp3", startTime: 0, endTime: 10)])
     }
 
-    /// A DAISY 3 heading with a text label only has no name clip: the book
-    /// holds no audio for its name, and its own `par` is not taken for one.
-    func testDAISY3TextLabelWithoutAudioHasNoNameClip() throws {
+    /// A DAISY 3 heading whose label is text alone is named by the first
+    /// phrase its section plays, as an NCC heading is: a navPoint points at
+    /// the start of its part of the book, which its heading spoken begins.
+    /// The phrase alone, not the stretch the section plays joined.
+    func testDAISY3TextLabelIsNamedByItsFirstPhrase() throws {
         let manifest = try DAISYAudioConverter.convertToAudioBook(
             from: InMemoryDAISYPackage(Fixtures.daisy3Files(
                 headings: [("Opening", "content/part1.smil#p1")],
-                smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 10)])]
+                smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 4), ("p2", "a.mp3", 4, 10)])]
             )),
             version: .daisy3,
             toDirectory: try makeAudioDirectory()
         )
 
-        XCTAssertEqual(manifest.segments?.map(\.nameClip), [nil])
+        XCTAssertEqual(manifest.segments?.map(\.clips), [[AudioClip(file: "a.mp3", startTime: 0, endTime: 10)]])
+        XCTAssertEqual(manifest.segments?.map(\.nameClip), [AudioClip(file: "a.mp3", startTime: 0, endTime: 4)])
         XCTAssertEqual(manifest.segments?.map(\.level), [1])
     }
 

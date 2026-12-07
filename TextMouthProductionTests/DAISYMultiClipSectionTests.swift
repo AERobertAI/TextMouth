@@ -378,7 +378,11 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         XCTAssertEqual(index.chapters[1].audio?.duration, 2)
         XCTAssertEqual(index.chapters[1].audio?.clips?.count, 3)
         XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: audioDirectory))
-        XCTAssertEqual(index.restoredAudioSegments()?.last, survey)
+        // The index restores what playback needs, the title and every clip;
+        // the name clip stays in manifest.json.
+        let restored = try XCTUnwrap(index.restoredAudioSegments()?.last)
+        XCTAssertEqual(restored.title, survey.title)
+        XCTAssertEqual(restored.clips, survey.clips)
     }
 
     /// The converted heading, played as the reader plays it from its start,

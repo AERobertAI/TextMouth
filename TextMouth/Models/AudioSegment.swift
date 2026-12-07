@@ -34,10 +34,11 @@ struct AudioSegment: Hashable, Sendable {
     /// without a level, which includes every section imported before
     /// sections had one.
     private(set) var level: Int = AudioSegment.headingLevels.lowerBound
-    /// The audio that speaks the section's name, when the book has it: the
-    /// heading's own clip in a DAISY 2.02 book, the navigation label's
-    /// audio in a DAISY 3 book. Kept so that the name can be heard again
-    /// later, without the DAISY files; nothing plays or reads it yet.
+    /// The audio that speaks the section's name, when the book has it: its
+    /// navigation label's audio, where a DAISY 3 book gives one, or else
+    /// the narrator's first phrase at its heading. Kept so that the name
+    /// can be heard again later, without the DAISY files; nothing plays or
+    /// reads it yet.
     var nameClip: AudioClip?
 
     /// The levels a heading may have: those HTML and Markdown define, which

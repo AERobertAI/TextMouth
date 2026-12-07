@@ -186,18 +186,6 @@ class DAISYAudioSMILParser: DAISYSAXParser {
 /// A heading in a DAISY book's navigation (an NCX navPoint or an NCC
 /// heading), and where its audio starts: a fragment of a SMIL file.
 struct DAISYNavigationReference: Equatable {
-    /// Where the audio that speaks a heading's name comes from.
-    enum NameSource: Equatable {
-        /// The first clip the heading's section plays: DAISY 2.02 has each
-        /// SMIL file begin with the heading spoken (§2.3.4.1), and the
-        /// narrator's first phrase there speaks it.
-        case firstClip
-        /// The audio of the heading's navigation label, as the NCX gives
-        /// it (DAISY 3, Z39.86-2005 §8.3), or nil when the label is text
-        /// alone and the book has no audio for the name.
-        case labelAudio(DAISYPlaybackSequence.Clip?)
-    }
-
     /// The heading's title; empty for a label that is audio alone.
     let title: String
     /// The SMIL file's path inside the package.
@@ -208,36 +196,33 @@ struct DAISYNavigationReference: Equatable {
     /// The heading's level, 1 for the top (an NCC's `h1`, an NCX's
     /// outermost `navPoint`), as the book's navigation gives it.
     let level: Int
-    /// Where the audio that speaks the heading's name comes from.
-    let nameSource: NameSource
+    /// The audio of the heading's navigation label, which speaks its name
+    /// (DAISY 3, Z39.86-2005 §8.5: "the audio presentation of the same
+    /// information"), its file a path inside the package; nil when the
+    /// label is text alone, as an NCC heading always is.
+    let labelAudio: DAISYPlaybackSequence.Clip?
 
     /// The reference to `target`, as the navigation file `navigationFile`
     /// writes it, made by the heading `title` at `level`. A `labelAudio`
     /// clip's file is named as `navigationFile` writes it, and is resolved
-    /// from there; without one, the heading's name is spoken by its
-    /// section's first clip when `namedByFirstClip` and nowhere otherwise.
+    /// from there.
     init(
         title: String,
         target: String,
         in navigationFile: String,
         level: Int = 1,
-        labelAudio: DAISYAudioClip? = nil,
-        namedByFirstClip: Bool = false
+        labelAudio: DAISYAudioClip? = nil
     ) {
         self.title = title
         self.level = level
         fragment = ParserUtilities.splitFragment(target).fragment
         smilPath = ParserUtilities.resolvedPackagePath(target, relativeTo: navigationFile, preserveFragment: false)
-        if namedByFirstClip {
-            nameSource = .firstClip
-        } else {
-            nameSource = .labelAudio(labelAudio.map { clip in
-                DAISYPlaybackSequence.Clip(
-                    audioPath: DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: navigationFile),
-                    startTime: clip.startTime,
-                    endTime: clip.endTime
-                )
-            })
+        self.labelAudio = labelAudio.map { clip in
+            DAISYPlaybackSequence.Clip(
+                audioPath: DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: navigationFile),
+                startTime: clip.startTime,
+                endTime: clip.endTime
+            )
         }
     }
 }
@@ -442,9 +427,7 @@ enum DAISYAudioConverter {
         // own order is the reading order.
         let segments = try sectionSegments(
             for: nccResult.headings.map {
-                DAISYNavigationReference(
-                    title: $0.text, target: $0.href, in: nccPath, level: $0.level, namedByFirstClip: true
-                )
+                DAISYNavigationReference(title: $0.text, target: $0.href, in: nccPath, level: $0.level)
             },
             readingOrder: [],
             provider: provider,
@@ -539,19 +522,19 @@ enum DAISYAudioConverter {
             // the narration each, before the joining.
             let phrases = section.filter(\.playsSomething)
             let clips = joiningContinuousClips(phrases).map(copiedClip)
-            // The clip that speaks the heading's name, when the book has it.
-            let nameClip: AudioClip?
-            switch reference.nameSource {
-            case .firstClip:
-                // The narrator's first phrase, not the stretch it begins: a
-                // heading's `par` can hold its whole section, minutes of
-                // phrases joined into one stretch, of which only the first
-                // phrase or two speak the heading.
-                nameClip = phrases.first.map(copiedClip)
-            case .labelAudio(let clip):
-                // A label's clip of some length, whose file the package holds.
-                nameClip = clip.flatMap { $0.playsSomething && packageFiles.contains($0.audioPath) ? copiedClip($0) : nil }
+            // The clip that speaks the heading's name: its label's audio, a
+            // clip of some length whose file the package holds, or else the
+            // narrator's first phrase at the heading. Every heading's audio
+            // begins there: a DAISY 2.02 SMIL file begins with its heading
+            // spoken (§2.3.4.1), and a navPoint points at the start of its
+            // part of the book (Z39.86-2005 §8.3). Only the first phrase, not
+            // the stretch it begins: a heading's `par` can hold its whole
+            // section, minutes of phrases joined into one stretch, of which
+            // only the first phrase or two speak the heading.
+            let labelClip = reference.labelAudio.flatMap { clip in
+                clip.playsSomething && packageFiles.contains(clip.audioPath) ? clip : nil
             }
+            let nameClip = (labelClip ?? phrases.first).map(copiedClip)
             // A heading whose label is audio alone has no title of its own:
             // it is named by its place among the sections, and then by the
             // audio, where the import can hear it.
