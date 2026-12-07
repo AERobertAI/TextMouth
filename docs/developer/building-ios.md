@@ -87,7 +87,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
   A request that says `"ios": false` leaves it out.
   Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and then the interface tests (`TextMouthiOSUITests`) in an iPhone 17 simulator on the image's iOS 27.2 runtime.
-  Each bundle has an `xcodebuild` run of its own, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
+  Each bundle has an `xcodebuild` run of its own, and the unit tests that write with the voices another before the interface run, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
   It does so when the request asks for them (every full suite, the phone area, or a class of either bundle).
   The interface tests press Play and type as a person does, which is why the iPhone tests run there and not here: no iPhone test of either bundle needs a simulator on this Mac.
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
@@ -326,3 +326,4 @@ This is how the iPhone team builds and runs the app there.
   The interface tests that press Play or type run on GitHub's runners, where nobody listens, and so do the unit tests, which make no sound and so never skip.
   On this Mac the interface tests that make sound skip unless `TEXTMOUTH_UI_SOUND` is 1, and only `Scripts/agents/run-ios-ui-tests.py` sets it, which refuses to run anywhere but on a GitHub runner (see [Testing the iPhone app](testing-iphone.md)).
   Nothing records audio anywhere.
+  The VoiceOver tests turn VoiceOver on, which would take over the user's own, so they run only in a request sent by hand on GitHub ([VoiceOver tests on GitHub](testing-voiceover.md)).

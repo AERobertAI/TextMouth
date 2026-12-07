@@ -148,7 +148,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
   With the job as it is now, `AVAssetReader` decodes in 0.06 to 0.15 s (a probe, request key `audio_probe`), so the hang has not been seen again, and 87 audio tests left the skip list.
   With every skip off, the 24 audio classes ran 598 tests in 183 s, and only the 2 `AudioEngineBehaviorTests` failed, since AudioQueue cannot start.
-  The app still contains a hang (see The audio-decoding hang under Rules the runner's failures led to).
+  The app still holds one thread for a hung read (see The audio-decoding hang under Rules the runner's failures led to).
 - **A blocked call in the concurrency pool starves the app.**
   Swift's pool has one thread for each core, and the runner has 3 or 4.
   `AVSpeechSynthesisVoice.speechVoices()` waits on a semaphore with no limit that the runner's speech service never signals, so three listings in pool tasks hold all three threads, and every other task of the process (a download's, a reader's, a test's) waits behind them.
@@ -162,6 +162,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 - **Probes** are request keys sent by hand with `github_run.py`; no train or suite sets them, and nothing they print is a verdict.
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
+  `voiceover_probe` asks whether VoiceOver starts, moves, and speaks in a test ([VoiceOver tests on GitHub](testing-voiceover.md)).
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
   `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds the allowance up to a whole minute (its logs say "exceeded execution time allowance of 2 minutes"), so the runner sets 120 seconds, and then restarts the test host and goes on.
@@ -256,10 +257,11 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
   `AudioMediaProbe`'s decode check (`AVAssetReader`'s `copyNextSampleBuffer`, which never returns on the runner's audio) runs on a dispatch queue and not in the pool, so a hung read takes one thread and not the tests after it.
   The probe waits for it at most `decodeDeadline` (60 seconds).
   `AudioMediaProbe.duration(of:decoding:deadline:)` takes the check and the deadline, so a test can hold it.
-  Past the deadline the readers are told `cancelReading()` (whether that ends a hung read has not been seen: the hang cannot be made to happen on demand).
+  Past the deadline the probe marks the job abandoned and calls none of its readers (B55: a `cancelReading()` from the deadline's thread, which Apple's header forbids beside `copyNextSampleBuffer`, is the likely cause, unproven, of two `EXC_BAD_ACCESS` ends of the iPhone host in `startReading()`).
+  The check cancels its own reader at its next step.
   The file passes on its header's length rather than being refused as damaged, since a read that is only slow must not make a book "damaged".
-  A check that still does not return keeps one dispatch thread.
-  Three tests with a held check prove it: the passed-in check decides, a hung check is given up on at the deadline, and more held checks than cores leave the pool free.
+  A check that still does not return keeps one dispatch thread and its reader.
+  Tests with a held check prove it: the passed-in check decides, a hung check is given up on, more held checks than cores leave the pool free, and one held in `startReading()` cancels its reader itself.
   The tests that read audio now run on the runner.
 - **`SpeechBufferSynthesizerTests.testStopEndsAWriteAtOnce`** looks up a stand-in voice first, which takes longer on a cold runner, so it presses Stop only after the write has started.
   `testStopPressedBeforeTheWriteStartsEndsItWithNothingToStop` pins the other outcome.
@@ -299,22 +301,4 @@ To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every
   Also, after many downloads of the large result bundles (130 MB for each failed shard), GitHub answered "503 Egress is over the account limit" to `gh run download` for a while; the job logs stayed readable through `gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`.
   Download a bundle only to look into a failure.
 
-## Safety
-<!-- id: safety; keys: security, permissions, token, secrets, pull request, fork, pinned actions, refspec; src: Scripts/agents/github_run.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/tests/test_workflow.py, Scripts/agents/tests/test_github_run.py -->
-
-The workflow reads the repository and nothing else: a read-only token, no secrets, GitHub's own actions pinned to commit hashes, and a trigger of a push to `TestBuild` alone, so a pull request or a fork starts no job.
-`Scripts/agents/github_run.py` pushes only `<commit>:refs/heads/TestBuild` (with `--no-follow-tags`, so no tag goes with it), builds that refspec from a constant, makes the commit from tracked files with git's plumbing, and checks before it pushes:
-- that no object the push would send, in the tip's tree or in the history behind it that origin does not have, has a path under `build/`, `humanQuestions/`, or `humanReports/` (names are read NUL-separated, so quoted ones are checked too);
-- that, once `test-build.yml` is on origin's main (it is, so the guard is on), the tree's `.github/workflows/` and `.github/actions/` are the same as main's, so a merged branch cannot widen the workflow's permissions or add a step; and
-- that origin's push URL is this repository's.
-
-`.github/workflows/check.yml` (`make check`) runs for pushes to `main` and for pull requests, and not for `TestBuild`; a test keeps it so.
-The workflow tests (`Scripts/agents/tests/test_workflow.py`) pin these rules for the three files (`test-build.yml`, the shared `tests.yml`, and the local action `setup-xcode`) and for the jobs `check.yml` calls them with:
-- that `tests.yml` has no concurrency group of its own (one could cancel the caller's runs),
-- that `check.yml` is in a group that is not `test-build`,
-- that the request given as an input reaches a job only through the environment, and
-- that every action is GitHub's own and pinned to a hash.
-
-Workflow changes can be proved on `TestBuild` only for what `test-build.yml` shares with `check.yml`; the gate job and the call from `check.yml` itself run only for a push to main or a pull request.
-
-The tests of all of this are in `Scripts/agents/tests`: the fake `gh`, the bare throwaway repository used as the push target, and the pretend clock mean none reaches GitHub or waits.
+The workflow's safety rules (token, secrets, pinned actions, the trigger) are in [Tests on GitHub Actions: safety](testing-github-safety.md).
