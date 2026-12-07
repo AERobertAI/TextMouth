@@ -33,7 +33,8 @@ How a Release build is made smaller, which builds take which settings, how a tra
 - **Reflection names stay.**
   The script sets no `SWIFT_REFLECTION_METADATA_LEVEL`, since `without-names` would make `"\(error)"` and `String(describing:)` show only a type's name, and debug-log lines and problem reports print errors and cases that way.
   The three places that store or log a case's name write it out anyway (`PhoneImportQuestion.Choice.id`, `AudioEditError.caseName`, `RecordingCaptureError`'s description), and `ReflectionNamesTests` pins them.
-  The level `none` is rejected in the study: SwiftUI finds a view's dynamic properties through reflection.
+  The level `none` is rejected in the study for the apps: SwiftUI finds a view's dynamic properties through reflection.
+  The six libraries hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
   - For good, delete its entry from `SETTINGS` or `FRONTEND_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.

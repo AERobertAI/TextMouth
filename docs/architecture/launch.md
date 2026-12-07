@@ -3,10 +3,18 @@
 
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
+## The libraries' seams
+<!-- id: launch-library-seams; keys: LaunchSeams, install, diagnostic log sink, first thing at launch, InterfaceText problems; src: TextMouth/App/LaunchSeams.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
+
+Both apps call `LaunchSeams.install()` first, before anything logs: TextMouthApp's initializer on the Mac, `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
+It gives each library what only the app can do ([The libraries](libraries.md#what-stays-in-the-apps-and-the-seams)), and `InterfaceText.reportProblemsToDiagnosticLog()` follows it.
+A line logged before the log's sink is installed is held in memory and written when it is.
+Each app installs Search Library's file access, `LibrarySearchFiles.install`, in the same launch code.
+
 ## Cloud services at app start
 <!-- id: cloud-services-at-app-start; keys: iCloud, startup order, app init; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
 
-TextMouthApp's initializer installs the real cloud services (CloudServices.installSystemServices) before anything else runs: SwiftUI creates LibraryViewModel before applicationWillFinishLaunching, and the library's launch check uses them.
+TextMouthApp's initializer installs the real cloud services (CloudServices.installSystemServices) right after the seams: SwiftUI creates LibraryViewModel before applicationWillFinishLaunching, and the library's launch check uses them.
 
 ## The router before any window
 <!-- id: router-before-any-window; keys: Finder open, open file, first window, LibraryWindowRouter; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/LibraryWindowRouter.swift -->

@@ -228,7 +228,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 - The sheet is `PhoneSearchSheet` (`Platform/iOS/Views/Reader/`), thin over `PhoneBookSearchSource` and over the Mac's `BookSearchModel` and `BookSearchEngine`.
   - VoiceOver's order is the title, Back to Book, the field, the status line, the regular-expression switch, a "Search results" heading, and then the results in the order they lie in the book.
-  - The Mac's words are shared through `BookSearchWording` (`Views/Reader/BookSearchView.swift`): the field's label "Search text" and its two hints, the switch's label "Use regular expression" and its hint, the "Search results" label, and Back to Book's hint "Close search and return to the book".
+  - The Mac's words are shared through `BookSearchWording` (`Search/BookSearchWording.swift`): the field's label "Search text" and its two hints, the switch's label "Use regular expression" and its hint, the "Search results" label, and Back to Book's hint "Close search and return to the book".
     The Mac's sheet reads them from there too, with the values unchanged.
   - Only what the phone adds is in `PhoneBookSearchVocabulary`: the button's hint, a result row's hint "Goes to this result."
     (the Mac's "Activate to navigate to this result" names a gesture), and the typing pause.

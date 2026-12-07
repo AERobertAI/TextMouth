@@ -12,7 +12,7 @@ project.yml defines two apps over one source folder.
 
 - It compiles the TextMouth source folder less `TextMouth/Platform/macOS/` and the Mac's `TextMouth/Resources/`, so it compiles the files both apps share and `TextMouth/Platform/iOS/`.
 - It is the product TextMouth, with the module name TextMouth, for iOS 26.0, and has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`.
-  It takes the same two Swift packages (ZIPFoundation and swift-cmark), the vendored SwiftSoup through its own library target, SwiftSoup_iOS, and its own builds of the four C libraries it links.
+  It takes the one Swift package (ZIPFoundation), the vendored SwiftSoup and cmark-gfm through library targets of their own (SwiftSoup_iOS and CMarkGFM_iOS), the `_iOS` twins of the six libraries ([The libraries](../architecture/libraries.md)), and its own builds of the four C libraries it links.
   They are `LAME_iOS`, `ObjCExceptionCatcher_iOS`, `liblouis_iOS`, TextMouthBrailleLibrary_iOS (the braille translation, DR34), and FFmpeg_iOS (FFmpeg with TextMouth's session, FMT54; see [The FFmpeg build](building.md#the-ffmpeg-build)).
   The file project.yml defines each library, SwiftSoup included, once, as a target template, and builds it for each platform; the Mac targets' settings are as they were.
 - It has no helper program, since iOS lets an app start none, so it runs liblouis and FFmpeg's session inside the app (see [The translator on the iPhone](../architecture/state/imports-braille-tables.md#the-translator-on-the-iphone)).
@@ -20,7 +20,7 @@ project.yml defines two apps over one source folder.
 - It is the iPhone app: the Library, the reader, Settings, and importing, built from research/IOS-INTERFACE-SPEC-2026-11-07.md (see [The two apps and the platform folders](../architecture/platforms.md)).
   Nothing has run on a phone.
 - Its scheme, `TextMouthiOS`, is committed.
-  The Mac's schemes are still Xcode's own, so `-scheme TextMouth`, which `make build` and the tests use, builds the Mac app alone.
+  The Mac's scheme, `TextMouth`, is committed too: `make build` and the tests use it, it builds the Mac app and its libraries, and it runs both Mac test bundles (see [Testing the libraries](testing-libraries.md)).
 - Xcode builds it only once its iOS platform is downloaded (see [What you need](building.md)).
   Until then, `make typecheck-ios` is how its code is checked.
 - Building it for the simulator is the next section.
@@ -37,13 +37,15 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   Xcode 27's compiler colors and links its diagnostics even in a log file, so `typecheck.py` strips those escapes before it matches them.
   It builds no FFmpeg: its package links a C stand-in for the session's functions, written against the session's real header (see [The FFmpeg build](building.md#the-ffmpeg-build)).
   A clean run means the iOS app's sources compile and link; because it builds a package of its own and not the Xcode target, it does not test the target's build settings.
+  The package has a target for each library of `Scripts/layers/layers.conf`, from its folders and on the libraries below it, and the app on top of them; cmark-gfm is two targets of the package, from `Vendor/swift-cmark`.
+  Its Debug build gives each library the flag that makes a print by reflection an error ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)), so such a line fails here as it does in Xcode.
   It takes about two minutes once it has the lock.
   `CENSUS=1` reads each `import AppKit` as `import UIKit` in the copy, so that a file does not stop at "no such module 'AppKit'" and every AppKit name left in it is reported; it counts what is left, and is not what the app must pass.
   The run without it is the strict one.
   With `--emit-strings` (`Scripts/ios/typecheck.py`) the compiler also writes the strings it finds, with no debug information; nothing runs it since `make l10n-sync` reads the code itself (see [Localizing TextMouth's code](localization.md#how-the-sync-reads-the-code)).
 - **`make typecheck-mac`** does the same for the Mac: the sources the Mac app compiles, built and linked in about two minutes, without xcodebuild or the hosted tests.
   It ends BUILD SUCCEEDED when the Mac app's code compiles and links.
-- **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package.
+- **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package, and the host-free one, `TextMouthModuleTests`, after it.
   It copies the folder `TextMouthProductionTests` and the files `project.yml` lists for that target from `TextMouthTests/Sources/Tests` into one target of the probe package and builds it with `swift build --target TextMouthProductionTests`.
   It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
   An error in a listed file is reported under the file's repository path.

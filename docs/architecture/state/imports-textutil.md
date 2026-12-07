@@ -73,13 +73,13 @@ Otherwise it puts it in a new `TextMouth-textutil-<UUID>` folder in TextutilDocu
 No library package and no folder of an imported file ever receives one.
 
 ### Cancel
-<!-- id: textutil-cancel; keys: Cancel button, cancel import, kill child process, ZIP batch, no alert, cancellation checks, Redo Text Extraction; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/DOCXParser+Converter.swift -->
+<!-- id: textutil-cancel; keys: Cancel button, cancel import, kill child process, ZIP batch, no alert, cancellation checks, Redo Text Extraction; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Base/ImportCancellation.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/DOCXParser+Converter.swift -->
 
 Cancel: SerialImportQueue.enqueue binds the queue's cancellation as ImportCancellation.current around each import.
 TextutilConverter.html reads it on the import's thread and waits through AsyncBridge.waitForResult(cancelledBy:), which cancels the detached task, and so kills the child, when ImportCancellation.cancel() runs the handlers that whileRunning(_:then:) registered.
 The import throws ImportCancelled, which ImportRun.perform passes on after an IMPORT_CANCELLED line, presentImportError ignores, so there is no alert, and a ZIP batch turns into a cancelled result (.afterBooks) with that book left out.
 A conversion outside an import (the reader, startup maintenance, Redo Text Extraction) finds no current cancellation, and no import's Cancel stops it.
-An own reader starts no child, so Cancel reaches it only through ImportCancellation.throwIfCancelled() (Services/ArchiveExtraction.swift), which throws ImportCancelled as a cancelled textutil conversion ends, and does nothing outside an import.
+An own reader starts no child, so Cancel reaches it only through ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift), which throws ImportCancelled as a cancelled textutil conversion ends, and does nothing outside an import.
 The readers that ask it:
 
 - RTF (before the read and every RTFInterpreter.tokensBetweenCancellationChecks, 4,096 tokens),

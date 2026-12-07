@@ -112,7 +112,7 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 - Each name is an area from `Scripts/test/areas.conf`, a test class, or one test method written `Class/testMethod`.
   The method must be a `func testX()` in the class's own file, and a typo is refused with the closest names.
   Classes and methods mix in one run, and a method whose class is also named runs once, with its class.
-  The file has 34 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every hosted test class.
+  The file has 34 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
   A merge that adds test classes should place them: `--unassigned` lists the classes no area names, and ends "0 unassigned classes" when every class is placed.
 - Name every area in one command.
   One `xcodebuild` runs them all, through the build-slot wrapper, so no registration on the agents' message board is needed (an agent sets `BBS_AGENT=<name>` to report to the board).

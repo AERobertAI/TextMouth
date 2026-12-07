@@ -246,9 +246,9 @@ TextMouthRuntime (Base/TextMouthRuntime.swift): the one switch that keeps hosted
 ViewBodyCounter (Views/ViewBodyCounter.swift): how many times a view's body ran, counted in Debug builds for the tests that check what a change redraws.
 
 ## DatalessFiles
-<!-- id: datalessfiles; keys: iCloud, file provider, evicted file, cloud-only; src: TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: datalessfiles; keys: iCloud, file provider, evicted file, cloud-only; src: TextMouth/Base/DatalessFiles.swift -->
 
-DatalessFiles (Models/CloudStorageContract.swift): whether a file's content is only in the cloud, and running work that must never download with dataless files left there.
+DatalessFiles (Base/DatalessFiles.swift): whether a file's content is only in the cloud, and running work that must never download with dataless files left there.
 
 ## LibraryIndexQuarantine
 <!-- id: libraryindexquarantine; keys: corrupt file, copy aside, backup, library.json, recovery, undecodable; src: TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift -->
@@ -272,9 +272,9 @@ OnDiskMemory.remember(_:for:) is for bytes just read, or known to be what the fi
 The caller must encode the same content to the same bytes, with sorted keys and a fixed row order, and confine the value to the queue it reads and writes on, since it does no locking of its own.
 
 ## MachineLocalPaths
-<!-- id: machinelocalpaths; keys: not synced, iCloud, local folder, working copy; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/RecordingTake.swift -->
+<!-- id: machinelocalpaths; keys: not synced, iCloud, local folder, working copy; src: TextMouth/Base/MachineLocalPaths.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/RecordingTake.swift -->
 
-MachineLocalPaths (Models/CloudStorageContract.swift): this Mac's own folders, which never sync:
+MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which never sync:
 - its Logs folder;
 - the working copies;
 - import staging;
