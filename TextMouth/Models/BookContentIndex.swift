@@ -276,7 +276,9 @@ struct BookContentIndex: Codable, Hashable {
     /// it plays, or nil for any other layout or when a chapter or any of its
     /// clips lacks its timing or file (again all or nothing, so segments
     /// never shift onto the wrong chapter). Each clip ends at its start plus
-    /// its length.
+    /// its length. The index keeps what playback needs: a section's heading
+    /// level lives in its chapter's heading, and its name clip stays in the
+    /// book's manifest.json, so a restored section has neither.
     func restoredAudioSegments() -> [AudioSegment]? {
         guard audioLayout == .segmented else { return nil }
         let restored = chapters.compactMap { chapter -> AudioSegment? in
