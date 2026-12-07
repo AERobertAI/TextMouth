@@ -161,15 +161,15 @@ enum FormattedChapterWriter {
     /// The line feed, which parts blocks and lines.
     private static let lineFeed: UInt16 = 0x0A
 
-    /// Whether `unit` shows nothing: white space of any width (Unicode's
-    /// White_Space, the em and thin spaces too), or a mark that takes no room
-    /// (a format character: a zero-width space, a byte order mark, or the
-    /// left-to-right and right-to-left marks of a Hebrew or Arabic book). A
-    /// block of these alone is left out, as the blank lines are. Half of a
-    /// surrogate pair is never blank: no white space lies past U+FFFF.
+    /// Whether `unit` shows nothing (`XMLEscaping.showsNothing`): white
+    /// space of any width, the em and thin spaces too, or a mark that takes
+    /// no room, such as the left-to-right and right-to-left marks of a
+    /// Hebrew or Arabic book. A block of these alone is left out, as the
+    /// blank lines are. Half of a surrogate pair is never blank: no white
+    /// space lies past U+FFFF.
     private static func isBlank(_ unit: UInt16) -> Bool {
         guard let scalar = Unicode.Scalar(unit) else { return false }
-        return scalar.properties.isWhitespace || scalar.properties.generalCategory == .format
+        return XMLEscaping.showsNothing(scalar)
     }
 
     /// Whether `unit` is white space a blank line may hold between its two

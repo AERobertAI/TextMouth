@@ -57,15 +57,20 @@ package enum XMLEscaping {
         escape(text, replacing: lengthKeepingReplacements, droppingForbidden: false)
     }
 
-    /// Whether `text` has a character a person can see or hear: one that is
-    /// neither white space nor a format character (a zero-width space, joiner,
-    /// non-joiner, or byte order mark, which take no room), once the
-    /// characters XML forbids are gone. A heading or a name with none is
-    /// nothing to a screen reader, and is written as if empty.
+    /// Whether `text` has a character a person can see or hear (one that
+    /// does not `showsNothing`), once the characters XML forbids are gone.
+    /// A heading or a name with none is nothing to a screen reader, and is
+    /// written as if empty.
     package static func hasVisibleText(_ text: String) -> Bool {
-        cleaned(text).unicodeScalars.contains { scalar in
-            !scalar.properties.isWhitespace && scalar.properties.generalCategory != .format
-        }
+        cleaned(text).unicodeScalars.contains { !showsNothing($0) }
+    }
+
+    /// Whether `scalar` shows nothing: white space of any width (Unicode's
+    /// White_Space), or a format character, which takes no room (a
+    /// zero-width space, joiner, or non-joiner, a byte order mark, or a
+    /// left-to-right or right-to-left mark).
+    package static func showsNothing(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isWhitespace || scalar.properties.generalCategory == .format
     }
 
     // MARK: Private
