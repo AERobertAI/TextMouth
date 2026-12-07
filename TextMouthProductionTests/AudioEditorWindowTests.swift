@@ -439,7 +439,7 @@ final class AudioEditorWindowTests: XCTestCase {
         XCTAssertTrue(didCut, "Cut didn't cut the selection")
         XCTAssertTrue(controller.validateMenuItem(paste), "the cut audio waits to be pasted")
 
-        front.window = NSWindow()
+        front.window = SilentTestWindow()
         XCTAssertFalse(controller.validateMenuItem(selectAll))
         XCTAssertFalse(controller.validateMenuItem(paste))
         controller.selectAll(nil)
@@ -485,7 +485,7 @@ final class AudioEditorWindowTests: XCTestCase {
     /// another.
     private func editMenu(over model: AudioEditorModel) -> (AudioEditorWindowController, NSWindow, KeyWindowStandIn) {
         let controller = AudioEditorWindowController()
-        let window = NSWindow()
+        let window = SilentTestWindow()
         controller.attach(model, to: window)
         let front = KeyWindowStandIn(window)
         controller.keyWindow = { front.window }

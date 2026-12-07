@@ -51,7 +51,7 @@ extension XCTestCase {
         _ body: (NSView) throws -> Void
     ) rethrows {
         let hostingView = NSHostingView(rootView: view)
-        let window = NSWindow(
+        let window = SilentTestWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled],
             backing: .buffered,

@@ -10,11 +10,39 @@ import XCTest
 
 // MARK: - Hosting
 
+/// A window a hosted test sends keys to, which makes no sound (FU41).
+///
+/// A key no view in a window takes falls off the end of its responder chain,
+/// and AppKit plays the system alert sound for it (`noResponder(for:)`, which
+/// does nothing else): on December 7, 2026 the probe of every sound the
+/// hosted suite starts heard it from `LibraryTypeSelectBehaviorTests`, through
+/// the speakers of whoever runs the suite. Here the key is counted instead
+/// (`keysNoViewTook`). A window a test makes and sends keys to is one, as
+/// `hostOffscreen` and `withHostedView` make; `trap-lint.py`'s
+/// `real-alert-sound` rule fails a plain window in a file that sends keys.
+/// A window the app makes, to which a test sends a key, still sounds.
+class SilentTestWindow: NSWindow {
+    /// The keys that fell off the end of the responder chain, where AppKit
+    /// would have played the alert sound for each.
+    private(set) var keysNoViewTook = 0
+
+    /// Counts a key no view took, in place of the alert sound; any other
+    /// message is left to AppKit, which does nothing with it.
+    override func noResponder(for eventSelector: Selector) {
+        guard eventSelector == #selector(NSResponder.keyDown(with:)) else {
+            super.noResponder(for: eventSelector)
+            return
+        }
+        keysNoViewTook += 1
+    }
+}
+
 /// A window for hosted views that never comes on screen, even when the
 /// app's VoiceOver focus code asks it forward, as the standard focus request
 /// does when no other window is key: a test's window must never appear in
-/// front of the user or move VoiceOver.
-final class OffscreenTestWindow: NSWindow {
+/// front of the user or move VoiceOver. A key no view takes in it makes no
+/// sound (`SilentTestWindow`).
+final class OffscreenTestWindow: SilentTestWindow {
     override func makeKeyAndOrderFront(_ sender: Any?) {}
     override func orderFront(_ sender: Any?) {}
     override func orderFrontRegardless() {}

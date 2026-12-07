@@ -500,6 +500,28 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertEqual(captured.announcements.map(\.message), ["Captured"])
     }
 
+    // MARK: - The System Alert Sound
+
+    /// A key no view takes, sent to a window a test hosts its views in, plays
+    /// no system alert sound: the window counts it instead
+    /// (`SilentTestWindow`, FU41). It runs on GitHub's runners only, where a
+    /// window that beeped after all would be heard by no one.
+    func testAKeyNoViewTakesInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let windows: [SilentTestWindow] = [
+            SilentTestWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true),
+            OffscreenTestWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true),
+        ]
+        for window in windows {
+            // Tests own these windows; AppKit must not release them again on close.
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.sendEvent(try LibraryTitleTypingTests.keyDown("z", in: window))
+            XCTAssertEqual(window.keysNoViewTook, 1, "\(type(of: window)) did not count the key no view took")
+        }
+    }
+
     // MARK: - Reader Windows
 
     /// The bundle's principal class registered the reader window check, and
@@ -530,7 +552,7 @@ final class HostedTestIsolationTests: XCTestCase {
     /// A titled window that is never shown, so it cannot reach the screen or
     /// VoiceOver, closed when the test ends.
     private func makeOffscreenWindow(identifier: String?, title: String) -> NSWindow {
-        let window = NSWindow(
+        let window = SilentTestWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.titled],
             backing: .buffered,
