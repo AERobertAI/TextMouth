@@ -12,7 +12,8 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// The elements after Back and the title, in VoiceOver's order: Book
     /// content, Skip backward just before Play and Skip forward just after it
     /// (FR54), and the grid of three columns under Play, Book Actions in
-    /// place of the four actions it gathers (FR51).
+    /// place of the four actions it gathers (FR51), and Show text as last of
+    /// all (FR78), so no control moved to make room for it.
     func testTheControlsAreInTheSpecsOrder() {
         XCTAssertEqual(PhoneReaderControl.playRow, [.skipBackward, .play, .skipForward])
         XCTAssertEqual(PhoneReaderControl.screen(timerRuns: false), [
@@ -20,11 +21,82 @@ final class PhoneReaderControlsTests: XCTestCase {
             .whereAmI, .navigationUnit, .speed,
             .addBookmark, .bookmarks, .headings,
             .goTo, .returnToPlace, .bookActions,
+            .showTextAs,
         ])
-        XCTAssertEqual(PhoneReaderControl.grid.count, 9)
+        XCTAssertEqual(PhoneReaderControl.grid.count, 10)
         XCTAssertEqual(PhoneReaderControl.grid.first, .whereAmI)
-        XCTAssertEqual(PhoneReaderControl.grid.last, .bookActions)
+        XCTAssertEqual(PhoneReaderControl.grid.last, .showTextAs)
     }
+
+    // MARK: - Show Text As
+
+    /// Show text as is a button whose value is the way in force, "Show text
+    /// as, Formatted text, button", with a hint that says what it does and
+    /// names no gesture; it has no actions, opens no sheet, and is not
+    /// adjustable (FR78).
+    func testShowTextAsSaysTheWayInForce() {
+        let values: [BookContentMode: String] = [.plain: "Plain text", .formatted: "Formatted text", .hidden: "Hidden"]
+        for mode in BookContentMode.allCases {
+            let button = describe(.showTextAs, in: state { $0.textShownAs = mode })
+            XCTAssertEqual(button.label, "Show text as")
+            XCTAssertEqual(button.value, values[mode], "\(mode)")
+            XCTAssertEqual(button.hint, "Changes how the book's text is shown: formatted, plain, or hidden.")
+            XCTAssertEqual(button.traits, .button)
+            XCTAssertEqual(button.actions, [])
+        }
+        XCTAssertEqual(describe(.showTextAs, in: state()).value, "Plain text", "a state starts with plain text")
+        XCTAssertNil(PhoneReaderControl.showTextAs.sheet)
+        XCTAssertNil(PhoneReaderControl.showTextAs.adjustment)
+        XCTAssertEqual(PhoneReaderControl.showTextAs.focusKind, .showTextAs)
+    }
+
+    /// While Show text as says Hidden, Book content is not on the screen and
+    /// every other control keeps its place, Show text as still last; with or
+    /// without a timer, and whatever VoiceOver passes over.
+    func testBookContentLeavesTheScreenOnlyWhileTheTextIsHidden() {
+        for timerRuns in [false, true] {
+            let shown = PhoneReaderControl.screen(timerRuns: timerRuns)
+            let hidden = PhoneReaderControl.screen(timerRuns: timerRuns, textHidden: true)
+            XCTAssertEqual(PhoneReaderControl.screen(timerRuns: timerRuns, textHidden: false), shown)
+            XCTAssertEqual(shown.first, .bookContent)
+            XCTAssertFalse(hidden.contains(.bookContent), "\(hidden)")
+            XCTAssertEqual(hidden, Array(shown.dropFirst()), "another control moved")
+            XCTAssertEqual(hidden.last, .showTextAs)
+            XCTAssertEqual(hidden.first, .skipBackward)
+            let order = PhoneReaderControl.voiceOverOrder(
+                timerRuns: timerRuns, voiceOverRuns: true, hidingSkips: true, textHidden: true
+            )
+            XCTAssertEqual(order.first, .play, "\(order)")
+            XCTAssertEqual(order, hidden.filter { !$0.isSkip })
+        }
+    }
+
+    /// What stands in Book content's place: the choice in force for a text
+    /// book, the plain text for an audiobook whatever the choice, and the
+    /// plain text, with its "Loading" words, while a book whose text would
+    /// be formatted still loads.
+    func testWhatStandsInBookContentsPlace() {
+        for mode in BookContentMode.allCases {
+            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: false, isLoading: false), mode)
+            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: true, isLoading: false), .plain)
+            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: true, isLoading: true), .plain)
+        }
+        XCTAssertEqual(PhoneReaderControls.textShown(mode: .formatted, isAudioBook: false, isLoading: true), .plain)
+        XCTAssertEqual(PhoneReaderControls.textShown(mode: .plain, isAudioBook: false, isLoading: true), .plain)
+        XCTAssertEqual(PhoneReaderControls.textShown(mode: .hidden, isAudioBook: false, isLoading: true), .hidden)
+    }
+
+    /// The button goes round the three ways and comes back to the first.
+    func testTheButtonGoesRoundTheThreeWays() {
+        XCTAssertEqual(BookContentMode.plain.next, .formatted)
+        XCTAssertEqual(BookContentMode.formatted.next, .hidden)
+        XCTAssertEqual(BookContentMode.hidden.next, .plain)
+        for mode in BookContentMode.allCases {
+            XCTAssertEqual(mode.next.next.next, mode)
+        }
+    }
+
+    // MARK: - The Screen and the Menu
 
     /// Book Actions holds Search in Book (FR54), Sleep Timer, Voice, Book
     /// Info, and Export this book, in that order, none of them on the screen
@@ -108,9 +180,11 @@ final class PhoneReaderControlsTests: XCTestCase {
             )
         }
         XCTAssertFalse(PhoneReaderControl.grid.contains { $0.isSkip }, "A skip is still in the grid")
-        // Book Actions ends the last row (FR51).
-        XCTAssertEqual(PhoneReaderControl.gridRows.count, 3, "The grid changed its shape")
-        XCTAssertEqual(PhoneReaderControl.gridRows.last, [.goTo, .returnToPlace, .bookActions])
+        // Book Actions ends the third row (FR51), and Show text as has
+        // the fourth to itself (FR78).
+        XCTAssertEqual(PhoneReaderControl.gridRows.count, 4, "The grid changed its shape")
+        XCTAssertEqual(PhoneReaderControl.gridRows.dropLast().last, [.goTo, .returnToPlace, .bookActions])
+        XCTAssertEqual(PhoneReaderControl.gridRows.last, [.showTextAs])
     }
 
     /// Every control has a focus kind of its own, and every kind belongs to

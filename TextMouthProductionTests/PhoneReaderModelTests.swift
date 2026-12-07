@@ -342,6 +342,73 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted.map(\.message), ["Returned to previous position"])
     }
 
+    // MARK: - Show Text As and Go to Spoken Passage
+
+    /// Show text as shows the text the next of the three ways at each press,
+    /// its value following at once, and says the new way a moment later.
+    func testShowTextAsGoesRoundTheThreeWaysAndSaysEach() {
+        let (model, reader) = makeModel()
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer { settings.bookContentMode = before }
+        settings.bookContentMode = .plain
+        model.invalidate()
+        XCTAssertEqual(model.description(of: .showTextAs)?.value, "Plain text")
+
+        let expected: [(BookContentMode, String)] = [(.formatted, "Formatted text"), (.hidden, "Hidden"), (.plain, "Plain text")]
+        for (mode, words) in expected {
+            model.showTextTheNextWay()
+            XCTAssertEqual(settings.bookContentMode, mode)
+            XCTAssertEqual(model.description(of: .showTextAs)?.value, words)
+        }
+        XCTAssertEqual(posted.map(\.message), expected.map { $0.1 })
+        XCTAssertEqual(delays, Array(repeating: PhoneAnnouncer.delay, count: 3))
+        XCTAssertEqual(engagements, 0, "changing how the text is shown is not reading the book")
+    }
+
+    /// An audiobook's text stays plain: the button's value says so whatever
+    /// the choice, and a press leaves the choice alone and says "Plain
+    /// text", as the Mac's switching key does.
+    func testShowTextAsLeavesAnAudiobooksTextPlain() {
+        let (model, reader) = makeModel(format: .audio)
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer { settings.bookContentMode = before }
+        settings.bookContentMode = .formatted
+        model.invalidate()
+        XCTAssertEqual(model.description(of: .showTextAs)?.value, "Plain text")
+
+        model.showTextTheNextWay()
+
+        XCTAssertEqual(settings.bookContentMode, .formatted, "an audiobook's button changed the choice")
+        XCTAssertEqual(posted.map(\.message), ["Plain text"])
+    }
+
+    /// Go to Spoken Passage, with no formatted text on the screen (plain
+    /// text, no text, or an audiobook), says where it works, a moment later,
+    /// and moves nothing.
+    func testGoToSpokenPassageSaysWhereItWorksWithoutFormattedText() {
+        for format in [BookFormat.txt, .audio] {
+            for mode in BookContentMode.allCases {
+                posted = []
+                delays = []
+                let (model, reader) = makeModel(format: format)
+                let settings = reader.settingsViewModel
+                let before = settings.bookContentMode
+                defer { settings.bookContentMode = before }
+                settings.bookContentMode = mode
+                XCTAssertNil(reader.formattedText)
+
+                model.goToSpokenPassage()
+
+                XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."], "\(format) \(mode)")
+                XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+                XCTAssertEqual(reader.currentChapterIndex, 0)
+                XCTAssertEqual(reader.currentCharacterOffset, 0)
+            }
+        }
+    }
+
     // MARK: - The State
 
     /// The state is built once per turn of the main queue: a change from

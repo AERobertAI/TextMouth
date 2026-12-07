@@ -483,6 +483,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         let textBook = PhoneLibraryFixture.book("Dune")
 
         XCTAssertEqual(PhoneBookActionCommand.commands(for: fixture.book), [.editAudio])
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: textBook), [.goToSpokenPassage], "a text book has a spoken passage to go to")
         XCTAssertEqual(PhoneBookActionCommand.editAudio.title, "Edit Audio…")
         XCTAssertEqual(PhoneBookActionCommand.editAudio.title, LibraryAudioCommand.editAudio(fixture.book).title)
         XCTAssertFalse(PhoneBookActionCommand.commands(for: episode).contains(.editAudio), "a feed's episode is not edited")
@@ -511,13 +512,15 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.canDescribePictures(of: pictureBook), !pictureBook.isLockedForDisplay)
         XCTAssertEqual(
             PhoneBookActionCommand.commands(for: pictureBook),
-            LibraryViewModel.canDescribePictures(of: pictureBook) ? [.describePictures] : []
+            [.goToSpokenPassage] + (LibraryViewModel.canDescribePictures(of: pictureBook) ? [.describePictures] : [])
         )
         XCTAssertEqual(PhoneBookActionCommand.describePictures.title, PictureWording.describeCommand)
+        XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, "Go to Spoken Passage")
+        XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, ShortcutAction.goToSpokenPassage.title)
         XCTAssertEqual(
-            PhoneBookActionCommand.allCases, [.editAudio, .describePictures, .reloadFromWeb],
-            "Edit Audio… first, after Export this book; Reload from Web last (FR69)"
+            PhoneBookActionCommand.allCases, [.goToSpokenPassage, .editAudio, .describePictures, .reloadFromWeb],
+            "Go to Spoken Passage first, for every text book (FR78); Edit Audio… after it; Reload from Web last (FR69)"
         )
-        XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [])
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [.goToSpokenPassage])
     }
 }

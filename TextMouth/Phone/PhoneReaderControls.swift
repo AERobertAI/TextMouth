@@ -125,6 +125,15 @@ enum PhoneReaderControls {
             return PhoneControlDescription(label: PhoneReaderVocabulary.skipBackward(by: state.unit), traits: .button)
         case .skipForward:
             return PhoneControlDescription(label: PhoneReaderVocabulary.skipForward(by: state.unit), traits: .button)
+        case .showTextAs:
+            // "Show text as, Formatted text, button" (FR78): the way in
+            // force is its value, read when VoiceOver asks.
+            return PhoneControlDescription(
+                label: BookContentWording.showTextAsLabel,
+                value: BookContentWording.value(for: state.textShownAs),
+                hint: BookContentWording.showTextAsHint,
+                traits: .button
+            )
         }
     }
 
@@ -215,6 +224,22 @@ enum PhoneReaderControls {
     static func bookContentHeight(scaled: Double, visible: Double) -> Double {
         guard visible > 0 else { return scaled }
         return min(scaled, visible * bookContentShareOfScreen)
+    }
+
+    // MARK: - What Stands in Book Content's Place
+
+    /// What the reader's screen shows in Book content's place (FR78): the
+    /// choice in force for a text book, and the plain text for an audiobook.
+    /// While the book loads there is no chapter to format, so the plain
+    /// text stands in for formatted text, with its "Loading Moby-Dick".
+    ///
+    /// - Parameters:
+    ///   - mode: The choice in force (`SettingsViewModel.bookContentMode`).
+    ///   - isAudioBook: Whether the book is an audiobook.
+    ///   - isLoading: Whether the book is still loading.
+    static func textShown(mode: BookContentMode, isAudioBook: Bool, isLoading: Bool) -> BookContentMode {
+        let shown = mode.shown(forAudiobook: isAudioBook)
+        return shown == .formatted && isLoading ? .plain : shown
     }
 
     // MARK: - Go To
