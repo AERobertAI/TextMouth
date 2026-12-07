@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tests of make_vendor.py: run `python3 -I -B Scripts/vendor/swiftcmark/test_make_vendor.py`.
 
-The ones that matter most need swift-cmark's checkout (the one Xcode's package
-resolution made in the main checkout, or the folder TEXTMOUTH_SWIFTCMARK_CHECKOUT
-names) and are skipped without it: the committed copy equals what the script
+The ones that matter most need swift-cmark's checkout at the pinned revision (the
+folder TEXTMOUTH_SWIFTCMARK_CHECKOUT names; no build makes one any more) and are
+skipped without it: the committed copy equals what the script
 writes, and every file of the copy equals the release's, byte for byte. The
 others use a small release written to a temporary folder.
 """
@@ -20,9 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_vendor  # noqa: E402  (imported by path, after sys.path is set)
 
-# A checkout somewhere else stands in for the one in the main checkout's build folder.
-if os.environ.get("TEXTMOUTH_SWIFTCMARK_CHECKOUT"):
-    make_vendor.DEFAULT_SOURCE = Path(os.environ["TEXTMOUTH_SWIFTCMARK_CHECKOUT"])
+# The checkout of swift-cmark the real-release tests read, or None (they are then skipped).
+REAL_CHECKOUT = Path(os.environ["TEXTMOUTH_SWIFTCMARK_CHECKOUT"]) if os.environ.get("TEXTMOUTH_SWIFTCMARK_CHECKOUT") else None
 
 
 def write(path, data):
@@ -50,9 +49,9 @@ class Real(unittest.TestCase):
     """The script on swift-cmark's own checkout and the committed copy."""
 
     def setUp(self):
-        self.source = make_vendor.DEFAULT_SOURCE
-        if not (self.source / "src").is_dir():
-            self.skipTest(f"no swift-cmark checkout at {self.source}")
+        self.source = REAL_CHECKOUT
+        if self.source is None or not (self.source / "src").is_dir():
+            self.skipTest("no swift-cmark checkout: set TEXTMOUTH_SWIFTCMARK_CHECKOUT to one")
 
     def test_the_checkout_is_the_pinned_revision(self):
         self.assertEqual(make_vendor.checkout_revision(self.source), make_vendor.RELEASE_REVISION)
@@ -85,7 +84,7 @@ class Real(unittest.TestCase):
         if not make_vendor.DEFAULT_OUTPUT.is_dir():
             self.skipTest("no Vendor/swift-cmark to compare")
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            status = make_vendor.main(["--check"])
+            status = make_vendor.main(["--source", str(self.source), "--check"])
         self.assertEqual(status, 0, output.getvalue())
 
 
@@ -166,6 +165,16 @@ class Small(unittest.TestCase):
             write(release / ".git" / "HEAD", "ref: refs/heads/pin\n")
             write(release / ".git" / "refs" / "heads" / "pin", make_vendor.RELEASE_REVISION + "\n")
             self.assertIn("COPYING", make_vendor.planned_files(release))
+
+    def test_the_source_is_required_and_the_usage_says_what_to_give(self):
+        # No build makes a swift-cmark checkout any more, so the script has no default to fall back on.
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            with self.assertRaises(SystemExit) as stopped:
+                make_vendor.main([])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("--source", errors.getvalue())
+        self.assertFalse(hasattr(make_vendor, "DEFAULT_SOURCE"))
+        self.assertIn("--source DIR [--output DIR]", make_vendor.__doc__)
 
     def test_a_checkout_with_no_history_is_refused(self):
         with tempfile.TemporaryDirectory() as scratch:
