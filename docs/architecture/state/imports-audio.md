@@ -42,16 +42,17 @@ OggConversionProgress.markFailed keeps a failed book from being tried again befo
 
 AudioMediaProbe.duration(of:) (Parsers/AudioMediaProbe.swift) tells how long an audio file plays or why it cannot be played, and decodes the opening and the last second of its track to confirm its header.
 AudioBookParser and BookContentAnalysisService reach it through AudioMediaProber, and ImportAudioConverter directly.
-Since 0.4.5 that decoding check runs on a concurrent dispatch queue of its own, never in Swift's concurrency pool, where a read that never returned (AVAssetReaderOutput.copyNextSampleBuffer() on a GitHub runner) held one of its few threads for good.
-The probe waits for it 60 seconds at most (decodeDeadline): then the check's readers are told to stop (AVAssetReader.cancelReading()) and the file passes on its header's length.
-The deadline holds the check's job weakly, so a check that answers frees the file's asset and readers at once.
+That decoding check runs on a concurrent dispatch queue of its own, never in Swift's concurrency pool, where a read that never returned (copyNextSampleBuffer() on a GitHub runner) held one of its few threads for good.
+The probe waits for it 60 seconds at most (decodeDeadline), then marks the job abandoned, and the file passes on its header's length.
+The deadline calls none of the check's readers (cancelReading() must not run beside copyNextSampleBuffer(), B55): the check sees the mark between its calls, cancels its own reader, and answers nil.
+The deadline holds the job weakly, so a check that answers frees the asset and track at once.
 A decode that fails at the opening is told as damage, unless the track's own description names a form of samples the decoders do not read (AudioSampleForm.isDecodable, B15): then the problem is .unsupportedSamples.
 The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 64 bits, or a frame too small for its channels) leaves the file to the damage checks.
 The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
 AudioMediaProblem.sentence(file:container:original:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
-  Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
-FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser says it for a track.
+  Convert it to 16-bit or 24-bit integer samples, then import it again."
+FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
 
 ## Audio of more than two channels
 <!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, stereo, channel layout, centre channel, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift -->
