@@ -15,9 +15,9 @@ import XCTest
 ///
 /// - The probes measure the system synthesizer alone, with no TextMouth code between: a stop sent in the turn of
 ///   the speak, a few milliseconds later in that turn, a turn later, and after the start, on a fresh synthesizer
-///   and on one that has spoken already; and a pause sent in the turn of the speak. Each prints its timeline to
-///   the run's log, every line beginning `SPEECHSTOP`, and asserts nothing about what the synthesizer does,
-///   which is Apple's.
+///   and on one that has spoken already; a stop followed by a second text in the same turn; and a pause sent in
+///   the turn of the speak. Each prints its timeline to the run's log, every line beginning `SPEECHSTOP`, with
+///   the thread each callback came on, and asserts nothing about what the synthesizer does, which is Apple's.
 /// - The regression tests hold the speech service to its contract: whatever it handed the synthesizer before a
 ///   `stop()` is not heard once the main run loop turns, a text started again in the same turn is the one heard,
 ///   and speech paused in the turn it began is not heard until Play. Each prints its timeline too.
@@ -99,6 +99,13 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     @MainActor
     func testProbeAWarmSynthesizerStoppedAHundredMillisecondsAfterItsSpeak() throws {
         try probe("warm-100ms", warm: true, at: .after(0.1))
+    }
+
+    /// A stop in the turn of the speak, then another speak in the same turn, on a synthesizer that has spoken a
+    /// word first: a chapter move while speech plays hands its synthesizer the new text so.
+    @MainActor
+    func testProbeAWarmSynthesizerStoppedAndGivenASecondTextInOneTurn() throws {
+        try probe("warm-same-turn-then-second", warm: true, at: .sameTurn, thenSpeakAgain: true)
     }
 
     /// A pause in the turn of the speak, on a synthesizer that has spoken a word first, then a continue.
@@ -444,6 +451,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             lines.append("after the continue: \(sample(synthesizer, timedOn: timeline, for: 1.5))")
         }
         lines.append(timeline.describe(labels))
+        lines.append(timeline.threads())
         for line in lines {
             print("SPEECHSTOP [\(name)] \(line)")
         }
@@ -484,15 +492,19 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
 // MARK: - The Probe's Ears
 
 /// Hears every callback a synthesizer makes, on whatever thread it makes them, and keeps each with the
-/// milliseconds since the timeline was made. `@unchecked Sendable`: the delegate protocol is `Sendable`, and
-/// `events` is read and changed only under its lock.
+/// milliseconds since the timeline was made and whether it came on the main thread. `@unchecked Sendable`: the
+/// delegate protocol is `Sendable`, and `events` is read and changed only under its lock.
 private final class SynthesizerTimeline: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
-    /// One callback: when, which, for which utterance, and for a word its range.
+    /// One callback: when, which, for which utterance, for a word its range, and on which thread. A callback
+    /// made on the main thread waits for the main run loop's turn, so its time is when that turn came, not when
+    /// the synthesizer acted: the speech service's fix reads a start's time as the synthesizer's only when the
+    /// callbacks come on another thread.
     struct Event {
         let milliseconds: Int
         let kind: String
         let utterance: ObjectIdentifier
         let range: NSRange?
+        let onMainThread: Bool
     }
 
     /// When the timeline was made, in the system's uptime.
@@ -505,10 +517,22 @@ private final class SynthesizerTimeline: NSObject, AVSpeechSynthesizerDelegate, 
         Int((DispatchTime.now().uptimeNanoseconds - began) / 1_000_000)
     }
 
-    /// Keep one callback.
+    /// Keep one callback, with the thread it came on.
     private func record(_ kind: String, _ utterance: AVSpeechUtterance, range: NSRange? = nil) {
-        let event = Event(milliseconds: milliseconds(), kind: kind, utterance: ObjectIdentifier(utterance), range: range)
+        let event = Event(
+            milliseconds: milliseconds(),
+            kind: kind,
+            utterance: ObjectIdentifier(utterance),
+            range: range,
+            onMainThread: Thread.isMainThread
+        )
         events.withLock { $0.append(event) }
+    }
+
+    /// How many of the callbacks heard came on the main thread, in one line.
+    func threads() -> String {
+        let all = events.withLock { $0 }
+        return "callbacks on the main thread: \(all.filter(\.onMainThread).count) of \(all.count)"
     }
 
     /// Whether the synthesizer reported `utterance`'s start.
@@ -541,15 +565,16 @@ private final class SynthesizerTimeline: NSObject, AVSpeechSynthesizerDelegate, 
         }.joined(separator: "; ")
     }
 
-    /// Each callback as a line, the utterance named by its label in `labels`: the first 20 and the last 5, so a
-    /// minute of words stays readable.
+    /// Each callback as a line, the utterance named by its label in `labels`, with the thread it came on: the
+    /// first 20 and the last 5, so a minute of words stays readable.
     func eventLines(_ labels: [AVSpeechUtterance: String]) -> [String] {
         let all = events.withLock { $0 }
         let names = Dictionary(uniqueKeysWithValues: labels.map { (ObjectIdentifier($0.key), $0.value) })
         let shown = all.count <= 25 ? all : Array(all.prefix(20)) + Array(all.suffix(5))
         return shown.map { event in
             let range = event.range.map { " \($0.location)+\($0.length)" } ?? ""
-            return "\(event.milliseconds) ms \(event.kind) \(names[event.utterance] ?? "other")\(range)"
+            let thread = event.onMainThread ? "main thread" : "another thread"
+            return "\(event.milliseconds) ms \(event.kind) \(names[event.utterance] ?? "other")\(range) (\(thread))"
         } + (all.count > 25 ? ["(\(all.count - 25) events between left out)"] : [])
     }
 
