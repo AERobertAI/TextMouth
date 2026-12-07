@@ -196,14 +196,11 @@ struct EBraillePackage {
     }
 
     /// The path in the package that `href`, written in the file at `base`,
-    /// names (`ParserUtilities.resolvedPackagePath`), with a backslash read as
-    /// a slash, as a producer on another system may write one (APH's reference
-    /// to its tactile graphic).
-    /// - Parameter keepingFragment: Whether a "#id" after the path is kept.
-    private static func resolved(_ href: String, relativeTo base: String, keepingFragment: Bool = false) -> String {
-        ParserUtilities.resolvedPackagePath(
-            href.replacingOccurrences(of: "\\", with: "/"), relativeTo: base, preserveFragment: keepingFragment
-        )
+    /// names, without any "#id" after it (`ParserUtilities.resolvedPackagePath`),
+    /// with a backslash read as a slash, as a producer on another system may
+    /// write one (APH's reference to its tactile graphic).
+    private static func resolved(_ href: String, relativeTo base: String) -> String {
+        ParserUtilities.resolvedPackagePath(href.replacingOccurrences(of: "\\", with: "/"), relativeTo: base, preserveFragment: false)
     }
 
     /// The navigation document's path as the package spells it, resolved
@@ -280,20 +277,26 @@ struct EBraillePackage {
     // MARK: - The Page List
 
     /// The print page numbers the navigation document's page list gives, by
-    /// the target of each entry, "path#id" with the path resolved against the
-    /// navigation document: the `title` of the entry's link, which eBraille
-    /// requires beside the braille label (§8.3.2). Empty for a book with no
-    /// navigation document or no page list.
+    /// the target of each entry, "path#id": the path resolved against the
+    /// navigation document and found among the package's files as a content
+    /// document is, in any letter case, so it is the path the reader's walk
+    /// names that document by; the number is the `title` of the entry's link,
+    /// which eBraille requires beside the braille label (§8.3.2). Empty for a
+    /// book with no navigation document or no page list.
     /// - Throws: what reading and parsing the navigation document throws.
     func pageListTitles() throws -> [String: String] {
         guard let path = navigationPath else { return [:] }
         let document = try MarkupGuard.parse(EBraillePackage.text(at: path, in: provider))
+        let files = provider.listFiles()
         var titles: [String: String] = [:]
         for list in try document.select("nav") where PublicationSemantics.isPageList(list) {
             for link in try list.select("a[href]") {
                 let title = ((try? link.attr("title")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !title.isEmpty else { continue }
-                let target = EBraillePackage.resolved((try? link.attr("href")) ?? "", relativeTo: path, keepingFragment: true)
+                let href = (try? link.attr("href")) ?? ""
+                let named = EBraillePackage.resolved(href, relativeTo: path)
+                let fragment = ParserUtilities.splitFragment(href).fragment
+                let target = (EBraillePackage.file(named, among: files) ?? named) + (fragment.isEmpty ? "" : "#" + fragment)
                 // The first entry for a target is the one kept.
                 if titles[target] == nil { titles[target] = title }
             }

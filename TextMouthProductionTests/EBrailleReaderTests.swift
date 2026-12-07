@@ -196,6 +196,17 @@ final class EBrailleReaderTests: XCTestCase {
         ])
     }
 
+    /// A page list whose links spell the content document in another letter
+    /// case than its file (a package made on another system) still names the
+    /// pages, as the content document is still found; the id after "#" is
+    /// matched as written.
+    func testAPageListInAnotherLetterCaseStillNamesThePages() throws {
+        let body = "<p>\(c("A"))</p><span role=\"doc-pagebreak\" id=\"p3\"></span><p>\(c("B"))</p><span role=\"doc-pagebreak\" id=\"p4\"></span>"
+        let files = EBrailleFixtures.files(body: body, pageList: [("EBraille/VOL0.html#p3", "iii"), ("ebraille/vol0.html#P4", "4")])
+        let found = try EBrailleReader.structure(of: EBraillePackage.open(at: EBrailleFixtures.folder(files, for: self)))
+        XCTAssertEqual(found.pages.map(\.marker.label), ["iii", "2"])
+    }
+
     /// A page with neither a title nor an id the page list names is named by its
     /// place among the pages, and so is one whose title is only the word "Page".
     func testAPrintPageWithNoNameIsNamedByItsPlace() throws {
