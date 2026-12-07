@@ -167,25 +167,23 @@ final class PublicationFolderImportTests: XCTestCase {
         var files = Fixtures.epub()
         files["META-INF/container.xml"] = Fixtures.epubContainer(packagePath: "OEBPS/missing.opf")
         let bad = try DAISYPackageFixtures.writeFolder(files, named: "Damaged Almanac", in: sources)
-        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: ArchiveExtractionDirectory.defaultParent.path)) ?? [])
+        let before = extractionDirectoryNames()
 
         _ = try FileImportService.importFileWithReport(from: good, toFolder: folderPath)
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: bad, toFolder: folderPath))
 
-        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: ArchiveExtractionDirectory.defaultParent.path)) ?? [])
-        XCTAssertEqual(after, before)
+        XCTAssertEqual(extractionDirectoryNames(), before)
     }
 
     /// A folder too big for the disk is refused before anything is packed,
     /// in the words of a full disk, and nothing is left behind: no working
     /// copy, no package. With room for its files, the same folder imports.
     func testAFolderTooBigForTheDiskIsRefusedBeforeItIsPacked() throws {
-        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
-        let bytes = try ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"].reduce(Int64(0)) { total, path in
-            total + Int64(try XCTUnwrap(folder.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey]).fileSize))
-        }
-        let parent = ArchiveExtractionDirectory.defaultParent
-        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? [])
+        let files = Fixtures.epub()
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Almanac", in: sources)
+        // The bytes of its files, each written as its text's UTF-8.
+        let bytes = files.values.reduce(Int64(0)) { $0 + Int64($1.utf8.count) }
+        let before = extractionDirectoryNames()
 
         XCTAssertThrowsError(try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes - 1)) {
             try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
@@ -195,7 +193,7 @@ final class PublicationFolderImportTests: XCTestCase {
             XCTAssertEqual(failure?.reason, "Copying it into the library failed: There isn’t enough free space on the disk.")
         }
         XCTAssertEqual(try folderEntries(), [])
-        XCTAssertEqual(Set((try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []), before)
+        XCTAssertEqual(extractionDirectoryNames(), before)
 
         let book = try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes)) {
             try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
@@ -328,5 +326,12 @@ final class PublicationFolderImportTests: XCTestCase {
         let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
         guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
         return Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
+    /// Every name in the folder imports make their working directories in,
+    /// where an unpacked book is packed (`ArchiveExtractionDirectory`); none
+    /// when the folder does not exist.
+    private func extractionDirectoryNames() -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: ArchiveExtractionDirectory.defaultParent.path)) ?? [])
     }
 }
