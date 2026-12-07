@@ -266,6 +266,25 @@ REAL_SOUND_EFFECTS = r"(?<![\w.])(?:SoundEffectService|SystemSoundEffectPlayer|P
 # the test kept to GitHub's runners, where no one hears it.
 ON_GITHUB_ONLY = re.compile(r"\bskipUnlessGitHubRunner\s*\(")
 
+# A test class's setUp, which runs before each of its tests.
+SET_UP = re.compile(r"\bfunc\s+setUp(?:WithError)?\s*\(")
+
+
+def kept_to_github(lines, index):
+    """Whether what line `index` makes is made only on GitHub's runners: a
+    function holding the line keeps its test there, or, for a line outside
+    every function (a stored property, made for each test of its class), a
+    setUp of the file does. One GitHub-only test of the class is not enough
+    for such a line."""
+    if enclosing_functions(lines, index):
+        return functions_mention(lines, index, ON_GITHUB_ONLY)
+    for start, line in enumerate(lines):
+        if SET_UP.search(line):
+            end = body_end(lines, start)
+            if end is not None and ON_GITHUB_ONLY.search("\n".join(lines[start:end + 1])):
+                return True
+    return False
+
 
 def sound_effects_silent(lines, index):
     """Sound effects made on line `index` are excused when none can be heard,
@@ -278,7 +297,7 @@ def sound_effects_silent(lines, index):
     - the iPhone's app model made from parts: its sound effects are the
       service given, whose own line this rule checks;
     - one only read for a property and dropped (`read_and_dropped`); or
-    - a function holding the line keeps the test to GitHub's runners.
+    - the test that makes it is kept to GitHub's runners (`kept_to_github`).
 
     No file-wide excuse, as the real-speech rule has: a service handed to a
     view or a reader plays for a button a test presses, which no call in the
@@ -291,7 +310,7 @@ def sound_effects_silent(lines, index):
             continue
         if read_and_dropped(lines, index, owner.start()):
             continue
-        return functions_mention(lines, index, ON_GITHUB_ONLY)
+        return kept_to_github(lines, index)
     return True
 
 
@@ -525,6 +544,14 @@ SELFTEST_CASES = [
      "func testModel() throws {\n    try TestMachine.skipUnlessGitHubRunner(why)\n    let model = PhoneAppModel()\n}\n"
      "func make(_ p: Parts) -> PhoneAppModel {\n    PhoneAppModel(library: p.l, settings: p.s, soundEffects: p.e, "
      "session: p.session, config: p.c)\n}"),
+    # A stored property is made for each test of its class: one GitHub-only
+    # test does not excuse it; a setUp that keeps every test there does.
+    ("real-sound-effects",
+     "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
+     "    func testA() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n"
+     "    func testB() {\n        sounds.play(.play)\n    }\n}",
+     "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
+     "    override func setUpWithError() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
