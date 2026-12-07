@@ -178,11 +178,13 @@ enum RecordingTimeFixtures {
         )
         let library = LibraryViewModel()
         library.library = Library(books: [book])
-        return ReaderViewModel(
+        let reader = ReaderViewModel(
             book: book,
             libraryViewModel: library,
             settingsViewModel: settings ?? SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
         )
+        reader.silenceSpeechForTesting()
+        return reader
     }
 
     /// Places through a book's clock: the start, and in about every seventh

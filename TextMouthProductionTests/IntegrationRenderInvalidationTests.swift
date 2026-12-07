@@ -17,9 +17,10 @@ final class IntegrationRenderInvalidationTests: XCTestCase {
     /// rendered in the old voice is played; the choice is saved with the
     /// book and announced once.
     ///
-    /// Speech is marked as under way without the synthesizer, and every
-    /// chapter speech starts is silenced before the main run loop turns, so
-    /// nothing is heard.
+    /// Speech is marked as under way without the synthesizer, every chapter
+    /// speech starts is stopped before the main run loop turns, and its
+    /// utterances go to nothing (`silenceDirectSpeechForTesting()`), so
+    /// nothing is heard even should a stop be lost (B53).
     ///
     /// Before the repair, rendered audio was kept and adopted for its chapter
     /// without asking what it was rendered from, and a voice change left the
@@ -33,6 +34,7 @@ final class IntegrationRenderInvalidationTests: XCTestCase {
         let book = try world.importBook(from: writeHarbourLogEPUB())
         let renders = HeldRenderQueue()
         let reader = world.openReader(for: book, renderScheduler: renders)
+        reader.speechService.silenceDirectSpeechForTesting()
         waitForReaderToLoad(reader)
         let oldVoice = reader.speechService.currentVoice
         let newVoice = try anotherVoice(than: oldVoice)

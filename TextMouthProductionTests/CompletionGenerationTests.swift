@@ -719,6 +719,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// as one stopped by a seek, moves nothing.
     func testFinishOfAnUtteranceNoLongerSpeakingIsIgnored() {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("finished-utterances"))
+        speech.silenceDirectSpeechForTesting()
         var finishedCount = 0
         speech.onUtteranceFinished = { finishedCount += 1 }
 
@@ -778,6 +779,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// speaking, handled once a seek replaced it, moves nothing.
     func testAWordReportedOffTheMainThreadIsPlacedWhenTheMainQueueHandlesIt() {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("synthesizer-thread"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
         var words: [String] = []
         speech.onWordSpoken = { _, word in words.append(word) }
@@ -796,8 +798,9 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertEqual(speech.currentWordRange, NSRange(location: 108, length: 5))
     }
 
-    /// The start of the utterance speaking marks speech as playing and not
-    /// paused; the start of another utterance changes nothing.
+    /// The start of the utterance speaking marks speech as speaking; the
+    /// start of another utterance changes nothing. Paused speech stays
+    /// paused at the start, as Pause left it (B53).
     func testAStartCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
@@ -815,7 +818,7 @@ final class CompletionGenerationTests: XCTestCase {
         speech.speechSynthesizer(AVSpeechSynthesizer(), didStart: live)
         handleQueuedCallbacks()
         XCTAssertTrue(speech.isSpeaking)
-        XCTAssertFalse(speech.isPaused)
+        XCTAssertTrue(speech.isPaused, "the start showed paused speech playing")
     }
 
     /// A pause of the utterance speaking marks speech as paused; a pause of
@@ -837,22 +840,32 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertTrue(speech.isSpeaking)
     }
 
-    /// The utterance speaking, continued after a pause, marks speech as no
-    /// longer paused; another utterance continuing changes nothing.
+    /// A continue of the utterance speaking, once it has started, is Play's
+    /// own. Play clears the pause itself (`resume()`), and after a quick
+    /// Pause and Play the synthesizer's pause can be heard after Play,
+    /// showing speech paused again; the continue that follows shows it
+    /// playing, as Play left it. Another utterance's continue changes
+    /// nothing. A continue heard before the start, of an utterance whose
+    /// pause the synthesizer lost, leaves speech paused instead
+    /// (`SpeechDirectChunkingTests`, B53).
     func testAContinueCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
         defer { speech.stop() }
+        // Play has just cleared the pause, and the synthesizer's pause is heard.
         speech.isSpeaking = true
-        speech.isPaused = true
-
-        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: AVSpeechUtterance(string: "Cast off."))
+        speech.isPaused = false
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didPause: live)
         handleQueuedCallbacks()
         XCTAssertTrue(speech.isPaused)
 
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: AVSpeechUtterance(string: "Cast off."))
+        handleQueuedCallbacks()
+        XCTAssertTrue(speech.isPaused, "another utterance's continue showed speech playing")
+
         speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: live)
         handleQueuedCallbacks()
-        XCTAssertFalse(speech.isPaused)
+        XCTAssertFalse(speech.isPaused, "Play's own continue left speech paused, undoing a quick Pause and Play")
         XCTAssertTrue(speech.isSpeaking)
     }
 
@@ -900,6 +913,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// nothing is heard (`_adoptLiveDirectUtteranceForTesting`).
     private func makeDirectSpeech(speaking live: AVSpeechUtterance, from baseOffset: Int = 0) -> SpeechService {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("synthesizer-callbacks"))
+        speech.silenceDirectSpeechForTesting()
         speech._adoptLiveDirectUtteranceForTesting(live, baseOffset: baseOffset)
         return speech
     }

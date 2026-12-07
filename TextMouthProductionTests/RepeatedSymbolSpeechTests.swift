@@ -8,7 +8,9 @@ import XCTest
 /// the displayed text never changes.
 ///
 /// Look-ahead renders wait in a stand-in queue, and speech a test starts is
-/// stopped before the main run loop turns, so nothing is heard.
+/// stopped before the main run loop turns, its utterances handed to nothing
+/// (`silenceDirectSpeechForTesting()`), so nothing is heard even should a
+/// stop be lost (B53).
 @MainActor
 final class RepeatedSymbolSpeechTests: XCTestCase {
 
@@ -309,6 +311,7 @@ final class RepeatedSymbolSpeechTests: XCTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: HeldRenderQueue()
         )
+        reader.speechService.silenceDirectSpeechForTesting()
         reader.content = content
         reader.isLoading = false
         defer {

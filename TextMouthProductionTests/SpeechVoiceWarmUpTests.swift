@@ -263,6 +263,7 @@ final class SpeechVoiceWarmUpTests: XCTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: recorder
         )
+        reader.silenceSpeechForTesting()
         defer { reader.close() }
         try recordingAnnouncements {
             try body(reader, recorder)
