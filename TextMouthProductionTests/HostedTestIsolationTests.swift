@@ -305,7 +305,7 @@ final class HostedTestIsolationTests: XCTestCase {
         store.set(Float(0.25), forKey: "soundEffectsVolume")
         store.set(try JSONEncoder().encode(["Play": "Glass"]), forKey: "soundEffectAssignments")
 
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
 
         XCTAssertFalse(sounds.soundsEnabled)
         XCTAssertEqual(sounds.volume, 0.25)
@@ -332,7 +332,7 @@ final class HostedTestIsolationTests: XCTestCase {
         let usersPreferences = UserPreferenceFingerprint()
         let preferences = TextMouthRuntime.current.preferences
 
-        let sounds = SoundEffectService()
+        let sounds = SoundEffectService(player: SilentSoundEffectPlayer())
         sounds.soundsEnabled = false
         sounds.volume = 0.3
         XCTAssertEqual(preferences.object(forKey: "soundEffectsEnabled") as? Bool, false)
@@ -855,7 +855,7 @@ final class HostedTestIsolationTests: XCTestCase {
         AppDelegate.disableWindowRestoration()
 
         // Sound and substitution settings, changed and put back.
-        let sounds = SoundEffectService()
+        let sounds = SoundEffectService(player: SilentSoundEffectPlayer())
         sounds.soundsEnabled.toggle()
         sounds.volume = 0.2
         sounds.assignments[.play] = "None"

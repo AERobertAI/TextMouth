@@ -55,6 +55,18 @@ enum TestMachine {
     }
 }
 
+// MARK: - Sound Effects Nobody Hears
+
+/// A sound effects player that plays nothing, for every `SoundEffectService` a test makes whose sounds it does not
+/// check (FU41): the service's own player is the system's, its sounds are on by default, and a service handed to a
+/// view or a reader plays for any button a test presses. `trap-lint.py`'s `real-sound-effects` rule checks that each
+/// service a test makes is given a player. A test that checks which sounds were asked for uses
+/// `HeldSoundEffectPlayer`, which records them.
+actor SilentSoundEffectPlayer: SoundEffectPlaying {
+    /// Plays nothing.
+    func play(contentsOf url: URL, volume: Float) {}
+}
+
 // MARK: - The User's Real Account
 
 /// Facts about the real user account running the suite, looked up without
