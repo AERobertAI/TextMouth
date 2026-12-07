@@ -79,9 +79,12 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         )
 
         let segments = try XCTUnwrap(manifest.segments)
-        XCTAssertEqual(segments[0].clips.map(\.file), ["a.mp3", "b.mp3"])
-        XCTAssertEqual(segments[0].nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 4))
-        XCTAssertEqual(segments[1].nameClip, AudioClip(file: "c.mp3", startTime: 0, endTime: 6))
+        let opening = try XCTUnwrap(segments.first)
+        let closing = try XCTUnwrap(segments.last)
+        XCTAssertEqual(segments.count, 2)
+        XCTAssertEqual(opening.clips.map(\.file), ["a.mp3", "b.mp3"])
+        XCTAssertEqual(opening.nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 4))
+        XCTAssertEqual(closing.nameClip, AudioClip(file: "c.mp3", startTime: 0, endTime: 6))
     }
 
     /// A heading that points at the `text` inside its `par`, not at the `par`
@@ -239,10 +242,12 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         XCTAssertEqual(points.map(\.label), ["One", "", "Three"])
         XCTAssertEqual(points.map(\.level), [1, 2, 1])
         XCTAssertEqual(points.map { $0.labelAudio?.file }, ["n/one.mp3", "n/two.mp3", nil])
-        XCTAssertEqual(points[0].labelAudio?.startTime, 1.5)
-        XCTAssertEqual(points[0].labelAudio?.endTime, 4)
-        XCTAssertEqual(points[1].labelAudio?.startTime, 2)
-        XCTAssertEqual(points[1].labelAudio?.endTime, 0)
+        let first = try XCTUnwrap(points.first)
+        let second = try XCTUnwrap(points.dropFirst().first)
+        XCTAssertEqual(first.labelAudio?.startTime, 1.5)
+        XCTAssertEqual(first.labelAudio?.endTime, 4)
+        XCTAssertEqual(second.labelAudio?.startTime, 2)
+        XCTAssertEqual(second.labelAudio?.endTime, 0)
     }
 
     // MARK: - The Reader
