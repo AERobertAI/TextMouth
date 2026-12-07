@@ -136,8 +136,8 @@ final class EBrailleTableChoiceTests: XCTestCase {
     /// Contracted English braille writes the five words as one cell each, and
     /// the share of a text of it is far above the line, where the same text
     /// uncontracted has none: the two facts the guess rests on, asked of liblouis
-    /// with both English codes' tables (the design measured 14.8% in a real
-    /// book). The texts are invented.
+    /// with both English codes' tables (Treasure Island measures 13.9%). The
+    /// texts are invented.
     ///
     /// The second text pairs the words ("and the", "of the", "for the", "with
     /// the"), which English Braille, American Edition writes unspaced and Unified

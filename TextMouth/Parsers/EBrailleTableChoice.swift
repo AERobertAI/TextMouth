@@ -163,11 +163,13 @@ enum EBrailleTableChoice {
     /// The share of an English book's words that must be made of the one-cell
     /// signs of "the", "and", "for", "of", and "with" alone for the book to be read as
     /// contracted: above 2%. The line is a guess of the design (research,
-    /// December 6, 2026): Treasure Island's contracted UEB measures 14.8%, and
-    /// uncontracted braille spells those words out, so it should hold none of
-    /// these cells alone, which makes any line between the two read both. A
-    /// test asks liblouis for one contracted and one uncontracted text of each
-    /// English table and keeps each on its side of the line.
+    /// December 6, 2026): Treasure Island's contracted UEB measures 13.9% by
+    /// this count (9,487 of its 68,209 words, counted on December 7, 2026; the
+    /// research's 14.8% counted differently), and uncontracted braille spells
+    /// those words out, so it should hold none of these cells alone, which
+    /// makes any line between the two read both. A test asks liblouis for
+    /// contracted and uncontracted texts of each English table and keeps each
+    /// on its side of the line.
     static let contractedShareLine = 0.02
 
     /// The cells of the signs that contracted English braille writes alone for
