@@ -205,6 +205,23 @@ The microphone.
   Its system answer never shows macOS's prompt in a process hosting tests: it answers no instead, unless TEXTMOUTH_MICROPHONE is 1, which the opt-in real-microphone test (RecordingEndToEndTests) needs.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
+## Speech a hosted test makes
+<!-- id: speech-hosted-test-makes; keys: B53, real-speech, silenceSpeechForTesting, silenceDirectSpeechForTesting, SpeechStopSameTurnProbeTests, speakers, stop before start; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift; status: incomplete; issues: FU38, FU41 -->
+
+A real `SpeechService` that is asked to speak is heard through the speakers, and a stop sent in the turn of the speak is not trusted to prevent it: the synthesizer refuses a stop sent before it starts the utterance, then speaks it to its end ([why](media-playback-speech-stops.md)).
+A test did read its text aloud on the development Mac until its host was ended (B53).
+
+- Owner: `SilentSpeechTestSupport.swift`.
+  `SpeechService.silenceDirectSpeechForTesting()` hands every utterance to a recorder that does nothing (`_directUtteranceRecorderForTesting`), so nothing starts and no callback or watchdog comes, and what speech decides before it hands an utterance over is as in the app.
+  `ReaderViewModel.silenceSpeechForTesting()` also silences its Where Am I? announcements (`_whereAmIUtteranceRecorderForTesting`).
+  A recorder the test set already is kept.
+- Every real speech service a test makes, itself or through a reader, is silenced in the function that makes it, or the test runs on GitHub only (`TestMachine.skipUnlessGitHubRunner`).
+  `world.openReader` (`IntegrationTestSupport.swift`) silences the readers it makes, and the iPhone sessions' tests use it as their reader maker.
+  `trap-lint.py`'s `real-speech` rule fails a line that makes one otherwise (see [Check the lines a branch adds](../../developer/testing-tools.md#check-the-lines-a-branch-adds)).
+- Real speech is measured on GitHub only, by `SpeechStopSameTurnProbeTests`: each probe prints a timeline of lines that begin `SPEECHSTOP`.
+- What the rule cannot see, and no test yet catches (FU41): the rendered-audio engine, which a silenced service still renders and a later seek or resume plays; the audiobook players; sound effects, which are on by default; and `PhoneAppModel()`.
+  The synthesizers of Where Am I, Speak Info, and the voice previews outside `SpeechService` have the same refused stop (FU38).
+
 ## Reader windows a test leaves open
 <!-- id: reader-windows-test-leaves-open; keys: window leak, XCTestObservation, leaked windows, close windows, test cleanup; src: TextMouthProductionTests/HostedTestObservers.swift -->
 
