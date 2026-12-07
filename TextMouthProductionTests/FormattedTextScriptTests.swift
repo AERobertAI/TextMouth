@@ -180,6 +180,39 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertGreaterThan(following, 1_000)
     }
 
+    // MARK: - A Page Replaced While It Loads
+
+    /// WebKit's word that a replaced page finished, or failed, can come
+    /// after the next load began and before that load reached WebKit: it is
+    /// the old page's word. Taken for the new page's, it set the old page up
+    /// with the new page's map, which never fits, and the highlights stopped
+    /// in a chapter that has no fault.
+    func testALateWordOfAReplacedPageIsNotTakenForTheNewOnes() async throws {
+        let sample = Fixtures.sample()
+        let next = Chapter(title: "Two", text: "Another chapter. It has two sentences.")
+        let host = FormattedTextHost(chapters: [sample.chapter, next])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let replaced = try XCTUnwrap(host.coordinator.navigation, "the first load has no navigation")
+
+        // The next chapter's load begins, and in the same turn, before it
+        // reaches WebKit, the old page's words arrive.
+        host.coordinator.show(place(3, chapter: 1))
+        host.coordinator.webView(host.coordinator.webView, didFinish: replaced)
+        host.coordinator.webView(host.coordinator.webView, didFail: replaced, withError: URLError(.cancelled))
+        let settled = await host.wait { host.settled.count >= 2 }
+        XCTAssertTrue(settled, "no second page settled")
+        // A round trip more, for a wrong set-up's answer to come back.
+        _ = await host.coordinator.scriptState()
+
+        XCTAssertEqual(host.settled, [true, true], "the old page was set up with the new page's map")
+        XCTAssertFalse(host.coordinator.cannotFollow)
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertNotNil(host.coordinator.navigation)
+        XCTAssertFalse(host.coordinator.navigation === replaced)
+    }
+
     // MARK: - Focus
 
     /// Nothing takes focus unasked. Asked, focus goes to the block being

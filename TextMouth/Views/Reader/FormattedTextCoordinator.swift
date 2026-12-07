@@ -98,8 +98,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// dropped.
     private var generation = 0
 
-    /// The navigation of the latest load.
-    private var navigation: WKNavigation?
+    /// The navigation of the latest load, once it has reached WebKit; nil
+    /// from the moment a load begins until then.
+    private(set) var navigation: WKNavigation?
 
     /// Whether the content rules are in the view.
     private var hasRules = false
@@ -224,6 +225,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        // The page this load replaces may still be loading, and WebKit's word
+        // that it finished or failed may come before this load reaches
+        // WebKit: that word is the old page's, not this one's, and the map
+        // set up against it would be this page's.
+        navigation = nil
         schemeHandler.document = Data(formatted.html.utf8)
         generation += 1
         let generation = generation
@@ -331,7 +337,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // Only the latest load's page is set up: an earlier one's map is gone.
-        guard navigation === self.navigation else { return }
+        guard isLatest(navigation) else { return }
         setUp()
     }
 
@@ -346,8 +352,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Logs the failure of the latest load; one a later load replaced was
     /// cancelled by it and is nothing to report.
     private func noteFailedLoad(_ navigation: WKNavigation?, _ error: Error) {
-        guard navigation === self.navigation else { return }
+        guard isLatest(navigation) else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: \(ErrorLogDescription.logDescription(of: error))")
+    }
+
+    /// Whether `navigation` is the latest load's: not one a later load
+    /// replaced, and not a nil one WebKit sends while no load has reached it
+    /// (`===` holds for two nils).
+    private func isLatest(_ navigation: WKNavigation?) -> Bool {
+        navigation != nil && navigation === self.navigation
     }
 }
 
