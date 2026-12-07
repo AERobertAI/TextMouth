@@ -52,11 +52,13 @@ NO_COVERAGE = CLANG_COVERAGE_MAPPING=NO
 # well as the app's own code. project.yml gives the app's targets the level
 # (their Release blocks), but not the packages' targets, which it cannot
 # reach; a setting on the command line does, as NO_COVERAGE's does. Given
-# that way, Xcode compiles each package (ZIPFoundation, swift-cmark) file
-# by file instead of whole-module, which is the smaller build for them, so do
+# that way, Xcode compiles the package (ZIPFoundation) file
+# by file instead of whole-module, which is the smaller build for it, so do
 # not add SWIFT_COMPILATION_MODE=wholemodule here. SwiftSoup is not a package
 # but a vendored target (Vendor/SwiftSoup), which project.yml compiles
 # whole-module: with its forced inlining removed, that is its smallest build.
+# swift-cmark is vendored too (Vendor/swift-cmark, the CMarkGFM target): C
+# code, which the level does not reach.
 # Only Release gets the level: `make debug` keeps Debug's own so that it can
 # still be stepped through. `make check` and `make install` build through the
 # build rule, so they get it too; an Xcode build from its window does not, as

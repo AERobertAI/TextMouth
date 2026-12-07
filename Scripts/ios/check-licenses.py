@@ -41,7 +41,8 @@ LICENSES_ROOT = "Licenses"
 # project.yml.
 LIBRARY_LICENCES = {
     "zipfoundation": ("ZIPFoundation", ["Vendor/package-licenses/ZIPFoundation/LICENSE"]),
-    "swift-cmark": ("swift-cmark", ["Vendor/package-licenses/swift-cmark/COPYING"]),
+    # swift-cmark, copied into Vendor/swift-cmark and built as the CMarkGFM_iOS library (no longer a package).
+    "CMarkGFM_iOS": ("swift-cmark", ["Vendor/swift-cmark/COPYING"]),
     "SwiftSoup_iOS": ("SwiftSoup", ["Vendor/SwiftSoup/LICENSE"]),
     "LAME_iOS": ("LAME", ["Vendor/lame/COPYING", "Vendor/lame/LICENSE"]),
     # FFmpeg (FMT50), which the iPhone app links to run the FFmpeg session in its own process (FMT54): the release's
