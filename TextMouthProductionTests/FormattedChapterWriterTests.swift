@@ -176,8 +176,8 @@ final class FormattedChapterWriterTests: XCTestCase {
     }
 
     /// Three line feeds part two blocks as two do; a block of white space
-    /// alone is left out; and an empty chapter has no blocks and a body with
-    /// nothing in it.
+    /// and marks that show nothing alone is left out; and an empty chapter
+    /// has no blocks and a body with nothing in it.
     func testBlankLinesAndEmptyChapters() {
         let text = "\n\nOne.\n\n\nTwo.\n\n \t\n\nThree.\n\n"
         let written = FormattedChapterWriter.write(Chapter(text: text), labels: Fixtures.labels, styleSheet: "")
@@ -190,6 +190,15 @@ final class FormattedChapterWriterTests: XCTestCase {
         let parted = FormattedChapterWriter.write(Chapter(text: windows), labels: Fixtures.labels, styleSheet: "")
         assertInvariant(parted, of: windows, "Windows line ends")
         XCTAssertEqual(parted.blocks.map(\.range), [0..<5, 8..<12, 15..<29])
+
+        // A block of marks that show nothing is left out too: em spaces and a
+        // right-to-left mark, a spacer line of a Hebrew or Arabic book. (The
+        // writer knew only some spaces, and wrote a block VoiceOver read as
+        // empty.)
+        let spacer = "One.\n\n\u{2003}\u{200F}\u{2003}\n\nTwo."
+        let spaced = FormattedChapterWriter.write(Chapter(text: spacer), labels: Fixtures.labels, styleSheet: "")
+        assertInvariant(spaced, of: spacer, "a spacer line")
+        XCTAssertEqual(spaced.blocks.map(\.range), [0..<4, 11..<15])
 
         for empty in ["", "\n\n\n", " \n\n "] {
             let nothing = FormattedChapterWriter.write(Chapter(text: empty), labels: Fixtures.labels, styleSheet: "")
