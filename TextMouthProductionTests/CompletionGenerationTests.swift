@@ -798,8 +798,9 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertEqual(speech.currentWordRange, NSRange(location: 108, length: 5))
     }
 
-    /// The start of the utterance speaking marks speech as playing and not
-    /// paused; the start of another utterance changes nothing.
+    /// The start of the utterance speaking marks speech as speaking; the
+    /// start of another utterance changes nothing. Paused speech stays
+    /// paused at the start, as Pause left it (B53).
     func testAStartCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
@@ -817,7 +818,7 @@ final class CompletionGenerationTests: XCTestCase {
         speech.speechSynthesizer(AVSpeechSynthesizer(), didStart: live)
         handleQueuedCallbacks()
         XCTAssertTrue(speech.isSpeaking)
-        XCTAssertFalse(speech.isPaused)
+        XCTAssertTrue(speech.isPaused, "the start showed paused speech playing")
     }
 
     /// A pause of the utterance speaking marks speech as paused; a pause of
@@ -839,23 +840,43 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertTrue(speech.isSpeaking)
     }
 
-    /// The utterance speaking, continued after a pause, marks speech as no
-    /// longer paused; another utterance continuing changes nothing.
+    /// A continue never shows paused speech playing: Play clears the pause
+    /// itself (`resume()`) before the synthesizer's continue is heard, so a
+    /// continue of the utterance speaking heard while speech shows itself
+    /// paused is not the listener's, as the synthesizer reported one before
+    /// starting an utterance whose pause it had lost (B53). Speech stays
+    /// paused and sends the pause again; another utterance continuing, or
+    /// the one speaking continuing while speech plays, changes nothing.
     func testAContinueCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
         defer { speech.stop() }
         speech.isSpeaking = true
         speech.isPaused = true
+        /// The lines saying the pause was sent again, the synthesizer having
+        /// gone on.
+        func pausesSentAgain() -> Int {
+            speech.recentTransitionLines.lines.filter {
+                $0.message.hasPrefix("DIRECT_PAUSE_SENT_AGAIN: the synthesizer went on while speech showed itself paused; held=")
+            }.count
+        }
 
         speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: AVSpeechUtterance(string: "Cast off."))
         handleQueuedCallbacks()
         XCTAssertTrue(speech.isPaused)
+        XCTAssertEqual(pausesSentAgain(), 0, "another utterance's continue sent a pause")
 
         speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: live)
         handleQueuedCallbacks()
-        XCTAssertFalse(speech.isPaused)
+        XCTAssertTrue(speech.isPaused, "the continue showed paused speech playing")
         XCTAssertTrue(speech.isSpeaking)
+        XCTAssertEqual(pausesSentAgain(), 1, "the pause was not sent again")
+
+        speech.isPaused = false
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: live)
+        handleQueuedCallbacks()
+        XCTAssertFalse(speech.isPaused, "a continue heard while speech plays paused it")
+        XCTAssertEqual(pausesSentAgain(), 1, "a continue heard while speech plays sent a pause")
     }
 
     /// The utterance speaking, cancelled while speech should be playing, is

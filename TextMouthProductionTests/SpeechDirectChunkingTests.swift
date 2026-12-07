@@ -227,9 +227,9 @@ final class SpeechDirectChunkingTests: XCTestCase {
     // that stop takes from the queue, is handed over again. After a stop the
     // synthesizer refused (`_directStopRefusedForTesting`), the start is of
     // an utterance being spoken, and is stopped at once there too. A pause
-    // is lost the same way: a start or a continue heard while speech shows
-    // itself paused sends it again. Real speech is measured on GitHub's
-    // runners (`SpeechStopSameTurnProbeTests`).
+    // is lost the same way: a start heard while speech shows itself paused
+    // sends it again (a continue too: `CompletionGenerationTests`). Real
+    // speech is measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
 
     /// Speech stopped before its first utterance started, which the
     /// synthesizer starts all the same: the start stops the synthesizer at
@@ -541,38 +541,6 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertTrue(speech.isSpeaking)
         XCTAssertTrue(speech.resume(), "Play did not go on")
         XCTAssertFalse(speech.isPaused)
-    }
-
-    /// A continue heard while speech shows itself paused is not the
-    /// listener's, as the synthesizer reported one before starting an
-    /// utterance whose pause it had lost: the pause is sent again, and
-    /// speech stays paused. Heard while speech plays, a continue changes
-    /// nothing. Before, it showed paused speech playing.
-    func testAContinueHeardWhileShownPausedSendsThePauseAgain() throws {
-        let (speech, recorder) = makeDirectSpeech()
-        defer { speech.stop() }
-        speech.speak(Self.longText)
-        let first = try handedOver(0, by: recorder)
-        report(start: first, to: speech)
-        report(continue: first, to: speech)
-        XCTAssertFalse(speech.isPaused, "a continue heard while speech plays paused it")
-        XCTAssertFalse(
-            speech.recentTransitionLines.lines.contains { $0.message.hasPrefix("DIRECT_PAUSE_SENT_AGAIN") },
-            "a continue heard while speech plays sent a pause"
-        )
-        speech.pause()
-
-        report(continue: first, to: speech)
-
-        let lines = speech.recentTransitionLines.lines.map(\.message)
-        XCTAssertEqual(
-            lines.filter {
-                $0.hasPrefix("DIRECT_PAUSE_SENT_AGAIN: the synthesizer went on while speech showed itself paused; held=")
-            }.count,
-            1,
-            "\(lines)"
-        )
-        XCTAssertTrue(speech.isPaused, "the continue showed paused speech playing")
     }
 
     // MARK: - Markup
@@ -2350,13 +2318,6 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertTrue(lines.last?.hasPrefix("DIRECT_START_IGNORED") == true, "\(lines)", file: file, line: line)
         XCTAssertEqual(timers.started.count, timersBefore + 1, "nothing checks the start", file: file, line: line)
         return try XCTUnwrap(timers.started.last, file: file, line: line)
-    }
-
-    /// Tell `speech`, as the synthesizer would, that it went on speaking
-    /// `utterance`.
-    private func report(continue utterance: AVSpeechUtterance, to speech: SpeechService) {
-        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: utterance)
-        handleQueuedCallbacks()
     }
 
     /// Tell `speech`, as the synthesizer would, that `utterance` finished.
