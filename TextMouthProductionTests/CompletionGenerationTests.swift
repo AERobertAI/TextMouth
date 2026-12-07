@@ -840,43 +840,37 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertTrue(speech.isSpeaking)
     }
 
-    /// A continue never shows paused speech playing: Play clears the pause
-    /// itself (`resume()`) before the synthesizer's continue is heard, so a
-    /// continue of the utterance speaking heard while speech shows itself
-    /// paused is not the listener's, as the synthesizer reported one before
-    /// starting an utterance whose pause it had lost (B53). Speech stays
-    /// paused and sends the pause again; another utterance continuing, or
-    /// the one speaking continuing while speech plays, changes nothing.
+    /// A continue of the utterance speaking, once it has started, is Play's
+    /// own. Play clears the pause itself (`resume()`), and after a quick
+    /// Pause and Play the synthesizer's pause can be heard after Play,
+    /// showing speech paused again; the continue that follows shows it
+    /// playing, as Play left it, and sends no pause again. Another
+    /// utterance's continue changes nothing. A continue heard before the
+    /// start, of an utterance whose pause the synthesizer lost, leaves
+    /// speech paused instead (`SpeechDirectChunkingTests`, B53).
     func testAContinueCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
         defer { speech.stop() }
+        // Play has just cleared the pause, and the synthesizer's pause is heard.
         speech.isSpeaking = true
-        speech.isPaused = true
-        /// The lines saying the pause was sent again, the synthesizer having
-        /// gone on.
-        func pausesSentAgain() -> Int {
-            speech.recentTransitionLines.lines.filter {
-                $0.message.hasPrefix("DIRECT_PAUSE_SENT_AGAIN: the synthesizer went on while speech showed itself paused; held=")
-            }.count
-        }
+        speech.isPaused = false
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didPause: live)
+        handleQueuedCallbacks()
+        XCTAssertTrue(speech.isPaused)
 
         speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: AVSpeechUtterance(string: "Cast off."))
         handleQueuedCallbacks()
-        XCTAssertTrue(speech.isPaused)
-        XCTAssertEqual(pausesSentAgain(), 0, "another utterance's continue sent a pause")
+        XCTAssertTrue(speech.isPaused, "another utterance's continue showed speech playing")
 
         speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: live)
         handleQueuedCallbacks()
-        XCTAssertTrue(speech.isPaused, "the continue showed paused speech playing")
+        XCTAssertFalse(speech.isPaused, "Play's own continue left speech paused, undoing a quick Pause and Play")
         XCTAssertTrue(speech.isSpeaking)
-        XCTAssertEqual(pausesSentAgain(), 1, "the pause was not sent again")
-
-        speech.isPaused = false
-        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: live)
-        handleQueuedCallbacks()
-        XCTAssertFalse(speech.isPaused, "a continue heard while speech plays paused it")
-        XCTAssertEqual(pausesSentAgain(), 1, "a continue heard while speech plays sent a pause")
+        XCTAssertFalse(
+            speech.recentTransitionLines.lines.contains { $0.message.hasPrefix("DIRECT_PAUSE_SENT_AGAIN") },
+            "a continue after the start sent the pause again"
+        )
     }
 
     /// The utterance speaking, cancelled while speech should be playing, is

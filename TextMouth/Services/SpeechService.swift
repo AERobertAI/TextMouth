@@ -967,6 +967,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// forever.
     static let directStartWatchdogRecoveriesPerPlace = 2
     private var directStartWatchdogTimer: SpeechWatchdogTimer?
+    /// Whether the live utterance has yet to be heard starting: the start
+    /// watchdog watches it from when it is handed over, or promoted from the
+    /// queue, until its start or a word of it is heard
+    /// (`startDirectStartWatchdog(for:)`, `directUtteranceStarted(_:)`).
+    private var liveUtteranceAwaitsStart: Bool {
+        directStartWatchdogTimer != nil
+    }
     private var directStartWatchdogTicks = 0
     /// How many ticks the start watchdog watching now must count: the cold
     /// timeout's on a synthesizer that has not started an utterance yet.
@@ -3320,7 +3327,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             // A word of the live utterance shows that it started, even had
             // its start not been reported: the playback watchdog takes over,
             // so the start watchdog never speaks again what is being heard.
-            if directStartWatchdogTimer != nil {
+            if liveUtteranceAwaitsStart {
                 directUtteranceStarted(spoken.utterance)
             }
         } else {
@@ -3610,11 +3617,23 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
                 self.transitionLog(.trace, "DIRECT_CONTINUE_IGNORED: stale utterance or direct mode inactive")
                 return
             }
-            // Play clears the pause itself before the synthesizer's continue
-            // is heard, so a continue heard while speech shows itself paused
-            // is not the listener's: paused speech stays paused.
+            // Play clears the pause itself (`resume()`) before the
+            // synthesizer's continue is heard, so a continue heard while
+            // speech shows itself paused is one of two things:
+            // - Before the live utterance has started, the synthesizer going
+            //   on with an utterance whose pause it lost, as it reported
+            //   before starting one (B53, train 1207-0325): speech stays
+            //   paused, and the pause is sent again.
+            // - After the start, Play's own continue: the pause before it was
+            //   heard only once Play had cleared it, and showed speech paused
+            //   again for a moment. Play stands; a pause sent again here
+            //   would undo a quick Pause and Play.
             if self.isPaused {
-                self.pauseAgainWhileShownPaused("went on") // l10n: no (written to the debug log)
+                if self.liveUtteranceAwaitsStart {
+                    self.pauseAgainWhileShownPaused("went on") // l10n: no (written to the debug log)
+                } else {
+                    self.isPaused = false
+                }
             }
         }
     }
