@@ -1389,7 +1389,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         /// nil while speech still holds it.
         var letGoAt: UInt64?
         /// Whether the stop that let go of it was refused: the synthesizer
-        /// said it stopped nothing (`sendDirectStop()`), as it does before
+        /// said it stopped nothing (`sendStop(to:)`), as it does before
         /// it has started what it was handed, which it then speaks all the
         /// same (B53). A start of it heard after such a stop is of an
         /// utterance being spoken, not one a stop reached.
@@ -2042,7 +2042,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// stopped should it start one all the same
     /// (`stopLetGoUtterance(_:)`, B53). A stop the synthesizer refuses
     /// marks them (`HandedUtterance.stopRefused`).
-    private func stopDirectSynthesizer() {
+    ///
+    /// - Returns: Whether the synthesizer took the stop
+    ///   (`sendStop(to:)`).
+    @discardableResult
+    private func stopDirectSynthesizer() -> Bool {
         #if os(iOS)
         directPace = nil
         #endif
@@ -2057,25 +2061,38 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // one too; any callback for it is then for no chunk at all.
         queuedDirectChunk = nil
         clearDirectSleepFadeState()
-        if !sendDirectStop() {
+        let held = sendStop(to: directSynth)
+        if !held {
             for index in lettingGo {
                 handedUtterances[index].stopRefused = true
             }
         }
+        return held
     }
 
-    /// Stop the synthesizer speech speaks with at once, and say whether it
-    /// stopped anything. On GitHub's runner a stop sent before the
-    /// synthesizer reported itself speaking, in the turn of the speak,
-    /// returned false and did nothing: the synthesizer started the
-    /// utterance 4 to 11 ms later and spoke it to its end; sent once it
-    /// reported itself speaking, the stop returned true and held (B53,
-    /// train 1207-0325). While a recorder stands in for the synthesizer, the
-    /// test says what the stop returns (`_directStopRefusedForTesting`).
-    private func sendDirectStop() -> Bool {
-        let stopped = directSynth.stopSpeaking(at: .immediate)
+    /// Stop `synthesizer`, the one speech speaks with or one it has
+    /// replaced, at once, and say whether it stopped anything. On GitHub's
+    /// runner a stop sent before the synthesizer reported itself speaking,
+    /// in the turn of the speak, returned false and did nothing: the
+    /// synthesizer started the utterance 4 to 11 ms later and spoke it to
+    /// its end; sent once it reported itself speaking, the stop returned
+    /// true and held (B53, train 1207-0325). While a recorder stands in for
+    /// the synthesizer, the test says what the stop returns
+    /// (`_directStopRefusedForTesting`).
+    private func sendStop(to synthesizer: AVSpeechSynthesizer) -> Bool {
+        let stopped = synthesizer.stopSpeaking(at: .immediate)
         guard _directUtteranceRecorderForTesting == nil else { return !_directStopRefusedForTesting }
         return stopped
+    }
+
+    /// What a line of a stale start (`DIRECT_STALE_STOPPED`) says the
+    /// synthesizer did with the stop sent to it, `held` or not
+    /// (`sendStop(to:)`). A started utterance should take the stop; one
+    /// that did not would be B53's speech going on, heard while speech
+    /// showed itself stopped, so the line says so rather than that the
+    /// synthesizer stopped.
+    private static func staleStopOutcome(_ held: Bool) -> String {
+        held ? "synthesizer stopped" : "synthesizer said it stopped nothing" // l10n: no (written to the debug log)
     }
 
     /// Stop the synthesizer that started `started`, should `started` be an
@@ -2141,12 +2158,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it\(refused)" // l10n: no (written to the debug log)
         if stale.synthesizer !== directSynth {
             handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
-            transitionLog(.event, "\(line), on a replaced synthesizer; that synthesizer stopped")
-            stale.synthesizer.stopSpeaking(at: .immediate)
+            let held = sendStop(to: stale.synthesizer)
+            transitionLog(.event, "\(line), on a replaced synthesizer; that \(Self.staleStopOutcome(held))")
         } else if !usingDirectMode || liveDirectUtterance == nil {
             handedUtterances.remove(at: index)
-            transitionLog(.event, "\(line); synthesizer stopped, speech holding nothing on it")
-            directSynth.stopSpeaking(at: .immediate)
+            let held = sendStop(to: directSynth)
+            transitionLog(.event, "\(line); \(Self.staleStopOutcome(held)), speech holding nothing on it")
         } else {
             handedUtterances.remove(at: index)
             stopStaleUtteranceAheadOfLiveSpeech(line)
@@ -2215,15 +2232,15 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let fade = isDirectSleepFadeActive
             ? (start: directFadeStartOffset, duration: directFadeContinuationDuration, volume: directFadeStartingVolume)
             : nil
-        stopDirectSynthesizer()
+        let stopped = Self.staleStopOutcome(stopDirectSynthesizer())
         if let fade {
-            transitionLog(.event, "\(line); synthesizer stopped, the sleep fade planned again from offset=\(fade.start)")
+            transitionLog(.event, "\(line); \(stopped), the sleep fade planned again from offset=\(fade.start)")
             prepareDirectSleepFade(fromUTF16Offset: fade.start, duration: fade.duration, startingVolume: fade.volume)
         } else if isPaused {
-            transitionLog(.event, "\(line); synthesizer stopped, Play speaking from offset=\(offset)")
+            transitionLog(.event, "\(line); \(stopped), Play speaking from offset=\(offset)")
             pendingDirectSeekOffset = offset
         } else {
-            transitionLog(.event, "\(line); synthesizer stopped, speaking again from offset=\(offset)")
+            transitionLog(.event, "\(line); \(stopped), speaking again from offset=\(offset)")
             speakDirect(currentText, fromCharOffset: offset)
         }
     }
@@ -3179,7 +3196,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// Whether a stop of direct speech is refused while a recorder stands in
     /// for the synthesizer (`_directUtteranceRecorderForTesting`), as the
     /// synthesizer refuses a stop sent before it has started what it was
-    /// handed (`sendDirectStop()`, B53). False, the default, answers as a
+    /// handed (`sendStop(to:)`, B53). False, the default, answers as a
     /// synthesizer that had started it.
     var _directStopRefusedForTesting = false
 

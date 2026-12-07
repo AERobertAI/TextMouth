@@ -492,6 +492,8 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let first = try handedOver(0, by: recorder)
         let second = try handedOver(1, by: recorder)
         let start = chunk(at: 50_000, size: SpeechService.directModeFirstChunkSize).start
+        // Speaking the first text now, the synthesizer takes a stop.
+        speech._directStopRefusedForTesting = false
 
         report(start: first, to: speech)
 
@@ -513,6 +515,29 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(again.speechString, second.speechString, "the second text was not handed over again from its start")
         XCTAssertTrue(speech.isSpeaking)
         XCTAssertFalse(speech.isPaused)
+    }
+
+    /// A start of stopped speech's utterance, whose stop the synthesizer
+    /// refuses all the same: the line says the synthesizer stopped nothing,
+    /// so a train's log shows the speech B53 left going on. Before, the
+    /// line said the synthesizer stopped, whatever the stop returned.
+    func testAStaleStopTheSynthesizerRefusesSaysItStoppedNothing() throws {
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        speech.stop()
+        speech._directStopRefusedForTesting = true
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        let stopped = lines.filter { $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 ") }
+        XCTAssertEqual(stopped.count, 1, "\(lines)")
+        XCTAssertTrue(
+            stopped.first?.hasSuffix("; synthesizer said it stopped nothing, speech holding nothing on it") == true,
+            "\(lines)"
+        )
     }
 
     /// Speech paused in the turn it began, before the synthesizer started
