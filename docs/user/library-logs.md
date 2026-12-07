@@ -53,7 +53,8 @@ textmouth_transition.log, the speech engine's log.
 - its DIRECT_WATCHDOG_RECOVERY, DIRECT_START_WATCHDOG_RECOVERY, DIRECT_START_STALLED, and DIRECT_IDLE_STALLED lines of speech that stalled or never started, and how it went on or where it paused;
 - its SEEK_ENGINE_FAILED, DIRECT_WATCHDOG_ENGINE_FAILED, and DIRECT_START_WATCHDOG_ENGINE_FAILED lines of prepared audio that could not play, after which speech went on from the voice;
 - its AUDIO_ENGINE_START_FAILED lines of a play or a resume that could not start the audio engine, with the system's words for why;
-- and its DIRECT_SYNTH_REPLACED lines of each fresh start of the voice and why;
+- its DIRECT_SYNTH_REPLACED lines of each fresh start of the voice and why;
+- and its DIRECT_STALE_STOPPED and DIRECT_PAUSED_START_STOPPED lines of a voice that began a passage TextMouth had already stopped or paused, which TextMouth then stopped, each ending "synthesizer stopped" or "synthesizer said it stopped nothing";
 - all by offsets and lengths, never the passage's words.
 
 Its SPEECH_REFUSAL_REPORTED line tells of the report shown when speech stopped, with how many times that place was refused and whether VoiceOver was told.
