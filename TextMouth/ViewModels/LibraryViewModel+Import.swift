@@ -162,10 +162,14 @@ extension LibraryViewModel {
     /// one book: a folder whose top level holds several DAISY books' package
     /// files gives each of those files; any other item is imported as
     /// itself. A folder holding one DAISY book is imported as that book's
-    /// package with every file it needs, a folder of audio tracks as one
-    /// audiobook (FR17), and a folder holding neither is refused, saying
-    /// what it holds (`FileImportService.importFileWithReport`) (TODO I02).
+    /// package with every file it needs, a book kept unpacked (an EPUB, a
+    /// Word or OpenDocument file, FR79) as that book, whatever package
+    /// files it has, a folder of audio tracks as one audiobook (FR17), and
+    /// a folder holding none is refused, saying what it holds
+    /// (`FileImportService.importFileWithReport`) (TODO I02).
     nonisolated static func importSources(for url: URL) -> [URL] {
+        // An unpacked book is one book, however many package files it has.
+        guard PublicationFolder.detect(at: url) == nil else { return [url] }
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
         return packageFiles.count > 1 ? packageFiles : [url]
     }

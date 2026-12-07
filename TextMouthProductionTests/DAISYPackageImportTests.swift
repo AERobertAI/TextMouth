@@ -187,7 +187,9 @@ final class DAISYPackageImportTests: XCTestCase {
 
     /// A folder in another book format is never taken for a DAISY package,
     /// even with a package file at its top: an unpacked EPUB named like one
-    /// fails as before, and nothing of it is copied.
+    /// is an EPUB (FR79), packed and read by the EPUB reader, which refuses
+    /// this one, whose package file is a DAISY book's and which has no
+    /// container; nothing of it is copied.
     func testFolderInAnotherFormatIsNeverTakenForADAISYPackage() throws {
         let folder = try Fixtures.writeFolder(
             ["content.opf": Fixtures.packageBook["book.opf", default: ""], "mimetype": "application/epub+zip"],
@@ -196,9 +198,10 @@ final class DAISYPackageImportTests: XCTestCase {
         )
 
         XCTAssertEqual(BookFormat.detect(from: folder), .epub)
-        XCTAssertThrowsError(try FileImportService.importHash(of: folder))
+        XCTAssertNoThrow(try FileImportService.importHash(of: folder))
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .readingSource)
+            let step = (error as? ImportFailure)?.step
+            XCTAssertTrue(step == .readingSource || step == .readingText, "\(error)")
             XCTAssertNil((error as? ImportFailure)?.underlying as? DAISYPackageError)
         }
         XCTAssertEqual(try folderEntries(), [])

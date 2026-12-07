@@ -1,0 +1,239 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+
+/// A book kept unpacked in a folder imports as the book it is (FR79): the
+/// folder is packed into the single file it unzips from, which is read as
+/// any file of its format is and kept in the book's package; the book is
+/// known by the folder's own checksum, so the same folder again is a
+/// duplicate; the folder is never changed, deleted, or offered for deletion.
+/// Each test imports into a library folder of its own and puts the library
+/// index back afterwards.
+final class PublicationFolderImportTests: XCTestCase {
+    private typealias Fixtures = PublicationFolderFixtures
+
+    /// The hosted test root's library index, put back after each test.
+    private var sandbox: LibraryIndexSandbox!
+    /// The library folder this test imports into.
+    private var folderPath: String!
+    /// Where this test's unpacked books are written, outside the library.
+    private var sources: URL!
+
+    override func setUpWithError() throws {
+        sandbox = try LibraryIndexSandbox.capture()
+        folderPath = "Publication Folder Import \(UUID().uuidString.prefix(8))"
+        sources = try makeSandboxDirectory("publication-folder-sources")
+    }
+
+    override func tearDownWithError() throws {
+        // Optional: tear-down also runs when set-up failed partway.
+        sandbox?.restore()
+        if let folderPath {
+            try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
+        }
+    }
+
+    // MARK: - Each Kind
+
+    /// An unzipped EPUB imports as an EPUB: its title and author read from
+    /// its package document, its text read in full, its file in the book's
+    /// package the one it zips to, with `mimetype` first and stored, and its
+    /// folder as it was.
+    func testAnEPUBFolderImportsAsAnEPUB() throws {
+        for packageAtTop in [false, true] {
+            let folder = try DAISYPackageFixtures.writeFolder(
+                Fixtures.epub(packageAtTop: packageAtTop), named: packageAtTop ? "Almanac at Top" : "Almanac", in: sources
+            )
+            let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+
+            let imported = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
+
+            let book = imported.book
+            XCTAssertEqual(book.format, .epub, folder.lastPathComponent)
+            XCTAssertEqual(book.title, "Tidal Almanac for Small Boats")
+            XCTAssertEqual(book.author, "Nkechi Valdivia")
+            XCTAssertEqual(book.sourceFilePath, folder.path)
+            XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("\(folder.lastPathComponent).epub").path)
+            XCTAssertEqual(book.md5Hash, try PublicationFolder.contentHash(of: folder))
+            XCTAssertTrue(try readText(of: book).contains(Fixtures.epubSentence), folder.lastPathComponent)
+            let archive = try Archive(url: URL(fileURLWithPath: book.filePath), accessMode: .read)
+            let first = try XCTUnwrap(Array(archive).first)
+            XCTAssertEqual(first.path, "mimetype")
+            XCTAssertFalse(first.isCompressed)
+            XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
+        }
+    }
+
+    /// A Word document unzipped imports as a Word document, and an
+    /// OpenDocument text file unzipped as one, each read in full.
+    func testAWordFolderAndAnOpenDocumentFolderImport() throws {
+        let word = try DAISYPackageFixtures.writeFolder(Fixtures.wordDocument, named: "Winch Care", in: sources)
+        let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
+        let text = try DAISYPackageFixtures.writeFolder(
+            Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
+            named: "Chart Table",
+            in: sources
+        )
+
+        let wordBook = try FileImportService.importFileWithReport(from: word, toFolder: folderPath).book
+        let textBook = try FileImportService.importFileWithReport(from: text, toFolder: folderPath).book
+
+        XCTAssertEqual(wordBook.format, .docx)
+        XCTAssertTrue(try readText(of: wordBook).contains(Fixtures.wordSentence))
+        XCTAssertEqual(wordBook.filePath, wordBook.tmbDirectory.appendingPathComponent("Winch Care.docx").path)
+        XCTAssertEqual(textBook.format, .odt)
+        XCTAssertTrue(try readText(of: textBook).contains(Fixtures.textSentence))
+        XCTAssertEqual(textBook.filePath, textBook.tmbDirectory.appendingPathComponent("Chart Table.odt").path)
+    }
+
+    /// A folder named `.epub`, as Books keeps an EPUB it unzipped
+    /// (`org.idpf.epub-folder`), imports instead of failing at reading, and
+    /// its packed file keeps its name, not "…epub.epub".
+    func testAFolderNamedEPUBImports() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Tidal Almanac.epub", in: sources)
+
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+
+        XCTAssertEqual(book.format, .epub)
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Tidal Almanac.epub").path)
+        XCTAssertTrue(try readText(of: book).contains(Fixtures.epubSentence))
+    }
+
+    /// `importSources(for:)` gives an unpacked book as one source, even with
+    /// several package files at its top, which would be several DAISY books.
+    func testAnUnpackedBookIsOneImportSource() throws {
+        var files = Fixtures.epub(packageAtTop: true)
+        files["other.opf"] = Fixtures.epubPackageDocument()
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Almanac", in: sources)
+        let books = try DAISYPackageFixtures.writeFolder(
+            ["a.opf": "<package/>", "b.opf": "<package/>"], named: "Two DAISY books", in: sources
+        )
+
+        XCTAssertEqual(LibraryViewModel.importSources(for: folder), [folder])
+        XCTAssertEqual(LibraryViewModel.importSources(for: books).count, 2)
+    }
+
+    // MARK: - Refusals
+
+    /// A folder named like a book that holds none is refused as any folder
+    /// with no book is, not failed at reading, and nothing is copied. So is
+    /// an eBraille folder, which is recognized but not yet read.
+    func testAFolderWithNoBookInItIsRefused() throws {
+        let named = try DAISYPackageFixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Guide.epub", in: sources)
+        let eBraille = try DAISYPackageFixtures.writeFolder(
+            ["package.opf": Fixtures.epubPackageDocument(format: "eBraille 1.0"), "index.html": "<html/>"],
+            named: "Braille Almanac",
+            in: sources
+        )
+
+        for folder in [named, eBraille] {
+            XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+                let failure = error as? ImportFailure
+                XCTAssertEqual(failure?.step, .checkingFormat, folder.lastPathComponent)
+                XCTAssertEqual((failure?.underlying as? FolderWithoutBookError)?.folderName, folder.lastPathComponent)
+            }
+        }
+        XCTAssertEqual(try folderEntries(), [])
+    }
+
+    /// A damaged unpacked book is refused by its format's own reader, as the
+    /// same damage in its single file is: an EPUB whose container names a
+    /// package document the folder lacks. Nothing is copied, and the folder
+    /// is as it was.
+    func testADamagedEPUBFolderIsRefusedByTheEPUBReader() throws {
+        var files = Fixtures.epub()
+        files["META-INF/container.xml"] = Fixtures.epubContainer(packagePath: "OEBPS/missing.opf")
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Damaged Almanac", in: sources)
+        let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+            let failure = error as? ImportFailure
+            XCTAssertEqual(failure?.fileName, "Damaged Almanac")
+            XCTAssertNil(failure?.underlying as? FolderWithoutBookError)
+        }
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
+    }
+
+    // MARK: - The Working Copy
+
+    /// The packed file is a working copy: the extraction directory it is
+    /// made in is removed once the import ends, whether it succeeds or fails.
+    func testThePackedFileIsRemovedWhenTheImportEnds() throws {
+        let good = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        var files = Fixtures.epub()
+        files["META-INF/container.xml"] = Fixtures.epubContainer(packagePath: "OEBPS/missing.opf")
+        let bad = try DAISYPackageFixtures.writeFolder(files, named: "Damaged Almanac", in: sources)
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: ArchiveExtractionDirectory.defaultParent.path)) ?? [])
+
+        _ = try FileImportService.importFileWithReport(from: good, toFolder: folderPath)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: bad, toFolder: folderPath))
+
+        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: ArchiveExtractionDirectory.defaultParent.path)) ?? [])
+        XCTAssertEqual(after, before)
+    }
+
+    // MARK: - Duplicates and the Original
+
+    /// The same folder again, here from a copy elsewhere, has the same
+    /// checksum, which `importHash(of:)` computes before anything is copied:
+    /// the library recognizes it as a duplicate and asks, and never offers
+    /// to delete the folder.
+    @MainActor
+    func testTheSameFolderAgainIsRecognizedAsADuplicate() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        let copy = try DAISYPackageFixtures.writeFolder(
+            Fixtures.epub(), named: "Almanac", in: sources.appendingPathComponent("Downloads", isDirectory: true)
+        )
+
+        let first = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
+        let second = try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
+
+        XCTAssertEqual(try FileImportService.importHash(of: folder), first.book.md5Hash)
+        XCTAssertEqual(second.book.md5Hash, first.book.md5Hash)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [first.book])
+        model.completeSingleImportedBook(second, originalURL: copy)
+
+        let duplicate = try XCTUnwrap(model.importDecisions.current?.duplicate)
+        XCTAssertEqual(duplicate.existing.id, first.book.id)
+        XCTAssertNil(duplicate.originalURL)
+    }
+
+    /// The folder is never deleted after its import, nor offered for
+    /// deletion, whatever the "After Importing a Book" preference says.
+    @MainActor
+    func testTheFolderIsNeverDeletedOrOfferedForDeletion() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        let imported = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
+
+        let config = ConfigService.shared
+        let previous = config.config.importDeleteBehavior
+        config.config.importDeleteBehavior = .deleteAfterImport
+        defer { config.config.importDeleteBehavior = previous }
+        model.completeSingleImportedBook(imported, originalURL: folder)
+
+        XCTAssertTrue(imported.isFromFolder)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertTrue(model.library.books.contains { $0.id == imported.book.id })
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mimetype").path))
+    }
+
+    // MARK: - Helpers
+
+    /// The text TextMouth read from `book`, from the cache its package keeps.
+    private func readText(of book: Book) throws -> String {
+        try String(contentsOf: book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName), encoding: .utf8)
+    }
+
+    /// Every name in this test's library folder, hidden ones included; none
+    /// when the folder does not exist.
+    private func folderEntries() throws -> Set<String> {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+}
