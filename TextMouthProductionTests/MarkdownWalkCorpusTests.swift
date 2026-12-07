@@ -296,9 +296,38 @@ final class MarkdownWalkCorpusTests: XCTestCase {
         XCTAssertEqual(MarkdownWalkCorpusKit.appModuleNames("TextMouth.Kept MyTextMouthKit.Kept"), "TextMouth.Kept MyTextMouthKit.Kept")
         // A real block as Swift describes it: the braille blocks' record
         // holds one, and every module it names comes out as the app's.
-        let named = MarkdownWalkCorpusKit.appModuleNames(String(reflecting: BraillePrintBlock(.paragraph(text: "words"))))
-        XCTAssertTrue(named.hasPrefix("TextMouth.BraillePrintBlock("), named)
+        let named = MarkdownWalkCorpusKit.appModuleNames(
+            MarkdownWalkCorpusKit.reflectedText(of: [BraillePrintBlock(.paragraph(text: "words"))])
+        )
+        XCTAssertTrue(named.hasPrefix("[TextMouth.BraillePrintBlock("), named)
         XCTAssertFalse(named.contains(#/TextMouth\w+\./#), named)
+    }
+
+    /// The text the record's digests are made from is what Swift's reflection printed when the libraries held
+    /// their metadata. The expected texts were printed by a build that held it, of copies of the same types
+    /// (December 6, 2026); the walk's refusals, which the records hold too, print the same way through the
+    /// descriptions their types now write themselves.
+    func testAReflectedBlockReadsAsReflectionPrintedIt() throws {
+        let item = try XCTUnwrap(EmphasizedText("b", emphasis: [BrailleEmphasis.bold]))
+        let both = [BraillePrintBlock(.paragraph(text: "a")), BraillePrintBlock.listItem(depth: 2, item)]
+        XCTAssertEqual(
+            MarkdownWalkCorpusKit.reflectedText(of: both),
+            "[TextMouthExport.BraillePrintBlock(block: TextMouthParsers.BrailleBlock.paragraph(text: \"a\"), emphasis: []), "
+                + "TextMouthExport.BraillePrintBlock(block: TextMouthParsers.BrailleBlock.listItem(depth: 2, text: \"b\"), "
+                + "emphasis: [TextMouthParsers.BrailleEmphasis(rawValue: 2)])]"
+        )
+        XCTAssertEqual(MarkdownWalkCorpusKit.reflectedText(of: []), "[]")
+        // A quote and a line break in the text are escaped as `String(reflecting:)` escapes them.
+        XCTAssertEqual(
+            MarkdownWalkCorpusKit.reflectedText(of: [BraillePrintBlock.heading(level: 1, EmphasizedText("A \"T\"\n"))]),
+            "[TextMouthExport.BraillePrintBlock(block: TextMouthParsers.BrailleBlock.heading(level: 1, "
+                + "text: \"A \\\"T\\\"\\n\"), emphasis: [])]"
+        )
+        XCTAssertEqual(String(describing: MarkupRefusal.nestedTooDeeply(limit: 128)), "nestedTooDeeply(limit: 128)")
+        XCTAssertEqual(
+            String(describing: ExportWalkError.nestedTooDeeply(chapter: nil, limit: 128)),
+            "nestedTooDeeply(chapter: nil, limit: 128)"
+        )
     }
 
     // MARK: - Recording
