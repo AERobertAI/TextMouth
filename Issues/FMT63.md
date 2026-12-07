@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee: formats
+assignee: dtblevels
 created: 2026-12-06
 updated: 2026-12-06
 found-by: orchestrator
-branch: research/formats-dec7
+branch: feature/talking-book-levels
 merged:
 reason:
 related: FR80
@@ -25,3 +25,10 @@ Samples named in the user's paste (unverified): A Light Man (`https://dl.daisy.o
 Transcription runs on the device (`TextMouth/Services/TranscriptionEngine.swift`); FR80 has the facts about Apple's cloud model.
 
 ## Comments
+
+### 2026-12-06, formats, 4 lines
+
+Researched in `research/FORMATS-DEC7-2026-12-07.md` (formats, 48034fe48): both "TOC only" samples import from a ZIP as audiobooks named by their NCC (17 and 8 sections, measured in a harness), but levels are flattened to one and a DAISY folder imports as text without its audio.
+Transcribing each heading's own SMIL clip on this Mac took 0.04 to 0.12 s a chapter (first about 0.6 s), through the lock, nothing played; it returned the heading alone in 8 of 8 one-clip headings, and 16 of 17 first clips once widened to 3 s.
+Phases D1 (levels, name clips, 350 lines), D2 (names at import for number-only names, stored in manifest.json beside the book's own, 600), D3 (redo and undo commands, 300), D4 (iPhone, 300); all estimates.
+Questions 4 to 7 of that page wait on the user.
