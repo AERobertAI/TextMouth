@@ -141,6 +141,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Show Headings",
                 "Show Sleep Timer",
                 "Restart Sleep Timer",
+                // FR78, December 7, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Switch Formatted and Plain Text",
                 "Where Am I?",
                 "Where Am I? Full Summary",
                 "Speak Info",

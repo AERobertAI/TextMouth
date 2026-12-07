@@ -1188,6 +1188,9 @@ extension Notification.Name {
     /// listens and either restarts a running timer or re-arms a new
     /// one with the previous duration.
     static let restartSleepTimer = Notification.Name("restartSleepTimer")
+    /// Posted by the Switch Formatted and Plain Text shortcut (FR78): the
+    /// reader that takes it shows its book's text the other way.
+    static let switchBookContent = Notification.Name("switchBookContent")
     /// Posted by File > Export… (FR05): the key reader opens the Export
     /// dialog for its book, or the key Library window for its selection.
     static let exportBooks = Notification.Name("exportBooks")

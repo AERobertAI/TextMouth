@@ -62,6 +62,10 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case showHeadingList = "Show Headings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showSleepTimer = "Show Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case restartSleepTimer = "Restart Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Switches a reader between Formatted Text and Plain Text (FR78),
+    /// Option-Command-R by default, in reader windows: from Hidden it shows
+    /// Formatted Text (`BookContentMode.switched`).
+    case switchBookContent = "Switch Formatted and Plain Text" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case whereAmI = "Where Am I?" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Speaks a reader's full Where Am I? announcement, W twice by default
     /// (FR12): the first W speaks the brief one at once, and a second within
@@ -313,6 +317,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .showSleepTimer: return InterfaceText.line("shortcutAction.title.showSleepTimer", "Show Sleep Timer")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Starts the sleep timer again with its last length.
         case .restartSleepTimer: return InterfaceText.line("shortcutAction.title.restartSleepTimer", "Restart Sleep Timer")
+        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it switches the book's text between formatted text (with headings, paragraphs, and page breaks) and plain text.
+        case .switchBookContent: return InterfaceText.line("shortcutAction.title.switchBookContent", "Switch Formatted and Plain Text")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks a short summary of the reading position. Also the title of the menu command of the same name.
         case .whereAmI: return InterfaceText.line("common.whereAmI", "Where Am I?")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks the full summary of the reading position. Also the title of the menu command of the same name.
@@ -560,6 +566,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         .addFeed: .library,
         .copyReadingPosition: .reader,
         .searchInBook: .reader,
+        // Only a reader has a book's text to switch (FR78), so
+        // Option-Command-R stays free in every other window.
+        .switchBookContent: .reader,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
 
     /// The notification to post when this action is triggered. A key
@@ -598,6 +607,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .showBookmarkList: return .showBookmarkList
         case .showSleepTimer: return .showSleepTimer
         case .restartSleepTimer: return .restartSleepTimer
+        case .switchBookContent: return .switchBookContent
         case .whereAmI: return .whereAmI
         case .whereAmIFull: return .whereAmIFull
         case .speakInfo: return .speakInfo
@@ -661,7 +671,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
             return "Navigation" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .addBookmark, .nextBookmark, .previousBookmark, .showBookmarkList:
             return "Bookmarks" // l10n: no (group id: `title(ofCategory:)` is shown)
-        case .showHeadingList, .showSleepTimer, .restartSleepTimer:
+        case .showHeadingList, .showSleepTimer, .restartSleepTimer, .switchBookContent:
             return "Panels" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo, .speakImportProgress, .speakDownloadProgress:
             return "Information" // l10n: no (group id: `title(ofCategory:)` is shown)
@@ -2269,6 +2279,12 @@ extension ShortcutAction {
                 // any other action automatically if a user reassigns
                 // it later, so conflicts resolve themselves.
                 KeyBinding(key: "r", command: true, shift: true)
+            ],
+            // Switch Formatted and Plain Text (FR78): Option-Command-R,
+            // which no other default uses, no menu of the app has, and
+            // `KeyBinding.systemCommands` does not list.
+            .switchBookContent: [
+                KeyBinding(key: "r", command: true, option: true)
             ],
             .whereAmI: [
                 KeyBinding(key: "w")
