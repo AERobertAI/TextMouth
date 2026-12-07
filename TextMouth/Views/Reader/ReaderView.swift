@@ -386,9 +386,15 @@ struct ReaderLocationHeader: View {
 /// VoiceOver's order stays: header, info bar, Book content, Playback
 /// controls. An audiobook always shows the plain text area.
 ///
-/// It also answers the switching command (Option-Command-R). A switch moves
-/// VoiceOver into the new text only if it was in the old one, so focus never
-/// stays on a view that has gone, and never leaves a button for the text.
+/// It also answers the switching command (Option-Command-R) and the View
+/// menu's Show Text As. A switch moves VoiceOver into the new text only if it
+/// was in the old one, so focus never stays on a view that has gone, and
+/// never leaves a button for the text; when the text is hidden from under
+/// it, focus goes to Play.
+///
+/// And it answers the two commands that move focus on purpose (FR78's
+/// phase 1): Control-Tab, between the text and Play, and Go to Spoken
+/// Passage.
 struct ReaderBookContent: View {
     /// The reader, read when a command arrives and handed to the text
     /// shown; not observed, since each text observes what it needs.
@@ -419,6 +425,23 @@ struct ReaderBookContent: View {
                 // Only the reader that takes the command acts, as for the panels.
                 guard viewModel.acceptsCommand(notification) else { return }
                 switchContent()
+            }
+            // View > Show Text As: the way the menu chose.
+            .onReceive(NotificationCenter.default.publisher(for: .showBookContentAs)) { notification in
+                guard viewModel.acceptsCommand(notification),
+                      let raw = notification.userInfo?[BookContentMode.userInfoKey] as? String,
+                      let mode = BookContentMode(rawValue: raw) else { return }
+                show(mode)
+            }
+            // Control-Tab: between the text and Play.
+            .onReceive(NotificationCenter.default.publisher(for: .moveBetweenContentAndControls)) { notification in
+                guard viewModel.acceptsCommand(notification) else { return }
+                moveBetweenContentAndControls()
+            }
+            // Navigate > Go to Spoken Passage.
+            .onReceive(NotificationCenter.default.publisher(for: .goToSpokenPassage)) { notification in
+                guard viewModel.acceptsCommand(notification) else { return }
+                viewModel.goToSpokenPassage()
             }
     }
 
@@ -463,16 +486,59 @@ struct ReaderBookContent: View {
             VoiceOverAnnouncer.announce(BookContentWording.plainText, from: viewModel.hostWindow)
             return
         }
-        let old = settingsViewModel.bookContentMode
-        switch old {
-        case .plain: newTextTakesFocus = plainTextHasFocus
-        case .formatted: newTextTakesFocus = viewModel.formattedText?.focusIsInView() ?? false
-        case .hidden: newTextTakesFocus = false
-        }
-        settingsViewModel.bookContentMode = old.switched
-        if let words = BookContentWording.announcement(for: old.switched) {
+        let new = settingsViewModel.bookContentMode.switched
+        show(new)
+        if let words = BookContentWording.announcement(for: new) {
             VoiceOverAnnouncer.announce(words, from: viewModel.hostWindow)
         }
+    }
+
+    /// Shows the book's text as `mode`, saying nothing: the switching key
+    /// says the new text's name itself, and VoiceOver reads the menu's item.
+    /// The new text takes focus only if the old one had it, and focus that
+    /// was in a text now hidden goes to Play. An audiobook's text stays
+    /// plain, whatever is asked.
+    private func show(_ mode: BookContentMode) {
+        guard !viewModel.isAudioBook, mode != settingsViewModel.bookContentMode else { return }
+        let hadFocus = focusIsInContent
+        newTextTakesFocus = hadFocus && mode != .hidden
+        settingsViewModel.bookContentMode = mode
+        if hadFocus, mode == .hidden { moveFocusToControls() }
+    }
+
+    /// Whether keyboard focus, or VoiceOver's cursor, is in the text shown.
+    private var focusIsInContent: Bool {
+        switch shownMode {
+        case .plain: return plainTextHasFocus
+        case .formatted: return viewModel.formattedText?.focusIsInView() ?? false
+        case .hidden: return false
+        }
+    }
+
+    /// Control-Tab (`ShortcutAction.moveBetweenContentAndControls`): from
+    /// the text to Play, and from anywhere else into the text, by
+    /// `BookContentMode.move(focusIsInContent:)`. Into formatted text, focus
+    /// goes to the paragraph it was last on there, or the one being spoken.
+    /// With the text hidden it says so, and focus stays.
+    private func moveBetweenContentAndControls() {
+        switch shownMode.move(focusIsInContent: focusIsInContent) {
+        case .toControls:
+            moveFocusToControls()
+        case .intoFormattedText:
+            viewModel.formattedText?.focusLastOrSpokenBlock()
+        case .intoPlainText:
+            plainTextHasFocus = true
+        case .sayHidden:
+            VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden, from: viewModel.hostWindow)
+        }
+    }
+
+    /// Puts keyboard focus, and VoiceOver, on the reader's Play button.
+    private func moveFocusToControls() {
+        #if os(macOS)
+        guard let window = viewModel.hostWindow else { return }
+        ReaderControlsFocus.place(in: window)
+        #endif
     }
 }
 
