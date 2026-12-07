@@ -1,0 +1,188 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+// MARK: - A Hosted Formatted Text
+
+/// A coordinator and its web view in a window that never shows, fed with
+/// made-up chapters and places: no reader, and nothing that speaks.
+@MainActor
+final class FormattedTextHost {
+    /// The coordinator under test.
+    let coordinator = FormattedTextCoordinator()
+    /// The window holding its web view, never on screen.
+    let window: NSWindow
+    /// The book: the chapters the stand-in reader hands out.
+    var chapters: [Chapter]
+    /// Whether the stand-in reader is paused.
+    var isPaused = true
+    /// Whether the test says keyboard focus is in the view.
+    var focusIsInView = false
+    /// Each place the coordinator asked the reader to play from.
+    private(set) var played: [ReaderSpokenPlace] = []
+    /// How each loaded page settled: whether its map held.
+    private(set) var settled: [Bool] = []
+
+    /// A host of `chapters` in a window of `size`.
+    init(chapters: [Chapter], size: NSSize = NSSize(width: 700, height: 500)) {
+        self.chapters = chapters
+        window = OffscreenTestWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = "Formatted text test"
+        coordinator.webView.frame = NSRect(origin: .zero, size: size)
+        window.contentView = coordinator.webView
+        coordinator.reader = FormattedTextCoordinator.Reader(
+            chapter: { [weak self] index in
+                guard let self, self.chapters.indices.contains(index) else { return nil }
+                return self.chapters[index]
+            },
+            isPaused: { [weak self] in self?.isPaused ?? false },
+            play: { [weak self] place in self?.played.append(place) }
+        )
+        coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
+        coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
+    }
+
+    /// Waits, up to `seconds` (scaled for the machine), until `condition`
+    /// holds; returns whether it came to hold.
+    func wait(_ seconds: TimeInterval = 20, until condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        while !condition() {
+            if Date() > end { return false }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return true
+    }
+
+    /// Shows `place`, which the test expects to load a page, and waits for
+    /// the page to settle. Fails the test, and returns false, when no page
+    /// settles: WebKit did not load in this test host.
+    @discardableResult
+    func load(_ place: ReaderSpokenPlace, file: StaticString = #filePath, line: UInt = #line) async -> Bool {
+        let before = settled.count
+        coordinator.show(place)
+        let loaded = await wait { self.settled.count > before }
+        XCTAssertTrue(loaded, "No formatted page settled: WebKit did not load in this test host", file: file, line: line)
+        return loaded
+    }
+
+    /// Takes the web view out of its window and closes the window.
+    func takeDown() {
+        window.contentView = NSView()
+        window.close()
+    }
+}
+
+// MARK: - A Locked Page
+
+/// A web view with the formatted text's lockdown and scheme handler but no
+/// coordinator, for the tests that serve a document of their own: the
+/// lockdown's, and the measurements'.
+@MainActor
+final class FormattedTextPage: NSObject, WKNavigationDelegate {
+    /// The scheme of the second handler, which counts what the page asks of
+    /// it and answers nothing.
+    static let otherScheme = "textmouth-other"
+
+    /// Serves the document at the page's address.
+    let handler: FormattedTextSchemeHandler
+    /// The web view, shut as the app's is.
+    let webView: WKWebView
+    /// The window holding it, never on screen.
+    let window: NSWindow
+    /// How many loads the page asked of `otherScheme`.
+    private(set) var otherRequests = 0
+    /// Each message of the script's, as "type:block".
+    private(set) var messages: [String] = []
+    /// How many loads have finished, and how many failed.
+    private(set) var finished = 0
+    private(set) var failed = 0
+
+    /// A page with the content rules `rules`, when given, in a window of
+    /// `size`.
+    init(rules: WKContentRuleList?, size: NSSize = NSSize(width: 700, height: 500)) {
+        let relay = FormattedTextMessageRelay()
+        let handler = FormattedTextSchemeHandler()
+        let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: relay)
+        if let rules { configuration.userContentController.add(rules) }
+        // The second scheme's handler, registered before the web view is
+        // made, as WebKit requires.
+        let counter = RequestCounter()
+        configuration.setURLSchemeHandler(counter, forURLScheme: Self.otherScheme)
+        self.handler = handler
+        self.counter = counter
+        webView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        window = OffscreenTestWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        super.init()
+        window.isReleasedWhenClosed = false
+        window.title = "Formatted page test"
+        window.contentView = webView
+        webView.navigationDelegate = self
+        relay.receive = { [weak self] type, block in self?.messages.append("\(type):\(block)") }
+        counter.onRequest = { [weak self] in self?.otherRequests += 1 }
+    }
+
+    /// Counts the other scheme's requests.
+    private let counter: RequestCounter
+
+    /// Answers every request of the other scheme by failing it, after
+    /// telling the page that one came.
+    private final class RequestCounter: NSObject, WKURLSchemeHandler {
+        /// Called at each request.
+        var onRequest: (() -> Void)?
+
+        func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+            onRequest?()
+            urlSchemeTask.didFailWithError(URLError(.resourceUnavailable))
+        }
+
+        func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finished += 1
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failed += 1
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failed += 1
+    }
+
+    /// Serves `html` at the page's address, loads it, and waits up to
+    /// `seconds` (scaled for the machine) for the load to finish; returns
+    /// whether it did.
+    func load(_ html: String, seconds: TimeInterval = 30) async -> Bool {
+        guard let url = FormattedTextLockdown.pageURL else { return false }
+        handler.document = Data(html.utf8)
+        let before = finished + failed
+        webView.load(URLRequest(url: url))
+        let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        while finished + failed == before {
+            if Date() > end { return false }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return failed == 0 || finished > 0
+    }
+
+    /// Runs `body`, a function body, in TextMouth's world, as the
+    /// coordinator calls the script; nil when the call fails.
+    func script(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        try? await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world)
+    }
+
+    /// Takes the web view out of its window and closes the window.
+    func takeDown() {
+        window.contentView = NSView()
+        window.close()
+    }
+}

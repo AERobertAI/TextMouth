@@ -1,0 +1,180 @@
+import Foundation
+
+/// A place speech has reached: a chapter, and a UTF-16 offset in its reading
+/// text. What the reader tells the formatted Book content each time its
+/// place is refreshed (`ReaderViewModel.spokenPlace`).
+struct ReaderSpokenPlace: Equatable, Sendable {
+    /// The chapter being read.
+    var chapterIndex: Int
+    /// The offset in the chapter's reading text, in UTF-16 units.
+    var offset: Int
+}
+
+/// How the formatted Book content follows speech (FR78): what it paints, how
+/// much of a long chapter it shows, and when it may move. Plain rules with no
+/// web view, so each is a test; `FormattedTextCoordinator` asks them and acts.
+///
+/// The rule under all of them, which the user asked for: nothing moves the
+/// text under VoiceOver. While focus is in the view it neither scrolls nor
+/// loads another chapter or window; the highlights still move, since they
+/// change nothing VoiceOver reads.
+enum FormattedTextFollowPolicy {
+    /// The most of a chapter the view shows at once, in UTF-16 units: a
+    /// longer chapter shows a window of whole paragraphs around the place.
+    /// An estimate from the design's probe (a page of 200,000 characters
+    /// loaded in under 50 ms and took 57 MB); phase 0's measurements on
+    /// GitHub (`FORMATTED_MEASURE`) are to confirm or move it.
+    static let maximumWindowLength = 200_000
+
+    // MARK: - What Is Painted
+
+    /// The two ranges the view paints, in UTF-16 offsets of the chapter's
+    /// reading text; an empty range paints nothing.
+    struct Ranges: Equatable, Sendable {
+        /// The sentence being spoken.
+        var sentence: Range<Int>
+        /// The word being spoken.
+        var word: Range<Int>
+
+        /// Nothing painted.
+        static let none = Ranges(sentence: 0..<0, word: 0..<0)
+    }
+
+    /// The sentence and the word at `offset` in `text`.
+    ///
+    /// The sentence is the one the iPhone's plain text highlights
+    /// (`PhonePassagePolicy.spokenSentence`), kept inside `block`, the block
+    /// of the page that holds the place: a sentence ends only at a full
+    /// stop, a question mark, or an exclamation mark, so a heading with none
+    /// would otherwise run on into the paragraph after it, and the heading
+    /// would stay marked as the spoken block while the paragraph is read.
+    /// It is found again only when the place has left `cached`'s sentence,
+    /// so a tick inside a sentence costs the word alone.
+    ///
+    /// The word runs from the start of the word that holds the place to the
+    /// next white space (`SpeechService.wordStarting`); a place on the white
+    /// space just after a word paints that word, and one with white space
+    /// before it too paints none. A place at or past the text's end paints
+    /// nothing.
+    ///
+    /// - Parameters:
+    ///   - text: The chapter's reading text.
+    ///   - offset: The place, in UTF-16 units.
+    ///   - cached: The ranges last found, or nil.
+    ///   - block: The range of the block that holds the place; nil, or a
+    ///     block the place is not in, leaves the sentence as it is.
+    static func ranges(in text: String, at offset: Int, cached: Ranges?, block: Range<Int>? = nil) -> Ranges {
+        let sentence: Range<Int>
+        if let cached, cached.sentence.contains(offset) {
+            sentence = cached.sentence
+        } else if let found = PhonePassagePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset) {
+            sentence = block.map { $0.contains(offset) ? found.clamped(to: $0) : found } ?? found
+        } else {
+            return .none
+        }
+        let wordStart = text.snappedWordStart(at: offset)
+        let wordLength = SpeechService.wordStarting(at: wordStart, in: text).utf16Length
+        return Ranges(sentence: sentence, word: wordStart..<(wordStart + wordLength))
+    }
+
+    // MARK: - The Window
+
+    /// The part of `text` to show for a place at `offset`: all of it up to
+    /// `maximumLength`, and otherwise the reader's own window around the
+    /// place, which keeps whole paragraphs where it can
+    /// (`VisibleTextWindowPolicy.bounds`).
+    static func window(in text: String, around offset: Int, maximumLength: Int = maximumWindowLength) -> Range<Int> {
+        VisibleTextWindowPolicy.bounds(in: text, around: offset, maximumLength: maximumLength)
+    }
+
+    /// What the view shows: a window of a chapter.
+    struct Shown: Equatable, Sendable {
+        /// The chapter shown.
+        var chapterIndex: Int
+        /// The part of it shown, in UTF-16 offsets.
+        var window: Range<Int>
+        /// The length of the chapter's whole reading text.
+        var textLength: Int
+    }
+
+    // MARK: - When the View Moves
+
+    /// Whether the view may scroll, move its window, or change chapter: only
+    /// while focus is outside it, and not within a few seconds of the
+    /// person's own scroll, as the iPhone's plain text holds still
+    /// (`PhonePassagePolicy.highlightFollows`).
+    ///
+    /// - Parameters:
+    ///   - focusIsInView: Whether keyboard focus, and so VoiceOver's cursor,
+    ///     is in the formatted text.
+    ///   - secondsSinceScroll: How long ago the person last scrolled the
+    ///     view; nil when they have not since it was shown.
+    static func mayMove(focusIsInView: Bool, secondsSinceScroll: TimeInterval?) -> Bool {
+        PhonePassagePolicy.highlightFollows(
+            hasFocus: focusIsInView,
+            followsInBraille: false,
+            secondsSinceScroll: secondsSinceScroll
+        )
+    }
+
+    /// What the view does about a place.
+    enum Step: Equatable, Sendable {
+        /// Write and load `window` of the place's chapter.
+        case load(window: Range<Int>)
+        /// Paint the place in the page shown, scrolling to it or not.
+        case paint(scrolls: Bool)
+        /// Paint nothing: speech is somewhere the page shown does not hold,
+        /// and the view may not move there yet.
+        case clear
+    }
+
+    /// What the view does about `place`, in the chapter whose reading text
+    /// is `text`.
+    ///
+    /// - With nothing shown it loads, whatever has focus: there is nothing
+    ///   to hold still.
+    /// - When the page shown is the wrong one, it loads the right one if it
+    ///   may move. The page is wrong when it shows another chapter, or a
+    ///   window the place has left or come to the edge of
+    ///   (`VisibleTextWindowPolicy.shouldRefresh`) while a window cut around
+    ///   the place would be a different one; near a long chapter's ends the
+    ///   same window comes back, and nothing loads.
+    /// - When it may not move, it keeps the page: it paints the place where
+    ///   the page still holds it, and paints nothing where it does not.
+    /// - Otherwise it paints, scrolling only if it may move.
+    static func step(
+        for place: ReaderSpokenPlace,
+        in text: String,
+        shown: Shown?,
+        mayMove: Bool,
+        maximumLength: Int = maximumWindowLength
+    ) -> Step {
+        let textLength = text.utf16Length
+        // The window a load would show, cut only when it is asked for.
+        let cut = { window(in: text, around: place.offset, maximumLength: maximumLength) }
+        guard let shown else { return .load(window: cut()) }
+
+        let sameChapter = shown.chapterIndex == place.chapterIndex && shown.textLength == textLength
+        // The window to load, when the page shown is the wrong one.
+        var target: Range<Int>?
+        if !sameChapter {
+            target = cut()
+        } else if shown.window != 0..<textLength, VisibleTextWindowPolicy.shouldRefresh(
+            chapterTextLength: textLength,
+            maximumDisplayLength: maximumLength,
+            cachedChapterIndex: shown.chapterIndex,
+            windowStart: shown.window.lowerBound,
+            windowEnd: shown.window.upperBound,
+            chapterIndex: place.chapterIndex,
+            offset: place.offset,
+            guardFraction: ReaderViewModel.visibleTextWindowGuardFraction
+        ) {
+            let candidate = cut()
+            target = candidate == shown.window ? nil : candidate
+        }
+
+        guard let target else { return .paint(scrolls: mayMove) }
+        if mayMove { return .load(window: target) }
+        return sameChapter && shown.window.contains(place.offset) ? .paint(scrolls: false) : .clear
+    }
+}

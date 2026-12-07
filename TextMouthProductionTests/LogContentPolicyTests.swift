@@ -451,6 +451,10 @@ final class LogContentPolicyTests: XCTestCase {
         "UNOPENED_DOWNLOAD_KEPT", "UNOPENED_DOWNLOADS_REMOVED",
         // A synced book's removal (FR46) waiting while a data-directory move holds storage work.
         "SYNC_REMOVAL_WAITING",
+        // The formatted Book content (FR78): keyboard focus, and so VoiceOver's cursor, reaching a block (its number,
+        // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), and the
+        // content rules, a load, or a call of the script that failed (a system error's words).
+        "FORMATTED_FOCUS", "FORMATTED_MAP_MISMATCH", "FORMATTED_RULES_FAILED", "FORMATTED_LOAD_FAILED", "FORMATTED_SCRIPT_FAILED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was
