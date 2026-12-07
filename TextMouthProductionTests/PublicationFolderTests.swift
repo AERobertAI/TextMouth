@@ -99,6 +99,12 @@ final class PublicationFolderTests: XCTestCase {
     func testFoldersThatAreNoUnpackedBookKeepTheirRoute() throws {
         let odf = "application/vnd.oasis.opendocument."
         let daisy2 = try writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing")
+        // A DAISY 2.02 book stays one beside a package document of EPUB's
+        // namespace: its navigation file is told before a lone package
+        // document, by the design's order.
+        var navigationAndPackage = DAISYPackageFixtures.navigationBook
+        navigationAndPackage["content.opf"] = Fixtures.epubPackageDocument()
+        let daisy2WithPackage = try writeFolder(navigationAndPackage, named: "Rope Splicing with a Package")
         let daisy3 = try writeFolder(DAISYPackageFixtures.packageBook, named: "Ferry Timetables")
         let audio = try writeFolder(["track.mp3": ""], named: "Tracks")
         let notes = try writeFolder(["notes.txt": "Nothing to read here."], named: "Harbor Notes")
@@ -112,10 +118,11 @@ final class PublicationFolderTests: XCTestCase {
         let file = sources.appendingPathComponent("lone.txt")
         try Data("a file".utf8).write(to: file)
 
-        for folder in [daisy2, daisy3, audio, notes, unknown, diagram, package, file] {
+        for folder in [daisy2, daisy2WithPackage, daisy3, audio, notes, unknown, diagram, package, file] {
             XCTAssertNil(PublicationFolder.detect(at: folder), folder.lastPathComponent)
         }
         XCTAssertEqual(BookFormat.detect(from: daisy2), .daisy)
+        XCTAssertEqual(BookFormat.detect(from: daisy2WithPackage), .daisy)
         XCTAssertEqual(BookFormat.detect(from: daisy3), .daisy)
         XCTAssertNil(BookFormat.detect(from: audio))
         XCTAssertNil(BookFormat.detect(from: notes))
@@ -217,6 +224,11 @@ final class PublicationFolderTests: XCTestCase {
         // A new file changes it.
         try Data("note".utf8).write(to: copy.appendingPathComponent("notes.txt"))
         XCTAssertNotEqual(try PublicationFolder.contentHash(of: copy), hash)
+        // So does a renamed one: the same bytes under another name.
+        var renamed = Fixtures.epub()
+        let chapter = renamed.removeValue(forKey: "OEBPS/ch1.xhtml")
+        renamed["OEBPS/chapter1.xhtml"] = chapter
+        XCTAssertNotEqual(try PublicationFolder.contentHash(of: try writeFolder(renamed, named: "Renamed")), hash)
         // And it is the import's checksum.
         XCTAssertEqual(try FileImportService.importHash(of: first), hash)
     }
