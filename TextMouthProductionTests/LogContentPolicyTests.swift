@@ -453,6 +453,9 @@ final class LogContentPolicyTests: XCTestCase {
         // An utterance direct speech had let go of, which its synthesizer started all the same, stopped
         // (B53); B53's tests on GitHub's runners look for it.
         "DIRECT_STALE_STOPPED",
+        // A pause the synthesizer lost, sent again when it started or went on while speech showed itself
+        // paused (B53).
+        "DIRECT_PAUSE_SENT_AGAIN",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

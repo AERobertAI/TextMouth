@@ -3409,8 +3409,11 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             self.transitionLog(.trace, "DIRECT_START_ACCEPTED: offset=\(self.directModeBaseOffset) chunkEnd=\(self.directModeChunkEnd) synthSpeaking=\(synthesizerIsSpeaking)")
             self.forgetUtterancesLetGoOfBeforeThisStart()
             self.isSpeaking = true
-            self.isPaused = false
             self.directUtteranceStarted(started.utterance)
+            // Paused speech stays paused, whatever the synthesizer started.
+            if self.isPaused {
+                self.pauseAgainWhileShownPaused("started") // l10n: no (written to the debug log)
+            }
             // The next chunk waits in the synthesizer while this one speaks.
             self.queueNextDirectChunk()
         }
@@ -3607,7 +3610,31 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
                 self.transitionLog(.trace, "DIRECT_CONTINUE_IGNORED: stale utterance or direct mode inactive")
                 return
             }
-            self.isPaused = false
+            // Play clears the pause itself before the synthesizer's continue
+            // is heard, so a continue heard while speech shows itself paused
+            // is not the listener's: paused speech stays paused.
+            if self.isPaused {
+                self.pauseAgainWhileShownPaused("went on") // l10n: no (written to the debug log)
+            }
         }
+    }
+
+    /// Pause the synthesizer again, which `happened` (started or went on)
+    /// with the live utterance while speech shows itself paused, so that
+    /// paused speech is not heard and still shows itself paused. A pause
+    /// sent before the synthesizer has started the utterance it was handed
+    /// is lost, as a stop is: on GitHub's runner a pause sent in the turn of
+    /// the speak returned false, and the synthesizer started the utterance
+    /// and spoke on, reporting a continue first when it had spoken before
+    /// (B53, train 1207-0325). Sent now, once it has started, the pause
+    /// holds, as the listener's Pause does while speech speaks; one the
+    /// synthesizer refuses again is sent at the start, which follows.
+    private func pauseAgainWhileShownPaused(_ happened: String) {
+        #if os(iOS)
+        // As Pause does: the chunk paused is given no pace line.
+        directPace = nil
+        #endif
+        let held = directSynth.pauseSpeaking(at: .immediate)
+        transitionLog(.event, "DIRECT_PAUSE_SENT_AGAIN: the synthesizer \(happened) while speech showed itself paused; held=\(held)")
     }
 }
