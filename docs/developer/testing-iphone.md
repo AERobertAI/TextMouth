@@ -158,9 +158,10 @@ The rule:
 - A test that needs a book is sent one at launch (`TEXTMOUTH_OPEN_AT_LAUNCH`) and finds Play unpressed.
 - Never play Ogg through Apple's frameworks, here or on the runner; the tests use the EPUB `TestData/alice.epub`.
 - No test may trap, hang, or use a microphone, and every wait has a limit.
-- VoiceOver does not run in the simulator.
+- No ordinary test turns VoiceOver on.
   XCUITest's element queries stand in for it for labels, values, traits, and order, and the audit for missing labels, hit areas, and Dynamic Type.
-  Everything that sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
+  VoiceOver itself runs only in [the probes sent by hand on GitHub](testing-voiceover.md).
+  What else sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
 
 ## A new simulator's first minutes
 <!-- id: simulator-first-minutes; keys: SETTLE_MINUTES, SIMULATOR_BOOT, RUNNER_LOAD, first-run work, bundles_of, ios-unit-result, voice_classes, time allowance; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/ios-class-times.json -->
