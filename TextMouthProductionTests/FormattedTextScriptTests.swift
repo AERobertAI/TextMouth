@@ -37,7 +37,7 @@ final class FormattedTextScriptTests: XCTestCase {
         guard await host.load(place(0)) else { return }
 
         XCTAssertEqual(host.settled, [true])
-        XCTAssertFalse(host.coordinator.cannotFollow)
+        XCTAssertNil(host.coordinator.problem)
         XCTAssertTrue(host.coordinator.isReady)
         let written = try XCTUnwrap(host.coordinator.chapter)
         let state = await host.coordinator.scriptState(full: true)
@@ -206,7 +206,7 @@ final class FormattedTextScriptTests: XCTestCase {
         _ = await host.coordinator.scriptState()
 
         XCTAssertEqual(host.settled, [true, true], "the old page was set up with the new page's map")
-        XCTAssertFalse(host.coordinator.cannotFollow)
+        XCTAssertNil(host.coordinator.problem)
         XCTAssertTrue(host.coordinator.isReady)
         XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
         XCTAssertNotNil(host.coordinator.navigation)
@@ -329,7 +329,7 @@ final class FormattedTextScriptTests: XCTestCase {
         guard await host.load(place(0)) else { return }
 
         XCTAssertEqual(host.settled, [false])
-        XCTAssertTrue(host.coordinator.cannotFollow)
+        XCTAssertEqual(host.coordinator.problem, .cannotFollow)
         XCTAssertFalse(host.coordinator.isReady)
         host.coordinator.show(place(sample.mark("second").lowerBound))
         let state = await host.coordinator.scriptState()
@@ -344,5 +344,21 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(host.focusRequests, 1)
         let unfocused = await host.coordinator.scriptState()
         XCTAssertEqual(unfocused["active"] as? String, "")
+    }
+
+    /// WebKit's word that the latest load failed, a bug since the page is
+    /// served from memory, makes the view say the text cannot be shown, where
+    /// it used to be logged alone under a blank view.
+    func testAFailedLoadSaysTheTextCannotBeShown() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let latest = try XCTUnwrap(host.coordinator.navigation)
+
+        host.coordinator.webView(host.coordinator.webView, didFail: latest, withError: URLError(.cannotDecodeContentData))
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertFalse(host.coordinator.isReady, "a failed page still takes the highlights")
+        XCTAssertEqual(host.settled, [true, false])
+        XCTAssertEqual(BookContentWording.cannotShow, "Formatted text can't be shown.")
     }
 }

@@ -47,15 +47,19 @@ enum FormattedTextLockdown {
     nonisolated static let contentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'" // l10n: no (an HTTP header)
 
     /// The rules compiled, once for the app's life: nil when WebKit could not
-    /// compile or keep them, which is logged. The view then still loads only
-    /// its own page, which holds no address at all, and its navigation
-    /// delegate refuses every other load.
+    /// compile or keep them, which is logged. The view then loads no page and
+    /// says the text cannot be shown
+    /// (`FormattedTextCoordinator.Problem.cannotShow`): the rules are fixed
+    /// text, so a failure is a bug, which a page loaded without them would
+    /// hide.
     static let ruleList: Task<WKContentRuleList?, Never> = Task { @MainActor in
         do {
-            return try await WKContentRuleListStore.default()?.compileContentRuleList(
+            let list = try await WKContentRuleListStore.default()?.compileContentRuleList(
                 forIdentifier: "TextMouthFormattedText", // l10n: no (the rule list's identifier)
                 encodedContentRuleList: rules
             )
+            if list == nil { DiagnosticLog.event(.app, "FORMATTED_RULES_FAILED: WebKit gave no list") }
+            return list
         } catch {
             DiagnosticLog.event(.app, "FORMATTED_RULES_FAILED: \(ErrorLogDescription.logDescription(of: error))")
             return nil

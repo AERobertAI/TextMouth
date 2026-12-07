@@ -4,7 +4,7 @@ import WebKit
 
 /// The formatted Book content in a Mac reader window (FR78): the web view,
 /// and under it, when the highlights cannot follow the speech in the chapter
-/// shown, the line that says so.
+/// shown or no page could be shown, the line that says so.
 ///
 /// The coordinator lives as long as this view shows, so switching to Plain
 /// Text ends the web view and its process.
@@ -21,8 +21,8 @@ struct FormattedTextArea: View {
     var body: some View {
         VStack(spacing: 0) {
             FormattedTextView(coordinator: coordinator)
-            if coordinator.cannotFollow {
-                Text(BookContentWording.cannotFollow)
+            if let problem = coordinator.problem {
+                Text(problem == .cannotFollow ? BookContentWording.cannotFollow : BookContentWording.cannotShow)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)

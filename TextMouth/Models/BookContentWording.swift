@@ -3,7 +3,8 @@ import TextMouthBase
 
 /// The words of the reader's ways to show a book's text (FR78): Formatted
 /// Text and Plain Text, what VoiceOver calls a page break in formatted text,
-/// and the line shown when formatted text cannot follow the speech. The
+/// and the lines shown when formatted text cannot follow the speech or
+/// cannot be shown. The
 /// switching command's title is `ShortcutAction.switchBookContent.title`, and
 /// the text's own name stays `ReaderTextArea.accessibilityLabel`, "Book
 /// content", so a rename of any of them touches one place.
@@ -33,6 +34,13 @@ enum BookContentWording {
     static var cannotFollow: String {
         // Translators: Message shown below the book's formatted text when the highlight of the spoken sentence can't be shown in the current chapter because of a problem. The book goes on playing.
         InterfaceText.line("bookContent.cannotFollow", "Formatted text can't follow the speech in this chapter.")
+    }
+
+    /// The line shown, and read, under the formatted text's area when no
+    /// page could be loaded into it.
+    static var cannotShow: String {
+        // Translators: Message shown below the area for the book's formatted text when that text could not be loaded because of a problem. The book can still be read and shown as plain text.
+        InterfaceText.line("bookContent.cannotShow", "Formatted text can't be shown.")
     }
 
     /// The announcement after a switch to `mode`: the name of the text now

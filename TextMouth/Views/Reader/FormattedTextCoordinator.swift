@@ -31,10 +31,21 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     // MARK: State the views read
 
-    /// Whether the highlights have stopped following speech in the page
-    /// shown, because the page's text was not the reading text's length (a
-    /// bug, which is logged). The view shows `BookContentWording.cannotFollow`.
-    @Published private(set) var cannotFollow = false
+    /// What keeps the view from following speech: each is a bug, which is
+    /// logged, and the platform's view says it under the web view.
+    enum Problem: Equatable, Sendable {
+        /// The page's text was not the reading text's length, so the
+        /// highlights stopped rather than paint the wrong words
+        /// (`BookContentWording.cannotFollow`).
+        case cannotFollow
+        /// No page could be shown: the content rules did not compile, or the
+        /// load failed (`BookContentWording.cannotShow`).
+        case cannotShow
+    }
+
+    /// What keeps the view from following speech in the page shown; nil
+    /// while nothing does.
+    @Published private(set) var problem: Problem?
 
     /// The web view, which each platform's view hosts.
     let webView: WKWebView
@@ -58,8 +69,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         FormattedChapterWriter.write($0, range: $1)
     }
 
+    /// The compiled content rules: the app's, unless a test hands in none.
+    var ruleList: @MainActor () async -> WKContentRuleList? = { await FormattedTextLockdown.ruleList.value }
+
     /// Called once a loaded page's map has been checked, with whether it
-    /// held: how a test waits for a page.
+    /// held, or once no page could be shown, with false: how a test waits
+    /// for a page.
     var onSettled: ((_ follows: Bool) -> Void)?
 
     // MARK: State of the page
@@ -158,11 +173,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Puts keyboard focus, which VoiceOver's cursor follows, on the block
     /// being spoken; asked while a page loads, it waits for the page. On a
     /// page that cannot follow speech, or one that does not hold the place,
-    /// the view itself takes focus, so focus is never left on the text that
-    /// has gone. Only a command of the person's calls it: the switch from
-    /// Plain Text made with focus on the text.
+    /// or when no page could be shown, the view itself takes focus, so focus
+    /// is never left on the text that has gone. Only a command of the
+    /// person's calls it: the switch from Plain Text made with focus on the
+    /// text.
     func focusSpokenBlock() {
-        guard isReady || cannotFollow else {
+        guard isReady || problem != nil else {
             focusesWhenReady = true
             return
         }
@@ -198,9 +214,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// Sends `ranges` to the page, unless they are the ones it has.
+    /// Sends `ranges` to the page, unless they are the ones it has. A page
+    /// with a problem is never ready.
     private func paint(_ ranges: FormattedTextFollowPolicy.Ranges, scrolls: Bool) {
-        guard isReady, !cannotFollow, ranges != painted else { return }
+        guard isReady, ranges != painted else { return }
         painted = ranges
         let scrolls = scrolls || scrollsOnNextPaint
         scrollsOnNextPaint = false
@@ -221,7 +238,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             chapterIndex: index, window: formatted.range, textLength: chapter.text.utf16Length
         )
         isReady = false
-        cannotFollow = false
+        problem = nil
         painted = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
@@ -233,10 +250,18 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         schemeHandler.document = Data(formatted.html.utf8)
         generation += 1
         let generation = generation
+        let ruleList = ruleList
         Task { [weak self] in
-            let rules = await FormattedTextLockdown.ruleList.value
-            guard let self, generation == self.generation, let url = FormattedTextLockdown.pageURL else { return }
-            if let rules, !self.hasRules {
+            let rules = await ruleList()
+            guard let self, generation == self.generation else { return }
+            // The rules are fixed text, so a list that did not compile is a
+            // bug, logged where it is compiled: no page loads without them.
+            guard let rules, let url = FormattedTextLockdown.pageURL else {
+                self.problem = .cannotShow
+                self.settled()
+                return
+            }
+            if !self.hasRules {
                 self.contentController.add(rules)
                 self.hasRules = true
             }
@@ -258,7 +283,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             } else {
                 // A bug of the writer's or the script's: say so, and paint
                 // nothing rather than paint the wrong words.
-                self.cannotFollow = true
+                self.problem = .cannotFollow
                 let block = answer?["block"] as? Int ?? -1 // l10n: no (the script's answer)
                 let expected = answer?["expected"] as? Int ?? -1 // l10n: no (the script's answer)
                 let found = answer?["found"] as? Int ?? -1 // l10n: no (the script's answer)
@@ -267,10 +292,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                     "FORMATTED_MAP_MISMATCH: block=\(block) expected=\(expected) found=\(found) blocks=\(chapter.blocks.count) answered=\(answer != nil)"
                 )
             }
-            // The focus a switch asked for while the page loaded.
-            if self.focusesWhenReady { self.focusSpokenBlock() }
-            self.onSettled?(self.isReady)
+            self.settled()
         }
+    }
+
+    /// Ends a load, ready or with a problem: gives the view the focus a
+    /// switch asked for while the page loaded, and tells a waiting test.
+    private func settled() {
+        if focusesWhenReady { focusSpokenBlock() }
+        onSettled?(isReady)
     }
 
     // MARK: - The Script
@@ -349,11 +379,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         noteFailedLoad(navigation, error)
     }
 
-    /// Logs the failure of the latest load; one a later load replaced was
-    /// cancelled by it and is nothing to report.
+    /// Logs the failure of the latest load, a bug since the page is served
+    /// from memory, and says the text cannot be shown; a load a later load
+    /// replaced was cancelled by it and is nothing to report.
     private func noteFailedLoad(_ navigation: WKNavigation?, _ error: Error) {
         guard isLatest(navigation) else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: \(ErrorLogDescription.logDescription(of: error))")
+        isReady = false
+        problem = .cannotShow
+        settled()
     }
 
     /// Whether `navigation` is the latest load's: not one a later load

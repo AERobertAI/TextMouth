@@ -82,13 +82,14 @@ final class BookContentModeTests: XCTestCase {
 
     // MARK: - The Words
 
-    /// What the switch says, what a page break is called, and the line
-    /// shown when the highlights cannot follow.
+    /// What the switch says, what a page break is called, and the lines
+    /// shown when the highlights cannot follow and when no page can be shown.
     func testTheWords() {
         XCTAssertEqual(BookContentWording.formattedText, "Formatted text")
         XCTAssertEqual(BookContentWording.plainText, "Plain text")
         XCTAssertEqual(BookContentWording.pageBreak, "page break")
         XCTAssertEqual(BookContentWording.cannotFollow, "Formatted text can't follow the speech in this chapter.")
+        XCTAssertEqual(BookContentWording.cannotShow, "Formatted text can't be shown.")
         XCTAssertEqual(BookContentWording.announcement(for: .formatted), "Formatted text")
         XCTAssertEqual(BookContentWording.announcement(for: .plain), "Plain text")
         XCTAssertNil(BookContentWording.announcement(for: .hidden))

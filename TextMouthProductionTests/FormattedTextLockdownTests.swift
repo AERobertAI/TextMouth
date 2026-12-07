@@ -2,6 +2,7 @@ import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The lockdown of the formatted Book content's web view (FR78): the
 /// configuration's settings, the navigations it allows, the content rules,
@@ -61,6 +62,25 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertTrue(FormattedTextLockdown.contentSecurityPolicy.hasPrefix("default-src 'none'"))
         let compiled = await FormattedTextLockdown.ruleList.value
         XCTAssertNotNil(compiled, "WebKit did not compile the content rules")
+    }
+
+    /// The rules are fixed text, so rules that did not compile are a bug:
+    /// no page loads without them, the view says the text cannot be shown,
+    /// and the focus a switch asks for still reaches the view.
+    func testNoPageLoadsWithoutItsContentRules() async throws {
+        let host = FormattedTextHost(chapters: [Chapter(title: "One", text: "Words to read.")])
+        defer { host.takeDown() }
+        host.coordinator.ruleList = { nil }
+
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        host.coordinator.focusSpokenBlock()
+        let settled = await host.wait { !host.settled.isEmpty }
+        XCTAssertTrue(settled, "the view never settled")
+        XCTAssertEqual(host.settled, [false])
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertNil(host.coordinator.navigation, "a page was loaded without the content rules")
+        XCTAssertNil(host.coordinator.webView.url)
+        XCTAssertEqual(host.focusRequests, 1, "the switch's focus did not reach the view")
     }
 
     // MARK: - A Hostile Page
