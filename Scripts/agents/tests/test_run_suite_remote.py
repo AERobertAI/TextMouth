@@ -240,6 +240,16 @@ class RunSuiteRemoteTests(RemoteTestCase):
         self.assertIn("FAILED; Executed 30 tests, with 6 tests skipped and 1 failures", out)
         self.assertIn("run_suite:   FAILED PlaybackUITests.testA at TextMouthiOSUITests/PlaybackUITests.swift:9: no Pause", out)
 
+    def test_an_interface_test_that_passed_on_a_second_try_is_reported(self):
+        retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when "
+                   "SpringBoard crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+        summary = ("iOS UI tests: PASSED\nExecuted 30 tests, with 6 tests skipped and 0 failures (0 unexpected) in 200.000 (200.000) seconds\n"
+                   f"{retried}\n")
+        self.gh_runs(self.with_interface_tests(summary))
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 0)
+        self.assertIn(f"run_suite:   {retried}\n", out)
+
     def test_interface_tests_not_asked_for_are_not_mentioned(self):
         self.gh_runs(self.with_interface_tests("iOS UI tests: NOT ASKED\nReason: x\n"))
         _, out, _ = self.run_remote()

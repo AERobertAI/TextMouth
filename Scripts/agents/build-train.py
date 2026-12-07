@@ -836,20 +836,36 @@ IOS_UI_LABEL = ("iPhone tests on GitHub (unit tests and interface tests, in the 
 IOS_UI_NOT_ASKED = "NOT ASKED"
 
 
-def remote_ios_ui_result(train_dir):
-    """The iPhone tests (unit and interface) a remote train's run made on GitHub, read from the ios-ui-summary.txt that
-    remote_run_tests copied into `train_dir`: (the first line's verdict such as "FAILED", the Executed line with how many
-    unit tests and how many interface tests ran, or "", the failed tests as "FAILED Class.test (Bundle) at path:line:
-    message" lines, the reasons). None when the run left no summary (a workflow from before the interface tests ran)."""
+def ios_ui_summary(train_dir):
+    """The text of the ios-ui-summary.txt that remote_run_tests copied into `train_dir`, or None when the run left none (a
+    workflow from before the interface tests ran)."""
     try:
-        lines = (train_dir / "ios-ui-summary.txt").read_text(encoding="utf-8", errors="replace").splitlines()
+        return (train_dir / "ios-ui-summary.txt").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
+
+
+def remote_ios_ui_result(train_dir):
+    """The iPhone tests (unit and interface) a remote train's run made on GitHub, read from its ios-ui-summary.txt
+    (ios_ui_summary): (the first line's verdict such as "FAILED", the Executed line with how many unit tests and how many
+    interface tests ran, or "", the failed tests as "FAILED Class.test (Bundle) at path:line: message" lines, the
+    reasons). None when the run left no summary."""
+    text = ios_ui_summary(train_dir)
+    if text is None:
+        return None
+    lines = text.splitlines()
     verdict = lines[0].removeprefix("iOS UI tests: ").strip() if lines else "unknown"
     executed = ios_ui_tests.executed_with_counts(lines)
     failures = [line.strip() for line in lines if line.startswith("FAILED ")]
     reasons = [line.removeprefix("Reason: ").strip() for line in lines if line.startswith("Reason: ")]
     return verdict, executed, failures, reasons
+
+
+def remote_ios_retried(train_dir):
+    """The iPhone tests a remote train's run passed only on a second try, each as its "RETRIED Class.test (Bundle) passed
+    on try 2 of 2: why" line (the iPhone job tries a test again only after TL49's SpringBoard crash); none when the run
+    left no summary."""
+    return retried_tests(ios_ui_summary(train_dir) or "")
 
 
 def ios_ui_line(found):
@@ -1018,6 +1034,10 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     interface_line = ios_ui_line(interface)
     if interface_line:
         summary += [interface_line]
+    # The tests that passed only on a later try, the Mac suite's and the iPhone's: shown, so that one that fails now and
+    # then is seen, though it does not fail the train.
+    retried = retried_tests(output)
+    retried_ui = remote_ios_retried(train_dir) if interface_line else []
     # Each app's size, when a request asked for it: the headlines, then the details beneath, the iPhone's and then the Mac's,
     # each under its own label.
     size_headlines, size_details = remote_ios_size_lines(train_dir)
@@ -1031,10 +1051,12 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         summary += ["## Compile errors", *[f"- {e}" for e in errors], ""]
     if failures:
         summary += ["## Failures", *[f"- {f}" for f in failures], ""]
-    if retried_tests(output):
-        summary += ["## Passed on a later try", *[f"- {r}" for r in retried_tests(output)], ""]
+    if retried:
+        summary += ["## Passed on a later try", *[f"- {r}" for r in retried], ""]
     if interface_line and interface[2]:
         summary += ["## iPhone test failures", *[f"- {f}" for f in interface[2]], ""]
+    if retried_ui:
+        summary += ["## iPhone tests passed on a later try", *[f"- {r}" for r in retried_ui], ""]
     for agent, (request, files) in conflicts.items():
         summary += [f"## Left out: {request['branch']} ({agent}) conflicts in", *[f"- {f}" for f in files], ""]
     for request, mine in broken:
@@ -1056,7 +1078,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                  f"- Failures in the classes you asked for: {len(mine)}", *[f"  - {f}" for f in mine],
                  f"- Compile errors in files your branch changes: {len(my_errors)}", *[f"  - {e}" for e in my_errors]]
         # Tests of the train that passed only on a later try: shown, so that one that fails now and then is seen.
-        lines += [f"- Passed on a later try: {len(retried_tests(output))}", *[f"  - {r}" for r in retried_tests(output)]]
+        lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {r}" for r in retried]]
         if any(request is other for other in taken_back):
             lines[2:2] = ["- Your branch first conflicted with a branch that broke the build, so it was left out; "
                           "the train then built again without that branch and your branch merged cleanly.", ""]
@@ -1070,6 +1092,8 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
             if asked_ui:
                 lines += [f"- Failures in the iPhone test classes you asked for: {len(mine_ui)}",
                           *[f"  - {f}" for f in mine_ui]]
+            # The iPhone tests that passed only on a second try, told to every agent, as the Mac suite's are.
+            lines += [f"- iPhone tests passed on a later try: {len(retried_ui)}", *[f"  - {r}" for r in retried_ui]]
         elif asked_ui:
             lines += [f"- iPhone test classes you asked for ({', '.join(asked_ui)}) did not run: only GitHub's "
                       f"iPhone job runs them, and this train did not use it, or it reported nothing"]
