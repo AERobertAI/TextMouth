@@ -134,6 +134,9 @@ They compare against `main`; `LINT_BASE=REF` on the `make` line compares against
 - `make lint-tests` runs
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library, and
   - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
+- The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
+  It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
+  Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
 - `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no VoiceOver label or action, a tap with no VoiceOver action, a drag with no keyboard alternative, and the like.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.

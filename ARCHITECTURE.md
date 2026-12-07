@@ -43,6 +43,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The reader's playback and speech](docs/architecture/state/reader-playback.md)
   - [The reader's moves between books, and search](docs/architecture/state/reader-navigation.md)
 - [Media playback](docs/architecture/state/media-playback.md)
+  - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [Voices](docs/architecture/state/voices.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
@@ -58,6 +59,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [DAISY 3 books](docs/architecture/state/imports-daisy.md): several DTBook files, and SMIL clocks.
   - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, Ogg, and chapters.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.
+  - [Temporary names of audio conversions](docs/architecture/state/imports-audio-temporary-names.md): the hidden names, and the final one.
   - [Documents textutil reads](docs/architecture/state/imports-textutil.md): web archives, SSML, and DTBooks.
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.

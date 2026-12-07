@@ -42,16 +42,17 @@ OggConversionProgress.markFailed keeps a failed book from being tried again befo
 
 AudioMediaProbe.duration(of:) (Parsers/AudioMediaProbe.swift) tells how long an audio file plays or why it cannot be played, and decodes the opening and the last second of its track to confirm its header.
 AudioBookParser and BookContentAnalysisService reach it through AudioMediaProber, and ImportAudioConverter directly.
-Since 0.4.5 that decoding check runs on a concurrent dispatch queue of its own, never in Swift's concurrency pool, where a read that never returned (AVAssetReaderOutput.copyNextSampleBuffer() on a GitHub runner) held one of its few threads for good.
-The probe waits for it 60 seconds at most (decodeDeadline): then the check's readers are told to stop (AVAssetReader.cancelReading()) and the file passes on its header's length.
-The deadline holds the check's job weakly, so a check that answers frees the file's asset and readers at once.
+That decoding check runs on a concurrent dispatch queue of its own, never in Swift's concurrency pool, where a read that never returned (copyNextSampleBuffer() on a GitHub runner) held one of its few threads for good.
+The probe waits for it 60 seconds at most (decodeDeadline), then marks the job abandoned, and the file passes on its header's length.
+The deadline calls none of the check's readers (cancelReading() must not run beside copyNextSampleBuffer(), B55): the check sees the mark between its calls, cancels its own reader, and answers nil.
+The deadline holds the job weakly, so a check that answers frees the asset and track at once.
 A decode that fails at the opening is told as damage, unless the track's own description names a form of samples the decoders do not read (AudioSampleForm.isDecodable, B15): then the problem is .unsupportedSamples.
 The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 64 bits, or a frame too small for its channels) leaves the file to the damage checks.
 The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
 AudioMediaProblem.sentence(file:container:original:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
-FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser says it for a track.
+FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
 
 ## Audio of more than two channels
 <!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, stereo, channel layout, centre channel, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift -->
@@ -288,18 +289,9 @@ The second sweep, sweepAfinfoInBackground() (FMT09, also called at launch, never
 It also removes from the temporary directory each such regular file more than an hour old (sweepCapturedOutputFiles(in:)).
 One AFINFO_LEFTOVERS_SWEPT line, in the storage category, counts what it did.
 
-## Temporary names of conversions
-<!-- id: temporary-names-conversions; keys: temporary file, .audio-conversion.m4a, long file name, exFAT, 255 units, Ogg book conversion, name collision, rename; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Services/BookContentAnalysisService.swift -->
-
-A conversion is written under the hidden name ImportAudioConverter.temporaryURL(beside:) makes, "`.<UUID>.audio-conversion.m4a`", built from the UUID alone (58 characters), so a track whose name is as long as the file system allows can be converted.
-Still, removeLeftovers(in:) finds it, and a downmix's CAF and an earlier version's .ogg-conversion.m4a, by isTemporaryName(_:).
-Then givingFinalName takes the track's stem with .m4a, else "STEM 2.m4a" and on, each by one RENAME_EXCL rename (renameWithoutReplacing).
-Also candidateName(stem:number:) drops whole characters from the end of the stem until the name is at most 255 UTF-16 units (maximumNameLength), each candidate fitted on its own.
-A file system that refuses RENAME_EXCL (exFAT answers ENOTSUP) is served by reserving the name with an exclusive create and renaming over the empty reservation.
-The library's one-time conversion of its Ogg books (convertOggBooksOnce), convertOggBookAudio(ofBook:), reads a folder book's saved index (BookContentAnalysisService.load) before it converts anything, so a book whose index the commit would refuse waits with no minutes spent and no hidden file made.
-Also commitTracks discards the converted files (ImportAudioConverter.discard) when it throws.
-
 ## Files of the audio the import converts
 <!-- id: files-audio-import-converts; keys: file list, audio import files; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Resources/Info.plist -->
 
 The files are the paths in this section's marker.
+
+The names a conversion is written under, and how a final name is chosen, are in [Imports: temporary names of audio conversions](imports-audio-temporary-names.md).

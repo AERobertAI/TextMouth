@@ -6,6 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 Task agents run in git worktrees of their own, each launched with an explicit model: Sonnet by default, Opus for a large design (see "Every launch names its model" in [Orchestrating TextMouth's agents](orchestrator.md)).
 The orchestrating session, which may run on a larger model, writes their briefs, reviews their reports and diffs, merges after a green suite, and records the merge.
 The briefs of each day's wave are kept under `Scripts/agents/briefs/`, and `Scripts/agents/probes/` holds the offline speech-engine probes behind the speech guard and the refusal fixes that followed it, and the probe of control characters, which found the null character's dropped words.
+It also holds the VoiceOver probes (TL50), which turn VoiceOver on and so run only on GitHub ([VoiceOver tests on GitHub](../developer/testing-voiceover.md)).
 
 Several coding agents can work on TextMouth at once, each in its own git worktree on its own branch, coordinated through a shared message board: the agent-bbs skill, in .claude/skills/agent-bbs/.
 Its SKILL.md is the full reference.
