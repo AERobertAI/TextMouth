@@ -228,8 +228,9 @@ final class SpeechDirectChunkingTests: XCTestCase {
     // synthesizer refused (`_directStopRefusedForTesting`), the start is of
     // an utterance being spoken, and is stopped at once there too. A pause
     // is lost the same way: a start heard while speech shows itself paused
-    // sends it again (a continue too: `CompletionGenerationTests`). Real
-    // speech is measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
+    // sends it again, as does a continue heard before the start (one after
+    // it is Play's own: `CompletionGenerationTests`). Real speech is
+    // measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
 
     /// Speech stopped before its first utterance started, which the
     /// synthesizer starts all the same: the start stops the synthesizer at
