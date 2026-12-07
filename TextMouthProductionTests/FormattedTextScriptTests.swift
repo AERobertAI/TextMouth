@@ -180,6 +180,40 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertGreaterThan(following, 1_000)
     }
 
+    // MARK: - Focus
+
+    /// Nothing takes focus unasked. Asked, focus goes to the block being
+    /// spoken, and the page reports it; asked while a page loads, it waits
+    /// for the page.
+    func testFocusGoesToTheSpokenBlockOnlyWhenAsked() async throws {
+        let sample = Fixtures.sample()
+        let next = Chapter(title: "Two", text: "Another chapter. It has two sentences.")
+        let host = FormattedTextHost(chapters: [sample.chapter, next])
+        defer { host.takeDown() }
+        guard await host.load(place(sample.mark("second").lowerBound)) else { return }
+        let untouched = await host.coordinator.scriptState()
+        XCTAssertEqual(untouched["active"] as? String, "", "the page took focus unasked")
+        XCTAssertEqual(host.focusRequests, 0)
+        XCTAssertNil(host.coordinator.focusedBlock)
+
+        host.coordinator.focusSpokenBlock()
+        let focused = await host.coordinator.scriptState()
+        XCTAssertEqual(host.focusRequests, 1)
+        XCTAssertEqual(focused["active"] as? String, "b8")
+        XCTAssertEqual(host.coordinator.focusedBlock, 8, "the page did not report the focus")
+
+        // Asked while the next chapter's page loads.
+        let before = host.settled.count
+        host.coordinator.show(place(20, chapter: 1))
+        host.coordinator.focusSpokenBlock()
+        XCTAssertEqual(host.focusRequests, 1, "focus was taken before the page was ready")
+        let settled = await host.wait { host.settled.count > before }
+        XCTAssertTrue(settled, "the next chapter's page did not settle")
+        let waited = await host.coordinator.scriptState()
+        XCTAssertEqual(host.focusRequests, 2)
+        XCTAssertEqual(waited["active"] as? String, "b0")
+    }
+
     // MARK: - Activation
 
     /// A click with `detail` 0, which is what VoiceOver's press sends, and a
@@ -270,5 +304,12 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(state["sentence"] as? [String], [])
         XCTAssertEqual(state["currentBlocks"] as? [String], [])
         XCTAssertEqual(BookContentWording.cannotFollow, "Formatted text can't follow the speech in this chapter.")
+
+        // A switch made with focus on the plain text still brings focus to
+        // the view, though to no block of a page it cannot follow.
+        host.coordinator.focusSpokenBlock()
+        XCTAssertEqual(host.focusRequests, 1)
+        let unfocused = await host.coordinator.scriptState()
+        XCTAssertEqual(unfocused["active"] as? String, "")
     }
 }

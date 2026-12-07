@@ -155,17 +155,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Puts keyboard focus, which VoiceOver's cursor follows, on the block
-    /// being spoken; asked while a page loads, it waits for the page. Only a
-    /// command of the person's calls it: the switch from Plain Text made with
-    /// focus on the text.
+    /// being spoken; asked while a page loads, it waits for the page. On a
+    /// page that cannot follow speech, or one that does not hold the place,
+    /// the view itself takes focus, so focus is never left on the text that
+    /// has gone. Only a command of the person's calls it: the switch from
+    /// Plain Text made with focus on the text.
     func focusSpokenBlock() {
-        guard isReady, !cannotFollow else {
+        guard isReady || cannotFollow else {
             focusesWhenReady = true
             return
         }
         focusesWhenReady = false
         takeKeyboardFocus()
-        guard let chapter, let place, shown?.chapterIndex == place.chapterIndex,
+        guard isReady, let chapter, let place, shown?.chapterIndex == place.chapterIndex,
               let block = chapter.blockIndex(at: place.offset) else { return }
         call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
     }
@@ -247,7 +249,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             if answer?["ok"] as? Bool == true { // l10n: no (the script's answer)
                 self.isReady = true
                 self.follow()
-                if self.focusesWhenReady { self.focusSpokenBlock() }
             } else {
                 // A bug of the writer's or the script's: say so, and paint
                 // nothing rather than paint the wrong words.
@@ -260,6 +261,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                     "FORMATTED_MAP_MISMATCH: block=\(block) expected=\(expected) found=\(found) blocks=\(chapter.blocks.count) answered=\(answer != nil)"
                 )
             }
+            // The focus a switch asked for while the page loaded.
+            if self.focusesWhenReady { self.focusSpokenBlock() }
             self.onSettled?(self.isReady)
         }
     }

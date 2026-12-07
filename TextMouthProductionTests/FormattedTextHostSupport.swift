@@ -25,6 +25,10 @@ final class FormattedTextHost {
     private(set) var played: [ReaderSpokenPlace] = []
     /// How each loaded page settled: whether its map held.
     private(set) var settled: [Bool] = []
+    /// How many times the coordinator asked for the web view to take
+    /// keyboard focus. The window never becomes key, so the request is
+    /// counted and not carried out.
+    private(set) var focusRequests = 0
 
     /// A host of `chapters` in a window of `size`.
     init(chapters: [Chapter], size: NSSize = NSSize(width: 700, height: 500)) {
@@ -46,6 +50,7 @@ final class FormattedTextHost {
         )
         coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
         coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
+        coordinator.takeKeyboardFocus = { [weak self] in self?.focusRequests += 1 }
     }
 
     /// Waits, up to `seconds` (scaled for the machine), until `condition`
