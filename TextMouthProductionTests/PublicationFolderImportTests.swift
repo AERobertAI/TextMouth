@@ -139,10 +139,11 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), [])
     }
 
-    /// A damaged unpacked book is refused by its format's own reader, as the
-    /// same damage in its single file is: an EPUB whose container names a
-    /// package document the folder lacks. Nothing is copied, and the folder
-    /// is as it was.
+    /// A damaged unpacked book is refused by its format's own reader, in the
+    /// words the same damage in its single file is refused with
+    /// (`EPUBStructureFailureTests`), naming the folder: an EPUB whose
+    /// container names a package document the folder lacks. Nothing is
+    /// copied, and the folder is as it was.
     func testADamagedEPUBFolderIsRefusedByTheEPUBReader() throws {
         var files = Fixtures.epub()
         files["META-INF/container.xml"] = Fixtures.epubContainer(packagePath: "OEBPS/missing.opf")
@@ -150,9 +151,11 @@ final class PublicationFolderImportTests: XCTestCase {
         let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
 
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            let failure = error as? ImportFailure
-            XCTAssertEqual(failure?.fileName, "Damaged Almanac")
-            XCTAssertNil(failure?.underlying as? FolderWithoutBookError)
+            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “Damaged Almanac”. Reading its text failed: The EPUB package document could not be parsed."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)

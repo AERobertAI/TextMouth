@@ -200,9 +200,11 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(BookFormat.detect(from: folder), .epub)
         XCTAssertNoThrow(try FileImportService.importHash(of: folder))
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            let step = (error as? ImportFailure)?.step
-            XCTAssertTrue(step == .readingSource || step == .readingText, "\(error)")
-            XCTAssertNil((error as? ImportFailure)?.underlying as? DAISYPackageError)
+            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “Harbor Guide.epub”. Reading its text failed: The EPUB is missing META-INF/container.xml."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
     }
