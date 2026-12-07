@@ -289,6 +289,11 @@ The second sweep, sweepAfinfoInBackground() (FMT09, also called at launch, never
 It also removes from the temporary directory each such regular file more than an hour old (sweepCapturedOutputFiles(in:)).
 One AFINFO_LEFTOVERS_SWEPT line, in the storage category, counts what it did.
 
+## Files of the audio the import converts
+<!-- id: files-audio-import-converts; keys: file list, audio import files; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Resources/Info.plist -->
+
+The files are the paths in this section's marker.
+
 ## Temporary names of conversions
 <!-- id: temporary-names-conversions; keys: temporary file, .audio-conversion.m4a, long file name, exFAT, 255 units, Ogg book conversion, name collision, rename; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Services/BookContentAnalysisService.swift -->
 
@@ -299,8 +304,3 @@ Also candidateName(stem:number:) drops whole characters from the end of the stem
 A file system that refuses RENAME_EXCL (exFAT answers ENOTSUP) is served by reserving the name with an exclusive create and renaming over the empty reservation.
 The library's one-time conversion of its Ogg books (convertOggBooksOnce), convertOggBookAudio(ofBook:), reads a folder book's saved index (BookContentAnalysisService.load) before it converts anything, so a book whose index the commit would refuse waits with no minutes spent and no hidden file made.
 Also commitTracks discards the converted files (ImportAudioConverter.discard) when it throws.
-
-## Files of the audio the import converts
-<!-- id: files-audio-import-converts; keys: file list, audio import files; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/Resources/Info.plist -->
-
-The files are the paths in this section's marker.
