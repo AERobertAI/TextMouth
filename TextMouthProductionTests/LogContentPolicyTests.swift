@@ -450,6 +450,9 @@ final class LogContentPolicyTests: XCTestCase {
         "UNOPENED_DOWNLOAD_KEPT", "UNOPENED_DOWNLOADS_REMOVED",
         // A synced book's removal (FR46) waiting while a data-directory move holds storage work.
         "SYNC_REMOVAL_WAITING",
+        // An utterance direct speech had let go of, which its synthesizer started all the same, stopped
+        // (B53); B53's tests on GitHub's runners look for it.
+        "DIRECT_STALE_STOPPED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

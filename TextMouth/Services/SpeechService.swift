@@ -731,6 +731,46 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// legitimate finish (and the next direct-speech chunk) to be discarded.
     private var liveDirectUtterance: AVSpeechUtterance?
 
+    /// Every utterance direct speech handed a synthesizer
+    /// (`handToSynthesizer(_:at:)`) that has not reported its end, oldest
+    /// first, with when speech let go of each, so that a start of one speech
+    /// let go of is known for what it is, and the synthesizer stopped
+    /// (`stopLetGoUtterance(_:)`).
+    ///
+    /// A stop sent before the synthesizer has started the utterance it is
+    /// about to speak can be lost: the synthesizer starts that utterance
+    /// anyway and speaks it to its end (B53). On December 7, 2026 a hosted
+    /// test's `speak` and `stop` in one turn of the main queue read its text
+    /// aloud through the user's speakers until the test host was ended,
+    /// since nothing stopped a start speech had already let go of.
+    ///
+    /// Each entry holds its utterance, as `ReportedUtterance` does, so no
+    /// utterance made later takes its address and identity, and the
+    /// synthesizer it was handed to, which may be one speech has replaced
+    /// since. An entry goes when its utterance finishes or is cancelled, is
+    /// stopped as a stale start, can start no more because one handed after
+    /// it has started on the same synthesizer
+    /// (`forgetUtterancesLetGoOfBeforeThisStart()`), or is pushed out by
+    /// newer ones (`handedUtteranceLimit`).
+    private var handedUtterances: [HandedUtterance] = []
+
+    /// How many handed utterances speech keeps at most. Those on the
+    /// synthesizer speech speaks with go at each start of one it holds, so
+    /// the bound is reached only by utterances that end without a callback
+    /// saying so, on a synthesizer that starts nothing more (one speech
+    /// replaced, or one stopped for good), and the oldest of those go
+    /// first. Speech hands at most a chunk, the chunk queued after it, and
+    /// a sleep fade's 8 segments at a time, so 64 is many times what can
+    /// still start.
+    private static let handedUtteranceLimit = 64
+
+    /// An utterance speech let go of whose start was heard while live
+    /// speech waited behind it on the synthesizer speech speaks with, until
+    /// the check's tick (`checkLetGoStart(_:)`); nil when none is checked.
+    private var letGoStartUnderCheck: AVSpeechUtterance?
+    /// The timer whose next tick checks `letGoStartUnderCheck`.
+    private var letGoStartCheckTimer: SpeechWatchdogTimer?
+
     /// Absolute offsets for the short utterances queued during a direct-mode
     /// sleep fade. AVFoundation reports ranges relative to each utterance, so
     /// callbacks need identity-based offsets to preserve the reader cursor.
@@ -741,6 +781,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     private var directFadeStartOffset = 0
     private var directFadeContinuationDuration: TimeInterval = 0
     private var directFadeTerminalVolume: Float = 0
+    /// The volume the fade under way began at, so that a fade whose segments
+    /// a stale start's stop took from the synthesizer is planned again as it
+    /// was (`stopStaleUtteranceAheadOfLiveSpeech(_:)`).
+    private var directFadeStartingVolume: Float = 0
 
     @Published var isSpeaking = false
     @Published var isPaused = false
@@ -1279,7 +1323,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // The didFinish delegate compares against `liveDirectUtterance`
         // to filter callbacks for previously-stopped utterances.
         liveDirectUtterance = utterance
-        handToSynthesizer(utterance)
+        handToSynthesizer(utterance, at: chunk.start)
         // Watched until it starts, when the playback watchdog takes over.
         startDirectStartWatchdog(for: utterance)
     }
@@ -1303,7 +1347,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let utterance = makeDirectUtterance(speaking: chunk.words(of: currentText), at: chunk.start)
         queuedDirectChunk = QueuedDirectChunk(utterance: utterance, chunk: chunk)
         transitionLog(.trace, "CHUNK_QUEUED: offset=\(chunk.start) len=\(chunk.end - chunk.start) end=\(chunk.end)")
-        handToSynthesizer(utterance)
+        handToSynthesizer(utterance, at: chunk.start)
     }
 
     /// Make the queued chunk the one speaking: the synthesizer has gone on
@@ -1315,6 +1359,28 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directModeBaseOffset = queued.chunk.start
         directModeChunkEnd = queued.chunk.end
         directModeChunked = queued.chunk.isPartial
+    }
+
+    /// An utterance direct speech handed a synthesizer
+    /// (`handToSynthesizer(_:at:)`), kept in `handedUtterances` until the
+    /// synthesizer reports its end.
+    private struct HandedUtterance {
+        /// The utterance, held so that no utterance made later takes its
+        /// address and identity (`ReportedUtterance`).
+        let utterance: AVSpeechUtterance
+        /// The synthesizer it was handed to: the one speech speaks with, or
+        /// one speech has replaced since (`replaceDirectSynthesizer(after:)`).
+        let synthesizer: AVSpeechSynthesizer
+        /// Where it begins in the text being spoken, in UTF-16 units, for the
+        /// log.
+        let offset: Int
+        /// How many UTF-16 units it holds, for the log.
+        let length: Int
+        /// When speech let go of it (`stopDirectSynthesizer()`), on the
+        /// system's uptime clock (`DispatchTime`), in nanoseconds, so the
+        /// log says how long after it the synthesizer was found speaking it;
+        /// nil while speech still holds it.
+        var letGoAt: UInt64?
     }
 
     /// A chunk handed to the synthesizer to follow the one speaking.
@@ -1346,10 +1412,24 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         return utterance
     }
 
-    /// Hand `utterance` to the direct synthesizer, which speaks it after
-    /// any it is speaking already; in tests, to the recorder standing in for
-    /// the synthesizer (`_directUtteranceRecorderForTesting`).
-    private func handToSynthesizer(_ utterance: AVSpeechUtterance) {
+    /// Hand `utterance`, which begins at UTF-16 offset `offset` of the text
+    /// being spoken, to the direct synthesizer, which speaks it after any it
+    /// is speaking already; in tests, to the recorder standing in for the
+    /// synthesizer (`_directUtteranceRecorderForTesting`). Either way it is
+    /// kept among the handed utterances (`handedUtterances`) until the
+    /// synthesizer reports its end, or it can start no more.
+    private func handToSynthesizer(_ utterance: AVSpeechUtterance, at offset: Int) {
+        handedUtterances.append(
+            HandedUtterance(
+                utterance: utterance,
+                synthesizer: directSynth,
+                offset: offset,
+                length: utterance.speechString.utf16.count
+            )
+        )
+        if handedUtterances.count > Self.handedUtteranceLimit {
+            handedUtterances.removeFirst(handedUtterances.count - Self.handedUtteranceLimit)
+        }
         if let record = _directUtteranceRecorderForTesting {
             record(utterance)
         } else {
@@ -1505,10 +1585,14 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directStartWatchdogTicks = 0
     }
 
-    /// Cancel both of direct speech's watchdogs.
+    /// Cancel both of direct speech's watchdogs, and the check of a start
+    /// of an utterance speech let go of (`checkLetGoStart(_:)`): speech
+    /// stops, moves, or hears a start of what it holds, each of which ends
+    /// that utterance, or reaches it, since it has started.
     private func stopDirectWatchdogs() {
         stopDirectStartWatchdog()
         stopDirectPlaybackWatchdog()
+        stopLetGoStartCheck()
     }
 
     /// Recover an utterance for which AVFoundation became idle without sending
@@ -1859,9 +1943,15 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// while a fresh instance spoke it at once). `reason`, which the log
     /// line gives, says what the old one did: by default, that the system
     /// cancelled the live utterance.
+    ///
+    /// The old synthesizer keeps this service as its delegate, so that an
+    /// utterance it starts all the same is seen, and that synthesizer
+    /// stopped (`stopLetGoUtterance(_:)`); its other
+    /// callbacks are of utterances speech no longer holds, which count for
+    /// nothing. It goes once nothing it was handed is kept
+    /// (`handedUtterances`).
     private func replaceDirectSynthesizer(after reason: String = "the system cancelled the live utterance") { // l10n: no (written to the debug log)
         stopDirectSynthesizer()
-        directSynth.delegate = nil
         directSynth = AVSpeechSynthesizer()
         directSynth.delegate = self
         directSynthHasStarted = false
@@ -1933,17 +2023,187 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// at every internal stop site — that scheme could desync if the
     /// system delivered a different number of didFinish events than we
     /// expected. Identity comparison can't desync.
+    ///
+    /// Every utterance speech handed the synthesizer and still held is let
+    /// go of now, before the stop is sent, so that the synthesizer is
+    /// stopped should it start one all the same
+    /// (`stopLetGoUtterance(_:)`, B53).
     private func stopDirectSynthesizer() {
         #if os(iOS)
         directPace = nil
         #endif
         stopDirectWatchdogs()
+        let letGoAt = DispatchTime.now().uptimeNanoseconds
+        for index in handedUtterances.indices where handedUtterances[index].letGoAt == nil {
+            handedUtterances[index].letGoAt = letGoAt
+        }
         liveDirectUtterance = nil
         // Stopping the synthesizer drops the chunk queued behind the live
         // one too; any callback for it is then for no chunk at all.
         queuedDirectChunk = nil
         clearDirectSleepFadeState()
         directSynth.stopSpeaking(at: .immediate)
+    }
+
+    /// Stop the synthesizer that started `started`, should `started` be an
+    /// utterance speech let go of (`stopDirectSynthesizer()`). A stop that
+    /// reaches the synthesizer before it has started the utterance it is
+    /// about to speak can be lost, and the synthesizer then starts it all
+    /// the same (B53). Unstopped, it spoke such an utterance to its end, a
+    /// minute or more of a text speech had stopped, while speech showed
+    /// itself stopped.
+    ///
+    /// A start heard after the stop may have been made before it, the stop
+    /// then reaching the utterance: a start's work waits for a turn of the
+    /// main queue, so when a start is heard says nothing of when it was
+    /// made. So:
+    ///
+    /// - On a synthesizer speech has replaced, which holds nothing speech
+    ///   wants, and on the one speech speaks with while speech holds
+    ///   nothing on it (stopped, paused after a seek, or playing rendered
+    ///   audio), the synthesizer is stopped at once
+    ///   (`stopLetGoUtterance(at:_:)`); a stop that had reached the
+    ///   utterance is sent again, which changes nothing.
+    /// - While live speech waits behind it, a stop would take that speech
+    ///   from the queue too, so the utterance is checked at the next tick
+    ///   instead (`checkLetGoStart(_:)`), and the start is left to the
+    ///   caller.
+    ///
+    /// - Returns: Whether `started` was an utterance speech let go of, and
+    ///   its synthesizer is stopped. A start this leaves, and one of an
+    ///   utterance speech never handed over, the caller ignores as before
+    ///   (`DIRECT_START_IGNORED`).
+    private func stopLetGoUtterance(_ started: ReportedUtterance) -> Bool {
+        guard let index = handedUtterances.firstIndex(where: { $0.utterance === started.utterance }),
+              handedUtterances[index].letGoAt != nil else { return false }
+        let stale = handedUtterances[index]
+        if stale.synthesizer === directSynth, usingDirectMode, liveDirectUtterance != nil {
+            checkLetGoStart(stale.utterance)
+            return false
+        }
+        stopLetGoUtterance(at: index, "its start heard") // l10n: no (written to the debug log)
+        return true
+    }
+
+    /// Stop the synthesizer that started the utterance speech let go of at
+    /// `index` of the handed utterances, as speech's state calls for, and
+    /// write a line beginning with `happened`, which says what the
+    /// synthesizer did with it.
+    ///
+    /// - A synthesizer speech has replaced is stopped whole: speech let go
+    ///   of all it holds, and the stop that reaches the started utterance
+    ///   takes the rest from its queue.
+    /// - The one speech speaks with, holding nothing speech wants, is
+    ///   stopped.
+    /// - Ahead of live speech, the synthesizer is stopped and the live
+    ///   speech handed again (`stopStaleUtteranceAheadOfLiveSpeech(_:)`).
+    private func stopLetGoUtterance(at index: Int, _ happened: String) {
+        let stale = handedUtterances[index]
+        let heard = Self.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
+        // Its offset and length, never its words.
+        let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it" // l10n: no (written to the debug log)
+        if stale.synthesizer !== directSynth {
+            handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
+            transitionLog(.event, "\(line), on a replaced synthesizer; that synthesizer stopped")
+            stale.synthesizer.stopSpeaking(at: .immediate)
+        } else if !usingDirectMode || liveDirectUtterance == nil {
+            handedUtterances.remove(at: index)
+            transitionLog(.event, "\(line); synthesizer stopped, speech holding nothing on it")
+            directSynth.stopSpeaking(at: .immediate)
+        } else {
+            handedUtterances.remove(at: index)
+            stopStaleUtteranceAheadOfLiveSpeech(line)
+        }
+    }
+
+    /// The milliseconds from `uptime`, in nanoseconds on the system's
+    /// uptime clock (`DispatchTime`), to now.
+    private static func milliseconds(since uptime: UInt64) -> UInt64 {
+        let now = DispatchTime.now().uptimeNanoseconds
+        return now > uptime ? (now - uptime) / 1_000_000 : 0
+    }
+
+    /// Check `utterance`, which speech let go of and its synthesizer has
+    /// started, with live speech waiting behind it, at the next tick of a
+    /// watchdog timer, half a second on (`directWatchdogInterval`). A stop
+    /// that reached it brings its cancel at once, and live speech starts
+    /// only once it has ended; either forgets it among the handed
+    /// utterances. Still kept at the tick, it is being spoken, or held
+    /// paused, and is stopped then (`letGoStartCheckTicked()`). Any stop of
+    /// speech's meanwhile ends the check (`stopDirectWatchdogs()`): that
+    /// stop reaches the utterance, which has started.
+    private func checkLetGoStart(_ utterance: AVSpeechUtterance) {
+        stopLetGoStartCheck()
+        letGoStartUnderCheck = utterance
+        letGoStartCheckTimer = startWatchdogTimer { [weak self] in
+            self?.letGoStartCheckTicked()
+        }
+    }
+
+    /// End the check of a start of an utterance speech let go of
+    /// (`checkLetGoStart(_:)`).
+    private func stopLetGoStartCheck() {
+        letGoStartCheckTimer?.cancel()
+        letGoStartCheckTimer = nil
+        letGoStartUnderCheck = nil
+    }
+
+    /// The tick of the check of a start of an utterance speech let go of
+    /// (`checkLetGoStart(_:)`): the utterance, still kept, neither ended
+    /// nor passed by a later start, is stopped.
+    private func letGoStartCheckTicked() {
+        let checked = letGoStartUnderCheck
+        stopLetGoStartCheck()
+        guard let checked,
+              let index = handedUtterances.firstIndex(where: { $0.utterance === checked }) else { return }
+        stopLetGoUtterance(at: index, "started and not ended") // l10n: no (written to the debug log)
+    }
+
+    /// Stop the synthesizer speech speaks with, which started an utterance
+    /// speech had let go of, ahead of the live speech handed it since, and
+    /// give it that speech again: the stop reaches the stale utterance,
+    /// which has started, and takes from the queue what waited behind it,
+    /// unstarted and unheard. `line` begins the line written to the log.
+    ///
+    /// - A sleep fade under way is planned again from its first segment,
+    ///   since all its segments waited behind the stale utterance.
+    /// - Paused speech goes on from the live utterance's start at Play
+    ///   (`pendingDirectSeekOffset`), as after a seek while paused.
+    /// - Otherwise the live utterance, which waited behind the stale one, is
+    ///   spoken again from its start.
+    private func stopStaleUtteranceAheadOfLiveSpeech(_ line: String) {
+        let offset = directModeBaseOffset
+        // Read before the stop, which ends the fade's bookkeeping.
+        let fade = isDirectSleepFadeActive
+            ? (start: directFadeStartOffset, duration: directFadeContinuationDuration, volume: directFadeStartingVolume)
+            : nil
+        stopDirectSynthesizer()
+        if let fade {
+            transitionLog(.event, "\(line); synthesizer stopped, the sleep fade planned again from offset=\(fade.start)")
+            prepareDirectSleepFade(fromUTF16Offset: fade.start, duration: fade.duration, startingVolume: fade.volume)
+        } else if isPaused {
+            transitionLog(.event, "\(line); synthesizer stopped, Play speaking from offset=\(offset)")
+            pendingDirectSeekOffset = offset
+        } else {
+            transitionLog(.event, "\(line); synthesizer stopped, speaking again from offset=\(offset)")
+            speakDirect(currentText, fromCharOffset: offset)
+        }
+    }
+
+    /// Forget `ended`, which its synthesizer reported finished or
+    /// cancelled, among the handed utterances (`handedUtterances`): it
+    /// starts no more.
+    private func forgetHandedUtterance(_ ended: ReportedUtterance) {
+        handedUtterances.removeAll { $0.utterance === ended.utterance }
+    }
+
+    /// Forget every utterance speech let go of on the synthesizer it speaks
+    /// with, once one speech holds has started there. A synthesizer speaks
+    /// what it is handed in order, and each start reaches the main queue in
+    /// that order, so an utterance handed before the one that started, as
+    /// every one speech let go of was, starts no more.
+    private func forgetUtterancesLetGoOfBeforeThisStart() {
+        handedUtterances.removeAll { $0.synthesizer === directSynth && $0.letGoAt != nil }
     }
 
     /// Clear bookkeeping for a direct-speech fade. This does not alter the
@@ -1956,6 +2216,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directFadeStartOffset = 0
         directFadeContinuationDuration = 0
         directFadeTerminalVolume = 0
+        directFadeStartingVolume = 0
     }
 
     /// Switch from direct speech to the engine's rendered audio of this
@@ -2068,6 +2329,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directFadeStartOffset = segments[0].baseUTF16Offset
         directFadeContinuationDuration = duration
         directFadeTerminalVolume = segments.last?.volume ?? startingVolume
+        directFadeStartingVolume = startingVolume
         isDirectSleepFadeActive = true
 
         let utterances = segments.map { segment -> AVSpeechUtterance in
@@ -2088,8 +2350,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             "SLEEP_FADE_DIRECT_STARTED: offset=\(directFadeStartOffset) segments=\(utterances.count) "
                 + "plannedEnd=\(directModeChunkEnd) duration=\(duration)"
         )
-        for utterance in utterances {
-            handToSynthesizer(utterance)
+        for (utterance, segment) in zip(utterances, segments) {
+            handToSynthesizer(utterance, at: segment.baseUTF16Offset)
         }
     }
 
@@ -2900,8 +3162,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 /// the main queue, which alone reads and changes that state. Two rules keep
 /// what reaches the main queue `Sendable`: each callback hands its utterance
 /// over as a `ReportedUtterance`, and the main queue reads the synthesizer's
-/// state from `directSynth`, the one synthesizer this service is the
-/// delegate of, never from the callback's own `synthesizer`.
+/// state from `directSynth`, the synthesizer speech speaks with, never from
+/// the callback's own `synthesizer`. A synthesizer speech has replaced
+/// stays its delegate while it holds an utterance speech handed it
+/// (`replaceDirectSynthesizer(after:)`): its callbacks are of utterances
+/// speech let go of, of which a start stops it
+/// (`stopLetGoUtterance(_:)`), and the main queue reaches it
+/// through what speech kept of its utterances (`handedUtterances`).
 extension SpeechService: AVSpeechSynthesizerDelegate {
 
     nonisolated static func isLiveDirectUtterance(
@@ -3073,9 +3340,13 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
         let started = ReportedUtterance(utterance: utterance)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            // An utterance speech let go of, which the synthesizer started
+            // all the same: stopped now, or checked (B53).
+            if self.stopLetGoUtterance(started) { return }
             if self.isDirectSleepFadeActive,
                let fadeOffset = self.directFadeOffsets[started.id] {
                 self.transitionLog(.trace, "SLEEP_FADE_DIRECT_SEGMENT_STARTED: offset=\(fadeOffset)")
+                self.forgetUtterancesLetGoOfBeforeThisStart()
                 self.isSpeaking = true
                 self.isPaused = false
                 return
@@ -3098,6 +3369,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             // Read before logging, so the line says what the synthesizer reports now.
             let synthesizerIsSpeaking = self.directSynth.isSpeaking
             self.transitionLog(.trace, "DIRECT_START_ACCEPTED: offset=\(self.directModeBaseOffset) chunkEnd=\(self.directModeChunkEnd) synthSpeaking=\(synthesizerIsSpeaking)")
+            self.forgetUtterancesLetGoOfBeforeThisStart()
             self.isSpeaking = true
             self.isPaused = false
             self.directUtteranceStarted(started.utterance)
@@ -3115,6 +3387,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
         let finished = ReportedUtterance(utterance: utterance)
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            self.forgetHandedUtterance(finished)
             let finishedUtteranceID = finished.id
             if self.isDirectSleepFadeActive,
                let baseOffset = self.directFadeOffsets.removeValue(forKey: finishedUtteranceID),
@@ -3225,6 +3498,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
         let cancelled = ReportedUtterance(utterance: utterance)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.forgetHandedUtterance(cancelled)
             #if os(iOS)
             if self.keepsPlaceForInterruption(cancelled) { return }
             #endif
