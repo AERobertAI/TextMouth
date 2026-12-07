@@ -8,7 +8,10 @@ import XCTest
 /// On December 7, 2026, `LogContentPolicyTests` gave a real `SpeechService` a long text and called `stop()`
 /// before the main run loop turned, and the user's Mac read the text aloud until its test host was ended:
 /// `stopSpeaking(at: .immediate)` reached the system synthesizer before it had started the utterance, and the
-/// synthesizer started it all the same.
+/// synthesizer started it all the same. The probes measured it in train 1207-0325: a stop or a pause sent
+/// before the synthesizer reports itself speaking returns false and does nothing, and the synthesizer starts
+/// the utterance 4 to 11 ms later and speaks it to its end; sent once it reports itself speaking, the stop
+/// returns true and holds.
 ///
 /// Every test here hands a real synthesizer an utterance to speak, so a failure is heard. They run on GitHub's
 /// runners only (`TestMachine.skipUnlessGitHubRunner`), never on the user's Mac.
@@ -22,6 +25,14 @@ import XCTest
 ///   `stop()` is not heard once the main run loop turns, a text started again in the same turn is the one heard,
 ///   and speech paused in the turn it began is not heard until Play. Each prints its timeline too.
 final class SpeechStopSameTurnProbeTests: XCTestCase {
+
+    /// Every synthesizer, synthesizer delegate, and speech service a test here made, kept until the test process
+    /// ends. In train 1207-0325 the test host crashed five times (`EXC_BAD_ACCESS` in `objc_retain`, called from
+    /// TextToSpeech on the main queue), each in a probe that had let go of its synthesizer's delegate while the
+    /// synthesizer still spoke: the delegate was declared after the `defer` that stops the synthesizer, and
+    /// Swift ends such a local before the `defer` runs. A cancel can also come after the synthesizer says it is
+    /// quiet, so nothing a synthesizer may still call back is freed.
+    @MainActor private static var keptForTheProcess: [AnyObject] = []
 
     /// Why every test here runs on GitHub's runners only, as its skip says it.
     private static let speaksWhenItFails = "This test hands a real synthesizer speech and is heard when a stop fails"
@@ -264,7 +275,8 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     }
 
     /// Whether `message`, a transition line, says the synthesizer started an utterance speech had let go of:
-    /// `DIRECT_START_IGNORED` before the fix, `DIRECT_STALE_STOPPED` after it.
+    /// `DIRECT_STALE_STOPPED` when speech stopped it, `DIRECT_START_IGNORED` when it did not, as before the fix,
+    /// or not yet, its start checked at the next tick ahead of live speech.
     private static func isStaleStart(_ message: String) -> Bool {
         message.hasPrefix("DIRECT_START_IGNORED") || message.hasPrefix("DIRECT_STALE_STOPPED")
     }
@@ -345,6 +357,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     private func makeWarmSpeech(_ label: String) throws -> SpeechService {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("speech-stop.\(label)"))
+        Self.keptForTheProcess.append(speech)
         let voice = try speech.currentVoice ?? OfflineRenderProbe.compactVoice()
         let warmUp = render(OfflineRenderProbe("Ready.", voice: voice))
         print("SPEECHSTOP [\(label)] voice \(voice.identifier) warmed up: \(String(describing: warmUp))")
@@ -400,11 +413,13 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         let voice = try OfflineRenderProbe.compactVoice()
         let synthesizer = AVSpeechSynthesizer()
+        Self.keptForTheProcess.append(synthesizer)
         defer { quiet(synthesizer, name: name) }
         var lines: [String] = []
 
         if warm {
             let warmUp = SynthesizerTimeline()
+            Self.keptForTheProcess.append(warmUp)
             synthesizer.delegate = warmUp
             let word = Self.utterance("Ready.", voice: voice)
             synthesizer.speak(word) // lint-ok: GitHub runner only (skipUnlessGitHubRunner above); B53's probe
@@ -413,6 +428,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         }
 
         let timeline = SynthesizerTimeline()
+        Self.keptForTheProcess.append(timeline)
         synthesizer.delegate = timeline
         let first = Self.utterance(Self.firstChunkText, voice: voice)
         let second = Self.utterance(Self.secondChunkText, voice: voice)
