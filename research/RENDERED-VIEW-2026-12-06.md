@@ -1,5 +1,6 @@
 # A rendered page in the reader (FR78): research and design
 
+[The build plan](RENDERED-VIEW-BUILD-2026-12-07.md) supersedes this design wherever the answers of December 6 changed it.
 Research, December 6, 2026, for FR78: the book shown as an HTML page in the reader, in place of the text area.
 No code is written yet; where this design and the code differ later, the code wins.
 Line numbers are those of main at 65b13cce2.
