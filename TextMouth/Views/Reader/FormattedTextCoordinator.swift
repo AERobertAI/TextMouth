@@ -11,8 +11,9 @@ import TextMouthParsers
 /// hosts `webView` and tells the coordinator where keyboard focus is.
 ///
 /// What it never does: move VoiceOver. While focus is in the view it neither
-/// scrolls nor loads; it gives the view focus only when asked
-/// (`focusSpokenBlock()`), and it has no live region and no timer.
+/// scrolls nor loads; it gives the view focus only when a command of the
+/// person's asks (`focusSpokenBlock()`, `focusLastOrSpokenBlock()`,
+/// `goToSpokenPassage()`), and it has no live region and no timer.
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -41,6 +42,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// No page could be shown: the content rules did not compile, or the
         /// load failed (`BookContentWording.cannotShow`).
         case cannotShow
+
+        /// The line the platform's view shows, and VoiceOver reads, under
+        /// the web view.
+        var line: String {
+            switch self {
+            case .cannotFollow: return BookContentWording.cannotFollow
+            case .cannotShow: return BookContentWording.cannotShow
+            }
+        }
     }
 
     /// What keeps the view from following speech in the page shown; nil
@@ -59,6 +69,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// Gives the web view keyboard focus. The platform's view does it.
     var takeKeyboardFocus: () -> Void = {}
+
+    /// Whether VoiceOver runs, where its press of a paragraph comes as a
+    /// plain click (the iPhone); false where the page tells a press from a
+    /// click itself (the Mac, by the click's `detail`).
+    var voiceOverRuns: () -> Bool = { false }
+
+    /// How long after a click on a paragraph a second click on it makes a
+    /// double tap, where the page cannot count taps itself (the iPhone,
+    /// `FormattedTextFollowPolicy.doubleTapSeconds`); nil where it can.
+    var doubleTapSeconds: TimeInterval?
 
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
@@ -102,9 +122,27 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// a page, which loads scrolled to its top.
     private var scrollsOnNextPaint = false
 
-    /// Whether the view takes focus on the spoken block once its page is
-    /// ready (`focusSpokenBlock()` asked before then).
-    private var focusesWhenReady = false
+    /// A block of the page for focus to go to.
+    private enum FocusTarget {
+        /// The block being spoken.
+        case spoken
+        /// The block focus was last on in the page shown, or the spoken one
+        /// when it was on none.
+        case lastVisited
+    }
+
+    /// The block the view takes focus on once its page is ready
+    /// (`focusSpokenBlock()` or `focusLastOrSpokenBlock()` asked before
+    /// then); nil when none is owed.
+    private var focusWhenReady: FocusTarget?
+
+    /// Whether the follow rules are passed over for one step, because a
+    /// command of the person's own moves the view (`goToSpokenPassage()`).
+    private var commandMovesView = false
+
+    /// The block last clicked once, and when: a second click on it soon
+    /// after makes a double tap (`doubleTapSeconds`).
+    private var lastClick: (block: Int, at: Date)?
 
     /// When the person last scrolled the view.
     private(set) var lastScroll: Date?
@@ -181,17 +219,69 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// or when no page could be shown, the view itself takes focus, so focus
     /// is never left on the text that has gone. Only a command of the
     /// person's calls it: the switch from Plain Text made with focus on the
-    /// text.
+    /// text, and Go to Spoken Passage.
     func focusSpokenBlock() {
+        focus(.spoken)
+    }
+
+    /// Puts keyboard focus on the block it was last on in the page shown,
+    /// or on the block being spoken when it was on none, by the rules of
+    /// `focusSpokenBlock()`. The Mac's Control-Tab calls it, coming into the
+    /// text from the controls.
+    func focusLastOrSpokenBlock() {
+        focus(.lastVisited)
+    }
+
+    /// Go to Spoken Passage: brings the view to the place speech is at,
+    /// whatever has focus and however lately the person scrolled, since the
+    /// command is their own, and puts keyboard focus on the block there.
+    func goToSpokenPassage() {
+        commandMovesView = true
+        follow()
+        commandMovesView = false
+        focusSpokenBlock()
+    }
+
+    /// Gives the view keyboard focus, on `target`'s block where the page
+    /// shown has it; asked while a page loads, it waits for the page.
+    private func focus(_ target: FocusTarget) {
         guard isReady || problem != nil else {
-            focusesWhenReady = true
+            focusWhenReady = target
             return
         }
-        focusesWhenReady = false
+        focusWhenReady = nil
         takeKeyboardFocus()
-        guard isReady, let chapter, let place, shown?.chapterIndex == place.chapterIndex,
-              let block = chapter.blockIndex(at: place.offset) else { return }
+        guard isReady, let chapter else { return }
+        // The block focus was last on, while the page shown still holds it.
+        var block: Int? = target == .lastVisited
+            ? focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil }
+            : nil
+        if block == nil, let place, shown?.chapterIndex == place.chapterIndex {
+            block = chapter.blockIndex(at: place.offset)
+        }
+        guard let block else { return }
         call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
+    }
+
+    /// VoiceOver's cursor, where the page cannot report it (the iPhone, whose
+    /// VoiceOver moves no keyboard focus): it is on the element at `point`
+    /// of the web view, or, with nil, it has left the view.
+    ///
+    /// In the view, the block there is asked of the page, remembered, and
+    /// logged as the Mac's is; outside, the view catches up with speech, as
+    /// when the Mac's page loses focus. The platform's view calls it at each
+    /// move of VoiceOver's.
+    func noteVoiceOverFocus(atViewPoint point: CGPoint?) {
+        guard let point else {
+            focusLeft()
+            return
+        }
+        guard isReady else { return }
+        let generation = generation
+        call("return textmouth.blockAtPoint(x, y)", ["x": Double(point.x), "y": Double(point.y)]) { [weak self] result in // l10n: no (script)
+            guard let self, generation == self.generation else { return }
+            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1)
+        }
     }
 
     // MARK: - Following
@@ -199,7 +289,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Acts on the latest place by the follow rules.
     private func follow() {
         guard let place, let chapter = reader?.chapter(place.chapterIndex) else { return }
-        let mayMove = FormattedTextFollowPolicy.mayMove(
+        let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView(),
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
         )
@@ -247,6 +337,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        lastClick = nil
         reloadedAfterEnd = false
         // The page this load replaces may still be loading, and WebKit's word
         // that it finished or failed may come before this load reaches
@@ -304,7 +395,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Ends a load, ready or with a problem: gives the view the focus a
     /// switch asked for while the page loaded, and tells a waiting test.
     private func settled() {
-        if focusesWhenReady { focusSpokenBlock() }
+        if let target = focusWhenReady { focus(target) }
         onSettled?(isReady)
     }
 
@@ -352,25 +443,52 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func receive(_ type: String, block: Int) {
         switch type {
         case "activate": // l10n: no (a message's type)
-            // Pressed through accessibility, or double-clicked: while the
-            // book is paused, play from the block's start.
-            guard let reader, reader.isPaused(), let shown, let chapter,
-                  chapter.blocks.indices.contains(block) else { return }
-            reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+            // Pressed through accessibility, or double-clicked.
+            activate(block)
+        case "click": // l10n: no (a message's type)
+            // Clicked once: a press of VoiceOver's where its press is a
+            // plain click, or one tap of two.
+            let sinceClick = lastClick.flatMap { $0.block == block ? now().timeIntervalSince($0.at) : nil }
+            if FormattedTextFollowPolicy.clickActivates(
+                voiceOverRuns: voiceOverRuns(), secondsSinceClickOnBlock: sinceClick, doubleTapSeconds: doubleTapSeconds
+            ) {
+                activate(block)
+            } else {
+                lastClick = (block, now())
+            }
         case "focus": // l10n: no (a message's type)
-            focusedBlock = block >= 0 ? block : nil
-            // The block's number alone, never its text: the hand tests read
-            // these lines to see whether VoiceOver's moves reach the app.
-            DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
+            noteFocus(onBlock: block)
         case "blur": // l10n: no (a message's type)
-            // Focus left the view: catch up with speech.
-            painted = nil
-            follow()
+            focusLeft()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()
         default:
             break
         }
+    }
+
+    /// A block was activated: while the book is paused, play from its
+    /// start. A block the page shown does not hold is passed over.
+    private func activate(_ block: Int) {
+        lastClick = nil
+        guard let reader, reader.isPaused(), let shown, let chapter,
+              chapter.blocks.indices.contains(block) else { return }
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+    }
+
+    /// Keyboard focus, or VoiceOver's cursor, came to `block` of the page
+    /// (-1 for anything else in it).
+    private func noteFocus(onBlock block: Int) {
+        focusedBlock = block >= 0 ? block : nil
+        // The block's number alone, never its text: the hand tests read
+        // these lines to see whether VoiceOver's moves reach the app.
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
+    }
+
+    /// Focus left the view: catch up with speech.
+    private func focusLeft() {
+        painted = nil
+        follow()
     }
 
     // MARK: - WKNavigationDelegate
@@ -433,15 +551,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 extension FormattedTextCoordinator {
     /// Follows `viewModel`: shows its place now and at each refresh of it,
     /// loads again when its text is replaced, and plays from an activated
-    /// paragraph through it.
-    func follow(_ viewModel: ReaderViewModel) {
+    /// paragraph through it, or through `play` when one is given (the
+    /// iPhone's Listen from Here, which counts the book as engaged).
+    func follow(_ viewModel: ReaderViewModel, play: ((ReaderSpokenPlace) -> Void)? = nil) {
         reader = Reader(
             chapter: { [weak viewModel] index in
                 guard let chapters = viewModel?.content?.chapters, chapters.indices.contains(index) else { return nil }
                 return chapters[index]
             },
             isPaused: { [weak viewModel] in viewModel.map { !$0.isPlaybackUnderWay } ?? false },
-            play: { [weak viewModel] place in
+            play: play ?? { [weak viewModel] place in
                 guard let viewModel, viewModel.navigatePreservingReturnPosition(
                     chapterIndex: place.chapterIndex, characterOffset: place.offset
                 ) else { return }

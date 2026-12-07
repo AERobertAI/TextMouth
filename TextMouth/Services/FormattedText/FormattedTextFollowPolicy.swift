@@ -138,6 +138,71 @@ enum FormattedTextFollowPolicy {
         )
     }
 
+    // MARK: - Where VoiceOver Is, on the iPhone
+
+    /// The point of the formatted text that VoiceOver's cursor is on, or nil
+    /// when the cursor is outside the text.
+    ///
+    /// The iPhone's VoiceOver moves no keyboard focus, so the page cannot
+    /// say where it is; the app is told which element VoiceOver focused
+    /// (`UIAccessibility.elementFocusedNotification`) and compares frames.
+    /// The cursor is in the text when the focused element's frame lies
+    /// within the view's width and shares some of its height: a paragraph
+    /// taller than the view, or scrolled half out of it, is still in it,
+    /// while Play, right under the view, is not. The point is the middle of
+    /// the part of the element the view shows, which the page's script
+    /// turns into a block (`blockAtPoint`).
+    ///
+    /// - Parameters:
+    ///   - focused: The frame of the element VoiceOver focused, in screen
+    ///     coordinates; nil when it has none or VoiceOver is off.
+    ///   - view: The web view's frame, in screen coordinates.
+    /// - Returns: The point, in screen coordinates, or nil.
+    static func voiceOverPoint(focused: CGRect?, view: CGRect) -> CGPoint? {
+        guard let focused, !focused.isEmpty, !view.isEmpty,
+              focused.minX >= view.minX - frameSlack, focused.maxX <= view.maxX + frameSlack else { return nil }
+        let shared = focused.intersection(view)
+        guard !shared.isNull, shared.height >= 1 else { return nil }
+        return CGPoint(x: shared.midX, y: shared.midY)
+    }
+
+    /// How far, in points, a focused element's sides may stand outside the
+    /// view's and still count as within its width: a rounding's worth.
+    static let frameSlack: CGFloat = 1
+
+    // MARK: - Clicks
+
+    /// How long after a tap on a paragraph a second tap on it makes a double
+    /// tap, on the iPhone, where the page gets each tap as a click of its
+    /// own. An estimate: UIKit does not publish its own double-tap time.
+    static let doubleTapSeconds: TimeInterval = 0.4
+
+    /// Whether a single click on a paragraph counts as activating it.
+    ///
+    /// - While VoiceOver runs where its press comes as a plain click (the
+    ///   iPhone), every click does: a touch's click and VoiceOver's look
+    ///   alike, and with VoiceOver on, a click is its double tap.
+    /// - Otherwise only a second click on the same paragraph within
+    ///   `doubleTapSeconds` does, where the page cannot count taps itself;
+    ///   where it can (the Mac, by the click's `detail`), none does.
+    ///
+    /// - Parameters:
+    ///   - voiceOverRuns: Whether VoiceOver runs and presses by plain clicks.
+    ///   - secondsSinceClickOnBlock: How long ago the same paragraph was
+    ///     last clicked once; nil when the last click was elsewhere, or
+    ///     there was none.
+    ///   - doubleTapSeconds: The double tap's time, or nil where the page
+    ///     counts taps itself.
+    static func clickActivates(
+        voiceOverRuns: Bool,
+        secondsSinceClickOnBlock: TimeInterval?,
+        doubleTapSeconds: TimeInterval?
+    ) -> Bool {
+        if voiceOverRuns { return true }
+        guard let doubleTapSeconds, let secondsSinceClickOnBlock else { return false }
+        return secondsSinceClickOnBlock >= 0 && secondsSinceClickOnBlock <= doubleTapSeconds
+    }
+
     /// What the view does about a place.
     enum Step: Equatable, Sendable {
         /// Write and load `window` of the place's chapter.

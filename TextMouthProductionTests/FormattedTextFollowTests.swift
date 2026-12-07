@@ -181,6 +181,82 @@ final class FormattedTextFollowTests: XCTestCase {
         }
     }
 
+    // MARK: - Where VoiceOver Is, on the iPhone
+
+    /// A web view 300 points wide and 400 tall, 100 points down the screen.
+    private let view = CGRect(x: 20, y: 100, width: 300, height: 400)
+
+    /// VoiceOver is in the text when the element it focused lies within the
+    /// view's width and shares some of its height; the point is the middle
+    /// of the part of the element the view shows.
+    func testVoiceOverIsInTheTextWhileItsElementIsInTheView() {
+        // A paragraph wholly inside.
+        XCTAssertEqual(
+            Policy.voiceOverPoint(focused: CGRect(x: 36, y: 150, width: 268, height: 60), view: view),
+            CGPoint(x: 170, y: 180)
+        )
+        // A paragraph taller than the view, scrolled so it runs past both ends.
+        XCTAssertEqual(
+            Policy.voiceOverPoint(focused: CGRect(x: 36, y: 40, width: 268, height: 900), view: view),
+            CGPoint(x: 170, y: 300)
+        )
+        // A paragraph half scrolled out at the top: the part still shown.
+        XCTAssertEqual(
+            Policy.voiceOverPoint(focused: CGRect(x: 36, y: 60, width: 268, height: 80), view: view),
+            CGPoint(x: 170, y: 120)
+        )
+        // The web area itself.
+        XCTAssertEqual(Policy.voiceOverPoint(focused: view, view: view), CGPoint(x: 170, y: 300))
+        // A side a rounding's worth outside still counts.
+        XCTAssertNotNil(Policy.voiceOverPoint(focused: CGRect(x: 19.5, y: 150, width: 301, height: 60), view: view))
+    }
+
+    /// VoiceOver is outside the text on Play, right under the view; on a
+    /// control wider than the view; on an element scrolled out of it or
+    /// touching it by less than a point; on nothing; and with VoiceOver off.
+    func testVoiceOverIsOutsideTheTextEverywhereElse() {
+        // Play's row, 12 points under the view.
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 20, y: 512, width: 300, height: 88), view: view))
+        // The title bar above it.
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 0, y: 44, width: 340, height: 44), view: view))
+        // Something that overlaps the view's height but is wider than it:
+        // the screen, or a sheet over it.
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 0, y: 0, width: 340, height: 700), view: view))
+        // A paragraph scrolled wholly out, above and below.
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 36, y: 10, width: 268, height: 60), view: view))
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 36, y: 520, width: 268, height: 60), view: view))
+        // One that shares half a point of the view's height.
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 36, y: 40, width: 268, height: 60.5), view: view))
+        // No element, an element with no frame, and a view not laid out yet.
+        XCTAssertNil(Policy.voiceOverPoint(focused: nil, view: view))
+        XCTAssertNil(Policy.voiceOverPoint(focused: .zero, view: view))
+        XCTAssertNil(Policy.voiceOverPoint(focused: CGRect(x: 36, y: 150, width: 268, height: 60), view: .zero))
+    }
+
+    // MARK: - Clicks
+
+    /// On the Mac the page counts a click's taps itself, so a single click
+    /// never activates. On the iPhone every click does while VoiceOver runs,
+    /// and without it only the second of two on the same paragraph within
+    /// the double tap's time.
+    func testWhichSingleClicksActivate() {
+        let limit = Policy.doubleTapSeconds
+        XCTAssertEqual(limit, 0.4)
+        // The Mac: no double-tap time, and its VoiceOver presses otherwise.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: nil))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.1, doubleTapSeconds: nil))
+        // The iPhone with VoiceOver: any click.
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: 9, doubleTapSeconds: limit))
+        // The iPhone without it: a double tap alone.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.2, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: limit, doubleTapSeconds: limit))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.41, doubleTapSeconds: limit))
+        // A clock set back between two clicks makes no double tap.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: -1, doubleTapSeconds: limit))
+    }
+
     /// The window of a chapter no longer than the limit is the whole
     /// chapter, and the app's limit is 200,000 characters.
     func testAChapterWithinTheLimitIsShownWhole() {
