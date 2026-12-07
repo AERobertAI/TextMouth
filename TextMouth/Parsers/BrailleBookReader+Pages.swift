@@ -128,9 +128,9 @@ extension BrailleBookReader {
                 var end = first
                 while end < starts.endIndex, starts[end].blockIndex == blockIndex { end += 1 }
                 defer { first = end }
-                // A heading is one line, never split; a page past the end has no block.
+                // A heading or a list item is one line, never split; a page past the end has no block.
                 guard blocks.indices.contains(blockIndex) else { continue }
-                if case .heading = blocks[blockIndex] { continue }
+                if blocks[blockIndex].isOneLine { continue }
                 let cells = Array(blocks[blockIndex].text.unicodeScalars)
                 let offsets = Self.cutOffsets(starts[first..<end].map(\.cellOffset), in: cells)
                 guard !offsets.isEmpty else { continue }
@@ -230,6 +230,12 @@ extension BrailleBookReader {
                 if case let .heading(level, _) = block {
                     markdown += String(repeating: "#", count: min(level + levelShift, 6)) + " "
                         + BrailleBookReader.markdownLine(of: whole)
+                } else if case .listItem = block {
+                    // An item of an eBraille book's list (FMT40) is a bullet,
+                    // written flat: its depth stays in the block, and an indent
+                    // could turn a line into a code block where its parents are
+                    // not written. A BRF's analyzer makes no list items.
+                    markdown += "- " + BrailleBookReader.markdownLine(of: whole)
                 } else {
                     let inside = zip(pagesHere, pagePlaces).filter { $0.1 > 0 }.map { (start: $0.0, place: $0.1) }
                     writeParagraph(whole, pages: inside, into: &markdown)
