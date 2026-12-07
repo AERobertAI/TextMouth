@@ -35,6 +35,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [PAGES-RESEARCH-2026-10-21.md](PAGES-RESEARCH-2026-10-21.md): Pages across formats: research (October 21, 2026)
 - [PLAN-0.2.0-2026-10-23.md](PLAN-0.2.0-2026-10-23.md): The plan for the official 0.2.0 install (October 23, 2026)
 - [RENDERED-VIEW-2026-12-06.md](RENDERED-VIEW-2026-12-06.md): The book as an HTML page in the reader: design (FR78)
+- [RENDERED-VIEW-BUILD-2026-12-07.md](RENDERED-VIEW-BUILD-2026-12-07.md): The formatted Book content: the build plan in six phases (FR78)
 - [RSS-READER-RESEARCH-2026-10-03.md](RSS-READER-RESEARCH-2026-10-03.md): A podcast and article reader fed by RSS and Atom feeds
 - [SETTINGS-SCOPES-PLAN-2026-11-15.md](SETTINGS-SCOPES-PLAN-2026-11-15.md): Speech and playback settings for a feed, folder, or Reading List (FR23)
 - [SHORTCUT-LABELS-RESEARCH-2026-11-15.md](SHORTCUT-LABELS-RESEARCH-2026-11-15.md): Menu and context menu items that show their keyboard shortcuts (FR22)
