@@ -4,6 +4,7 @@
 // listener can be told.
 
 import Foundation
+import TextMouthBase
 
 /// Why a 7z archive, or one member of it, could not be read. Every 7z file
 /// is treated as hostile: each reader throws one of these and never traps.

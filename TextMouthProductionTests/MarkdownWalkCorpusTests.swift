@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// Every Markdown text of a corpus is read, and exported, exactly as it was
 /// on November 15, 2026.

@@ -3,6 +3,8 @@
 // Meta Platforms, BSD), whose "considered corrupted" rules the `Damage` cases
 // gather, and whose decoder may refuse a window it cannot hold (3.1.1.1.2).
 
+import TextMouthBase
+
 /// Why a Zstandard stream could not be decoded. Every stream is treated as
 /// hostile: the decoder throws one of these and never traps. The cases are
 /// what a listener can be told; `Damage` and `Limit` add the detail for the

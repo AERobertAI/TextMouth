@@ -1,6 +1,7 @@
 import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
+import TextMouthBase
 
 // MARK: - A Markdown Text as cmark Parses It
 

@@ -4,6 +4,7 @@
 // huffman.go, reader.go) into what a listener can be told.
 
 import Foundation
+import TextMouthBase
 
 /// Why a RAR archive, or one member of it, could not be read. Every RAR file
 /// is treated as hostile: each reader throws one of these and never traps.
