@@ -9,7 +9,10 @@ needs tests that VoiceOver's focus never moves under the user. Two probes ask, b
 - the Mac's: `probe`, which run-on-runner.py calls before its tests, on its first shard only. It compiles
   probes/voiceover-service-probe.swift, a plain program outside any test runner, opens a text file in TextEdit for VoiceOver
   to read (the program drives VoiceOver on its main thread, so a window of its own could not answer VoiceOver), runs the
-  program under a time limit, then makes sure VoiceOver and TextEdit are not left running.
+  program under a time limit, then makes sure VoiceOver and TextEdit are not left running. In run 47746225434 testmanagerd
+  refused every call ("Not authorized for performing UI testing actions", XCTDaemonErrorDomain 41), so a run that gives no
+  words is tried once more after macOS's UI automation mode is turned on (`automationmodetool`, through the runner's
+  passwordless sudo), to tell a mode that is off from a program that is no test runner.
 
 **Both turn VoiceOver on,** which on the development Mac would take over the user's own VoiceOver. So:
 - only a request sent by hand with `"voiceover_probe": true` asks (`asked`), and no train or suite sets the key (a test of
@@ -53,6 +56,13 @@ RUN_SECONDS = 240
 OPEN_SECONDS = 5
 # What VoiceOver should read in TextEdit: plain words, so the report shows whether it read the document.
 TEXT = "TextMouth VoiceOver probe. This sentence is here for VoiceOver to read.\n"
+# The program's exit status when VoiceOver gave no words in any call (voiceover-service-probe.swift).
+NO_WORDS = 1
+# macOS's UI automation mode, which testmanagerd's UI testing actions need: the command that says whether it is on, and the
+# one that turns it on with no password asked later. That one needs root, which the runner's passwordless sudo gives; `-n`
+# makes sudo fail at once rather than wait for a password.
+AUTOMATION_STATUS = ["automationmodetool"]
+AUTOMATION_ON = ["sudo", "-n", "automationmodetool", "enable-automationmode-without-authentication"]
 
 
 def asked(request):
@@ -98,6 +108,24 @@ def stop_if_running(name, run=common.run):
     say(f"{name} was still running (pid {' '.join(found.split())}); killall: exit {status} {output[:200]}")
 
 
+def show(label, command, run=common.run):
+    """Runs `command` and says, under `label`, its exit status and the start of its output on one line; returns the status."""
+    status, output = run(command)
+    say(f"{label}: exit {status} {' '.join(output.split())[:300]}")
+    return status
+
+
+def run_program(binary, environment, label, run=common.run):
+    """Runs the program at `binary` under RUN_SECONDS, with VARIABLE set beside `environment` and its own VOPROBE lines going
+    straight to the job's log, then ends VoiceOver if it was left running. Says how the run called `label` ended, and
+    returns its exit status (None when it was stopped at the limit or could not start)."""
+    began = time.monotonic()
+    status, output = run([str(binary)], RUN_SECONDS, environment={**environment, VARIABLE: "1"}, capture=False)
+    say(f"{label} ended: exit {status} in {time.monotonic() - began:.1f} s {output}")
+    stop_if_running("VoiceOver", run)
+    return status
+
+
 def probe(scratch, environment=None, run=common.run):
     """The Mac's probe (see the module's comment), with its files in the folder `scratch`; returns whether the program ran.
     Anywhere but on a GitHub runner (judged by `environment`, this process's own when None) it says so and returns False,
@@ -108,8 +136,7 @@ def probe(scratch, environment=None, run=common.run):
         return False
     scratch = Path(scratch)
     scratch.mkdir(parents=True, exist_ok=True)
-    status, version = run(["sw_vers"])
-    say(f"the runner: {' '.join(version.split())} (exit {status})")
+    show("the runner", ["sw_vers"], run)
     status, developer = run(["xcode-select", "-p"])
     if status != 0 or not developer:
         say(f"xcode-select -p: exit {status} {developer[:200]}; nothing compiled")
@@ -122,13 +149,15 @@ def probe(scratch, environment=None, run=common.run):
         return False
     document = scratch / "voiceover-probe.txt"
     document.write_text(TEXT, encoding="utf-8")
-    status, output = run(["open", "-a", "TextEdit", str(document)])
-    say(f"open the text in TextEdit: exit {status} {output[:200]}")
+    show("open the text in TextEdit", ["open", "-a", "TextEdit", str(document)], run)
     time.sleep(OPEN_SECONDS)
-    began = time.monotonic()
-    # The program prints its own VOPROBE lines, straight to the job's log.
-    status, output = run([str(binary)], RUN_SECONDS, environment={**environment, VARIABLE: "1"}, capture=False)
-    say(f"the program ended: exit {status} in {time.monotonic() - began:.1f} s {output}")
-    stop_if_running("VoiceOver", run)
+    show("automation mode", AUTOMATION_STATUS, run)
+    if run_program(binary, environment, "the program", run) == NO_WORDS:
+        # testmanagerd refused every call of run 47746225434 ("Not authorized for performing UI testing actions"). Once more
+        # with automation mode on: words then mean the mode was what was missing; the same refusal, that a plain program
+        # is no test runner.
+        show("turn automation mode on", AUTOMATION_ON, run)
+        show("automation mode", AUTOMATION_STATUS, run)
+        run_program(binary, environment, "the program with automation mode on", run)
     stop_if_running("TextEdit", run)
     return True

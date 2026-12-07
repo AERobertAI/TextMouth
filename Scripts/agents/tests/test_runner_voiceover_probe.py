@@ -47,7 +47,7 @@ class Recorder:
         return 0, ""
 
     # How many words of these commands name them in `commands`.
-    NAMING_WORDS = {"open": 3, "xcrun": 2, "pgrep": 2, "killall": 2}
+    NAMING_WORDS = {"open": 3, "xcrun": 2, "pgrep": 3, "killall": 2, "sudo": 3}
 
     def commands(self):
         """A short name for each command, in order: its first words for those in NAMING_WORDS, else the file name of its
@@ -117,8 +117,9 @@ class TheMacProbeTests(unittest.TestCase):
         ran, said = self.probe({"GITHUB_ACTIONS": "true", "HOME": "/Users/runner"}, recorder)
         self.assertTrue(ran)
         self.assertEqual(recorder.commands(), ["sw_vers", "xcode-select", "xcrun swiftc", "open -a TextEdit",
-                                               "voiceover-service-probe", "pgrep -x", "pgrep -x", "killall TextEdit"])
-        compiled, opened, program = recorder.calls[2], recorder.calls[3], recorder.calls[4]
+                                               "automationmodetool", "voiceover-service-probe", "pgrep -x VoiceOver",
+                                               "pgrep -x TextEdit", "killall TextEdit"])
+        compiled, opened, program = recorder.calls[2], recorder.calls[3], recorder.calls[5]
         self.assertEqual(compiled["command"], voprobe.compile_command(self.scratch / "voiceover-service-probe", DEVELOPER))
         self.assertEqual(compiled["seconds"], voprobe.COMPILE_SECONDS)
         document = Path(opened["command"][-1])
@@ -129,6 +130,35 @@ class TheMacProbeTests(unittest.TestCase):
         self.assertTrue(all(call["environment"] is None for call in recorder.calls if call is not program))
         self.assertIn("VoiceOver was not running afterwards", said)
         self.assertIn("TextEdit was still running (pid 4242)", said)
+
+    def program_answering(self, answer):
+        """A Recorder whose program (by its path in the scratch folder) answers `answer`, (status, output), every time."""
+        return Recorder([(["xcode-select"], (0, DEVELOPER)), ([str(self.scratch / "voiceover-service-probe")], answer),
+                         (["pgrep"], (1, ""))])
+
+    def test_a_program_that_got_no_words_runs_once_more_after_automation_mode_is_turned_on(self):
+        recorder = self.program_answering((voprobe.NO_WORDS, ""))
+        ran, said = self.probe({"GITHUB_ACTIONS": "true"}, recorder)
+        self.assertTrue(ran)
+        self.assertEqual(recorder.commands()[4:], [
+            "automationmodetool", "voiceover-service-probe", "pgrep -x VoiceOver",
+            "sudo -n automationmodetool", "automationmodetool", "voiceover-service-probe", "pgrep -x VoiceOver",
+            "pgrep -x TextEdit"])
+        self.assertEqual(recorder.calls[7]["command"], voprobe.AUTOMATION_ON)
+        first, second = (call for call in recorder.calls if call["command"][0].endswith("voiceover-service-probe"))
+        self.assertEqual((second["environment"], second["seconds"], second["capture"]),
+                         (first["environment"], voprobe.RUN_SECONDS, False), "the second run is the first one again")
+        self.assertIn("VOPROBE mac the program with automation mode on ended: exit 1", said)
+
+    def test_a_program_that_spoke_was_stopped_or_refused_is_not_run_again(self):
+        # Words need no second try; a run stopped at its limit would only hang again; a refusal would refuse again.
+        for answer in ((0, ""), (None, "(timed out)"), (2, ""), (3, "")):
+            with self.subTest(answer=answer):
+                recorder = self.program_answering(answer)
+                self.probe({"GITHUB_ACTIONS": "true"}, recorder)
+                commands = recorder.commands()
+                self.assertEqual(commands.count("voiceover-service-probe"), 1)
+                self.assertNotIn("sudo -n automationmodetool", commands, "automation mode is left as the runner has it")
 
     def test_a_compile_that_fails_opens_and_runs_nothing(self):
         recorder = Recorder([(["xcode-select"], (0, DEVELOPER)), (["xcrun", "swiftc"], (1, "error: no such module"))])
