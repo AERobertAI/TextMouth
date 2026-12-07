@@ -438,14 +438,14 @@ enum ImportProgressWording {
         RefusedFormatAdvice.advice(for: files).map { [$0] } ?? []
     }
 
-    /// That the folder `name`, chosen to import, holds no DAISY book and no
-    /// audio tracks to import as one book, and what it holds instead, as
+    /// That the folder `name`, chosen to import, holds no unpacked book and
+    /// no audio tracks to import as one book, and what it holds instead, as
     /// `noBooksFound(in:holding:)` lists an archive's files (FR17): "“Harbor
-    /// Notes” holds no DAISY book and no audio tracks to import as one book.
+    /// Notes” holds no unpacked book and no audio tracks to import as one book.
     /// It holds 1 .txt file."
     static func noBookInFolder(named name: String, holding files: NonBookFiles) -> String {
-        // Translators: What the library says as a folder chosen to import holds no DAISY book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.
-        let opening = InterfaceText.line("importProgress.noBookInFolder", "“\(name)” holds no DAISY book and no audio tracks to import as one book.")
+        // Translators: What the library says as a folder chosen to import holds no unpacked book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.
+        let opening = InterfaceText.line("importProgress.noBookInFolder", "“\(name)” holds no unpacked book and no audio tracks to import as one book.")
         guard files.total > 0 else {
             return SentenceWording.joined([opening, holdsNoFiles])
         }

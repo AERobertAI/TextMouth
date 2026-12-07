@@ -251,8 +251,8 @@ extension LibraryViewModel {
             allowsMultipleSelection: true,
             // Translators: Title of the panel that chooses folders to import. Title case.
             title: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.import", "Import Folder"),
-            // Translators: Message of the panel that chooses folders to import. ncc.html and .opf are file names inside a DAISY book.
-            message: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.audiobook", "Choose each folder to import: a DAISY book's folder, with its ncc.html or .opf file, or a folder of audio tracks, which becomes one audiobook."),
+            // Translators: Message of the panel that chooses folders to import. EPUB, Word, OpenDocument, and DAISY are format names; ncc.html and .opf are file names inside a DAISY book.
+            message: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.audiobook", "Choose each folder to import: a book kept unpacked in its folder (an EPUB, a Word or OpenDocument file, or a DAISY book with its ncc.html or .opf file), or a folder of audio tracks, which becomes one audiobook."),
             // Translators: Title of the button of the Import Folder panel that imports the chosen folders.
             prompt: InterfaceText.line("common.import", "Import")
         )
