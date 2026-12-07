@@ -11,7 +11,7 @@ import TextMouthBase
 package struct TarMember: Equatable {
     /// What the member is. Links are listed so that every count includes
     /// them, and no import follows or unpacks one.
-    package enum Kind: Equatable {
+    package enum Kind: String, Equatable, NamedCase {
         case file
         case directory
         case link
@@ -36,7 +36,7 @@ package struct TarMember: Equatable {
 /// bytes are a map and the pieces it places, or a type this reader does not
 /// know (a volume label, a part continued from another volume).
 package struct TarSkippedMember: Equatable {
-    package enum Kind: String, Equatable {
+    package enum Kind: String, Equatable, NamedCase {
         case device
         case fifo
         case sparse

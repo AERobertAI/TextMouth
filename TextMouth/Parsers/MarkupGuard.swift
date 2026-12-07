@@ -537,7 +537,7 @@ package enum MarkupDeclaration {
 
 /// Why markup is not read. Each sentence is one a listener can act on, and none
 /// says the file is damaged, since it may not be.
-package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
+package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable, SelfDescribingCase {
     /// The markup holds elements nested more than `limit` levels deep.
     case nestedTooDeeply(limit: Int)
     /// One document's tree would take too much memory.
@@ -597,6 +597,21 @@ package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
             return "One tag in this file has more than \(limit) attributes, which TextMouth can't read safely. \(advice)" // l10n: no (debug log)
         case .tooMuchWork:
             return "This file's markup would take TextMouth far too long to read. \(advice)" // l10n: no (debug log)
+        }
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension MarkupRefusal {
+    package var description: String {
+        switch self {
+        case .nestedTooDeeply(let limit): return "nestedTooDeeply(limit: \(limit))"
+        case .tooMuchMarkup: return "tooMuchMarkup"
+        case .tooManyAttributes(let limit): return "tooManyAttributes(limit: \(limit))"
+        case .tooMuchWork: return "tooMuchWork"
         }
     }
 }

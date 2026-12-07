@@ -9,7 +9,7 @@ import TextMouthBase
 /// Why a tar archive, a compressed file, or one member of either could not
 /// be read (FMT61). Every such file is treated as hostile: each reader
 /// throws one of these and never traps.
-package enum TarError: Error, Equatable {
+package enum TarError: Error, Equatable, SelfDescribingCase {
     /// The bytes contradict the format; `Damage` says where, for the debug
     /// log and for tests, and whether the tar archive or the compression
     /// around it is at fault, which decides the sentence a listener hears.
@@ -21,7 +21,7 @@ package enum TarError: Error, Equatable {
     case tooLarge(Limit)
 
     /// Where the bytes contradict the format.
-    package enum Damage: String, Equatable {
+    package enum Damage: String, Equatable, NamedCase {
         /// A tar header: its checksum, a number field, or a name.
         case header
         /// A pax extended header's records, or a GNU long name.
@@ -64,7 +64,7 @@ package enum TarError: Error, Equatable {
     }
 
     /// What this reader does not read.
-    package enum Unsupported: Equatable {
+    package enum Unsupported: Equatable, SelfDescribingCase {
         /// An xz filter with no decoder here, named for the listener
         /// ("SPARC", "PowerPC").
         case method(String)
@@ -74,7 +74,7 @@ package enum TarError: Error, Equatable {
     }
 
     /// A limit a file may not pass.
-    package enum Limit: String, Equatable {
+    package enum Limit: String, Equatable, NamedCase {
         /// A pax extended header or a GNU long name larger than this reader
         /// holds (`TarArchive.largestExtendedHeader`).
         case header
@@ -166,5 +166,28 @@ package enum TarWording {
     package static var tooLarge: String {
         // Translators: Why a tar archive or a compressed file could not be opened: it is larger than TextMouth can open.
         InterfaceText.line("tar.tooLarge", "The file is too large for TextMouth to open.")
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension TarError {
+    package var description: String {
+        switch self {
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        }
+    }
+}
+
+extension TarError.Unsupported {
+    package var description: String {
+        switch self {
+        case .method(let name): return "method(\(String(reflecting: name)))"
+        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"
+        }
     }
 }

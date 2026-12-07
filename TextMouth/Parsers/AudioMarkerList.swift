@@ -108,7 +108,7 @@ package enum AudioMarkerList {
     // MARK: - Writing
 
     /// Why markers could not be written.
-    package enum WriteError: Error, Equatable {
+    package enum WriteError: Error, Equatable, SelfDescribingCase {
         /// The file is of a kind this helper never opens.
         case notMarkable
         /// Core Audio refused, with its status.
@@ -161,6 +161,19 @@ package enum AudioMarkerList {
         }
         return withExtendedLifetime(names) {
             AudioFileSetProperty(file, kAudioFilePropertyMarkerList, UInt32(size), buffer)
+        }
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension AudioMarkerList.WriteError {
+    package var description: String {
+        switch self {
+        case .notMarkable: return "notMarkable"
+        case .refused(let status): return "refused(\(status))"
         }
     }
 }

@@ -7,7 +7,7 @@ import Foundation
 
 /// Why a 7z archive, or one member of it, could not be read. Every 7z file
 /// is treated as hostile: each reader throws one of these and never traps.
-package enum SevenZipError: Error, Equatable {
+package enum SevenZipError: Error, Equatable, SelfDescribingCase {
     /// The file does not start with the 7z signature.
     case notSevenZip
     /// The archive's bytes contradict the format; `Damage` says where, for
@@ -32,7 +32,7 @@ package enum SevenZipError: Error, Equatable {
     case tooLarge(Limit)
 
     /// Where an archive's bytes contradict the format.
-    package enum Damage: String, Equatable {
+    package enum Damage: String, Equatable, NamedCase {
         /// The 32 bytes every archive starts with, or their checksum.
         case signatureHeader
         /// The header that lists the archive: its fields, sizes, or checksum.
@@ -57,7 +57,7 @@ package enum SevenZipError: Error, Equatable {
     }
 
     /// What this reader does not read.
-    package enum Unsupported: Equatable {
+    package enum Unsupported: Equatable, SelfDescribingCase {
         /// A compression method or filter with no decoder here; the
         /// associated value names it for the listener ("Deflate64").
         case method(String)
@@ -72,7 +72,7 @@ package enum SevenZipError: Error, Equatable {
     }
 
     /// A limit an archive may not pass.
-    package enum Limit: Equatable {
+    package enum Limit: String, Equatable, NamedCase {
         /// A header larger than this reader holds.
         case header
         /// A dictionary or model memory larger than this device's cap.
@@ -108,6 +108,36 @@ extension SevenZipError {
             self = .tooLarge(.dictionary)
         case .tooLarge(.output):
             self = .tooLarge(.member)
+        }
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension SevenZipError {
+    package var description: String {
+        switch self {
+        case .notSevenZip: return "notSevenZip"
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
+        case .truncated: return "truncated"
+        case .checksumMismatch: return "checksumMismatch"
+        case .passwordRequired: return "passwordRequired"
+        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        }
+    }
+}
+
+extension SevenZipError.Unsupported {
+    package var description: String {
+        switch self {
+        case .method(let name): return "method(\(String(reflecting: name)))"
+        case .coderLayout: return "coderLayout"
+        case .formatVersion: return "formatVersion"
+        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"
         }
     }
 }

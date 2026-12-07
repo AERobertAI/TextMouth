@@ -7,7 +7,7 @@ import Foundation
 
 /// Why a RAR archive, or one member of it, could not be read. Every RAR file
 /// is treated as hostile: each reader throws one of these and never traps.
-package enum RARError: Error, Equatable {
+package enum RARError: Error, Equatable, SelfDescribingCase {
     /// The file holds no RAR signature within the part that is searched.
     case notRAR
     /// The archive's bytes contradict the format; `Damage` says where, for
@@ -41,7 +41,7 @@ package enum RARError: Error, Equatable {
     case endOfInput
 
     /// Where an archive's bytes contradict the format.
-    package enum Damage: String, Equatable {
+    package enum Damage: String, Equatable, NamedCase {
         /// A block header's fields or sizes.
         case header
         /// A block header's own checksum.
@@ -71,7 +71,7 @@ package enum RARError: Error, Equatable {
     }
 
     /// What this reader does not read.
-    package enum Unsupported: Equatable {
+    package enum Unsupported: Equatable, SelfDescribingCase {
         /// The archive format before RAR 1.5 (signature `RE~^`).
         case oldFormat
         /// A compression version with no decoder here; the associated value
@@ -86,7 +86,7 @@ package enum RARError: Error, Equatable {
     }
 
     /// A limit an archive may not pass.
-    package enum Limit: Equatable {
+    package enum Limit: String, Equatable, NamedCase {
         /// A block header longer than the format allows.
         case header
         /// A dictionary larger than this device's cap.
@@ -103,5 +103,39 @@ package enum RARError: Error, Equatable {
         /// More password hashing than a sound archive's keys cost: a new
         /// salt for each of many members, or the highest round counts.
         case keyDerivations
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension RARError {
+    package var description: String {
+        switch self {
+        case .notRAR: return "notRAR"
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
+        case .truncated: return "truncated"
+        case .checksumMismatch: return "checksumMismatch"
+        case .passwordRequired: return "passwordRequired"
+        case .wrongPassword: return "wrongPassword"
+        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        case .missingVolume: return "missingVolume"
+        case .endOfInput: return "endOfInput"
+        }
+    }
+}
+
+extension RARError.Unsupported {
+    package var description: String {
+        switch self {
+        case .oldFormat: return "oldFormat"
+        case .compression(let version): return "compression(version: \(version))"
+        case .filter: return "filter"
+        case .encryption: return "encryption"
+        case .mixedDecoders: return "mixedDecoders"
+        }
     }
 }

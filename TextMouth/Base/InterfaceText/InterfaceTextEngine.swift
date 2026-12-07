@@ -354,7 +354,7 @@ private extension InterfaceTextEngine.Storage {
             }
             source = .open(tables, try tables.idList())
         } catch {
-            note("the interface text pack is unusable, so every line shows its English: \(error)")  // l10n: no (English text for the debug log, never shown)
+            note("the interface text pack is unusable, so every line shows its English: \(String(describing: error))")  // l10n: no (English text for the debug log, never shown)
             source = .unavailable
         }
     }
@@ -370,7 +370,7 @@ private extension InterfaceTextEngine.Storage {
             self.tables[language] = .loaded(table)
             return table
         } catch {
-            note("the \(language) interface text is unusable, so its lines show English: \(error)")  // l10n: no (English text for the debug log, never shown)
+            note("the \(language) interface text is unusable, so its lines show English: \(String(describing: error))")  // l10n: no (English text for the debug log, never shown)
             self.tables[language] = .failed
             return nil
         }

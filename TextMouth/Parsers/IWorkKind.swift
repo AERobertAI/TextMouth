@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which of Apple's three apps wrote a document.
-package enum IWorkKind: Equatable, Sendable {
+package enum IWorkKind: String, Equatable, Sendable, NamedCase {
     case pages
     case keynote
     case numbers
