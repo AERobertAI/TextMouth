@@ -9,7 +9,7 @@ Part of [Media playback](media-playback.md).
 A stop or a pause sent to the synthesizer before it reports itself speaking returns false and does nothing (B53, measured on GitHub's runner, train 1207-0325).
 The synthesizer starts the utterance it was handed 4 to 11 ms later, speaks it to its end, and a text spoken after the stop waits behind it.
 A stop sent after the start returns true and holds.
-Direct speech never switches to the engine for this, and every callback comes on the main thread.
+Every callback of the synthesizer was heard on the main thread.
 
 - Speech keeps each utterance it hands a synthesizer (`handedUtterances`) until the synthesizer reports its end.
   `stopDirectSynthesizer()` marks every one still held as let go of before it sends the stop, and marks them `stopRefused` when the synthesizer says it stopped nothing (`sendStop(to:)`).
