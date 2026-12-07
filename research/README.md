@@ -17,6 +17,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [FEED-ITEMS-ADDENDUM-2026-10-07.md](FEED-ITEMS-ADDENDUM-2026-10-07.md): Addendum to FR11: a package per item, each feed its own small…
 - [FEED-ITEMS-RESEARCH-2026-10-07.md](FEED-ITEMS-RESEARCH-2026-10-07.md): Every feed item keeps its record (FR11)
 - [FORMAT-LIBRARIES-RESEARCH-2026-11-04.md](FORMAT-LIBRARIES-RESEARCH-2026-11-04.md): Readers for the formats iOS can't read, and for Kindle books (November…
+- [FORMATS-DEC7-2026-12-07.md](FORMATS-DEC7-2026-12-07.md): eBraille, talking-book chapter names, and folder import (FMT40, FMT63, FR79)
 - [FORMATS-RESEARCH-2026-10-17.md](FORMATS-RESEARCH-2026-10-17.md): New formats and export: research (October 17, 2026)
 - [FR53-IPHONE-FEEDS-RECORDING-EDITING-2026-11-27.md](FR53-IPHONE-FEEDS-RECORDING-EDITING-2026-11-27.md): Feeds, recording, and audio editing on the iPhone: plan (FR53)
 - [FR56-FEED-SYNC-2026-11-27.md](FR56-FEED-SYNC-2026-11-27.md): Syncing feeds between devices: design and phases (FR56)
