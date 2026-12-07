@@ -15,7 +15,7 @@ final class VoiceOverProbeRecord {
     /// What begins every line, so that a log can be searched for the probe's lines.
     static let linePrefix = "VOPROBE"
 
-    /// Where the probe runs, the second word of each line: "iphone" or "mac".
+    /// Where the probe runs, the second word of each line: "iphone" or "mac", or "iphone-focus" for the iPhone's focus test.
     let place: String
 
     /// The longest the probe goes on calling VoiceOver, in seconds from its start. Past it a call is not made, and its line
@@ -60,6 +60,17 @@ final class VoiceOverProbeRecord {
         speech("moveBackward") { try service.moveBackward() }
         speech("moveIn") { try service.moveIn() }
         speech("moveOut") { try service.moveOut() }
+    }
+
+    /// Moves VoiceOver forward, at most `limit` times, until its words begin with `prefix`, writing each move as `walk` does.
+    /// Returns those words, or nil when VoiceOver never got there.
+    func moveForward(_ service: XCUIVoiceOverService, untilWordsBegin prefix: String, limit: Int) -> String? {
+        for move in 1...max(1, limit) {
+            if let words = speech("moveForward \(move)", { try service.moveForward() }), words.hasPrefix(prefix) {
+                return words
+            }
+        }
+        return nil
     }
 
     /// Makes the call `name` (`body`), which returns VoiceOver's speech, unless the budget is spent, and writes its time and
