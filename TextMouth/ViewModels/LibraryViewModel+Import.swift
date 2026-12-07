@@ -168,10 +168,13 @@ extension LibraryViewModel {
     /// a folder holding none is refused, saying what it holds
     /// (`FileImportService.importFileWithReport`) (TODO I02).
     nonisolated static func importSources(for url: URL) -> [URL] {
-        // An unpacked book is one book, however many package files it has.
-        guard PublicationFolder.detect(at: url) == nil else { return [url] }
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
-        return packageFiles.count > 1 ? packageFiles : [url]
+        // An unpacked book is one book, however many package files it has.
+        // Its marker files are read only when there are several, since this
+        // runs on the main thread, where a marker only in iCloud would be
+        // downloaded while the window waits; the names alone answer the rest.
+        guard packageFiles.count > 1, PublicationFolder.detect(at: url) == nil else { return [url] }
+        return packageFiles
     }
 
     /// Imports `item`, one item chosen or opened in the Library window
