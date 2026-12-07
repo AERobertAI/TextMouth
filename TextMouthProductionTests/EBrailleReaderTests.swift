@@ -77,8 +77,9 @@ final class EBrailleReaderTests: XCTestCase {
     func testWhiteSpaceIsOneBlankCellBetweenWords() throws {
         let found = try structure(of: "<p>\n   \(c("AB"))  \n\t \(c("C"))\u{2800}\(c("D"))\u{00A0}\(c("E")) \n</p><p>  </p>")
         XCTAssertEqual(found.blocks, [.paragraph(text: c("AB C D E"))])
-        XCTAssertFalse(found.blocks[0].text.hasPrefix(blank))
-        XCTAssertFalse(found.blocks[0].text.hasSuffix(blank))
+        let text = try XCTUnwrap(found.blocks.first).text
+        XCTAssertFalse(text.hasPrefix(blank))
+        XCTAssertFalse(text.hasSuffix(blank))
     }
 
     /// A graphic reads as its `alt`, where eBraille writes its description in
@@ -159,13 +160,12 @@ final class EBrailleReaderTests: XCTestCase {
         <?braille-page ?>
         """)
         XCTAssertEqual(found.blocks.count, 4)
-        XCTAssertEqual(found.blocks[1], .paragraph(text: c("ONE TWO THREE FOUR")))
+        let second = try XCTUnwrap(found.blocks.dropFirst().first)
+        XCTAssertEqual(second, .paragraph(text: c("ONE TWO THREE FOUR")))
         let places = found.pages.map { [$0.blockIndex, $0.cellOffset] }
         XCTAssertEqual(places, [[0, 0], [1, 8], [3, 0], [4, 0], [4, 0]])
         // The cell a page begins at follows a blank cell, so a paragraph's print can be cut there.
-        let cells = Array(found.blocks[1].text.unicodeScalars)
-        XCTAssertEqual(cells[8], c("T").unicodeScalars.first)
-        XCTAssertEqual(cells[7], BrailleCells.blank)
+        XCTAssertEqual(Array(second.text.unicodeScalars.dropFirst(7).prefix(2)), [BrailleCells.blank] + Array(c("T").unicodeScalars))
         XCTAssertEqual(found.pages.map(\.marker.label), ["1", "2", "3", "4", "5"])
         XCTAssertFalse(found.usesPrintPages)
     }
