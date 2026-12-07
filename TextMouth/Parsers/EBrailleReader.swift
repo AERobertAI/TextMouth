@@ -108,9 +108,9 @@ enum EBrailleReader {
     ///   braille.
     static func read(at url: URL) throws -> Reading {
         let package = try EBraillePackage.open(at: url)
-        let structure = try structure(of: package)
-        guard !structure.blocks.isEmpty else { throw FileImportError.noTextToRead }
-        return Reading(package: package, structure: structure)
+        let walked = try structure(of: package)
+        guard !walked.blocks.isEmpty else { throw FileImportError.noTextToRead }
+        return Reading(package: package, structure: walked)
     }
 
     /// The Markdown of the eBraille book at `url`, translated to print with
@@ -188,8 +188,8 @@ enum EBrailleReader {
             guard bytes <= BrailleBookReader.maximumFileBytes else { throw BrailleFileError.fileTooLarge }
             try walk.walk(try MarkupGuard.parse(html), source: html, path: path)
         }
-        let (pages, usesPrintPages) = try pages(of: walk.events, in: package)
-        return Structure(blocks: walk.blocks, pages: pages, usesPrintPages: usesPrintPages, skippedCharacters: walk.skippedCharacters)
+        let (starts, usesPrintPages) = try pages(of: walk.events, in: package)
+        return Structure(blocks: walk.blocks, pages: starts, usesPrintPages: usesPrintPages, skippedCharacters: walk.skippedCharacters)
     }
 
     /// The pages the page events make: the print pages when any event is one
