@@ -1019,8 +1019,9 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     // While it speaks a text directly, the speech service renders the same
     // text in the background and switches to that audio at the next seek or
     // resume. It switches only to audio of the text it is speaking, in the
-    // current voice. Each test stops speech before the main run loop turns,
-    // so the synthesizer is never heard.
+    // current voice. Each test's direct speech goes to nothing
+    // (`silenceDirectSpeechForTesting()`), so the synthesizer is never heard,
+    // even should a stop be lost (B53), and its engine plays silence.
 
     /// Audio rendered from the text being spoken, in the current voice, is
     /// what a seek switches to.
@@ -1330,6 +1331,7 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     func testTheGlobalVoiceGivenAndTakenBackInOneTurnKeepsTheRenderedAudioPlaying() throws {
         let preferences = makeSandboxedPreferences("pre-rendered-speech.book-voice")
         let speech = SpeechService(userDefaults: preferences)
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
         let booksVoice = try XCTUnwrap(speech.currentVoice)
         preferences.set(try anotherVoice(than: booksVoice).identifier, forKey: "selectedVoiceID")
@@ -1388,10 +1390,11 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     }
 
     /// Run `body` with a speech service whose global speed, pitch, and voice
-    /// come from a private store in the sandbox, then stop it. The store is
-    /// emptied when the test ends.
+    /// come from a private store in the sandbox, and whose direct speech goes
+    /// to nothing, then stop it. The store is emptied when the test ends.
     private func withSpeechService(_ body: (SpeechService) throws -> Void) throws {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("pre-rendered-speech.service"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
         try body(speech)
     }
