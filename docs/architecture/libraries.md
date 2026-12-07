@@ -23,7 +23,7 @@ How to choose a library for new code is in [Where new code goes](#where-new-code
 - **The plan and its measurements** are in the research folder: `research/CLI-AND-MODULES-2026-12-03.md` (the cuts, and why `Book` and the library's reading stay in the app) and `research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md`.
 
 ## The six libraries and their layers
-<!-- id: libraries-layers; keys: layering, layers.conf, lint-layers, check_layers, dependencies, peer libraries; src: Scripts/layers/layers.conf, Scripts/layers/check_layers.py, project.yml -->
+<!-- id: libraries-layers; keys: layering, layers.conf, lint-layers, check_layers, dependencies, peer libraries; src: Scripts/layers/layers.conf, Scripts/layers/check_layers.py, Scripts/agents/merge-chain.sh, project.yml -->
 
 From the bottom up, with the folders each takes (under `TextMouth/`) and what it may import:
 
@@ -46,6 +46,7 @@ Feeds, Search, and Export are peers: none names another's declarations.
 - `Scripts/layers/layers.conf` lists the layers, and `make lint-layers` fails when a file of a layer names a declaration that only a layer above it, a peer, or the app declares.
   The check reads names, not types, and misses a member that an app file adds to a library's type in an extension; the compiler catches that one.
   `LAYERS_ARGS=--list` prints every violation, and the baseline, `Scripts/layers/baseline.json`, holds none.
+  The merge chain (`Scripts/agents/merge-chain.sh`) runs the check on every merged tree before it commits and stops a merge that breaks the layering; `make lint-layers` runs it on a branch before the merge.
 - The compiler enforces the same order: a library's `dependencies` in project.yml name only the libraries below it, so a name from above does not compile.
 - `Scripts/ios/typecheck.py` builds each layer as a target of its own, for either platform, from the same file.
 

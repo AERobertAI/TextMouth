@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """make_vendor.py: writes Vendor/swift-cmark from a checkout of swift-cmark.
 
-Usage: python3 -I Scripts/vendor/swiftcmark/make_vendor.py [--source DIR] [--output DIR] [--check]
+Usage: python3 -I Scripts/vendor/swiftcmark/make_vendor.py --source DIR [--output DIR] [--check]
 
-  --source DIR  a checkout of swift-cmark (the folder that holds its Package.swift,
-                src, and extensions). Default: the checkout Xcode's package
-                resolution made in the main checkout's build/DerivedData, which
-                must be at the revision pinned below.
+  --source DIR  (required) a checkout of swift-cmark (the folder that holds its
+                Package.swift, src, and extensions), at the revision pinned below:
+                clone https://github.com/swiftlang/swift-cmark.git and check out
+                that revision. No build makes one any more: Xcode made it while
+                swift-cmark was a package, and it is none since the copy.
   --output DIR  where the copy goes. Default: Vendor/swift-cmark of this checkout.
   --no-revision-check  do not compare the checkout's revision with the pinned one
                 (for tests, whose small release has no git history).
@@ -33,9 +34,9 @@ downloads packages, a path an Xcode update could move (Xcode 27.2 broke
 copied in, as SwiftSoup's was, before the libraries reach main.
 
 To upgrade swift-cmark, change RELEASE_VERSION and RELEASE_REVISION below, run
-this script on the new release, and run MarkdownCorpusTests: the Markdown
-output must not change. The script stops with a message when the checkout is
-not at the pinned revision.
+this script on the new release, and run MarkdownTreeTests and
+MarkdownWalkCorpusTests: the Markdown output must not change. The script stops
+with a message when the checkout is not at the pinned revision.
 """
 import argparse
 import sys
@@ -50,16 +51,8 @@ RELEASE_REVISION = "08ddb528923cc1a6527e02b7a1aee9e516ca749a"
 RELEASE_URL = "https://github.com/swiftlang/swift-cmark.git"
 
 HERE = Path(__file__).resolve().parent
-# repo_paths.py is in Scripts/agents (two folders up); python3 -I leaves it out of sys.path.
-sys.path.insert(0, str(HERE.parent.parent / "agents"))
-import repo_paths  # noqa: E402  (imported by path, after sys.path is set)
-
 # The repository this script is in (Scripts/vendor/swiftcmark/ is three folders down).
 REPOSITORY = HERE.parent.parent.parent
-# The main checkout, which holds the package checkout Xcode made; a linked worktree of the repository sits under
-# its .claude/worktrees.
-MAIN_CHECKOUT = repo_paths.main_checkout()
-DEFAULT_SOURCE = MAIN_CHECKOUT / "build" / "DerivedData" / "SourcePackages" / "checkouts" / "swift-cmark"
 DEFAULT_OUTPUT = REPOSITORY / "Vendor" / "swift-cmark"
 
 # The folders the copy takes files from, each with the file suffixes (and whole names) it takes. A file matches when
@@ -153,7 +146,8 @@ def existing_files(output):
 def main(argv=None):
     """Writes the copy, or with --check compares it; returns the exit status."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--source", type=Path, required=True, metavar="DIR",
+                        help="a checkout of swift-cmark at the pinned revision (required)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--no-revision-check", action="store_true", help="skip the pinned-revision check (for tests)")

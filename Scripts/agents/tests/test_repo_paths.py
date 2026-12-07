@@ -60,9 +60,6 @@ TOOLS = {
     "vendor/swiftsoup/make_vendor.py": lambda main, home: {
         "MAIN_CHECKOUT": main,
         "DEFAULT_SOURCE": main / "build" / "DerivedData" / "SourcePackages" / "checkouts" / "SwiftSoup"},
-    "vendor/swiftcmark/make_vendor.py": lambda main, home: {
-        "MAIN_CHECKOUT": main,
-        "DEFAULT_SOURCE": main / "build" / "DerivedData" / "SourcePackages" / "checkouts" / "swift-cmark"},
     "vendor/ffmpeg/build.py": lambda main, home: {
         "SHARED_ROOT": main / "build" / "ffmpeg",
         "SHARED_DOWNLOADS": main / "build" / "ffmpeg" / "download",

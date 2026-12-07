@@ -51,8 +51,9 @@ packages:
 #
 # SWIFT_PACKAGE_NAME (Xcode's "Package Access Identifier") puts every target in
 # one Swift package, named TextMouth, so a declaration marked `package` in one of
-# the app's own modules (TextMouthBase, TextMouthArchives, TextMouthParsers) is seen by the apps,
-# the test bundles, and the modules above it, and by nothing outside (SE-0386;
+# the app's own modules (TextMouthBase, TextMouthArchives, TextMouthParsers,
+# TextMouthFeeds, TextMouthSearch, TextMouthExport) is seen by the apps, the
+# test bundles, and the modules above it, and by nothing outside (SE-0386;
 # FR76, research/CLI-AND-MODULES-2026-12-03.md). Set here, so a target added
 # later is in the package too.
 #
