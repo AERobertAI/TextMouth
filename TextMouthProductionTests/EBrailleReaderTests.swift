@@ -81,6 +81,24 @@ final class EBrailleReaderTests: XCTestCase {
         XCTAssertFalse(found.blocks[0].text.hasSuffix(blank))
     }
 
+    /// A graphic reads as its `alt`, where eBraille writes its description in
+    /// braille (eBraille Tagging Best Practices, 2.9, whose figure has a caption
+    /// after it), a word apart from the text around it; an image with no
+    /// description adds nothing.
+    func testAnImageReadsAsItsBrailleDescription() throws {
+        let found = try structure(of: """
+        <figure><img width="54" src="..\\images\\map.jpg" alt="\(c("MAP OF THE PIER"))"/>
+        <figcaption>\(c("FIGURE ONE"))</figcaption></figure>
+        <p>\(c("A"))<img alt="\(c("B"))"/>\(c("C")) <img src="x.jpg"/><img alt=""/>\(c("D"))</p>
+        """)
+        XCTAssertEqual(found.blocks, [
+            .paragraph(text: c("MAP OF THE PIER")),
+            .paragraph(text: c("FIGURE ONE")),
+            .paragraph(text: c("A B C D")),
+        ])
+        XCTAssertEqual(found.skippedCharacters, 0)
+    }
+
     /// Hidden elements, scripts, styles, a page list, and the head are not the
     /// book's text; the print a producer left in is counted, and an invisible
     /// format character (a zero width space, a soft hyphen) is not.

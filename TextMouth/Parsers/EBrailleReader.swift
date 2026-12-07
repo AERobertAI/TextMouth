@@ -23,6 +23,9 @@ import SwiftSoup
 ///   table row is one paragraph of its cells, a line break and `<?blank-line?>`
 ///   read as a blank cell, and a transcriber's note stays in place.
 /// - `em` and `strong` need nothing: their indicators are in the braille.
+/// - An `img` reads as its `alt`, the braille description of a graphic
+///   (eBraille Tagging Best Practices, 2.9), a word apart from the text
+///   around it.
 /// - An `object` reads as its fallback content, and an `aria-label` of braces
 ///   that was never filled in is ignored. The navigation document, scripts,
 ///   styles, and hidden elements are not read.
@@ -345,6 +348,12 @@ private struct ContentWalk {
             defer { itemDepth -= 1 }
             try visitBlock(element, kind: .item(depth: itemDepth))
         } else if tag == "br" {
+            blankPending = true
+        } else if tag == "img" {
+            // A graphic reads as its description, which eBraille writes in
+            // braille in the image's `alt`, a word apart from the text around it.
+            blankPending = true
+            append((try? element.attr("alt")) ?? "")
             blankPending = true
         } else if tag == "td" || tag == "th" {
             // A table cell is a word break on each side, and part of its row's block.
