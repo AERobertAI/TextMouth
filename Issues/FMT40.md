@@ -39,3 +39,7 @@ Researched in `research/FORMATS-DEC7-2026-12-07.md` (formats, 48034fe48): read a
 Treasure Island (APH, on the DAISY page) was read: one 740 kB content document, "UEB" with no grade (14.8% of words are one-cell contractions, so contracted), 323 braille pages marked by processing instructions, no print page list.
 Phases E1 (reader, 650 lines), E2 (import, 400), and E3 (the book's own cells to the display through macOS 27's `AXSpeechAttributeSSML`, after FR78, 400); all estimates.
 Questions 1 to 3 of that page wait on the user: what the display shows, guessing the grade, and which pages Go to Page uses.
+
+### 2026-12-07, ebrlreader, 1 line
+
+E1 built on feature/ebraille-reader: EBraillePackage, EBrailleTableChoice, EBrailleReader (no import wiring). First train: all EBraille tests passed but one (the EBAE contraction share), fixed in 1bee10379 and not yet proven by a train.
