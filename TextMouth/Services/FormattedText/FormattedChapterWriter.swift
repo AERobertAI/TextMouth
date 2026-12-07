@@ -129,7 +129,8 @@ enum FormattedChapterWriter {
         labels: Labels = .current,
         styleSheet: String = FormattedTextScript.styleSheet
     ) -> FormattedChapter {
-        let window = clamped(range, toLength: chapter.text.utf16Length)
+        let whole = 0..<chapter.text.utf16Length
+        let window = (range ?? whole).clamped(to: whole)
         let units = Array(chapter.text.utf16.dropFirst(window.lowerBound).prefix(window.count))
         let blocks = blocks(of: units, startingAt: window.lowerBound, chapter: chapter)
         let breaks = pageBreaks(of: chapter, in: window, blocks: blocks)
@@ -156,13 +157,6 @@ enum FormattedChapterWriter {
     }
 
     // MARK: Blocks
-
-    /// `range` clamped to a text of `length` units; the whole text for nil.
-    private static func clamped(_ range: Range<Int>?, toLength length: Int) -> Range<Int> {
-        guard let range else { return 0..<length }
-        let lower = min(max(range.lowerBound, 0), length)
-        return lower..<min(max(range.upperBound, lower), length)
-    }
 
     /// The line feed, which parts blocks and lines.
     private static let lineFeed: UInt16 = 0x0A

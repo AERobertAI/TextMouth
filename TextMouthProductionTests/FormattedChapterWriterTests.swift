@@ -245,6 +245,9 @@ final class FormattedChapterWriterTests: XCTestCase {
 
         let clamped = FormattedChapterWriter.write(sample.chapter, range: -5..<(text.utf16Length + 100), labels: Fixtures.labels, styleSheet: "")
         XCTAssertEqual(clamped.range, 0..<text.utf16Length)
+        let past = FormattedChapterWriter.write(sample.chapter, range: (text.utf16Length + 10)..<(text.utf16Length + 20), labels: Fixtures.labels, styleSheet: "")
+        XCTAssertEqual(past.range, text.utf16Length..<text.utf16Length)
+        XCTAssertEqual(past.blocks, [])
     }
 
     /// The script's map is each block's start and length, flat, and
