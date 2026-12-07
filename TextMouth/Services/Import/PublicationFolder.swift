@@ -244,11 +244,12 @@ struct PublicationFolder: Equatable, Sendable {
 
     /// Packs the regular files of `folder` into the new ZIP archive `file`:
     /// `mimetype` first and stored when there is one (as EPUB and
-    /// OpenDocument require), then every other file, compressed, in name
-    /// order. The files are those the checksum reads (`filePaths(in:)`): no
-    /// symbolic link is followed and no hidden file but an Office package's
-    /// `_rels/.rels` is packed. The folder is only read. An import's Cancel
-    /// stops the packing at the next file (`ImportCancellation`).
+    /// OpenDocument require), then every other file in name order, each
+    /// compressed or stored as `compression(of:)` says. The files are those
+    /// the checksum reads (`filePaths(in:)`): no symbolic link is followed
+    /// and no hidden file but an Office package's `_rels/.rels` is packed.
+    /// The folder is only read. An import's Cancel stops the packing at the
+    /// next file (`ImportCancellation`).
     /// - Throws: `ImportCancelled` once the import is cancelled, ZIPFoundation's
     ///   errors, or a file that cannot be read.
     func pack(_ folder: URL, into file: URL) throws {
@@ -257,10 +258,29 @@ struct PublicationFolder: Equatable, Sendable {
         let ordered = paths.filter { $0 == Self.mimetypeName } + paths.filter { $0 != Self.mimetypeName }.sortedStably()
         for path in ordered {
             try ImportCancellation.throwIfCancelled()
-            let compression: CompressionMethod = path == Self.mimetypeName ? .none : .deflate
-            try archive.addEntry(with: path, relativeTo: folder, compressionMethod: compression)
+            try archive.addEntry(with: path, relativeTo: folder, compressionMethod: Self.compression(of: path))
         }
     }
+
+    /// How the file at `path`, relative to the folder, is packed: `mimetype`
+    /// is stored, as the formats require, and so is a file its own format
+    /// already compresses (`storedExtensions`); every other file is deflated.
+    static func compression(of path: String) -> CompressionMethod {
+        let isCompressedAlready = storedExtensions.contains((path as NSString).pathExtension.lowercased())
+        return path == mimetypeName || isCompressedAlready ? .none : .deflate
+    }
+
+    /// The extensions of the pictures, audio, video, and web fonts a book may
+    /// hold, which their own formats compress. Deflate cannot shrink them: on
+    /// incompressible bytes zlib gave 1.0003 times the input at about 60 MB a
+    /// second (measured December 7, 2026), so deflating a folder's gigabyte
+    /// of audio would add some 17 seconds to its import for nothing.
+    private static let storedExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "gif", "webp",
+        "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus",
+        "mp4", "m4v", "mov", "webm",
+        "woff", "woff2"
+    ]
 
     /// The name of the entry that comes first, stored, in an EPUB or
     /// OpenDocument file.

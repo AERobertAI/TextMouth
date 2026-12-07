@@ -262,6 +262,25 @@ final class PublicationFolderTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
     }
 
+    /// Pictures, audio, video, and fonts, which their own formats compress,
+    /// are packed stored, whatever the case of their extension, as `mimetype`
+    /// is; the book's text and its package documents are deflated.
+    func testPicturesAndAudioArePackedStored() throws {
+        var files = Fixtures.epub()
+        files["OEBPS/audio/chapter1.mp3"] = "ID3 audio frames"
+        files["OEBPS/images/Cover.JPG"] = "JPEG picture data"
+        files["OEBPS/fonts/serif.woff2"] = "wOF2 font tables"
+        let folder = try writeFolder(files)
+        let packed = sources.appendingPathComponent("packed.epub")
+
+        try XCTUnwrap(PublicationFolder.detect(at: folder)).pack(folder, into: packed)
+
+        let entries = Array(try Archive(url: packed, accessMode: .read)).filter { $0.type == .file }
+        let stored = Set(entries.filter { !$0.isCompressed }.map(\.path))
+        XCTAssertEqual(stored, ["mimetype", "OEBPS/audio/chapter1.mp3", "OEBPS/images/Cover.JPG", "OEBPS/fonts/serif.woff2"])
+        XCTAssertEqual(entries.count, files.count)
+    }
+
     /// An import's Cancel stops the checksum and the packing at their next
     /// file (`ImportCancellation`), so a large folder's import ends when the
     /// person cancels it, not once every byte has been read and packed. An
