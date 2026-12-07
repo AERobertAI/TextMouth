@@ -1538,11 +1538,17 @@ enum FileImportService {
     /// browsing a folder in Finder never changes its checksum. Internal so
     /// an RTFD's stamp measures exactly the files its checksum reads
     /// (`FileStamp`).
-    static func regularFilePaths(in folder: URL) -> [String] {
+    ///
+    /// - Parameter keepsHidden: whether a hidden file at the relative path
+    ///   it is given belongs to the book all the same; none does by default.
+    ///   An unpacked Office Open XML book's `_rels/.rels` is hidden by its
+    ///   name and is the part that names the book's main part
+    ///   (`PublicationFolder.keepsHidden(_:)`).
+    static func regularFilePaths(in folder: URL, keepsHidden: (String) -> Bool = { _ in false }) -> [String] {
         guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         var paths: [String] = []
         while let path = walk.nextObject() as? String {
-            if (path as NSString).lastPathComponent.hasPrefix(".") {
+            if (path as NSString).lastPathComponent.hasPrefix("."), !keepsHidden(path) {
                 walk.skipDescendants()
                 continue
             }

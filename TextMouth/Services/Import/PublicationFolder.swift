@@ -180,19 +180,34 @@ struct PublicationFolder: Equatable, Sendable {
     /// each regular file and its path (`FileImportService.folderHash(of:in:)`),
     /// so importing the same folder again, from wherever it is, is a duplicate.
     static func contentHash(of folder: URL) throws -> String {
-        try FileImportService.folderHash(of: FileImportService.regularFilePaths(in: folder), in: folder)
+        try FileImportService.folderHash(of: filePaths(in: folder), in: folder)
+    }
+
+    /// The paths, inside `folder`, of the files that make the book: every
+    /// regular file but the hidden ones (Finder's `.DS_Store` and `._`
+    /// copies), no symbolic link followed. The one list the checksum reads
+    /// and the packer packs.
+    static func filePaths(in folder: URL) -> [String] {
+        FileImportService.regularFilePaths(in: folder, keepsHidden: keepsHidden)
+    }
+
+    /// Whether the hidden file at `path`, relative to the folder, is part of
+    /// the book: an Office Open XML package's `_rels/.rels`, hidden by its
+    /// name, names the book's main part, so a copy without it is no book.
+    private static func keepsHidden(_ path: String) -> Bool {
+        path == "_rels/.rels" || path.hasSuffix("/_rels/.rels")
     }
 
     /// Packs the regular files of `folder` into the new ZIP archive `file`:
     /// `mimetype` first and stored when there is one (as EPUB and
     /// OpenDocument require), then every other file, compressed, in name
-    /// order. The files are those the checksum reads
-    /// (`FileImportService.regularFilePaths(in:)`): no symbolic link is
-    /// followed and no hidden file is packed. The folder is only read.
+    /// order. The files are those the checksum reads (`filePaths(in:)`): no
+    /// symbolic link is followed and no hidden file but an Office package's
+    /// `_rels/.rels` is packed. The folder is only read.
     /// - Throws: ZIPFoundation's errors, or a file that cannot be read.
     func pack(_ folder: URL, into file: URL) throws {
         let archive = try Archive(url: file, accessMode: .create)
-        let paths = FileImportService.regularFilePaths(in: folder)
+        let paths = Self.filePaths(in: folder)
         if paths.contains(Self.mimetypeName) {
             try archive.addEntry(with: Self.mimetypeName, relativeTo: folder, compressionMethod: .none)
         }

@@ -81,6 +81,9 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(wordBook.format, .docx)
         XCTAssertTrue(try readText(of: wordBook).contains(Fixtures.wordSentence))
         XCTAssertEqual(wordBook.filePath, wordBook.tmbDirectory.appendingPathComponent("Winch Care.docx").path)
+        // `_rels/.rels` is hidden by its name, yet names the main part: it is packed.
+        let packedPaths = Array(try Archive(url: URL(fileURLWithPath: wordBook.filePath), accessMode: .read)).map(\.path)
+        XCTAssertTrue(packedPaths.contains("_rels/.rels"), "\(packedPaths)")
         XCTAssertEqual(textBook.format, .odt)
         XCTAssertTrue(try readText(of: textBook).contains(Fixtures.textSentence))
         XCTAssertEqual(textBook.filePath, textBook.tmbDirectory.appendingPathComponent("Chart Table.odt").path)
