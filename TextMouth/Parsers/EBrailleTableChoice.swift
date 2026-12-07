@@ -22,7 +22,7 @@ import Foundation
 /// 2. A value for an English code with no grade, as Treasure Island's "UEB" is,
 ///    is decided by the braille itself: contracted braille writes "the", "and",
 ///    "for", "of", and "with" as one cell each, so when more than
-///    `contractedShareLine` of the book's words are such a lone cell the book is
+///    `contractedShareLine` of the book's words are made of such cells alone the book is
 ///    read as contracted, and as uncontracted otherwise. The table is then a
 ///    guess, which Book Information says (`BrailleTableOrigin.guessed`).
 /// 3. A code TextMouth has no table for, and a specialization it does not read
@@ -151,8 +151,8 @@ enum EBrailleTableChoice {
 
     // MARK: - The Contraction Guess
 
-    /// The share of an English book's words that must be a lone one-cell sign
-    /// of "the", "and", "for", "of", or "with" for the book to be read as
+    /// The share of an English book's words that must be made of the one-cell
+    /// signs of "the", "and", "for", "of", and "with" alone for the book to be read as
     /// contracted: above 2%. The line is a guess of the design (research,
     /// December 6, 2026): Treasure Island's contracted UEB measures 14.8%, and
     /// uncontracted braille spells those words out, so it should hold none of
@@ -170,17 +170,20 @@ enum EBrailleTableChoice {
     ]
 
     /// The share of the words of `blocks` (cells with a blank cell between
-    /// words) that are one of the `wordSigns` alone: 0 for a book with no
-    /// words. A word that holds a sign with a mark or another cell beside it,
-    /// such as "the" before a comma, is not counted as one, though it is a
-    /// word.
+    /// words) that are made of `wordSigns` alone: 0 for a book with no words. A
+    /// word that holds a sign with a mark or another cell beside it, such as
+    /// "the" before a comma, is a word and no hit. A word of two signs or more
+    /// is a hit: English Braille, American Edition writes "and the", "of the",
+    /// "for the", and "with the" without a space, so a contracted EBAE text
+    /// holds few of the signs alone (liblouis's EBAE table measured 0% of
+    /// them alone in one sentence of such pairs) and many in strings.
     static func contractedShare(of blocks: [BrailleBlock]) -> Double {
         var words = 0
         var signs = 0
         for block in blocks {
             for word in block.text.unicodeScalars.split(separator: BrailleCells.blank) {
                 words += 1
-                if word.count == 1, let first = word.first, wordSigns.contains(first) { signs += 1 }
+                if word.allSatisfy({ wordSigns.contains($0) }) { signs += 1 }
             }
         }
         return words == 0 ? 0 : Double(signs) / Double(words)
@@ -209,7 +212,7 @@ enum EBrailleTableChoice {
     ///     not guessed, as a plain BRF is read.
     ///   - tables: The tables a code other than the English ones is looked up
     ///     in; the offered tables when nil.
-    ///   - contractedShare: The share of the book's words that are a lone
+    ///   - contractedShare: The share of the book's words made of
     ///     word sign (`contractedShare(of:)`), asked only when a guess needs
     ///     it, since it needs the book read.
     /// - Throws: `BrailleTranslator.Failure.unknownTable` naming the first

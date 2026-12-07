@@ -95,9 +95,8 @@ final class EBrailleTableChoiceTests: XCTestCase {
         }
     }
 
-    /// The share is the words that are one of the five signs alone, over all
-    /// words: a sign with a mark beside it is a word and no hit, and the sign
-    /// of another word is none.
+    /// The share is the words made of the five signs alone, over all words: a
+    /// sign with a mark beside it is a word and no hit, and so is any other word.
     func testTheContractedShareCountsLoneWordSigns() {
         let signs = EBrailleFixtures.cells("! & = ( )")
         // The cells of ⠮ ⠯ ⠿ ⠷ ⠾ in North American Braille ASCII are "!", "&", "=", "(", ")".
@@ -110,6 +109,8 @@ final class EBrailleTableChoiceTests: XCTestCase {
         XCTAssertEqual(
             EBrailleTableChoice.contractedShare(of: [.paragraph(text: "⠮" + blank + "⠁"), .listItem(depth: 1, text: "⠁" + blank + "⠯")]), 0.5
         )
+        // English Braille, American Edition runs "of the" together: a word of signs alone is a hit.
+        XCTAssertEqual(EBrailleTableChoice.contractedShare(of: [.paragraph(text: "⠷⠮" + blank + "⠁⠃")]), 0.5)
         XCTAssertEqual(EBrailleTableChoice.contractedShare(of: []), 0)
         XCTAssertEqual(EBrailleTableChoice.contractedShare(of: [.paragraph(text: "")]), 0)
     }
@@ -121,7 +122,9 @@ final class EBrailleTableChoiceTests: XCTestCase {
     /// book). The text is invented.
     func testContractedEnglishWritesTheFiveWordsAsOneCellEach() throws {
         let folder = try makeSandboxDirectory("EBrailleSigns")
-        let text = "The barrels and the ledger of the harbour office were counted for the cousin with the lamp."
+        // No two of the five words stand side by side: English Braille, American
+        // Edition runs such words together, and the test of a lone sign asks for none.
+        let text = "The barrels and ledgers were counted, the harbour office saw a cousin with lamps, for pay, of course."
         for (contracted, uncontracted) in [(ueb2, ueb1), (BrailleTableGuess.ebaeTableID, "en-us-g1.ctb")] {
             let words = try BrailleTranslator.translate(
                 ["the", "and", "for", "of", "with"], table: contracted, direction: .printToBraille, workingIn: folder
@@ -136,7 +139,8 @@ final class EBrailleTableChoiceTests: XCTestCase {
             let contractedCells = try BrailleTranslator.translate([text], table: contracted, direction: .printToBraille, workingIn: folder)[0]
             let plainCells = try BrailleTranslator.translate([text], table: uncontracted, direction: .printToBraille, workingIn: folder)[0]
             XCTAssertGreaterThan(
-                EBrailleTableChoice.contractedShare(of: [.paragraph(text: contractedCells)]), EBrailleTableChoice.contractedShareLine, contracted
+                EBrailleTableChoice.contractedShare(of: [.paragraph(text: contractedCells)]), EBrailleTableChoice.contractedShareLine,
+                "\(contracted): \(BrailleCells.spaced(contractedCells)) (an ASCII space in it: \(contractedCells.contains(" ")))"
             )
             XCTAssertLessThanOrEqual(
                 EBrailleTableChoice.contractedShare(of: [.paragraph(text: plainCells)]), EBrailleTableChoice.contractedShareLine, uncontracted
