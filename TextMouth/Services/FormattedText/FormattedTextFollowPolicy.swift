@@ -43,7 +43,7 @@ enum FormattedTextFollowPolicy {
     /// The sentence and the word at `offset` in `text`.
     ///
     /// The sentence is the one the iPhone's plain text highlights
-    /// (`PhonePassagePolicy.spokenSentence`), kept inside `block`, the block
+    /// (`SpokenSentencePolicy.spokenSentence`), kept inside `block`, the block
     /// of the page that holds the place: a sentence ends only at a full
     /// stop, a question mark, or an exclamation mark, so a heading with none
     /// would otherwise run on into the paragraph after it, and the heading
@@ -86,7 +86,7 @@ enum FormattedTextFollowPolicy {
     /// `text` otherwise.
     private static func spokenSentence(in text: String, at offset: Int, block: Range<Int>?) -> Range<Int>? {
         guard let block = block?.clamped(to: 0..<text.utf16Length), block.contains(offset) else {
-            return PhonePassagePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset)
+            return SpokenSentencePolicy.spokenSentence(inPassage: text, passageStart: 0, place: offset)
         }
         // The block's units decoded as they are, so the passage is as long
         // as the block (a block may end between a carriage return and its
@@ -94,7 +94,7 @@ enum FormattedTextFollowPolicy {
         let units = text.utf16
         let start = units.index(units.startIndex, offsetBy: block.lowerBound)
         let passage = String(decoding: units[start..<units.index(start, offsetBy: block.count)], as: UTF16.self)
-        return PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: block.lowerBound, place: offset)
+        return SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: block.lowerBound, place: offset)
             .map { ($0.lowerBound + block.lowerBound)..<($0.upperBound + block.lowerBound) }
     }
 
@@ -123,7 +123,7 @@ enum FormattedTextFollowPolicy {
     /// Whether the view may scroll, move its window, or change chapter: only
     /// while focus is outside it, and not within a few seconds of the
     /// person's own scroll, as the iPhone's plain text holds still
-    /// (`PhonePassagePolicy.highlightFollows`).
+    /// (`SpokenSentencePolicy.highlightFollows`).
     ///
     /// - Parameters:
     ///   - focusIsInView: Whether keyboard focus, and so VoiceOver's cursor,
@@ -131,7 +131,7 @@ enum FormattedTextFollowPolicy {
     ///   - secondsSinceScroll: How long ago the person last scrolled the
     ///     view; nil when they have not since it was shown.
     static func mayMove(focusIsInView: Bool, secondsSinceScroll: TimeInterval?) -> Bool {
-        PhonePassagePolicy.highlightFollows(
+        SpokenSentencePolicy.highlightFollows(
             hasFocus: focusIsInView,
             followsInBraille: false,
             secondsSinceScroll: secondsSinceScroll

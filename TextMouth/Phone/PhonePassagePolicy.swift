@@ -43,34 +43,10 @@ enum PhonePassagePolicy {
     /// sight without the text view being touched at every word.
     static let followInterval: TimeInterval = 1
 
-    /// How long a person's own scroll of the text keeps the highlight from
-    /// scrolling it back to the sentence being spoken (FR48).
-    static let touchQuietInterval: TimeInterval = 5
-
     // MARK: - The Sentence Being Spoken (FR48)
 
-    /// Whether the highlighted sentence may move, and the text scroll to it:
-    /// never under VoiceOver's focus, since a text that scrolls or changes
-    /// while VoiceOver reads it can lose the listener's place (unless Follow
-    /// in Braille asks the text to follow the book), and not for a few
-    /// seconds after the person scrolled the text by hand.
-    ///
-    /// - Parameters:
-    ///   - hasFocus: Whether Book content has VoiceOver's focus.
-    ///   - followsInBraille: Whether Settings' Follow in Braille is on.
-    ///   - secondsSinceScroll: How long ago the person last scrolled the
-    ///     text by touch; nil when they haven't since it was shown.
-    static func highlightFollows(hasFocus: Bool, followsInBraille: Bool, secondsSinceScroll: TimeInterval?) -> Bool {
-        if hasFocus && !followsInBraille { return false }
-        return !isTouchScrolling(secondsSinceScroll: secondsSinceScroll)
-    }
-
-    /// Whether the person scrolled the text by touch in the last few seconds
-    /// (`touchQuietInterval`), so that nothing moves it under their finger.
-    static func isTouchScrolling(secondsSinceScroll: TimeInterval?) -> Bool {
-        guard let secondsSinceScroll else { return false }
-        return secondsSinceScroll < touchQuietInterval
-    }
+    // The sentence at the place, and when its highlight may move, are
+    // `SpokenSentencePolicy`'s, which the Mac's formatted text shares.
 
     /// What one tick of Book content's one-second timer does (FR48).
     struct TickPlan: Equatable, Sendable {
@@ -103,33 +79,13 @@ enum PhonePassagePolicy {
         secondsSinceScroll: TimeInterval?
     ) -> TickPlan {
         TickPlan(
-            asksRefresh: refreshDue && !isTouchScrolling(secondsSinceScroll: secondsSinceScroll),
-            movesHighlight: placeMoved && highlightFollows(
+            asksRefresh: refreshDue && !SpokenSentencePolicy.isTouchScrolling(secondsSinceScroll: secondsSinceScroll),
+            movesHighlight: placeMoved && SpokenSentencePolicy.highlightFollows(
                 hasFocus: hasFocus,
                 followsInBraille: followsInBraille,
                 secondsSinceScroll: secondsSinceScroll
             )
         )
-    }
-
-    /// The sentence holding the reading place, as a range in the passage
-    /// shown, for the highlight: from the start of the sentence that holds
-    /// `place` to the start of the next one (or the passage's end). Nil when
-    /// the place lies outside the passage, as it does once the speech has
-    /// read past it or the place is in another chapter.
-    ///
-    /// - Parameters:
-    ///   - passage: The passage's text.
-    ///   - passageStart: Where the passage begins in its chapter, as a UTF-16
-    ///     offset.
-    ///   - place: The reading place in the chapter, as a UTF-16 offset.
-    static func spokenSentence(inPassage passage: String, passageStart: Int, place: Int) -> Range<Int>? {
-        let length = passage.utf16Length
-        let local = place - passageStart
-        guard local >= 0, local < length else { return nil }
-        let start = ReaderViewModel.sentenceStart(in: passage, before: local)
-        let end = ReaderViewModel.nextSentenceStart(in: passage, after: start) ?? length
-        return start..<max(start, end)
     }
 
     /// Whether `event` changes the passage. A focused text view must not

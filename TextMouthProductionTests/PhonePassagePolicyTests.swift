@@ -191,16 +191,19 @@ final class PhonePassagePolicyTests: XCTestCase {
 
     // MARK: - The Sentence Being Spoken (FR48)
 
+    // The sentence and when its highlight moves are `SpokenSentencePolicy`'s,
+    // which the Mac's formatted text shares; the iPhone's rules are tested here.
+
     /// The highlight follows the speech while VoiceOver's focus is elsewhere,
     /// holds still under it unless Follow in Braille is on, and waits five
     /// seconds after the person's own scroll.
     func testTheHighlightFollowsOnlyAwayFromFocusAndAfterAScrollSettles() {
-        XCTAssertTrue(PhonePassagePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: nil))
-        XCTAssertFalse(PhonePassagePolicy.highlightFollows(hasFocus: true, followsInBraille: false, secondsSinceScroll: nil))
-        XCTAssertTrue(PhonePassagePolicy.highlightFollows(hasFocus: true, followsInBraille: true, secondsSinceScroll: nil))
-        XCTAssertFalse(PhonePassagePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: 4.9))
-        XCTAssertTrue(PhonePassagePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: 5))
-        XCTAssertFalse(PhonePassagePolicy.highlightFollows(hasFocus: true, followsInBraille: false, secondsSinceScroll: 60))
+        XCTAssertTrue(SpokenSentencePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: nil))
+        XCTAssertFalse(SpokenSentencePolicy.highlightFollows(hasFocus: true, followsInBraille: false, secondsSinceScroll: nil))
+        XCTAssertTrue(SpokenSentencePolicy.highlightFollows(hasFocus: true, followsInBraille: true, secondsSinceScroll: nil))
+        XCTAssertFalse(SpokenSentencePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: 4.9))
+        XCTAssertTrue(SpokenSentencePolicy.highlightFollows(hasFocus: false, followsInBraille: false, secondsSinceScroll: 5))
+        XCTAssertFalse(SpokenSentencePolicy.highlightFollows(hasFocus: true, followsInBraille: false, secondsSinceScroll: 60))
     }
 
     /// The highlighted sentence is the one holding the place, from its start
@@ -208,11 +211,11 @@ final class PhonePassagePolicyTests: XCTestCase {
     func testTheSpokenSentenceIsTheOneHoldingThePlace() {
         let passage = "One two. Three four! Five?"
         // The passage starts 100 characters into its chapter.
-        XCTAssertEqual(PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 100), 0..<9)
-        XCTAssertEqual(PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 104), 0..<9)
-        XCTAssertEqual(PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 109), 9..<21)
-        XCTAssertEqual(PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 115), 9..<21)
-        XCTAssertEqual(PhonePassagePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 121), 21..<26)
+        XCTAssertEqual(SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 100), 0..<9)
+        XCTAssertEqual(SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 104), 0..<9)
+        XCTAssertEqual(SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 109), 9..<21)
+        XCTAssertEqual(SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 115), 9..<21)
+        XCTAssertEqual(SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 100, place: 121), 21..<26)
     }
 
     /// The tick's 10-second refresh waits while a finger scrolls the text, as
@@ -245,9 +248,9 @@ final class PhonePassagePolicyTests: XCTestCase {
 
     /// A place before the passage or past its end lights nothing.
     func testAPlaceOutsideThePassageLightsNothing() {
-        XCTAssertNil(PhonePassagePolicy.spokenSentence(inPassage: "One. Two.", passageStart: 10, place: 9))
-        XCTAssertNil(PhonePassagePolicy.spokenSentence(inPassage: "One. Two.", passageStart: 10, place: 19))
-        XCTAssertNil(PhonePassagePolicy.spokenSentence(inPassage: "", passageStart: 0, place: 0))
+        XCTAssertNil(SpokenSentencePolicy.spokenSentence(inPassage: "One. Two.", passageStart: 10, place: 9))
+        XCTAssertNil(SpokenSentencePolicy.spokenSentence(inPassage: "One. Two.", passageStart: 10, place: 19))
+        XCTAssertNil(SpokenSentencePolicy.spokenSentence(inPassage: "", passageStart: 0, place: 0))
     }
 
     // MARK: - Read All's page turns
