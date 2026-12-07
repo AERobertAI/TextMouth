@@ -121,7 +121,7 @@ The apps and the test bundles keep the metadata, since SwiftUI and the tests rea
 - `TEXTMOUTH_MODULES_LOAD` loads every object of every library whole.
   A static library gives the linker only the objects that define a name the app uses, and a conformance found by a dynamic cast (`as? LogDescribing`, an error's `LocalizedError`) sits in an object nothing names.
 - The Mac builds for arm64 alone for every target (`ARCHS[sdk=macosx*]`), which keeps the Mac app at its size.
-- cmark-gfm is built by the CMarkGFM target from the copy in `Vendor/swift-cmark` ([Third-party code](../developer/third-party-code.md#the-swift-packages)); the libraries compile against its headers.
+- cmark-gfm is built by the CMarkGFM target from the copy in `Vendor/swift-cmark` ([Third-party code](../developer/third-party-code.md#swift-cmark-the-markdown-parser)); the libraries compile against its headers.
 
 ## Where new code goes
 <!-- id: libraries-where-new-code-goes; keys: new file, new library, which target, make generate, layers.conf, project.pbxproj; src: project.yml, Scripts/layers/layers.conf, Scripts/ios/typecheck.py, Scripts/ios/check-licenses.py -->

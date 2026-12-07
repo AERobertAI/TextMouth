@@ -13,14 +13,14 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 <!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
 
 - Both apps compile the TextMouth source folder. project.yml defines `TextMouth`, the Mac app, and `TextMouthiOS`, the iOS app (how they build is in [Building TextMouth](../developer/building.md)).
-  It also defines the static library targets SwiftSoup and SwiftSoup_iOS, one for each app, which compile the vendored HTML and XML parser in `Vendor/SwiftSoup` (see [Third-party code](../developer/third-party-code.md)).
+  It also defines static library targets for each app: the six libraries ([The libraries](libraries.md)), and the vendored SwiftSoup and cmark-gfm (see [Third-party code](../developer/third-party-code.md)).
   The iOS app has the module name TextMouth too, so shared code and shared tests read the same on both.
 - Each app leaves out the other's platform folder:
   - the Mac app leaves out `TextMouth/Platform/iOS/`;
   - the iOS app leaves out `TextMouth/Platform/macOS/` and the Mac's `TextMouth/Resources/`.
 - A file anywhere else is shared.
   A new file is shared by default, which is the point: write it for both apps, and put in a platform folder only what one app alone can compile.
-- Every Swift file under `TextMouth/` is in an app target, and both apps use the same Swift 6 language mode and complete concurrency checking.
+- Every Swift file under `TextMouth/` is in an app target or a library's, and all use the same Swift 6 language mode and complete concurrency checking.
   `UncheckedConcurrencyPolicyTests` counts `@unchecked Sendable` and `nonisolated(unsafe)` across every Swift file, the platform folders included.
 
 ## The platform folders
@@ -35,7 +35,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - the window controllers of the Record window and the audio editor, and the audio editor's Edit menu and launcher;
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
     - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
-- `TextMouth/Platform/iOS/` holds what only the iOS app compiles: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type that shared code still names, in folders that mirror the Mac's.
+- `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type that shared code still names, in folders that mirror the Mac's.
   The iPhone's plain types, the ones that import no UIKit, are in the shared folder `TextMouth/Phone/` instead, so the Mac's tests reach them.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
@@ -205,7 +205,7 @@ Each is fenced with `#if os(macOS)` unless it says otherwise.
 - In the simulator a case-variant package fails with "file already exists" (`FolderDuplicateRepairTests` 1), cause unknown.
 - The iPhone's runtime detection reads a launch request, by design (`PhoneLaunchRequestTests` 1).
 - An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each, for the 10 EPUB and DOCX refusal tests.
-- Not a fence: `BundledLicenseTests` stays Mac-only, and the iPhone's Licenses folder (LAME, liblouis, SwiftSoup, ZIPFoundation, swift-cmark, and foliate-js) is checked by `BundledLicenseIOSTests`.
+- Not a fence: `BundledLicenseTests` stays Mac-only, and the iPhone's Licenses folder (the libraries it links and the code its readers follow) is checked by `BundledLicenseIOSTests`.
   An in-app notice naming the LGPL libraries, beside that folder, is not built (QN01).
 
 ## The iPhone app
