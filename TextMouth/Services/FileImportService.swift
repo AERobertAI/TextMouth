@@ -949,13 +949,18 @@ enum FileImportService {
     /// `contentURL` still has the checksum `recorded`: the MD5 of that file,
     /// or, for a DAISY book kept as its package's files, those files'
     /// checksum (`DAISYPackageInventory.contentHash()`), which the record of
-    /// a loose DAISY book's import holds (TODO I02).
+    /// a loose DAISY book's import holds (TODO I02), or, for a book imported
+    /// from its unpacked folder, that folder's checksum, which the packed
+    /// file's entries give again (FR79).
     private static func content(at contentURL: URL, of format: BookFormat, hasChecksum recorded: String) throws -> Bool {
         if try contentChecksum(of: contentURL, format: format) == recorded {
             return true
         }
         // A BARD braille book's ZIP is known by the checksum of its package (FMT56).
         if BardBraillePackage.contentHash(ofZipAt: contentURL) == recorded { return true }
+        // A book kept unpacked in a folder is known by the folder's checksum
+        // (FR79), which the file it was packed into holds file for file.
+        if PublicationFolder.contentHash(ofPackedFileAt: contentURL) == recorded { return true }
         guard let package = try? daisyPackage(of: contentURL, format: format) else { return false }
         return (try? package.contentHash()) == recorded
     }
@@ -2017,9 +2022,19 @@ enum FileImportService {
     /// Internal so a cue sheet's import knows its book the same way
     /// (`importCueSheetWithReport`).
     static func folderHash(of paths: [String], in folder: URL) throws -> String {
+        folderHash(ofDigests: try paths.map { (path: $0, digest: try md5Hash(of: folder.appendingPathComponent($0))) })
+    }
+
+    /// The checksum `folderHash(of:in:)` makes, from `files` already read:
+    /// each a path in the folder and the MD5 of its bytes, spelled as
+    /// `md5Hash(of:)` spells it. The MD5 of a listing of each path and its
+    /// digest, in the order of the paths. Internal so an unpacked book's
+    /// packed file, whose entries are its folder's files, gives its folder's
+    /// checksum again (`PublicationFolder.contentHash(ofPackedFileAt:)`, FR79).
+    static func folderHash(ofDigests files: [(path: String, digest: String)]) -> String {
         var listing = ""
-        for path in paths.sortedStably() {
-            listing += "\(path)\n\(try md5Hash(of: folder.appendingPathComponent(path)))\n"
+        for file in files.sortedStably(by: { $0.path < $1.path }) {
+            listing += "\(file.path)\n\(file.digest)\n"
         }
         return FingerprintHasher.md5.digestOfData(Data(listing.utf8))
     }

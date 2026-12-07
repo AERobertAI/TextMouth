@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ZIPFoundation
 
@@ -22,7 +23,7 @@ import ZIPFoundation
 struct PublicationFolder: Equatable, Sendable {
 
     /// The kinds of unpacked book.
-    enum Kind: Equatable, Sendable {
+    enum Kind: Equatable, Sendable, CaseIterable {
         /// An EPUB: `META-INF/container.xml` naming its package document, or
         /// a `mimetype` file reading `application/epub+zip`, or a lone
         /// package document of EPUB's namespace at the top.
@@ -182,6 +183,33 @@ struct PublicationFolder: Equatable, Sendable {
     static func contentHash(of folder: URL) throws -> String {
         try FileImportService.folderHash(of: filePaths(in: folder), in: folder)
     }
+
+    /// The checksum of the book whose packed file, in its package, is `file`:
+    /// the one `contentHash(of:)` gave the folder it was packed from, made
+    /// again from the packed file's entries, which are that folder's files
+    /// under the same paths (`pack(_:into:)`). So the book's package checks
+    /// out against its record, which keeps the folder's checksum, as opening
+    /// or importing a .tmb package requires
+    /// (`FileImportService.inspectContent(of:describedBy:)`). Nil for a file
+    /// no kind packs into, and for one that cannot be read as a ZIP archive.
+    static func contentHash(ofPackedFileAt file: URL) -> String? {
+        guard packedFileExtensions.contains(file.pathExtension.lowercased()),
+              let archive = Archive.openedForReading(at: file) else { return nil }
+        var files: [(path: String, digest: String)] = []
+        for entry in archive where entry.type == .file {
+            // Each entry is read through once, as the folder's file was.
+            var digest = Insecure.MD5()
+            guard (try? archive.extract(entry) { digest.update(data: $0) }) != nil else { return nil }
+            files.append((entry.path, digest.finalize().map { String(format: "%02hhx", $0) }.joined()))
+        }
+        return FileImportService.folderHash(ofDigests: files)
+    }
+
+    /// The extensions of the files a folder of a kind that is read packs
+    /// into: those whose packed file a book's package may hold.
+    private static let packedFileExtensions = Set(
+        Kind.allCases.map(PublicationFolder.init(kind:)).filter { $0.bookFormat != nil }.map(\.fileExtension)
+    )
 
     /// The paths, inside `folder`, of the files that make the book: every
     /// regular file but the hidden ones (Finder's `.DS_Store` and `._`

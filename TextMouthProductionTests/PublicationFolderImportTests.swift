@@ -176,6 +176,46 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(after, before)
     }
 
+    // MARK: - The Book's Own Package
+
+    /// The package an unpacked book was imported into checks out against its
+    /// record, as opening a .tmb package from the Finder or importing a copy
+    /// of it requires (`identifyTMBPackage(at:)`): the record keeps the
+    /// folder's checksum, which the packed file's entries give again. A copy
+    /// of the package imports with the same checksum, while a copy whose
+    /// packed file holds a changed chapter is refused.
+    func testTheBooksOwnPackageChecksOutAgainstItsRecord() throws {
+        let epub = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        let word = try DAISYPackageFixtures.writeFolder(Fixtures.wordDocument, named: "Winch Care", in: sources)
+        var books: [Book] = []
+
+        for folder in [epub, word] {
+            let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+            books.append(book)
+            let label = folder.lastPathComponent
+            XCTAssertEqual(try FileImportService.inspectTMBPackage(at: book.tmbDirectory).info.metadata.md5Hash, book.md5Hash, label)
+            XCTAssertEqual(try FileImportService.identifyTMBPackage(at: book.tmbDirectory).md5Hash, book.md5Hash, label)
+
+            let copy = try FileImportService.importTMBPackageWithReport(from: try copyOfPackage(book, into: "Exported \(label)")).book
+            addTeardownBlock { try? FileManager.default.removeItem(at: copy.tmbDirectory) }
+            XCTAssertEqual(copy.md5Hash, book.md5Hash, label)
+        }
+
+        let epubBook = try XCTUnwrap(books.first)
+        let tampered = try copyOfPackage(epubBook, into: "Tampered")
+        try replaceEntry(
+            "OEBPS/ch1.xhtml",
+            ofFileAt: tampered.appendingPathComponent(URL(fileURLWithPath: epubBook.filePath).lastPathComponent),
+            with: Data(Fixtures.epubChapter.replacingOccurrences(of: "bilge", with: "bailer").utf8)
+        )
+        XCTAssertThrowsError(try FileImportService.inspectTMBPackage(at: tampered)) { error in
+            XCTAssertEqual(
+                error.localizedDescription,
+                TMBPackageImportError.invalidPackage("the content hash does not match bookInfo.json").localizedDescription
+            )
+        }
+    }
+
     // MARK: - Duplicates and the Original
 
     /// The same folder again, here from a copy elsewhere, has the same
@@ -230,6 +270,29 @@ final class PublicationFolderImportTests: XCTestCase {
     /// The text TextMouth read from `book`, from the cache its package keeps.
     private func readText(of book: Book) throws -> String {
         try String(contentsOf: book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName), encoding: .utf8)
+    }
+
+    /// A copy of `book`'s package in the folder `folder` of this test's
+    /// sources, as a package taken to another library is.
+    private func copyOfPackage(_ book: Book, into folder: String) throws -> URL {
+        let parent = sources.appendingPathComponent(folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let copy = parent.appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+        try FileManager.default.copyItem(at: book.tmbDirectory, to: copy)
+        return copy
+    }
+
+    /// Puts `bytes` in the place of the entry `path` of the ZIP archive at
+    /// `file`. The archive is closed when this returns, which writes its last
+    /// bytes, so a reader that opens the file next finds every entry.
+    private func replaceEntry(_ path: String, ofFileAt file: URL, with bytes: Data) throws {
+        let archive = try Archive(url: file, accessMode: .update)
+        try archive.remove(try XCTUnwrap(archive[path]))
+        try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(bytes.count)) { position, size in
+            // The range is kept within the bytes, so no read past them can trap.
+            let start = min(Int(position), bytes.count)
+            return bytes.subdata(in: start..<min(start + size, bytes.count))
+        }
     }
 
     /// Every name in this test's library folder, hidden ones included; none
