@@ -386,6 +386,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
             notificationCenter: setup.notifications,
             renderScheduler: nil
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         await waitFor("the episode loads in its reader") { !reader.isLoading }
         XCTAssertNil(reader.errorMessage)

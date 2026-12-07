@@ -719,6 +719,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// as one stopped by a seek, moves nothing.
     func testFinishOfAnUtteranceNoLongerSpeakingIsIgnored() {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("finished-utterances"))
+        speech.silenceDirectSpeechForTesting()
         var finishedCount = 0
         speech.onUtteranceFinished = { finishedCount += 1 }
 
@@ -778,6 +779,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// speaking, handled once a seek replaced it, moves nothing.
     func testAWordReportedOffTheMainThreadIsPlacedWhenTheMainQueueHandlesIt() {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("synthesizer-thread"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
         var words: [String] = []
         speech.onWordSpoken = { _, word in words.append(word) }
@@ -900,6 +902,7 @@ final class CompletionGenerationTests: XCTestCase {
     /// nothing is heard (`_adoptLiveDirectUtteranceForTesting`).
     private func makeDirectSpeech(speaking live: AVSpeechUtterance, from baseOffset: Int = 0) -> SpeechService {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("synthesizer-callbacks"))
+        speech.silenceDirectSpeechForTesting()
         speech._adoptLiveDirectUtteranceForTesting(live, baseOffset: baseOffset)
         return speech
     }

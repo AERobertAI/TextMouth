@@ -492,6 +492,7 @@ final class TextEncodingRereadTests: CloudMaintenanceTestCase {
             settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
             loadQueue: loads
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         // Whatever read the load began has run.
         loads.sync {}

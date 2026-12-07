@@ -343,6 +343,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// rather than after a cold voice's few seconds, well inside each watch.
     @MainActor
     private func makeWarmSpeech(_ label: String) throws -> SpeechService {
+        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("speech-stop.\(label)"))
         let voice = try speech.currentVoice ?? OfflineRenderProbe.compactVoice()
         let warmUp = render(OfflineRenderProbe("Ready.", voice: voice))

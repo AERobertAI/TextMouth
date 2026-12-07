@@ -138,6 +138,9 @@ final class IntegrationWorld {
             loadQueue: loadQueue,
             sleepTimer: sleepTimer
         )
+        // Nothing a test plays is heard (B53); an audiobook's silent tracks
+        // still play from their files.
+        reader.silenceSpeechForTesting()
         readers.append(reader)
         return reader
     }

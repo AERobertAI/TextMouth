@@ -1731,6 +1731,7 @@ final class ReadingListReaderTests: XCTestCase {
             // A window of its own, with a sleep timer of its own.
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
         return reader
     }
