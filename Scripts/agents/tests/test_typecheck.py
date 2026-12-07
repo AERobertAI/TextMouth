@@ -224,6 +224,19 @@ class PackageTests(TypecheckTestsCase):
         self.assertIn(f'path: "{typecheck.TEST_TARGET}"', text)
         self.assertIn('"TextMouth",', text.split(".testTarget(")[1], "the test target does not depend on the app")
 
+    def test_swift_cmark_is_built_from_the_vendored_copy_and_is_no_package(self):
+        # Since December 6, 2026 the copy in Vendor/swift-cmark is compiled by two targets of the probe's own, as
+        # project.yml's CMarkGFM target builds it, and the app and the tests link them by name; the Swift package is gone.
+        for tests in (False, True):
+            text = self.package(tests=tests)
+            self.assertNotIn("'cmark'", text)
+            self.assertNotIn("package: \"cmark\"", text)
+            self.assertIn('name: "cmark-gfm",\n            path: "Vendor/swift-cmark/src"', text)
+            self.assertIn('dependencies: ["cmark-gfm"],\n            path: "Vendor/swift-cmark/extensions"', text)
+            # Every target that links the vendored code (the app, and with tests, the test target) names both.
+            self.assertGreaterEqual(text.count('"cmark-gfm-extensions",'), 2 if tests else 1)
+        self.assertEqual([identity for identity, _folder, _name in typecheck.PACKAGES], ["zipfoundation"])
+
     def test_the_iphone_package_names_its_target_its_folder_and_where_xctest_is(self):
         typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests="ios")
         with mock.patch.object(typecheck, "run", lambda *a, **k: SimpleNamespace(stdout="/platform\n")):
@@ -429,6 +442,17 @@ class ModuleTests(TypecheckTestsCase):
                                         "TextMouthFeeds": ["TextMouthBase", "TextMouthParsers"],
                                         "TextMouthSearch": ["TextMouthBase", "TextMouthParsers"]})
         self.assertIn('"SwiftSoup",', self.block(text, "TextMouthParsers"), "a module links what the app links")
+
+    def test_a_module_makes_an_interpolation_by_reflection_an_error_and_the_app_and_tests_do_not(self):
+        """The libraries' guard (project.yml's template, `-Werror DeprecatedDeclaration` in Debug): the probe's module
+        targets carry it as Xcode's do, so a library that prints a value by reflection fails the type-check; the app
+        and the tests, which keep their reflection metadata and print by reflection on purpose, do not."""
+        self.add_modules()
+        text = self.package()
+        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch"):
+            target = text.split(f'name: "{name}"', 1)[1].split("),", 1)[0]
+            self.assertIn('"-Werror", "DeprecatedDeclaration"', target, name)
+        self.assertNotIn("DeprecatedDeclaration", text.split('name: "TextMouth",', 1)[1])
 
     def test_a_module_leaves_out_its_folder_for_the_other_platform(self):
         self.add_modules()

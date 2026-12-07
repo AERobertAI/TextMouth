@@ -165,7 +165,7 @@ The build is in [Building TextMouth](building.md), and the helper in [Imports: a
 - LGPL 2.1 section 6 asks that the source travel with a binary carrying FFmpeg, which holds while only source is published; before a binary leaves the project (a release download, TestFlight), host the source tarball beside it or give a written offer (FU-FFMPEG2).
 
 ## The Swift packages
-<!-- id: swift-packages; keys: ZIPFoundation, swift-cmark, MarkdownTree, Package.resolved, exact version; src: project.yml, Vendor/package-licenses/swift-cmark/COPYING, TextMouth/Parsers/MarkdownTree.swift -->
+<!-- id: swift-packages; keys: ZIPFoundation, swift-cmark, MarkdownTree, Package.resolved, exact version; src: project.yml, Vendor/swift-cmark/COPYING, TextMouth/Parsers/MarkdownTree.swift -->
 
 The Swift packages ZIPFoundation and swift-cmark, each under its own licence, which both apps carry (from Vendor/package-licenses, above).
 TextMouth reads Markdown through cmark-gfm directly (MarkdownTree), with no swift-markdown in either app.

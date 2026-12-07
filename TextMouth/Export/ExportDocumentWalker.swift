@@ -145,7 +145,7 @@ package enum ExportDocumentWalker {
 /// names after the file (`BookExportWording.failureSentence(_:)`). It never
 /// quotes the text, not even a chapter's title, which is the book's text and
 /// which the log of the failure may not hold: a chapter is named by its number.
-package enum ExportWalkError: LocalizedError, Equatable, Sendable {
+package enum ExportWalkError: LocalizedError, Equatable, Sendable, SelfDescribingCase {
     /// A chapter's Markdown nests quotes, lists, or emphasis past the limit
     /// the reader holds every text to (`MarkdownTree.read(_:within:_:)`):
     /// `chapter` is its number, from 1, among the text's chapter markers, nil
@@ -157,6 +157,16 @@ package enum ExportWalkError: LocalizedError, Equatable, Sendable {
         switch self {
         case let .nestedTooDeeply(chapter, limit):
             return BookExportWording.nestedTooDeeply(chapter: chapter, limit: limit)
+        }
+    }
+
+    /// The text Swift's reflection printed for the case, which the libraries' own build no longer holds the metadata
+    /// for (`SelfDescribingCase`): its name, then its values, labelled, the chapter's number as an optional prints
+    /// (`nil`, or `Optional(3)`), as `String(reflecting:)` writes it.
+    package var description: String {
+        switch self {
+        case let .nestedTooDeeply(chapter, limit):
+            return "nestedTooDeeply(chapter: \(String(reflecting: chapter)), limit: \(limit))"  // l10n: no (log text)
         }
     }
 }

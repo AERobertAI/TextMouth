@@ -5,7 +5,7 @@
 
 It compiles the Kindle reader, the shared HTML converter, the Markdown chapter parser, and the EPUB reader's
 chapter type with `swiftc` (optimized, Swift 5 mode), linked against the packages an earlier Release build left in
-`build/DerivedData/Build/Products/Release` (or under `$KF8_FUZZ_BUILD`; SwiftSoup, swift-cmark, ZIPFoundation, and the
+`build/DerivedData/Build/Products/Release` (or under `$KF8_FUZZ_BUILD`; SwiftSoup, cmark-gfm, ZIPFoundation, and the
 project's modules the files import, such as TextMouthBase), with `Stubs.swift` for the app types around them. It is heavy: run it under the heavy-work lock, as every build of this Mac is:
 
     python3 -I Scripts/agents/run_locked.py kf8-reader python3 -I Scripts/test/kf8-fuzz/build-reader.py ...
@@ -49,15 +49,15 @@ def compile_command(output, work):
     The files are compiled in the project's package (R108): they use `package` declarations, their own and those of
     the project's modules they import, whose modules and static libraries the Release build left in PRODUCTS."""
     files = sources() + [work + "/Chapters.swift", HERE + "/Main.swift", HERE + "/Stubs.swift"]
-    # SwiftSoup is a vendored static library (libSwiftSoup.a); the other packages leave objects.
-    objects = [f"{PRODUCTS}/libSwiftSoup.a"]
-    objects += [f"{PRODUCTS}/{name}.o" for name in ("cmark-gfm", "cmark-gfm-extensions", "ZIPFoundation")]
+    # SwiftSoup and cmark-gfm (with its extensions) are vendored static libraries (libSwiftSoup.a, libcmark-gfm.a);
+    # the ZIPFoundation package leaves an object.
+    objects = [f"{PRODUCTS}/libSwiftSoup.a", f"{PRODUCTS}/libcmark-gfm.a", f"{PRODUCTS}/ZIPFoundation.o"]
     # The libraries of the project's modules the files import, and of those below them.
     objects += [str(library) for library in swift_package.libraries(sources(), PRODUCTS)]
     return [
         "swiftc", "-swift-version", "5", *swift_package.package_flags(), "-I", PRODUCTS,
-        "-I", CHECKOUTS + "/swift-cmark/src/include",
-        "-I", CHECKOUTS + "/swift-cmark/extensions/include",
+        "-I", ROOT + "/Vendor/swift-cmark/src/include",
+        "-I", ROOT + "/Vendor/swift-cmark/extensions/include",
         "-I", CHECKOUTS + "/ZIPFoundation/Sources/CZLib",
         "-module-cache-path", work + "/modcache", "-parse-as-library", "-lz", "-lc++",
         "-O", "-o", output,

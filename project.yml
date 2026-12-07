@@ -25,10 +25,6 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     exactVersion: "0.9.20"
-  # cmark-gfm, the Markdown parser: the app reads its tree itself (MarkdownTree).
-  swift-cmark:
-    url: https://github.com/swiftlang/swift-cmark.git
-    exactVersion: "0.9.0"
 
 # Every target compiles in the Swift 6 language mode and checks Swift
 # concurrency completely, so Xcode, make build, make test, make check, and CI
@@ -87,6 +83,9 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_EMIT_LOC_STRINGS: NO
     SWIFT_PACKAGE_NAME: TextMouth
+    # cmark-gfm's two Clang module maps (CMarkGFMLibrary, below), which every target that compiles Swift against
+    # TextMouth's libraries puts on its Swift include path: a library's Swift interface names cmark_gfm.
+    TEXTMOUTH_CMARK_INCLUDES: $(SRCROOT)/Vendor/swift-cmark/src/include $(SRCROOT)/Vendor/swift-cmark/extensions/include
     TEXTMOUTH_MODULES_LOAD: -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthBase.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthArchives.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthParsers.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthFeeds.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthSearch.a -force_load $(BUILT_PRODUCTS_DIR)/libTextMouthExport.a
 
 # The version both apps carry, on one line: Scripts/set-version.sh (make
@@ -191,6 +190,43 @@ targetTemplates:
         GCC_WARN_INHIBIT_ALL_WARNINGS: YES
         SKIP_INSTALL: YES
         # Its own config.h, never LAME's (see USE_HEADERMAP in LAME's target).
+        USE_HEADERMAP: NO
+
+  # swift-cmark 0.9.0, cmark-gfm (the Markdown parser MarkdownTree reads the tree of) and its
+  # GitHub extensions (tables, strikethrough, task lists, autolinks, the tag filter), built once
+  # for each platform from the copy in Vendor/swift-cmark (Scripts/vendor/swiftcmark/
+  # make_vendor.py, which says what is copied: the C sources and headers of the package's two
+  # products, byte for byte, and the licence). The copy replaces the Swift package, whose headers
+  # the libraries found in the folder where Xcode downloads packages, a path an Xcode update
+  # could move. One library holds both products: cmark-gfm's src, and the extensions, which
+  # include its headers. The Swift side finds the two module maps in src/include and
+  # extensions/include by TEXTMOUTH_CMARK_INCLUDES. Plain C with textual includes (no Clang
+  # modules for the C files, as FFmpegLibrary's), so a restored runner cache has no module of its
+  # own to claim and lack. Its warnings are cmark's and are not shown.
+  CMarkGFMLibrary:
+    type: library.static
+    # C alone, with no Objective-C class or category for the linker to keep.
+    requiresObjCLinking: false
+    sources:
+      # The headers and the .inc tables are found by the search paths below, never added to the project.
+      - path: Vendor/swift-cmark/src
+        includes:
+          - "*.c"
+      - path: Vendor/swift-cmark/extensions
+        includes:
+          - "*.c"
+    settings:
+      base:
+        PRODUCT_NAME: cmark-gfm
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/swift-cmark/src/include
+          - $(SRCROOT)/Vendor/swift-cmark/extensions/include
+        CLANG_ENABLE_MODULES: NO
+        GCC_OPTIMIZATION_LEVEL: s
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        SKIP_INSTALL: YES
+        # Its headers are found by their paths, never through the project's header map (LAME and liblouis each
+        # have a config.h of their own, and cmark-gfm_config.h looks for one only when CMARK_USE_CMAKE_HEADERS is set).
         USE_HEADERMAP: NO
 
   # FFmpeg 9.0.2 (FMT50), the decoders of the formats macOS and iOS cannot read, and TextMouth's
@@ -366,29 +402,32 @@ targetTemplates:
     settings:
       base:
         SKIP_INSTALL: YES
-        # Where Xcode checks out swift-cmark: SourcePackages, beside the Build
-        # folder of the derived data, the layout every build here has (Xcode's
-        # own, -derivedDataPath, and Scripts/ios/app-size.py's SYMROOT with
-        # -clonedSourcePackagesDirPath); Scripts/ios/typecheck.py reads the
-        # checkouts there too.
-        TEXTMOUTH_CMARK_CHECKOUT: $(BUILD_DIR)/../../SourcePackages/checkouts/swift-cmark
         # The Clang modules the modules' files import:
         # - the system bzip2's (Vendor/CBZip2/include/module.modulemap), which
         #   Base's pack reader and Parsers' bzip2 archives use;
         # - the braille helper's line protocol
         #   (TextMouthBraille/include/module.modulemap), which Parsers'
         #   BrailleEmphasis.swift reads its values from;
-        # - cmark-gfm's two, by swift-cmark's own module maps in its checkout
-        #   (src/include, and extensions/include, whose header includes
-        #   src/include's), which Parsers' MarkdownTree.swift parses with.
-        #   An Xcode target gets a package's C modules from the package only by
-        #   linking its product (with the products as dependencies alone, train
-        #   1204-2344 could not resolve cmark_gfm), and a static library that
-        #   links one takes its objects in, which the apps' -force_load would
-        #   then load beside the apps' own link of cmark-gfm: so the libraries
-        #   find cmark's modules here, and only the apps link it.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_CHECKOUT)/src/include $(TEXTMOUTH_CMARK_CHECKOUT)/extensions/include
+        # - cmark-gfm's two (TEXTMOUTH_CMARK_INCLUDES, above): the module maps
+        #   in Vendor/swift-cmark, which Parsers' MarkdownTree.swift parses
+        #   with. The libraries only compile against cmark's headers; the apps
+        #   and the test bundles link the CMarkGFM library, once, so that no
+        #   static library takes cmark's objects in to be loaded twice by the
+        #   apps' -force_load.
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_INCLUDES)
+        # No reflection metadata in the six libraries, in every configuration, Debug included, so the suite tests what
+        # ships (December 6, 2026; research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md): about 280 KB less in each app. The
+        # standard library prints an enum's case, a struct's fields, and an error held as `any Error` by reading that
+        # metadata, so a library type that is printed gives its own text (`SelfDescribingCase`, `NamedCase`), exactly
+        # the text the metadata gave. The apps and the test bundles keep the metadata: SwiftUI and the tests read it.
+        SWIFT_REFLECTION_METADATA_LEVEL: none
       configs:
+        Debug:
+          # The guard: each library's Debug build carries a deprecated copy of the standard library's unconstrained
+          # string interpolation (ReflectionPrintGuard.swift, in each library's folder), and this makes each use
+          # of it, an interpolation that would print by reflection, an error. A type with a description of its
+          # own is interpolated by it and never reaches the copy.
+          OTHER_SWIFT_FLAGS: $(inherited) -Werror DeprecatedDeclaration
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
           SWIFT_OPTIMIZATION_LEVEL: -Osize
@@ -535,14 +574,15 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/SwiftReadability
-      # The Swift packages' licences, from the one copy in Vendor/package-licenses that the iPhone app copies too. Each
-      # package has its own entries, so a dropped package takes them with it.
+      # ZIPFoundation's licence, the Swift package, from the one copy in Vendor/package-licenses that the iPhone app copies too.
       - path: Vendor/package-licenses/ZIPFoundation/LICENSE
         buildPhase:
           copyFiles:
             destination: resources
             subpath: Licenses/ZIPFoundation
-      - path: Vendor/package-licenses/swift-cmark/COPYING
+      # swift-cmark's licence (cmark's BSD licence), from the copy of its code in Vendor/swift-cmark, which is compiled into the
+      # app (the CMarkGFM library); the one copy of it, which the iPhone app copies too.
+      - path: Vendor/swift-cmark/COPYING
         buildPhase:
           copyFiles:
             destination: resources
@@ -588,7 +628,7 @@ targets:
         # which the helper's translation (TextMouthBraille/TextMouthBrailleLibrary.c)
         # includes too, and the FFmpeg helper's stream
         # (TextMouthFFmpeg/include/module.modulemap), which its C includes too.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)
         # Every object of TextMouth's own modules, loaded whole
         # (TEXTMOUTH_MODULES_LOAD, in the project's settings above).
         OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
@@ -647,10 +687,7 @@ targets:
       - target: TextMouthSearch
       - target: TextMouthExport
       # The Markdown parser and its GitHub extensions (MarkdownTree).
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
       # The MP3 encoder, linked into the app (MP3Encoder).
       - target: LAME
       # The Objective-C exception catcher (ObjCException).
@@ -738,6 +775,17 @@ targets:
       - FFmpegLibrary
     platform: iOS
     deploymentTarget: "26.0"
+  # swift-cmark's cmark-gfm and cmark-gfm-extensions, for each app (the CMarkGFMLibrary template's comment,
+  # above, says what it is). The apps and the test bundles link it; the libraries are built after it.
+  CMarkGFM:
+    templates:
+      - CMarkGFMLibrary
+    platform: macOS
+  CMarkGFM_iOS:
+    templates:
+      - CMarkGFMLibrary
+    platform: iOS
+    deploymentTarget: "26.0"
   # SwiftSoup, for each app (the template's comment, above, says what it is).
   SwiftSoup:
     templates:
@@ -812,7 +860,7 @@ targets:
   # TextMouth/Parsers and TextMouth/Phone/Parsers (the iPhone's refusal, which
   # stays inside Phone/), and on the iPhone TextMouth/Platform/iOS/Parsers
   # too (the portable XML tree's names, the font traits, IOSUnavailable). A
-  # static library's packages are built first and imported, not linked into
+  # static library's dependencies are built first and imported, not linked into
   # it (xcodegen leaves `link` off for a static library; an explicit `link:
   # false` wrote temporary object IDs into the project): the apps link them,
   # once. cmark-gfm's C modules are found by the template's include paths.
@@ -828,10 +876,7 @@ targets:
       - target: TextMouthArchives
       - target: SwiftSoup
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
     settings:
       base:
         PRODUCT_NAME: TextMouthParsers
@@ -850,10 +895,7 @@ targets:
       - target: TextMouthArchives_iOS
       - target: SwiftSoup_iOS
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM_iOS
     settings:
       base:
         PRODUCT_NAME: TextMouthParsers
@@ -871,7 +913,7 @@ targets:
   # export model, its walker, and the writers that need no AppKit, SwiftUI, or
   # braille translator). Each depends on what Parsers' interface imports too
   # (SwiftSoup, ZIPFoundation, and cmark-gfm, whose C modules' maps a client
-  # of Parsers must see); as for Parsers, the apps link those packages, once.
+  # of Parsers must see); as for Parsers, the apps link those, once.
   TextMouthFeeds:
     templates:
       - TextMouthModuleLibrary
@@ -884,10 +926,7 @@ targets:
       - target: TextMouthParsers
       - target: SwiftSoup
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
     settings:
       base:
         PRODUCT_NAME: TextMouthFeeds
@@ -905,10 +944,7 @@ targets:
       - target: TextMouthParsers_iOS
       - target: SwiftSoup_iOS
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM_iOS
     settings:
       base:
         PRODUCT_NAME: TextMouthFeeds
@@ -925,10 +961,7 @@ targets:
       - target: TextMouthParsers
       - target: SwiftSoup
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
     settings:
       base:
         PRODUCT_NAME: TextMouthSearch
@@ -946,10 +979,7 @@ targets:
       - target: TextMouthParsers_iOS
       - target: SwiftSoup_iOS
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM_iOS
     settings:
       base:
         PRODUCT_NAME: TextMouthSearch
@@ -965,10 +995,7 @@ targets:
       - target: TextMouthParsers
       - target: SwiftSoup
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
     settings:
       base:
         PRODUCT_NAME: TextMouthExport
@@ -985,10 +1012,7 @@ targets:
       - target: TextMouthParsers_iOS
       - target: SwiftSoup_iOS
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM_iOS
     settings:
       base:
         PRODUCT_NAME: TextMouthExport
@@ -1149,14 +1173,16 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses/SwiftReadability
-      # The Swift packages' licences (Vendor/package-licenses holds each as
-      # the package's release has it, at the versions Package.resolved pins).
+      # ZIPFoundation's licence, the Swift package (Vendor/package-licenses holds it as
+      # the package's release has it, at the version Package.resolved pins).
       - path: Vendor/package-licenses/ZIPFoundation/LICENSE
         buildPhase:
           copyFiles:
             destination: resources
             subpath: Licenses/ZIPFoundation
-      - path: Vendor/package-licenses/swift-cmark/COPYING
+      # swift-cmark's licence (cmark's BSD licence), from the copy of its code in Vendor/swift-cmark, which is compiled into the
+      # app (the CMarkGFM library); the one copy of it, which the iPhone app copies too.
+      - path: Vendor/swift-cmark/COPYING
         buildPhase:
           copyFiles:
             destination: resources
@@ -1198,7 +1224,7 @@ targets:
         # the braille library's (DR34), whose map is in
         # TextMouthBraille/include/TextMouthBrailleLibrary, where Clang looks
         # for a module of that name on this path.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)
         # Every object of TextMouth's own modules, loaded whole, as in the
         # Mac target (TEXTMOUTH_MODULES_LOAD).
         OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
@@ -1213,10 +1239,7 @@ targets:
       - target: TextMouthSearch_iOS
       - target: TextMouthExport_iOS
       # The Markdown parser and its GitHub extensions (MarkdownTree).
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM_iOS
       - target: LAME_iOS
       - target: ObjCExceptionCatcher_iOS
       # The system's bzip2 library, for the interface-text pack's reader (see the Mac target).
@@ -1435,7 +1458,7 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/TextMouth.app/Contents/MacOS/TextMouth"
         BUNDLE_LOADER: "$(TEST_HOST)"
         # The LAME, exception-catcher, braille-protocol, and FFmpeg-stream modules, which `@testable import TextMouth` may load.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)
     dependencies:
       - target: TextMouth
   # The Mac's host-free test bundle (TL43): the tests that need nothing of the
@@ -1502,8 +1525,8 @@ targets:
         BUNDLE_LOADER: ""
         # The bzip2 and braille-protocol modules, which `@testable import
         # TextMouthArchives` and `TextMouthParsers` may load, as the hosted
-        # bundle has them; cmark-gfm's come with its products, below.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include
+        # bundle has them, and cmark-gfm's two (TEXTMOUTH_CMARK_INCLUDES).
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_INCLUDES)
         # Every object of TextMouth's own modules, loaded whole, as in the
         # apps (TEXTMOUTH_MODULES_LOAD, in the project's settings): with no
         # app to link against, the bundle links the modules itself.
@@ -1520,10 +1543,7 @@ targets:
       - target: TextMouthExport
       - target: SwiftSoup
       - package: ZIPFoundation
-      - package: swift-cmark
-        product: cmark-gfm
-      - package: swift-cmark
-        product: cmark-gfm-extensions
+      - target: CMarkGFM
   # The iPhone app's own tests, run in the iOS simulator by
   # `xcodebuild test -scheme TextMouthiOS`: what only iOS compiles, the UIKit
   # code under TextMouth/Platform/iOS/ that the Mac's test host never sees.
@@ -1847,7 +1867,7 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/TextMouth.app/TextMouth"
         BUNDLE_LOADER: "$(TEST_HOST)"
         # The LAME, exception-catcher, braille-protocol, and FFmpeg-stream modules, which `@testable import TextMouth` may load.
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/lame/include $(SRCROOT)/Vendor/ObjCExceptionCatcher/include $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(SRCROOT)/TextMouthFFmpeg/include $(TEXTMOUTH_CMARK_INCLUDES)
     dependencies:
       - target: TextMouthiOS
   # The iPhone app driven from outside, in the simulator, by XCUITest: what

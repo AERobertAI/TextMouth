@@ -171,7 +171,7 @@ package enum ArchiveEntryReader {
         // The entry's path is its place inside the archive, a package-relative
         // name and no absolute path, which the log policy allows.
         let member = entry.path
-        DiagnosticLog.event(.import, "\(tag): \(member): \(error)")
+        DiagnosticLog.event(.import, "\(tag): \(member): \(String(describing: error))")
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 

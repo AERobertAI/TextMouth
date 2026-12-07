@@ -3,11 +3,13 @@
 // Meta Platforms, BSD), whose "considered corrupted" rules the `Damage` cases
 // gather, and whose decoder may refuse a window it cannot hold (3.1.1.1.2).
 
+import TextMouthBase
+
 /// Why a Zstandard stream could not be decoded. Every stream is treated as
 /// hostile: the decoder throws one of these and never traps. The cases are
 /// what a listener can be told; `Damage` and `Limit` add the detail for the
 /// debug log and for tests.
-package enum ZstdError: Error, Equatable {
+package enum ZstdError: Error, Equatable, SelfDescribingCase {
     /// The bytes begin with neither a Zstandard frame nor a skippable frame.
     case notZstandard
     /// The bytes contradict the format; `Damage` says where.
@@ -27,7 +29,7 @@ package enum ZstdError: Error, Equatable {
     case tooLarge(Limit)
 
     /// Where a stream's bytes contradict the format.
-    package enum Damage: String, Equatable {
+    package enum Damage: String, Equatable, NamedCase {
         /// A frame header's reserved bit is set.
         case frameHeader
         /// A block header names the reserved type, or a size over the frame's
@@ -61,11 +63,29 @@ package enum ZstdError: Error, Equatable {
     }
 
     /// A limit a stream may not pass.
-    package enum Limit: Equatable {
+    package enum Limit: String, Equatable, NamedCase {
         /// A frame's window, or a single-segment frame's content, larger than
         /// the window limit the caller set.
         case window
         /// More decoded bytes than a one-shot decode was allowed to return.
         case output
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension ZstdError {
+    package var description: String {
+        switch self {
+        case .notZstandard: return "notZstandard"  // l10n: no (log text)
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
+        case .truncated: return "truncated"  // l10n: no (log text)
+        case .checksumMismatch: return "checksumMismatch"  // l10n: no (log text)
+        case .needsDictionary: return "needsDictionary"  // l10n: no (log text)
+        case .oldFormat: return "oldFormat"  // l10n: no (log text)
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
+        }
     }
 }

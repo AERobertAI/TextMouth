@@ -374,6 +374,34 @@ enum MarkdownWalkCorpusKit {
         }
     }
 
+    /// `blocks` as Swift's reflection printed them (`String(reflecting:)` of the array) while the libraries held
+    /// their reflection metadata, which they are built without now (December 6, 2026), so that the record's
+    /// digests, made from this text on November 15, stay as they were: the array's brackets, each block's type
+    /// and its two fields, the `BrailleBlock` case with its labelled values, and the emphasis flags' raw values,
+    /// each type by the module that declares it (`appModuleNames` then writes them as the app's).
+    /// `testAReflectedBlockReadsAsReflectionPrintedIt` pins the text to what the metadata gave.
+    static func reflectedText(of blocks: [BraillePrintBlock]) -> String {
+        "[" + blocks.map(reflectedText(of:)).joined(separator: ", ") + "]"
+    }
+
+    /// One block as `reflectedText(of:)` writes it.
+    private static func reflectedText(of printBlock: BraillePrintBlock) -> String {
+        let emphasis = printBlock.emphasis.map { "\(String(reflecting: BrailleEmphasis.self))(rawValue: \($0.rawValue))" }
+        return "\(String(reflecting: BraillePrintBlock.self))(block: \(reflectedText(of: printBlock.block)), "
+            + "emphasis: [\(emphasis.joined(separator: ", "))])"
+    }
+
+    /// One `BrailleBlock` as reflection printed it: its type, a dot, its case, and its labelled values, a
+    /// string quoted and escaped as `String(reflecting:)` writes it.
+    private static func reflectedText(of block: BrailleBlock) -> String {
+        let type = String(reflecting: BrailleBlock.self)
+        switch block {
+        case let .heading(level, text): return "\(type).heading(level: \(level), text: \(String(reflecting: text)))"
+        case let .paragraph(text): return "\(type).paragraph(text: \(String(reflecting: text)))"
+        case let .listItem(depth, text): return "\(type).listItem(depth: \(depth), text: \(String(reflecting: text)))"
+        }
+    }
+
     /// The record of `markdown`: lines that say everything the reader
     /// (`MarkdownDocParser`) and the export walk (`ExportDocumentWalker`) make
     /// of it, and with `Detail.writers` what each writer writes from the walk.
@@ -550,7 +578,7 @@ enum MarkdownWalkCorpusKit {
             "html \(readable ? quoted(html) : digest(html))",
             "markdown \(readable ? quoted(markdown) : digest(markdown))",
             "rtf \(digest(outcome { try RTFExportWriter.rtf(of: document) }))",
-            "braille blocks \(digest(appModuleNames(String(reflecting: BrailleExportBlocks.printBlocks(of: document)))))",
+            "braille blocks \(digest(appModuleNames(reflectedText(of: BrailleExportBlocks.printBlocks(of: document)))))",
         ]
     }
 

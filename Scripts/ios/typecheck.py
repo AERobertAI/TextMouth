@@ -139,10 +139,10 @@ SHARED_TESTS_FOLDER = f"{IOS_TEST_TARGET}/_SharedWithTheMac"
 IOS_UI_TEST_TARGET = "TextMouthiOSUITests"
 
 # Each package: its identity in Package.resolved, its checkout's folder name,
-# and the folder name the probe gives it.
+# and the folder name the probe gives it. (swift-cmark is no package since December 6, 2026:
+# Vendor/swift-cmark is compiled by the probe's own targets, as project.yml's CMarkGFM does.)
 PACKAGES = [
     ("zipfoundation", "ZIPFoundation", "ZIPFoundation"),
-    ("swift-cmark", "swift-cmark", "cmark"),
 ]
 
 # One compiler diagnostic: an absolute path to a source file, its line and
@@ -425,8 +425,7 @@ def module_layout(src, module, platform):
 
 # What the app's target links of the vendored code and the packages, in its order, each as the package names it; the
 # tests and the modules link it too.
-LINKED_CODE = ['"LAME"', '"ObjCExceptionCatcher"', '"ZIPFoundation"', '"SwiftSoup"',
-               '.product(name: "cmark-gfm", package: "cmark")', '.product(name: "cmark-gfm-extensions", package: "cmark")']
+LINKED_CODE = ['"LAME"', '"ObjCExceptionCatcher"', '"ZIPFoundation"', '"SwiftSoup"', '"cmark-gfm"', '"cmark-gfm-extensions"']
 
 
 def dependency_lines(items):
@@ -455,6 +454,13 @@ def quoted_list(items):
     return ", ".join(f'"{item}"' for item in items)
 
 
+# The libraries' guard against printing by reflection (research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md, "A guard"):
+# each library's Debug build makes a deprecated interpolation an error (project.yml's TextMouthModuleLibrary template,
+# OTHER_SWIFT_FLAGS), and the probe's debug build compiles each library's ReflectionPrintGuard.swift (`#if DEBUG`), so an
+# interpolation of a value with no description of its own fails here as it does in Xcode.
+MODULE_GUARD_FLAGS = '"-Werror", "DeprecatedDeclaration"'
+
+
 def module_target(src, module, modules, platform, include_flags):
     """The package's target for `module`: its folders (module_layout, less module_excludes), compiled with the app's
     flags, on the modules of every lower line of the layering's conf and on what the app links (LINKED_CODE)."""
@@ -472,7 +478,7 @@ def module_target(src, module, modules, platform, include_flags):
             ],
             path: "{path}",
             exclude: [{exclude}],{listed}
-            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
+            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors", {MODULE_GUARD_FLAGS}])]
         ),"""
 
 
@@ -678,7 +684,6 @@ let package = Package(
     platforms: [.iOS("{ios_target}"), .macOS(.v14)],
     dependencies: [
         .package(path: "{pkgs / 'ZIPFoundation'}"),
-        .package(path: "{pkgs / 'cmark'}"),
     ],
     targets: [
         // LAME's encoder, as project.yml's LAME target builds it.
@@ -702,6 +707,22 @@ let package = Package(
             path: "Vendor",
             sources: ["SwiftSoup/Sources", "SwiftReadability/Sources"],
             swiftSettings: [.unsafeFlags(["-suppress-warnings"])]
+        ),
+        // cmark-gfm and its extensions, vendored (Vendor/swift-cmark), as project.yml's CMarkGFM target builds
+        // them: each target's headers are its include folder, whose module map names the Clang module
+        // (cmark_gfm, cmark_gfm_extensions) that MarkdownTree imports.
+        .target(
+            name: "cmark-gfm",
+            path: "Vendor/swift-cmark/src",
+            publicHeadersPath: "include",
+            cSettings: [.unsafeFlags(["-w", "-Os"])]
+        ),
+        .target(
+            name: "cmark-gfm-extensions",
+            dependencies: ["cmark-gfm"],
+            path: "Vendor/swift-cmark/extensions",
+            publicHeadersPath: "include",
+            cSettings: [.unsafeFlags(["-w", "-Os"])]
         ),
         // The Objective-C exception catcher.
         .target(

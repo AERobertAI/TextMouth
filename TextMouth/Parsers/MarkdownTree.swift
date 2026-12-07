@@ -1,6 +1,7 @@
 import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
+import TextMouthBase
 
 // MARK: - A Markdown Text as cmark Parses It
 
@@ -123,7 +124,7 @@ package enum MarkdownTree {
 package struct MarkdownNode {
     /// What a node is. The names are swift-markdown's where it had one, so
     /// the walks read as they did.
-    package enum Kind {
+    package enum Kind: String, NamedCase {
         case document, blockQuote, list, listItem, codeBlock, htmlBlock, paragraph, heading, thematicBreak
         /// A table, its header row (always its first child), a body row, and a cell of either.
         case table, tableHeader, tableRow, tableCell

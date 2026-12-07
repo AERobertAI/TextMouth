@@ -8,7 +8,7 @@ import TextMouthBase
 /// debug log.
 package struct AudioPlaybackFailure: Error, Equatable, Sendable {
     /// What went wrong, in the terms a listener is told.
-    package enum Reason: Equatable, Sendable {
+    package enum Reason: Equatable, Sendable, SelfDescribingCase {
         /// Nothing exists at the file's path.
         case fileMissing
         /// The file cannot be read, or what it holds is not audio that
@@ -130,5 +130,22 @@ package struct AudioPlaybackFailure: Error, Equatable, Sendable {
         itemBecameReady: Bool
     ) -> Reason {
         fileProblem ?? (itemBecameReady ? .failedDuringPlayback : .fileUnreadable)
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension AudioPlaybackFailure.Reason {
+    package var description: String {
+        switch self {
+        case .fileMissing: return "fileMissing"  // l10n: no (log text)
+        case .fileUnreadable: return "fileUnreadable"  // l10n: no (log text)
+        case .failedDuringPlayback: return "failedDuringPlayback"  // l10n: no (log text)
+        case .stalled: return "stalled"  // l10n: no (log text)
+        case .stoppedResponding: return "stoppedResponding"  // l10n: no (log text)
+        case .memoryRunaway(let footprint): return "memoryRunaway(footprint: \(footprint))"  // l10n: no (log text)
+        }
     }
 }
