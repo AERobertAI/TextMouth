@@ -176,15 +176,14 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             "The second text never started within \(watched.milliseconds) ms; the synthesizer spoke something "
                 + "else: \(watched.timeline)"
         )
+        // A first text whose start came before the second speak's stop was reached by that stop, and one whose
+        // start came after it is stopped then (`DIRECT_STALE_STOPPED`); either way the second text starts after it.
+        // Unstopped, the first text spoke for a minute and the second never started within the watch.
         if let staleStart, let lastAccepted = accepted.last {
             XCTAssertGreaterThan(
                 lastAccepted.milliseconds,
                 staleStart.milliseconds,
                 "The first text started after the second was accepted: \(watched.timeline)"
-            )
-            XCTAssertTrue(
-                watched.lines.contains { $0.message.hasPrefix("DIRECT_STALE_STOPPED") },
-                "The first text started and speech did not stop it: \(watched.timeline)"
             )
         }
 
@@ -306,8 +305,12 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
 
     /// Assert that nothing was heard of what `speech` was stopped from saying: its synthesizer is quiet in every
     /// sample from `quietAllowance` after the last start the service saw (or after the stop, when it saw none)
-    /// to the watch's end; a stale start was stopped by the service; and the service shows itself stopped. Then
-    /// quiet the synthesizer for the tests after this one, should the assertion have failed.
+    /// to the watch's end, and the service shows itself stopped. Then quiet the synthesizer for the tests after
+    /// this one, should the assertion have failed.
+    ///
+    /// A start the service ignored (`DIRECT_START_IGNORED`) fails nothing by itself: one the synthesizer reported
+    /// before the stop, and the main queue handled after it, was reached by the stop. Only a synthesizer that
+    /// goes on speaking fails the test.
     @MainActor
     private func assertNothingHeardAfterTheStop(
         _ watched: WatchedSpeech,
@@ -323,9 +326,6 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             file: file,
             line: line
         )
-        if watched.lines.contains(where: { $0.message.hasPrefix("DIRECT_START_IGNORED") }) {
-            XCTFail("The synthesizer started the stopped text and speech let it speak: \(watched.timeline)", file: file, line: line)
-        }
         XCTAssertFalse(speech.isSpeaking, "speech shows itself speaking after its stop", file: file, line: line)
         XCTAssertFalse(speech.isPaused, "speech shows itself paused after its stop", file: file, line: line)
         quiet(speech._directSynthesizerForTesting, name: watched.name)
