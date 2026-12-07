@@ -43,6 +43,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The reader's playback and speech](docs/architecture/state/reader-playback.md)
   - [The reader's moves between books, and search](docs/architecture/state/reader-navigation.md)
 - [Media playback](docs/architecture/state/media-playback.md)
+  - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [Voices](docs/architecture/state/voices.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
