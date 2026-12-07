@@ -304,10 +304,9 @@ final class AudioMediaValidationTests: XCTestCase {
         weak var job: AudioMediaProbe.DecodeJob?
     }
 
-    /// A check that answers in time frees its job (the file's asset, its track, and the readers the check made) once
-    /// the probe has answered, not when the deadline passes. An import probes many files a minute, and a job kept
-    /// until its deadline keeps that file's readers open. With the deadline's timer holding the job, it lives on for
-    /// the whole deadline, here thirty seconds.
+    /// A check that answers in time frees its job (the file's asset and its track) once the probe has answered, not
+    /// when the deadline passes: an import probes many files a minute. With the deadline's timer holding the job, it
+    /// lives on for the whole deadline, here thirty seconds.
     func testAJobIsFreedWhenItsCheckAnswersNotWhenItsDeadlinePasses() async throws {
         let wave = folder.appendingPathComponent("freed.wav")
         try AudioTestFixtures.writeSilence(to: wave, duration: 2)
@@ -328,6 +327,172 @@ final class AudioMediaValidationTests: XCTestCase {
         }
         XCTAssertNil(seen.withLock { $0.job },
                      "the job was still alive 2 seconds after its check answered: the deadline's timer held it")
+    }
+
+    /// What the readers of one test were asked to do, and from which thread (each named by its system-wide ID): how
+    /// many readers were made, the thread a start ran on, whether a start is held now, each cancel, and whether the
+    /// decoding check has returned.
+    private final class ReaderCalls: Sendable {
+        /// One call of `cancelReading()`: whether a start was held at the time, and the thread it came from.
+        struct Cancel: Equatable, Sendable {
+            let duringStart: Bool
+            let thread: UInt64
+        }
+
+        /// Everything noted so far.
+        struct State: Sendable {
+            var made = 0
+            var startThread: UInt64?
+            var startIsHeld = false
+            var cancels: [Cancel] = []
+            var checkReturned = false
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: State())
+
+        /// A copy of everything noted so far.
+        var now: State { state.withLock { $0 } }
+
+        /// Counts one reader made.
+        func readerMade() {
+            state.withLock { $0.made += 1 }
+        }
+
+        /// Notes that a start began on the calling thread and is held now.
+        func startBegan() {
+            let thread = Self.callingThread()
+            state.withLock { (state: inout State) in
+                state.startThread = thread
+                state.startIsHeld = true
+            }
+        }
+
+        /// Notes that the held start was let go; true when no cancel came while it was held, so the start may go on.
+        func startLetGo() -> Bool {
+            state.withLock { (state: inout State) -> Bool in
+                state.startIsHeld = false
+                return !state.cancels.contains { $0.duringStart }
+            }
+        }
+
+        /// Notes a cancel from the calling thread; true when no start is held, so the cancel may go on to Apple's
+        /// reader.
+        func cancelled() -> Bool {
+            let thread = Self.callingThread()
+            return state.withLock { (state: inout State) -> Bool in
+                state.cancels.append(Cancel(duringStart: state.startIsHeld, thread: thread))
+                return !state.startIsHeld
+            }
+        }
+
+        /// Notes that the decoding check returned.
+        func checkReturned() {
+            state.withLock { $0.checkReturned = true }
+        }
+
+        /// The calling thread's system-wide ID.
+        private static func callingThread() -> UInt64 {
+            var id: UInt64 = 0
+            pthread_threadid_np(nil, &id)
+            return id
+        }
+    }
+
+    /// An `AVAssetReader` whose start waits for `gate` (up to twenty seconds, so no test can hold a thread for ever)
+    /// before it begins, and that tells `calls` of each reader made, start, and cancel. A cancel that comes while its
+    /// start is held is noted and not passed on, and that start then fails without beginning: the test itself never
+    /// calls Apple's reader concurrently, which is what it checks the probe never does.
+    private final class HeldStartReader: AVAssetReader {
+        private let gate: DispatchSemaphore
+        private let calls: ReaderCalls
+        /// Set as the reader is freed (`deinit` runs before Apple's own `dealloc`), so that a cancel Apple's reader may
+        /// make of itself as it goes, which is no call of the probe's, is passed on and not noted.
+        private var isBeingFreed = false
+
+        init(asset: AVAsset, gate: DispatchSemaphore, calls: ReaderCalls) throws {
+            self.gate = gate
+            self.calls = calls
+            try super.init(asset: asset)
+            calls.readerMade()
+        }
+
+        deinit {
+            isBeingFreed = true
+        }
+
+        override func startReading() -> Bool {
+            calls.startBegan()
+            _ = gate.wait(timeout: .now() + 20)
+            guard calls.startLetGo() else { return false }
+            return super.startReading()
+        }
+
+        override func cancelReading() {
+            if isBeingFreed {
+                super.cancelReading()
+            } else if calls.cancelled() {
+                super.cancelReading()
+            }
+        }
+    }
+
+    /// The probe's deadline marks the job abandoned and calls none of its check's readers: Apple says a reader's
+    /// `cancelReading()` "should not be called concurrently with any calls to `copyNextSampleBuffer`", and while the
+    /// deadline cancelled the readers from its own thread, the iPhone app ended in `EXC_BAD_ACCESS` inside
+    /// `startReading()` (B55). The check cancels its abandoned reader itself, once the start has returned, on the
+    /// thread that started it, and makes no other. With the deadline cancelling the readers, the cancel comes while
+    /// the start is still held.
+    func testTheDeadlineLeavesTheCheckToCancelItsOwnReaderOnItsOwnThread() async throws {
+        let wave = folder.appendingPathComponent("slow start.wav")
+        try AudioTestFixtures.writeSilence(to: wave, duration: 2)
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let calls = ReaderCalls()
+        let check: AudioMediaProbe.DecodeCheck = { job in
+            defer { calls.checkReturned() }
+            return AudioMediaProbe.decodingProblem(job: job, makingReadersWith: { asset in
+                try HeldStartReader(asset: asset, gate: gate, calls: calls)
+            })
+        }
+
+        let outcome = await AudioMediaProbe.duration(of: wave, decoding: check, deadline: TestMachine.allowed(1))
+
+        XCTAssertEqual(outcome, .success(2), "past its deadline the probe should pass the file on its header's length")
+        let atTheDeadline = calls.now
+        XCTAssertTrue(atTheDeadline.startIsHeld,
+                      "the check was not inside startReading() at the deadline, so this test proves nothing")
+        XCTAssertEqual(atTheDeadline.cancels, [],
+                       "the deadline cancelled the check's reader from its own thread while the check was starting it")
+
+        gate.signal()
+        for _ in 0..<400 where !calls.now.checkReturned {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let after = calls.now
+        XCTAssertTrue(after.checkReturned, "the abandoned check had not returned 20 seconds after its start was let go")
+        XCTAssertEqual(after.made, 1, "an abandoned check should make no second reader")
+        let startThread = try XCTUnwrap(after.startThread, "the reader was never started")
+        XCTAssertEqual(after.cancels, [ReaderCalls.Cancel(duringStart: false, thread: startThread)],
+                       "the check should cancel its abandoned reader once, after the start, on its own thread")
+    }
+
+    /// A check whose job the probe has already given up on makes no reader, and answers nil, as the deadline does: its
+    /// giving up is no finding, so however its answer and the deadline's race, a slow file is not called damaged.
+    func testACheckWhoseJobWasAbandonedMakesNoReaderAndFindsNothing() throws {
+        let composition = AVMutableComposition()
+        let track = try XCTUnwrap(
+            composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        let job = AudioMediaProbe.DecodeJob(track: track, asset: composition, span: 0...2)
+        job.abandon()
+        let made = OSAllocatedUnfairLock(initialState: 0)
+
+        let problem = AudioMediaProbe.decodingProblem(job: job, makingReadersWith: { _ in
+            made.withLock { $0 += 1 }
+            throw CocoaError(.featureUnsupported)
+        })
+
+        XCTAssertEqual(made.withLock { $0 }, 0, "a check whose job was abandoned made a reader")
+        XCTAssertNil(problem, "a check whose job was abandoned should answer nil, as the deadline does")
     }
 
     /// A plain text file named like an MP3 cannot be opened as audio.
