@@ -116,6 +116,22 @@ extension FocusedValues {
     }
 }
 
+/// Whether the reader whose window is key shows a text book (FR78), whose
+/// text View > Show Text As chooses the form of; an audiobook's text is
+/// always plain. The reader's window publishes it as a scene value
+/// (`BookReaderWindowView`), so the menu stays available while VoiceOver
+/// reads the window's text, which holds no keyboard focus.
+struct ReaderShowsBookTextKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var readerShowsBookText: Bool? {
+        get { self[ReaderShowsBookTextKey.self] }
+        set { self[ReaderShowsBookTextKey.self] = newValue }
+    }
+}
+
 /// Whether the key window is a reader, which Navigate > Next in Folder and
 /// Previous in Folder need (0.2.5). The reader's window publishes it as a
 /// scene value (`BookReaderWindowView`), so the commands stay available while
@@ -345,6 +361,51 @@ struct PlaybackCommands: Commands {
     }
 }
 
+/// View > Show Text As (FR78): a submenu of Formatted Text, Plain Text, and
+/// Hidden, the one in force checked, in the View menu's own group. It is
+/// available in a text book's reader window; the choice is one for every
+/// book (`SettingsViewModel.bookContentMode`).
+struct ViewCommands: Commands {
+    /// The interface language, observed so the menu's titles are read again after a switch (FR39).
+    @ObservedObject private var language = InterfaceLanguage.observer
+    /// The settings, observed so the checked item follows the choice in
+    /// force, however it was made (Option-Command-R changes it too).
+    @ObservedObject private var settings: SettingsViewModel
+    /// Whether the key reader shows a text book.
+    @FocusedValue(\.readerShowsBookText) var readerShowsBookText
+
+    /// The View menu's commands, for the choice `settings` keeps.
+    init(settings: SettingsViewModel) {
+        self.settings = settings
+    }
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Picker(BookContentWording.showTextAsMenu, selection: Self.choice(in: settings)) {
+                ForEach(BookContentMode.menuOrder, id: \.self) { mode in
+                    Text(BookContentWording.menuTitle(for: mode)).tag(mode)
+                }
+            }
+            .disabled(readerShowsBookText != true)
+        }
+    }
+
+    /// The menu's choice. It reads the choice in force from `settings`; a
+    /// new one is not written there but posted on `center`
+    /// (`Notification.Name.showBookContentAs`), so the key reader makes the
+    /// change itself and looks after VoiceOver's focus as it does
+    /// (`ReaderBookContent`).
+    @MainActor
+    static func choice(in settings: SettingsViewModel, center: NotificationCenter = .default) -> Binding<BookContentMode> {
+        Binding(
+            get: { settings.bookContentMode },
+            set: { mode in
+                center.post(name: .showBookContentAs, object: nil, userInfo: [BookContentMode.userInfoKey: mode.rawValue])
+            }
+        )
+    }
+}
+
 struct NavigationCommands: Commands {
     /// The interface language, observed so the menu bar's titles are read again after a switch (FR39).
     @ObservedObject private var language = InterfaceLanguage.observer
@@ -389,6 +450,15 @@ struct NavigationCommands: Commands {
                 NotificationCenter.default.post(name: .goToPage, object: nil)
             }
             .disabled(readerHasPages != true)
+
+            // Go to Spoken Passage (FR78): in a reader showing formatted
+            // text it moves focus to the paragraph being spoken, and in any
+            // other it says where it works. It has no key until the user
+            // gives it one, which the manager handles.
+            Button(ShortcutAction.goToSpokenPassage.title) {
+                NotificationCenter.default.post(name: .goToSpokenPassage, object: nil)
+            }
+            .disabled(isReaderWindow != true)
 
             Divider()
 
@@ -1191,6 +1261,18 @@ extension Notification.Name {
     /// Posted by the Switch Formatted and Plain Text shortcut (FR78): the
     /// reader that takes it shows its book's text the other way.
     static let switchBookContent = Notification.Name("switchBookContent")
+    /// Posted by View > Show Text As (FR78), with the chosen
+    /// `BookContentMode`'s raw value under `BookContentMode.userInfoKey`:
+    /// the reader that takes it shows its book's text that way.
+    static let showBookContentAs = Notification.Name("showBookContentAs")
+    /// Posted by the Move Between Book Content and Playback Controls
+    /// shortcut (FR78), Control-Tab: the reader that takes it moves keyboard
+    /// focus, and VoiceOver, from its text to Play or back.
+    static let moveBetweenContentAndControls = Notification.Name("moveBetweenContentAndControls")
+    /// Posted by Navigate > Go to Spoken Passage and its shortcut (FR78):
+    /// the reader that takes it puts focus on the paragraph being spoken,
+    /// or says that the command works in formatted text.
+    static let goToSpokenPassage = Notification.Name("goToSpokenPassage")
     /// Posted by File > Export… (FR05): the key reader opens the Export
     /// dialog for its book, or the key Library window for its selection.
     static let exportBooks = Notification.Name("exportBooks")

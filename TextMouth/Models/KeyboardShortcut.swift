@@ -30,6 +30,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// Navigate > Go to Page…: opens the reader's page field, where the user
     /// types a page as the book numbers it (PG03).
     case goToPage = "Go to Page…" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Navigate > Go to Spoken Passage (FR78): in Formatted Text it puts
+    /// keyboard focus, and so VoiceOver, on the paragraph being spoken; in
+    /// Plain Text and Hidden it says where it works. It has no key until the
+    /// user gives it one in Settings.
+    case goToSpokenPassage = "Go to Spoken Passage" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Opens the book below this one in the reading list, for a book read
     /// from the list (FR09). It has no key until the user gives it one in
     /// Settings.
@@ -66,6 +71,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// Option-Command-R by default, in reader windows: from Hidden it shows
     /// Formatted Text (`BookContentMode.switched`).
     case switchBookContent = "Switch Formatted and Plain Text" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Moves keyboard focus, and so VoiceOver, between a reader's Book
+    /// content and its Play button (FR78), Control-Tab and Control-Shift-Tab
+    /// by default, as a browser moves between its tabs: with two places to
+    /// be, forward and back are the same move.
+    case moveBetweenContentAndControls = "Move Between Book Content and Playback Controls" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case whereAmI = "Where Am I?" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Speaks a reader's full Where Am I? announcement, W twice by default
     /// (FR12): the first W speaks the brief one at once, and a second within
@@ -293,6 +303,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .previousHeading: return InterfaceText.line("shortcutAction.title.previousHeading", "Previous Heading")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens a field to type a page number as the book numbers its pages. Also the title of the menu command of the same name.
         case .goToPage: return InterfaceText.line("shortcutAction.title.goToPage", "Go to Page…")
+        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. In a reader showing formatted text, it moves keyboard focus and VoiceOver to the paragraph being spoken. Also the title of the menu command of the same name, and of the same command in the iPhone reader's Book Actions menu.
+        case .goToSpokenPassage: return InterfaceText.line("shortcutAction.title.goToSpokenPassage", "Go to Spoken Passage")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens the next book in the reading list. Also the title of the menu command of the same name.
         case .nextInReadingList: return InterfaceText.line("shortcutAction.title.nextInReadingList", "Next in Reading List")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens the previous book in the reading list. Also the title of the menu command of the same name.
@@ -319,6 +331,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .restartSleepTimer: return InterfaceText.line("shortcutAction.title.restartSleepTimer", "Restart Sleep Timer")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it switches the book's text between formatted text (with headings, paragraphs, and page breaks) and plain text.
         case .switchBookContent: return InterfaceText.line("shortcutAction.title.switchBookContent", "Switch Formatted and Plain Text")
+        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it moves keyboard focus and VoiceOver from the book's text, which VoiceOver calls "Book content", to the Play button in the group VoiceOver calls "Playback controls", or back.
+        case .moveBetweenContentAndControls: return InterfaceText.line("shortcutAction.title.moveContentAndControls", "Move Between Book Content and Playback Controls")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks a short summary of the reading position. Also the title of the menu command of the same name.
         case .whereAmI: return InterfaceText.line("common.whereAmI", "Where Am I?")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks the full summary of the reading position. Also the title of the menu command of the same name.
@@ -569,6 +583,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         // Only a reader has a book's text to switch (FR78), so
         // Option-Command-R stays free in every other window.
         .switchBookContent: .reader,
+        // Only a reader has Book content and playback controls to move
+        // between (FR78), so Control-Tab stays free in every other window;
+        // and only a reader has a spoken passage to go to.
+        .moveBetweenContentAndControls: .reader,
+        .goToSpokenPassage: .reader,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
 
     /// The notification to post when this action is triggered. A key
@@ -596,6 +615,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .nextHeading: return .nextHeading
         case .previousHeading: return .previousHeading
         case .goToPage: return .goToPage
+        case .goToSpokenPassage: return .goToSpokenPassage
         case .nextInReadingList: return .nextInReadingList
         case .previousInReadingList: return .previousInReadingList
         case .nextInFolder: return .nextInFolder
@@ -608,6 +628,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .showSleepTimer: return .showSleepTimer
         case .restartSleepTimer: return .restartSleepTimer
         case .switchBookContent: return .switchBookContent
+        case .moveBetweenContentAndControls: return .moveBetweenContentAndControls
         case .whereAmI: return .whereAmI
         case .whereAmIFull: return .whereAmIFull
         case .speakInfo: return .speakInfo
@@ -666,12 +687,13 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
              .increaseSpeed, .decreaseSpeed, .copyReadingPosition, .searchInBook:
             return "Playback" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .goToLibrary, .goBack, .goForward, .navigateUpLevel, .nextHeading, .previousHeading,
-             .goToPage, .nextInReadingList, .previousInReadingList,
+             .goToPage, .goToSpokenPassage, .nextInReadingList, .previousInReadingList,
              .nextInFolder, .previousInFolder:
             return "Navigation" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .addBookmark, .nextBookmark, .previousBookmark, .showBookmarkList:
             return "Bookmarks" // l10n: no (group id: `title(ofCategory:)` is shown)
-        case .showHeadingList, .showSleepTimer, .restartSleepTimer, .switchBookContent:
+        case .showHeadingList, .showSleepTimer, .restartSleepTimer, .switchBookContent,
+             .moveBetweenContentAndControls:
             return "Panels" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo, .speakImportProgress, .speakDownloadProgress:
             return "Information" // l10n: no (group id: `title(ofCategory:)` is shown)
@@ -1198,12 +1220,23 @@ extension KeyBinding {
     /// item B): Return and the keypad's Enter, for its default button, and
     /// Escape and Command-Period, for its Cancel button, each with no other
     /// modifier. The keypad's Enter is held as the character it gives, as
-    /// `keyNames` names it.
-    static let dialogKeys: Set<KeyBinding> = [
+    /// `keyNames` names it. Control-Tab and Control-Shift-Tab are AppKit's in
+    /// a dialog too (`contentAndControlsKeys`).
+    static let dialogKeys: Set<KeyBinding> = Set([
         KeyBinding(key: "return"),
         KeyBinding(key: "\u{3}"),
         KeyBinding(key: "escape"),
         KeyBinding(key: ".", command: true),
+    ] + contentAndControlsKeys)
+
+    /// Control-Tab and Control-Shift-Tab: in a reader window they move
+    /// between Book content and the playback controls
+    /// (`ShortcutAction.moveBetweenContentAndControls`, FR78). In a sheet
+    /// they stay AppKit's, which moves between a dialog's controls with
+    /// them, so both are `dialogKeys` too.
+    static let contentAndControlsKeys = [
+        KeyBinding(key: "tab", control: true),
+        KeyBinding(key: "tab", shift: true, control: true),
     ]
 
     /// Whether a press of this binding's key is one a dialog's own buttons
@@ -2248,6 +2281,9 @@ extension ShortcutAction {
             .goToPage: [
                 KeyBinding(key: "g", command: true, option: true)
             ],
+            // No key by default (FR78, the user's answer of December 6): it
+            // is in the Navigate menu, and the user gives it a key in Settings.
+            .goToSpokenPassage: [],
             // No keys by default (FR09): the user gives them keys of their
             // choosing in Settings, as the reading list's Library commands.
             .nextInReadingList: [],
@@ -2286,6 +2322,11 @@ extension ShortcutAction {
             .switchBookContent: [
                 KeyBinding(key: "r", command: true, option: true)
             ],
+            // Control-Tab and Control-Shift-Tab (FR78, the user's answer of
+            // December 6: "like browser tabs"). No other default uses
+            // either, `KeyBinding.systemCommands` lists neither, and the
+            // app turns window tabs off, whose Show Next Tab they would be.
+            .moveBetweenContentAndControls: KeyBinding.contentAndControlsKeys,
             .whereAmI: [
                 KeyBinding(key: "w")
             ],
