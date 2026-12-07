@@ -19,7 +19,7 @@
 #if DEBUG
 extension DefaultStringInterpolation {
     /// Appends `value` as the standard library would, and makes the compiler say where.
-    @available(*, deprecated, message: "this library has no reflection metadata: give the type a description (SelfDescribingCase), or print a field")
+    @available(*, deprecated, message: "this library has no reflection metadata: give the type a description (SelfDescribingCase), or print a field")  // l10n: no (a compiler message for a developer)
     mutating func appendInterpolation<T>(_ value: T) {
         appendLiteral(String(describing: value))
     }
