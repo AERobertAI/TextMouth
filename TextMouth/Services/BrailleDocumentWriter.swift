@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthExport
+import TextMouthParsers
 
 // MARK: - Options
 
@@ -60,64 +62,6 @@ struct BrailleExportOptions: TextExportOptions {
         if case .refused? = MacBrailleTableCheck.verdicts.verdict(for: table) { return true }
         return false
         #endif
-    }
-}
-
-// MARK: - Print Blocks
-
-/// A block of print for a braille export, with the emphasis of its text
-/// (FMT22; emphasis since October 21, 2026): what `BrailleDocumentWriter`
-/// translates. The export model's emphasis and strong emphasis reach
-/// liblouis this way (`BrailleExportBlocks.printBlocks(of:)`), and liblouis
-/// writes the table's indicators for those it reads back exactly with the
-/// table (`check_readable` in the helper): UEB's word, passage, and
-/// terminator indicators. A table whose indicators it would misread, EBAE
-/// or most of this Mac's, writes plain braille, as a table with no rules
-/// for them does.
-struct BraillePrintBlock: Equatable, Sendable {
-    /// The block: its kind, its level or depth, and its print.
-    private(set) var block: BrailleBlock
-    /// The emphasis of each Unicode scalar of the block's print, in order;
-    /// empty when none has any.
-    private(set) var emphasis: [BrailleEmphasis]
-
-    /// `block`, its print with no emphasis.
-    init(_ block: BrailleBlock) {
-        self.init(block: block, emphasis: [])
-    }
-
-    /// The block itself, with `emphasis` for its print's scalars.
-    private init(block: BrailleBlock, emphasis: [BrailleEmphasis]) {
-        self.block = block
-        self.emphasis = emphasis
-    }
-
-    /// A heading of `level` holding `print`.
-    static func heading(level: Int, _ print: EmphasizedText) -> BraillePrintBlock {
-        BraillePrintBlock(block: .heading(level: level, text: print.text), emphasis: print.emphasis)
-    }
-
-    /// A paragraph holding `print`.
-    static func paragraph(_ print: EmphasizedText) -> BraillePrintBlock {
-        BraillePrintBlock(block: .paragraph(text: print.text), emphasis: print.emphasis)
-    }
-
-    /// A list item at `depth` holding `print`.
-    static func listItem(depth: Int, _ print: EmphasizedText) -> BraillePrintBlock {
-        BraillePrintBlock(block: .listItem(depth: depth, text: print.text), emphasis: print.emphasis)
-    }
-
-    /// The block's print with its emphasis, as the translator takes it.
-    var print: EmphasizedText {
-        EmphasizedText(block.text, emphasis: emphasis) ?? EmphasizedText(block.text)
-    }
-
-    /// The same block with `prefix`, unemphasized, before its print: an
-    /// ordered list's number before its item's words.
-    func prefixed(with prefix: String) -> BraillePrintBlock {
-        var prefixed = EmphasizedText(prefix)
-        prefixed.append(print)
-        return BraillePrintBlock(block: block.withText(prefixed.text), emphasis: prefixed.emphasis)
     }
 }
 

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The phone's own settings as the Settings screen reads and writes them,
 /// through `PhoneDefaults`, the one place they're kept: the two navigation

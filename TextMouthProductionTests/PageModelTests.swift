@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The page model and the parse that finds pages (PG01): where a marker in
 /// content.md places a page, that a marker never changes the reading text or

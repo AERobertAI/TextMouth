@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // Moving books recorded in the layout that predates `.tmb` packages into
 // packages, and the fingerprint that proves a copy matches its original
@@ -44,20 +46,6 @@ struct ContentFingerprint: Equatable {
             throw ContentFingerprintError.notARegularFile
         }
         return size.uint64Value
-    }
-}
-
-/// Why an item has no content fingerprint.
-enum ContentFingerprintError: LocalizedError, Equatable {
-    /// The item is a folder, a symbolic link, or something else that is not
-    /// a regular file.
-    case notARegularFile
-
-    var errorDescription: String? {
-        switch self {
-        case .notARegularFile:
-            return "The item is a folder or link rather than a file."
-        }
     }
 }
 

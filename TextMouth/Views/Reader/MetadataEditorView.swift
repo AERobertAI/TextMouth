@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// Unified metadata editor for both EPUB and audio books.
 /// Shows editable fields appropriate to the book format and read-only fields

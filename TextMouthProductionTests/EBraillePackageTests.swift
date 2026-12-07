@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// eBraille packages (FMT40): a `.ebrl` file, an unpacked folder, and an EPUB
 /// or ZIP that holds one open as the same book, whose package document gives

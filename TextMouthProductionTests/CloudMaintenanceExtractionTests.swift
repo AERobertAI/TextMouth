@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Where ZIP imports extract archives (FR02, `ImportScratchSpace`): in this
 /// Mac's Archive Extraction folder while the data directory shares its

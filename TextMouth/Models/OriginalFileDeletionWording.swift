@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words for deleting the original file of a book just imported, in the
 /// mode the Trash preference chooses (TODO S09). The "After Importing a

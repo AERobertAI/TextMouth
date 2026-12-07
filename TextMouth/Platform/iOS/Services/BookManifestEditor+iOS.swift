@@ -7,6 +7,8 @@
 // signatures and the same preference key.
 
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The iOS stand-in for the Mac's BookManifestEditor: no manifest is edited
 /// in another app here.

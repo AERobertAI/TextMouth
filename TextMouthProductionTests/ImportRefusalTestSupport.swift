@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Checks that an import of a broken book is refused by name and leaves
 /// everything as it was, for the tests of untrusted input (audit U17, U20).

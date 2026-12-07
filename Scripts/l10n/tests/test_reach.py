@@ -71,6 +71,10 @@ class ReachTests(GitCase):
         self.put("TextMouthProductionTests/CounterTests.swift", test_class("CounterTests", "_ = Counter()"))
         self.put("TextMouthiOSTests/PhoneTitleTests.swift", test_class("PhoneTitleTests", 'XCTAssertEqual(x, "Sleep timer is running")'))
         self.put("TextMouthiOSTests/PhoneUntouchedTests.swift", test_class("PhoneUntouchedTests", "XCTAssertTrue(true)"))
+        # The Mac's host-free bundle (TL43), whose classes a train runs by name as it runs the hosted bundle's.
+        self.put("TextMouthModuleTests/ModuleTitleTests.swift",
+                 test_class("ModuleTitleTests", 'XCTAssertEqual(x, "Sleep timer is running")'))
+        self.put("TextMouthModuleTests/ModuleUntouchedTests.swift", test_class("ModuleUntouchedTests", "XCTAssertTrue(true)"))
         self.commit_all("base")
         self.branch_from_main("wave")
 
@@ -126,6 +130,18 @@ class ReachTests(GitCase):
         self.assertNotIn("PhoneTitleTests", reached["mac"])
         self.assertNotIn("TitleTests", reached["phone"])
         self.assertNotIn("PhoneUntouchedTests", reached["phone"])
+
+    def test_a_host_free_mac_class_is_reached_under_the_mac_bundle(self):
+        self.localize()
+        reached = self.reached()
+        self.assertIn('compares the English text "Sleep timer is running"', reached["mac"].get("ModuleTitleTests", []))
+        self.assertNotIn("ModuleTitleTests", reached["phone"])
+        self.assertNotIn("ModuleUntouchedTests", reached["mac"])
+
+    def test_a_changed_host_free_test_file_is_reached(self):
+        self.put("TextMouthModuleTests/ModuleUntouchedTests.swift", test_class("ModuleUntouchedTests", "XCTAssertFalse(false)"))
+        self.git("commit", "-q", "-am", "a host-free test edit")
+        self.assertEqual(self.reached()["mac"].get("ModuleUntouchedTests"), ["declared in a changed test file"])
 
     def test_a_changed_iphone_test_file_is_reached(self):
         self.put("TextMouthiOSTests/PhoneUntouchedTests.swift", test_class("PhoneUntouchedTests", "XCTAssertFalse(false)"))

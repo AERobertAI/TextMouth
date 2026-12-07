@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Reading an eBraille book (FMT40): the walk of its content documents into
 /// blocks and pages, whose cells the tests write in North American Braille

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// RAR 3's filters (FMT58): the programs the virtual machine runs over a
 /// stretch of output, what the machine gives each run and keeps between

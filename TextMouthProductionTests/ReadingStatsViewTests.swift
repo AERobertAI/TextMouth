@@ -2,6 +2,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Stats settings pane (TODO C07) words each figure once, for the
 /// screen and for VoiceOver alike, plural included, and reads every figure

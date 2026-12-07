@@ -13,7 +13,7 @@ import SwiftSoup
 /// with indicators and a blank cell between words, and finds where the book's
 /// pages begin. One back-translation then turns every block into print, with the
 /// emphasis liblouis reads from the braille's indicators, exactly as a BRF's
-/// blocks are (`BrailleTranslator`, `BrailleBookReader.PagedTranslation`), so
+/// blocks are (`BrailleTranslation`, `BrailleBookReader.PagedTranslation`), so
 /// speech, the reader, and a braille display get print as they do for a BRF.
 ///
 /// What the walk reads of the markup:
@@ -92,7 +92,7 @@ enum EBrailleReader {
         /// the braille systems its package names (`EBrailleTableChoice`).
         /// - Parameter settingTable: The Braille setting's table, for a package
         ///   that names no system.
-        /// - Throws: `BrailleTranslator.Failure.unknownTable` for a code
+        /// - Throws: `BrailleTranslation.Failure.unknownTable` for a code
         ///   TextMouth has no table for.
         func tableChoice(settingTable: String) throws -> EBrailleTableChoice.Choice {
             try EBrailleTableChoice.choose(
@@ -135,7 +135,7 @@ enum EBrailleReader {
     /// - Parameter url: The book, whose folder or the staged package's the
     ///   translation works beside (`TextutilDocumentReader.withWorkingFolder(for:)`).
     /// - Throws: `PhoneImportRefusal.macBrailleTable` on an iPhone for one of a
-    ///   Mac's tables, `BrailleTranslator.Failure` for a table that is unknown,
+    ///   Mac's tables, `BrailleTranslation.Failure` for a table that is unknown,
     ///   has changed (`BrailleBookReader.requireUnchangedTable(_:recordedVersion:)`),
     ///   or a translation that fails, and `FileImportError.noTextToRead` when
     ///   nothing is left to read in print.
@@ -156,7 +156,7 @@ enum EBrailleReader {
             blocks: reading.structure.blocks, starts: includesPages ? reading.structure.pages : [], volumeStarts: []
         )
         let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in
-            try BrailleTranslator.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
+            try BrailleTranslation.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
         }
         guard let text = translation.markdown(from: printed) else { throw FileImportError.noTextToRead }
         return text

@@ -1,6 +1,9 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// The containers only ffmpeg reads, told from their first bytes (FMT31,
 /// FMT32), and the protection check of Windows Media files: pure Swift on

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information's Braille File Characters pop-up (braillecodes,
 /// BRAILLE-CODES-RESEARCH-2026-10-25.md, section 8.3), which follows the Text

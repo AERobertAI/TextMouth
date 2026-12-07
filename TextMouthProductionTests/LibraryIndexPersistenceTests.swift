@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// An index that exists but cannot be used must be reported, preserved, and
 /// protected, never replaced by an empty library that the startup repair then

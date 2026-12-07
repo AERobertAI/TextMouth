@@ -29,7 +29,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings](settings-storage.md)).
 
 ### What a file holds decides
-<!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift -->
+<!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift -->
 
 - What a file holds decides, not its extension.
 - An Ogg file named .m4a, or an MP2 feed episode saved as .mp3, is converted all the same.
@@ -53,7 +53,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A file of more than two channels that does not say which is which can't be mixed, and is refused.
 
 ### Ogg audio
-<!-- id: ogg-audio; keys: Vorbis, Opus, Ogg FLAC, Skeleton, OggHeaderReader, macOS 15.4, hang; src: TextMouth/Services/OggHeaderReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift -->
+<!-- id: ogg-audio; keys: Vorbis, Opus, Ogg FLAC, Skeleton, OggHeaderReader, macOS 15.4, hang; src: TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift -->
 
 - TextMouth converts Ogg audio on macOS 15.4 and later, which can read it.
 - It never plays Ogg itself, since macOS's Vorbis decoder can lock up while playing.
@@ -149,7 +149,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   [Where TextMouth keeps your library](helper-programs.md) lists what else stops the converter.
 
 ### On the iPhone
-<!-- id: ffmpeg-formats-on-iphone; keys: iPhone, FFmpeg, WMA, Matroska, memory, background, switching apps, Ogg; src: TextMouth/Platform/iOS/Services/FFmpegInProcessRun.swift, TextMouth/Services/InProcessEngine.swift, TextMouth/Services/RunningClock.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FMT55 -->
+<!-- id: ffmpeg-formats-on-iphone; keys: iPhone, FFmpeg, WMA, Matroska, memory, background, switching apps, Ogg; src: TextMouth/Platform/iOS/Services/FFmpegInProcessRun.swift, TextMouth/Services/InProcessEngine.swift, TextMouth/Services/RunningClock.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FMT55 -->
 
 - The iPhone imports every format above, with the same converter, built into the app, and each file becomes the same book as on the Mac: WMA and WMV, Matroska and WebM, AVI, Flash video, RealMedia, and Speex.
   Musepack is accepted, with the limit named above.
@@ -172,7 +172,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An M4B, M4A, MP4, M4V, or MOV file whose only chapter list is a Nero list (some audiobook tools write only that) has its chapters as headings, an untitled one called "Chapter" and its number.
 
 ## Chapters from markers, cue sheets, and label files
-<!-- id: chapters-markers-cue-sheets-labels; keys: CUE sheet, .cue, WAV markers, BWF, AIFF markers, Ogg CHAPTER comments, Audacity labels, CD rip; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Services/AudioMarkerList.swift, TextMouth/Models/CueSheetWording.swift -->
+<!-- id: chapters-markers-cue-sheets-labels; keys: CUE sheet, .cue, WAV markers, BWF, AIFF markers, Ogg CHAPTER comments, Audacity labels, CD rip; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/CueSheetWording.swift -->
 
 - A single audio file's chapters become its headings from the place its kind keeps them:
   - a WAV file's cue points and labels (a Broadcast Wave file's too) and an AIFF file's markers;
@@ -200,7 +200,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A sheet or label file whose times run past the end of its audio is left unused, with a notice, and the tracks import without its headings.
 
 ## M3U and M3U8 playlists
-<!-- id: m3u-m3u8-playlists; keys: .m3u, .m3u8, playlist, track order; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Models/PlaylistImportWording.swift -->
+<!-- id: m3u-m3u8-playlists; keys: .m3u, .m3u8, playlist, track order; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
 
 - An M3U or M3U8 playlist (.m3u, .m3u8) becomes one audiobook of the files it lists, a heading for each, in the playlist's order (see [Adding books](adding-books.md)).
 

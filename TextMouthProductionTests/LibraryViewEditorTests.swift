@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The view editor (the design of October 30, 2026,
 /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md, sections 7 and 9): every sentence

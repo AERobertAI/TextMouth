@@ -1,9 +1,10 @@
 import Foundation
+import TextMouthBase
 
 /// Why a Kindle (MOBI) book cannot be read. Every case's sentence is one a
 /// listener can act on; none names the file, which an import's failure
 /// does (`ImportFailure`).
-enum MOBIError: LocalizedError, LogDescribing, Equatable {
+package enum MOBIError: LocalizedError, LogDescribing, Equatable {
     /// The file is not a Palm database of a kind that holds a book
     /// (`MOBIPalmDatabase`): too short, a type and creator that are not
     /// `BOOKMOBI` or `TEXtREAd`, or no record 0.
@@ -23,7 +24,7 @@ enum MOBIError: LocalizedError, LogDescribing, Equatable {
     /// compression type no one defined (PalmDOC and HUFF/CDIC are read).
     case unsupportedCompression
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notAKindleBook:
             // Translators: Why a file could not be imported as a Kindle (MOBI) book: it is not a Kindle book of a kind TextMouth reads.
@@ -48,7 +49,7 @@ enum MOBIError: LocalizedError, LogDescribing, Equatable {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .notAKindleBook: return "This file is not a Kindle book that TextMouth can read." // l10n: no (debug log)
         case .damaged(let detail):

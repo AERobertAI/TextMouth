@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Page as a navigation unit (PG02): the Page skip unit and its place in the
 /// unit cycle, the pickers that offer it (the playback bar's leave it out

@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The walk behind the corpus report: finds the files of a folder, copies each
 // into a sandbox, imports the copy off the main thread with a time limit, and

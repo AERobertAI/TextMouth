@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// RTF, RTFD, Word 97-2003, OpenDocument text, and Word 2003 XML documents
 /// import as books through textutil (FMT13): each format sample, imported

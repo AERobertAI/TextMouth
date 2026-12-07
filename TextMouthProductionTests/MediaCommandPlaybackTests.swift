@@ -3,6 +3,7 @@ import Combine
 import CoreAudio
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The system's media commands, from the AirPods, the media keys, or
 /// Control Center, end to end through a real reader (report of 2026-10-04:

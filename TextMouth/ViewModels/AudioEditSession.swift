@@ -1,4 +1,5 @@
 import AVFoundation
+import TextMouthBase
 
 /// One audio file of a book open for editing (FR04): the model the editor
 /// window works through, and everything here works without it.

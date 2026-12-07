@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthSearch
 
 // MARK: - Finding a Library Search's Match Again
 
@@ -80,7 +81,7 @@ enum LibrarySearchJumpPlace {
     /// by the heading or chapter title of `corpus`; nil when it is not.
     static func atPlace(for request: LibrarySearchJumpRequest, in corpus: BookSearchCorpus) -> Found? {
         guard holds(for: request, in: corpus.chapterTexts) else { return nil }
-        let location = BookSearchView.locationTitles(
+        let location = BookSearchEngine.locationTitles(
             of: [(chapterIndex: request.chapterIndex, characterOffset: request.characterOffset)],
             headings: corpus.headings,
             chapterTitles: corpus.chapterTitles,

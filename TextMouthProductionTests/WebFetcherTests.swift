@@ -1,5 +1,9 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Fetching a web address as a book's file (FR67, `WebFetcher`): the file
 /// is saved under the extension its kind is imported by, whichever of the

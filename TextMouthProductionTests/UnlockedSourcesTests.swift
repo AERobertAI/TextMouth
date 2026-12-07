@@ -4,6 +4,8 @@ import Security
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// Books unlocked for now (FR41): a protected book's plain form is held in
 /// memory while a window has it open, the parsers read it from there, and

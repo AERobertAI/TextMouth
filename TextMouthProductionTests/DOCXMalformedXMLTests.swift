@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A damaged Word document must never turn silently into a shorter or plainer
 /// one (TODO T04). Structure parts (styles, list numbering, and the document's

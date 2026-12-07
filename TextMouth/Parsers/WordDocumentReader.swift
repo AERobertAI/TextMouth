@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Word 6 to Word 2003 Reader
 
@@ -36,7 +37,7 @@ import Foundation
 /// Written from [MS-DOC], [MS-CFB], and [MS-OLEPS], which Microsoft's Open
 /// Specification Promise lets anyone implement. Apache POI's HWPF (Apache 2.0)
 /// and word-extractor (MIT) were read as maps of the algorithm, never copied.
-enum WordDocumentReader {
+package enum WordDocumentReader {
 
     // MARK: The Switch
 
@@ -48,13 +49,13 @@ enum WordDocumentReader {
     /// whether numbers should be read aloud (`humanQuestions/2026-11-06.md`,
     /// question 1), and nothing changes until they answer. The words form is
     /// whole and tested: if the answer is yes, this is the one line to change.
-    static let speaksListNumbers = false
+    package static let speaksListNumbers = false
 
     /// Whether this platform reads Word 97-2003 documents with this reader (Word 6 and Word 95 have their own switch):
     /// iOS, which has no textutil, always; the Mac once the reader has been
     /// checked against textutil's reading of the same files
     /// (`WordDocumentComparisonTests`), which it now is.
-    static var isOn: Bool { true }
+    package static var isOn: Bool { true }
 
     /// Whether this platform reads Word 6 and Word 95 documents with this
     /// reader: iOS, which has no textutil, always, and the Mac too, since the
@@ -63,7 +64,7 @@ enum WordDocumentReader {
     /// on every sample, the same headings, and the same pages but for a
     /// continuous section break that begins no page. The reader's own entry
     /// points read the old layout whatever it says, so that the tests can.
-    static var readsWord6AndWord95: Bool { true }
+    package static var readsWord6AndWord95: Bool { true }
 
     /// How many characters are written between two asks whether the import
     /// was cancelled (`ImportCancellation`).
@@ -78,19 +79,19 @@ enum WordDocumentReader {
     ///   `FileImportError.noTextToRead` for an empty file, and
     ///   `TextutilConverter.Failure.unreadable` for a file that is not a
     ///   readable Word 6 to Word 2003 document.
-    static func html(of url: URL, includesPages: Bool, readsOldLayout: Bool = true) throws -> String? {
+    package static func html(of url: URL, includesPages: Bool, readsOldLayout: Bool = true) throws -> String? {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages, readsOldLayout: readsOldLayout)
     }
 
     /// `speaksListNumbers` for the document at `url`, passed in so that both
     /// forms are tested.
-    static func html(of url: URL, includesPages: Bool, speaksListNumbers: Bool) throws -> String? {
+    package static func html(of url: URL, includesPages: Bool, speaksListNumbers: Bool) throws -> String? {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages, speaksListNumbers: speaksListNumbers)
     }
 
     /// The HTML document of the Word 6 to Word 2003 document in `data`; see
     /// `html(of:includesPages:)`.
-    static func html(
+    package static func html(
         from data: Data, includesPages: Bool, speaksListNumbers: Bool = WordDocumentReader.speaksListNumbers,
         readsOldLayout: Bool = true, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> String? {

@@ -29,7 +29,7 @@ import Foundation
 ///    it does not read (computer braille, mathematics, music, phonetics), is
 ///    passed over for one it can read. A book with none refuses by naming its
 ///    first value, as an unknown braille table is refused
-///    (`BrailleTranslator.Failure.unknownTable`).
+///    (`BrailleTranslation.Failure.unknownTable`).
 enum EBrailleTableChoice {
 
     // MARK: - A Registry Value
@@ -229,7 +229,7 @@ enum EBrailleTableChoice {
     ///   - contractedShare: The share of the book's words made of
     ///     word sign (`contractedShare(of:)`), asked only when a guess needs
     ///     it, since it needs the book read.
-    /// - Throws: `BrailleTranslator.Failure.unknownTable` naming the first
+    /// - Throws: `BrailleTranslation.Failure.unknownTable` naming the first
     ///   value, for systems none of which names a table TextMouth has, and what
     ///   `contractedShare` throws.
     static func choose(
@@ -256,6 +256,6 @@ enum EBrailleTableChoice {
             }
             if let guessed { return Choice(table: guessed, origin: .guessed) }
         }
-        throw BrailleTranslator.Failure.unknownTable(first)
+        throw BrailleTranslation.Failure.unknownTable(first)
     }
 }

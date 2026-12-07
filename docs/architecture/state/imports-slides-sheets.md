@@ -36,7 +36,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - A compound file that holds an encrypted package is a password-protected Word, Excel, or PowerPoint file; see [Password-protected books](protected-books.md).
 
 ## The iWork readers
-<!-- id: iwork-readers; keys: Pages, Keynote, Numbers, IWA, Snappy, protobuf, IWorkLabels, IWorkLimits; src: TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Services/Import/IWork/IWorkPackage.swift, TextMouth/Services/Import/IWork/IWorkBytes.swift, TextMouth/Services/Import/IWork/IWorkObjectStore.swift, TextMouth/Services/Import/IWork/IWorkContentReader.swift, TextMouth/Services/Import/IWork/IWorkDocumentWalk.swift, TextMouth/Services/Import/IWork/IWorkTableReader.swift, research/IWORK-READING-2026-11-28.md -->
+<!-- id: iwork-readers; keys: Pages, Keynote, Numbers, IWA, Snappy, protobuf, IWorkLabels, IWorkLimits; src: TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Parsers/IWork/IWorkPackage.swift, TextMouth/Parsers/IWork/IWorkBytes.swift, TextMouth/Parsers/IWork/IWorkObjectStore.swift, TextMouth/Parsers/IWork/IWorkContentReader.swift, TextMouth/Parsers/IWork/IWorkDocumentWalk.swift, TextMouth/Parsers/IWork/IWorkTableReader.swift, research/IWORK-READING-2026-11-28.md -->
 
 - The format is Apple's and unpublished; [the research](../../../research/IWORK-READING-2026-11-28.md) records the field numbers read and how they were checked.
 - Layers, bottom up:

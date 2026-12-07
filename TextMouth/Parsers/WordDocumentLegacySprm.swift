@@ -40,7 +40,7 @@ import Foundation
 /// The sprms the reader acts on are turned into their Word 97 form
 /// (`translation`), so that the readers of properties, styles, and sections
 /// are one for both formats.
-enum WordLegacySprm {
+package enum WordLegacySprm {
 
     // MARK: Sizes
 
@@ -136,7 +136,7 @@ enum WordLegacySprm {
 
     /// `grpprl` as a list of Word 97 sprms of the same meaning, for those
     /// the reader acts on; a piece's modifiers (`Prm1`) are kept in that form.
-    static func modern(_ grpprl: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
+    package static func modern(_ grpprl: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
         var result: [UInt8] = []
         forEach(in: grpprl) { opcode, operand in
             result.append(UInt8(opcode & 0xFF))
@@ -152,7 +152,7 @@ enum WordLegacySprm {
     /// `grpprl` the reader acts on, in order. A sprm the table does not hold,
     /// or whose operand runs past the end, ends the walk (a lone zero byte,
     /// the padding Word leaves, is one such: no sprm has the opcode 0).
-    static func forEach(in grpprl: ArraySlice<UInt8>, _ body: (_ opcode: Int, _ operand: ArraySlice<UInt8>) -> Void) {
+    package static func forEach(in grpprl: ArraySlice<UInt8>, _ body: (_ opcode: Int, _ operand: ArraySlice<UInt8>) -> Void) {
         var position = grpprl.startIndex
         while position < grpprl.endIndex {
             let opcode = Int(grpprl[position])

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The spreadsheet readers against files made to hurt (FMT35, FMT36,
 /// FMT15): a spreadsheet is untrusted, and every one of these must end in a

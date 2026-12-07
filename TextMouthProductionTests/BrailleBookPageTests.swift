@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A braille book's pages (PG12): each braille page of a BRF or a PEF is a
 /// page marker in the book's content.md where its first word is read,

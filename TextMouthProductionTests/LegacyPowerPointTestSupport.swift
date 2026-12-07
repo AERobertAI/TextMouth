@@ -1,5 +1,5 @@
 import Foundation
-@testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Building Legacy PowerPoint Presentations in Code
 

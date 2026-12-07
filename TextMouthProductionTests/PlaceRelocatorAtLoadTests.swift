@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Moving a book's places when its text is loaded, with no old text to diff
 /// with (T06's branch E, `PlaceRelocator.relocate(_:within:movedAt:)`): the

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The working copy an open audiobook in a cloud library plays from (FR02):
 /// the clone of its package, how the book's files map into it, the sweep of

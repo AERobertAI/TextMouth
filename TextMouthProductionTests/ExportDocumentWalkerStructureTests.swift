@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// What the walk of a book's content.md keeps besides its words when a
 /// writer asks for the book's structure (FMT28): where the chapters begin

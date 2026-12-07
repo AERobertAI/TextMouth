@@ -20,25 +20,25 @@ import Foundation
 /// single byte. For a document of two-byte characters the code page is the
 /// document's: the double-byte one the fonts' character sets name (a Far East
 /// font), else the language's.
-struct WordLegacyCharacters {
+package struct WordLegacyCharacters {
 
     // MARK: State
 
     /// Bytes for each character: 1, or 2 for the 16-bit units of `fExtChar`.
-    let width: Int
+    package let width: Int
     /// The code page's encoding.
     private let encoding: String.Encoding
     /// The code unit of each single byte.
     private let singleBytes: [UInt16]
     /// The document's fonts.
-    let fonts: WordFontTable
+    package let fonts: WordFontTable
     /// Whether the FIB marks the document as the Macintosh's (`chs` 256).
-    let isMacintosh: Bool
+    package let isMacintosh: Bool
     /// The language the FIB names (`lid`).
-    let languageIdentifier: Int
+    package let languageIdentifier: Int
 
     /// Characters stored `width` bytes each in `encoding`.
-    init(width: Int, encoding: String.Encoding, fonts: WordFontTable = .none, isMacintosh: Bool = false, languageIdentifier: Int = 0) {
+    package init(width: Int, encoding: String.Encoding, fonts: WordFontTable = .none, isMacintosh: Bool = false, languageIdentifier: Int = 0) {
         self.width = width
         self.encoding = encoding
         singleBytes = Self.table(for: encoding)
@@ -48,7 +48,7 @@ struct WordLegacyCharacters {
     }
 
     /// The code unit of each single byte in `encoding`.
-    static func table(for encoding: String.Encoding) -> [UInt16] {
+    package static func table(for encoding: String.Encoding) -> [UInt16] {
         (0..<256).map { byte in
             // Controls and ASCII are themselves in every code page this reads (a field
             // mark, a tab, a page break must stay what they are), except a line feed.
@@ -65,7 +65,7 @@ struct WordLegacyCharacters {
     /// The code unit of each single byte of text in the font named Symbol: the Adobe Symbol encoding
     /// (`AdobeSymbolEncoding.wordScalar(forCode:)`) from 0x20 up, a space for a code with no character a voice can
     /// speak, and the control bytes as themselves (a line feed a line break, as in every table).
-    static func symbolFontTable() -> [UInt16] {
+    package static func symbolFontTable() -> [UInt16] {
         (0..<256).map { byte in
             if byte == 0x0A { return 0x0B }
             if byte < 0x20 { return UInt16(byte) }
@@ -84,12 +84,12 @@ struct WordLegacyCharacters {
     // MARK: Decoding
 
     /// The code unit of the single byte `byte`.
-    func unit(ofByte byte: UInt8) -> UInt16 { singleBytes[Int(byte)] }
+    package func unit(ofByte byte: UInt8) -> UInt16 { singleBytes[Int(byte)] }
 
     /// What a stored 16-bit unit reads as: one code unit, or two.
-    struct Decoded {
-        var first: UInt16
-        var second: UInt16?
+    package struct Decoded {
+        package var first: UInt16
+        package var second: UInt16?
     }
 
     /// The characters of the 16-bit stored unit `stored`: a byte with a zero above it is that byte; a
@@ -97,7 +97,7 @@ struct WordLegacyCharacters {
     /// bytes, the high one first, as textutil reads it: a document of this age holds a stray single byte
     /// beside the pairs now and then (a paragraph mark among them, which must not be lost).
     /// `cache` keeps the pairs already decoded: a document has few different characters.
-    func characters(ofStored stored: UInt16, cache: inout [UInt16: Decoded]) -> Decoded {
+    package func characters(ofStored stored: UInt16, cache: inout [UInt16: Decoded]) -> Decoded {
         let high = UInt8(stored >> 8)
         let low = UInt8(stored & 0xFF)
         if high == 0 { return Decoded(first: singleBytes[Int(low)], second: nil) }
@@ -117,7 +117,7 @@ struct WordLegacyCharacters {
     /// whose WordDocument stream is `document`. The language's code page is the document's
     /// (Mac Roman for a Macintosh document) unless its characters are two bytes each, when a
     /// font of a Far East character set names the double-byte code page.
-    static func characters(of fib: WordFileInformationBlock, in document: OLEBytes) -> WordLegacyCharacters {
+    package static func characters(of fib: WordFileInformationBlock, in document: OLEBytes) -> WordLegacyCharacters {
         let width = fib.hasTwoByteCharacters ? 2 : 1
         var fonts = WordFontTable.none
         if let range = try? fib.range(of: .fontTable, in: document), let table = try? WordFontTable.legacy(range: range, in: document) {
@@ -140,17 +140,17 @@ struct WordLegacyCharacters {
     }
 
     /// The code pages whose characters can be two bytes.
-    static let doubleByteCodePages: Set<String> = ["cp932", "cp936", "cp949", "cp950"]
+    package static let doubleByteCodePages: Set<String> = ["cp932", "cp936", "cp949", "cp950"]
 
     /// The encoding the catalog names `identifier`.
-    static func encoding(named identifier: String) -> String.Encoding? {
+    package static func encoding(named identifier: String) -> String.Encoding? {
         TextEncodingCatalog.entry(forIdentifier: identifier)?.encoding
     }
 
     /// The code page for a font's character set, or nil for ANSI (0), symbol
     /// (2), the default (1), and ones this does not know: those say nothing
     /// that the language does not.
-    static func codePage(ofFontCharacterSet set: Int) -> String? {
+    package static func codePage(ofFontCharacterSet set: Int) -> String? {
         switch set {
         case 128: return "cp932"
         case 129, 130: return "cp949"
@@ -170,7 +170,7 @@ struct WordLegacyCharacters {
 
     /// The code page for a Windows language identifier (`lid`): by its
     /// primary language, the low ten bits, and for Chinese by its region too.
-    static func codePage(ofLanguage lid: Int) -> String {
+    package static func codePage(ofLanguage lid: Int) -> String {
         switch lid & 0x3FF {
         case 0x04: return [0x0804, 0x1004].contains(lid) ? "cp936" : "cp950"
         case 0x11: return "cp932"

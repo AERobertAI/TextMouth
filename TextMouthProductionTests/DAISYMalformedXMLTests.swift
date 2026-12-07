@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A damaged DAISY file must never turn silently into a shorter book (TODO T04).
 /// Structure files (OPF, NCX, SMIL) that break off or are not well-formed

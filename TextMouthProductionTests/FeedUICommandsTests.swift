@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The feed reader's commands (FR03): what a feed and an item offer, by
 /// where an item's download stands, and what each does through the engine,

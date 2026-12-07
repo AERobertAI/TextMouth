@@ -2,6 +2,7 @@ import Foundation
 import ZIPFoundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 private func isDAISYZipFile(url: URL) -> Bool {
     DAISYParser.isDAISYZip(url: url)

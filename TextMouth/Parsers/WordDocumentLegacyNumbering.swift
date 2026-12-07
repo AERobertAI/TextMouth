@@ -35,7 +35,7 @@ import Foundation
 /// third of which holds `fPrev` as its bit 2), a font and a size, the number
 /// the count starts at (a 16-bit one, at 10), the indent and the space, four
 /// flag bytes, and the text before and after in 32 bytes (at 20).
-enum WordLegacyNumbering {
+package enum WordLegacyNumbering {
 
     /// The size of an `ANLD`, in bytes.
     private static let anldSize = 52
@@ -59,7 +59,7 @@ enum WordLegacyNumbering {
     /// - Parameters:
     ///   - characters: how the `ANLD`'s text is read.
     ///   - styles: where a paragraph that names no level of its own finds its style's.
-    static func apply(
+    package static func apply(
         to paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordLegacyCharacters, styles: WordStyleSheet
     ) -> (paragraphs: WordFormatRuns<WordParagraphFormat>, lists: WordListTables) {
         var kinds: [Kind] = []

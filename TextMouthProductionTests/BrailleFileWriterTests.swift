@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Tests for `BrailleFileWriter` (FMT22, Phase A): the BRF and PEF writers.
 /// The real samples are the oracle: the pages of the BRF sample, written

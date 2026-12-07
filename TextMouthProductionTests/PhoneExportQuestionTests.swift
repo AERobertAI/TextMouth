@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// `PhoneExportQuestion` and `PhoneExportQuestionPrompt`: the question an
 /// export on the iPhone asks about a chapter nested too deeply (FR24, FR31),

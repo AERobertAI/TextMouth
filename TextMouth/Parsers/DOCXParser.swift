@@ -1,10 +1,12 @@
 import Foundation
+import TextMouthArchives
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - Error Types
 
 /// Errors that can occur when parsing a DOCX file
-enum DOCXParserError: LocalizedError, LogDescribing {
+package enum DOCXParserError: LocalizedError, LogDescribing {
     case fileNotFound(String)
     case invalidArchive
     case missingEntry(String)
@@ -19,7 +21,7 @@ enum DOCXParserError: LocalizedError, LogDescribing {
     /// through (`XMLInputGuard`). `file` is the part's path inside the package.
     case unsafeXML(file: String, problem: XMLInputGuard.Problem)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .fileNotFound(let path):
             // Translators: Why a Word document (.docx) could not be imported: there is no file at its path. %@ is the path.
@@ -39,7 +41,7 @@ enum DOCXParserError: LocalizedError, LogDescribing {
 
     /// The error in English for the debug log, which stays English whatever
     /// language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         switch self {
         case .fileNotFound(let path): return "DOCX file not found at: \(path)" // l10n: no (debug log)
         case .invalidArchive: return "The DOCX file could not be opened as a ZIP archive." // l10n: no (debug log)
@@ -58,30 +60,30 @@ enum DOCXParserError: LocalizedError, LogDescribing {
 /// to Markdown. A .docx file is a ZIP archive containing XML files; the main content
 /// lives in word/document.xml with styles defined in word/styles.xml and list
 /// numbering in word/numbering.xml.
-enum DOCXParser {
+package enum DOCXParser {
 
     /// Paths of the package parts TextMouth reads, as a DOCX package names them.
-    enum Part {
+    package enum Part {
         /// The document's text: paragraphs, runs, tables, and hyperlinks.
-        static let document = "word/document.xml"
+        package static let document = "word/document.xml"
         /// Paragraph style definitions, which mark headings and list styles.
-        static let styles = "word/styles.xml"
+        package static let styles = "word/styles.xml"
         /// List definitions, which say whether each list is bulleted or numbered.
-        static let numbering = "word/numbering.xml"
+        package static let numbering = "word/numbering.xml"
         /// The fonts' declared character sets, which say how a symbol is read.
-        static let fontTable = "word/fontTable.xml"
+        package static let fontTable = "word/fontTable.xml"
         /// The document's relationships, which hold its hyperlink targets.
-        static let documentRelationships = "word/_rels/document.xml.rels"
+        package static let documentRelationships = "word/_rels/document.xml.rels"
         /// Core properties: the document's title and author.
-        static let coreProperties = "docProps/core.xml"
+        package static let coreProperties = "docProps/core.xml"
         /// The document's footnotes, read after its text.
-        static let footnotes = "word/footnotes.xml"
+        package static let footnotes = "word/footnotes.xml"
         /// The document's endnotes, read after its footnotes.
-        static let endnotes = "word/endnotes.xml"
+        package static let endnotes = "word/endnotes.xml"
     }
 
     /// Parse a DOCX file into DocumentContent for reading/playback
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         // This parse reads no page markers (its Markdown goes to the plain
         // `MarkdownDocParser.parse`), so none are written (PG07).
         let markdown = try extractMarkdown(from: url, includesPages: false)
@@ -93,7 +95,7 @@ enum DOCXParser {
         // the file's name and the unknown author stand, as for a document
         // with no core properties at all.
         let docTitle = metadata?.namedTitle ?? title
-        let docAuthor = metadata?.namedAuthor ?? Book.unknownAuthor
+        let docAuthor = metadata?.namedAuthor ?? AuthorPlaceholder.unknownAuthor
 
         let content = try MarkdownDocParser.parse(markdown: markdown, title: docTitle)
         return DocumentContent(
@@ -118,7 +120,7 @@ enum DOCXParser {
     ///   text part is damaged before any of its text. A damaged notes part
     ///   refuses nothing: its damage is reported and its notes are left out.
     ///   `ImportCancelled` when the import running it is cancelled.
-    static func extractMarkdown(
+    package static func extractMarkdown(
         from url: URL,
         includesPages: Bool = true,
         reportIncompleteContent: (DOCXParserError) -> Void = DOCXParser.logIncompleteContent
@@ -223,7 +225,7 @@ enum DOCXParser {
     /// its text was read: one line in the console and in the debug log. The
     /// import layer has no warning channel yet, so the reader is not told;
     /// the recovered words stay readable either way.
-    static func logIncompleteContent(_ diagnostic: DOCXParserError) {
+    package static func logIncompleteContent(_ diagnostic: DOCXParserError) {
         PackageDamage.log(diagnostic, tag: "DOCX_INCOMPLETE_CONTENT")
     }
 
@@ -235,7 +237,7 @@ enum DOCXParser {
     ///   to the console and the debug log.
     /// - Returns: nil when the file cannot be opened, has no core properties,
     ///   or has damaged ones.
-    static func readMetadata(
+    package static func readMetadata(
         from url: URL,
         reportDamagedMetadata: (DOCXParserError) -> Void = DOCXParser.logDamagedMetadata
     ) throws -> DOCXMetadata? {
@@ -256,14 +258,14 @@ enum DOCXParser {
 
     /// Default report for damaged core properties: one line in the console
     /// and in the debug log. The document is read under its file name.
-    static func logDamagedMetadata(_ damage: DOCXParserError) {
+    package static func logDamagedMetadata(_ damage: DOCXParserError) {
         PackageDamage.log(damage, tag: "DOCX_DAMAGED_METADATA")
     }
 
     /// Read style semantics using the same archive path as full conversion.
     /// Exposed internally so regression tests validate the production style parser.
     /// - Throws: `DOCXParserError.malformedXML` when the styles part is damaged.
-    static func readStyles(from url: URL) throws -> DOCXStyles {
+    package static func readStyles(from url: URL) throws -> DOCXStyles {
         try parseStyles(from: IndexedArchive(try openArchive(at: url)))
     }
 

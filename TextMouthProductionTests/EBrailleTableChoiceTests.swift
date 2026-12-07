@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The braille table an eBraille book is read with (FMT40), chosen from the
 /// braille systems its package document names: by the registry's code and

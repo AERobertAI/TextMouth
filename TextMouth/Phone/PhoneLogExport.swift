@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Gathers TextMouth's recent logs into one text file, for Settings' Share
 /// Logs… on the phone (the iPhone interface spec, under "Settings"): without

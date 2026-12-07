@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Routing app-wide actions to windows (TODO A05): who takes each action in
 /// every window arrangement, taking it exactly once through the router, and

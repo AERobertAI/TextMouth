@@ -2,6 +2,7 @@ import Combine
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The FR02 cloud contract's own logic (CloudStorageContract.swift): the
 /// progress arithmetic, the wording of every state and error, the shared

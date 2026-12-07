@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book's changed files in the store (B37): what counts as a change to upload
 /// (`StoreBackup.look(at:)`, `StoreBackup.back(up:)`), and how a device that

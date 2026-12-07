@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TextMouthParsers
 import Vision
 
 // MARK: - The Reader

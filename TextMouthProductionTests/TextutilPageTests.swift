@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pages of the documents textutil reads (PG11, fixing B13): rich text,
 /// Word 97-2003, and Word 2003 XML, whose HTML keeps no page break and joins

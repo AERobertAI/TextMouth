@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A slide deck imported as a book (FMT33, FMT36), from end to end: the
 /// format its file is taken for, the title and author the book is listed

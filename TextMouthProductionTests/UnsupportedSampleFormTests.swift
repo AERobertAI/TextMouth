@@ -1,6 +1,7 @@
 import AudioToolbox
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A valid audio file whose samples are of a form TextMouth cannot decode is
 /// told so, never called damaged (B15). The form comes from the file's own

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The library counts its books only and names its feeds beside them (FR11,
 /// branch A1), as the user answered: "743 books, 2 feeds", in the summary

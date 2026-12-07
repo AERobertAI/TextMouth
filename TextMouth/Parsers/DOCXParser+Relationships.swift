@@ -5,28 +5,28 @@ import Foundation
 /// SAX parser for word/_rels/document.xml.rels to extract hyperlink targets,
 /// and for the relationships part of any part of an Office Open XML package
 /// (a presentation's and a slide's, FMT33).
-class DOCXRelationshipsParser: DOCXSAXParser {
+package class DOCXRelationshipsParser: DOCXSAXParser {
     private var relationships: [String: String] = [:]
 
     /// The kind of each relationship that names one, by its ID: the URI of
     /// its `Type` (".../relationships/notesSlide"). Filled by `parse()`.
-    private(set) var types: [String: String] = [:]
+    package private(set) var types: [String: String] = [:]
 
     /// The IDs of the relationships whose target is outside the package
     /// (`TargetMode="External"`: a hyperlink, a linked file), which name no
     /// part. Filled by `parse()`.
-    private(set) var externalIDs: Set<String> = []
+    package private(set) var externalIDs: Set<String> = []
 
     /// Read every relationship's ID and target.
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   truncated or not well-formed. Links whose targets came after the
     ///   damage would silently read as bare text.
-    func parse() throws -> [String: String] {
+    package func parse() throws -> [String: String] {
         try parseDocument()
         return relationships
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)

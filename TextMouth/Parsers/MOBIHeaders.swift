@@ -9,73 +9,73 @@ import Foundation
 /// page), with foliate-js's `mobi.js` (MIT) read as a map of the fields'
 /// offsets. Every field is read through `MOBIView`, so a header that is cut
 /// short or points outside its record throws `MOBIError.damaged`.
-struct MOBIHeaders {
+package struct MOBIHeaders {
     // MARK: PalmDOC header (record 0, bytes 0 to 15)
 
     /// 1 none, 2 PalmDOC (LZ77), 17480 HUFF/CDIC.
-    let compression: Int
+    package let compression: Int
     /// The length of the whole text once decompressed.
-    let textLength: Int
+    package let textLength: Int
     /// How many records after record 0 hold the text.
-    let textRecordCount: Int
+    package let textRecordCount: Int
     /// The length each record decompresses to, 4096 in every real book.
-    let recordSize: Int
+    package let recordSize: Int
     /// 0 for a book that is not encrypted.
-    let encryption: Int
+    package let encryption: Int
 
     // MARK: MOBI header (from byte 16)
 
     /// Whether the record holds a MOBI header. A plain PalmDOC book's
     /// record 0 is the PalmDOC header alone, and the fields below are then
     /// their defaults.
-    let hasMOBIHeader: Bool
+    package let hasMOBIHeader: Bool
     /// 65001 for UTF-8, 1252 for Windows-1252.
-    let encoding: Int
+    package let encoding: Int
     /// The format's version: 6 and under for MOBI 6, 8 for KF8.
-    let version: Int
+    package let version: Int
     /// The book's full name, from the header; nil when it holds none that
     /// lies inside the record.
-    let fullName: String?
+    package let fullName: String?
     /// Whether the header says the book carries DRM: its DRM offset is
     /// anything but 0xFFFFFFFF.
-    let hasDRM: Bool
+    package let hasDRM: Bool
     /// The record the Huffman table is in, and how many records the table
     /// and its dictionaries fill; only for compression 17480.
-    let huffmanFirstRecord: Int
-    let huffmanRecordCount: Int
+    package let huffmanFirstRecord: Int
+    package let huffmanRecordCount: Int
     /// The extra-data flags: bit 0 is the multibyte overlap at the end of
     /// each text record, and each other set bit one more trailing entry.
-    let extraDataFlags: Int
+    package let extraDataFlags: Int
     /// The record the NCX index starts at (INDX); nil for a book with none.
-    let indexRecord: Int?
+    package let indexRecord: Int?
 
     // MARK: KF8 fields (from byte 192, in a header of version 8)
 
     /// The record the flow table (FDST) is in; nil when the header names
     /// none, as a MOBI 6 header does not.
-    let flowTableRecord: Int?
+    package let flowTableRecord: Int?
     /// The record the skeleton index (SKEL) starts at; nil for a book with none.
-    let skeletonIndexRecord: Int?
+    package let skeletonIndexRecord: Int?
     /// The record the fragment index (FRAG) starts at; nil for a book with none.
-    let fragmentIndexRecord: Int?
+    package let fragmentIndexRecord: Int?
     /// The record the guide index starts at, which names the book's cover,
     /// contents page, and start; nil for a book with none.
-    let guideIndexRecord: Int?
+    package let guideIndexRecord: Int?
 
     // MARK: EXTH
 
     /// The EXTH records by type, each type's values in the order they
     /// appear. Empty for a book without an EXTH header.
-    let exth: [Int: [[UInt8]]]
+    package let exth: [Int: [[UInt8]]]
 
     /// The EXTH types this reader uses.
-    enum EXTHType {
-        static let author = 100
-        static let publisher = 101
-        static let isbn = 104
-        static let kf8Boundary = 121
-        static let title = 503
-        static let language = 524
+    package enum EXTHType {
+        package static let author = 100
+        package static let publisher = 101
+        package static let isbn = 104
+        package static let kf8Boundary = 121
+        package static let title = 503
+        package static let language = 524
     }
 
     /// Most EXTH records a book may hold. A real book has a few dozen.
@@ -88,7 +88,7 @@ struct MOBIHeaders {
     /// - Parameter requiresMOBIHeader: True for a `BOOKMOBI` book, whose
     ///   record 0 must hold a MOBI header; false for a PalmDOC book, whose
     ///   record 0 may be the PalmDOC header alone.
-    init(record0: MOBIView, requiresMOBIHeader: Bool) throws {
+    package init(record0: MOBIView, requiresMOBIHeader: Bool) throws {
         compression = try record0.uint16(0, "The compression type")
         textLength = try record0.uint32(4, "The text length")
         textRecordCount = try record0.uint16(8, "The text record count")
@@ -162,12 +162,12 @@ struct MOBIHeaders {
 
     /// The text of the first value of EXTH `type`, decoded with the book's
     /// encoding, or nil when there is none.
-    func exthText(_ type: Int) -> String? {
+    package func exthText(_ type: Int) -> String? {
         exth[type]?.first.map { MOBIText.decode($0, encoding: encoding) }
     }
 
     /// Every value of EXTH `type` as text (a book may have several authors).
-    func exthTexts(_ type: Int) -> [String] {
+    package func exthTexts(_ type: Int) -> [String] {
         (exth[type] ?? []).map { MOBIText.decode($0, encoding: encoding) }
     }
 
@@ -181,13 +181,13 @@ struct MOBIHeaders {
     /// Where the KF8 half of a hybrid file begins (EXTH 121), a record
     /// number counted from the start of the file; nil for a book that names
     /// none.
-    var kf8BoundaryRecord: Int? {
+    package var kf8BoundaryRecord: Int? {
         Self.record(exthNumber(EXTHType.kf8Boundary))
     }
 
     /// The first value of EXTH `type` as a big-endian number, or nil when
     /// there is none or it is not 4 bytes.
-    func exthNumber(_ type: Int) -> Int? {
+    package func exthNumber(_ type: Int) -> Int? {
         guard let value = exth[type]?.first, value.count == 4 else { return nil }
         return value.reduce(0) { $0 << 8 | Int($1) }
     }

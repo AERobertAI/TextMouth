@@ -1,6 +1,8 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// An M3U or M3U8 playlist of local files imports as one book of tracks
 /// (FMT10): through the folder import's own staging, copying, manifest

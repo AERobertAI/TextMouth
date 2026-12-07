@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// PLS and XSPF playlists (FMT12): read into the same `M3UPlaylist` an M3U
 /// file makes, so the import after them is the one FMT10 built. These tests

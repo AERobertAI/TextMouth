@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 // MARK: - Escaping Only What Markdown Needs
 

@@ -21,7 +21,7 @@ import Foundation
 /// The buffers are unsafe pointers, for speed in the innermost loop of the
 /// decoder; every index into them is made here from the filter's own
 /// order, never from a file's bytes.
-final class MonkeysAudioFilter {
+package final class MonkeysAudioFilter {
     /// The samples a buffer holds beyond the filter's order before it rolls.
     private static let window = 512
 
@@ -48,7 +48,7 @@ final class MonkeysAudioFilter {
 
     /// A filter of `order` weights (16, or a multiple of 32) whose output
     /// is shifted down by `shift` bits.
-    init(order: Int, shift: Int, isWide: Bool, isInterim: Bool) {
+    package init(order: Int, shift: Int, isWide: Bool, isInterim: Bool) {
         self.order = order
         self.shift = Int64(shift)
         rounding = Int64(1) << Int64(shift - 1)
@@ -80,7 +80,7 @@ final class MonkeysAudioFilter {
     }
 
     /// The state every frame starts from: no weights and no history.
-    func reset() {
+    package func reset() {
         weights.update(repeating: 0, count: order)
         weights16.update(repeating: 0, count: order)
         input.update(repeating: 0, count: order + 1)
@@ -100,7 +100,7 @@ final class MonkeysAudioFilter {
 
     /// Undoes the filter on `residual`: the sample, with the weights moved
     /// by the residual's sign and the history moved on.
-    func decompress(_ residual: Int64) -> Int64 {
+    package func decompress(_ residual: Int64) -> Int64 {
         let output = isWide ? decompressWide(residual) : decompressNarrow(residual)
         current += 1
         if current == Self.window + order {
@@ -232,7 +232,7 @@ private struct MonkeysAudioRollBuffer {
 /// Every sum is narrowed to the file's width exactly where the format's
 /// own decoder narrows it (`narrowed`), 32 bits for files of up to 24 bits
 /// and 64 bits for 32-bit files.
-struct MonkeysAudioPredictor {
+package struct MonkeysAudioPredictor {
     /// Whether the file's samples are 32-bit numbers.
     private let isWide: Bool
     /// The "interim" form: files of 24 bits written by a few versions that
@@ -258,7 +258,7 @@ struct MonkeysAudioPredictor {
 
     /// The compression levels and the filters each uses, last undone first
     /// in the list: (order, shift).
-    static func filterShapes(forLevel level: Int) -> [(order: Int, shift: Int)]? {
+    package static func filterShapes(forLevel level: Int) -> [(order: Int, shift: Int)]? {
         switch level {
         case 1_000: return []
         case 2_000: return [(16, 11)]
@@ -271,7 +271,7 @@ struct MonkeysAudioPredictor {
 
     /// A predictor for a file of `level` and `bitsPerSample`; nil for a
     /// compression level the format does not define.
-    init?(level: Int, bitsPerSample: Int, isInterim: Bool) {
+    package init?(level: Int, bitsPerSample: Int, isInterim: Bool) {
         guard let shapes = Self.filterShapes(forLevel: level) else { return nil }
         let isWide = bitsPerSample >= 32
         self.isWide = isWide
@@ -288,7 +288,7 @@ struct MonkeysAudioPredictor {
     }
 
     /// The state every frame starts from.
-    mutating func reset() {
+    package mutating func reset() {
         for filter in filters { filter.reset() }
         predictionA.reset()
         predictionB.reset()
@@ -311,7 +311,7 @@ struct MonkeysAudioPredictor {
 
     /// The sample that `residual` stands for, given `other`, the other
     /// channel's value for this frame (0 where there is none).
-    mutating func decompress(_ residual: Int64, other: Int64 = 0) -> Int32 {
+    package mutating func decompress(_ residual: Int64, other: Int64 = 0) -> Int32 {
         if filled == MonkeysAudioRollBuffer.window {
             predictionA.roll()
             predictionB.roll()

@@ -3,6 +3,7 @@ import Darwin
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The generated inputs PerformanceBaselineTests measure with, shaped like the
 // developer's library and books, never the live library (TODO Q05): the

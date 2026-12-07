@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// A library host that holds an empty library and notes whether each sync let downloads start.
 @MainActor private final class ConnectionHost: SyncLibraryHost {

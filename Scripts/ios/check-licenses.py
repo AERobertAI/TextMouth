@@ -41,7 +41,8 @@ LICENSES_ROOT = "Licenses"
 # project.yml.
 LIBRARY_LICENCES = {
     "zipfoundation": ("ZIPFoundation", ["Vendor/package-licenses/ZIPFoundation/LICENSE"]),
-    "swift-cmark": ("swift-cmark", ["Vendor/package-licenses/swift-cmark/COPYING"]),
+    # swift-cmark, copied into Vendor/swift-cmark and built as the CMarkGFM_iOS library (no longer a package).
+    "CMarkGFM_iOS": ("swift-cmark", ["Vendor/swift-cmark/COPYING"]),
     "SwiftSoup_iOS": ("SwiftSoup", ["Vendor/SwiftSoup/LICENSE"]),
     "LAME_iOS": ("LAME", ["Vendor/lame/COPYING", "Vendor/lame/LICENSE"]),
     # FFmpeg (FMT50), which the iPhone app links to run the FFmpeg session in its own process (FMT54): the release's
@@ -54,8 +55,11 @@ LIBRARY_LICENCES = {
 }
 
 # Targets that are TextMouth's own code, which need no third-party notice: the
-# exception catcher, and the braille translation around liblouis (DR34).
-OWN_CODE = {"ObjCExceptionCatcher_iOS", "TextMouthBrailleLibrary_iOS"}
+# exception catcher, the braille translation around liblouis (DR34), and
+# TextMouth's own modules, the static libraries the app's Base, Archives,
+# Parsers, Feeds, Search, and Export folders build into (FR76, R109).
+OWN_CODE = {"ObjCExceptionCatcher_iOS", "TextMouthBrailleLibrary_iOS", "TextMouthBase_iOS", "TextMouthArchives_iOS",
+            "TextMouthParsers_iOS", "TextMouthFeeds_iOS", "TextMouthSearch_iOS", "TextMouthExport_iOS"}
 
 # Code the iPhone app does not link but its shared readers follow, whose
 # licence asks that its notice travel with the app (the MOBI reader follows

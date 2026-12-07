@@ -4,6 +4,7 @@ import Foundation
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The inputs shared by the text pipeline's golden and benchmark tests
 /// (PERF18 to PERF25 in TODO-2026-09-04.md).

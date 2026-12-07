@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Opening the audio editor (FR04): Edit Audio… in a library row's commands
 /// and the reader's Book menu; a book of several tracks asks which, by

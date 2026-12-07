@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own OpenDocument reader (FMT27) on files built to hurt it: a
 /// book's file is untrusted input, and the reader must end every one of

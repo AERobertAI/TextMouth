@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// What TextMouth shows when the Mac's speech engine refuses a passage twice
 /// and speech stops there (B05): the speech service's record of its newest

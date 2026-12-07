@@ -19,7 +19,7 @@ import Foundation
 ///
 /// An index is a picture of the tree as it was when it was made: it is made
 /// again after any change to the document.
-struct XMLElementIndex {
+package struct XMLElementIndex {
 
     /// An element, and the local name of the element that holds it (nil for
     /// the root), for a path that asks for children of an element by name.
@@ -32,7 +32,7 @@ struct XMLElementIndex {
     private let entriesByLocalName: [String: [Entry]]
 
     /// The index of `document`'s elements.
-    init(_ document: XMLDocument) {
+    package init(_ document: XMLDocument) {
         var entries: [String: [Entry]] = [:]
         // The elements still to visit, each with the local name of its
         // parent, last first, so that they come off the stack in document order.
@@ -51,14 +51,14 @@ struct XMLElementIndex {
 
     /// The elements whose local name is `name`, in document order: what
     /// `//*[local-name()='name']` returns.
-    func elements(named name: String) -> [XMLElement] {
+    package func elements(named name: String) -> [XMLElement] {
         (entriesByLocalName[name] ?? []).map(\.element)
     }
 
     /// The elements whose local name is `name` and whose parent's is
     /// `parentName`, in document order: what
     /// `//*[local-name()='parentName']/*[local-name()='name']` returns.
-    func elements(named name: String, insideParentNamed parentName: String) -> [XMLElement] {
+    package func elements(named name: String, insideParentNamed parentName: String) -> [XMLElement] {
         (entriesByLocalName[name] ?? []).filter { $0.parentLocalName == parentName }.map(\.element)
     }
 }
@@ -68,7 +68,7 @@ struct XMLElementIndex {
 extension XMLElement {
     /// The child elements whose local name is `name`, in order: what
     /// `*[local-name()='name']` returns for this element, without a query.
-    func childElements(localName name: String) -> [XMLElement] {
+    package func childElements(localName name: String) -> [XMLElement] {
         (children ?? []).compactMap { child in
             guard let element = child as? XMLElement, element.localName == name else { return nil }
             return element
@@ -78,7 +78,7 @@ extension XMLElement {
     /// The first `text` element inside one of this element's `navLabel`
     /// children, as an NCX entry writes its label: what
     /// `*[local-name()='navLabel']/*[local-name()='text']` returns first.
-    var firstNavLabelText: XMLElement? {
+    package var firstNavLabelText: XMLElement? {
         childElements(localName: "navLabel").lazy.compactMap { $0.childElements(localName: "text").first }.first
     }
 }

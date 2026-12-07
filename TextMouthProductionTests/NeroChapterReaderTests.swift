@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `NeroChapterReader` reads a Nero `chpl` chapter list from an MPEG-4 file's
 /// own bytes, and `AudioPlaybackService.extractChapters` falls back to it when

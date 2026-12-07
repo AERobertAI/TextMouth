@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Real writes of a text long enough for several of the synthesizer's
 /// segments, through the app's own two write paths: the engine's render

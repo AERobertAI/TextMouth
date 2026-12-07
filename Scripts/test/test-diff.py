@@ -52,8 +52,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import difflint  # noqa: E402
 from difflint import FileDiff, GitError  # noqa: E402
+import testkit  # noqa: E402
 
-DEFAULT_PATHS = ["TextMouthProductionTests"]
+# Every Mac test bundle's folder, the host-free one's too (TL43), so a test file moved from one bundle to the other
+# reads as renamed, not deleted; a folder not in the tree yet adds nothing.
+DEFAULT_PATHS = list(testkit.MAC_TEST_FOLDERS)
 
 # How findings are counted in the last line. A kind that is missing here
 # (MOVED-TEST) is informational and is not counted.

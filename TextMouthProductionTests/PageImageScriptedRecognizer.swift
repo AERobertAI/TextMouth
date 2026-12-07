@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A recognizer that answers each picture it is asked about with the next of
 /// its answers, in order (no lines once they run out), and records each

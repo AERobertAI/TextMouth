@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Plain-text, Markdown, and HTML books read the same whatever encoding and
 /// line endings their files are written with, along both reading paths: the

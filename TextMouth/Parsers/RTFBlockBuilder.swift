@@ -9,13 +9,13 @@ import Foundation
 ///
 /// It knows nothing of RTF's syntax; the interpreter tells it what the
 /// document says in the document's order.
-struct RTFBlockBuilder {
+package struct RTFBlockBuilder {
 
     // MARK: Kinds
 
     /// What a finished paragraph is, as the interpreter decides it from the
     /// paragraph's style, outline level, and list.
-    enum Kind: Equatable {
+    package enum Kind: Equatable {
         /// A paragraph of body text.
         case body
         /// A heading at this level, 1 to 6.
@@ -32,13 +32,13 @@ struct RTFBlockBuilder {
     /// and paragraph): once it is gone the document is too large.
     private var budget: Int64
     /// The limit, for the error that names it.
-    let limit: Int64
+    package let limit: Int64
     /// What the budget was when this builder began, so that what it spent
     /// can be charged to the builder it works beside (`spentBytes`).
     private let startingBudget: Int64
 
     /// The finished blocks.
-    private(set) var blocks: [RTFBlock] = []
+    package private(set) var blocks: [RTFBlock] = []
     /// The paragraph being read, less its open run.
     private var paragraph = RTFParagraph()
     /// The run being written: text joins it, in place, while its style stays
@@ -57,7 +57,7 @@ struct RTFBlockBuilder {
 
     /// How many page breaks the document holds. Breaks with no word after
     /// them count: a document with too many has no pages at all.
-    private(set) var pageBreaks = 0
+    package private(set) var pageBreaks = 0
     /// The breaks waiting for the next letter or digit, where their pages
     /// begin.
     private var pendingBreaks = 0
@@ -97,7 +97,7 @@ struct RTFBlockBuilder {
     /// - Parameters:
     ///   - limit: the most text the whole document may make.
     ///   - budget: what is left of `limit` to spend; all of it by default.
-    init(includesPages: Bool, limit: Int64, budget: Int64? = nil) {
+    package init(includesPages: Bool, limit: Int64, budget: Int64? = nil) {
         self.includesPages = includesPages
         self.limit = limit
         self.budget = budget ?? limit
@@ -105,16 +105,16 @@ struct RTFBlockBuilder {
     }
 
     /// What is left of the budget.
-    var remainingBudget: Int64 { budget }
+    package var remainingBudget: Int64 { budget }
 
     /// What this builder has spent since it began.
-    var spentBytes: Int64 { startingBudget - budget }
+    package var spentBytes: Int64 { startingBudget - budget }
 
     // MARK: Words
 
     /// Charges `bytes` to the budget.
     /// - Throws: `DocumentTooLargeError` when the budget is spent.
-    mutating func spend(_ bytes: Int64) throws {
+    package mutating func spend(_ bytes: Int64) throws {
         budget -= bytes
         guard budget >= 0 else { throw DocumentTooLargeError(limit: limit) }
     }
@@ -123,7 +123,7 @@ struct RTFBlockBuilder {
     /// the page breaks that wait written right before its first letter or
     /// digit. Text that continues a run in the same style joins it.
     /// - Throws: `DocumentTooLargeError`.
-    mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int) throws {
+    package mutating func appendText(_ text: String, bold: Bool, italic: Bool, size: Int) throws {
         guard !text.isEmpty else { return }
         try spend(Int64(text.utf8.count) + Self.runAllowance)
         // A section break is settled by the first words after it, not by
@@ -182,7 +182,7 @@ struct RTFBlockBuilder {
     /// takes it out of the paragraph and returns it; otherwise leaves the
     /// paragraph as it is and returns nil.
     /// - Parameter bullets: the characters that are bullets.
-    mutating func takeBulletMark(from bullets: Set<Character>) -> String? {
+    package mutating func takeBulletMark(from bullets: Set<Character>) -> String? {
         closeRun()
         guard paragraph.inlines.count == 1, case .text(let text, _, _, _) = paragraph.inlines[0] else { return nil }
         let mark = text.trimmingCharacters(in: .whitespaces)
@@ -192,7 +192,7 @@ struct RTFBlockBuilder {
     }
 
     /// `\line`: a line break inside the paragraph.
-    mutating func appendLineBreak() {
+    package mutating func appendLineBreak() {
         closeRun()
         paragraph.inlines.append(.lineBreak)
     }
@@ -200,14 +200,14 @@ struct RTFBlockBuilder {
     // MARK: Page breaks
 
     /// A hard page break (`\page`): the next letter or digit begins a page.
-    mutating func addPageBreak() {
+    package mutating func addPageBreak() {
         guard includesPages else { return }
         pageBreaks += 1
         pendingBreaks += 1
     }
 
     /// `\pagebb`, or a style with it: the paragraph begins a page, once.
-    mutating func addParagraphPageBreak() {
+    package mutating func addParagraphPageBreak() {
         guard !paragraphBreakCounted else { return }
         paragraphBreakCounted = true
         if hasCountedText {
@@ -217,7 +217,7 @@ struct RTFBlockBuilder {
     }
 
     /// Words of the paragraph were left out because they are not read.
-    mutating func noteUnreadWords(_ text: String) {
+    package mutating func noteUnreadWords(_ text: String) {
         if text.contains(where: { !$0.isWhitespace }) { paragraphHadUnreadWords = true }
     }
 
@@ -234,20 +234,20 @@ struct RTFBlockBuilder {
     }
 
     /// Whether the paragraph being read holds a word so far.
-    var currentParagraphHasWords: Bool {
+    package var currentParagraphHasWords: Bool {
         if paragraph.hasWords { return true }
         return openRun?.text.contains(where: { !$0.isWhitespace }) ?? false
     }
 
     /// `\sect`: a section ends. Whether the next one begins a page is known
     /// when its first words come (`\sbknone` and the rest come before them).
-    mutating func beginSectionBreak() {
+    package mutating func beginSectionBreak() {
         sectionBreakPending = true
         sectionStartsPage = true
     }
 
     /// `\sectd` and `\sbk…`: whether the section being begun starts a page.
-    mutating func setSectionStartsPage(_ startsPage: Bool) {
+    package mutating func setSectionStartsPage(_ startsPage: Bool) {
         sectionStartsPage = startsPage
     }
 
@@ -264,7 +264,7 @@ struct RTFBlockBuilder {
     /// dropped (but ends a table that is open, unless it is in the table).
     /// - Parameter inTable: whether the paragraph is part of a table cell.
     /// - Throws: `DocumentTooLargeError`.
-    mutating func finishParagraph(_ kind: Kind, inTable: Bool) throws {
+    package mutating func finishParagraph(_ kind: Kind, inTable: Bool) throws {
         closeRun()
         let finished = paragraph
         paragraph = RTFParagraph()
@@ -296,7 +296,7 @@ struct RTFBlockBuilder {
     ///   - inTable: whether the paragraph that ended is in a table's cell.
     ///   - afterCell: whether a `\cell` ended it, so that the cell has been
     ///     closed into its row.
-    mutating func appendBoxBlocks(_ boxes: [RTFBlock], inTable: Bool, afterCell: Bool) {
+    package mutating func appendBoxBlocks(_ boxes: [RTFBlock], inTable: Bool, afterCell: Bool) {
         var boxes = boxes
         guard inTable else {
             for index in boxes.indices {
@@ -397,7 +397,7 @@ struct RTFBlockBuilder {
     ///   paragraph that `\cell` ends has no `\par` of its own.
     /// - Throws: `DocumentTooLargeError`: every cell is charged to the budget,
     ///   empty or not.
-    mutating func endCell(lastParagraph kind: Kind = .body) throws {
+    package mutating func endCell(lastParagraph kind: Kind = .body) throws {
         // A cell costs what a paragraph does: it writes a `td`, and may write more
         try spend(Self.paragraphAllowance)
         closeRun()
@@ -413,7 +413,7 @@ struct RTFBlockBuilder {
     /// `\row`: the row ends.
     /// - Parameter kind: what the words not yet closed in a cell are.
     /// - Throws: `DocumentTooLargeError`.
-    mutating func endRow(lastParagraph kind: Kind = .body) throws {
+    package mutating func endRow(lastParagraph kind: Kind = .body) throws {
         // Words not yet closed in a cell are kept in one.
         closeRun()
         if paragraph.hasWords || !cell.isEmpty { try endCell(lastParagraph: kind) }
@@ -444,7 +444,7 @@ struct RTFBlockBuilder {
 
     /// Ends the document: an unfinished paragraph and an open table are
     /// closed as `kind` and returned with every block.
-    mutating func finish(lastParagraph kind: Kind, inTable: Bool) throws -> [RTFBlock] {
+    package mutating func finish(lastParagraph kind: Kind, inTable: Bool) throws -> [RTFBlock] {
         try finishParagraph(kind, inTable: inTable)
         closeTable()
         return blocks

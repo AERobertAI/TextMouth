@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// "Text as spoken audio" as a kind of the Export job runner (FMT43): a text
 /// book offers it from its text cache, for one book at a time; it is never

@@ -270,7 +270,7 @@ struct EBraillePackage {
     /// cannot be read.
     static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
         guard let metadata = try? open(at: url).metadata() else { return nil }
-        let author = Book.isUnknownAuthor(metadata.author) ? "" : metadata.author
+        let author = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? "" : metadata.author
         return (metadata.title, author, metadata)
     }
 

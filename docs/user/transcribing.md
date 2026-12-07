@@ -167,14 +167,14 @@ Offer to transcribe after importing an audiobook, off by default, asks after eac
 - and Not Now, which Escape presses, leaves the book as it is.
 
 ## Transcripts that come from a file
-<!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Models/TimedText.swift -->
+<!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift -->
 
 Part of version 0.4.2.
 A transcript need not be made by recognition.
 An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any macOS, and nothing is transcribed.
 
 ### Attach Transcript…
-<!-- id: attach-transcript; keys: TranscriptAttachments, Open panel, 100 hours, cue limits; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Models/TimedText.swift -->
+<!-- id: attach-transcript; keys: TranscriptAttachments, Open panel, 100 hours, cue limits; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Parsers/TimedText.swift -->
 
 - Attach Transcript… is in an open audiobook's Book menu.
   It is offered for the audiobooks that Transcribe Audio… is offered for: an audiobook in a package of its own.
@@ -205,7 +205,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 - Its button is Replace Transcript.
 
 ### When Attach Transcript… does nothing
-<!-- id: when-attach-transcript-does-nothing; keys: attach alert, error message, named pipe, unreadable file; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/TimedText.swift -->
+<!-- id: when-attach-transcript-does-nothing; keys: attach alert, error message, named pipe, unreadable file; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Parsers/TimedText.swift -->
 
 - Each reason is said in an alert titled Attach Transcript.
 - The file is neither .vtt nor .srt: "TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files."
@@ -225,7 +225,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 - Attach Transcript… is dimmed for the book too, so a second file is never attached over the first.
 
 ### A transcript beside the audio at import
-<!-- id: transcript-beside-audio-at-import; keys: sidecar, TranscriptPairing, ZIP, playlist, import notice; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Models/TimedText.swift -->
+<!-- id: transcript-beside-audio-at-import; keys: sidecar, TranscriptPairing, ZIP, playlist, import notice; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Parsers/TimedText.swift -->
 
 - When you import an audiobook, TextMouth looks for a transcript file named as a track is: lecture.vtt beside lecture.m4a, or 03.vtt beside 03.mp3.
   It looks in a single file's folder, a folder of tracks, a ZIP, or a playlist's folder.

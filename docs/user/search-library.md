@@ -33,7 +33,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Return in the search field moves to the first result.
 
 ## Match Case and Regular Expression
-<!-- id: library-search-match-case-regex; keys: case folding, ICU regex, Invalid regular expression, Unicode, accents, soft hyphen; src: TextMouth/Services/TextSearch/LibrarySearchEngine.swift, TextMouth/Services/TextSearch/LibrarySearchSpecials.swift, TextMouth/Services/TextSearch/LibrarySearchPrefilter.swift, TextMouth/Models/LibrarySearchWording.swift -->
+<!-- id: library-search-match-case-regex; keys: case folding, ICU regex, Invalid regular expression, Unicode, accents, soft hyphen; src: TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchSpecials.swift, TextMouth/Search/LibrarySearchPrefilter.swift, TextMouth/Models/LibrarySearchWording.swift -->
 
 - Match Case is unchecked unless you check it.
   Unchecked, capital and small letters match each other, with the full folding of Unicode: "STRASSE" finds "Straße".
@@ -46,7 +46,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Search in Book has the same Match Case checkbox, unchecked unless you check it, with the hint "When checked, matches must use the same upper and lower case".
 
 ## What is searched
-<!-- id: library-search-what-searched; keys: Markdown marks, feed items, audiobook transcript, cloud books, unreadable books; src: TextMouth/Services/TextSearch/LibrarySearchText.swift, TextMouth/Services/TextSearch/LibrarySearchPreparer.swift, TextMouth/ViewModels/LibrarySearchModel.swift; status: incomplete; issues: DR03, DR06 -->
+<!-- id: library-search-what-searched; keys: Markdown marks, feed items, audiobook transcript, cloud books, unreadable books; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/LibrarySearchModel.swift; status: incomplete; issues: DR03, DR06 -->
 
 - Search Library searches the text of each book as the reader shows it: the words of its chapters, without the Markdown marks, the links' addresses, or the page and chapter markers that the book's text file holds.
   A match is therefore a phrase the reader would speak, and opening it goes to those words.
@@ -98,7 +98,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Nothing is spoken if the reader has closed, has taken a later match, or Go Back has already undone the move.
 
 ## The first search, and the search texts
-<!-- id: library-search-search-texts; keys: Search Text folder, Caches, background pass, LIBRARY_SEARCH_PREPARATION, Low Power Mode, free space reserve, Time Machine; src: TextMouth/Services/TextSearch/LibrarySearchPreparer.swift, TextMouth/Services/TextSearch/LibrarySearchText.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Models/LibrarySearchWording.swift -->
+<!-- id: library-search-search-texts; keys: Search Text folder, Caches, background pass, LIBRARY_SEARCH_PREPARATION, Low Power Mode, free space reserve, Time Machine; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchText.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Models/LibrarySearchWording.swift -->
 
 - Searching a library of 750 books in a second or two is possible because TextMouth keeps the text of each book, ready to search, in a store of this Mac's own, outside the library.
   The store is the folder Search Text in ~/Library/Caches/com.textmouth.TextMouth (see [Where TextMouth keeps your library](this-macs-folders.md)).

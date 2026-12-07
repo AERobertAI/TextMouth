@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A segmented audiobook written for one test, with the readers the test
 /// opens on it.

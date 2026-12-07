@@ -25,7 +25,7 @@ Four tabs have pages of their own, and this page holds the rest:
 The Playback tab's Pictures group, and Pictures on the iPhone's Settings page, chooses which picture descriptions are spoken and holds your instructions for writing them (see [Describing pictures](describing-pictures.md)).
 
 ## The language of the interface
-<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FR34; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Localization/InterfaceText/InterfaceLanguage.swift -->
+<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FR34; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
 
 TextMouth's own words, its menus, buttons, hints, and messages, are in 25 languages.
 The first eleven are English, Spanish, Italian, French, Brazilian Portuguese, German, Russian, Ukrainian, Simplified Chinese, Japanese, and Korean.
@@ -93,7 +93,7 @@ A feed or a folder with a choice of its own overrides it (see [Reader windows](r
 The file config.json holds it as nextBookWindow, the choice's name (see [Editing settings in config.json](config-json.md)).
 
 ## Show Export in the reader toolbar
-<!-- id: show-export-reader-toolbar; keys: showExportInReaderToolbar, Export button, reader toolbar; src: TextMouth/Models/BookExportWording.swift, TextMouth/Views/Settings/SettingsView.swift -->
+<!-- id: show-export-reader-toolbar; keys: showExportInReaderToolbar, Export button, reader toolbar; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 The Playback tab's Reader Toolbar section has Show Export in the reader toolbar, off by default, which puts an Export button in every reader's toolbar.
 File menu, Export… is there either way.
@@ -131,7 +131,7 @@ Only speech changes: the text on screen and on a braille display keeps every sym
 A change applies from the next chapter spoken.
 
 ## Import and export rules as a pronunciation lexicon
-<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Models/PronunciationLexiconWording.swift; status: incomplete; issues: DR32 -->
+<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Parsers/PronunciationLexiconWording.swift; status: incomplete; issues: DR32 -->
 
 The Text tab's Import Rules… reads a W3C pronunciation lexicon (a .pls file) and adds its spelling-to-words entries after your rules, as plain text rules that match a whole word and ignore case.
 Its hint says the entries go after your rules, and that entries giving only phonetic spellings are set aside.

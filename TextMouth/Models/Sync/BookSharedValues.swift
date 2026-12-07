@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // BookSharedValues.swift: the per-book choices that travel as shared values (FU25): one register
 // each, `bookValue/<book id>/<name>`, for a choice of how a book is read that no typed register

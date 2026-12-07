@@ -13,7 +13,7 @@ import Foundation
 ///
 /// The file is third-party data: it is never trusted, and the reader never
 /// logs (its callers do, without the file's words).
-enum SubRipReader {
+package enum SubRipReader {
 
     /// The cues of the SubRip file whose bytes are `data`, with the count of
     /// those that could not be used (`TimedTextDocument`).
@@ -26,7 +26,7 @@ enum SubRipReader {
     /// - Throws: `TimedTextError.notTimedText(.subRip)` when the file is not
     ///   text; `.noCues(.subRip)` when it holds no cue that can be used; and
     ///   `.tooManyCues` as soon as it holds more than `maximumCues`.
-    static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
+    package static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
         let lines = try TimedTextMarkup.lines(of: data, format: .subRip)
         var cues = TimedTextCueList(format: .subRip, maximumCues: maximumCues)
         var index = 0

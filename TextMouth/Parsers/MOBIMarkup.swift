@@ -16,25 +16,25 @@ import Foundation
 /// its `fileposRegex` and `mbpPagebreakRegex` are the model of the scan here.
 /// Nothing is copied; the scan is a hand-written tag walk with no regular
 /// expression over the whole text, so a hostile file costs a single pass.
-enum MOBIMarkup {
+package enum MOBIMarkup {
 
     /// Most places a book may name by `filepos` that get an anchor. A real
     /// book names a few hundred; a dictionary, some tens of thousands. A
     /// hostile one could name a place in every tag, so the places beyond this
     /// many (in file order) get none: a link to one has no destination, and
     /// its words are read all the same.
-    static let maximumFileposTargets = 500_000
+    package static let maximumFileposTargets = 500_000
 
     /// What a first pass over the text found.
-    struct Scan: Equatable {
+    package struct Scan: Equatable {
         /// Every byte offset a `filepos` attribute names.
-        var fileposTargets: Set<Int> = []
+        package var fileposTargets: Set<Int> = []
         /// The offset of each `<mbp:pagebreak>` tag, in order.
-        var pageBreakOffsets: [Int] = []
+        package var pageBreakOffsets: [Int] = []
         /// Where the first `<body>` tag starts, if the text has one.
-        var bodyOffset: Int?
+        package var bodyOffset: Int?
         /// Where the first `</head>` tag ends, if the text has one.
-        var headEnd: Int?
+        package var headEnd: Int?
 
         /// Where the words of the book start: at its `<body>` tag, else after
         /// its `</head>`, else at the start of the text. What comes before
@@ -42,17 +42,17 @@ enum MOBIMarkup {
         /// dc:Creator, a `<guide>`), which is about the book and is not read
         /// aloud: SwiftSoup moves a head element it does not know into the
         /// body, where its words would be heard.
-        var bodyStart: Int { bodyOffset ?? headEnd ?? 0 }
+        package var bodyStart: Int { bodyOffset ?? headEnd ?? 0 }
     }
 
     /// How much of a text is looked at to tell whether it is HTML.
-    static let htmlSniffLength = 4096
+    package static let htmlSniffLength = 4096
 
     /// Whether `text` is HTML: it holds an `<html` or a `<body` tag, in any
     /// letter case, in its first `htmlSniffLength` bytes. A plain PalmDOC
     /// book (`TEXtREAd`) with markup is an early Mobipocket book whose text
     /// is HTML, and is read as one; calibre's reader does the same.
-    static func looksLikeHTML(_ text: [UInt8]) -> Bool {
+    package static func looksLikeHTML(_ text: [UInt8]) -> Bool {
         let end = min(text.count, htmlSniffLength)
         var position = 0
         while position < end {
@@ -68,16 +68,16 @@ enum MOBIMarkup {
     /// A place to put an anchor: the offset the book names, and the place
     /// the anchor goes, which is the start of the tag that offset lies in
     /// (an offset in the middle of a tag cannot take an anchor there).
-    struct Anchor: Equatable {
-        var offset: Int
-        var position: Int
+    package struct Anchor: Equatable {
+        package var offset: Int
+        package var position: Int
 
         /// The id the anchor takes, which a heading target names.
-        var id: String { MOBIMarkup.anchorID(forOffset: offset) }
+        package var id: String { MOBIMarkup.anchorID(forOffset: offset) }
     }
 
     /// The id of the anchor at byte `offset` of the text.
-    static func anchorID(forOffset offset: Int) -> String { "filepos-\(offset)" }
+    package static func anchorID(forOffset offset: Int) -> String { "filepos-\(offset)" }
 
     // MARK: Tags
 
@@ -86,7 +86,7 @@ enum MOBIMarkup {
     /// letter, `/`, `!`, or `?`; any other `<` is text. A quoted attribute
     /// value (the quote right after `=`) may hold a `>`, and a comment ends
     /// at `-->`. A tag that never ends runs to the end of the range.
-    static func forEachTag(in text: [UInt8], within range: Range<Int>, _ body: (Range<Int>) -> Void) {
+    package static func forEachTag(in text: [UInt8], within range: Range<Int>, _ body: (Range<Int>) -> Void) {
         var position = range.lowerBound
         let end = range.upperBound
         while position < end {
@@ -154,7 +154,7 @@ enum MOBIMarkup {
 
     /// Finds the offsets the book's `filepos` attributes name, and where
     /// its `<mbp:pagebreak>` tags are.
-    static func scan(_ text: [UInt8]) -> Scan {
+    package static func scan(_ text: [UInt8]) -> Scan {
         var result = Scan()
         forEachTag(in: text, within: 0..<text.count) { tag in
             if result.fileposTargets.count < maximumFileposTargets, let target = fileposValue(in: text, tag: tag) {
@@ -229,7 +229,7 @@ enum MOBIMarkup {
     /// anchors: each offset itself, unless it lies inside a tag, when it is
     /// that tag's start. An offset at or past the end of the text names no
     /// place and is left out.
-    static func anchors(for offsets: [Int], in text: [UInt8]) -> [Anchor] {
+    package static func anchors(for offsets: [Int], in text: [UInt8]) -> [Anchor] {
         let wanted = offsets.filter { $0 >= 0 && $0 < text.count }
         var anchors = wanted.map { Anchor(offset: $0, position: $0) }
         var next = 0
@@ -250,7 +250,7 @@ enum MOBIMarkup {
     /// position), and the Mobipocket tags taken out. An anchor is an empty
     /// link, `<a id="filepos-N"></a>`, which the converter reads as a
     /// destination and no word.
-    static func html(of text: [UInt8], range: Range<Int>, anchors: ArraySlice<Anchor>) -> [UInt8] {
+    package static func html(of text: [UInt8], range: Range<Int>, anchors: ArraySlice<Anchor>) -> [UInt8] {
         var output: [UInt8] = []
         output.reserveCapacity(range.count + anchors.count * 24)
         var cursor = range.lowerBound
@@ -290,7 +290,7 @@ enum MOBIMarkup {
     /// head, a style sheet, or a script is not looked through, but a book
     /// of only blank documents holds none either way, and that is all this is
     /// asked: a KF8 half with no words at all falls back to the MOBI 6 half.
-    static func hasWords(_ markup: [UInt8]) -> Bool {
+    package static func hasWords(_ markup: [UInt8]) -> Bool {
         var position = 0
         var inTag = false
         var quote: UInt8 = 0

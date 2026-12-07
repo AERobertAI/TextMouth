@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The files of made-up eBraille publications (FMT40), written by the tests of
 /// `EBraillePackage`, `EBrailleTableChoice`, and `EBrailleReader`. They hold

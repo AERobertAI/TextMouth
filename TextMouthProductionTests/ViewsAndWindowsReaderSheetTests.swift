@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader publishes eight times a second while it plays, and each of its
 /// sheets used to observe the whole reader, so every publish rebuilt them:

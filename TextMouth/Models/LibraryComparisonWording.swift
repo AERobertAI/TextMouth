@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Words of Compare Libraries (Phase 0 of the local-first design)
 

@@ -24,7 +24,7 @@ import Foundation
 ///
 /// Every offset and count is checked against the data when the table is
 /// read, so reading the text afterwards cannot leave the stream.
-struct WordPieceTable {
+package struct WordPieceTable {
 
     // MARK: Property Modifiers
 
@@ -71,29 +71,29 @@ struct WordPieceTable {
     }
 
     /// One piece of the document's text.
-    struct Piece {
+    package struct Piece {
         /// The character position of the piece's first character.
-        let firstCharacter: Int
+        package let firstCharacter: Int
         /// The character position after the piece's last character.
-        let endCharacter: Int
+        package let endCharacter: Int
         /// The offset in the `WordDocument` stream of the first character.
-        let fileOffset: Int
+        package let fileOffset: Int
         /// Whether the characters are one byte each (Windows-1252), not two (UTF-16LE).
-        let isCompressed: Bool
+        package let isCompressed: Bool
         /// The piece's property modifiers (`Pcd.prm`) as a list of sprms,
         /// which apply after the bin tables' properties; empty for none.
-        let modifiers: ArraySlice<UInt8>
+        package let modifiers: ArraySlice<UInt8>
 
         /// Bytes per character.
-        let width: Int
+        package let width: Int
         /// The number of characters.
-        var length: Int { endCharacter - firstCharacter }
+        package var length: Int { endCharacter - firstCharacter }
         /// The offset after the piece's last byte.
-        var fileEnd: Int { fileOffset + length * width }
+        package var fileEnd: Int { fileOffset + length * width }
     }
 
     /// The pieces in character order.
-    let pieces: [Piece]
+    package let pieces: [Piece]
     /// How the characters of a Word 6 or Word 95 document are read, or nil
     /// for a Word 97 document (Windows-1252 or UTF-16 by the piece).
     private let legacyCharacters: WordLegacyCharacters?
@@ -104,7 +104,7 @@ struct WordPieceTable {
     private let largestFileEnd: [Int]
 
     /// How many characters the pieces hold in all.
-    var characterCount: Int { pieces.last?.endCharacter ?? 0 }
+    package var characterCount: Int { pieces.last?.endCharacter ?? 0 }
 
     // MARK: Reading the CLX
 
@@ -116,7 +116,7 @@ struct WordPieceTable {
     /// - Parameter characters: for a Word 6 or Word 95 document, how its
     ///   characters are stored: its pieces have a plain file offset (no
     ///   compression bit), and its groups of modifiers are in the older form.
-    init(clx: Range<Int>, table: OLEBytes, document: OLEBytes, characters: WordLegacyCharacters? = nil) throws {
+    package init(clx: Range<Int>, table: OLEBytes, document: OLEBytes, characters: WordLegacyCharacters? = nil) throws {
         // The CLX is any number of property modifier groups (kind 1, a 16-bit
         // size and the modifiers, which fast-saved pieces name by their
         // index) and then the piece table (kind 2, a 32-bit size).
@@ -182,7 +182,7 @@ struct WordPieceTable {
     /// A Word 6 or Word 95 document saved in full (no Fast Save): its text
     /// is one piece, the bytes of the stream from `bytes`.
     /// - Throws: `OLEDamage` when the characters run past the stream.
-    init(contiguous bytes: Range<Int>, document: OLEBytes, characters: WordLegacyCharacters) throws {
+    package init(contiguous bytes: Range<Int>, document: OLEBytes, characters: WordLegacyCharacters) throws {
         let count = bytes.count / characters.width
         legacyCharacters = characters
         guard count > 0 else {
@@ -226,7 +226,7 @@ struct WordPieceTable {
     ///     reads here stay inside the ranges that check passed.
     ///   - codePages: for a Word 6 or Word 95 document of one-byte characters, the code page of
     ///     each stretch of its text; without it the document's own decodes all.
-    func forEachCharacter(
+    package func forEachCharacter(
         from start: Int = 0, upTo limit: Int, in document: OLEBytes, codePages: WordLegacyCodePages? = nil,
         _ body: (_ position: Int, _ unit: UInt16) throws -> Void
     ) rethrows {
@@ -287,7 +287,7 @@ struct WordPieceTable {
 
     /// How many bytes above 0x7F the characters at `range` hold, in a Word 6 or Word 95 document of
     /// one-byte characters (0 for any other): the weight a code page is chosen by.
-    func countBytesAbove7F(in range: Range<Int>, document: OLEBytes) -> Int {
+    package func countBytesAbove7F(in range: Range<Int>, document: OLEBytes) -> Int {
         guard legacyCharacters?.width == 1 else { return 0 }
         let bytes = document.bytes
         var count = 0
@@ -304,11 +304,11 @@ struct WordPieceTable {
     }
 
     /// Some characters and the property modifiers of the piece that holds them.
-    struct Placed {
+    package struct Placed {
         /// The character positions.
-        let range: Range<Int>
+        package let range: Range<Int>
         /// The piece's modifiers, as `Piece.modifiers`.
-        let modifiers: ArraySlice<UInt8>
+        package let modifiers: ArraySlice<UInt8>
     }
 
     /// The character positions that the bytes `fileStart..<fileEnd` of the
@@ -318,7 +318,7 @@ struct WordPieceTable {
     ///   all its calls; each piece looked at costs one. Pieces that overlap in
     ///   the file could otherwise make every call cross every piece.
     /// - Throws: `OLEDamage` when the budget is spent.
-    func characterRanges(fileStart: Int, fileEnd: Int, budget: inout Int) throws -> [Placed] {
+    package func characterRanges(fileStart: Int, fileEnd: Int, budget: inout Int) throws -> [Placed] {
         guard fileStart < fileEnd else { return [] }
         // The first piece in file order that ends after fileStart, by halving.
         var low = 0

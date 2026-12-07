@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The filter presets (FR04), kept in audio-filters.json beside
 /// substitutions.json and read as it is: the premade presets stand in,

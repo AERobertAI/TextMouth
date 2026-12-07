@@ -24,13 +24,13 @@ import Foundation
 /// A file that cannot be read ends the read with
 /// `TextutilConverter.Failure.unreadable(.wordml)`; one past the byte limit
 /// with `DocumentTooLargeError`.
-enum WordMLDocumentReader {
+package enum WordMLDocumentReader {
     /// Whether this platform reads Word 2003 XML with this reader: iOS, which
     /// has no textutil, always, and the Mac since the reader was checked
     /// against textutil's reading of both samples
     /// (`WordMLReaderTests.testSamplesMatchTextutil`: the same words, and at
     /// least textutil's headings).
-    static var isOn: Bool { true }
+    package static var isOn: Bool { true }
 
     /// The HTML document of the Word 2003 XML file at `url`, held to the byte
     /// limit.
@@ -39,13 +39,13 @@ enum WordMLDocumentReader {
     ///   `DocumentTooLargeError`, the file system's error, and
     ///   `TextutilConverter.Failure.unreadable` for a file that is not a
     ///   readable Word 2003 XML document.
-    static func html(of url: URL, includesPages: Bool) throws -> String {
+    package static func html(of url: URL, includesPages: Bool) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)
     }
 
     /// The HTML document of the Word 2003 XML in `data`, which the caller has
     /// held to the byte limit.
-    static func html(from data: Data, includesPages: Bool) throws -> String {
+    package static func html(from data: Data, includesPages: Bool) throws -> String {
         // The sections' types are stated at their ends, so the pages they
         // begin are found by a first pass, when pages are asked for.
         let sections = includesPages ? try WordMLSectionScanner.scan(data) : []

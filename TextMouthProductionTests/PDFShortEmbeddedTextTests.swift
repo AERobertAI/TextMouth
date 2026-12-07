@@ -2,6 +2,7 @@ import CoreGraphics
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TODO T09: a PDF page's embedded text is always kept, however short; OCR
 /// reads only what the page shows as pictures (or the whole of a page with

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// A book's shared values (FU25, `BookSharedValues`): the choices of how a book is read (its text
 /// encoding, its braille table, its braille file characters) travel as registers of their own,

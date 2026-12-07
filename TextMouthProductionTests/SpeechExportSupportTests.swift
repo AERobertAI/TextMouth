@@ -4,6 +4,9 @@ import IOKit.pwr_mgt
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The parts a speech export (FMT43) stands on, each tested on its own: the
 /// voice, speed, and pitch a book is read with; what is known of an

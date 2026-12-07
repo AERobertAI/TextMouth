@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Braille tab of Settings (FMT21): the tab itself, its four pop-ups
 /// (the language, the braille code, and its contraction, the language since

@@ -20,8 +20,8 @@ sys.dont_write_bytecode = True
 # A class's suite line, and the Executed line that follows it.
 SUITE = re.compile(r"^Test Suite '([A-Za-z0-9_]+)' (?:passed|failed) at ")
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures? .* in ([\d.]+) \(([\d.]+)\) seconds")
-# The suites of the run and of the test bundle are not classes.
-NOT_CLASSES = {"All", "Selected", "TextMouthProductionTests"}
+# The suites of the run and of the test bundles (the hosted one and, since TL43, the host-free one) are not classes.
+NOT_CLASSES = {"All", "Selected", "TextMouthProductionTests", "TextMouthModuleTests"}
 # A class faster than this is left out of the file.
 MINIMUM_SECONDS = 0.5
 

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The record, kept inside a book's `.tmb` package, that Remove from Library
 /// Only took the book out of the library while leaving the package and its

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// Writes a picture's description from its evidence in TextMouth's own
 /// words: the first tier, which every device has.

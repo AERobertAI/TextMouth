@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Web archives and SSML files as books (FMT03 and FMT07, part 2): both
 /// import through the HTML path every HTML book takes, so headings, lists,

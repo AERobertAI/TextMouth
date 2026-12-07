@@ -2,6 +2,7 @@ import MachO
 import SwiftSoup
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Reader mode's article finder after FU23 (research/READER-MODE-SPEED-2026-11-30.md):
 // the articles it finds are the ones recorded before it was changed, the work

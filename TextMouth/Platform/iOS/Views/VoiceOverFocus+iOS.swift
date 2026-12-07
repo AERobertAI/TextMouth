@@ -7,6 +7,7 @@
 // identifier. Phase 1 does real iPhone focus (SwiftUI's AccessibilityFocusState).
 
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// The accessibility identifier placed on the SwiftUI element that should

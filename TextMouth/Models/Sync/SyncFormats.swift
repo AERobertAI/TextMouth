@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Reading and writing the files of a sync folder (FR43, section 3 of the
 /// plan): JSON with sorted keys and dates to the second, `formatVersion` 1.

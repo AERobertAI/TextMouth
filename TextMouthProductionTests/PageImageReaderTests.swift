@@ -2,6 +2,8 @@ import CoreGraphics
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What the reader of pictures of pages makes of what text recognition finds
 /// (FMT34), with a scripted recognizer in Vision's place: the pages and

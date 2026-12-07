@@ -2,6 +2,8 @@ import Combine
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A book read again in the encoding the listener chose in Book Information,
 /// or automatically (encodingchoice): the text, the record, and the row

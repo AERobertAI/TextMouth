@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// A library host whose packages are in a folder of the test's own: it makes a
 /// placeholder for each book another device added, as `LibraryViewModel` does,

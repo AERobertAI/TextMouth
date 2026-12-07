@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// What an episode or article loses while it belongs to its feed (FR11,
 /// branch C; the user's answer to late question 4): its Book Info is

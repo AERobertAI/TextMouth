@@ -5,14 +5,14 @@ import Foundation
 /// The number formats Excel knows by number alone (ECMA-376 part 1,
 /// 18.8.30): a workbook's styles name them by id and never spell them out.
 /// Excel 97-2003 uses the same ids.
-enum SheetNumberFormats {
+package enum SheetNumberFormats {
     /// The format of a cell that names none.
-    static let general = "General" // l10n: no (Excel's name of a number format, as files write it)
+    package static let general = "General" // l10n: no (Excel's name of a number format, as files write it)
 
     /// The code of format `id` in a workbook that defines the formats
     /// `defined` (XLSX and legacy .xls alike): its own definition, else
     /// Excel's built-in one.
-    static func code(_ id: Int, definedIn defined: [Int: String]) -> String {
+    package static func code(_ id: Int, definedIn defined: [Int: String]) -> String {
         defined[id] ?? builtInCode(id)
     }
 
@@ -24,7 +24,7 @@ enum SheetNumberFormats {
     /// their United States forms, which is enough to tell that they are
     /// dates and which parts they show (`SheetCellFormatter` writes the date
     /// in the listener's own language either way).
-    static func builtInCode(_ id: Int) -> String {
+    package static func builtInCode(_ id: Int) -> String {
         switch id {
         case 1: return "0"
         case 2: return "0.00"
@@ -81,12 +81,12 @@ enum SheetNumberFormats {
 /// for a currency sign, `[Red]` and `[>=100]` for a colour and a condition,
 /// and the letters y, m, d, h, and s for the parts of a date or time
 /// (ECMA-376 part 1, 18.8.31).
-struct SheetNumberFormat: Equatable, Sendable {
+package struct SheetNumberFormat: Equatable, Sendable {
 
     // MARK: Pieces
 
     /// One piece of a section's picture.
-    enum Piece: Equatable, Sendable {
+    package enum Piece: Equatable, Sendable {
         /// Text that stands for itself.
         case literal(String)
         /// A digit's place: `0` (always written), or `#` or `?` (written
@@ -106,41 +106,41 @@ struct SheetNumberFormat: Equatable, Sendable {
         case text
 
         /// Whether the piece is a digit's place.
-        var isDigit: Bool {
+        package var isDigit: Bool {
             if case .digit = self { return true } else { return false }
         }
 
         /// Whether the piece is text that stands for itself.
-        var isLiteral: Bool {
+        package var isLiteral: Bool {
             if case .literal = self { return true } else { return false }
         }
     }
 
     /// The parts of a date or time a section shows.
-    struct DateParts: Equatable, Sendable {
-        var year = false
-        var month = false
-        var day = false
+    package struct DateParts: Equatable, Sendable {
+        package var year = false
+        package var month = false
+        package var day = false
         /// The day of the week by name (`ddd`, `dddd`).
-        var weekday = false
-        var hour = false
-        var minute = false
-        var second = false
+        package var weekday = false
+        package var hour = false
+        package var minute = false
+        package var second = false
 
         /// Whether any part of the calendar date is shown.
-        var showsDate: Bool { year || month || day || weekday }
+        package var showsDate: Bool { year || month || day || weekday }
         /// Whether any part of the time of day is shown.
-        var showsTime: Bool { hour || minute || second }
+        package var showsTime: Bool { hour || minute || second }
     }
 
     /// The largest unit of an elapsed time (`[h]:mm:ss`, `[m]:ss`, `[s]`),
     /// which counts past its usual end: 26 hours, not 2 o'clock.
-    enum ElapsedUnit: Equatable, Sendable {
+    package enum ElapsedUnit: Equatable, Sendable {
         case hours, minutes, seconds
     }
 
     /// What a section shows a number as.
-    enum Kind: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// As Excel writes a number with no format: `General`.
         case general
         /// By the picture in `pieces`.
@@ -155,10 +155,10 @@ struct SheetNumberFormat: Equatable, Sendable {
     }
 
     /// A test a section applies to a number: `[>=100]`.
-    struct Condition: Equatable, Sendable {
+    package struct Condition: Equatable, Sendable {
         /// A comparison, by the marks a code writes it with. The two-mark
         /// ones come first, so `<=` is not read as `<`.
-        enum Comparison: String, CaseIterable, Sendable {
+        package enum Comparison: String, CaseIterable, Sendable {
             case lessOrEqual = "<="
             case greaterOrEqual = ">="
             case notEqual = "<>"
@@ -168,12 +168,12 @@ struct SheetNumberFormat: Equatable, Sendable {
         }
 
         /// The comparison.
-        let comparison: Comparison
+        package let comparison: Comparison
         /// What the number is compared with.
-        let value: Double
+        package let value: Double
 
         /// Whether `number` passes.
-        func holds(for number: Double) -> Bool {
+        package func holds(for number: Double) -> Bool {
             switch comparison {
             case .less: return number < value
             case .lessOrEqual: return number <= value
@@ -186,54 +186,54 @@ struct SheetNumberFormat: Equatable, Sendable {
     }
 
     /// One section of the code.
-    struct Section: Equatable, Sendable {
+    package struct Section: Equatable, Sendable {
         /// What the section shows a number as.
-        var kind: Kind = .number
+        package var kind: Kind = .number
         /// The picture, for `Kind.number`.
-        var pieces: [Piece] = []
+        package var pieces: [Piece] = []
         /// The section's condition, if it states one.
-        var condition: Condition?
+        package var condition: Condition?
         /// The layout of `pieces`, for `Kind.number`: worked out once when
         /// the code is read, not again for every cell.
-        var picture = Picture()
+        package var picture = Picture()
     }
 
     /// Where the digit places of a picture are, and what its commas and
     /// percent signs do to the number (`SheetCellFormatter.pictured`).
-    struct Picture: Equatable, Sendable {
+    package struct Picture: Equatable, Sendable {
         /// Whether the picture is a fraction (`# ?/?`) or scientific
         /// notation (`0.00E+00`), which are written as `General` writes the number.
-        var showsAsGeneral = false
+        package var showsAsGeneral = false
         /// The first digit place; nil for a picture of text alone.
-        var firstPlace: Int?
+        package var firstPlace: Int?
         /// Where the decimal point is, or the pieces' count with none.
-        var pointIndex = 0
+        package var pointIndex = 0
         /// The digit places before the point, and those after it.
-        var wholePlaces: [Int] = []
-        var fractionPlaces: [Int] = []
+        package var wholePlaces: [Int] = []
+        package var fractionPlaces: [Int] = []
         /// The last digit place before the point, or -1 with none.
-        var lastWholePlace = -1
+        package var lastWholePlace = -1
         /// What the number is divided by: 1,000 for each comma that leaves
         /// thousands out ("0.0,," is millions).
-        var scale = 1.0
+        package var scale = 1.0
         /// Whether a comma between two whole places groups the thousands.
-        var groups = false
+        package var groups = false
         /// What the number is multiplied by: 100 for each percent sign.
-        var percentScale = 1.0
+        package var percentScale = 1.0
         /// How many decimals are always written: up to the last `0` place.
-        var requiredDecimals = 0
+        package var requiredDecimals = 0
         /// Whether text between two whole places ("000-00-0000") keeps the
         /// digits apart (never in a grouped picture).
-        var hasInnerText = false
+        package var hasInnerText = false
         /// The first whole place that is a `0`, counted among the whole
         /// places; their count when none is.
-        var leftmostRequired = 0
+        package var leftmostRequired = 0
 
         /// No picture: a section that is not `Kind.number`.
-        init() {}
+        package init() {}
 
         /// The layout of `pieces`.
-        init(_ pieces: [Piece]) {
+        package init(_ pieces: [Piece]) {
             showsAsGeneral = pieces.contains(.fraction) || pieces.contains(.exponent)
             let places = pieces.indices.filter { pieces[$0].isDigit }
             pointIndex = pieces.firstIndex(of: .decimalPoint) ?? pieces.count
@@ -264,7 +264,7 @@ struct SheetNumberFormat: Equatable, Sendable {
     }
 
     /// The sections, in the code's order: at least one.
-    let sections: [Section]
+    package let sections: [Section]
     /// The sections a number may be shown by: the first three.
     private let numericSections: [Section]
     /// Whether any of them states a condition.
@@ -277,7 +277,7 @@ struct SheetNumberFormat: Equatable, Sendable {
     /// section with nothing in it (an empty code, or one of marks alone,
     /// such as a lone quote) is `General`. An empty section among others
     /// shows nothing, which is how a sheet hides a value (`;;;`).
-    init(code: String) {
+    package init(code: String) {
         var sections = Self.split(code).map(Self.section(of:))
         if sections.count == 1, sections[0].kind == .number, sections[0].pieces.isEmpty {
             sections = [Section(kind: .general)]
@@ -302,7 +302,7 @@ struct SheetNumberFormat: Equatable, Sendable {
     ///   marks of its own (the section for negative numbers, or one chosen
     ///   by its condition for a number below zero, such as `[<0]-0.0`),
     ///   whose picture then shows the number without its sign.
-    func section(for number: Double) -> (section: Section, isForNegatives: Bool) {
+    package func section(for number: Double) -> (section: Section, isForNegatives: Bool) {
         let numeric = numericSections
         guard let first = numeric.first else { return (Section(kind: .general), false) }
         if hasConditions {

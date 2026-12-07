@@ -10,17 +10,17 @@ This page says how the code is divided between the two, and then how the iPhone 
 Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-feeds.md).
 
 ## One source folder, two apps
-<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthProductionTests/UncheckedConcurrencyPolicyTests.swift -->
+<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
 
 - Both apps compile the TextMouth source folder. project.yml defines `TextMouth`, the Mac app, and `TextMouthiOS`, the iOS app (how they build is in [Building TextMouth](../developer/building.md)).
-  It also defines the static library targets SwiftSoup and SwiftSoup_iOS, one for each app, which compile the vendored HTML and XML parser in `Vendor/SwiftSoup` (see [Third-party code](../developer/third-party-code.md)).
+  It also defines static library targets for each app: the six libraries ([The libraries](libraries.md)), and the vendored SwiftSoup and cmark-gfm (see [Third-party code](../developer/third-party-code.md)).
   The iOS app has the module name TextMouth too, so shared code and shared tests read the same on both.
 - Each app leaves out the other's platform folder:
   - the Mac app leaves out `TextMouth/Platform/iOS/`;
   - the iOS app leaves out `TextMouth/Platform/macOS/` and the Mac's `TextMouth/Resources/`.
 - A file anywhere else is shared.
   A new file is shared by default, which is the point: write it for both apps, and put in a platform folder only what one app alone can compile.
-- Every Swift file under `TextMouth/` is in an app target, and both apps use the same Swift 6 language mode and complete concurrency checking.
+- Every Swift file under `TextMouth/` is in an app target or a library's, and all use the same Swift 6 language mode and complete concurrency checking.
   `UncheckedConcurrencyPolicyTests` counts `@unchecked Sendable` and `nonisolated(unsafe)` across every Swift file, the platform folders included.
 
 ## The platform folders
@@ -35,7 +35,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - the window controllers of the Record window and the audio editor, and the audio editor's Edit menu and launcher;
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
     - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
-- `TextMouth/Platform/iOS/` holds what only the iOS app compiles: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type that shared code still names, in folders that mirror the Mac's.
+- `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type that shared code still names, in folders that mirror the Mac's.
   The iPhone's plain types, the ones that import no UIKit, are in the shared folder `TextMouth/Phone/` instead, so the Mac's tests reach them.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
@@ -118,14 +118,14 @@ The other 13 are new shared code that only tests and aliases use (the portable X
 Each of the four closures is a one-line default or argument made into a closure so that an `#if` has a place to sit (LibrarySessionLease's quit, ReadingStatsService's workspace notifications, LibraryViewModel's reveal in Finder, and ContentView's Quit): the Mac still runs the same statement.
 
 ## The iOS stand-ins and IOSUnavailable
-<!-- id: ios-stand-ins-iosunavailable; keys: stub, Mac-only types, not available on iPhone, no-op, fallback, UIKit stand-in; status: incomplete; issues: FR34; src: TextMouth/Platform/iOS/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/iOS/Services/OrphanedConversionSweep+iOS.swift, TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Platform/iOS/Services/NowPlayingService+iOS.swift, TextMouth/Platform/iOS/Services/NSAccessibilityPriorityLevel+iOS.swift, TextMouth/Platform/iOS/App/FrontWindowKind+iOS.swift, TextMouth/Platform/iOS/Views/Reader/WindowAccessor+iOS.swift, TextMouth/Platform/iOS/Views/SilentKeyEquivalent+iOS.swift, TextMouth/Platform/iOS/Views/SwitchedWindowFocus+iOS.swift, TextMouth/Platform/iOS/Views/LogsInFinder+iOS.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/ReadOnlyTextArea+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Models/FunctionKeyConstants+iOS.swift, TextMouth/Platform/iOS/Parsers/UIFontDescriptorSymbolicTraits+iOS.swift, TextMouth/Platform/iOS/Windows/PlatformWindow+iOS.swift, TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift -->
+<!-- id: ios-stand-ins-iosunavailable; keys: stub, Mac-only types, not available on iPhone, no-op, fallback, UIKit stand-in; status: incomplete; issues: FR34; src: TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/iOS/Services/OrphanedConversionSweep+iOS.swift, TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Platform/iOS/Services/NowPlayingService+iOS.swift, TextMouth/Platform/iOS/Services/NSAccessibilityPriorityLevel+iOS.swift, TextMouth/Platform/iOS/App/FrontWindowKind+iOS.swift, TextMouth/Platform/iOS/Views/Reader/WindowAccessor+iOS.swift, TextMouth/Platform/iOS/Views/SilentKeyEquivalent+iOS.swift, TextMouth/Platform/iOS/Views/SwitchedWindowFocus+iOS.swift, TextMouth/Platform/iOS/Views/LogsInFinder+iOS.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/ReadOnlyTextArea+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Models/FunctionKeyConstants+iOS.swift, TextMouth/Platform/iOS/Parsers/UIFontDescriptorSymbolicTraits+iOS.swift, TextMouth/Platform/iOS/Windows/PlatformWindow+iOS.swift, TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift -->
 
 - Where shared code names a Mac-only type, the type has a stand-in in `Platform/iOS/` with the same name and the members shared code uses.
   The rule is that a name is never taken away from iOS: move a type to `Platform/macOS/` only with a stand-in for each name a shared file still uses.
 - A stand-in does the least it safely can: it does nothing, answers "no", or throws.
   None traps.
   Mark it `@MainActor` where its Mac twin is.
-- `IOSUnavailable` (`Platform/iOS/IOSUnavailable.swift`) is what a stand-in throws for work the iPhone app cannot do, and the log writes its English (`LogDescribing`).
+- `IOSUnavailable` (`Platform/iOS/Parsers/`) is what a stand-in throws for work the iPhone app cannot do, and the log writes its English (`LogDescribing`).
   - Its own refusals are typed cases, each a whole localized sentence (2d38de070): `convertingThisKindOfFile`, `editingInAnotherApp`, `showingLogsInFinder`.
   - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the callers that have not converted (ImportAudioConverter and three more).
 - The stand-ins phase 1 inherits, by what they stand in for:
@@ -155,7 +155,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   - and the file and folder panels (DAISY folder import, OPML import, the data directory's folder chooser, Export's destination, and the text input's open-in-editor action) are empty branches.
 
 ## The portable XML tree
-<!-- id: portable-xml-tree; keys: XMLDocument, XPath, XMLParser, SwiftSoup, Tidy, differential test, stack size; src: TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLPath.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift, TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift -->
+<!-- id: portable-xml-tree; keys: XMLDocument, XPath, XMLParser, SwiftSoup, Tidy, differential test, stack size; src: TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLPath.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift -->
 
 The EPUB, feed, and OPML readers walk Foundation's `XMLDocument`.
 The EPUB reader reads its package document, NCX, and page list through `XMLElementIndex`, which uses only the tree's `children` and `localName`; the rest search it with XPath.
@@ -205,7 +205,7 @@ Each is fenced with `#if os(macOS)` unless it says otherwise.
 - In the simulator a case-variant package fails with "file already exists" (`FolderDuplicateRepairTests` 1), cause unknown.
 - The iPhone's runtime detection reads a launch request, by design (`PhoneLaunchRequestTests` 1).
 - An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each, for the 10 EPUB and DOCX refusal tests.
-- Not a fence: `BundledLicenseTests` stays Mac-only, and the iPhone's Licenses folder (LAME, liblouis, SwiftSoup, ZIPFoundation, swift-cmark, and foliate-js) is checked by `BundledLicenseIOSTests`.
+- Not a fence: `BundledLicenseTests` stays Mac-only, and the iPhone's Licenses folder (the libraries it links and the code its readers follow) is checked by `BundledLicenseIOSTests`.
   An in-app notice naming the LGPL libraries, beside that folder, is not built (QN01).
 
 ## The iPhone app
@@ -239,7 +239,7 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
   - Every default leaves the reader doing what it does on the Mac.
 
 ### PhoneLaunchRequest
-<!-- id: phone-launch-request; keys: launch environment, UI test sandbox, simctl, SIMCTL_CHILD_, XCTestConfigurationFilePath, debug build; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/App/TextMouthRuntime.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
+<!-- id: phone-launch-request; keys: launch environment, UI test sandbox, simctl, SIMCTL_CHILD_, XCTestConfigurationFilePath, debug build; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
 - `PhoneLaunchRequest` is what a UI test, or a run in the simulator, asks of the app at launch through its environment.
   It has two variables.

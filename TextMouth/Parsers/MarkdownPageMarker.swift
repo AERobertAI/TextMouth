@@ -5,11 +5,11 @@ import Foundation
 /// reading text, so writing one moves no saved place. The label is the page's
 /// name as its source gives it ("12", "xii", "A-3"), kept as text because a
 /// page is not always a number.
-struct MarkdownPageMarker: Equatable, Sendable {
+package struct MarkdownPageMarker: Equatable, Sendable {
 
     /// The longest label kept, in Characters. A longer one is cut, so a hostile
     /// or damaged source cannot put a paragraph into a page's name.
-    static let maximumLabelLength = 32
+    package static let maximumLabelLength = 32
 
     /// The most pages one book may have, one limit for every reader that
     /// writes them. A real book has far fewer (a 64 MB braille book has about
@@ -19,15 +19,15 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// what it does past the limit: textutil's reads such a document without
     /// pages (`TextutilPageBreaks.maximumPages`), and plain text's begins no
     /// further page (`PlainTextParser.pagedBlocks(in:)`).
-    static let maximumPagesPerBook = 100_000
+    package static let maximumPagesPerBook = 100_000
 
     /// The page's label, normalized (see `init(label:ordinal:)`); never empty.
-    let label: String
+    package let label: String
 
     /// The comment's fixed opening and closing text. A complete marker is
     /// exactly `prefix + escaped label + suffix`.
-    static let prefix = "<!-- page: "
-    static let suffix = " -->"
+    package static let prefix = "<!-- page: "
+    package static let suffix = " -->"
 
     /// Make a marker for a page the source calls `label`.
     ///
@@ -37,7 +37,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// no page (`namesNoPage`: nothing left, or only the word "Page", from a
     /// source that gives no name) becomes `ordinal`, the page's 1-based
     /// number among the book's pages.
-    init(label: String, ordinal: Int) {
+    package init(label: String, ordinal: Int) {
         let normalized = Self.normalized(label)
         self.label = Self.namesNoPage(normalized) ? String(ordinal) : normalized
     }
@@ -53,7 +53,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// show as "Page Page of 1". It asks after taking a leading "Page" off
     /// as a marker does (`withoutPagePrefix`), so a label it accepts never
     /// becomes one that names no page ("Page page").
-    static func namesNoPage(_ label: String) -> Bool {
+    package static func namesNoPage(_ label: String) -> Bool {
         let key = comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))
         return key.isEmpty || key == "PAGE" || key == "PAGE:" // l10n: no (the page marker's own syntax, not interface text)
     }
@@ -62,7 +62,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// ASCII digits, or a Roman numeral in its canonical form, with case,
     /// white space, one trailing period, and a leading word "Page" set aside
     /// ("12", "xii", "XII.", "Page 12").
-    static func isPageNumber(_ label: String) -> Bool {
+    package static func isPageNumber(_ label: String) -> Bool {
         pageNumber(comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))) != nil
     }
 
@@ -72,7 +72,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     }
 
     /// The marker as it is written in content.md.
-    var markdown: String {
+    package var markdown: String {
         Self.prefix + Self.escaped(label) + Self.suffix
     }
 
@@ -80,7 +80,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// anything else (a heading annotation, a chapter line, or a comment the
     /// source itself carried). Only our exact form is accepted, so ordinary
     /// source comments stay invisible, as with heading annotations.
-    static func decode(_ comment: String) -> MarkdownPageMarker? {
+    package static func decode(_ comment: String) -> MarkdownPageMarker? {
         // Compared as Unicode scalars, not Characters: a label that begins
         // with a combining mark makes one Character of it and the prefix's
         // last space, which a Character comparison would not find, and the
@@ -132,7 +132,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// under "12", or a word made of Roman numeral letters ("Mix", "Civil").
     /// Hearing a page's caption costs a listener a moment; losing a heading
     /// would cost them its words.
-    static func isNoMoreThanLabel(_ text: String, label: String) -> Bool {
+    package static func isNoMoreThanLabel(_ text: String, label: String) -> Bool {
         let collapsedText = collapsingWhitespace(text)
         if collapsedText.isEmpty { return true }
         guard collapsedText.count <= maximumLabelLength else { return false }
@@ -192,7 +192,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
 
     /// The canonical Roman numeral of `value` ("XIV" for 14), in capitals;
     /// nil outside 1 to 3999, which Roman numerals do not write.
-    static func romanNumeral(_ value: Int) -> String? {
+    package static func romanNumeral(_ value: Int) -> String? {
         guard (1...3999).contains(value) else { return nil }
         var remaining = value
         var numeral = ""
@@ -208,7 +208,7 @@ struct MarkdownPageMarker: Equatable, Sendable {
     /// The value of `key` when it is a Roman numeral in capitals, written in
     /// its canonical form ("XIV" is 14); nil for anything else ("IIII",
     /// "IL", "CIVIL", "XIV" with a lowercase letter).
-    static func romanNumeralValue(_ key: String) -> Int? {
+    package static func romanNumeralValue(_ key: String) -> Int? {
         guard !key.isEmpty else { return nil }
         // Read from the right: a letter smaller than the largest one after it
         // is subtracted ("IV"), any other is added. Any string of letters

@@ -1,4 +1,5 @@
 import AppKit
+import TextMouthExport
 
 /// The alert an export shows when a chapter of a book nests quotes, lists, or
 /// emphasis past the reader's limit (FR24): Export as Written, optionally

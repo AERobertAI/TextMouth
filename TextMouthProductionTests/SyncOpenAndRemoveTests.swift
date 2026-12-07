@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What a sync does with a book another device has, and a book another
 /// device removed, where the library's own parts meet it (FR43): opening a

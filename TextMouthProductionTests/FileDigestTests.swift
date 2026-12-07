@@ -1,6 +1,7 @@
 import CryptoKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The streamed digest of a file (FR43): SHA-256 for a sync folder's blobs, and
 /// the MD5 every import fingerprints by, from one loop.

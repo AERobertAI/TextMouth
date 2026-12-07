@@ -3,6 +3,7 @@ import Foundation
 #if !PACK_PROBE
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 #endif
 
 /// What the two proofs that the interface-text pack says what the catalog says have in common (FR39): the counts a line is

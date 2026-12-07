@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// An offer to transcribe an audiobook just imported, accepted (FR05): the
 /// book, and the Library window whose import asked, which opens the

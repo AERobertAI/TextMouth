@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Library's summary bar adds up the time left once and keeps it, so a
 /// reader's live position, reported about once a second, costs an estimate

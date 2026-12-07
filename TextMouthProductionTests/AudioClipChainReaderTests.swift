@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader playing a segmented audiobook whose second heading's
 /// narration spans three audio files (TODO I03). The heading lasts as long

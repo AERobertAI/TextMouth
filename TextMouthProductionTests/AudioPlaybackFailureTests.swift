@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How `AudioPlaybackService` reports files it cannot play: through
 /// `failure` and `onPlaybackFailed`, never by claiming to play, and never

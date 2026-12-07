@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What `afinfo` says about an audio file (FMT09): the parser on canned XML
 /// in the shapes afinfo prints, and `read` on every audio sample in

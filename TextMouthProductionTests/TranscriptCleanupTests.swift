@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The experimental transcript cleanup (FR05): rules applied to a scripted
 /// transcript's sentences (`TranscriptCleanup`), and the rule file's layout

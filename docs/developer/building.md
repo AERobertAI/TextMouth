@@ -4,9 +4,10 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## What you need
-<!-- id: what-you-need; keys: prerequisites, requirements, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
+<!-- id: what-you-need; keys: prerequisites, requirements, Apple silicon, ARCHS, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
 
-- A Mac with macOS 14 or later runs TextMouth.
+- A Mac with Apple silicon and macOS 14 or later runs TextMouth.
+  Every Mac target builds for arm64 alone (`ARCHS[sdk=macosx*]` in project.yml), whatever the scheme.
   Development uses Xcode 27.2 (build 27B52), the version the continuous-integration job selects.
 - XcodeGen generates TextMouth.xcodeproj from project.yml.
   Install it with `brew install xcodegen`; the development Mac and CI use version 2.49.0.
@@ -31,9 +32,9 @@ Run these from the repository root:
 
   The Release build is compiled for size.
   The app's own code takes `-Osize` from project.yml's Release settings.
-  The two Swift packages (ZIPFoundation and swift-cmark) take it from the Makefile's command line (the `SMALL_CODE` variable, Release only, so `make debug` keeps Debug's level), since project.yml cannot reach the packages.
-  So does the vendored SwiftSoup library, whose template in project.yml also sets it in Release (SWIFT_OPTIMIZATION_LEVEL: -Osize).
-  The build asks for whole-module mode only for SwiftSoup; for the rest it would make the app 1.15 MB larger.
+  The Swift package (ZIPFoundation) takes it from the Makefile's command line (the `SMALL_CODE` variable, Release only, so `make debug` keeps Debug's level), since project.yml cannot reach the package.
+  So do the vendored SwiftSoup and the six libraries ([The libraries](../architecture/libraries.md)), whose templates in project.yml also set it in Release (SWIFT_OPTIMIZATION_LEVEL: -Osize); the CMarkGFM target compiles cmark-gfm's C code, which that level does not reach.
+  The build asks for whole-module mode only for SwiftSoup and the six libraries; for the rest it would make the app 1.15 MB larger.
   The executable is linked without an export trie (`LD_EXPORT_SYMBOLS: NO`, Release only), because nothing links against the app.
   The Makefile's command line also gives a Release build the size settings of `Scripts/size_settings.py`'s profile (see [The Release size settings](building-release.md#the-release-size-settings)).
   That is light on a Mac, and every setting for `make install`, `make release`, and every build on GitHub Actions.
@@ -90,6 +91,7 @@ Run these from the repository root:
 - `make resolve-packages` resolves the Swift packages exactly as Package.resolved pins them, and `make update-packages` resolves them again after a deliberate version change.
 - SwiftSoup 2.13.9 is not a Swift package: it is vendored in `Vendor/SwiftSoup`, and the static library targets SwiftSoup and SwiftSoup_iOS of project.yml compile it for each app.
   `Scripts/vendor/swiftsoup/make_vendor.py` writes its sources from the release with attribute edits and seven statement fixes (`FIXES`, FU23; see `Vendor/SwiftSoup/README.md`, which also says how to upgrade it), and `Scripts/vendor/swiftsoup/test_make_vendor.py` runs in `make check-selftest`.
+- swift-cmark 0.9.0 is vendored in `Vendor/swift-cmark`, which the CMarkGFM and CMarkGFM_iOS targets compile, and `Scripts/vendor/swiftcmark/make_vendor.py` writes (see [Third-party code](third-party-code.md#swift-cmark-the-markdown-parser)).
 - SwiftReadability is vendored too, in `Vendor/SwiftReadability`, and compiled inside the SwiftSoup module.
   `Scripts/vendor/swiftreadability/make_vendor.py` writes its sources and applies TextMouth's edits as a patch, `Scripts/vendor/swiftreadability/textmouth.patch`.
   After an edit, `--write-patch` records it, and `--check` says whether the files are still what it writes (see `Vendor/SwiftReadability/README.md`).
@@ -245,8 +247,8 @@ The script, Scripts/set-version.sh:
 <!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
 
 **Reproducible builds and `make check`.**
-TextMouth locks its Swift packages deliberately: `project.yml` requires an exact version of each direct dependency, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins every exact revision, including the transitive swift-cmark.
-SwiftSoup is vendored and has no pin (see Make targets, above).
+TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
+SwiftSoup and cmark-gfm are vendored and have no pin (see Make targets, above).
 Run `make check` before merging.
 - It regenerates the project and checks the interface text catalog (`make l10n-check`, which builds no app);
 - resolves packages strictly from `Package.resolved` (failing if anything would change);
@@ -281,7 +283,7 @@ One machine could not finish the whole suite in the old job's 60-minute limit (r
 - the storage drill script's verdicts (see [Reusable test tools](testing-tools.md));
 - the version script (see Versions, above);
 - the Python tools in `Scripts/test` (see [Reusable test tools](testing-tools.md)), the l10n tools (`Scripts/l10n/tests`: the catalog, the scanner, the sync, the pack, the merge driver), and the pack tools (`Scripts/packs/tests`: the container's writer and the braille-table builder);
-- the vendored SwiftSoup's script, `Scripts/vendor/swiftsoup/test_make_vendor.py`, the FFmpeg build script's tests (`Scripts/vendor/ffmpeg/test_build.py`), and the iPhone size tool's (`app-size.py --selftest`);
+- the vendored SwiftSoup's and swift-cmark's scripts, `Scripts/vendor/swiftsoup/test_make_vendor.py` and `Scripts/vendor/swiftcmark/test_make_vendor.py`, the FFmpeg build script's tests (`Scripts/vendor/ffmpeg/test_build.py`), and the iPhone size tool's (`app-size.py --selftest`);
 - the policy test that no tracked file holds a path of one Mac (see [Working with agents](../agents/working-with-agents.md)), and the issue tracker's tests (`.claude/skills/issue-library/tests`), which work only in temporary folders;
 - that `make build` builds without code coverage and with `-Osize` while `make debug` does not;
 - that `make release-goldens` names its settings and golden classes;
@@ -296,7 +298,7 @@ That step runs under `--without-tests` too, since the release gate runs `make ch
 `TEXTMOUTH_CHECK_SIMULATE_FAILURE=ios-size` fails that step on purpose.
 
 ## What the GitHub suite is not
-<!-- id: what-github-suite-not; keys: runner-skips.conf, TestMachine.timeScale, strict_performance, PerformanceBaselineSupport, hostile file tests; src: Scripts/agents/runner-skips.conf, Scripts/agents/run-on-runner.py, TextMouthProductionTests/KF8HostileFileTests.swift, TextMouthProductionTests/MOBIHostileFileTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/PerformanceBaselineSupport.swift -->
+<!-- id: what-github-suite-not; keys: runner-skips.conf, TestMachine.timeScale, strict_performance, PerformanceBaselineSupport, hostile file tests; src: Scripts/agents/runner-skips.conf, Scripts/agents/run-on-runner.py, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/PerformanceBaselineSupport.swift -->
 
 **What the suite on GitHub is not, compared with step 4 of `make check` on this Mac.**
 It is weaker in four ways, and only `make check` here is the full gate:

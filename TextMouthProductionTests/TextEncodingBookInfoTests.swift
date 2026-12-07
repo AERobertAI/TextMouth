@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information and Speak Info name the encoding a text book's file was
 /// guessed to be in (FMT16): "Windows-1251 (Cyrillic), guessed". Both say it
