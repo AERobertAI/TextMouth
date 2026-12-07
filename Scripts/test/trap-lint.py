@@ -252,6 +252,50 @@ def speech_owner_silent(lines, index):
 
 
 # ---------------------------------------------------------------------------
+# Real sound effects: every sound effects service a test makes plays nothing (FU41)
+# ---------------------------------------------------------------------------
+
+# What makes sound effects that the system's player plays aloud: the service
+# made without a player of its own (its sounds are on by default), the
+# system's player itself, and the iPhone's bare app model, which makes such a
+# service. A subclass that plays nothing (`RecordedSoundEffects(`) is not
+# matched.
+REAL_SOUND_EFFECTS = r"(?<![\w.])(?:SoundEffectService|SystemSoundEffectPlayer|PhoneAppModel)\s*\("
+
+# What keeps a test's sound effects unheard in the function that makes them:
+# the test kept to GitHub's runners, where no one hears it.
+ON_GITHUB_ONLY = re.compile(r"\bskipUnlessGitHubRunner\s*\(")
+
+
+def sound_effects_silent(lines, index):
+    """Sound effects made on line `index` are excused when none can be heard,
+    each maker on the line by itself:
+
+    - a service given a player of its own (`player:`): a test's plays
+      nothing (`SilentSoundEffectPlayer()`, or `HeldSoundEffectPlayer`,
+      which records), and a system player handed to it is matched on its
+      own;
+    - the iPhone's app model made from parts: its sound effects are the
+      service given, whose own line this rule checks;
+    - one only read for a property and dropped (`read_and_dropped`); or
+    - a function holding the line keeps the test to GitHub's runners.
+
+    No file-wide excuse, as the real-speech rule has: a service handed to a
+    view or a reader plays for a button a test presses, which no call in the
+    file names."""
+    for owner in re.finditer(REAL_SOUND_EFFECTS, lines[index]):
+        arguments = call_arguments(lines, index, owner.start()) or ""
+        if owner.group(0).startswith("SoundEffectService") and re.search(r"\bplayer\s*:", arguments):
+            continue
+        if owner.group(0).startswith("PhoneAppModel") and arguments.strip():
+            continue
+        if read_and_dropped(lines, index, owner.start()):
+            continue
+        return functions_mention(lines, index, ON_GITHUB_ONLY)
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Force unwraps: tell `foo!` apart from an implicitly unwrapped declaration
 # ---------------------------------------------------------------------------
 
@@ -338,6 +382,13 @@ RULES = [
          "(speech.silenceDirectSpeechForTesting(), reader.silenceSpeechForTesting()) or keep the test to "
          "GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=speech_owner_silent),
+    # FU41: sound effects are on by default, and a service made without a
+    # player of its own plays them through the system's player.
+    Rule("real-sound-effects", ERROR, REAL_SOUND_EFFECTS,
+         "this makes sound effects that the system's player plays aloud (they are on by default); give the "
+         "service a player that plays nothing (player: SilentSoundEffectPlayer()), make the "
+         "iPhone's model from parts, or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
+         unless=sound_effects_silent),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
@@ -454,6 +505,26 @@ SELFTEST_CASES = [
      "func makeModel() -> PhoneAppModel {\n    PhoneAppModel(library: l, settings: s, soundEffects: e, "
      "session: PhoneSession(library: l, settings: s), config: c)\n}",
      None),
+    # Sound effects: a service with the system's player, bare or across lines,
+    # or handed to a view, plays aloud; one given a player that plays
+    # nothing, or read and dropped, does not.
+    ("real-sound-effects", "let sounds = SoundEffectService(preferences: store)",
+     "let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())"),
+    ("real-sound-effects", "let sounds = SoundEffectService(\n    preferences: makeSandboxedPreferences(label)\n)",
+     "let sounds = SoundEffectService(\n    preferences: makeSandboxedPreferences(label),\n"
+     "    player: SilentSoundEffectPlayer()\n)"),
+    ("real-sound-effects", "view.environmentObject(SoundEffectService())",
+     "let enabled = SoundEffectService(preferences: store).soundsEnabled"),
+    # The system's player is matched even when handed to a service; a
+    # subclass that records and plays nothing is no maker.
+    ("real-sound-effects", "let s = SoundEffectService(preferences: p, player: SystemSoundEffectPlayer())",
+     "let sounds = RecordedSoundEffects()"),
+    # The iPhone's bare app model makes the system's player; from parts, or
+    # kept to GitHub, it is excused.
+    ("real-sound-effects", "func testModel() {\n    let model = PhoneAppModel()\n}",
+     "func testModel() throws {\n    try TestMachine.skipUnlessGitHubRunner(why)\n    let model = PhoneAppModel()\n}\n"
+     "func make(_ p: Parts) -> PhoneAppModel {\n    PhoneAppModel(library: p.l, settings: p.s, soundEffects: p.e, "
+     "session: p.session, config: p.c)\n}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
