@@ -940,7 +940,8 @@ def hand_off(udid, log, limit_seconds=HANDOFF_SECONDS, clock=time.monotonic, pau
     began = clock()
     try:
         ended = simctl("terminate", udid, APP_BUNDLE_ID, tolerate_timeout=True)
-        said = "" if ended.returncode == 0 else (ended.stderr or ended.stdout).strip()[-200:] or f"status {ended.returncode}"
+        # simctl answers a missing app in four lines; the log's line holds them as one.
+        said = "" if ended.returncode == 0 else " ".join((ended.stderr or ended.stdout).split())[-200:] or f"status {ended.returncode}"
     except SimulatorFailure as failure:
         said = str(failure)
     while True:

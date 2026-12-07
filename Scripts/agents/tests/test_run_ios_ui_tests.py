@@ -2167,6 +2167,16 @@ class TheHandoffTests(unittest.TestCase):
         self.assertEqual(self.log.getvalue(), "HANDOFF the voice tests' host app was not in the simulator's process list "
                          "before simctl terminate (gone at 0.0 s); simctl terminate said: No such process\n")
 
+    def test_simctls_several_line_answer_stays_in_one_line_of_the_log(self):
+        """Train 1207-0156's answer for an app that was not running: four lines, which broke the HANDOFF line."""
+        answer = ("found nothing to terminate\nUnderlying error (domain=NSPOSIXErrorDomain, code=3):\n"
+                  "\tThe request to terminate \"com.textmouth.TextMouth.iOS\" failed. found nothing to terminate\n")
+        self.hand_off([self.listing()], terminate=(3, answer))
+        line = self.log.getvalue()
+        self.assertEqual(line.count("\n"), 1, line)
+        self.assertIn("simctl terminate said: found nothing to terminate Underlying error (domain=NSPOSIXErrorDomain, code=3): "
+                      "The request to terminate", line)
+
     def test_an_app_still_running_at_the_limit_is_said_so_and_the_run_goes_on(self):
         gone, calls = self.hand_off([self.listing(60025)], limit=30)
         self.assertFalse(gone)
