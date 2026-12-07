@@ -138,6 +138,13 @@ enum AudioMediaProbe {
     /// The decoding check: why the track of a job fails to decode, or nil. A test passes its own to hold the check.
     typealias DecodeCheck = @Sendable (DecodeJob) -> AudioMediaProblem?
 
+    /// Makes the reader of one decode of a job's asset: `appReader` in the app. A test passes one whose calls it
+    /// records or holds (`decodingProblem(job:makingReadersWith:)`).
+    typealias ReaderMaker = @Sendable (AVAsset) throws -> AVAssetReader
+
+    /// The reader the app decodes with: Apple's own.
+    static let appReader: ReaderMaker = { try AVAssetReader(asset: $0) } // lint-ok: reads duration(of:)'s asset, refused first by isNeverDecodedInApp
+
     /// The check the app uses.
     static let defaultDecodeCheck: DecodeCheck = { job in decodingProblem(job: job) }
 
@@ -315,18 +322,23 @@ enum AudioMediaProbe {
 
     /// Why `track` fails to decode, checked at the opening of `span` (the
     /// seconds its samples cover) and over its final second, or nil when
-    /// both decode.
+    /// both decode. Each decode reads through a reader `makeReader` makes.
     ///
     /// Decoding blocks the calling thread for a few milliseconds (a second
     /// and a half of audio, decoded far faster than real time).
-    private static func decodingProblem(job: DecodeJob) -> AudioMediaProblem? {
+    static func decodingProblem(
+        job: DecodeJob,
+        makingReadersWith makeReader: ReaderMaker = appReader
+    ) -> AudioMediaProblem? {
         let (track, asset, span) = (job.track, job.asset, job.span)
         let length = span.upperBound - span.lowerBound
         let opening = CMTimeRange(
             start: CMTime(seconds: span.lowerBound, preferredTimescale: 600),
             duration: CMTime(seconds: min(openingCheckDuration, length), preferredTimescale: 600)
         )
-        guard decodesSamples(of: track, in: asset, within: opening, job: job) else { return .cannotDecode }
+        guard decodesSamples(of: track, in: asset, within: opening, job: job, makeReader: makeReader) else {
+            return .cannotDecode
+        }
 
         // From one second before the declared end to whatever end the
         // file really has.
@@ -334,20 +346,23 @@ enum AudioMediaProbe {
             start: CMTime(seconds: max(span.lowerBound, span.upperBound - endingCheckDuration), preferredTimescale: 600),
             duration: .positiveInfinity
         )
-        guard decodesSamples(of: track, in: asset, within: ending, job: job) else { return .endsEarly }
+        guard decodesSamples(of: track, in: asset, within: ending, job: job, makeReader: makeReader) else {
+            return .endsEarly
+        }
         return nil
     }
 
     /// Whether `track` decodes to at least one sample within `range`, read
-    /// to the range's end through `AVAssetReader` as linear PCM, without
-    /// the reader failing on the way.
+    /// to the range's end through a reader `makeReader` makes, as linear
+    /// PCM, without the reader failing on the way.
     private static func decodesSamples(
         of track: AVAssetTrack,
         in asset: AVAsset,
         within range: CMTimeRange,
-        job: DecodeJob
+        job: DecodeJob,
+        makeReader: ReaderMaker
     ) -> Bool {
-        guard let reader = try? AVAssetReader(asset: asset) else { return false }
+        guard let reader = try? makeReader(asset) else { return false }
         job.add(reader)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
         // The samples are only counted, never kept, so no copy is needed.
