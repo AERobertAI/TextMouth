@@ -165,10 +165,13 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
 
     /// Serves `html` at the page's address, loads it, and waits up to
     /// `seconds` (scaled for the machine) for the load to finish; returns
-    /// whether it did.
+    /// whether it did. Only this load's end counts: the counts are the
+    /// page's whole life's, and the measurement test loads one page after
+    /// another into the same view.
     func load(_ html: String, seconds: TimeInterval = 30) async -> Bool {
         guard let url = FormattedTextLockdown.pageURL else { return false }
         handler.document = Data(html.utf8)
+        let finishedBefore = finished
         let before = finished + failed
         webView.load(URLRequest(url: url))
         let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
@@ -176,7 +179,7 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
             if Date() > end { return false }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
-        return failed == 0 || finished > 0
+        return finished > finishedBefore
     }
 
     /// Runs `body`, a function body, in TextMouth's world, as the
