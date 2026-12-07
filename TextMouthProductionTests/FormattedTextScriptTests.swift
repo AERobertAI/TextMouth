@@ -361,4 +361,31 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(host.settled, [true, false])
         XCTAssertEqual(BookContentWording.cannotShow, "Formatted text can't be shown.")
     }
+
+    /// A page whose web content process ended (WebKit ends one that takes
+    /// too much memory) is loaded again, once; when its process ends again,
+    /// the view says the text cannot be shown. (The view stayed blank, and
+    /// each paint's call failed and was logged.) WebKit's word is sent here
+    /// by hand: no process is ended.
+    func testAPageWhoseProcessEndsIsLoadedAgainOnce() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let delegate: WKNavigationDelegate = host.coordinator
+
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertFalse(host.coordinator.isReady, "a page whose process ended still takes the highlights")
+        let reloaded = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(reloaded, "the page was not loaded again")
+        XCTAssertEqual(host.settled, [true, true])
+        XCTAssertNil(host.coordinator.problem)
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["blocks"] as? Int, host.coordinator.chapter?.blocks.count)
+
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertFalse(host.coordinator.isReady)
+        XCTAssertNil(host.coordinator.navigation, "a load still on its way would be taken for the page")
+        XCTAssertEqual(host.settled, [true, true, false])
+    }
 }

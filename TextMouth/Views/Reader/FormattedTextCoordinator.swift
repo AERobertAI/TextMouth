@@ -117,6 +117,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// from the moment a load begins until then.
     private(set) var navigation: WKNavigation?
 
+    /// Whether the page shown was loaded again after its web content process
+    /// ended. A page is loaded again once: one whose process ends after
+    /// every load would otherwise load forever.
+    private var reloadedAfterEnd = false
+
     /// Whether the content rules are in the view.
     private var hasRules = false
 
@@ -242,6 +247,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        reloadedAfterEnd = false
         // The page this load replaces may still be loading, and WebKit's word
         // that it finished or failed may come before this load reaches
         // WebKit: that word is the old page's, not this one's, and the map
@@ -257,8 +263,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // The rules are fixed text, so a list that did not compile is a
             // bug, logged where it is compiled: no page loads without them.
             guard let rules, let url = FormattedTextLockdown.pageURL else {
-                self.problem = .cannotShow
-                self.settled()
+                self.cannotShow()
                 return
             }
             if !self.hasRules {
@@ -301,6 +306,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func settled() {
         if focusesWhenReady { focusSpokenBlock() }
         onSettled?(isReady)
+    }
+
+    /// Gives up on the page: no load or answer still on its way is taken for
+    /// it, and the view says the text cannot be shown.
+    private func cannotShow() {
+        navigation = nil
+        generation += 1
+        isReady = false
+        problem = .cannotShow
+        settled()
     }
 
     // MARK: - The Script
@@ -385,9 +400,24 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func noteFailedLoad(_ navigation: WKNavigation?, _ error: Error) {
         guard isLatest(navigation) else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: \(ErrorLogDescription.logDescription(of: error))")
-        isReady = false
-        problem = .cannotShow
-        settled()
+        cannotShow()
+    }
+
+    /// The page's web content process ended: WebKit ends one that takes too
+    /// much memory, and the system may end one under pressure. The view is
+    /// left blank, and each paint's call would fail and be logged, so the
+    /// page is loaded again, once; a page whose process ends again cannot be
+    /// shown.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard let shown else { return }
+        DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
+        guard !reloadedAfterEnd, let chapter = reader?.chapter(shown.chapterIndex) else {
+            cannotShow()
+            return
+        }
+        load(chapter, index: shown.chapterIndex, window: shown.window)
+        // Set after load(), which clears it for each new page.
+        reloadedAfterEnd = true
     }
 
     /// Whether `navigation` is the latest load's: not one a later load
