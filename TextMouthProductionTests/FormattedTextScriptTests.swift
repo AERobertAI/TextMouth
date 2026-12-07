@@ -281,8 +281,9 @@ final class FormattedTextScriptTests: XCTestCase {
 
     /// An accessibility press on a paragraph, made as VoiceOver makes it,
     /// reaches the script as an activation and plays from the paragraph.
-    /// Skipped where WebKit's accessibility tree does not appear in the test
-    /// host (`FormattedTextAccessibilityTreeTests` reports that).
+    /// A tree that never appears fails here too, not a skip, so a run of
+    /// this class alone cannot pass over it; GitHub's runner, whose test
+    /// host shows no tree, leaves this test out (`Scripts/agents/runner-skips.conf`).
     func testAnAccessibilityPressOnAParagraphPlaysFromIt() async throws {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
@@ -294,7 +295,8 @@ final class FormattedTextScriptTests: XCTestCase {
             elements = self.clientElements(in: host.coordinator.webView)
             return elements.contains { $0.role == "AXWebArea" }
         }
-        try XCTSkipUnless(appeared, "WebKit's accessibility tree did not appear in this test host")
+        XCTAssertTrue(appeared, "No web area among \(elements.count) elements: WebKit's accessibility tree did not appear in this test host")
+        guard appeared else { return }
         // A paragraph is a group holding its text; the group comes just before the text.
         let textIndex = try XCTUnwrap(
             elements.firstIndex { $0.role == "AXStaticText" && $0.value.hasPrefix("Last paragraph") },
