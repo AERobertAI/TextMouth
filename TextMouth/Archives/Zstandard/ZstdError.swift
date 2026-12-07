@@ -79,13 +79,13 @@ package enum ZstdError: Error, Equatable, SelfDescribingCase {
 extension ZstdError {
     package var description: String {
         switch self {
-        case .notZstandard: return "notZstandard"
-        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
-        case .truncated: return "truncated"
-        case .checksumMismatch: return "checksumMismatch"
-        case .needsDictionary: return "needsDictionary"
-        case .oldFormat: return "oldFormat"
-        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        case .notZstandard: return "notZstandard"  // l10n: no (log text)
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
+        case .truncated: return "truncated"  // l10n: no (log text)
+        case .checksumMismatch: return "checksumMismatch"  // l10n: no (log text)
+        case .needsDictionary: return "needsDictionary"  // l10n: no (log text)
+        case .oldFormat: return "oldFormat"  // l10n: no (log text)
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
         }
     }
 }

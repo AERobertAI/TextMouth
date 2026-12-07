@@ -166,7 +166,7 @@ package enum ExportWalkError: LocalizedError, Equatable, Sendable, SelfDescribin
     package var description: String {
         switch self {
         case let .nestedTooDeeply(chapter, limit):
-            return "nestedTooDeeply(chapter: \(String(reflecting: chapter)), limit: \(limit))"  // l10n: no (the case as reflection printed it, for the debug log)
+            return "nestedTooDeeply(chapter: \(String(reflecting: chapter)), limit: \(limit))"  // l10n: no (log text)
         }
     }
 }

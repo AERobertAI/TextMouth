@@ -23,7 +23,7 @@ extension SelfDescribingCase {
     /// enum's case (`TextMouthArchives.RARError.Damage.header`). A type's name is kept by the compiler apart from the
     /// reflection metadata, so it is read the same way with the metadata off.
     package var debugDescription: String {
-        "\(String(reflecting: Self.self)).\(description)"
+        "\(String(reflecting: Self.self)).\(description)"  // l10n: no (log text)
     }
 }
 

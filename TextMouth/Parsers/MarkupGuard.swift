@@ -608,10 +608,10 @@ package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable, SelfDescri
 extension MarkupRefusal {
     package var description: String {
         switch self {
-        case .nestedTooDeeply(let limit): return "nestedTooDeeply(limit: \(limit))"
-        case .tooMuchMarkup: return "tooMuchMarkup"
-        case .tooManyAttributes(let limit): return "tooManyAttributes(limit: \(limit))"
-        case .tooMuchWork: return "tooMuchWork"
+        case .nestedTooDeeply(let limit): return "nestedTooDeeply(limit: \(limit))"  // l10n: no (log text)
+        case .tooMuchMarkup: return "tooMuchMarkup"  // l10n: no (log text)
+        case .tooManyAttributes(let limit): return "tooManyAttributes(limit: \(limit))"  // l10n: no (log text)
+        case .tooMuchWork: return "tooMuchWork"  // l10n: no (log text)
         }
     }
 }

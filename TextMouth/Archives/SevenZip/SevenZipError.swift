@@ -120,14 +120,14 @@ extension SevenZipError {
 extension SevenZipError {
     package var description: String {
         switch self {
-        case .notSevenZip: return "notSevenZip"
-        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
-        case .truncated: return "truncated"
-        case .checksumMismatch: return "checksumMismatch"
-        case .passwordRequired: return "passwordRequired"
-        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"
-        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
-        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        case .notSevenZip: return "notSevenZip"  // l10n: no (log text)
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
+        case .truncated: return "truncated"  // l10n: no (log text)
+        case .checksumMismatch: return "checksumMismatch"  // l10n: no (log text)
+        case .passwordRequired: return "passwordRequired"  // l10n: no (log text)
+        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
         }
     }
 }
@@ -135,10 +135,10 @@ extension SevenZipError {
 extension SevenZipError.Unsupported {
     package var description: String {
         switch self {
-        case .method(let name): return "method(\(String(reflecting: name)))"
-        case .coderLayout: return "coderLayout"
-        case .formatVersion: return "formatVersion"
-        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"
+        case .method(let name): return "method(\(String(reflecting: name)))"  // l10n: no (log text)
+        case .coderLayout: return "coderLayout"  // l10n: no (log text)
+        case .formatVersion: return "formatVersion"  // l10n: no (log text)
+        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"  // l10n: no (log text)
         }
     }
 }

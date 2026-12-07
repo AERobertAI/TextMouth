@@ -176,9 +176,9 @@ package enum TarWording {
 extension TarError {
     package var description: String {
         switch self {
-        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
-        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
-        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
         }
     }
 }
@@ -186,8 +186,8 @@ extension TarError {
 extension TarError.Unsupported {
     package var description: String {
         switch self {
-        case .method(let name): return "method(\(String(reflecting: name)))"
-        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"
+        case .method(let name): return "method(\(String(reflecting: name)))"  // l10n: no (log text)
+        case .zstandard(let refusal): return "zstandard(\(String(reflecting: refusal)))"  // l10n: no (log text)
         }
     }
 }

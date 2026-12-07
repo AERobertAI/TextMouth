@@ -173,8 +173,8 @@ package enum AudioMarkerList {
 extension AudioMarkerList.WriteError {
     package var description: String {
         switch self {
-        case .notMarkable: return "notMarkable"
-        case .refused(let status): return "refused(\(status))"
+        case .notMarkable: return "notMarkable"  // l10n: no (log text)
+        case .refused(let status): return "refused(\(status))"  // l10n: no (log text)
         }
     }
 }

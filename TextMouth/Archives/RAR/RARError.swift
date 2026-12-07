@@ -114,17 +114,17 @@ package enum RARError: Error, Equatable, SelfDescribingCase {
 extension RARError {
     package var description: String {
         switch self {
-        case .notRAR: return "notRAR"
-        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"
-        case .truncated: return "truncated"
-        case .checksumMismatch: return "checksumMismatch"
-        case .passwordRequired: return "passwordRequired"
-        case .wrongPassword: return "wrongPassword"
-        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"
-        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"
-        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"
-        case .missingVolume: return "missingVolume"
-        case .endOfInput: return "endOfInput"
+        case .notRAR: return "notRAR"  // l10n: no (log text)
+        case .damaged(let damage): return "damaged(\(String(reflecting: damage)))"  // l10n: no (log text)
+        case .truncated: return "truncated"  // l10n: no (log text)
+        case .checksumMismatch: return "checksumMismatch"  // l10n: no (log text)
+        case .passwordRequired: return "passwordRequired"  // l10n: no (log text)
+        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
+        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
+        case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
+        case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
+        case .missingVolume: return "missingVolume"  // l10n: no (log text)
+        case .endOfInput: return "endOfInput"  // l10n: no (log text)
         }
     }
 }
@@ -132,11 +132,11 @@ extension RARError {
 extension RARError.Unsupported {
     package var description: String {
         switch self {
-        case .oldFormat: return "oldFormat"
-        case .compression(let version): return "compression(version: \(version))"
-        case .filter: return "filter"
-        case .encryption: return "encryption"
-        case .mixedDecoders: return "mixedDecoders"
+        case .oldFormat: return "oldFormat"  // l10n: no (log text)
+        case .compression(let version): return "compression(version: \(version))"  // l10n: no (log text)
+        case .filter: return "filter"  // l10n: no (log text)
+        case .encryption: return "encryption"  // l10n: no (log text)
+        case .mixedDecoders: return "mixedDecoders"  // l10n: no (log text)
         }
     }
 }

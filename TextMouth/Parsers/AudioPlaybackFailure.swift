@@ -140,12 +140,12 @@ package struct AudioPlaybackFailure: Error, Equatable, Sendable {
 extension AudioPlaybackFailure.Reason {
     package var description: String {
         switch self {
-        case .fileMissing: return "fileMissing"
-        case .fileUnreadable: return "fileUnreadable"
-        case .failedDuringPlayback: return "failedDuringPlayback"
-        case .stalled: return "stalled"
-        case .stoppedResponding: return "stoppedResponding"
-        case .memoryRunaway(let footprint): return "memoryRunaway(footprint: \(footprint))"
+        case .fileMissing: return "fileMissing"  // l10n: no (log text)
+        case .fileUnreadable: return "fileUnreadable"  // l10n: no (log text)
+        case .failedDuringPlayback: return "failedDuringPlayback"  // l10n: no (log text)
+        case .stalled: return "stalled"  // l10n: no (log text)
+        case .stoppedResponding: return "stoppedResponding"  // l10n: no (log text)
+        case .memoryRunaway(let footprint): return "memoryRunaway(footprint: \(footprint))"  // l10n: no (log text)
         }
     }
 }
