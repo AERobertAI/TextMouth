@@ -315,6 +315,29 @@ def sound_effects_silent(lines, index):
 
 
 # ---------------------------------------------------------------------------
+# Real alert sound: a key no view takes makes no sound in a test's window (FU41)
+# ---------------------------------------------------------------------------
+
+# A plain window or panel, which plays the system alert sound for a key that
+# no view in it takes (`noResponder(for:)`). A test's window that plays none
+# (`SilentTestWindow(`, `OffscreenTestWindow(`) is not matched.
+PLAIN_WINDOW = r"(?<![\w.])(?:NSWindow|NSPanel)\s*\("
+
+# What hands a window a key that can fall off the end of its responder chain:
+# an event sent to a window or the application (`sendEvent`, `postEvent`), a
+# key-down handed to a responder, or keys interpreted by one.
+# `performKeyEquivalent(with:)` answers false instead of sounding, so it is
+# not matched.
+KEY_EVENT_SENT = re.compile(r"\.(?:sendEvent|postEvent)\s*\(|\.keyDown\s*\(\s*with\s*:|\binterpretKeyEvents\s*\(")
+
+
+def window_hears_no_keys(lines, index):
+    """A plain window made on line `index` is excused when nothing in its file
+    sends a key: a window another file sends keys to is beyond this rule."""
+    return not KEY_EVENT_SENT.search("\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
 # Force unwraps: tell `foo!` apart from an implicitly unwrapped declaration
 # ---------------------------------------------------------------------------
 
@@ -408,6 +431,11 @@ RULES = [
          "service a player that plays nothing (player: SilentSoundEffectPlayer()), make the "
          "iPhone's model from parts, or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=sound_effects_silent),
+    # FU41: the probe heard the alert sound for a key no view took.
+    Rule("real-alert-sound", ERROR, PLAIN_WINDOW,
+         "a plain window in a file that sends keys plays the system alert sound for a key no view takes; make "
+         "it a SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
+         unless=window_hears_no_keys),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
@@ -552,6 +580,20 @@ SELFTEST_CASES = [
      "    func testB() {\n        sounds.play(.play)\n    }\n}",
      "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
      "    override func setUpWithError() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n}"),
+    # The alert sound: a plain window in a file that sends keys sounds for a
+    # key no view takes; a silent test window does not.
+    ("real-alert-sound",
+     "let window = NSWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.sendEvent(event)",
+     "let window = SilentTestWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.sendEvent(event)"),
+    # A key handed to a responder counts; a window in a file that sends no key
+    # is no risk.
+    ("real-alert-sound", "let panel = NSPanel()\nfield.keyDown(with: event)",
+     "let window = NSWindow()\nXCTAssertFalse(window.isVisible)"),
+    # A key equivalent that no control takes answers false, with no sound.
+    ("real-alert-sound", "front.window = NSWindow()\nNSApp.postEvent(event, atStart: false)",
+     "front.window = NSWindow()\nXCTAssertFalse(window.performKeyEquivalent(with: event))"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
