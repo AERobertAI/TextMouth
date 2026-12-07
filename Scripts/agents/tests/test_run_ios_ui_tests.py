@@ -838,12 +838,12 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
     NAMES = ("voiceover_probe", "TEXTMOUTH_VOICEOVER_PROBE")
     # The module's name holds the key's letters but names no key, so it is no mention of it.
     MODULE = "runner_voiceover_probe"
-    # The files that may name the request key or the variable in code: the module that defines both, the two Swift probes
+    # The files that may name the request key or the variable in code: the module that defines both, the three Swift probes
     # that read the variable, and the tests that assert about them. Prose may name them where it may name the sound variable.
     CODE_FILES = frozenset({
         "Scripts/agents/runner_voiceover_probe.py", "Scripts/agents/probes/voiceover-service-probe.swift",
-        "TextMouthiOSUITests/VoiceOverProbeUITests.swift", "Scripts/agents/tests/test_runner_voiceover_probe.py",
-        "Scripts/agents/tests/test_run_ios_ui_tests.py",
+        "TextMouthiOSUITests/VoiceOverProbeUITests.swift", "Scripts/agents/probes/VoiceOverMacProbeUITests.swift",
+        "Scripts/agents/tests/test_runner_voiceover_probe.py", "Scripts/agents/tests/test_run_ios_ui_tests.py",
     })
     # The probe's variable as xcodebuild takes it for the test runner.
     RUNNER_VARIABLE = "TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE"

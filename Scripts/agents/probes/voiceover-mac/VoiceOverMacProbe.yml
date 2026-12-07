@@ -1,0 +1,43 @@
+# TL50's Mac probe from a UI-testing bundle, in an Xcode project of its own: one bundle, VoiceOverMacProbeUITests, and
+# the scheme that tests it. A plain program may not drive VoiceOver (testmanagerd refused every call of runs 47746225434
+# and 47756269117: "Not authorized for performing UI testing actions"); a UI test runner may.
+#
+# The test turns VoiceOver on, so only Scripts/agents/runner_voiceover_probe.py generates this project (`xcodegen generate
+# --spec` this file `--project` a scratch folder) and tests it, on a GitHub runner, for a request sent by hand. It is no
+# part of TextMouth.xcodeproj: the Mac app's scheme there is Xcode's own, which takes in the UI-testing bundles that name
+# the app as their target (as Xcode's own iPhone scheme took in TextMouthiOSUITests, project.yml), and `make test` runs
+# that scheme whole on the development Mac. The bundle names no target application either: its test launches the app
+# whose path the script hands it.
+#
+# This folder, the project's root, holds no source: XcodeGen writes the path of a source outside the root from the
+# generated project's own folder, but the path of one inside it from the root, which is wrong for a project generated
+# elsewhere.
+name: VoiceOverMacProbe
+options:
+  bundleIdPrefix: com.textmouth.probe
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    # As every target of TextMouth's project (project.yml): Swift 6, complete concurrency checking.
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  VoiceOverMacProbeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - ../VoiceOverMacProbeUITests.swift
+      # The record and the teardown the iPhone's probe uses, so that both walk VoiceOver and turn it off the same way.
+      - ../../../../TextMouthiOSUITests/VoiceOverProbeRecord.swift
+      - ../../../../TextMouthiOSUITests/VoiceOverProbeTeardown.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        # Signed to run on this machine only, as the Mac app's builds are: no identity, no team.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+    scheme:
+      testTargets:
+        - VoiceOverMacProbeUITests
+      gatherCoverageData: false

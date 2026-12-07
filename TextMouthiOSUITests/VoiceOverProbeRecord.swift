@@ -3,19 +3,22 @@ import XCUIAutomation
 
 /// The record of a VoiceOver probe (TL50): each call made to Xcode 27's `XCUIVoiceOverService`, how long it took, and what
 /// came back, VoiceOver's words or the error. Each line is written as soon as its call returns, beginning `VOPROBE` and the
-/// probe's place ("iphone" or "mac"), so a job's log keeps every line even when a later call never returns and the test or
-/// program is stopped at its limit.
+/// probe's place ("iphone", "mac", or "mac-ui"), so a job's log keeps every line even when a later call never returns and
+/// the test or program is stopped at its limit.
 ///
-/// Two probes keep their record here, so that both walk VoiceOver the same way: the iPhone's interface test,
-/// VoiceOverProbeUITests, and the Mac's plain program, Scripts/agents/probes/voiceover-service-probe.swift, which
-/// Scripts/agents/runner_voiceover_probe.py compiles with this file. Neither runs anywhere but on a GitHub runner.
+/// Three probes keep their record here, so that all walk VoiceOver the same way: the iPhone's interface test,
+/// VoiceOverProbeUITests; the Mac's plain program, Scripts/agents/probes/voiceover-service-probe.swift, which
+/// Scripts/agents/runner_voiceover_probe.py compiles with this file; and the Mac's UI-testing bundle,
+/// Scripts/agents/probes/VoiceOverMacProbeUITests.swift, in a project of its own that the script generates. None runs
+/// anywhere but on a GitHub runner.
 @available(iOS 27.0, macOS 27.0, *)
 @MainActor
 final class VoiceOverProbeRecord {
     /// What begins every line, so that a log can be searched for the probe's lines.
     static let linePrefix = "VOPROBE"
 
-    /// Where the probe runs, the second word of each line: "iphone" or "mac", or "iphone-focus" for the iPhone's focus test.
+    /// Where the probe runs, the second word of each line: "iphone" or "mac", "iphone-focus" for the iPhone's focus test, or
+    /// "mac-ui" for the Mac's UI-testing bundle.
     let place: String
 
     /// The longest the probe goes on calling VoiceOver, in seconds from its start. Past it a call is not made, and its line
