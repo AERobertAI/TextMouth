@@ -88,12 +88,18 @@ def engine_never_started(lines, index):
 
 # What makes a real SpeechService, whose system synthesizer speaks aloud: the
 # service itself; a reader model, which makes one; the reader window view and
-# its reader maker, which make a reader model; and the iPhone session, whose
-# default reader maker does. A fake (`FakeSpeechService(`) is not matched.
+# its reader maker, which make a reader model; the iPhone session, whose
+# default reader maker does; and the iPhone's app model, whose `PhoneAppModel()`
+# makes such a session (FU41). A fake (`FakeSpeechService(`) is not matched.
 REAL_SPEECH_OWNER = (
-    r"(?<![\w.])(?:SpeechService|ReaderViewModel|BookReaderWindowView|PhoneSession)\s*\("
+    r"(?<![\w.])(?:SpeechService|ReaderViewModel|BookReaderWindowView|PhoneSession|PhoneAppModel)\s*\("
     r"|\bBookReaderWindowView\.makeReader\s*\("
 )
+
+# The iPhone's app model, made bare or from parts. `PhoneAppModel()` makes
+# every part itself, real ones; made from parts, it holds the session and the
+# sound effects it is given, whose own lines the rules check.
+APP_MODEL = re.compile(r"(?<![\w.])PhoneAppModel\s*\(")
 
 # What keeps such a service silent: its speech handed to nothing or to a
 # recorder in the synthesizer's place, or the test kept to GitHub's runners,
@@ -183,6 +189,34 @@ def read_and_dropped(lines, index, start):
     return re.match(r"\s*\.\s*\w+\b(?!\s*\()", lines[line][column + 1:]) is not None
 
 
+def call_arguments(lines, index, start):
+    """The text between the parentheses of the call at column `start` of line
+    `index`, across lines (empty for `()`), or None when it never closes."""
+    text, end = call_span(lines, index, start)
+    if end is None:
+        return None
+    return text[text.index("(") + 1:-1]
+
+
+def functions_mention(lines, index, pattern):
+    """True when a function whose body holds line `index` matches `pattern`;
+    outside every function, the whole file is the scope."""
+    scopes = enclosing_functions(lines, index) or [(0, len(lines) - 1)]
+    return any(pattern.search("\n".join(lines[start:end + 1])) for start, end in scopes)
+
+
+def app_model_from_parts(lines, index):
+    """Whether every real speech owner on line `index` is the iPhone's app
+    model made from parts given to it, not bare (`PhoneAppModel()`); a line
+    that also makes another owner, as a session given inline, is not
+    excused by the model."""
+    owners = list(re.finditer(REAL_SPEECH_OWNER, lines[index]))
+    return bool(owners) and all(
+        APP_MODEL.match(lines[index], owner.start())
+        and (call_arguments(lines, index, owner.start()) or "").strip()
+        for owner in owners)
+
+
 def speech_owner_silent(lines, index):
     """A real SpeechService made on line `index` is excused when it cannot be
     heard:
@@ -190,6 +224,8 @@ def speech_owner_silent(lines, index):
     - it is only read for a property and dropped (`read_and_dropped`);
     - an iPhone session given its own reader maker (`makeReader:`): the
       readers are the maker's, whose own line this rule checks;
+    - the iPhone's app model made from parts (`app_model_from_parts`): its
+      session is the one given, whose own line this rule checks;
     - a function holding the line silences speech or keeps the test to
       GitHub (`SPEECH_SILENCED`); or
     - nothing in the file asks anything to speak (`SPEECH_STARTS`), and what
@@ -205,10 +241,11 @@ def speech_owner_silent(lines, index):
     session = re.search(r"(?<![\w.])PhoneSession\s*\(", lines[index])
     if session and re.search(r"\bmakeReader\s*:", call_span(lines, index, session.start())[0]):
         return True
-    functions = enclosing_functions(lines, index)
-    scopes = functions or [(0, len(lines) - 1)]
-    if any(SPEECH_SILENCED.search("\n".join(lines[start:end + 1])) for start, end in scopes):
+    if app_model_from_parts(lines, index):
         return True
+    if functions_mention(lines, index, SPEECH_SILENCED):
+        return True
+    functions = enclosing_functions(lines, index)
     declaration = lines[functions[-1][0]] if functions else lines[index]
     stays_in_file = re.search(r"\bfunc\s+test\w*\s*\(|\b(?:private|fileprivate)\b", declaration)
     return bool(stays_in_file) and not SPEECH_STARTS.search("\n".join(lines))
@@ -405,6 +442,18 @@ SELFTEST_CASES = [
      "func makeSession(make: @escaping () -> Void = { }) -> PhoneSession {\n    PhoneSession()\n}",
      "func makeSession() -> PhoneSession {\n    let s = PhoneSession(\n        library: l,\n"
      "        makeReader: { book in world.openReader(for: book) }\n    )\n    return s\n}"),
+    # FU41: the iPhone's bare app model makes a session with real readers;
+    # one made from parts holds the session given, checked on its own line.
+    ("real-speech",
+     "func testModel() {\n    let model = PhoneAppModel()\n    model.session.play()\n}",
+     "func makeModel(_ parts: Parts) -> PhoneAppModel {\n    PhoneAppModel(\n        library: parts.library,\n"
+     "        settings: parts.settings,\n        soundEffects: parts.sounds,\n        session: parts.session,\n"
+     "        config: parts.config\n    )\n}"),
+    # A model from parts does not excuse a session made bare on its line.
+    ("real-speech",
+     "func makeModel() -> PhoneAppModel {\n    PhoneAppModel(library: l, settings: s, soundEffects: e, "
+     "session: PhoneSession(library: l, settings: s), config: c)\n}",
+     None),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
