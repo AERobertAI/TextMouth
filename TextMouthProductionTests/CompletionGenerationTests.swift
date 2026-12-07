@@ -844,10 +844,10 @@ final class CompletionGenerationTests: XCTestCase {
     /// own. Play clears the pause itself (`resume()`), and after a quick
     /// Pause and Play the synthesizer's pause can be heard after Play,
     /// showing speech paused again; the continue that follows shows it
-    /// playing, as Play left it, and sends no pause again. Another
-    /// utterance's continue changes nothing. A continue heard before the
-    /// start, of an utterance whose pause the synthesizer lost, leaves
-    /// speech paused instead (`SpeechDirectChunkingTests`, B53).
+    /// playing, as Play left it. Another utterance's continue changes
+    /// nothing. A continue heard before the start, of an utterance whose
+    /// pause the synthesizer lost, leaves speech paused instead
+    /// (`SpeechDirectChunkingTests`, B53).
     func testAContinueCountsOnlyForTheUtteranceSpeaking() {
         let live = AVSpeechUtterance(string: "Mooring lines are fast.")
         let speech = makeDirectSpeech(speaking: live)
@@ -867,10 +867,6 @@ final class CompletionGenerationTests: XCTestCase {
         handleQueuedCallbacks()
         XCTAssertFalse(speech.isPaused, "Play's own continue left speech paused, undoing a quick Pause and Play")
         XCTAssertTrue(speech.isSpeaking)
-        XCTAssertFalse(
-            speech.recentTransitionLines.lines.contains { $0.message.hasPrefix("DIRECT_PAUSE_SENT_AGAIN") },
-            "a continue after the start sent the pause again"
-        )
     }
 
     /// The utterance speaking, cancelled while speech should be playing, is

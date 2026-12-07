@@ -227,10 +227,12 @@ final class SpeechDirectChunkingTests: XCTestCase {
     // that stop takes from the queue, is handed over again. After a stop the
     // synthesizer refused (`_directStopRefusedForTesting`), the start is of
     // an utterance being spoken, and is stopped at once there too. A pause
-    // is lost the same way: a start heard while speech shows itself paused
-    // sends it again, as does a continue heard before the start (one after
-    // it is Play's own: `CompletionGenerationTests`). Real speech is
-    // measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
+    // is lost the same way, and one sent again at the start did not hold:
+    // a start heard while speech shows itself paused stops the synthesizer,
+    // its place kept for Play; a continue heard before the start changes
+    // nothing (one after it is Play's own: `CompletionGenerationTests`).
+    // Real speech is measured on GitHub's runners
+    // (`SpeechStopSameTurnProbeTests`).
 
     /// Speech stopped before its first utterance started, which the
     /// synthesizer starts all the same: the start stops the synthesizer at
@@ -544,12 +546,14 @@ final class SpeechDirectChunkingTests: XCTestCase {
     /// Speech paused in the turn it began, before the synthesizer started
     /// its first utterance: the synthesizer loses the pause and starts the
     /// utterance all the same, its voice warm reporting a continue first
-    /// (train 1207-0325). The continue, heard before the start, and the
-    /// start each send the pause again, and speech still shows itself
-    /// paused. Play then goes on. Before, the start showed speech playing,
-    /// and it was heard (B53). A continue heard after the start is Play's
-    /// own (`CompletionGenerationTests`).
-    func testAPauseLostBeforeTheStartIsSentAgainAtTheStart() throws {
+    /// (train 1207-0325). The continue changes nothing; the start stops the
+    /// synthesizer, hands it nothing more, and keeps the utterance's start
+    /// for Play, which speaks it from there, while speech still shows
+    /// itself paused. A pause sent again at the start, as before, did not
+    /// hold on GitHub's runner, and the text was heard (B53, train
+    /// 1207-0721). A continue heard after the start is Play's own
+    /// (`CompletionGenerationTests`).
+    func testAStartWhileSpeechShowsItselfPausedStopsTheSynthesizerForPlay() throws {
         let (speech, recorder) = makeDirectSpeech()
         defer { speech.stop() }
         speech.speak(Self.longText)
@@ -561,19 +565,23 @@ final class SpeechDirectChunkingTests: XCTestCase {
         report(start: first, to: speech)
 
         let lines = speech.recentTransitionLines.lines.map(\.message)
-        for happened in ["went on", "started"] {
-            XCTAssertEqual(
-                lines.filter {
-                    $0.hasPrefix("DIRECT_PAUSE_SENT_AGAIN: the synthesizer \(happened) while speech showed itself paused; held=")
-                }.count,
-                1,
-                "\(happened): \(lines)"
-            )
-        }
+        XCTAssertEqual(
+            lines.filter {
+                $0 == "DIRECT_PAUSED_START_STOPPED: the synthesizer started while speech showed itself paused; "
+                    + "synthesizer stopped, Play speaking from offset=0"
+            }.count,
+            1,
+            "\(lines)"
+        )
+        XCTAssertEqual(recorder.utterances.count, 1, "the synthesizer was handed more while speech showed itself paused")
         XCTAssertTrue(speech.isPaused, "the start showed paused speech playing")
         XCTAssertTrue(speech.isSpeaking)
+
         XCTAssertTrue(speech.resume(), "Play did not go on")
         XCTAssertFalse(speech.isPaused)
+        XCTAssertEqual(recorder.utterances.count, 2, "Play handed the synthesizer nothing")
+        let again = try handedOver(1, by: recorder)
+        XCTAssertEqual(again.speechString, first.speechString, "Play did not speak the stopped utterance from its start")
     }
 
     // MARK: - Markup

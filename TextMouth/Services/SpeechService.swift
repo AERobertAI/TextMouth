@@ -2085,13 +2085,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         return stopped
     }
 
-    /// What a line of a stale start (`DIRECT_STALE_STOPPED`) says the
-    /// synthesizer did with the stop sent to it, `held` or not
-    /// (`sendStop(to:)`). A started utterance should take the stop; one
-    /// that did not would be B53's speech going on, heard while speech
-    /// showed itself stopped, so the line says so rather than that the
-    /// synthesizer stopped.
-    private static func staleStopOutcome(_ held: Bool) -> String {
+    /// What a line of a start speech stops (`DIRECT_STALE_STOPPED`,
+    /// `DIRECT_PAUSED_START_STOPPED`) says the synthesizer did with the
+    /// stop sent to it, `held` or not (`sendStop(to:)`). A started
+    /// utterance should take the stop; one that did not would be B53's
+    /// speech going on, heard while speech showed itself stopped or paused,
+    /// so the line says so rather than that the synthesizer stopped.
+    private static func stopOutcome(_ held: Bool) -> String {
         held ? "synthesizer stopped" : "synthesizer said it stopped nothing" // l10n: no (written to the debug log)
     }
 
@@ -2159,11 +2159,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         if stale.synthesizer !== directSynth {
             handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
             let held = sendStop(to: stale.synthesizer)
-            transitionLog(.event, "\(line), on a replaced synthesizer; that \(Self.staleStopOutcome(held))")
+            transitionLog(.event, "\(line), on a replaced synthesizer; that \(Self.stopOutcome(held))")
         } else if !usingDirectMode || liveDirectUtterance == nil {
             handedUtterances.remove(at: index)
             let held = sendStop(to: directSynth)
-            transitionLog(.event, "\(line); \(Self.staleStopOutcome(held)), speech holding nothing on it")
+            transitionLog(.event, "\(line); \(Self.stopOutcome(held)), speech holding nothing on it")
         } else {
             handedUtterances.remove(at: index)
             stopStaleUtteranceAheadOfLiveSpeech(line)
@@ -2232,7 +2232,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let fade = isDirectSleepFadeActive
             ? (start: directFadeStartOffset, duration: directFadeContinuationDuration, volume: directFadeStartingVolume)
             : nil
-        let stopped = Self.staleStopOutcome(stopDirectSynthesizer())
+        let stopped = Self.stopOutcome(stopDirectSynthesizer())
         if let fade {
             transitionLog(.event, "\(line); \(stopped), the sleep fade planned again from offset=\(fade.start)")
             prepareDirectSleepFade(fromUTF16Offset: fade.start, duration: fade.duration, startingVolume: fade.volume)
@@ -3434,9 +3434,11 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             self.forgetUtterancesLetGoOfBeforeThisStart()
             self.isSpeaking = true
             self.directUtteranceStarted(started.utterance)
-            // Paused speech stays paused, whatever the synthesizer started.
+            // Paused speech stays paused, and unheard, whatever the
+            // synthesizer started; nothing more is handed to it then.
             if self.isPaused {
-                self.pauseAgainWhileShownPaused("started") // l10n: no (written to the debug log)
+                self.stopStartWhileShownPaused()
+                return
             }
             // The next chunk waits in the synthesizer while this one speaks.
             self.queueNextDirectChunk()
@@ -3640,14 +3642,14 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             // - Before the live utterance has started, the synthesizer going
             //   on with an utterance whose pause it lost, as it reported
             //   before starting one (B53, train 1207-0325): speech stays
-            //   paused, and the pause is sent again.
+            //   paused, and the start that follows stops the synthesizer
+            //   (`stopStartWhileShownPaused()`).
             // - After the start, Play's own continue: the pause before it was
             //   heard only once Play had cleared it, and showed speech paused
-            //   again for a moment. Play stands; a pause sent again here
-            //   would undo a quick Pause and Play.
+            //   again for a moment. Play stands.
             if self.isPaused {
                 if self.liveUtteranceAwaitsStart {
-                    self.pauseAgainWhileShownPaused("went on") // l10n: no (written to the debug log)
+                    self.transitionLog(.trace, "DIRECT_CONTINUE_IGNORED: before its start, while speech shows itself paused")
                 } else {
                     self.isPaused = false
                 }
@@ -3655,22 +3657,25 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// Pause the synthesizer again, which `happened` (started or went on)
-    /// with the live utterance while speech shows itself paused, so that
-    /// paused speech is not heard and still shows itself paused. A pause
-    /// sent before the synthesizer has started the utterance it was handed
-    /// is lost, as a stop is: on GitHub's runner a pause sent in the turn of
-    /// the speak returned false, and the synthesizer started the utterance
-    /// and spoke on, reporting a continue first when it had spoken before
-    /// (B53, train 1207-0325). Sent now, once it has started, the pause
-    /// holds, as the listener's Pause does while speech speaks; one the
-    /// synthesizer refuses again is sent at the start, which follows.
-    private func pauseAgainWhileShownPaused(_ happened: String) {
-        #if os(iOS)
-        // As Pause does: the chunk paused is given no pace line.
-        directPace = nil
-        #endif
-        let held = directSynth.pauseSpeaking(at: .immediate)
-        transitionLog(.event, "DIRECT_PAUSE_SENT_AGAIN: the synthesizer \(happened) while speech showed itself paused; held=\(held)")
+    /// Stop the synthesizer, which started the live utterance while speech
+    /// shows itself paused, and keep that utterance's start for Play
+    /// (`pendingDirectSeekOffset`), as a seek while paused does: paused
+    /// speech is not heard, and still shows itself paused. Nothing of the
+    /// utterance has been heard at its start, so Play speaks it whole.
+    ///
+    /// A pause sent before the synthesizer has started the utterance it was
+    /// handed is lost, as a stop is, and the synthesizer starts it all the
+    /// same, reporting a continue first when it had spoken before (B53,
+    /// train 1207-0325). A pause sent again at that start does not hold: on
+    /// GitHub's runner it returned true, yet in each of three tries the
+    /// synthesizer was speaking, not paused, from the first sample, 44 to
+    /// 48 ms on, and was heard (train 1207-0721). A stop sent at a start
+    /// holds: the starts of utterances speech had let go of, stopped so in
+    /// that train, were quiet in every sample (`stopLetGoUtterance(_:)`).
+    private func stopStartWhileShownPaused() {
+        let offset = directModeBaseOffset
+        let stopped = Self.stopOutcome(stopDirectSynthesizer())
+        pendingDirectSeekOffset = offset
+        transitionLog(.event, "DIRECT_PAUSED_START_STOPPED: the synthesizer started while speech showed itself paused; \(stopped), Play speaking from offset=\(offset)")
     }
 }
