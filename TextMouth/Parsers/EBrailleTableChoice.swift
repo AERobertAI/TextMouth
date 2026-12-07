@@ -25,9 +25,10 @@ import Foundation
 ///    `contractedShareLine` of the book's words are made of such cells alone the book is
 ///    read as contracted, and as uncontracted otherwise. The table is then a
 ///    guess, which Book Information says (`BrailleTableOrigin.guessed`).
-/// 3. A code TextMouth has no table for, and a specialization it does not read
-///    (computer braille, mathematics, music, phonetics), refuses the book by
-///    naming the value, as an unknown braille table is refused
+/// 3. A value whose code TextMouth has no table for, or whose specialization
+///    it does not read (computer braille, mathematics, music, phonetics), is
+///    passed over for one it can read. A book with none refuses by naming its
+///    first value, as an unknown braille table is refused
 ///    (`BrailleTranslator.Failure.unknownTable`).
 enum EBrailleTableChoice {
 
@@ -123,8 +124,7 @@ enum EBrailleTableChoice {
     static func table(for system: System, among tables: [BrailleTable]? = nil) -> String? {
         guard system.specialization == nil, let grade = system.grade, grade != .noGrade else { return nil }
         if englishCodes.contains(system.code) {
-            return BardBraillePackage.tableID(brailleCode: system.code.uppercased(), contractionLevel: contractionLevel(of: grade))
-                .flatMap { BrailleTableCatalog.table(withID: $0) != nil ? $0 : nil }
+            return englishTable(ofCode: system.code, contractionLevel: contractionLevel(of: grade))
         }
         // Any other code is a table of that system with the contraction the
         // grade states: grade 2 contracts fully, grade 0 not at all, grade 1
@@ -132,6 +132,15 @@ enum EBrailleTableChoice {
         let candidates = (tables ?? BrailleTableCatalog.offeredTables).filter { $0.system.lowercased() == system.code }
         let wanted: [Contraction] = grade == .grade2 ? [.full] : (grade == .grade0 ? [.no] : [.no, .partial])
         return wanted.lazy.compactMap { contraction in candidates.first { $0.contraction == contraction }?.id }.first
+    }
+
+    /// The bundled table of the English code `code` (one of `englishCodes`) at
+    /// the contraction level `level`, 2 for contracted braille and 1 for
+    /// uncontracted (`BardBraillePackage.tableID(brailleCode:contractionLevel:)`),
+    /// when TextMouth has it.
+    private static func englishTable(ofCode code: String, contractionLevel level: Int?) -> String? {
+        BardBraillePackage.tableID(brailleCode: code.uppercased(), contractionLevel: level)
+            .flatMap { BrailleTableCatalog.table(withID: $0) != nil ? $0 : nil }
     }
 
     /// Whether `system` names a code and no grade or specialization: a value
@@ -203,8 +212,11 @@ enum EBrailleTableChoice {
     /// The table to read an eBraille book with, from the values of its
     /// `a11y:brailleSystem` (`systems`, in the book's order), by the rules
     /// above. A value that names a table by its code and grade wins over any
-    /// other, wherever it stands; the first value with no grade that names an
-    /// English code is then guessed.
+    /// other, wherever it stands. Otherwise the first value with no grade, in
+    /// the book's order, whose code TextMouth has a table for is guessed: an
+    /// English code by the contraction share, any other code as its least
+    /// contracted table. A value TextMouth cannot read never hides a later one
+    /// that it can.
     /// - Parameters:
     ///   - systems: The package's braille systems.
     ///   - settingTable: The table the Braille setting names, for a package
@@ -230,18 +242,17 @@ enum EBrailleTableChoice {
         if let stated = parsed.lazy.compactMap({ table(for: $0, among: tables) }).first {
             return Choice(table: stated, origin: nil)
         }
-        // A value for a code with no grade, and no specialization.
-        if let gradeless = parsed.first(where: { isGradeless($0) }) {
-            if englishCodes.contains(gradeless.code) {
+        // A value for a code with no grade, and no specialization: the first
+        // that TextMouth has a table for.
+        for system in parsed where isGradeless(system) {
+            let guessed: String?
+            if englishCodes.contains(system.code) {
                 // English braille: the braille itself says how far it contracts.
-                let level = try contractedShare() > contractedShareLine ? 2 : 1
-                if let guessed = BardBraillePackage.tableID(brailleCode: gradeless.code.uppercased(), contractionLevel: level),
-                   BrailleTableCatalog.table(withID: guessed) != nil {
-                    return Choice(table: guessed, origin: .guessed)
-                }
-            } else if let other = leastContractedTable(ofCode: gradeless.code, among: tables) {
-                return Choice(table: other, origin: .guessed)
+                guessed = englishTable(ofCode: system.code, contractionLevel: try contractedShare() > contractedShareLine ? 2 : 1)
+            } else {
+                guessed = leastContractedTable(ofCode: system.code, among: tables)
             }
+            if let guessed { return Choice(table: guessed, origin: .guessed) }
         }
         throw BrailleTranslator.Failure.unknownTable(first)
     }

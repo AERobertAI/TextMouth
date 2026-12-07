@@ -95,6 +95,24 @@ final class EBrailleTableChoiceTests: XCTestCase {
         }
     }
 
+    /// A value with no grade whose code TextMouth has no table for is passed
+    /// over for a later one it can read, English or not, as a stated value is:
+    /// the first readable value, in the book's order, is the one guessed.
+    func testAGradelessValueWithNoTableGivesWayToALaterOne() throws {
+        let zzb = BrailleTable(id: "zz-no.ctb", displayName: "z", indexName: nil, language: "zz", system: "zzb", contraction: .no, grade: nil)
+        let cases: [(systems: [String], table: String)] = [
+            (["Klingon", "UEB"], ueb2),
+            (["Klingon", "ebae no-grade"], BrailleTableGuess.ebaeTableID),
+            (["Klingon", "zzb"], "zz-no.ctb"),
+            (["zzb", "UEB"], "zz-no.ctb"),
+            (["Klingon", "Nemeth no-grade math", "zzb", "UEB"], "zz-no.ctb"),
+        ]
+        for (systems, table) in cases {
+            let choice = try EBrailleTableChoice.choose(systems: systems, settingTable: "s", among: [zzb]) { 0.15 }
+            XCTAssertEqual(choice, .init(table: table, origin: .guessed), "\(systems)")
+        }
+    }
+
     /// The share is the words made of the five signs alone, over all words: a
     /// sign with a mark beside it is a word and no hit, and so is any other word.
     func testTheContractedShareCountsLoneWordSigns() {
