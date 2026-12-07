@@ -417,6 +417,29 @@ enum AudioBookParser {
         return headings
     }
 
+    /// The headings at the start of the chapter, number `chapterIndex`,
+    /// that plays `segment`: the headings that begin with it (a part's
+    /// heading whose first chapter starts where the part does), then its
+    /// own, each at the level the book gave it (a DAISY book's h1 to h6, or
+    /// its depth in the navigation), and level 1 for a section imported
+    /// before sections had levels. All are at the chapter's start, in the
+    /// book's order, as a track's group heading and its own are.
+    ///
+    /// A heading with the title and level of a later one is left out, the
+    /// section's own heading kept last: at one place the two would be one
+    /// heading (`Heading.id`), which the reader's list of headings keys by
+    /// identity and would trap on. A book's navigation can list a heading
+    /// twice, and a manifest can be edited by hand.
+    static func headings(of segment: AudioSegment, chapterIndex: Int) -> [Heading] {
+        let all = (segment.headingsBefore.map { ($0.title, $0.level) } + [(segment.title, segment.level)]).map { title, level in
+            Heading(level: level, text: title, chapterIndex: chapterIndex, characterOffset: 0)
+        }
+        // From the end, each heading's identity is kept the first time.
+        var later = Set<String>()
+        let kept = all.reversed().filter { later.insert($0.id).inserted }
+        return Array(kept.reversed())
+    }
+
     /// Parse segmented audio where chapters are time ranges within audio files.
     /// Each segment plays one or more clips, each a file + start/end time, in
     /// order. Segments referencing the same file become chapters that share
@@ -477,15 +500,10 @@ enum AudioBookParser {
             let placeholderLength = placeholderLength(for: max(1, duration))
             let placeholderText = String(repeating: " ", count: max(1, placeholderLength))
 
-            // The heading keeps the level the book gave the section (a DAISY
-            // book's h1 to h6, or its depth in the navigation), 1 for a book
-            // imported before sections had one.
-            let heading = Heading(level: segment.level, text: segment.title,
-                                  chapterIndex: index, characterOffset: 0)
             chapters.append(Chapter(
                 title: segment.title,
                 text: placeholderText,
-                headings: [heading]
+                headings: Self.headings(of: segment, chapterIndex: index)
             ))
             filePaths.append(filePath)
         }

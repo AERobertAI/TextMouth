@@ -262,6 +262,7 @@ final class AudioManifestTests: XCTestCase {
         XCTAssertEqual(segments.map(\.title), ["Opening", "Harbor Survey"])
         XCTAssertEqual(segments.map(\.level), [1, 1])
         XCTAssertEqual(segments.map(\.nameClip), [nil, nil])
+        XCTAssertEqual(segments.map(\.headingsBefore), [[], []])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         XCTAssertEqual(String(decoding: try encoder.encode(manifest), as: UTF8.self), old)
@@ -324,6 +325,48 @@ final class AudioManifestTests: XCTestCase {
             XCTAssertEqual(section.level, reading.level, reading.json)
             XCTAssertEqual(section.nameClip != nil, reading.hasNameClip, reading.json)
             XCTAssertEqual(section.clips, [AudioClip(file: "a.mp3", startTime: 1, endTime: 2)], reading.json)
+        }
+    }
+
+    /// The headings that begin with a section are kept in manifest.json,
+    /// each with its title, its level when deeper than 1, and its name clip
+    /// when it has one, and are read back. A list of the wrong kind, or
+    /// with a heading that has no title, reads as none, so the manifest
+    /// still opens and plays; a level is brought within 1 to 6, as a
+    /// section's is.
+    func testHeadingsBeforeASectionRoundTripAndWrongKindsReadAsNone() throws {
+        let partName = AudioClip(file: "names/n1.mp3", startTime: 0, endTime: 2)
+        let section = try XCTUnwrap(AudioSegment(
+            title: "Chapter One",
+            clips: [Self.clip],
+            level: 3,
+            headingsBefore: [
+                AudioSectionHeading(title: "Book One", level: 1, nameClip: partName),
+                AudioSectionHeading(title: "Part One", level: 2)
+            ]
+        ))
+
+        XCTAssertEqual(
+            Self.json(section),
+            #"{"endTime":2,"file":"a.mp3","headingsBefore":[{"nameClip":{"endTime":2,"file":"names\/n1.mp3","startTime":0},"#
+                + #""title":"Book One"},{"level":2,"title":"Part One"}],"level":3,"startTime":1,"title":"Chapter One"}"#
+        )
+        let decoded = try JSONDecoder().decode(AudioSegment.self, from: Data(Self.json(section).utf8))
+        XCTAssertEqual(decoded, section)
+        XCTAssertEqual(decoded.headingsBefore.map(\.title), ["Book One", "Part One"])
+
+        let base = #""title":"Odd","file":"a.mp3","startTime":1,"endTime":2"#
+        let readings: [(json: String, headings: [AudioSectionHeading])] = [
+            ("{\(base)}", []),
+            ("{\(base),\"headingsBefore\":\"Part One\"}", []),
+            ("{\(base),\"headingsBefore\":[{\"level\":2}]}", []),
+            ("{\(base),\"headingsBefore\":null}", []),
+            ("{\(base),\"headingsBefore\":[{\"title\":\"Part\",\"level\":9,\"nameClip\":7}]}", [AudioSectionHeading(title: "Part", level: 6)])
+        ]
+        for reading in readings {
+            let read = try JSONDecoder().decode(AudioSegment.self, from: Data(reading.json.utf8))
+            XCTAssertEqual(read.headingsBefore, reading.headings, reading.json)
+            XCTAssertEqual(read.clips, [Self.clip], reading.json)
         }
     }
 

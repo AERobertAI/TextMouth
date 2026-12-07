@@ -168314,7 +168314,7 @@
       }
     },
     "daisyAudio.untitledSection" : {
-      "comment" : "Heading of a section of a talking book whose navigation names it in audio only, made at import. %@ is the section's place among the book's sections, an identifier written without digit grouping.",
+      "comment" : "Heading in a talking book whose navigation names it in audio only, made at import. %@ is the heading's place among the book's headings, an identifier written without digit grouping.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

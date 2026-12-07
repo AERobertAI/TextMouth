@@ -213,8 +213,9 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// A heading that the next heading starts at the same place as, such as
     /// a part's heading followed at once by its first chapter's, has no
-    /// audio of its own and is left out; the later heading plays it.
-    func testHeadingSharingItsStartWithTheNextIsLeftOut() throws {
+    /// audio of its own: the later heading's section plays it, and the
+    /// earlier heading opens that section.
+    func testHeadingSharingItsStartWithTheNextOpensItsSection() throws {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq id="root">
@@ -229,6 +230,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         )
 
         XCTAssertEqual(Self.describe(manifest.segments), ["Chapter 1: a.mp3 0.0–9.0"])
+        XCTAssertEqual(manifest.segments?.map(\.headingsBefore), [[AudioSectionHeading(title: "Part One", level: 1)]])
     }
 
     /// A heading whose SMIL file holds no audio is left out, as it always

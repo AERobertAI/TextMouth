@@ -288,16 +288,29 @@ struct DAISYPlaybackSequence {
         return first + (parsed.clipPosition(forFragment: reference.fragment) ?? 0)
     }
 
-    /// Each of `references`' sections, in the same order: the clips from
-    /// where it starts up to (not including) where the next reference in
-    /// playback order starts, or to the end of the book.
-    ///
-    /// Nil for a reference with no audio of its own: one whose SMIL file is
-    /// not in the sequence, one after whose start no clip remains, and one
-    /// that a later reference in navigation order starts at the same place
-    /// as (a part's heading followed at once by its first chapter's), whose
-    /// audio belongs to that later heading.
-    func sections(for references: [DAISYNavigationReference]) -> [[Clip]?] {
+    /// What a reference of the book's navigation makes in its audio
+    /// (`placements(for:)`).
+    enum Placement: Equatable {
+        /// A section: the clips from where the reference starts up to (not
+        /// including) where the next reference in playback order starts, or
+        /// to the end of the book.
+        case section([Clip])
+        /// A heading that begins where a later reference in navigation
+        /// order begins, with no audio of its own (a part's heading followed
+        /// at once by its first chapter's): it opens the section of that
+        /// reference, given by its index among the references, before that
+        /// reference's own heading.
+        case opens(Int)
+        /// Nothing: the reference's SMIL file is not in the sequence, or no
+        /// clip remains after its start.
+        case nothing
+    }
+
+    /// What each of `references` makes, in the same order: its section,
+    /// when it is the last reference in navigation order to start at its
+    /// place; the section it opens, when a later one starts there too; or
+    /// nothing, when no audio follows its start.
+    func placements(for references: [DAISYNavigationReference]) -> [Placement] {
         let positions = references.map(position(of:))
         // Every place a section starts, in playback order, with where the
         // section starting there ends: where the next one starts.
@@ -312,9 +325,10 @@ struct DAISYPlaybackSequence {
             if let position { lastReferenceAt[position] = index }
         }
         return positions.enumerated().map { index, position in
-            guard let position, lastReferenceAt[position] == index else { return nil }
+            guard let position, let last = lastReferenceAt[position] else { return .nothing }
             let end = endOfSectionAt[position, default: clips.count]
-            return position < end ? Array(clips[position..<end]) : nil
+            guard position < end else { return .nothing }
+            return last == index ? .section(Array(clips[position..<end])) : .opens(last)
         }
     }
 }
@@ -452,10 +466,15 @@ enum DAISYAudioConverter {
     /// `audioDir` once, under its own name, or a numbered one when another
     /// file had that name.
     ///
+    /// A heading that starts where a later one in the navigation starts,
+    /// such as a part's heading followed at once by its first chapter's,
+    /// has no audio of its own: it opens the later heading's section,
+    /// before that section's own heading (`AudioSegment.headingsBefore`).
     /// A heading whose SMIL file the package lacks is left out, as is one
-    /// with no audio of its own, as a heading whose SMIL file holds no audio
-    /// always was. Clips of no length are dropped, and clips that continue
-    /// one another in a file are joined (`joiningContinuousClips(_:)`).
+    /// after whose start no audio remains, as a heading whose SMIL file
+    /// holds no audio always was. Clips of no length are dropped, and clips
+    /// that continue one another in a file are joined
+    /// (`joiningContinuousClips(_:)`).
     ///
     /// - Parameter readingOrder: The SMIL files in the order the book is
     ///   read, such as a DAISY 3 spine. Used when it names every SMIL file
@@ -515,34 +534,70 @@ enum DAISYAudioConverter {
                 endTime: clip.endTime
             )
         }
-        var segments: [AudioSegment] = []
-        for (reference, section) in zip(playable, sequence.sections(for: playable)) {
-            guard let section else { continue }
-            // The section's clips as its SMIL files list them, a phrase of
-            // the narration each, before the joining.
-            let phrases = section.filter(\.playsSomething)
-            let clips = joiningContinuousClips(phrases).map(copiedClip)
-            // The clip that speaks the heading's name: its label's audio, a
-            // clip of some length whose file the package holds, or else the
-            // narrator's first phrase at the heading. Every heading's audio
-            // begins there: a DAISY 2.02 SMIL file begins with its heading
-            // spoken (§2.3.4.1), and a navPoint points at the start of its
-            // part of the book (Z39.86-2005 §8.3). Only the first phrase, not
-            // the stretch it begins: a heading's `par` can hold its whole
-            // section, minutes of phrases joined into one stretch, of which
-            // only the first phrase or two speak the heading.
-            let labelClip = reference.labelAudio.flatMap { clip in
-                clip.playsSomething && packageFiles.contains(clip.audioPath) ? clip : nil
+        // The audio of `reference`'s label, copied, when it plays something
+        // and the package holds its file.
+        func labelClip(of reference: DAISYNavigationReference) -> AudioClip? {
+            reference.labelAudio.flatMap { clip in
+                clip.playsSomething && packageFiles.contains(clip.audioPath) ? copiedClip(clip) : nil
             }
-            let nameClip = (labelClip ?? phrases.first).map(copiedClip)
-            // A heading whose label is audio alone has no title of its own:
-            // it is named by its place among the sections, and then by the
-            // audio, where the import can hear it.
-            let title = reference.title.isEmpty
-                ? DAISYAudioWording.untitledSection(number: segments.count + 1)
-                : reference.title
-            // A section whose every clip lasts no time plays nothing.
-            if let segment = AudioSegment(title: title, clips: clips, level: reference.level, nameClip: nameClip) {
+        }
+        // How many headings the book has kept so far, and `title` counted
+        // as the next: a heading whose label is audio alone has no title of
+        // its own, so it is named by its place among the book's headings,
+        // and then by the audio, where the import can hear it.
+        var headingCount = 0
+        func countedTitle(_ title: String) -> String {
+            headingCount += 1
+            return title.isEmpty ? DAISYAudioWording.untitledSection(number: headingCount) : title
+        }
+
+        var segments: [AudioSegment] = []
+        // The headings that open a later heading's section, by that heading's
+        // index in `playable`, in the navigation's order.
+        var openingReferences: [Int: [DAISYNavigationReference]] = [:]
+        let placements = sequence.placements(for: playable)
+        for (index, reference) in playable.enumerated() {
+            switch placements[index] {
+            case .nothing:
+                continue
+            case .opens(let later):
+                openingReferences[later, default: []].append(reference)
+            case .section(let section):
+                // The section's clips as its SMIL files list them, a phrase
+                // of the narration each, before the joining.
+                let phrases = section.filter(\.playsSomething)
+                let clips = joiningContinuousClips(phrases).map(copiedClip)
+                // The clip that speaks the heading's name: its label's audio,
+                // or else the narrator's first phrase at the heading. Every
+                // heading's audio begins there: a DAISY 2.02 SMIL file begins
+                // with its heading spoken (§2.3.4.1), and a navPoint points at
+                // the start of its part of the book (Z39.86-2005 §8.3). Only
+                // the first phrase, not the stretch it begins: a heading's
+                // `par` can hold its whole section, minutes of phrases joined
+                // into one stretch, of which only the first phrase or two
+                // speak the heading.
+                let nameClip = labelClip(of: reference) ?? phrases.first.map(copiedClip)
+                // A heading that opens the section is named by its label's
+                // audio alone: the narrator's first phrase at their shared
+                // place is the section's own heading's name clip.
+                let headingsBefore = openingReferences[index, default: []].map { opening in
+                    AudioSectionHeading(title: opening.title, level: opening.level, nameClip: labelClip(of: opening))
+                }
+                // A section whose every clip lasts no time plays nothing, and
+                // the headings that would open it go with it.
+                guard var segment = AudioSegment(
+                    title: reference.title,
+                    clips: clips,
+                    level: reference.level,
+                    nameClip: nameClip,
+                    headingsBefore: headingsBefore
+                ) else { continue }
+                // Counted in the order the book lists them: the headings
+                // that open the section, then its own.
+                for position in segment.headingsBefore.indices {
+                    segment.headingsBefore[position].title = countedTitle(segment.headingsBefore[position].title)
+                }
+                segment.title = countedTitle(segment.title)
                 segments.append(segment)
             }
         }
@@ -694,11 +749,11 @@ enum DAISYAudioConverter {
 /// pins every word, and the heading reads the same on screen, aloud, and in
 /// braille.
 enum DAISYAudioWording {
-    /// The heading of a section whose navigation label is audio alone:
-    /// "Section 3", by its place among the book's sections. The import can
-    /// later replace it with the name heard in the audio.
+    /// A heading whose navigation label is audio alone: "Section 3", by its
+    /// place among the book's headings. The import can later replace it
+    /// with the name heard in the audio.
     static func untitledSection(number: Int) -> String {
-        // Translators: Heading of a section of a talking book whose navigation names it in audio only, made at import. %@ is the section's place among the book's sections, an identifier written without digit grouping.
+        // Translators: Heading in a talking book whose navigation names it in audio only, made at import. %@ is the heading's place among the book's headings, an identifier written without digit grouping.
         InterfaceText.line("daisyAudio.untitledSection", "Section \(String(number))")
     }
 }

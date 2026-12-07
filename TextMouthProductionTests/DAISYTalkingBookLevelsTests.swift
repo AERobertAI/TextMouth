@@ -109,6 +109,34 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         XCTAssertEqual(manifest.segments?.first?.nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 3))
     }
 
+    /// An NCC's part heading that points where its first chapter's does has
+    /// no audio of its own: it opens the chapter's section at its own level,
+    /// so moving by level 1 still reaches the part. The section's name clip
+    /// is the narrator's first phrase there, and the part has none, that
+    /// phrase being its chapter's.
+    func testAPartHeadingAtItsFirstChaptersStartOpensThatSection() throws {
+        let manifest = try convertDAISY202(
+            headings: [
+                (1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p1"),
+                (2, "Chapter Two", "part1.smil#p3")
+            ],
+            smilFiles: ["part1.smil": Fixtures.smil202([
+                ("p1", "a.mp3", 0, 2), ("p2", "a.mp3", 2, 10), ("p3", "a.mp3", 10, 12), ("p4", "a.mp3", 12, 20)
+            ])]
+        )
+
+        let segments = try XCTUnwrap(manifest.segments)
+        XCTAssertEqual(segments.map(\.title), ["Chapter One", "Chapter Two"])
+        XCTAssertEqual(segments.map(\.level), [2, 2])
+        XCTAssertEqual(segments.map(\.headingsBefore), [[AudioSectionHeading(title: "Part One", level: 1)], []])
+        XCTAssertEqual(segments.map(\.nameClip), [
+            AudioClip(file: "a.mp3", startTime: 0, endTime: 2), AudioClip(file: "a.mp3", startTime: 10, endTime: 12)
+        ])
+        XCTAssertEqual(segments.map(\.clips), [
+            [AudioClip(file: "a.mp3", startTime: 0, endTime: 10)], [AudioClip(file: "a.mp3", startTime: 10, endTime: 20)]
+        ])
+    }
+
     // MARK: - DAISY 3
 
     /// An NCX's nesting gives the sections' levels, and a label's audio is
@@ -144,7 +172,7 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         )
 
         let segments = try XCTUnwrap(manifest.segments)
-        // The audio-only label is named by its place among the sections.
+        // The audio-only label is named by its place among the headings.
         XCTAssertEqual(segments.map(\.title), ["Part One", DAISYAudioWording.untitledSection(number: 2), "Part Two"])
         XCTAssertEqual(DAISYAudioWording.untitledSection(number: 2), "Section 2")
         XCTAssertEqual(segments.map(\.level), [1, 2, 1])
@@ -157,6 +185,53 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
             try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path).sorted(),
             ["a.mp3", "b.mp3", "c.mp3", "d.mp3", "intro.mp3", "n1.mp3", "n2.mp3"]
         )
+    }
+
+    /// An NCX part that points where its first chapter does opens that
+    /// chapter's section, at its depth, named by its label's audio. A label
+    /// that is audio alone is numbered by its place among the book's
+    /// headings, the part's counted with the rest.
+    func testAnNCXPartAtItsFirstChaptersStartOpensThatSection() throws {
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+        <navPoint id="n1"><navLabel>
+        <audio src="names/n1.mp3" clipBegin="0:00:00.000" clipEnd="0:00:02.000"/></navLabel>
+        <content src="content/part1.smil#p1"/>
+          <navPoint id="n2"><navLabel><text>Chapter One</text></navLabel><content src="content/part1.smil#p1"/></navPoint>
+          <navPoint id="n3"><navLabel>
+          <audio src="names/n3.mp3" clipBegin="0:00:00.000" clipEnd="0:00:01.500"/></navLabel>
+          <content src="content/part1.smil#p2"/></navPoint>
+        </navPoint>
+        </navMap></ncx>
+        """
+        var files = Fixtures.daisy3Files(
+            headings: [],
+            smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 10), ("p2", "a.mp3", 10, 20)])]
+        )
+        files["navigation.ncx"] = ncx
+        files["names/n1.mp3"] = "stand-in name"
+        files["names/n3.mp3"] = "stand-in name"
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: try makeAudioDirectory()
+        )
+
+        let segments = try XCTUnwrap(manifest.segments)
+        XCTAssertEqual(segments.map(\.title), ["Chapter One", DAISYAudioWording.untitledSection(number: 3)])
+        XCTAssertEqual(segments.map(\.level), [2, 2])
+        XCTAssertEqual(segments.map(\.headingsBefore), [
+            [AudioSectionHeading(
+                title: DAISYAudioWording.untitledSection(number: 1),
+                level: 1,
+                nameClip: AudioClip(file: "n1.mp3", startTime: 0, endTime: 2)
+            )],
+            []
+        ])
+        XCTAssertEqual(segments.map(\.nameClip), [
+            AudioClip(file: "a.mp3", startTime: 0, endTime: 10),
+            AudioClip(file: "n3.mp3", startTime: 0, endTime: 1.5)
+        ])
     }
 
     /// A label whose audio file the package lacks gives no name clip of its
@@ -282,6 +357,55 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         XCTAssertEqual(parsed.segments?.map(\.nameClip?.file), ["a.wav", "a.wav", "a.wav"])
     }
 
+    /// A part heading that opens its first chapter's section reaches the
+    /// reader as a heading of its own, at its level, before the chapter's,
+    /// both at the section's start, so moving by level 1 reaches the part:
+    /// parsed, indexed (the index valid), and restored from the index.
+    func testAPartOpeningASectionReachesTheReaderAsItsOwnHeading() async throws {
+        let audioDirectory = try convertWAVBook(headings: [
+            (1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p1"), (1, "Part Two", "part1.smil#p5")
+        ])
+
+        let parsed = try await AudioBookParser.parseDirectory(url: audioDirectory)
+        let index = BookContentIndex.build(
+            from: parsed.content,
+            format: .audio,
+            audioFilePaths: parsed.filePaths,
+            audioSegments: parsed.segments,
+            audioBaseURL: audioDirectory
+        )
+
+        let headingTexts = [["Part One", "Chapter One"], ["Part Two"]]
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.text) }, headingTexts)
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.level) }, [[1, 2], [1]])
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.characterOffset) }, [[0, 0], [0]])
+        XCTAssertEqual(parsed.content.chapters.map(\.title), ["Chapter One", "Part Two"])
+        XCTAssertEqual(index.allHeadings.map(\.level), [1, 2, 1])
+        XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: audioDirectory))
+        let restored = try XCTUnwrap(index.makeAudioDocumentContent(title: "Harbor Soundings", author: "Odile Marchetti"))
+        XCTAssertEqual(restored.chapters.map { $0.headings.map(\.text) }, headingTexts)
+        XCTAssertEqual(index.restoredAudioSegments()?.map(\.title), ["Chapter One", "Part Two"])
+    }
+
+    /// A heading listed twice at one place, by a book's navigation or by a
+    /// manifest edited by hand, reaches the reader once, the section's own
+    /// heading last: two headings of one title and level at one place are
+    /// one heading, which the reader's list of headings keys by identity.
+    func testAHeadingListedTwiceAtOnePlaceReachesTheReaderOnce() async throws {
+        let audioDirectory = try convertWAVBook()
+        let manifest = #"{"segments":[{"endTime":2,"file":"a.wav","startTime":0,"title":"Part One","headingsBefore":["#
+            + #"{"title":"Part One"},{"title":"Book One"},{"title":"Book One"}]},"#
+            + #"{"endTime":6,"file":"a.wav","level":2,"startTime":2,"title":"Chapter One","#
+            + #""headingsBefore":[{"title":"Chapter One","level":2}]}],"title":"Harbor Soundings"}"#
+        try Data(manifest.utf8).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+
+        let parsed = try await AudioBookParser.parseDirectory(url: audioDirectory)
+
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.text) }, [["Book One", "Part One"], ["Chapter One"]])
+        let ids = parsed.content.chapters.flatMap(\.headings).map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
+    }
+
     /// A book imported before sections had levels, its manifest as the
     /// converter then wrote it, reads with every section a level 1 heading,
     /// as it always did: nothing in it changes until it is imported again.
@@ -334,16 +458,21 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
     }
 
     /// Convert a DAISY 2.02 book of silent WAV files, six seconds in one
-    /// file with three headings (levels 1, 2, 1) each followed by a second
-    /// of body, into a new folder, and write its manifest.json there as an
-    /// import does.
-    private func convertWAVBook() throws -> URL {
+    /// file of six one-second pars, p1 to p6, at which `headings` (level,
+    /// title, target in the NCC) point, into a new folder, and write its
+    /// manifest.json there as an import does. By default three headings
+    /// (levels 1, 2, 1), each followed by a second of body.
+    private func convertWAVBook(
+        headings: [(Int, String, String)] = [
+            (1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p3"), (1, "Part Two", "part1.smil#p5")
+        ]
+    ) throws -> URL {
         let audioDirectory = try makeAudioDirectory()
         let source = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: source) }
         try AudioTestFixtures.writeSilence(to: source.appendingPathComponent("a.wav"), duration: 6)
         let files = Self.daisy202Files(
-            headings: [(1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p3"), (1, "Part Two", "part1.smil#p5")],
+            headings: headings,
             smilFiles: ["part1.smil": Fixtures.smil202([
                 ("p1", "a.wav", 0, 1), ("p2", "a.wav", 1, 2), ("p3", "a.wav", 2, 3),
                 ("p4", "a.wav", 3, 4), ("p5", "a.wav", 4, 5), ("p6", "a.wav", 5, 6)

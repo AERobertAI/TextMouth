@@ -32,10 +32,9 @@ func testSections(ofFragments fragments: [String], in smil: String) throws -> [[
         DAISYNavigationReference(title: $0, target: "nav.smil#\($0)", in: "OPS/nav.ncx")
     }
     let sequence = DAISYPlaybackSequence(playing: ["OPS/nav.smil"], parsedFiles: ["OPS/nav.smil": parser])
-    return sequence.sections(for: references).map { section in
-        section.map { clips in
-            DAISYAudioConverter.joiningContinuousClips(clips).map { "\($0.audioPath) \($0.startTime)-\($0.endTime)" }
-        }
+    return sequence.placements(for: references).map { placement in
+        guard case .section(let clips) = placement else { return nil }
+        return DAISYAudioConverter.joiningContinuousClips(clips).map { "\($0.audioPath) \($0.startTime)-\($0.endTime)" }
     }
 }
 

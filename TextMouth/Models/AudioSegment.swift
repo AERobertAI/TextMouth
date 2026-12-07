@@ -40,6 +40,12 @@ struct AudioSegment: Hashable, Sendable {
     /// can be heard again later, without the DAISY files; nothing plays or
     /// reads it yet.
     var nameClip: AudioClip?
+    /// The headings that begin where the section begins, before its own, in
+    /// the book's order: a part's heading whose first chapter starts at the
+    /// part's very start, so that the part has no audio of its own. Empty
+    /// for most sections, and for every section imported before sections
+    /// kept them.
+    var headingsBefore: [AudioSectionHeading] = []
 
     /// The levels a heading may have: those HTML and Markdown define, which
     /// the book's content index accepts (`BookContentIndex.headingLevels`).
@@ -62,13 +68,21 @@ struct AudioSegment: Hashable, Sendable {
     /// A section that plays `clips` in order, or nil when there are none:
     /// a section always plays something. `level` (brought within
     /// `headingLevels`) and `nameClip` are the heading's level and the
-    /// clip that speaks its name, where the book gives them.
-    init?(title: String, clips: [AudioClip], level: Int = AudioSegment.headingLevels.lowerBound, nameClip: AudioClip? = nil) {
+    /// clip that speaks its name, and `headingsBefore` the headings that
+    /// begin with it, where the book gives them.
+    init?(
+        title: String,
+        clips: [AudioClip],
+        level: Int = AudioSegment.headingLevels.lowerBound,
+        nameClip: AudioClip? = nil,
+        headingsBefore: [AudioSectionHeading] = []
+    ) {
         guard !clips.isEmpty else { return nil }
         self.title = title
         self.clips = clips
         self.level = Self.clampedLevel(level)
         self.nameClip = nameClip
+        self.headingsBefore = headingsBefore
     }
 
     /// The first clip's audio file, relative to the book's audio folder.
@@ -91,21 +105,48 @@ struct AudioSegment: Hashable, Sendable {
     }
 }
 
+/// A heading that begins where a section of a segmented audiobook begins,
+/// before the section's own heading (`AudioSegment.headingsBefore`): a
+/// part's heading whose first chapter starts at the part's very start, as a
+/// DAISY book's navigation can point both at one place. The part then has
+/// no audio of its own, so its heading opens its first chapter's section,
+/// as a group heading of a manifest's tracks opens its first track.
+struct AudioSectionHeading: Hashable, Sendable {
+    /// The heading's title.
+    var title: String
+    /// The heading's level, from 1 to 6, as a section's (`AudioSegment.level`).
+    private(set) var level: Int
+    /// The audio that speaks the heading's name, when the book has it: its
+    /// navigation label's audio. Kept, as a section's `nameClip` is, so the
+    /// name can be heard again later; nothing plays or reads it yet.
+    var nameClip: AudioClip?
+
+    /// A heading titled `title` at `level` (brought within
+    /// `AudioSegment.headingLevels`), whose name `nameClip` speaks where
+    /// the book gives one.
+    init(title: String, level: Int, nameClip: AudioClip? = nil) {
+        self.title = title
+        self.level = AudioSegment.clampedLevel(level)
+        self.nameClip = nameClip
+    }
+}
+
 // MARK: - Coding
 
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
-        case title, file, startTime, endTime, clips, level, nameClip
+        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore
     }
 
     /// Read a section as manifest.json stores it. `clips`, when present
     /// and not empty, lists every clip. Otherwise `file`, `startTime`, and
     /// `endTime` give the only one, as in every manifest written before a
-    /// section could hold several clips. `level` and `nameClip` are read
-    /// only when they hold what they should, and as absent otherwise (level
-    /// 1, no name clip), so a manifest written before they existed, or with
-    /// something else under those names, reads as it did then.
+    /// section could hold several clips. `level`, `nameClip`, and
+    /// `headingsBefore` are read only when they hold what they should, and
+    /// as absent otherwise (level 1, no name clip, no heading before), so a
+    /// manifest written before they existed, or with something else under
+    /// those names, reads as it did then.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decode(String.self, forKey: .title)
@@ -118,10 +159,9 @@ extension AudioSegment: Codable {
                 endTime: try container.decode(Double.self, forKey: .endTime)
             )]
         }
-        if let stored = try? container.decodeIfPresent(Int.self, forKey: .level) {
-            level = Self.clampedLevel(stored)
-        }
+        level = container.headingLevel(forKey: .level)
         nameClip = try? container.decodeIfPresent(AudioClip.self, forKey: .nameClip)
+        headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
     }
 
     /// Write a section for manifest.json: its first clip as `file`,
@@ -130,8 +170,9 @@ extension AudioSegment: Codable {
     /// under `clips`. A one-clip section is therefore written exactly as it
     /// always was, and a reader that knows one clip per section still finds
     /// the first clip of every section. Likewise `level` is written only
-    /// for a section deeper than level 1, and `nameClip` only for a section
-    /// that has one, so the manifest of a book without them is unchanged.
+    /// for a section deeper than level 1, and `nameClip` and
+    /// `headingsBefore` only for a section that has them, so the manifest
+    /// of a book without them is unchanged.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(title, forKey: .title)
@@ -141,9 +182,59 @@ extension AudioSegment: Codable {
         if clips.count > 1 {
             try container.encode(clips, forKey: .clips)
         }
-        if level != Self.headingLevels.lowerBound {
-            try container.encode(level, forKey: .level)
-        }
+        try container.encodeHeadingLevel(level, forKey: .level)
         try container.encodeIfPresent(nameClip, forKey: .nameClip)
+        if !headingsBefore.isEmpty {
+            try container.encode(headingsBefore, forKey: .headingsBefore)
+        }
+    }
+}
+
+extension AudioSectionHeading: Codable {
+    /// The keys of a heading in manifest.json, the names a section gives
+    /// the same values.
+    private enum CodingKeys: String, CodingKey {
+        case title, level, nameClip
+    }
+
+    /// Read a heading as manifest.json stores it: its `title`, which it
+    /// must have, and its `level` and `nameClip`, read as a section's are.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        level = container.headingLevel(forKey: .level)
+        nameClip = try? container.decodeIfPresent(AudioClip.self, forKey: .nameClip)
+    }
+
+    /// Write a heading for manifest.json as a section writes the same
+    /// values: `level` only when deeper than level 1, and `nameClip` only
+    /// when there is one.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(title, forKey: .title)
+        try container.encodeHeadingLevel(level, forKey: .level)
+        try container.encodeIfPresent(nameClip, forKey: .nameClip)
+    }
+}
+
+// MARK: - A Heading's Level in manifest.json
+
+private extension KeyedDecodingContainer {
+    /// The heading level stored under `key`, brought within
+    /// `AudioSegment.headingLevels`, or 1 when it is absent or not a whole
+    /// number, so a manifest written before levels, or edited by hand,
+    /// still reads.
+    func headingLevel(forKey key: Key) -> Int {
+        AudioSegment.clampedLevel((try? decodeIfPresent(Int.self, forKey: key)) ?? AudioSegment.headingLevels.lowerBound)
+    }
+}
+
+private extension KeyedEncodingContainer {
+    /// Write `level` under `key` only when it is deeper than level 1, the
+    /// level a reader takes for a missing one.
+    mutating func encodeHeadingLevel(_ level: Int, forKey key: Key) throws {
+        if level != AudioSegment.headingLevels.lowerBound {
+            try encode(level, forKey: key)
+        }
     }
 }
